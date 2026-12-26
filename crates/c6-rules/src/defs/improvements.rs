@@ -26,6 +26,11 @@ pub struct ImprovementAdjacency {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub exclusive_builder: Option<c6_core::UnitKind>,
+    pub only_open_borders: bool,
+    pub adjacent_land: bool,
+    pub requires_adjacent_bonus_or_luxury: bool,
+    pub removable: bool,
     /// Suzerain status enables construction. Existing sites retain their own effects.
     pub city_state: Option<crate::CityState>,
     pub valid_feature: Option<Feature>,

@@ -32,7 +32,7 @@ fn enforces(r: &CompiledRules, s: &GameState, host: PlayerId) -> bool {
         .is_some_and(|civic| s.players().get(host).is_some_and(|p| p.has_civic(civic)))
 }
 
-fn influence_pass(
+pub(crate) fn influence_pass(
     r: &CompiledRules,
     s: &GameState,
     guest: PlayerId,

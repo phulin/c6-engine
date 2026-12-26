@@ -115,7 +115,7 @@ pub(super) fn origin_yields(
     }
     let sum =
         total + path_income + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer;
-    scale(rules, state, orig, sum, transport_gold_q8)
+    scale(rules, state, orig, !domestic, sum, transport_gold_q8)
 }
 
 pub(super) fn destination_yields(
@@ -135,13 +135,14 @@ pub(super) fn destination_yields(
         sum.gold += 400;
     }
     sum.production += 100 * state.congress().member_trade(orig.owner, dest.owner);
-    scale(rules, state, dest, sum, 0)
+    scale(rules, state, dest, orig.owner != dest.owner, sum, 0)
 }
 
 fn scale(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
+    international: bool,
     sum: Yields,
     transport_gold_q8: i32,
 ) -> Yields {
@@ -157,12 +158,27 @@ fn scale(
     } else {
         sum.scale_percent(pct)
     };
+    let foreign_pct = if international {
+        crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            Channel::InternationalTradeYieldPercent,
+            &crate::modifiers::EvalContext::for_player(city.owner),
+        )
+    } else {
+        0
+    };
+    if foreign_pct != 0 {
+        result = result.scale_percent(foreign_pct);
+    }
     // Transport can be fractional. Preserve its Q8 bits through the endpoint
     // multiplier before converting to the economy's hundredths.
     if transport_gold_q8 != 0 {
         let raw = i64::from(sum.gold) * 256 / 100 + i64::from(transport_gold_q8);
         let factor = i64::from(100 + pct) * 256 / 100;
-        result.gold = (((raw * factor) >> 8) * 100 / 256) as i32;
+        let foreign_factor = i64::from(100 + foreign_pct) * 256 / 100;
+        result.gold = (((((raw * factor) >> 8) * foreign_factor) >> 8) * 100 / 256) as i32;
     }
     result
 }

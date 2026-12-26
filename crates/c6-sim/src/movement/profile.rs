@@ -231,7 +231,14 @@ impl Member {
             captures: def.can_capture_on_entry(),
             can_embark: p.kind != c6_state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
-                    || def.early_embark.is_some_and(|t| p.has_tech(t))),
+                    || def.early_embark.is_some_and(|t| p.has_tech(t))
+                    || (f.is_trader
+                        && modifiers::has_flag(
+                            r,
+                            s,
+                            RuleFlag::TraderEmbark,
+                            &modifiers::EvalContext::for_player(u.owner),
+                        ))),
             ocean: f.can_enter_ocean
                 || ability(RuleFlag::OceanAccess)
                 || (def.domain == Domain::Sea

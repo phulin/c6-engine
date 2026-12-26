@@ -504,15 +504,18 @@ impl Leader {
             Self::Hammurabi => (
                 Civilization::Babylon,
                 StartBias::River,
-                &[Unlock::Building(building("palgum"), Some(ids.water_mill))],
+                &[
+                    Unlock::Unit(unit("babylonian_sabum_kibittum"), None),
+                    Unlock::Building(building("palgum"), Some(ids.water_mill)),
+                ],
             ),
             Self::Joao => (
                 Civilization::Portugal,
                 StartBias::Coast,
-                &[Unlock::Building(
-                    building("navigation_school"),
-                    Some(ids.university),
-                )],
+                &[
+                    Unlock::Unit(unit("portuguese_nau"), Some(ids.caravel)),
+                    Unlock::Building(building("navigation_school"), Some(ids.university)),
+                ],
             ),
             Self::Alexander => (
                 Civilization::Macedon,

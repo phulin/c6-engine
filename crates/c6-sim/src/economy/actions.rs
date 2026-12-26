@@ -550,7 +550,10 @@ pub fn prepare_builder_action(
             .owner(plot)
             .is_some_and(|owner| super::construction::friendly_territory(state, actor, owner));
         if action == BuilderAction::RemoveImprovement {
-            if state.fallout(plot) > 0 || (!friendly && b.improvement_owner(plot) != Some(actor)) {
+            if !rules.improvement(kind).removable
+                || state.fallout(plot) > 0
+                || (!friendly && b.improvement_owner(plot) != Some(actor))
+            {
                 return Err("cannot remove improvement");
             }
         } else {

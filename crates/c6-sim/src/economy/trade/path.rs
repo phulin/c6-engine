@@ -39,6 +39,8 @@ pub(super) struct Search<'a> {
     player: &'a Player,
     origin: CityId,
     water: bool,
+    sea_range: u32,
+    restrict_land: bool,
     labels: Vec<Label>,
     open: Vec<((u32, u32), PlotId)>,
     result: Vec<PlotId>,
@@ -56,14 +58,28 @@ impl<'a> Search<'a> {
             .get(actor)
             .expect("owner of validated trader");
         let early = rules.trader_embark_tech;
-        let water = rules.embark_tech.is_some_and(|t| player.has_tech(t))
-            || early.is_some_and(|t| player.has_tech(t));
+        let ctx = crate::modifiers::EvalContext::for_player(actor);
+        let restrict_land =
+            crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::NoForeignLandTrade, &ctx);
+        let sea_range = SEA_TRADE_RANGE.saturating_add_signed(crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::TradeWaterRange,
+            &ctx,
+        ));
+        let water =
+            crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::TraderEmbark, &ctx)
+                || rules.embark_tech.is_some_and(|t| player.has_tech(t))
+                || early.is_some_and(|t| player.has_tech(t));
         Self {
             state,
             rules,
             player,
             origin,
             water,
+            sea_range,
+            restrict_land,
             labels: Vec::new(),
             open: Vec::new(),
             result: Vec::new(),
@@ -231,12 +247,21 @@ impl<'a> Search<'a> {
             return Ok(());
         }
         let g = self.state.board().geometry();
+        // XP2 keeps a short land refuel at embark districts, then caps
+        // remaining range on entry to each strictly land tile.
+        let restricted = self.restrict_land
+            && self
+                .state
+                .cities()
+                .get(destination)
+                .is_some_and(|d| d.owner != self.player.id);
+        let land = if restricted { 3 } else { LAND_TRADE_RANGE };
         self.labels.clear();
         self.labels.resize(g.plot_count(), UNSEEN);
         self.open.clear();
         self.labels[start.index()] = Label {
             cost: 0,
-            remaining: LAND_TRADE_RANGE,
+            remaining: land,
             parent: PlotId::NONE,
         };
         self.open.push(((100 * g.distance(start, goal), 0), start));
@@ -294,9 +319,9 @@ impl<'a> Search<'a> {
                 }
                 let amount = if refill {
                     if dst.domain == Domain::Land {
-                        LAND_TRADE_RANGE
+                        land
                     } else {
-                        SEA_TRADE_RANGE
+                        self.sea_range
                     }
                 } else if src.station == Some(destination) {
                     3
@@ -305,7 +330,7 @@ impl<'a> Search<'a> {
                 };
                 let range = if amount > 0 {
                     amount
-                } else if hard {
+                } else if hard || (restricted && dst.domain == Domain::Land) {
                     prev.remaining.min(1)
                 } else {
                     prev.remaining

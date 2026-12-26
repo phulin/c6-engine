@@ -742,7 +742,7 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
     use c6_rules::Leader::*;
     let (r, i) = stock_rules();
     let school = building("navigation_school");
-    for leader in [Joao, Hammurabi] {
+    for leader in [Joao, Trajan] {
         for (education, library, pillaged) in [
             (true, false, false),
             (false, true, false),

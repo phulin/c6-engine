@@ -30,6 +30,72 @@ pub fn initialize(
     apply(rules, w, EvalContext::for_player(owner), Event::Start);
 }
 
+/// OnDistrictConstructed counts currently owned completions, even pillaged
+/// ones. Losing the last district of a type can make it a first again.
+pub(crate) fn first_district(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &crate::SimRuntime,
+    owner: PlayerId,
+    city: CityId,
+    kind: c6_core::DistrictKind,
+) {
+    use c6_rules::{DistrictRole, RuleFlag};
+    let s = w.state();
+    let def = r.district(kind);
+    if def.role == DistrictRole::Center
+        || !modifiers::has_flag(
+            r,
+            s,
+            RuleFlag::FirstDistrictReward,
+            &EvalContext::for_player(owner),
+        )
+    {
+        return;
+    }
+    let base = def.replaces.unwrap_or(kind);
+    if s.districts()
+        .iter()
+        .filter(|(_, d)| {
+            d.completed
+                && r.district(d.kind).replaces.unwrap_or(d.kind) == base
+                && s.cities().get(d.city).is_some_and(|c| c.owner == owner)
+        })
+        .nth(1)
+        .is_some()
+    {
+        return;
+    }
+    if !def.specialty || def.role == DistrictRole::Government {
+        if let Some(mut p) = w.player_mut(owner) {
+            p.set_envoys_available(p.envoys_available.saturating_add(1));
+        }
+        return;
+    }
+    let p = s.players().get(owner).unwrap();
+    let leader = r.leader(p.leader);
+    // XP2 tests civilization availability, not ordinary research or queue
+    // prerequisites. The building collection order breaks equal-cost ties.
+    let mut rows: Vec<_> = r.buildings.iter().filter(|b| b.district == kind).collect();
+    rows.sort_unstable_by_key(|b| b.collection_index);
+    let mut best = None;
+    let mut minimum = i32::MAX;
+    for b in rows {
+        if b.cost >= minimum {
+            continue;
+        }
+        minimum = b.cost;
+        if (!b.unique || p.unique_buildings.contains(b.kind.index()))
+            && leader.is_none_or(|l| l.building(b.kind) == b.kind)
+        {
+            best = Some(b.kind);
+        }
+    }
+    if let Some(k) = best {
+        crate::economy::complete_item(r, w, rt, city, c6_state::ProductionItem::Building(k));
+    }
+}
+
 pub fn found(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,

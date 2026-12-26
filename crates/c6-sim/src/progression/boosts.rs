@@ -87,7 +87,6 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
     w.set_met(a, b);
     super::ages::exploration::contact(r, w, a, b);
     crate::diplomacy::quests::met(r, w, a, b);
-    let Some(def) = &r.boosts else { return };
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();
         let Some(p) = s.players().get(owner) else {
@@ -100,8 +99,23 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
             .get(other)
             .is_some_and(|p| p.kind == PlayerKind::Major)
         {
-            boost_tech(r, w, owner, def.writing);
+            let bonus = crate::modifiers::sum_i32(
+                r,
+                s,
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::TradeCapacityOnMeeting,
+                &crate::modifiers::EvalContext::for_player(owner),
+            );
+            if bonus > 0
+                && let Some(mut p) = w.player_mut(owner)
+            {
+                p.set_trade_capacity(p.trade_capacity.saturating_add(bonus as u8));
+            }
+            if let Some(def) = &r.boosts {
+                boost_tech(r, w, owner, def.writing);
+            }
         }
+        let Some(def) = &r.boosts else { continue };
         let s = w.state();
         if s.players()
             .iter()

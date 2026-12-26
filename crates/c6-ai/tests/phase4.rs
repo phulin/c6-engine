@@ -1008,6 +1008,8 @@ mod opening;
 mod placement;
 #[path = "phase4/player_writes.rs"]
 mod player_writes;
+#[path = "phase4/portugal.rs"]
+mod portugal;
 #[path = "phase4/preserve.rs"]
 mod preserve;
 #[path = "phase4/production.rs"]

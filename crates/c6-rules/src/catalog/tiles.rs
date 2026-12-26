@@ -13,6 +13,7 @@ pub(super) struct TileIds {
     pub oil_well: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
     pub ski_resort: ImprovementKind,
+    pub feitoria: ImprovementKind,
     pub missile_silo: ImprovementKind,
     pub airstrip: ImprovementKind,
     pub kampung: ImprovementKind,
@@ -81,6 +82,11 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
             city_state: None,
+            exclusive_builder: None,
+            only_open_borders: false,
+            adjacent_land: false,
+            requires_adjacent_bonus_or_luxury: false,
+            removable: true,
             valid_feature: None,
             excludes_adjacent_woods_and_rainforest: false,
             unworkable: false,
@@ -454,7 +460,31 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             row.terrain,
         );
     }
-    for (row, def) in sites.iter().rev().zip(r.improvements.iter_mut().rev()) {
+    let feitoria = add_imp(
+        "feitoria",
+        "Feitoria",
+        None,
+        Yields::whole(0, 1, 4, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::None,
+        false,
+        true,
+        terrain_mask(&[Terrain::Coast]),
+    );
+    let def = &mut r.improvements[feitoria.index()];
+    def.civilization = Some(crate::Civilization::Portugal);
+    def.adjacent_land = true;
+    def.requires_adjacent_bonus_or_luxury = true;
+    def.excludes_adjacent_copy = true;
+    def.clear_site_hills = Some(0);
+    def.only_open_borders = true;
+    def.removable = false;
+    for (row, def) in sites
+        .iter()
+        .rev()
+        .zip(r.improvements[..feitoria.index()].iter_mut().rev())
+    {
         def.city_state = Some(row.city);
         def.excludes_adjacent_copy = row.isolated;
         def.clear_site_hills = Some(if row.flat { 0 } else { row.terrain });
@@ -750,6 +780,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         oil_well,
         mountain_tunnel,
         ski_resort,
+        feitoria,
         missile_silo,
         airstrip,
         kampung,

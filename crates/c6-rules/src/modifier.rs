@@ -239,6 +239,9 @@ pub enum Channel {
     WorshipDiscount,
     FaithOnBuildingPercent,
     FaithPerDistrict,
+    InternationalTradeYieldPercent,
+    TradeWaterRange,
+    TradeCapacityOnMeeting,
 }
 }
 
@@ -299,6 +302,7 @@ impl Channel {
             | SpaceProductionPercent
             | PillageYieldPercent
             | PlunderYieldPercent
+            | InternationalTradeYieldPercent
             | TradeYieldPercent
             | ConquestPopulationPercent
             | ForeignPressurePercent
@@ -384,6 +388,9 @@ pub enum RuleFlag {
     CultureBombConversion,
     ConvertBarbarians,
     FaithMilitaryUnit,
+    FirstDistrictReward,
+    NoForeignLandTrade,
+    TraderEmbark,
 }
 }
 
@@ -392,6 +399,9 @@ impl RuleFlag {
         use RuleFlag::*;
         match self {
             SettlementDisabled
+            | FirstDistrictReward
+            | NoForeignLandTrade
+            | TraderEmbark
             | FaithMilitaryUnit
             | ForeignRecruitmentEureka
             | CultureBombConversion

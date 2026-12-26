@@ -122,7 +122,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 prereq_building:match $key {"military_engineer"=>Some("armory"),"archaeologist"=>Some("museum_artifact"),"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("unit building prerequisite").kind),
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
                 fallout_resistance: if $key=="giant_death_robot" {100} else {0},
-                build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"),
+                build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"|"portuguese_nau"),
                 charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
                 progress_target_percent: ($key=="lahore_nihang").then_some(400),
@@ -273,6 +273,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(130, "persian_immortal", "Immortal", Land, LandCombat, Melee, Tech("iron_working"), 100, 2, 2, 2, 35, 25, 0, 2, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(131, "macedonian_hypaspist", "Hypaspist", Land, LandCombat, Melee, Tech("iron_working"), 100, 2, 2, 2, 38, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 5, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(132, "macedonian_hetairoi", "Hetairoi", Land, LandCombat, HeavyCavalry, Tech("horseback_riding"), 100, 4, 2, 2, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "replaceable_parts", "knight", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique, free_promotion, basilikoi_cavalry]);
+    unit!(144, "babylonian_sabum_kibittum", "Sabum Kibittum", Land, LandCombat, Melee, Start, 35, 3, 3, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(145, "portuguese_nau", "Nau", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 2, 55, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean, unique, free_promotion]);
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
@@ -294,6 +296,13 @@ pub(crate) fn install(r: &mut Ruleset) {
             unit.modifiers.push(crate::ModifierDef {
                 target:crate::TargetKind::Unit,channel:crate::Channel::SupportPercent,
                 predicate:Always,op:crate::Channel::SupportPercent.scalar(50),
+            });
+        }
+        if unit.key=="babylonian_sabum_kibittum" {
+            use crate::Predicate::*;
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:Any(vec![CombatVsUnitClass(crate::UnitClass::HeavyCavalry),CombatVsUnitClass(crate::UnitClass::LightCavalry)]),op:crate::ModifierOp::Add(17),
             });
         }
         if unit.key=="macedonian_hetairoi" {
@@ -345,7 +354,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 133);
+        assert_eq!(r.units.len(), 135);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

@@ -102,6 +102,7 @@ pub struct StockIds {
     pub pairidaeza: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
     pub ski_resort: ImprovementKind,
+    pub feitoria: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,

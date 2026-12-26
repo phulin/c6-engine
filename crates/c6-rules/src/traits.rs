@@ -209,6 +209,18 @@ pub(crate) fn populate(
             city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
             city(StockpileCapacity, HasBuilding(building("seaport")), 10),
         ],
+        C::Portugal => vec![
+            ModifierDef::flag(crate::RuleFlag::NoForeignLandTrade, Always),
+            ModifierDef::flag(crate::RuleFlag::TraderEmbark, Always),
+            player(InternationalTradeYieldPercent, 50),
+            player(TradeWaterRange, 15),
+            effect(
+                City,
+                TradeSent,
+                Always,
+                PerDestinationImprovement(ids.feitoria, Y::whole(0, 1, 4, 0, 0, 0)),
+            ),
+        ],
         C::Babylon => vec![player(EurekaPercent, 100), local(Always, 0, -50, 0)],
         C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
         C::Russia => vec![plot(Terrain(T::Tundra), production + faith)],
@@ -347,7 +359,15 @@ pub(crate) fn populate(
                 }),
             ),
         ],
-        Leader::Joao => vec![effect(Unit, SightRange, Always, Add(1))],
+        Leader::Hammurabi => vec![ModifierDef::flag(
+            crate::RuleFlag::FirstDistrictReward,
+            Always,
+        )],
+        Leader::Joao => vec![
+            effect(Unit, SightRange, Always, Add(1)),
+            ModifierDef::flag(crate::RuleFlag::CityStateOpenBorders, Always),
+            player(TradeCapacityOnMeeting, 1),
+        ],
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
         Leader::Alexander => vec![
             player(WearinessPercent, -100),

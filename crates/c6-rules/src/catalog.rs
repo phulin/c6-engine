@@ -129,6 +129,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         oil_well,
         mountain_tunnel,
         ski_resort,
+        feitoria,
         missile_silo,
         airstrip,
         kampung,
@@ -388,6 +389,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let infantry = unit("infantry");
     let galley = unit("galley");
     let caravel = unit("caravel");
+    r.improvements[feitoria.index()].exclusive_builder = Some(unit("portuguese_nau"));
     let trader = unit("trader");
     let missionary = unit("missionary");
     let apostle = unit("apostle");
@@ -836,6 +838,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         pairidaeza,
         mountain_tunnel,
         ski_resort,
+        feitoria,
         wheat,
         cattle,
         stone,

@@ -527,6 +527,7 @@ pub(super) fn finish_funded(
                 c6_state::quests::Quest::ZoneDistrict(kind),
             );
             crate::progression::boosts::district(rules, world, owner, kind, plot);
+            crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
             if rules.district(kind).specialty {
                 crate::progression::ages::record_with_rules(
                     rules,
@@ -589,7 +590,9 @@ pub fn can_build_improvement(
         .improvements
         .get(kind.index())
         .ok_or("unknown improvement")?;
-    let capable = if idef.engineer_only {
+    let capable = if let Some(required) = idef.exclusive_builder {
+        unit.kind == required
+    } else if idef.engineer_only {
         udef.flags.engineer
     } else {
         udef.flags.can_improve
@@ -666,7 +669,54 @@ pub(crate) fn improvement_site(
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    let valid_territory = if idef.neutral_site {
+    if idef.adjacent_land || idef.requires_adjacent_bonus_or_luxury {
+        let neighbors = b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option);
+        if idef.adjacent_land && !neighbors.clone().any(|n| !b.terrain(n).is_water()) {
+            return Err("requires adjacent land");
+        }
+        if idef.requires_adjacent_bonus_or_luxury
+            && !neighbors.into_iter().any(|n| {
+                let resource = if player.visible.contains(n.index()) {
+                    b.resource(n)
+                        .filter(|&k| state.sees_resource(player, rules.resource(k)))
+                } else if player.discovered.contains(n.index()) {
+                    let k = player.remembered[n.index()].resource;
+                    k.is_some().then_some(k)
+                } else {
+                    None
+                };
+                resource.is_some_and(|k| {
+                    matches!(
+                        rules.resource(k).class,
+                        c6_rules::ResourceClass::Bonus | c6_rules::ResourceClass::Luxury
+                    )
+                })
+            })
+        {
+            return Err("requires adjacent bonus or luxury resource");
+        }
+    }
+    let valid_territory = if idef.only_open_borders {
+        b.owner(plot).is_some_and(|host| {
+            host != actor
+                && !state.is_at_war(actor, host)
+                && (state.diplomacy().has_open_borders(host, actor)
+                    || (state
+                        .players()
+                        .get(host)
+                        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+                        && crate::movement::borders::influence_pass(
+                            rules,
+                            state,
+                            actor,
+                            state.suzerain(host),
+                        )))
+        })
+    } else if idef.neutral_site {
         b.owner(plot).is_none_or(|owner| owner == actor)
     } else {
         b.owner(plot)
@@ -814,7 +864,18 @@ pub fn apply_build_improvement(
         super::culture_bomb::trigger(rules, world, city, plot);
         reassign_citizens(rules, world, city);
     }
-    consume_builder_charge(world, builder_id);
+    // XP2 exhausts a combat builder's movement on its last charge.
+    // Embarked builders and civilians are consumed.
+    let unit = world.state().units().get(builder_id).unwrap();
+    if unit.charges == 1 && !unit.embarked && rules.unit(unit.kind).is_combat() {
+        world.edit_unit(builder_id, |u| {
+            u.charges = 0;
+            u.movement = MovementPoints::ZERO;
+            u.acted_this_turn = true;
+        });
+    } else {
+        consume_builder_charge(world, builder_id);
+    }
 }
 
 pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
