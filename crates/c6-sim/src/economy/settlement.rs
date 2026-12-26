@@ -8,7 +8,7 @@ use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId};
-use c6_rules::{Channel, CompiledRules, ResourceClass, TargetKind};
+use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, ProductionItem, WorldMut};
 
 /// Standard Civ VI growth threshold from population `pop` to `pop + 1` (in hundredths).
@@ -217,34 +217,16 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
     if cities.is_empty() {
         return;
     }
-    let mut unique_lux = c6_core::BitMask64::EMPTY;
-    for &(k, n) in &player.free_luxuries {
-        if n > 0 {
-            unique_lux.insert(k.index());
-        }
-    }
-    let b = world.state().board();
-    for &cid in cities {
-        let Some(c) = world.state().cities().get(cid) else {
-            continue;
-        };
-        for &p in &c.territory {
-            if let Some(res) = b.resource(p) {
-                let rdef = rules.resource(res);
-                if rdef.class == ResourceClass::Luxury
-                    && (p == c.plot
-                        || b.has_structure(p)
-                        || (b.improvement(p) == Some(rdef.improvement)
-                            && !b.is_improvement_pillaged(p)))
-                {
-                    unique_lux.insert(res.index());
-                }
-            }
-        }
-    }
-    let mut resources: Vec<_> = unique_lux
-        .iter_ones()
-        .map(|i| usize::from(rules.resources[i].amenities))
+    let available = super::luxuries::inventory(rules, world.state(), player);
+    let mut resources: Vec<_> = rules
+        .resources
+        .iter()
+        .zip(available)
+        .filter_map(|(res, supply)| {
+            supply
+                .provides_amenities()
+                .then_some(usize::from(res.amenities))
+        })
         .collect();
     resources.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
     let rank = resources.last().is_some_and(|&n| n < cities.len());

@@ -805,6 +805,8 @@ mod casus;
 mod conquest;
 #[path = "phase4/deals.rs"]
 mod deals;
+#[path = "phase4/luxuries.rs"]
+mod luxuries;
 #[path = "phase4/pacts.rs"]
 mod pacts;
 #[path = "phase4/promises.rs"]

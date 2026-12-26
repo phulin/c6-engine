@@ -37,7 +37,7 @@ fn check_payment(
     state: &GameState,
     from: PlayerId,
     to: PlayerId,
-    payment: Payment,
+    payment: &Payment,
     check_balance: bool,
 ) -> Result<(), &'static str> {
     let payer = state.players().get(from).ok_or("unknown player")?;
@@ -50,6 +50,31 @@ fn check_payment(
             || payer.diplomatic_favor < i32::from(payment.favor))
     {
         return Err("insufficient gold or favor");
+    }
+    if !payment.luxuries.is_empty() {
+        // Only validate a partner's private balance at acceptance. An offer
+        // cannot be used to inspect another player's unrevealed resources.
+        let mut inventory =
+            check_balance.then(|| crate::economy::luxuries::inventory(rules, state, payer));
+        for &(k, n) in &payment.luxuries {
+            if n == 0
+                || rules
+                    .resources
+                    .get(k.index())
+                    .is_none_or(|r| r.class != ResourceClass::Luxury)
+            {
+                return Err("invalid luxury shipment");
+            }
+            if let Some(stock) = inventory.as_mut() {
+                let item = &mut stock[k.index()];
+                if item.available() < i32::from(n) {
+                    return Err("insufficient domestic luxury copies");
+                }
+                // A second line for the same resource can only use copies
+                // that are still available after the first line.
+                item.exported += i32::from(n);
+            }
+        }
     }
     if let Some((kind, amount)) = payment.strategic {
         if amount == 0
@@ -196,20 +221,20 @@ pub(crate) fn prepare(
             }
         }
     }
-    check_payment(rules, ids, state, from, to, terms.give, true)?;
+    check_payment(rules, ids, state, from, to, &terms.give, true)?;
     check_payment(
         rules,
         ids,
         state,
         to,
         from,
-        terms.request,
+        &terms.request,
         plan.status == Status::Accepted,
     )?;
     Ok(plan)
 }
 
-fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: Payment) {
+fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: &Payment) {
     for (id, sign) in [(from, -1i32), (to, 1)] {
         let mut p = world.player_mut(id).unwrap();
         p.gold += i64::from(sign) * i64::from(payment.gold) * 100;
@@ -240,13 +265,15 @@ pub(crate) fn apply(
             super::conquest::settle(rules, world, from, to, &items, events);
         }
         let t = &d.terms;
-        transfer(world, d.from, d.to, t.give);
-        transfer(world, d.to, d.from, t.request);
+        transfer(world, d.from, d.to, &t.give);
+        transfer(world, d.to, d.from, &t.request);
         // Treaty dates are inclusive in XP2. Keep any payments separate so
         // renewal cannot extend their term or add a thirty-first payment.
         d.active = true;
         d.expires = world.state().turn() + DURATION;
-        let recurring = t.give.open_borders
+        let recurring = !t.give.luxuries.is_empty()
+            || !t.request.luxuries.is_empty()
+            || t.give.open_borders
             || t.request.open_borders
             || t.give.gold_per_turn != t.request.gold_per_turn;
         if t.alliance.is_some() || t.friendship {

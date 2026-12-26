@@ -249,9 +249,9 @@ impl DiplomacyMatrix {
             alliance = alliance.or(t.alliance);
             friendship |= t.friendship;
             let (first, second) = if deal.from == a {
-                (t.give, t.request)
+                (&t.give, &t.request)
             } else {
-                (t.request, t.give)
+                (&t.request, &t.give)
             };
             ab |= first.open_borders;
             ba |= second.open_borders;
@@ -471,12 +471,15 @@ impl DiplomacyMatrix {
 }
 
 /// Amounts are in whole gold, favor points and stockpile units.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Payment {
     pub gold: u32,
     pub gold_per_turn: u16,
     pub favor: u16,
     pub strategic: Option<(c6_core::ResourceKind, u16)>,
+    /// Resource and number of copies supplied for the 30-turn agreement.
+    #[serde(default)]
+    pub luxuries: Vec<(c6_core::ResourceKind, u16)>,
     pub open_borders: bool,
 }
 

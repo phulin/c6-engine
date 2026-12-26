@@ -7,6 +7,7 @@ pub mod construction;
 mod culture_bomb;
 pub(crate) mod defenses;
 pub(crate) mod district_cost;
+pub mod luxuries;
 mod placement;
 pub mod power;
 mod production;

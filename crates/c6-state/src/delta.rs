@@ -269,7 +269,9 @@ impl DeltaLog {
             }
             Delta::DiplomaticOpinionChanged { .. } => self.dirty.set(DirtyMask::MODIFIERS),
             Delta::DiplomacyChanged { .. } => {
-                self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
+                // Trade shipments, wars and changes in suzerainty all alter luxury access.
+                self.dirty
+                    .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::AMENITIES);
             }
             Delta::SightOriginChanged { .. }
             | Delta::SightGeometryChanged
