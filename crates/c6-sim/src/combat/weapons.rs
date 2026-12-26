@@ -191,7 +191,7 @@ pub(crate) fn apply(
             world.set_improvement_pillaged(plot, true);
         }
         world.set_route(plot, RouteTier::None);
-        world.remove_camp(plot);
+        world.remove_camp(rules, plot);
         let duration = strike.device.duration().max(world.state().fallout(plot));
         world.set_fallout(plot, duration);
     }

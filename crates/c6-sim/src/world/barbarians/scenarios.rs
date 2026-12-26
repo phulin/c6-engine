@@ -199,7 +199,7 @@ fn blocked_spawns_reset_the_timer_and_retired_names_do_not_replace_unused_ones()
         (0, 0)
     );
     let mut w = s.world_mut(&mut log);
-    w.remove_camp(CAMP);
+    w.remove_camp(c6_rules::stock_rules().0, CAMP);
     w.place_camp(PlotId::new(155), 1);
     run(&mut s, 1);
     assert!(!s.tribes()[0].alive);

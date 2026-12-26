@@ -471,6 +471,11 @@ pub struct UnitDef {
 }
 
 impl UnitDef {
+    /// Placement uses separate layers for traders, spies and religious units.
+    pub fn on_primary_layer(&self) -> bool {
+        !self.flags.spy && self.activates_on_entry()
+    }
+
     /// UnitActivateImprovement excludes trade units and CLASS_RELIGIOUS_ALL.
     /// Great Prophets belong to the civilian class, outside this tag.
     pub fn activates_on_entry(&self) -> bool {

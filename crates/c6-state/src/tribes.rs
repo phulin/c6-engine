@@ -9,6 +9,9 @@ pub struct Tribe {
     pub name: TribeName,
     pub camp: PlotId,
     pub alive: bool,
+    /// Owner of the first non-barbarian unit on the destroyed camp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rampage_target: Option<PlayerId>,
     pub defender: UnitId,
     pub scout: UnitId,
     pub boldness: i32,

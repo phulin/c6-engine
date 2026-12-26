@@ -217,12 +217,12 @@ mod tests {
         let p = PlotId::new(112);
         assert_eq!(score(w.state(), p, 4), None);
         assert_eq!(score(w.state(), PlotId::new(113), 4), Some(15));
-        w.remove_camp(CAMP);
+        w.remove_camp(c6_rules::stock_rules().0, CAMP);
         assert_eq!(score(w.state(), p, 4), Some(13));
         let other = PlotId::new(115);
         w.place_camp(other, 1);
         start(&mut w, other, 2);
-        w.remove_camp(other);
+        w.remove_camp(c6_rules::stock_rules().0, other);
         assert_eq!(score(w.state(), p, 4), Some(2 * 3 + 7));
     }
 
@@ -279,7 +279,7 @@ mod tests {
         let mut s = setup();
         let mut log = DeltaLog::new();
         let mut w = s.world_mut(&mut log);
-        w.remove_camp(CAMP);
+        w.remove_camp(c6_rules::stock_rules().0, CAMP);
         w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
         for _ in 0..5 {
             w.add_player(Player::new(
@@ -311,7 +311,8 @@ mod tests {
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 2);
         assert!(s.board().geometry().distance(first, s.camps()[1].plot) > 7);
-        s.world_mut(&mut log).remove_camp(first);
+        s.world_mut(&mut log)
+            .remove_camp(c6_rules::stock_rules().0, first);
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 2);
         assert_eq!(s.tribes().len(), 3);

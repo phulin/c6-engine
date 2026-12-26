@@ -632,6 +632,11 @@ impl<'a> PlayerView<'a> {
         self.iter_legal_step_moves(unit).collect()
     }
 
+    pub fn movement_allowance(&self, unit: UnitId) -> Option<c6_core::MovementPoints> {
+        self.own_unit(unit)?;
+        Some(movement::max_movement(self.rules, self.state, unit))
+    }
+
     /// Validate one intended destination without evaluating the other edges.
     pub fn can_step(&self, unit: UnitId, to: PlotId) -> bool {
         movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
@@ -650,6 +655,37 @@ impl<'a> PlayerView<'a> {
 
     pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
         self.iter_legal_attacks(unit).collect()
+    }
+
+    /// Resolve the visible defender, including a garrisoned city, before
+    /// choosing a firing position. The caller need not be in range yet.
+    pub fn visible_target(&self, mode: AttackMode, plot: PlotId) -> Option<combat::CombatTarget> {
+        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
+            return None;
+        }
+        combat::resolve_target_on_plot(self.rules, self.state, self.runtime, self.actor, mode, plot)
+    }
+
+    /// A single attack legality check, without computing damage forecasts.
+    pub fn can_attack(&self, unit: UnitId, mode: AttackMode, plot: PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && self.is_visible(plot)
+            && combat::prepare_unit_attack(
+                self.rules,
+                self.state,
+                self.runtime,
+                self.actor,
+                unit,
+                mode,
+                plot,
+            )
+            .is_ok()
+    }
+
+    pub fn ring(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
+        let g = self.state.board().geometry();
+        g.neighborhood(center, radius)
+            .filter(move |&p| g.distance(center, p) == u32::from(radius))
     }
 
     /// Current maximum weapon reach, including range modifiers.

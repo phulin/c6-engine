@@ -1,5 +1,6 @@
 //! One observed movement batch per activation. Re-evaluate attacks against
 //! the live view between orders, including after a unit changes position.
+mod rampage;
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain, PlunderKind};
@@ -22,6 +23,10 @@ pub struct Activation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
+    #[serde(default)]
+    rampage_complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    follow_up: Option<(UnitId, PlotId, AttackMode)>,
 }
 
 impl Activation {
@@ -37,6 +42,8 @@ impl Activation {
         self.key = Some(key);
         self.replan();
         self.done.clear();
+        self.rampage_complete = false;
+        self.follow_up = None;
     }
 }
 
@@ -139,6 +146,12 @@ impl NpcAiState {
             targets.index_orders(v, &self.operations);
         }
         targets.refresh(v);
+        if !self.activation.rampage_complete
+            && v.player().kind == c6_state::PlayerKind::Barbarian
+            && let Some(command) = self.activation.rampage(v, targets, scratch)
+        {
+            return command;
+        }
         let mut best = None;
         let mut priority = i32::MIN;
         for (id, u) in v.owned_units() {

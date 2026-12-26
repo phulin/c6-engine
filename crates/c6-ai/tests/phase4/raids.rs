@@ -1,3 +1,5 @@
+#[path = "raids/rampage.rs"]
+mod rampage;
 use super::*;
 use c6_ai::NpcDriver;
 use c6_core::{Rng, TribeId};

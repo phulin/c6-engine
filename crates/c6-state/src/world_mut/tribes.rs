@@ -4,6 +4,39 @@ use c6_core::TribeId;
 use c6_rules::barbarians::TribeName;
 
 impl WorldMut<'_> {
+    pub fn remove_camp(&mut self, rules: &c6_rules::CompiledRules, plot: PlotId) -> bool {
+        if !self.state.board.camps.remove(plot.index()) {
+            return false;
+        }
+        // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
+        let occupant = self.state.units().iter().find_map(|(_, u)| {
+            (u.plot == plot
+                && rules.unit(u.kind).on_primary_layer()
+                && self.state.players().get(u.owner)?.kind != crate::PlayerKind::Barbarian)
+                .then_some(u.owner)
+        });
+        // A camp may have been founded again on a previous tribe's site.
+        for (i, t) in self.state.tribes.iter_mut().enumerate() {
+            if t.camp != plot {
+                continue;
+            }
+            t.alive = false;
+            t.rampage_target = occupant.or(t.rampage_target);
+            t.report = None;
+            t.delivered.clear();
+            t.raided.clear();
+            t.expedition = None;
+            t.muster = None;
+            t.defender = UnitId::NONE;
+            self.deltas.push(Delta::TribeChanged {
+                tribe: TribeId::from_index(i),
+            });
+        }
+        self.state.camps.retain(|c| c.plot != plot);
+        self.deltas.push(Delta::PlotChanged { plot });
+        true
+    }
+
     pub fn start_tribe(&mut self, camp: PlotId, name: TribeName) -> Option<TribeId> {
         let site = self
             .state
@@ -15,6 +48,7 @@ impl WorldMut<'_> {
             name,
             camp,
             alive: true,
+            rampage_target: None,
             defender: UnitId::NONE,
             scout: UnitId::NONE,
             boldness: 0,

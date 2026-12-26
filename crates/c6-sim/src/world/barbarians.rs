@@ -96,7 +96,7 @@ fn disperse(
     } else {
         None
     };
-    if !world.remove_camp(plot) {
+    if !world.remove_camp(rules, plot) {
         return false;
     }
     if let Some(mut p) = world.player_mut(actor) {

@@ -758,33 +758,6 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn remove_camp(&mut self, plot: PlotId) -> bool {
-        if self.state.board.camps.remove(plot.index()) {
-            if let Some(id) = self
-                .state
-                .camps
-                .iter()
-                .find(|c| c.plot == plot)
-                .and_then(|c| c.tribe)
-            {
-                self.edit_tribe(id, |t| {
-                    t.alive = false;
-                    t.report = None;
-                    t.delivered.clear();
-                    t.raided.clear();
-                    t.expedition = None;
-                    t.muster = None;
-                    t.defender = UnitId::NONE;
-                });
-            }
-            self.state.camps.retain(|c| c.plot != plot);
-            self.deltas.push(Delta::PlotChanged { plot });
-            true
-        } else {
-            false
-        }
-    }
-
     pub fn place_village(&mut self, plot: PlotId) {
         self.state.board.villages.insert(plot.index());
         self.deltas.push(Delta::PlotChanged { plot });
