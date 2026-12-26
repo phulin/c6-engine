@@ -340,12 +340,9 @@ fn counter_yield(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerI
         Channel::CounterspySciencePerLevel,
     );
     if science > 0 {
-        crate::progression::credit_science(
-            rules,
-            world,
-            owner,
-            science * 100 * (1 + i32::from(rank)),
-        );
+        let amount =
+            world.state().game_speed().adjust_q8(science * 256) * (1 + i32::from(rank)) * 100 / 256;
+        crate::progression::credit_science(rules, world, owner, amount);
     }
 }
 
@@ -357,7 +354,7 @@ fn mission_duration(
     mission: Mission,
 ) -> u32 {
     if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
-        return 16;
+        return state.game_speed().adjust(16) as u32;
     }
     let mut ctx = modifiers::EvalContext::for_player(actor);
     ctx.plot = agent
@@ -382,7 +379,9 @@ fn mission_duration(
     } else {
         8
     };
-    (turns * (100 + (change - reduction).min(0)) / 100).max(0) as u32
+    state
+        .game_speed()
+        .adjust((turns * (100 + (change - reduction).min(0)) / 100).max(0)) as u32
 }
 
 pub(crate) fn apply(
@@ -450,10 +449,14 @@ pub(crate) fn apply(
                 )
                 .clamp(0, 100) as u8,
             );
+            let travel = state.game_speed().adjust(i32::from(travel)) as u32;
             let establish = if owner == actor {
                 0
             } else {
-                3 * u32::from(100u8.saturating_sub(reduction)) / 100
+                state
+                    .game_speed()
+                    .adjust(3 * i32::from(100u8.saturating_sub(reduction)) / 100)
+                    as u32
             };
             world.edit_spies(actor, |agents| {
                 agents[spy as usize].as_mut().unwrap().station = Some(Station {
@@ -462,7 +465,7 @@ pub(crate) fn apply(
                     assignment: Some(Assignment {
                         siphon: 0,
                         mission: Mission::Travel,
-                        completes: turn + u32::from(travel) + establish,
+                        completes: turn + travel + establish,
                     }),
                 })
             });
@@ -529,9 +532,12 @@ fn reward(
         | Mission::Travel
         | Mission::Counterspy
         | Mission::GuardDistrict(_) => {}
-        Mission::GainSources => {
-            world.add_spy_sources(actor, s.owner, s.city, world.state().turn() + 24)
-        }
+        Mission::GainSources => world.add_spy_sources(
+            actor,
+            s.owner,
+            s.city,
+            world.state().turn() + world.state().game_speed().adjust(24) as u32,
+        ),
         Mission::NeutralizeGovernor => {
             if let Some(p) = world.state().players().get(s.owner)
                 && let Some(g) = p.governor_at(s.city)

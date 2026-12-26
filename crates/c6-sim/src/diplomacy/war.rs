@@ -108,9 +108,9 @@ pub fn can_make_peace(
     if !matches!(
         s.diplomacy().war_cause(actor, target),
         Some(WarCause::Suzerain(_))
-    ) && s.turn() < rel.war_declared_turn + 10
+    ) && s.turn() < rel.war_declared_turn + s.game_speed().half(10) as u32
     {
-        return Err("war must last at least 10 turns before peace");
+        return Err("minimum war duration has not elapsed");
     }
     Ok(())
 }

@@ -47,7 +47,10 @@ pub(super) fn step(sim: &Simulator, turn: u32) -> Simulator {
 }
 
 fn attacked(net: i32, known: bool) -> Simulator {
-    let (mut sim, ()) = scenario(&[PlayerKind::Major; 4], |w| {
+    attack_at_speed(net, known, c6_rules::GameSpeed::Standard)
+}
+fn attack_at_speed(net: i32, known: bool, speed: c6_rules::GameSpeed) -> Simulator {
+    let (mut sim, ()) = scenario_at_speed(&[PlayerKind::Major; 4], speed, |w| {
         for (p, x) in [(A, 2), (B, 9), (C, 15)] {
             found(w, p, x);
             let mut player = w.player_mut(p).unwrap();
@@ -450,4 +453,36 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
         ),
         (2, 4)
     );
+}
+
+#[test]
+fn special_session_spacing_scales_but_proposal_fee_and_last_day_stay_fixed() {
+    use c6_rules::GameSpeed::*;
+    for (speed, spacing, duration) in [
+        (Online, 10, 20),
+        (Quick, 12, 25),
+        (Epic, 20, 40),
+        (Marathon, 30, 60),
+    ] {
+        let sim = attack_at_speed(200, true, speed);
+        let last = |turn| {
+            branch(&sim, B, |w| {
+                w.set_turn(40);
+                w.edit_congress(|c| c.last_special_session = Some(turn));
+            })
+        };
+        assert!(last(40 - spacing).validate(B, &request()).is_err());
+        let mut proposer = last(39 - spacing);
+        proposer.execute(B, request()).unwrap();
+        assert_eq!(
+            proposer.state().players().get(B).unwrap().diplomatic_favor,
+            70
+        );
+        let mut voted = step(&proposer, 41);
+        voted.execute(A, ballot(false, 1)).unwrap();
+        voted.execute(B, ballot(true, 1)).unwrap();
+        voted.execute(C, ballot(true, 1)).unwrap();
+        let e = voted.state().congress().emergency(KEY).unwrap();
+        assert_eq!((e.start, e.end), (41, 41 + duration + 1));
+    }
 }

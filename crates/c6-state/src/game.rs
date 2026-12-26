@@ -589,10 +589,7 @@ impl GameState {
         }
         self.suzerain(city_state).is_some_and(|owner| {
             owner == player
-                || self
-                    .diplomacy
-                    .ally_at_level(player, c6_rules::Alliance::Economic, 3)
-                    == Some(owner)
+                || self.ally_at_level(player, c6_rules::Alliance::Economic, 3) == Some(owner)
         })
     }
 

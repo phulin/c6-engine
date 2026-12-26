@@ -198,7 +198,6 @@ pub(crate) fn influence_income(
     let disabled =
         crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::DisableInfluence, &ctx);
     let ally_bonus = state
-        .diplomacy()
         .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
         .map_or(0, |ally| {
             state
@@ -211,12 +210,16 @@ pub(crate) fn influence_income(
                 })
                 .count() as i32
         });
+    let threshold = state
+        .game_speed()
+        .adjust(i32::from(gov.influence_threshold))
+        * 100;
     let mut p = world.player_mut(actor).unwrap();
     if disabled {
         return;
     }
     *p.influence_points_mut() += (gov.influence as i32 + bonus + ally_bonus) * 100;
-    let threshold = gov.influence_threshold as i32 * 100;
+
     while threshold > 0 && p.influence_points >= threshold {
         *p.influence_points_mut() -= threshold;
         p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
@@ -329,7 +332,14 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
     let allies = state
         .diplomacy()
         .allies(actor)
-        .map(|(id, _)| i32::from(state.diplomacy().get(actor, id).alliance_level()))
+        .map(|(id, _)| {
+            i32::from(
+                state
+                    .diplomacy()
+                    .get(actor, id)
+                    .alliance_level(state.game_speed()),
+            )
+        })
         .sum::<i32>();
     let mut p = world.player_mut(actor).unwrap();
     p.set_diplomatic_favor(

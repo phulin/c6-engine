@@ -488,7 +488,12 @@ pub fn sum_i32(
                 let strongest = state
                     .diplomacy()
                     .allies(ctx.player)
-                    .map(|(id, _)| state.diplomacy().get(ctx.player, id).alliance_level())
+                    .map(|(id, _)| {
+                        state
+                            .diplomacy()
+                            .get(ctx.player, id)
+                            .alliance_level(state.game_speed())
+                    })
                     .max()
                     .unwrap_or(0);
                 total += pct * i32::from(strongest);

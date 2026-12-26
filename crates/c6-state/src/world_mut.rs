@@ -870,7 +870,13 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.set_alliance_points(a, b, points);
         // Ordinary progress cannot change the shared sight graph.
         self.deltas.push(
-            if old.alliance_level() != self.state.diplomacy.get(a, b).alliance_level() {
+            if old.alliance_level(self.state.game_speed())
+                != self
+                    .state
+                    .diplomacy
+                    .get(a, b)
+                    .alliance_level(self.state.game_speed())
+            {
                 Delta::DiplomacyChanged { a, b }
             } else {
                 Delta::DiplomaticOpinionChanged { a, b }

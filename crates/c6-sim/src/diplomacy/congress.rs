@@ -48,7 +48,7 @@ pub(crate) fn validate_with_rules(
     {
         return Err("invalid vote by emergency target");
     }
-    if vote.votes == 0 || vote.cost() > player.diplomatic_favor {
+    if vote.votes == 0 || vote.cost(state.game_speed()) > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");
     }
     if !choices(r, state, actor, vote.choice.target.issue()).contains(&vote.choice.target) {
@@ -67,7 +67,8 @@ pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
 }
 
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
-    *world.player_mut(actor).unwrap().diplomatic_favor_mut() -= vote.cost();
+    let cost = vote.cost(world.state().game_speed());
+    *world.player_mut(actor).unwrap().diplomatic_favor_mut() -= cost;
     world.edit_congress(|session| session.ballots.push((actor, vote)));
 }
 
@@ -76,6 +77,7 @@ pub(crate) fn resolve(
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
+    let speed = world.state().game_speed();
     let mut ballots = Vec::new();
     let mut agenda = Vec::new();
     world.edit_congress(|session| {
@@ -133,7 +135,7 @@ pub(crate) fn resolve(
                         c6_rules::Channel::DiplomaticVoteRefundPercent,
                         &crate::modifiers::EvalContext::for_player(id),
                     );
-                    v.cost() * pct / 100
+                    v.cost(speed) * pct / 100
                 } else {
                     0
                 };
@@ -143,9 +145,9 @@ pub(crate) fn resolve(
                 p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(1));
             } else {
                 let refund = if v.choice.support == winner.support {
-                    v.cost() / 2
+                    v.cost(speed) / 2
                 } else {
-                    v.cost()
+                    v.cost(speed)
                 };
                 p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
             }
@@ -168,13 +170,14 @@ pub(crate) fn advance_with_rules(
     events: &mut Vec<GameEvent>,
 ) {
     let turn = world.state().turn();
+    let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
     let era = world.state().world_era();
     if era < Era::Medieval {
         return;
     }
     if !world.state().congress().agenda.is_empty()
         || emergency::open(world, events)
-        || turn < world.state().congress().next_session.max(INTERVAL)
+        || turn < world.state().congress().next_session.max(interval)
     {
         return;
     }
@@ -189,7 +192,7 @@ pub(crate) fn advance_with_rules(
                 .iter()
                 .any(|e| e.key == *key && e.accepting_scores())
         });
-        session.next_session = turn + INTERVAL;
+        session.next_session = turn + interval;
         session.agenda = selection;
     });
     events.push(GameEvent::CongressOpened);

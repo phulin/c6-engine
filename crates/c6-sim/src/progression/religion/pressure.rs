@@ -127,8 +127,7 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
                 amount += route.outgoing + route.returning;
             }
             if amount > 0 && !blocked(s, target, faith, actor) {
-                if s.diplomacy()
-                    .ally_at_level(source_owner, Alliance::Religious, 3)
+                if s.ally_at_level(source_owner, Alliance::Religious, 3)
                     .and_then(|id| s.players().get(id)?.religion)
                     .is_some_and(|ally_religion| target.followers(ally_religion) == 0)
                 {

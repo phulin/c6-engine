@@ -1,6 +1,6 @@
 //! XP2 alliance points use quarter units and belong to the pair, independently
 //! of the agreement type. Only active alliances change the balance.
-use super::deals::DURATION;
+use super::deals::treaty_duration;
 use crate::{
     modifiers::{self, EvalContext},
     progression,
@@ -57,11 +57,13 @@ pub(super) fn check_chemistry(
     b: PlayerId,
 ) {
     for id in [a, b] {
-        if w.state()
-            .diplomacy()
-            .allies(id)
-            .any(|(other, _)| w.state().diplomacy().get(id, other).alliance_level() >= 2)
-        {
+        if w.state().diplomacy().allies(id).any(|(other, _)| {
+            w.state()
+                .diplomacy()
+                .get(id, other)
+                .alliance_level(w.state().game_speed())
+                >= 2
+        }) {
             progression::boost_tech(rules, w, id, ids.chemistry);
         }
     }
@@ -69,7 +71,7 @@ pub(super) fn check_chemistry(
 
 pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>) {
     // Points are awarded before expiry. Research sharing follows expiry,
-    // counts from the latest declaration and starts only after round 30.
+    // counts from the latest declaration and starts only after the first research period.
     for i in 0..w.state().diplomacy().deals().len() {
         let s = w.state();
         let deal = &s.diplomacy().deals()[i];
@@ -88,13 +90,17 @@ pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>
         let old = s.diplomacy().get(a, b);
         let points = old.alliance_points + points_per_turn(rules, s, a, b);
         w.set_alliance_points(a, b, points);
-        let level = w.state().diplomacy().get(a, b).alliance_level();
-        if level != old.alliance_level() {
+        let level = w
+            .state()
+            .diplomacy()
+            .get(a, b)
+            .alliance_level(w.state().game_speed());
+        if level != old.alliance_level(w.state().game_speed()) {
             check_chemistry(rules, ids, w, a, b);
         }
         if kind == Alliance::Research
             && level >= 2
-            && w.state().turn() > DURATION
+            && w.state().turn() > treaty_duration(w.state())
             && w.state().turn() == expires
         {
             for (id, other) in [(a, b), (b, a)] {
@@ -114,7 +120,6 @@ pub(crate) fn add_yields(
 ) {
     if total.culture != 0
         && let Some(ally) = s
-            .diplomacy()
             .ally_at_level(actor, Alliance::Cultural, 3)
             .and_then(|id| s.players().get(id))
     {
@@ -131,7 +136,6 @@ pub(crate) fn add_yields(
         total.culture += shared * 100 / 256;
     }
     if let Some(religion) = s
-        .diplomacy()
         .ally_at_level(actor, Alliance::Religious, 3)
         .and_then(|id| s.players().get(id)?.religion)
         && let Some(p) = s.players().get(actor)

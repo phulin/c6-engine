@@ -88,7 +88,7 @@ impl Policy for HeuristicPolicy {
                                 votes: vote.votes + 1,
                                 ..vote
                             })
-                            .cost()
+                            .cost(view.game_speed())
                                 <= view.player().diplomatic_favor
                         {
                             vote.votes += 1;

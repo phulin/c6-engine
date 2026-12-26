@@ -374,7 +374,6 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     // The cultural alliance adds its share after all destination modifiers.
     // GetTourismFromAlliances uses city output, excluding reciprocal sharing.
     let shared_q8 = s
-        .diplomacy()
         .ally_at_level(actor, c6_rules::Alliance::Cultural, 3)
         .map_or(0, |ally| {
             i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)

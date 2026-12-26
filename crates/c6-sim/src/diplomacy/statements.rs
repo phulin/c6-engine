@@ -314,9 +314,9 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
                 h.demands.turns_since_change = 0;
             }
         }
-        if h.denounced_on
-            .is_some_and(|start| turn.saturating_sub(start) > 30)
-        {
+        if h.denounced_on.is_some_and(|start| {
+            turn.saturating_sub(start) > w.state().game_speed().half(30) as u32
+        }) {
             h.denounced_on = None;
         }
         if h != previous {

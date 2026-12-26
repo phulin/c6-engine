@@ -88,7 +88,7 @@ pub(crate) fn apply(
         .collect();
     // The provider ticks its own counter at Influence::DoTurn. In the usual
     // seat order it receives the first tick later in this same round.
-    let duration = 30;
+    let duration = world.state().game_speed().adjust(30) as u32;
     let expires = world
         .state()
         .turn()

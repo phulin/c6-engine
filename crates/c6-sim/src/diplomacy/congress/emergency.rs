@@ -117,11 +117,12 @@ pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId, c
 
 pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = EmergencyKey> + '_ {
     let c = s.congress();
+    let interval = s.game_speed().half(15) as u32;
     let open = major(s, actor)
         && s.world_era() >= Era::Medieval
         && c.agenda.is_empty()
-        && c.last_special_session.map_or(s.turn() >= 15, |last| {
-            last == s.turn() || s.turn() > last + 15
+        && c.last_special_session.map_or(s.turn() >= interval, |last| {
+            last == s.turn() || s.turn() > last + interval
         });
     c.emergencies
         .iter()
@@ -207,12 +208,13 @@ pub(super) fn decide(
     let issue = Issue::Emergency(key);
     let entrants = super::ballots::discussion(issue, ballots, &e.entrants);
     let passed = entrants.is_some();
+    let duration = w.state().game_speed().half(key.kind.duration() as i32) as u32;
     w.edit_congress(|c| {
         let e = c.emergencies.iter_mut().find(|e| e.key == key).unwrap();
         if let Some(entrants) = entrants {
             e.stage = Stage::Approved;
             e.start = turn;
-            e.end = turn + key.kind.duration() + 1;
+            e.end = turn + duration + 1;
             e.entrants = entrants;
         } else {
             e.stage = Stage::Rejected;

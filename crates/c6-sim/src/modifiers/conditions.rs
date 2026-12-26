@@ -348,7 +348,6 @@ pub(super) fn predicate_matches(
         Predicate::MilitaryAllianceProduction => ctx.target_unit_kind.is_some_and(|kind| {
             rules.unit(kind).formation != c6_rules::FormationClass::Civilian
                 && state
-                    .diplomacy()
                     .ally_at_level(ctx.player, c6_rules::Alliance::Military, 2)
                     .is_some_and(|ally| {
                         state.players().iter().any(|(other, p)| {
@@ -361,7 +360,6 @@ pub(super) fn predicate_matches(
         }),
         Predicate::CulturalAllianceRoute => ctx.city.is_some_and(|city| {
             state
-                .diplomacy()
                 .ally_at_level(ctx.player, c6_rules::Alliance::Cultural, 2)
                 .is_some_and(|ally| {
                     state.trade_routes().iter().any(|(_, route)| {
@@ -374,7 +372,6 @@ pub(super) fn predicate_matches(
                 })
         }),
         Predicate::SharedResearch => state
-            .diplomacy()
             .ally_at_level(ctx.player, c6_rules::Alliance::Research, 3)
             .and_then(|id| state.players().get(id))
             .zip(state.players().get(ctx.player))

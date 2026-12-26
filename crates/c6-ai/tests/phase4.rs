@@ -573,6 +573,8 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
 
 #[path = "phase4/command_replay.rs"]
 mod command_replay;
+#[path = "phase4/diplomatic_speed.rs"]
+mod diplomatic_speed;
 #[path = "phase4/game_speed.rs"]
 mod game_speed;
 #[path = "phase4/world_eras.rs"]

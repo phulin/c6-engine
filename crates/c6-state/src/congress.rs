@@ -115,9 +115,9 @@ pub struct Vote {
 }
 
 impl Vote {
-    pub fn cost(self) -> i32 {
+    pub fn cost(self, speed: c6_rules::GameSpeed) -> i32 {
         let n = i32::from(self.votes);
-        5 * n * (n - 1)
+        speed.adjust(5) * n * (n - 1)
     }
 }
 

@@ -85,12 +85,24 @@ fn alliance_promotion_and_expiry_rebuild_sight_on_round_boundary() {
         .unwrap()
         .relation(B)
         .unwrap();
-    assert_eq!((rel.alliance_points, rel.alliance_level()), (320, 2));
+    assert_eq!(
+        (
+            rel.alliance_points,
+            rel.alliance_level(sim.state().game_speed())
+        ),
+        (320, 2)
+    );
     let mut sim = resume(&sim, 31, C);
     sim.execute(C, Command::EndTurn).unwrap();
     assert!(!visible(&sim));
     let rel = sim.state().diplomacy().get(B, A);
-    assert_eq!((rel.alliance_points, rel.alliance_level()), (324, 0));
+    assert_eq!(
+        (
+            rel.alliance_points,
+            rel.alliance_level(sim.state().game_speed())
+        ),
+        (324, 0)
+    );
     assert!(!rel.friendship && !rel.open_borders);
     let mut sim = resume(&sim, 32, C);
     sim.execute(C, Command::EndTurn).unwrap();
@@ -163,7 +175,13 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     for turn in 27..=56 {
         w.set_turn(turn);
         deals::settle(&mut w, &mut vec![]);
-        assert_eq!(w.state().diplomacy().get(A, B).alliance_level(), 3);
+        assert_eq!(
+            w.state()
+                .diplomacy()
+                .get(A, B)
+                .alliance_level(w.state().game_speed()),
+            3
+        );
         for (id, tech) in [(A, sim.stock_ids().writing), (B, sim.stock_ids().sailing)] {
             assert_eq!(
                 w.state()

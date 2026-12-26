@@ -6,7 +6,11 @@ use c6_state::diplomacy::{Deal, Payment, Terms};
 use c6_state::{GameState, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
 
+/// Luxury resources and gold use a fixed 30 turns even when treaties scale.
 pub const DURATION: u32 = 30;
+pub(super) fn treaty_duration(s: &GameState) -> u32 {
+    s.game_speed().half(30) as u32
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
@@ -357,7 +361,7 @@ pub(crate) fn apply(
             super::conquest::settle(rules, world, from, to, &items, events);
         }
         d.active = true;
-        d.expires = world.state().turn() + DURATION;
+        d.expires = world.state().turn() + treaty_duration(world.state());
         super::agreements::apply(rules, ids, world, &mut d, events);
         transfer(rules, world, d.from, d.to, &mut d.terms.give);
         transfer(rules, world, d.to, d.from, &mut d.terms.request);
@@ -370,10 +374,9 @@ pub(crate) fn apply(
         }
         // Treaty dates are inclusive in XP2. Keep any payments separate so
         // renewal cannot extend their term or add a thirty-first payment.
-        let recurring = !t.give.resources.is_empty()
+        let access = t.give.open_borders || t.request.open_borders;
+        let payment = !t.give.resources.is_empty()
             || !t.request.resources.is_empty()
-            || t.give.open_borders
-            || t.request.open_borders
             || t.give.gold_per_turn != t.request.gold_per_turn;
         if t.alliance.is_some() || t.friendship {
             notify(
@@ -411,7 +414,18 @@ pub(crate) fn apply(
             d.terms.alliance = None;
         }
         notify(world, Gossip::Deal, from, Some(to));
-        if recurring {
+        let fixed_expiry = world.state().turn() + DURATION;
+        if access && payment && d.expires != fixed_expiry {
+            // XP2 expires each item independently. Group only coincident deadlines.
+            let mut terms = Terms::default();
+            terms.give.open_borders = std::mem::take(&mut d.terms.give.open_borders);
+            terms.request.open_borders = std::mem::take(&mut d.terms.request.open_borders);
+            world.add_deal(Deal { terms, ..d });
+        }
+        if payment {
+            d.expires = fixed_expiry;
+        }
+        if access || payment {
             world.add_deal(d);
         }
     }

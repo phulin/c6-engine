@@ -220,7 +220,6 @@ pub(super) fn unit_strength_q8(
         });
     if method == AttackMode::Theological {
         let alliance = state
-            .diplomacy()
             .ally_at_level(unit.owner, c6_rules::Alliance::Religious, 2)
             .zip(opp_unit)
             .is_some_and(|(ally, other)| {

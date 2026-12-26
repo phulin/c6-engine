@@ -37,7 +37,7 @@ pub(super) fn default_cause(s: &GameState, a: PlayerId, b: PlayerId) -> WarCause
     if s.players()
         .get(b)
         .is_some_and(|p| p.kind == PlayerKind::Major)
-        && denounced(s, a, b, 5)
+        && denounced(s, a, b, s.game_speed().half(5) as u32)
     {
         WarCause::Formal
     } else {
@@ -74,7 +74,7 @@ pub(super) fn justified(
     let delay = if matches!(cause, Protectorate | GoldenAge) {
         0
     } else {
-        5
+        s.game_speed().half(5) as u32
     };
     if target.kind != PlayerKind::Major || !denounced(s, a, b, delay) {
         return false;
@@ -145,9 +145,9 @@ pub(super) fn justified(
         }
         Retribution => {
             civic(ids.c_early_empire)
-                && history
-                    .broken_promise_on
-                    .is_some_and(|turn| s.turn().saturating_sub(turn) < 30)
+                && history.broken_promise_on.is_some_and(|turn| {
+                    s.turn().saturating_sub(turn) < s.game_speed().half(30) as u32
+                })
         }
         Emergency | Surprise | DefensivePact | Suzerain(_) => false,
     }

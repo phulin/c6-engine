@@ -87,9 +87,14 @@ impl WorldMut<'_> {
     }
 
     pub fn end_war(&mut self, a: PlayerId, b: PlayerId, treaty: bool) {
+        let turns = if treaty {
+            self.state.game_speed().half(10) as u32
+        } else {
+            0
+        };
         self.state
             .diplomacy
-            .set_war(a, b, None, self.state.turn, if treaty { 10 } else { 0 });
+            .set_war(a, b, None, self.state.turn, turns);
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
 

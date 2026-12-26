@@ -4,8 +4,12 @@ use c6_sim::espionage::{self, Order, Outcome};
 use c6_state::{ProductionItem, espionage::Mission};
 
 pub(super) fn training() -> (Simulator, CityId) {
+    training_at_speed(c6_rules::GameSpeed::Standard)
+}
+
+pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityId) {
     let (rules, ids) = stock_rules();
-    scenario(&[PlayerKind::Major; 2], |w| {
+    scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);

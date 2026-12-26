@@ -33,7 +33,7 @@ pub fn available(
     } else {
         Mission::Delegation
     };
-    (p.gold >= mission.cost()).then_some(mission)
+    (p.gold >= mission.cost(s.game_speed())).then_some(mission)
 }
 
 pub fn pending(s: &GameState, host: PlayerId, sender: PlayerId) -> Option<Mission> {
@@ -54,7 +54,7 @@ pub(crate) fn answer(
     kind: Mission,
     accept: bool,
 ) -> bool {
-    let amount = kind.cost();
+    let amount = kind.cost(w.state().game_speed());
     if !accept || w.state().players().get(sender).unwrap().gold < amount {
         w.set_representation(sender, host, Representation::None);
         return false;

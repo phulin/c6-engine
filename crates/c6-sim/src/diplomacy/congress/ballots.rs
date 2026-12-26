@@ -97,7 +97,7 @@ pub(super) fn tally(
         entry.votes[index] += u32::from(vote.votes);
         side.largest = side.largest.max(entry.votes[index]);
         if support {
-            entry.spent += vote.cost();
+            entry.spent += vote.cost(s.game_speed());
             entry.balances += entry.spent + p.diplomatic_favor;
         }
     }
@@ -158,11 +158,14 @@ pub(super) fn refund_discussion(
     ballots: &[(PlayerId, Vote)],
     passed: bool,
 ) {
+    let speed = w.state().game_speed();
     for &(actor, vote) in ballots {
-        if vote.choice.target.issue() == issue && vote.choice.support != passed && vote.cost() != 0
+        if vote.choice.target.issue() == issue
+            && vote.choice.support != passed
+            && vote.cost(speed) != 0
         {
             let mut p = w.player_mut(actor).unwrap();
-            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(vote.cost()));
+            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(vote.cost(speed)));
         }
     }
 }

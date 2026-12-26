@@ -66,12 +66,13 @@ pub(super) fn decide(
     let issue = Issue::Competition(kind);
     let entrants = super::ballots::discussion(issue, ballots, &c.entrants);
     let passed = entrants.is_some();
+    let duration = w.state().game_speed().half(29) as u32 + 1;
     w.edit_congress(|c| {
         let event = c.competitions.iter_mut().find(|e| e.kind == kind).unwrap();
         if let Some(entrants) = entrants {
             event.stage = Stage::Approved;
             event.start = turn;
-            event.end = turn + super::INTERVAL;
+            event.end = turn + duration;
             event.entrants = entrants;
         } else {
             event.stage = Stage::Rejected;

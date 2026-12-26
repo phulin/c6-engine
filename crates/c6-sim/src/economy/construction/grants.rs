@@ -86,7 +86,6 @@ fn grant_at_origin(
     let def = rules.unit(kind);
     let promotion = world
         .state()
-        .diplomacy()
         .ally_at_level(owner, c6_rules::Alliance::Military, 3)
         .is_some();
     if def.flags.spy {

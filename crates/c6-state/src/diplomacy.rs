@@ -116,12 +116,13 @@ pub enum DiplomaticMission {
 }
 
 impl DiplomaticMission {
-    /// DiplomaticActions cost on Standard speed, in treasury hundredths.
-    pub const fn cost(self) -> i64 {
-        match self {
-            Self::Delegation => 2500,
-            Self::Embassy => 5000,
-        }
+    /// Scale the gold cost, then round down to a multiple of five.
+    pub fn cost(self, speed: c6_rules::GameSpeed) -> i64 {
+        let cost = speed.adjust(match self {
+            Self::Delegation => 25,
+            Self::Embassy => 50,
+        });
+        i64::from(cost / 5) * 500
     }
 }
 
@@ -189,12 +190,13 @@ pub struct Levy {
 }
 
 impl Relation {
-    /// Active level at standard speed.
-    pub fn alliance_level(self) -> u8 {
+    /// XP2 stores the level thresholds in quarter points, just like the balance.
+    pub fn alliance_level(self, speed: c6_rules::GameSpeed) -> u8 {
         if !self.alliance {
             return 0;
         }
-        1 + u8::from(self.alliance_points >= 320) + u8::from(self.alliance_points >= 960)
+        1 + u8::from(self.alliance_points >= speed.adjust(320))
+            + u8::from(self.alliance_points >= speed.adjust(960))
     }
 }
 
@@ -235,17 +237,6 @@ impl DiplomacyMatrix {
     }
     pub fn warnings(&self) -> &[(PlayerId, PlayerId, PromiseKind, PromiseStatus)] {
         &self.warnings
-    }
-
-    pub fn ally_at_level(
-        &self,
-        owner: PlayerId,
-        kind: c6_rules::Alliance,
-        level: u8,
-    ) -> Option<PlayerId> {
-        self.allies(owner).find_map(|(other, k)| {
-            (k == kind && self.get(owner, other).alliance_level() >= level).then_some(other)
-        })
     }
 
     pub(crate) fn set_representation(
@@ -632,5 +623,24 @@ impl Deal {
 
     pub fn between(&self, a: PlayerId, b: PlayerId) -> bool {
         self.partner(a) == Some(b)
+    }
+}
+
+impl crate::GameState {
+    pub fn ally_at_level(
+        &self,
+        owner: PlayerId,
+        kind: c6_rules::Alliance,
+        level: u8,
+    ) -> Option<PlayerId> {
+        self.diplomacy().allies(owner).find_map(|(other, k)| {
+            (k == kind
+                && self
+                    .diplomacy()
+                    .get(owner, other)
+                    .alliance_level(self.game_speed())
+                    >= level)
+                .then_some(other)
+        })
     }
 }
