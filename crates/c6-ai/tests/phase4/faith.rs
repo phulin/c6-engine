@@ -117,3 +117,83 @@ fn evangelization_controls_worship_and_faith_purchases() {
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(&restored, sim.state());
 }
+
+#[test]
+fn theological_combat_uses_faith_affiliation_without_requiring_war() {
+    let (r, ids) = stock_rules();
+    let debater = r
+        .promotions
+        .iter()
+        .find(|d| d.key == "debater")
+        .unwrap()
+        .kind;
+    let (mut sim, (attacker, defender, near, far, first, second)) =
+        scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 2);
+            let near = found(w, B, 10);
+            let far = found(w, B, 20);
+            let first = w.insert_religion(c6_state::Religion {
+                id: c6_core::ReligionId::NONE,
+                founder: A,
+                holy_city: home,
+                founder_belief: ids.belief_tithe,
+                follower_belief: ids.belief_work_ethic,
+                worship: None,
+                enhancer: None,
+            });
+            let second = w.insert_religion(c6_state::Religion {
+                id: c6_core::ReligionId::NONE,
+                founder: B,
+                holy_city: near,
+                founder_belief: belief("pilgrimage"),
+                follower_belief: ids.belief_choral_music,
+                worship: None,
+                enhancer: None,
+            });
+            let attacker = spawn(w, A, ids.apostle, 7);
+            let defender = spawn(w, B, ids.missionary, 8);
+            let friend = spawn(w, B, ids.apostle, 6);
+            w.edit_unit(attacker, |u| {
+                u.religion = Some(first);
+                u.promotions.insert(debater.index());
+            });
+            w.edit_unit(defender, |u| {
+                u.religion = Some(second);
+                u.hp = 5;
+            });
+            w.edit_unit(friend, |u| u.religion = Some(first));
+            (attacker, defender, near, far, first, second)
+        });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let attacks = view.legal_attacks(attacker);
+    assert_eq!(attacks.len(), 1);
+    assert_eq!(attacks[0].mode, AttackMode::Theological);
+    assert_eq!(attacks[0].forecast.attacker_strength, 130);
+    assert_eq!(attacks[0].target_plot, plot(8));
+    assert!(attacks[0].forecast.attacker_damage > 0);
+    sim.execute(
+        A,
+        Command::Attack {
+            attacker,
+            mode: AttackMode::Theological,
+            plot: plot(8),
+        },
+    )
+    .unwrap();
+    let state = sim.state();
+    assert!(!state.is_at_war(A, B));
+    assert!(state.units().get(defender).is_none());
+    assert_eq!(state.units().get(attacker).unwrap().plot, plot(7));
+    assert!(
+        state
+            .cities()
+            .get(far)
+            .unwrap()
+            .religion_pressure
+            .is_empty()
+    );
+    let c = state.cities().get(near).unwrap();
+    assert!(c.religion_pressure.contains(&(first, 250)));
+    assert!(c.religion_pressure.contains(&(second, 150)));
+    assert_eq!(c.majority_religion(), Some(first));
+}

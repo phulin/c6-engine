@@ -122,6 +122,7 @@ pub enum AttackMode {
     Melee = 0,
     Ranged = 1,
     Bombard = 2,
+    Theological = 3,
 }
 
 #[repr(u8)]
@@ -335,6 +336,7 @@ pub struct UnitFlags {
     pub can_enter_ocean: bool,
     pub is_trader: bool,
     pub can_spread_religion: bool,
+    pub theological_attack: bool,
     pub can_found_religion: bool,
     pub general_aura: bool,
     pub ignores_closed_borders: bool,
@@ -400,6 +402,7 @@ impl UnitDef {
             AttackMode::Melee => self.melee > 0 && self.ranged == 0 && self.bombard == 0,
             AttackMode::Ranged => self.ranged > 0 && self.range > 0,
             AttackMode::Bombard => self.bombard > 0 && self.range > 0,
+            AttackMode::Theological => self.flags.theological_attack,
         }
     }
 }

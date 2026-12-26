@@ -5,6 +5,7 @@
 //! `evaluate_unit_strength`, `evaluate_city_defense`, and `compute_damage` functions.
 
 pub mod formations;
+mod theology;
 
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
@@ -153,12 +154,17 @@ pub fn evaluate_unit_strength(
     };
     let def = rules.unit(unit.kind);
 
+    if method == AttackMode::Theological {
+        return theology::strength(rules, state, unit);
+    }
+
     // 1. Base strength for this role.
     let base = if attacking {
         match method {
             AttackMode::Melee => def.melee as i32,
             AttackMode::Ranged => def.ranged as i32,
             AttackMode::Bombard => def.bombard as i32,
+            AttackMode::Theological => unreachable!(),
         }
     } else if unit.embarked {
         let era = state.players().get(unit.owner).map_or(state.world_era(), |p| p.era);
@@ -398,6 +404,11 @@ pub fn resolve_target_on_plot(
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<CombatTarget> {
+    if mode == AttackMode::Theological {
+        return runtime.units_at(plot).find(|&id| state.units().get(id).is_some_and(|u|
+            u.owner != actor && u.religion.is_some() && !u.embarked && rules.unit(u.kind).religious_strength > 0))
+            .map(CombatTarget::Unit);
+    }
     if let Some((cid, city)) = state.city_at_plot(plot)
         && state.is_at_war(actor, city.owner)
     {
@@ -423,11 +434,12 @@ pub fn resolve_target_on_plot(
 }
 
 pub fn attack_range(rules: &CompiledRules, state: &GameState, unit: &Unit, mode: AttackMode) -> u32 {
-    if mode == AttackMode::Melee { return 1; }
+    if matches!(mode, AttackMode::Melee | AttackMode::Theological) { return 1; }
     (rules.unit(unit.kind).range as i32 + modifiers::unit_bonus(rules, state, unit, Channel::AttackRange)).max(0) as u32
 }
 
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
+    if rules.unit(u.kind).flags.theological_attack { return 1; }
     if !rules.unit(u.kind).is_combat() { return 0; }
     (1 + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks)).clamp(0,255) as u8
 }
@@ -452,7 +464,7 @@ pub fn prepare_unit_attack(
     if !def.supports_attack_mode(mode) {
         return Err(CombatError::UnsupportedMode);
     }
-    if mode != AttackMode::Melee && unit.has_moved && !def.flags.can_attack_after_moving
+    if matches!(mode, AttackMode::Bombard | AttackMode::Ranged) && unit.has_moved && !def.flags.can_attack_after_moving
         && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::AttackAfterMoving) {
         return Err(CombatError::CannotAttack);
     }
@@ -468,6 +480,13 @@ pub fn prepare_unit_attack(
 
     let target = resolve_target_on_plot(rules, state, runtime, actor, mode, target_plot)
         .ok_or(CombatError::NoValidTarget)?;
+
+    if mode == AttackMode::Theological
+        && let CombatTarget::Unit(id) = target
+        && (unit.religion.is_none() || unit.embarked || state.units().get(id).unwrap().religion == unit.religion)
+    {
+        return Err(CombatError::NoValidTarget);
+    }
 
     if let CombatTarget::City(_) = target
         && mode == AttackMode::Melee
@@ -519,7 +538,7 @@ fn simulate_numbers(
         CombatTarget::Unit(def_id) => {
             let defender = state.units().get(def_id).unwrap();
             let def_def = rules.unit(defender.kind);
-            if !def_def.is_combat() {
+            if !def_def.is_combat() && plan.mode != AttackMode::Theological {
                 return CombatForecast {
                     attacker_strength: atk_str,
                     defender_strength: 0,
@@ -540,13 +559,13 @@ fn simulate_numbers(
                 defender.plot,
             );
             let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
-            let mut atk_dmg = if plan.mode == AttackMode::Melee && !defender.embarked {
+            let mut atk_dmg = if matches!(plan.mode,AttackMode::Melee | AttackMode::Theological) && !defender.embarked {
                 compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
             } else {
                 0
             };
             // Mutually lethal melee tie-break: less overkill survives at 1 HP (ties favor attacker).
-            if plan.mode == AttackMode::Melee
+            if matches!(plan.mode,AttackMode::Melee | AttackMode::Theological)
                 && def_dmg >= defender.hp as i32
                 && atk_dmg >= attacker.hp as i32
             {
@@ -596,7 +615,7 @@ pub fn apply_unit_attack(
     plan: AttackPlan,
 ) -> CombatOutcome {
     let atk_roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let ret_roll = if plan.mode == AttackMode::Melee {
+    let ret_roll = if matches!(plan.mode,AttackMode::Melee | AttackMode::Theological) {
         world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     } else {
         0
@@ -672,6 +691,14 @@ pub fn apply_unit_attack(
                 rem
             };
 
+            if plan.mode == AttackMode::Theological && (def_remaining_hp <= 0 || atk_remaining_hp <= 0) {
+                let (winner, loser) = if def_remaining_hp <= 0 {
+                    (plan.attacker, def_id)
+                } else {
+                    (def_id, plan.attacker)
+                };
+                theology::victory(world, winner, loser);
+            }
             if def_remaining_hp <= 0 {
                 world.remove_unit(def_id);
                 defender_killed = true;

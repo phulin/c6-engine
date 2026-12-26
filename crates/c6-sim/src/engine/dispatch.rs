@@ -354,7 +354,7 @@ impl Simulator {
                 religion,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::apply_spread_religion(&mut world, unit, city, religion);
+                progression::religion::apply_spread(&self.rules, &mut world, unit, city, religion);
             }
             Plan::AssignGovernor { governor, city } => {
                 let mut world = self.state.world_mut(&mut self.deltas);

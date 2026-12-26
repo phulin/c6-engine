@@ -101,6 +101,7 @@ pub(super) fn siege_damage(
         AttackMode::Melee => 15,
         AttackMode::Ranged => 50,
         AttackMode::Bombard => 100,
+        AttackMode::Theological => unreachable!("theological combat only targets units"),
     };
     if mode == AttackMode::Melee
         && city.outer_max_hp <= 200

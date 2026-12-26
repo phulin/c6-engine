@@ -200,13 +200,31 @@ pub fn apply_spread_religion(
     city_id: CityId,
     religion: ReligionId,
 ) {
+    apply_spread(c6_rules::stock_rules().0, world, unit_id, city_id, religion);
+}
+
+pub fn apply_spread(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    unit_id: UnitId,
+    city_id: CityId,
+    religion: ReligionId,
+) {
+    let unit = world.state().units().get(unit_id).unwrap();
+    let city = world.state().cities().get(city_id).unwrap();
+    let extra = if unit.owner != city.owner {
+        modifiers::unit_bonus(rules, world.state(), unit, Channel::SpreadStrength)
+    } else {
+        0
+    };
+    let strength = 200 * (100 + extra) / 100;
     let first = world
         .state()
         .cities()
         .get(city_id)
         .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
-        c.add_religion_pressure(religion, 200);
+        c.add_religion_pressure(religion, strength);
     });
     if first
         && world

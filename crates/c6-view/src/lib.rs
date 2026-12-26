@@ -376,7 +376,7 @@ impl<'a> PlayerView<'a> {
             .filter(|u| u.owner == self.actor && u.attacks_remaining > 0 && !u.movement.is_zero())
             .into_iter().flat_map(move |u| {
                 let def = self.rules.unit(u.kind);
-                [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard].into_iter()
+                [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard, AttackMode::Theological].into_iter()
                     .filter(move |&mode| def.supports_attack_mode(mode))
                     .flat_map(move |mode| {
                         let range = combat::attack_range(self.rules, self.state, u, mode);

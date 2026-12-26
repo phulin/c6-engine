@@ -393,6 +393,8 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "bombardment" => vec![bonus(CombatVsCityOrDistrict, 7)],
         "rolling_barrage" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
         "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
+        "debater" => vec![stat(TheologicalStrength, 20)],
+        "translator" => vec![stat(SpreadStrength, 200)],
         "orator" => vec![stat(SpreadCharges, 2)],
         "monk_exploding_palms" => vec![bonus(Always, 10)],
         "monk_cobra_strike" => vec![bonus(Always, 15)],
