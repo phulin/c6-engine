@@ -1,7 +1,11 @@
 //! Civilization and leader modifiers and event grants.
 use crate::{Grant::*, Leader, LeaderDef, StockIds};
 
-pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
+pub(crate) fn populate(
+    def: &mut LeaderDef,
+    ids: StockIds,
+    building: impl Fn(&str) -> c6_core::BuildingKind,
+) {
     let grants = match def.leader {
         Leader::Trajan => vec![FoundBuilding(ids.monument)],
         Leader::Kupe => vec![
@@ -74,12 +78,18 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             IsCapital,
             PerReligion(crate::ReligionMetric::ForeignCities, science),
         )],
-        C::England => vec![effect(
-            City,
-            YieldFlat,
-            CityPowered,
-            PoweredBuildingBonus(4),
-        )],
+        C::England => vec![
+            effect(City, YieldFlat, CityPowered, PoweredBuildingBonus(4)),
+            effect(
+                Plot,
+                ResourceExtraction,
+                Any(vec![PlotResource(ids.iron), PlotResource(ids.coal)]),
+                Add(2),
+            ),
+            city(StockpileCapacity, HasBuilding(ids.lighthouse), 10),
+            city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
+            city(StockpileCapacity, HasBuilding(building("seaport")), 10),
+        ],
         C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
         C::Russia => vec![plot(Terrain(T::Tundra), production + faith)],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],

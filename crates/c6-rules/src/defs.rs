@@ -94,6 +94,14 @@ pub enum MilitaryFormation {
 }
 
 impl MilitaryFormation {
+    pub const fn resource_multiplier(self) -> i32 {
+        match self {
+            Self::Single => 1,
+            Self::Corps => 2,
+            Self::Army => 3,
+        }
+    }
+
     pub const fn cost_percent(self) -> i32 {
         match self {
             Self::Single => 100,
@@ -848,6 +856,9 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    /// MaxPlayerInstances = 1 includes work underway in another city.
+    #[serde(default)]
+    pub once_per_player: bool,
     /// Cost at full game progress as a percentage of base cost.
     #[serde(default)]
     pub progress_target_percent: Option<u16>,

@@ -1,8 +1,8 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
 use super::{
-    amenity_modifiers, can_produce, city_housing, city_net_amenities, complete_item,
-    housing_growth_percent, plot_yields, reassign_citizens,
+    amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, plot_yields,
+    reassign_citizens,
 };
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
@@ -238,54 +238,6 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
     }
 }
 
-/// Collect per-turn strategic resources from improved deposits for `actor`.
-pub fn collect_strategic_resources(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    let cities: Vec<CityId> = world
-        .state()
-        .players()
-        .get(actor)
-        .map(|p| p.cities.clone())
-        .unwrap_or_default();
-    let mut gains = vec![0i32; rules.resources.len()];
-    {
-        let state = world.state();
-        let Some(player) = state.players().get(actor) else {
-            return;
-        };
-        let b = state.board();
-        for &cid in &cities {
-            let Some(c) = state.cities().get(cid) else {
-                continue;
-            };
-            for &p in &c.territory {
-                if let Some(res) = b.resource(p) {
-                    let rdef = rules.resource(res);
-                    if rdef.class == ResourceClass::Strategic
-                        && rdef.reveal_tech.is_none_or(|t| player.has_tech(t))
-                        && (p == c.plot
-                            || b.district(p).is_some()
-                            || (b.improvement(p) == Some(rdef.improvement)
-                                && !b.is_improvement_pillaged(p)))
-                    {
-                        gains[res.index()] += rdef.extraction;
-                    }
-                }
-            }
-        }
-    }
-    if let Some(mut p) = world.player_mut(actor) {
-        for (i, &g) in gains.iter().enumerate() {
-            if g > 0 {
-                p.strategic_stock[i] = (p.strategic_stock[i] + g).min(50);
-            }
-        }
-    }
-}
-
 /// Credit production from either a turn or a one-time harvest, consuming overflow once.
 pub fn credit_production(
     rules: &CompiledRules,
@@ -306,7 +258,15 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         .get(city_id)
         .and_then(|c| c.active_order())
     {
-        if can_produce(rules, world.state(), city_id, order.item).is_ok() {
+        if super::construction::check_item(
+            rules,
+            world.state(),
+            city_id,
+            order.item,
+            super::construction::OrderCheck::Continuing,
+        )
+        .is_ok()
+        {
             break;
         }
         super::queue::suspend(world, city_id, *order);
@@ -326,7 +286,7 @@ fn apply_production(
 ) -> Option<ProductionItem> {
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
-        complete_item(rules, world, runtime, city_id, item);
+        super::construction::finish_funded(rules, world, runtime, city_id, item);
         super::queue::activate_front(rules, world, city_id);
         if let ProductionItem::Unit(kind) = item
             && rules.unit(kind).domain == c6_rules::Domain::Sea

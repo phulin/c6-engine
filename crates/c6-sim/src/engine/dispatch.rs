@@ -469,7 +469,9 @@ impl Simulator {
                         c.queue.insert(index, order);
                     }
                 });
-                economy::queue::activate_front(&self.rules, &mut world, city);
+                if (from == 0 || to == Some(0)) && to != Some(from) {
+                    economy::queue::activate_front(&self.rules, &mut world, city);
+                }
             }
             Plan::PurchaseGold { city, item, cost } => {
                 {

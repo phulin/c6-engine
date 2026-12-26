@@ -126,6 +126,11 @@ impl Simulator {
 
     /// End current player's activation (healing, round wrap, advance to next living player).
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        economy::stockpile::trim(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+            actor,
+        );
         self.settle_deactivation_healing(actor);
         crate::combat::weapons::expose(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);

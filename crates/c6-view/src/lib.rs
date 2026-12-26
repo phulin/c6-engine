@@ -104,6 +104,16 @@ impl<'a> PlayerView<'a> {
         self.player
     }
 
+    /// Maximum unreserved amount of each strategic resource kept at turn end.
+    pub fn stockpile_capacity(&self) -> i32 {
+        economy::stockpile::capacity(self.rules, self.state, self.player)
+    }
+
+    /// Amount that can be traded or spent without using reserved stock.
+    pub fn available_strategic_resource(&self, resource: c6_core::ResourceKind) -> i32 {
+        economy::stockpile::available(self.rules, self.state, self.player, resource)
+    }
+
     #[inline]
     pub fn turn(&self) -> u32 {
         self.state.turn()

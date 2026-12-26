@@ -477,7 +477,7 @@ impl Leader {
             abilities: vec![],
             civilization_abilities: vec![],
         };
-        crate::traits::populate(&mut def, ids);
+        crate::traits::populate(&mut def, ids, building);
         def
     }
 }

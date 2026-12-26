@@ -123,6 +123,8 @@ pub enum Channel {
     TourismFlat,
     ForeignPressurePercent,
     ConquestPopulationPercent,
+    StockpileCapacity,
+    ResourceExtraction,
     Triggered,
 }
 
@@ -362,6 +364,7 @@ pub enum Predicate {
     Terrain(Terrain),
     Feature(Feature),
     Improvement(c6_core::ImprovementKind),
+    PlotResource(c6_core::ResourceKind),
     ImprovedResource(crate::ResourceClass),
     RiverHolySite,
     NoSpecialtyDistrict,

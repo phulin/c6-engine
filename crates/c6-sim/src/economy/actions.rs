@@ -58,8 +58,8 @@ pub fn prepare_upgrade(
         && new_def.resource_cost > 0
         && old_def.prereq_resource != Some(rk)
     {
-        let need = new_def.resource_cost as i32;
-        if player.strategic_amount(rk) < need {
+        let need = i32::from(new_def.resource_cost) * unit.formation.resource_multiplier();
+        if super::stockpile::available(rules, state, player, rk) < need {
             return Err("insufficient strategic resource to upgrade");
         }
         Some((rk, need))

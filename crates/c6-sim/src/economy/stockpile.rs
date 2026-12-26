@@ -1,0 +1,213 @@
+//! XP2 start costs. Unstarted front orders hold stock until their first
+//! production credit. Derive those holds from the queue so cancelling,
+//! reordering and restoring a checkpoint cannot leave stale reservations.
+use super::construction::OrderCheck;
+use crate::modifiers::{self, EvalContext};
+use c6_core::{PlayerId, ResourceKind};
+use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
+use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
+
+fn cost(rules: &CompiledRules, item: ProductionItem) -> Option<(ResourceKind, i32)> {
+    match item {
+        ProductionItem::Unit(k) => {
+            let unit = rules.units.get(k.index())?;
+            Some((unit.prereq_resource?, i32::from(unit.resource_cost).max(1)))
+        }
+        ProductionItem::Project(k) => {
+            let project = rules.projects.get(k.index())?;
+            if let Some(WeaponProject::Produce(device, resource)) = project.weapon {
+                Some((resource, device.cost()))
+            } else if let Some(SpaceProject::LagrangeLaser(resource)) = project.space {
+                Some((resource, SpaceProject::LASER_ALUMINUM))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn holds<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    player: &'a Player,
+) -> impl Iterator<Item = (ResourceKind, i32)> + 'a {
+    player.cities.iter().filter_map(move |&id| {
+        let order = state.cities().get(id)?.active_order()?;
+        if order.has_progress()
+            || (player.kind != PlayerKind::Major && matches!(order.item, ProductionItem::Unit(_)))
+        {
+            return None;
+        }
+        cost(rules, order.item)
+    })
+}
+
+/// Spendable stock, excluding all current production reservations.
+pub fn available(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    resource: ResourceKind,
+) -> i32 {
+    player.strategic_amount(resource)
+        - holds(rules, state, player)
+            .filter_map(|(r, n)| (r == resource).then_some(n))
+            .sum::<i32>()
+}
+
+pub(super) fn reserved(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+    let mut amounts = [0; 64];
+    for (r, n) in holds(rules, state, player) {
+        amounts[r.index()] += n;
+    }
+    amounts
+}
+
+pub(super) fn can_start(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    city: &City,
+    item: ProductionItem,
+    check: OrderCheck,
+) -> bool {
+    if check == OrderCheck::Continuing {
+        return true;
+    }
+    let Some((resource, amount)) = cost(rules, item) else {
+        return true;
+    };
+    // CanTrain exempts invested units. CanAdvance rechecks a project when
+    // it returns to the front, even if production has already been paid.
+    if matches!(item, ProductionItem::Unit(_))
+        && (player.kind != PlayerKind::Major
+            || city
+                .queue
+                .iter()
+                .chain(&city.suspended)
+                .any(|o| o.item == item && o.has_progress()))
+    {
+        return true;
+    }
+    // Once installed at the front, a new order is already included in holds().
+    let reserved =
+        check == OrderCheck::Front && city.active_order().is_some_and(|o| !o.has_progress());
+    available(rules, state, player, resource) >= if reserved { 0 } else { amount }
+}
+
+pub(super) fn can_purchase(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    item: ProductionItem,
+) -> bool {
+    player.kind != PlayerKind::Major
+        || cost(rules, item).is_none_or(|(r, n)| available(rules, state, player, r) >= n)
+}
+
+pub(super) fn spend(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    owner: PlayerId,
+    item: ProductionItem,
+) {
+    if let Some((resource, amount)) = cost(rules, item)
+        && let Some(mut player) = world.player_mut(owner)
+        && (player.kind == PlayerKind::Major || !matches!(item, ProductionItem::Unit(_)))
+    {
+        player.strategic_stock[resource.index()] -= amount;
+    }
+}
+
+// All seven XP2 accumulable resources have the same standard-speed base.
+const BASE_CAP: i32 = 50;
+
+pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i32 {
+    BASE_CAP
+        + player
+            .cities
+            .iter()
+            .map(|&id| {
+                modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::City,
+                    Channel::StockpileCapacity,
+                    &EvalContext::for_city(player.id, id),
+                )
+            })
+            .sum::<i32>()
+}
+
+/// XP2 trims excess only at deactivation and excludes reserved amounts.
+pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(p) = w.state().players().get(actor) else {
+        return;
+    };
+    if p.strategic_stock.iter().all(|&n| n <= BASE_CAP) {
+        return;
+    }
+    let cap = capacity(rules, w.state(), p);
+    let held = reserved(rules, w.state(), p);
+    if let Some(mut player) = w.player_mut(actor) {
+        for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
+            *amount = (*amount).min(cap + reserved);
+        }
+    }
+}
+
+/// Each connected deposit supplies its owner even when no citizen is assigned.
+pub fn collect_strategic_resources(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
+    let state = world.state();
+    let Some(player) = state.players().get(actor) else {
+        return;
+    };
+    let b = state.board();
+    let mut gains = [0i32; 64];
+    for &cid in &player.cities {
+        let Some(c) = state.cities().get(cid) else {
+            continue;
+        };
+        for &plot in &c.territory {
+            let Some(res) = b.resource(plot) else {
+                continue;
+            };
+            let def = rules.resource(res);
+            if def.class != ResourceClass::Strategic
+                || def.reveal_tech.is_some_and(|t| !player.has_tech(t))
+            {
+                continue;
+            }
+            let improved =
+                b.improvement(plot) == Some(def.improvement) && !b.is_improvement_pillaged(plot);
+            let district = b
+                .district(plot)
+                .and_then(|id| state.districts().get(id))
+                .is_some_and(|d| d.city == cid && !d.pillaged);
+            if improved || district {
+                let mut ctx = EvalContext::for_city(actor, cid);
+                ctx.plot = Some(plot);
+                let bonus = modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Plot,
+                    Channel::ResourceExtraction,
+                    &ctx,
+                );
+                gains[res.index()] += def.extraction + bonus.max(0);
+            }
+        }
+    }
+    if gains.iter().any(|&n| n > 0)
+        && let Some(mut player) = world.player_mut(actor)
+    {
+        for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
+            *amount += gain;
+        }
+    }
+}

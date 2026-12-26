@@ -172,10 +172,18 @@ pub(super) fn finish(
             w.remove_district(d.id);
             reassign_citizens(rules, w, id);
         }
+        let changed = w
+            .state()
+            .cities()
+            .get(id)
+            .and_then(|c| c.active_order())
+            .is_some_and(|o| same(o.item));
         w.edit_city(id, |c| {
             c.queue.retain(|order| !same(order.item));
             c.production_salvage = c.production_salvage.saturating_add(salvage);
         });
-        queue::activate_front(rules, w, id);
+        if changed {
+            queue::activate_front(rules, w, id);
+        }
     }
 }

@@ -427,6 +427,9 @@ fn predicate_matches(
             state.board().improvement(plot) == Some(*kind)
                 && !state.board().is_improvement_pillaged(plot)
         }),
+        Predicate::PlotResource(kind) => {
+            ctx.plot.and_then(|p| state.board().resource(p)) == Some(*kind)
+        }
         Predicate::ImprovedResource(class) => ctx.plot.is_some_and(|plot| {
             let b = state.board();
             b.improvement(plot).is_some()

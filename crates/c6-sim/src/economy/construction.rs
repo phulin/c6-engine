@@ -1,6 +1,6 @@
 //! Production eligibility, pricing, completion and builder improvements.
 
-use super::{queue, reassign_citizens};
+use super::{queue, reassign_citizens, stockpile};
 use crate::modifiers::{self, EvalContext};
 use crate::movement;
 use crate::runtime::SimRuntime;
@@ -62,6 +62,9 @@ pub fn gold_purchase_cost_hundredths(
         ProductionItem::Unit(k) if rules.units.get(k.index()).is_none_or(|d| d.flags.spy) => None,
         ProductionItem::Unit(_) | ProductionItem::Building(_) => {
             let owner = state.cities().get(city_id)?.owner;
+            if !stockpile::can_purchase(rules, state, state.players().get(owner)?, item) {
+                return None;
+            }
             let prod = production_cost_hundredths(rules, state, owner, item) as i64;
             let ctx = EvalContext::for_city(owner, city_id);
             let disc = modifiers::sum_i32(
@@ -84,6 +87,23 @@ pub fn can_produce(
     state: &GameState,
     city_id: CityId,
     item: ProductionItem,
+) -> Result<(), &'static str> {
+    check_item(rules, state, city_id, item, OrderCheck::New)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OrderCheck {
+    New,
+    Front,
+    Continuing,
+}
+
+pub(super) fn check_item(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    item: ProductionItem,
+    check: OrderCheck,
 ) -> Result<(), &'static str> {
     let city = state.cities().get(city_id).ok_or("unknown city")?;
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
@@ -187,10 +207,7 @@ pub fn can_produce(
             if def.population_cost > 0 && city.population <= def.population_cost as u16 {
                 return Err("city population too low");
             }
-            if let Some(res) = def.prereq_resource
-                && def.resource_cost > 0
-                && player.strategic_amount(res) < def.resource_cost as i32
-            {
+            if !stockpile::can_start(rules, state, player, city, item, check) {
                 return Err("insufficient strategic resource");
             }
             if def.domain == Domain::Air
@@ -305,20 +322,32 @@ pub fn can_produce(
             if !has_dist {
                 return Err("missing required district for project");
             }
+            if def.once_per_player
+                && player.cities.iter().any(|&id| {
+                    id != city_id
+                        && state
+                            .cities()
+                            .get(id)
+                            .and_then(|c| c.active_order())
+                            .is_some_and(|o| o.item == item)
+                })
+            {
+                return Err("project already underway in another city");
+            }
             if let Some(weapon) = def.weapon {
                 use c6_rules::WeaponProject::*;
                 match weapon {
                     Unlock(d) if player.arsenal.weapon_programs[d as usize] => {
                         return Err("program already completed");
                     }
-                    Produce(d, resource)
-                        if !player.arsenal.weapon_programs[d as usize]
-                            || player.strategic_amount(resource) < d.cost() =>
-                    {
-                        return Err("missing program or uranium");
+                    Produce(d, _) if !player.arsenal.weapon_programs[d as usize] => {
+                        return Err("missing weapons program");
                     }
                     _ => {}
                 }
+            }
+            if !stockpile::can_start(rules, state, player, city, item, check) {
+                return Err("insufficient strategic resource");
             }
             if let Some(mission) = def.space {
                 crate::progression::space::can_launch(player, mission)?;
@@ -353,6 +382,9 @@ pub fn faith_purchase_cost_hundredths(
         if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
             return Err("monastery requires Warrior Monks and a Temple");
         }
+    }
+    if !stockpile::can_purchase(rules, state, p, ProductionItem::Unit(unit_kind)) {
+        return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
         return Err("unit cannot be purchased with faith");
@@ -391,8 +423,35 @@ pub fn faith_purchase_cost_hundredths(
     )
 }
 
-/// Complete a produced or purchased item for `city_id`.
+/// Complete an immediate purchase or project outside a production queue.
 pub fn complete_item(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    item: ProductionItem,
+) {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return;
+    };
+    let owner = city.owner;
+    let Some(player) = world.state().players().get(owner) else {
+        return;
+    };
+    if !stockpile::can_purchase(rules, world.state(), player, item) {
+        return;
+    }
+    if let ProductionItem::Project(k) = item
+        && let Some(mission) = rules.project(k).space
+        && crate::progression::space::can_launch(player, mission).is_err()
+    {
+        return;
+    }
+    stockpile::spend(rules, world, owner, item);
+    finish_funded(rules, world, runtime, city_id, item);
+}
+
+pub(super) fn finish_funded(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &SimRuntime,
@@ -419,10 +478,6 @@ pub fn complete_item(
             }
             grant_unit(rules, world, runtime, city_id, kind);
             if let Some(mut p) = world.player_mut(owner) {
-                if let Some(resource) = def.prereq_resource {
-                    let stock = &mut p.strategic_stock[resource.index()];
-                    *stock = (*stock - def.resource_cost as i32).max(0);
-                }
                 if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
                     *slot = slot.saturating_add(1);
                 }
@@ -488,11 +543,6 @@ pub fn complete_item(
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);
             if let Some(project) = pdef.weapon {
-                if let c6_rules::WeaponProject::Produce(device, resource) = project
-                    && let Some(mut p) = world.player_mut(owner)
-                {
-                    p.strategic_stock[resource.index()] -= device.cost();
-                }
                 if let c6_rules::WeaponProject::Unlock(device) = project
                     && world
                         .state()

@@ -10,6 +10,7 @@ mod production;
 pub mod queue;
 pub mod settlement;
 mod sites;
+pub mod stockpile;
 pub mod trade;
 pub mod treasury;
 pub use sites::{district_sites, wonder_sites};
@@ -20,4 +21,5 @@ pub mod yields;
 
 pub use construction::*;
 pub use settlement::*;
+pub use stockpile::collect_strategic_resources;
 pub use yields::*;

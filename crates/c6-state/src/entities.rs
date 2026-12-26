@@ -82,6 +82,12 @@ pub struct ProductionOrder {
     pub cost: i32,
 }
 
+impl ProductionOrder {
+    pub fn has_progress(&self) -> bool {
+        self.progress != 0 || self.fraction != 0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StandingOrder {
     #[default]

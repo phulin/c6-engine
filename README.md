@@ -100,6 +100,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Rule | Reference to check | Regression tests |
 | --- | --- | --- |
 | Production | Build queue progress by type, Q8 multipliers, overflow and current unit prices | [Switches, repeat orders, bonus production and fractional progress](crates/c6-ai/tests/phase4/production.rs) |
+| Strategic resources | Build queue reservations, unit and project start costs, extraction and stockpile limits | [Purchases, upgrades, competing orders, fuel and storage](crates/c6-ai/tests/phase4/production/stockpile.rs) |
 | World wonder construction | Building prerequisites, site clearing, water crossings and production salvage | [Reservation, rival construction and Panama connections](crates/c6-ai/tests/phase4/wonder_sites.rs) |
 | District placement | City build queue, terrain and improvement builders, canal connections and river floodplains | [Clearing, water access, dams and repairs](crates/c6-ai/tests/phase4/placement.rs) |
 | District costs | Player district pricing, specialty counts, cost escalation and build queue repair progress | [Discount refresh, cost locks and repair rounding](crates/c6-ai/tests/phase4/district_cost.rs) |

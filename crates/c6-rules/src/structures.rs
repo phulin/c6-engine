@@ -230,6 +230,14 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("queens_bibliotheque", "Queens Bibliotheque", "government", Start, 217, 2, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
     building!("thermal_bath", "Thermal Bath", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 2, 0, 0, true, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
+    for key in ["barracks", "stable", "ordu", "armory", "military_academy"] {
+        r.buildings[id(key).index()].modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::StockpileCapacity,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(10),
+        });
+    }
     links(&mut r.buildings[id("barracks").index()], &[], &[id("stable")]);
     links(&mut r.buildings[id("stable").index()], &[], &[id("barracks")]);
     links(&mut r.buildings[id("temple").index()], &[id("shrine")], &[]);

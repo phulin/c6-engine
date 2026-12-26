@@ -1,5 +1,6 @@
 //! Government slots, influence, policy availability and recurring effects.
 //! Preserve the original seven policy and four government IDs.
+mod bonuses;
 mod early;
 mod trade;
 use crate::*;
@@ -790,19 +791,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         &[],
         Legacy(gov("democracy")),
     );
-    let space_sites = ["military_academy", "seaport"]
-        .map(|key| Predicate::HasBuilding(r.buildings.iter().find(|b| b.key == key).unwrap().kind));
-    let integrated = r
-        .policies
-        .iter_mut()
-        .find(|p| p.key == "integrated_space_cell")
-        .unwrap();
-    integrated.modifiers.push(ModifierDef {
-        target: TargetKind::City,
-        channel: Channel::SpaceProductionPercent,
-        predicate: Predicate::Any(space_sites.into()),
-        op: ModifierOp::AddPercent(15),
-    });
+    bonuses::attach(r);
 }
 
 fn effects(key: &str) -> Vec<ModifierDef> {

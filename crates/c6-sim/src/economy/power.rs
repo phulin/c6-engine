@@ -8,6 +8,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
+    let held = super::stockpile::reserved(rules, world.state(), player);
     let mut demand = [0i32; 64];
     for &id in &player.units {
         let Some(unit) = world.state().units().get(id) else {
@@ -23,10 +24,10 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     let mut player = world.player_mut(actor).unwrap();
     let mut shortages = BitMask64::EMPTY;
     for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
-        if *stock < needed {
+        if *stock - held[i] < needed {
             shortages.insert(i);
         }
-        *stock = (*stock - needed).max(0);
+        *stock -= needed.min((*stock - held[i]).max(0));
     }
     player.shortages = shortages;
     drop(player);
@@ -75,7 +76,8 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             .get(actor)
             .unwrap()
             .strategic_amount(plant.fuel);
-        let mut remaining = available * plant.output_per_fuel as i32;
+        let held = held[plant.fuel.index()].min(available);
+        let mut remaining = (available - held) * plant.output_per_fuel as i32;
         for &mut (_, center, load, ref mut supplied) in &mut loads {
             if remaining == 0 {
                 break;
@@ -87,7 +89,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             }
         }
         world.player_mut(actor).unwrap().strategic_stock[plant.fuel.index()] =
-            remaining / plant.output_per_fuel as i32;
+            held + remaining / plant.output_per_fuel as i32;
     }
     for (city, _, demand, supplied) in loads {
         world.edit_city(city, |c| {

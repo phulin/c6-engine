@@ -211,3 +211,6 @@ fn repairing_a_holy_site_uses_hojos_district_multiplier() {
     credit(&mut sim, city, 100);
     assert_eq!(work(&sim, city), (200, 0));
 }
+
+#[path = "production/stockpile.rs"]
+mod stockpile;

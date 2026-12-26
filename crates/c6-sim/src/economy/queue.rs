@@ -98,7 +98,7 @@ fn site(world: &WorldMut<'_>, item: ProductionItem) -> Option<DistrictId> {
 }
 
 pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
-    if order.progress == 0 && order.fraction == 0 {
+    if !order.has_progress() {
         return;
     }
     if let Some(id) = site(world, order.item) {
@@ -117,16 +117,19 @@ pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionO
 // XP2 has a single progress account for a unit or project type even when
 // the queue contains several copies. The front copy owns the invested work.
 fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
-    if order.progress != 0 || order.fraction != 0 {
+    if order.has_progress() {
         return;
     }
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
     let saved = c.suspended.iter().position(|o| o.item == order.item);
-    let queued = c.queue.iter().enumerate().skip(1).find_map(|(i, o)| {
-        (o.item == order.item && (o.progress > 0 || o.fraction > 0)).then_some(i)
-    });
+    let queued = c
+        .queue
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find_map(|(i, o)| (o.item == order.item && o.has_progress()).then_some(i));
     if saved.is_none() && queued.is_none() {
         return;
     }
@@ -193,7 +196,15 @@ pub(crate) fn place_order(
             c.queue[0] = order;
         }
     });
-    activate_front(rules, world, city);
+    if !append
+        || world
+            .state()
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.queue.len() == 1)
+    {
+        activate_front(rules, world, city);
+    }
 }
 
 /// Queued wonders claim no land until they reach the front. A different
@@ -207,6 +218,35 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         .copied()
     {
         resume_front(w, city, order);
+        if matches!(
+            order.item,
+            ProductionItem::Unit(_) | ProductionItem::Project(_)
+        ) {
+            if super::construction::check_item(
+                rules,
+                w.state(),
+                city,
+                order.item,
+                super::construction::OrderCheck::Front,
+            )
+            .is_ok()
+            {
+                return;
+            }
+            if let Some(front) = w
+                .state()
+                .cities()
+                .get(city)
+                .and_then(|c| c.active_order())
+                .copied()
+            {
+                suspend(w, city, front);
+            }
+            w.edit_city(city, |c| {
+                c.queue.remove(0);
+            });
+            continue;
+        }
         let ProductionItem::Wonder { kind, plot } = order.item else {
             return;
         };

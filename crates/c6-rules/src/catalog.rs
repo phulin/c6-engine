@@ -571,6 +571,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            once_per_player: true,
             progress_target_percent: None,
             citizen_pressure_q8: 0,
             completion_loyalty: 0,
@@ -640,6 +641,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                once_per_player: matches!(weapon, WeaponProject::Unlock(_)),
                 progress_target_percent: None,
                 citizen_pressure_q8: 0,
                 completion_loyalty: 0,
@@ -657,6 +659,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            once_per_player: false,
             progress_target_percent: None,
             citizen_pressure_q8: 0,
             completion_loyalty: 0,
@@ -692,6 +695,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
+            once_per_player: false,
             kind: ProjectKind::new(r.projects.len() as u16),
             key: key.into(),
             name: "Bread and Circuses".into(),

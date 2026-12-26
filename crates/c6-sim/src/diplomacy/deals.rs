@@ -61,8 +61,10 @@ fn check_payment(
             return Err("invalid strategic shipment");
         }
         if check_balance
-            && (payer.strategic_amount(kind) < i32::from(amount)
-                || payee.strategic_amount(kind) + i32::from(amount) > 50)
+            && (crate::economy::stockpile::available(rules, state, payer, kind) < i32::from(amount)
+                || crate::economy::stockpile::available(rules, state, payee, kind)
+                    + i32::from(amount)
+                    > crate::economy::stockpile::capacity(rules, state, payee))
         {
             return Err("invalid stockpile balance");
         }

@@ -90,6 +90,9 @@ pub(super) fn invest(
     let progress = value(order.progress, order.fraction);
     let remaining = (value(cost, 0) - progress).max(0);
     let completed = credit >= remaining;
+    if progress == 0 && credit > 0 {
+        super::stockpile::spend(rules, w, city.owner, item);
+    }
     w.edit_city(id, |c| {
         (c.production_overflow, c.overflow_fraction) = if completed {
             split(incoming - remaining)

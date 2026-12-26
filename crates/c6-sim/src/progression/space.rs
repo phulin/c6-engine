@@ -9,11 +9,6 @@ pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'stat
     if p.space.space_stage != mission.required_stage() {
         return Err("space race project out of sequence");
     }
-    if let SpaceProject::LagrangeLaser(resource) = mission
-        && p.strategic_amount(resource) < SpaceProject::LASER_ALUMINUM
-    {
-        return Err("insufficient aluminum for laser station");
-    }
     Ok(())
 }
 
@@ -30,9 +25,8 @@ pub(crate) fn complete(
         return;
     }
     match mission {
-        SpaceProject::LagrangeLaser(resource) => {
+        SpaceProject::LagrangeLaser(_) => {
             let mut p = world.player_mut(owner).unwrap();
-            p.strategic_stock[resource.index()] -= SpaceProject::LASER_ALUMINUM;
             p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
             return;
         }
