@@ -159,17 +159,15 @@ pub enum Delta {
     QuestsChanged,
 }
 
-/// Bitflag summary of which derived subsystems were dirtied by a batch of deltas.
+/// Batch-level gates for sight, luxury distribution and site reward reporting.
+/// Spatial and arrival consumers advance directly through the delta stream.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DirtyMask(u32);
 
 impl DirtyMask {
     pub const EMPTY: Self = Self(0);
-    pub const SPATIAL: u32 = 1 << 0;
     pub const VISIBILITY: u32 = 1 << 1;
-    pub const MODIFIERS: u32 = 1 << 2;
     pub const AMENITIES: u32 = 1 << 3;
-    pub const BOOSTS: u32 = 1 << 4;
     pub const SITE_REWARD: u32 = 1 << 5;
 
     #[inline]
@@ -228,84 +226,45 @@ impl DeltaLog {
             | Delta::RaidCooldownChanged { .. }
             | Delta::TribeChanged { .. }
             | Delta::RegionsChanged
-            | Delta::CampsChanged => {}
-            Delta::CityChanged { .. }
+            | Delta::CampsChanged
+            | Delta::CityChanged { .. }
             | Delta::PlayerChanged { .. }
             | Delta::PlayerAdded { .. }
             | Delta::TradeRoutesChanged
             | Delta::ResearchTreeChanged
             | Delta::GreatPeopleChanged
             | Delta::FreshWaterChanged
-            | Delta::EraChanged => self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS),
-            Delta::UnitSpawned { .. } | Delta::UnitMoved { .. } | Delta::UnitRemoved { .. } => {
-                self.dirty
-                    .set(DirtyMask::SPATIAL | DirtyMask::VISIBILITY | DirtyMask::BOOSTS);
-            }
-            Delta::UnitChanged { .. } => {
-                self.dirty.set(DirtyMask::MODIFIERS);
-            }
-            Delta::CityFounded { .. }
-            | Delta::CityOwnerChanged { .. }
-            | Delta::CityRemoved { .. } => {
-                self.dirty.set(
-                    DirtyMask::SPATIAL
-                        | DirtyMask::VISIBILITY
-                        | DirtyMask::MODIFIERS
-                        | DirtyMask::AMENITIES
-                        | DirtyMask::BOOSTS,
-                );
-            }
-            Delta::CityTerritoryChanged { .. } => {
-                self.dirty
-                    .set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES | DirtyMask::BOOSTS);
-            }
-            Delta::CityBuildingsChanged { .. } | Delta::DistrictChanged { .. } => {
-                self.dirty.set(
-                    DirtyMask::VISIBILITY
-                        | DirtyMask::MODIFIERS
-                        | DirtyMask::AMENITIES
-                        | DirtyMask::BOOSTS,
-                );
-            }
-            Delta::PlotChanged { .. } => {
-                self.dirty
-                    .set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES | DirtyMask::BOOSTS);
-            }
-            Delta::DiplomaticOpinionChanged { .. } => self.dirty.set(DirtyMask::MODIFIERS),
-            Delta::DiplomacyChanged { .. } => {
-                // Trade shipments, wars and changes in suzerainty all alter luxury access.
-                self.dirty
-                    .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::AMENITIES);
-            }
-            Delta::SightOriginChanged { .. }
-            | Delta::SightGeometryChanged
-            | Delta::SightChanged { .. }
-            | Delta::PlayerResearchChanged { .. } => {
-                self.dirty
-                    .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
-            }
-            Delta::QuestsChanged | Delta::ClimateChanged | Delta::ArmyReportsChanged { .. } => {}
-            Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
-            Delta::CongressChanged => self
-                .dirty
-                .set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS | DirtyMask::AMENITIES),
-            Delta::WorksChanged { .. }
+            | Delta::EraChanged
+            | Delta::UnitChanged { .. }
+            | Delta::DiplomaticOpinionChanged { .. }
+            | Delta::QuestsChanged
+            | Delta::ClimateChanged
+            | Delta::ArmyReportsChanged { .. }
+            | Delta::WorksChanged { .. }
             | Delta::ArsenalChanged { .. }
             | Delta::TreasuryChanged { .. }
             | Delta::ReligionChanged { .. }
             | Delta::AgeChanged { .. }
-            | Delta::PlayerPoliciesChanged { .. } => {
-                self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
-            }
-            Delta::FullRebuild => {
-                self.dirty.set(
-                    DirtyMask::SPATIAL
-                        | DirtyMask::VISIBILITY
-                        | DirtyMask::MODIFIERS
-                        | DirtyMask::AMENITIES
-                        | DirtyMask::BOOSTS,
-                );
-            }
+            | Delta::PlayerPoliciesChanged { .. } => {}
+            Delta::UnitSpawned { .. }
+            | Delta::UnitMoved { .. }
+            | Delta::UnitRemoved { .. }
+            | Delta::SightOriginChanged { .. }
+            | Delta::SightGeometryChanged
+            | Delta::SightChanged { .. }
+            | Delta::PlayerResearchChanged { .. }
+            | Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
+            Delta::CongressChanged => self.dirty.set(DirtyMask::AMENITIES),
+            // Shipments, wars and suzerain changes all alter luxury access.
+            Delta::DiplomacyChanged { .. }
+            | Delta::CityFounded { .. }
+            | Delta::CityOwnerChanged { .. }
+            | Delta::CityRemoved { .. }
+            | Delta::CityTerritoryChanged { .. }
+            | Delta::CityBuildingsChanged { .. }
+            | Delta::DistrictChanged { .. }
+            | Delta::PlotChanged { .. }
+            | Delta::FullRebuild => self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES),
         }
         self.entries.push(delta);
     }
@@ -370,5 +329,42 @@ impl DeltaLog {
         self.sight_cursor = 0;
         self.arrival_cursor = 0;
         self.dirty.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dirty_mask_gates_only_visibility_amenities_and_site_rewards() {
+        let mut log = DeltaLog::new();
+        let player = PlayerId::new(0);
+        let plot = PlotId::new(2);
+        let id = UnitId::new(1);
+        log.push(Delta::PlayerChanged { player });
+        log.push(Delta::AgeChanged { player });
+        log.push(Delta::UnitChanged { id, owner: player });
+        assert!(log.dirty().is_empty());
+        log.push(Delta::UnitSpawned {
+            id,
+            owner: player,
+            plot,
+        });
+        assert_eq!(log.dirty(), DirtyMask(DirtyMask::VISIBILITY));
+        assert_eq!(log.next_arrival(), Some((id, player, plot)));
+        assert_eq!(log.take_unsynced_spatial().len(), 4);
+        log.push(Delta::CongressChanged);
+        log.push(Delta::VillageClaimed { player, plot });
+        assert!(log.dirty().has(DirtyMask::VISIBILITY));
+        assert!(log.dirty().has(DirtyMask::AMENITIES));
+        assert!(log.dirty().has(DirtyMask::SITE_REWARD));
+        log.clear();
+        assert_eq!(log.dirty(), DirtyMask::EMPTY);
+        log.push(Delta::FullRebuild);
+        assert_eq!(
+            log.dirty(),
+            DirtyMask(DirtyMask::VISIBILITY | DirtyMask::AMENITIES)
+        );
     }
 }
