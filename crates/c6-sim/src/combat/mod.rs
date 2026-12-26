@@ -111,6 +111,7 @@ pub fn resolve_target_on_plot(
             .find(|&id| {
                 state.units().get(id).is_some_and(|u| {
                     u.owner != actor
+                        && !state.same_team(actor, u.owner)
                         && crate::visibility::sees_unit(rules, state, observer, u)
                         && u.religion.is_some()
                         && !u.embarked

@@ -114,7 +114,9 @@ fn pressure(
             || city.identity.liberator == Some(id)
             || city.identity.rejected.contains(id.index())
             || (id != city.owner
-                && state.diplomacy().get(city.owner, id).alliance_kind == Some(Alliance::Cultural))
+                && (state.same_team(city.owner, id)
+                    || state.diplomacy().get(city.owner, id).alliance_kind
+                        == Some(Alliance::Cultural)))
         {
             continue;
         }
@@ -164,6 +166,7 @@ fn pressure(
         if foreign
             && (p.kind != PlayerKind::Major
                 || !p.alive
+                || state.same_team(owner, other)
                 || !state.diplomacy().has_met(other, owner)
                 || city.identity.liberator == Some(other)
                 || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))

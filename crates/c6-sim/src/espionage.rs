@@ -284,6 +284,7 @@ pub fn validate(
             if target.owner != actor
                 && (!player.discovered.contains(target.plot.index())
                     || !state.diplomacy().has_met(actor, target.owner)
+                    || state.same_team(actor, target.owner)
                     || state.diplomacy().get(actor, target.owner).alliance
                     || !state.players().get(target.owner).is_some_and(|p| {
                         matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)

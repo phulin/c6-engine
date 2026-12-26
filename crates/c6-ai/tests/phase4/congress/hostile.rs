@@ -341,3 +341,44 @@ fn capture_scores_attack_and_persistent_rewards_require_participation() {
     assert_eq!(congress.emergency_strength(A, B, false), -3);
     assert_eq!(congress.emergency_strength(A, C, true), 0);
 }
+
+#[test]
+fn an_emergency_target_teammate_is_a_defender_without_a_ballot() {
+    use c6_core::TeamId;
+    let (mut sim, ()) = scenario(&[MAJOR; 4], |w| {
+        w.initialize_teams(&[
+            TeamId::new(1),
+            TeamId::new(2),
+            TeamId::new(3),
+            TeamId::new(1),
+        ])
+        .unwrap();
+        for (id, x) in [(A, 2), (B, 9), (C, 15)] {
+            found(w, id, x);
+        }
+        spawn(w, D, stock_rules().1.settler, 21);
+        setup(w);
+        w.set_alliance_points(A, B, 320);
+    });
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
+    let sim = active(&sim, Kind::Betrayal);
+    let s = sim.state();
+    for defender in [A, D] {
+        assert_eq!(
+            s.diplomacy().war_cause(C, defender),
+            Some(WarCause::Emergency)
+        );
+        assert_eq!(
+            s.diplomacy().war_cause(B, defender),
+            Some(WarCause::Surprise)
+        );
+    }
+    assert!(!s.is_at_war(A, D));
+    assert!(s.diplomacy().has_met(C, D));
+    assert!(s.diplomacy().get(C, B).shared_emergency);
+    assert!(!s.diplomacy().get(C, D).shared_emergency);
+}

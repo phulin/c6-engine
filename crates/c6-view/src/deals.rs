@@ -192,7 +192,7 @@ impl PlayerView<'_> {
         use c6_state::diplomacy::{WarAgreement, WarCause};
         WarCause::DECLARATIONS
             .into_iter()
-            .chain([WarCause::DefensivePact])
+            .chain([WarCause::DefensivePact, WarCause::Emergency])
             .map(move |cause| WarAgreement { target, cause })
             .filter(move |&agreement| {
                 [from, to].contains(&self.actor)

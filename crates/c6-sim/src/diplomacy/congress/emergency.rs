@@ -249,7 +249,12 @@ pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: Pla
     }
 }
 
-pub(crate) fn settle(rules: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(
+    rules: &CompiledRules,
+    ids: c6_rules::StockIds,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
@@ -306,7 +311,7 @@ pub(crate) fn settle(rules: &CompiledRules, w: &mut WorldMut<'_>, events: &mut V
             events.push(GameEvent::EmergencyStarted(key));
             if key.kind.armed() {
                 access = true;
-                hostile::activate(rules, w, index, events);
+                hostile::activate(rules, ids, w, index, events);
             }
             continue;
         }

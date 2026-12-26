@@ -1,9 +1,38 @@
-//! XP2 declarations are bilateral. Defensive pacts respond only to a primary
+//! XP2 team declarations expand into directed pairs. Defensive pacts respond only to a primary
 //! declaration. City-states follow their suzerain on either side of every war.
 use crate::{GameEvent, progression};
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::WarCause};
+
+/// Team declarations run in ascending player order. An unteamed side
+/// (notably a city-state) makes the declaration strictly bilateral.
+fn pairs(
+    s: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+) -> impl Iterator<Item = (PlayerId, PlayerId)> + use<> {
+    let mut left = c6_core::BitMask64::EMPTY;
+    let mut right = c6_core::BitMask64::EMPTY;
+    if let (Some(x), Some(y)) = (s.team_of(a), s.team_of(b)) {
+        for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
+            if p.team == x {
+                left.insert(id.index());
+            }
+            if p.team == y {
+                right.insert(id.index());
+            }
+        }
+    } else {
+        left.insert(a.index());
+        right.insert(b.index());
+    }
+    left.iter_ones().flat_map(move |i| {
+        right
+            .iter_ones()
+            .map(move |j| (PlayerId::from_index(i), PlayerId::from_index(j)))
+    })
+}
 
 pub(super) fn eligible(
     s: &GameState,
@@ -25,7 +54,14 @@ pub(super) fn eligible(
         return Err("already at war");
     }
     let rel = s.diplomacy().get(actor, target);
-    if rel.friendship || rel.alliance {
+    // The issuer alone must meet the cause and cooldown requirements,
+    // but a single friendly pair bars war between the entire teams.
+    if s.same_team(actor, target)
+        || pairs(s, actor, target).any(|(x, y)| {
+            let relation = s.diplomacy().get(x, y);
+            relation.friendship || relation.alliance || relation.permanent_alliance
+        })
+    {
         return Err("active friendship or alliance");
     }
     if s.turn() < rel.peace_until {
@@ -89,7 +125,7 @@ pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId)
     peace(c6_rules::stock_rules().0, w, actor, target, &mut Vec::new());
 }
 
-pub(super) fn begin(
+fn begin(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
@@ -186,12 +222,59 @@ pub(super) fn declare_agreed(
     if eligible(w.state(), a, b).is_err() {
         return;
     }
+    expand(rules, ids, w, a, b, cause, events);
+    align_minors(rules, w, events);
+    super::levy::settle_with_rules(rules, w);
+}
+
+/// Emergency declarations override normal eligibility. The Congress
+/// batches city-state alignment until every participant has joined.
+pub(super) fn emergency(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
+    expand(rules, ids, w, a, b, WarCause::Emergency, events);
+}
+
+fn expand(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    cause: WarCause,
+    events: &mut Vec<GameEvent>,
+) {
+    for (actor, target) in pairs(w.state(), a, b) {
+        if !w.state().is_at_war(actor, target) {
+            individual(rules, ids, w, actor, target, cause, events);
+        }
+    }
+}
+
+fn individual(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    cause: WarCause,
+    events: &mut Vec<GameEvent>,
+) {
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
+    let met = w.state().diplomacy().has_met(a, b);
     begin(rules, w, a, b, cause, events);
-    if cause == WarCause::DefensivePact {
+    if !minor && !met {
+        for player in [a, b] {
+            progression::boosts::on_major_met(rules, ids, w, player);
+        }
+    }
+    if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
         progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
-        align_minors(rules, w, events);
-        super::levy::settle_with_rules(rules, w);
         return;
     }
     if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
@@ -213,17 +296,14 @@ pub(super) fn declare_agreed(
         for i in 0..w.state().players().slot_count() {
             let id = PlayerId::from_index(i);
             let s = w.state();
-            if !s.diplomacy().get(b, id).alliance || eligible(s, id, a).is_err() {
+            // A teammate already participates in the receiving side.
+            if !s.diplomacy().get(b, id).alliance
+                || s.same_team(id, b)
+                || eligible(s, id, a).is_err()
+            {
                 continue;
             }
-            let met = s.diplomacy().has_met(id, a);
-            begin(rules, w, id, a, WarCause::DefensivePact, events);
-            if !met {
-                for player in [id, a] {
-                    progression::boosts::on_major_met(rules, ids, w, player);
-                }
-            }
-            progression::boost_civic(rules, w, a, ids.c_defensive_tactics);
+            expand(rules, ids, w, id, a, WarCause::DefensivePact, events);
         }
     }
     grievances(
@@ -233,8 +313,6 @@ pub(super) fn declare_agreed(
         minor,
         warmonger_percent(rules, w.state(), a, cause),
     );
-    align_minors(rules, w, events);
-    super::levy::settle_with_rules(rules, w);
 }
 
 /// The player's maximum affects declarations and combat weariness.
@@ -307,6 +385,21 @@ pub(crate) fn peace(
     if !w.state().diplomacy().at_war(a, b) {
         return;
     }
+    for (actor, target) in pairs(w.state(), a, b) {
+        if w.state().diplomacy().at_war(actor, target) {
+            individual_peace(rules, w, actor, target, events);
+        }
+    }
+    align_minors(rules, w, events);
+}
+
+fn individual_peace(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
     finish(rules, w, a, b, true, events);
     // A peace declaration also reaches a directly attacked city-state
     // whose suzerain just made peace with the aggressor.
@@ -328,7 +421,6 @@ pub(crate) fn peace(
             }
         }
     }
-    align_minors(rules, w, events);
 }
 
 fn living_minor(s: &GameState, id: PlayerId) -> bool {

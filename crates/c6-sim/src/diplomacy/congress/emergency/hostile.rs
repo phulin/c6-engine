@@ -151,6 +151,7 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
 
 pub(super) fn activate(
     r: &CompiledRules,
+    ids: c6_rules::StockIds,
     w: &mut WorldMut<'_>,
     index: usize,
     events: &mut Vec<GameEvent>,
@@ -165,7 +166,7 @@ pub(super) fn activate(
     }
     for p in members {
         if !w.state().is_at_war(p.player, target) {
-            war::begin(r, w, p.player, target, WarCause::Emergency, events);
+            war::emergency(r, ids, w, p.player, target, events);
         }
     }
     war::align_minors(r, w, events);
