@@ -275,6 +275,44 @@ impl<'a> PlayerView<'a> {
                 .is_ok()
     }
 
+    /// Production estimate for owned terrain before an unlock. Orders
+    /// must still pass the full city eligibility query.
+    pub fn district_forecast_cost(
+        &self,
+        city: CityId,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    ) -> Option<i32> {
+        if !self.district_site_valid(city, kind, plot)
+            || self.state.board().natural_wonder(plot).is_some()
+        {
+            return None;
+        }
+        let c = self.state.cities().get(city)?;
+        let d = self.rules.district(kind);
+        if d.cost <= 0
+            || d.unique && !self.player.unique_districts.contains(kind.index())
+            || self
+                .rules
+                .leader(self.player.leader)
+                .is_some_and(|leader| leader.district(kind) != kind)
+            || c.districts
+                .iter()
+                .filter_map(|&id| self.own_district(id))
+                .any(|built| {
+                    d.exclusive_with == Some(built.kind) || !d.repeatable && built.kind == kind
+                })
+        {
+            return None;
+        }
+        Some(economy::city_production_cost_hundredths(
+            self.rules,
+            self.state,
+            c,
+            ProductionItem::District { kind, plot },
+        ))
+    }
+
     pub fn district_site_housing(&self, kind: c6_core::DistrictKind, plot: PlotId) -> Option<i32> {
         let d = self.rules.districts.get(kind.index())?;
         if plot.index() >= self.plot_count()

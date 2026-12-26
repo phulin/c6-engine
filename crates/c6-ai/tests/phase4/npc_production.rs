@@ -209,3 +209,113 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     );
     sim.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
+    let i = stock_rules().1;
+    let (mut sim, city) = minor(|w, city| {
+        w.set_met(C, A);
+        w.set_war(C, A, true);
+        spawn(w, A, i.knight, 12);
+        w.edit_city(city, |c| {
+            c.hp -= 20;
+            for k in [i.builder, i.warrior] {
+                c.queue.push(c6_state::ProductionOrder {
+                    item: ProductionItem::Unit(k),
+                    cost: 5000,
+                    progress: 0,
+                    fraction: 0,
+                });
+            }
+        });
+    });
+    let mut ai = NpcDriver::new();
+    for index in [1, 0] {
+        let command = next(&sim, &mut ai);
+        assert_eq!(
+            command,
+            Command::City(CityOrder::CancelProduction { city, index })
+        );
+        sim.execute(C, command).unwrap();
+    }
+    let order = next(&sim, &mut ai);
+    assert!(
+        matches!(order,Command::City(CityOrder::SetProduction{item:ProductionItem::Unit(k),..})if stock_rules().0.unit(k).is_combat()),
+        "{order:?}"
+    );
+    sim.execute(C, order).unwrap();
+    assert!(!matches!(
+        next(&sim, &mut ai),
+        Command::City(CityOrder::CancelProduction { .. })
+    ));
+}
+
+#[test]
+fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
+    for kind in [PlayerKind::CityState, PlayerKind::FreeCities] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major, PlayerKind::Major, kind], |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 11);
+            w.set_active_player(C);
+            w.player_mut(C).unwrap().set_gold(100000);
+            w.set_resource(plot(13), stock_rules().1.wheat);
+            spawn(w, C, stock_rules().1.warrior, 12);
+            city
+        });
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(view.is_visible(plot(13)));
+        assert_eq!(view.plot_purchase_cost(city, plot(13)), None);
+        assert!(
+            sim.execute(
+                C,
+                Command::City(CityOrder::PurchasePlot {
+                    city,
+                    plot: plot(13)
+                })
+            )
+            .is_err()
+        );
+        assert_eq!(sim.state().board().owner(plot(13)), None);
+    }
+}
+
+#[test]
+fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
+    let (_, i) = stock_rules();
+    let (sim, city) = minor(|w, _| {
+        spawn(w, C, i.builder, 11);
+        let mut p = w.player_mut(C).unwrap();
+        p.set_city_state(
+            CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific),
+        );
+        p.insert_tech(i.pottery);
+        p.set_current_tech(Some(i.writing));
+        p.tech_progress_mut()[i.writing.index()] = 4900;
+    });
+    let mut ai = NpcDriver::new();
+    let command = next(&sim, &mut ai);
+    assert!(!matches!(
+        command,
+        Command::City(CityOrder::SetProduction {
+            item: ProductionItem::District { .. },
+            ..
+        })
+    ));
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let activation = &ai.state().activation;
+    let goals = activation.district_goals(&v);
+    assert_eq!(goals.len(), 1);
+    let (kind, site, _) = goals[0];
+    assert_eq!(kind, i.campus);
+    assert!(v.district_forecast_cost(city, kind, site).is_some());
+    assert!(
+        v.production_cost(city, ProductionItem::District { kind, plot: site })
+            .is_none()
+    );
+    let workers = activation.worker_goals(&v);
+    assert_eq!(workers.len(), 1);
+    assert_ne!(workers[0].1, site);
+}

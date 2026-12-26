@@ -6,6 +6,7 @@
 
 mod production;
 use c6_sim::{CityOrder, UnitOrder};
+pub(crate) mod development;
 mod homeland;
 pub use homeland::Sighting;
 mod raids;
@@ -143,6 +144,9 @@ impl NpcDriver {
         if self.state.activation.key != Some(key) {
             self.state.activation.reset(key);
             self.state.plan(view);
+            if kind == PlayerKind::CityState {
+                production::plan(view, &mut self.state.activation, rng);
+            }
         }
 
         if kind == PlayerKind::Barbarian
@@ -161,9 +165,12 @@ impl NpcDriver {
                 return Command::Raid(cmd);
             }
             if kind == PlayerKind::CityState {
-                if let Some(command) =
-                    production::choose(view, &mut self.state.savings, &self.state.observations, rng)
-                {
+                if let Some(command) = production::choose(
+                    view,
+                    &mut self.state.activation,
+                    &mut self.state.savings,
+                    &self.state.observations,
+                ) {
                     return command;
                 }
             } else {

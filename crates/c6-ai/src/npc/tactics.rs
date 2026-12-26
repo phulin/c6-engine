@@ -37,6 +37,8 @@ pub struct Activation {
     #[serde(default)]
     workers: Vec<workers::Contract>,
     #[serde(default)]
+    pub(super) districts: Vec<super::production::DistrictGoal>,
+    #[serde(default)]
     rampage_complete: bool,
     #[serde(default)]
     follow_up: Option<(UnitId, PlotId, AttackMode)>,

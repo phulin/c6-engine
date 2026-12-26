@@ -191,10 +191,23 @@ fn resume(
 fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_change() {
     use c6_sim::BuilderAction::*;
     let ids = stock_rules().1;
+    // With Mining in the evaluation horizon the prospective quarry
+    // wins even though the worker cannot build it this turn.
+    let (mut pending, _) = town(11, |w, c| {
+        fill_town(w, c, plot(11));
+        w.set_resource(plot(11), ids.stone);
+        w.player_mut(C).unwrap().insert_tech(ids.masonry);
+    });
+    let mut deferred = NpcDriver::new();
+    assert_eq!(step(&mut pending, &mut deferred), Command::EndTurn);
+    let view = PlayerView::from_simulator(&pending, C).unwrap();
+    assert!(
+        matches!(deferred.state().activation.worker_goals(&view).as_slice(),[(k,p,_)] if *k==ids.quarry&&*p==plot(11))
+    );
     for (action, final_kind, charges) in [
         (RemoveFeature, ids.farm, 2),
         (HarvestResource, ids.farm, 2),
-        (RemoveImprovement, ids.plantation, 3),
+        (RemoveImprovement, ids.pasture, 3),
     ] {
         let (mut sim, builder) = town(11, |w, c| {
             fill_town(w, c, plot(11));
@@ -206,11 +219,19 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
                 HarvestResource => {
                     w.set_resource(plot(11), ids.stone);
                     w.player_mut(C).unwrap().insert_tech(ids.masonry);
+                    // Move Mining outside the forecast to exercise the
+                    // alternative harvest-and-farm order.
+                    w.player_mut(C)
+                        .unwrap()
+                        .set_current_tech(Some(ids.rocketry));
                 }
                 RemoveImprovement => {
+                    // A farm predating the reveal needs replacement to
+                    // supply mounted units with their strategic resource.
                     w.set_improvement(plot(11), ids.farm);
-                    w.set_resource(plot(11), ids.silk);
-                    w.player_mut(C).unwrap().insert_tech(ids.irrigation);
+                    w.set_resource(plot(11), ids.horses);
+                    w.player_mut(C).unwrap().insert_tech(ids.animal_husbandry);
+                    w.player_mut(C).unwrap().insert_tech(ids.horseback_riding);
                 }
                 _ => unreachable!(),
             }
@@ -353,4 +374,49 @@ fn city_state_worker_reservations_survive_other_minor_seats() {
             improvement: ids.farm
         })
     );
+}
+
+#[test]
+fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
+    let i = stock_rules().1;
+    let (mut sim, builder) = town(11, |w, city| {
+        fill_town(w, city, plot(11));
+        w.set_resource(plot(11), i.silk);
+        let mut p = w.player_mut(C).unwrap();
+        p.insert_tech(i.pottery);
+        p.set_current_tech(Some(i.irrigation));
+        p.tech_progress_mut()[i.irrigation.index()] = 4900;
+    });
+    let mut ai = NpcDriver::new();
+    assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.worker_improvements_at(plot(11)).is_empty());
+    assert_eq!(v.worker_prospects(plot(11)).0, [i.plantation]);
+    assert!(v.worker_prospects(plot(2)).0.is_empty());
+    assert!(
+        matches!(ai.state().activation.worker_goals(&v).as_slice(),[(k,p,pv)] if *k==i.plantation && *p==plot(11) && *pv>0)
+    );
+    let mut next = resume(&sim, C, &[builder], |w| {
+        w.player_mut(C).unwrap().insert_tech(i.irrigation);
+        w.set_improvement_pillaged(plot(9), true);
+    });
+    assert_eq!(
+        step(&mut next, &mut ai),
+        Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement: i.plantation
+        })
+    );
+}
+
+#[test]
+fn city_state_worker_charges_the_lost_luxury_before_replacing_an_improvement() {
+    let i = stock_rules().1;
+    let (mut sim, _) = town(11, |w, city| {
+        fill_town(w, city, plot(11));
+        w.set_improvement(plot(11), i.farm);
+        w.set_resource(plot(11), i.silk);
+        w.player_mut(C).unwrap().insert_tech(i.irrigation);
+    });
+    assert_eq!(step(&mut sim, &mut NpcDriver::new()), Command::EndTurn);
 }

@@ -453,6 +453,10 @@ pub fn plot_purchase_cost(
     city: CityId,
     plot: PlotId,
 ) -> Option<i64> {
+    // Only the full civilization level can annex plots using gold.
+    if state.players().get(actor)?.kind != c6_state::PlayerKind::Major {
+        return None;
+    }
     let c = state.cities().get(city)?;
     let board = state.board();
     if actor != c.owner || plot.index() >= board.plot_count() || board.owner(plot).is_some() {

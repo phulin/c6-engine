@@ -1,0 +1,231 @@
+use super::*;
+use crate::npc::{development::Research, value};
+
+pub(super) struct Task {
+    pub(super) start: i32,
+    pub(super) plot: PlotId,
+    pub(super) kind: ImprovementKind,
+    pub(super) action: Option<BuilderAction>,
+    pub(super) value: i32,
+}
+
+struct Budget {
+    research: Research,
+    discount: i32,
+    turns: i32,
+    charge: i32,
+    housing: i32,
+}
+
+impl Budget {
+    fn new(v: &PlayerView<'_>, city: CityId) -> Self {
+        let discount = v.game_speed().inverse_q8(2 * 256);
+        let turns = v.game_speed().adjust(100);
+        Self {
+            research: Research::new(v),
+            discount,
+            turns,
+            charge: v.builder_charge_cost() * 256,
+            housing: housing(v, city, 1, discount, turns),
+        }
+    }
+
+    fn resource(&self, v: &PlayerView<'_>, k: ResourceKind, start: i32, add: i32) -> i32 {
+        let def = v.rules().resource(k);
+        let Self {
+            discount, turns, ..
+        } = *self;
+        match def.class {
+            ResourceClass::Luxury => {
+                let min = income(384, discount, turns) - income(384, discount, start);
+                if add > 0
+                    && v.congress_resolutions()
+                        .iter()
+                        .any(|r| r.target == c6_state::congress::Target::Luxury(k) && !r.support)
+                {
+                    return 0;
+                }
+                if v.luxury_supply(k)
+                    .is_some_and(|s| s.available() > if add < 0 { 1 } else { 0 })
+                {
+                    return (if add < 0 { -min } else { min }).min(200 * 256);
+                }
+                let mut cities: Vec<_> = v.owned_cities().map(|(c, _)| c).collect();
+                cities.sort_by_key(|&id| v.city_net_amenities(id));
+                if add < 0 {
+                    cities.reverse()
+                }
+                let total: i32 = cities
+                    .into_iter()
+                    .take(def.amenities as usize)
+                    .map(|c| amenity(v, c, 1, discount, turns) - amenity(v, c, 1, discount, start))
+                    .sum();
+                total.max(min).min(200 * 256)
+            }
+            ResourceClass::Strategic => {
+                let player = v.player();
+                let demand = v
+                    .rules()
+                    .units
+                    .iter()
+                    .filter(|u| {
+                        u.prereq_resource == Some(k)
+                            && u.trainable()
+                            && !u.flags.major_civ_only
+                            && (!u.flags.unique || player.unique_units.contains(u.kind.index()))
+                            && u.prereq_tech.is_none_or(|t| player.has_tech(t))
+                            && u.prereq_civic.is_none_or(|c| player.has_civic(c))
+                            && !u.obsolete_tech.is_some_and(|t| player.has_tech(t))
+                    })
+                    .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))
+                    .max();
+                let available = v.available_strategic_resource(k);
+                let mut needed = demand.unwrap_or(0);
+                let Some(balance) = v.net_military_supply(k) else {
+                    return 0;
+                };
+                if balance < 0 && available * 2 < needed {
+                    needed = needed.max(-balance)
+                }
+                if needed == 0 && demand.is_none() {
+                    return 0;
+                }
+                let quantity = if add > 0 {
+                    add.min(2 * needed - available).max(0)
+                } else {
+                    add
+                };
+                // Eras.ChronologyIndex starts at one, unlike collection IDs.
+                let mut price = 25 * 256 * (1 + player.era as i32) / needed.max(1);
+                if available == 0 {
+                    price *= 2
+                }
+                if k == v.stock_ids().aluminum || k == v.stock_ids().uranium {
+                    price += 50 * 256
+                }
+                (quantity * value::fixed(price, discount, start)).min(800 * 256)
+            }
+            _ => 0,
+        }
+    }
+    fn task(
+        &self,
+        v: &PlayerView<'_>,
+        city: CityId,
+        plot: PlotId,
+        kind: ImprovementKind,
+        action: Option<BuilderAction>,
+    ) -> Option<Task> {
+        let m = v.remembered_plot(plot)?;
+        let d = v.rules().improvement(kind);
+        let start = d
+            .prereq_tech
+            .map_or(0, |t| self.research.tech(v, t))
+            .max(d.prereq_civic.map_or(0, |c| self.research.civic(v, c)));
+        if start >= self.turns {
+            return None;
+        }
+        let end = v.improvement_horizon(plot, self.turns)?;
+        let mut value = if end <= start {
+            0
+        } else {
+            let food = if end == self.turns {
+                self.housing
+            } else {
+                housing(v, city, 1, self.discount, end)
+            } - housing(v, city, 1, self.discount, start);
+            value::improvement(v, plot, kind, self.discount, start, end, food)?
+        };
+        let repair = action == Some(BuilderAction::RepairImprovement);
+        if !repair {
+            value -= value::fixed(self.charge, self.discount, start);
+            if let Some(a) = action {
+                value += value::harvest(v, plot, a, self.discount, start, self.turns)?;
+                if a == BuilderAction::RemoveImprovement {
+                    if kind == m.improvement {
+                        return None;
+                    }
+                    if !m.improvement_pillaged {
+                        value -= value::intact(v, city, plot, self.discount, start, self.turns)?;
+                        if m.resource.is_some() {
+                            value -= self.resource(v, m.resource, start, -1)
+                        }
+                    }
+                }
+            }
+        }
+        if m.resource.is_some() && action != Some(BuilderAction::HarvestResource) {
+            let def = v.rules().resource(m.resource);
+            let add = if !repair && def.class == ResourceClass::Strategic {
+                let rate = def.extraction * 256;
+                (income(rate, self.discount, self.turns) - income(rate, self.discount, start)) / 256
+            } else {
+                1
+            };
+            value += self.resource(v, m.resource, start, add);
+        }
+        Some(Task {
+            start,
+            plot,
+            kind,
+            action,
+            value,
+        })
+    }
+    fn sites(&self, v: &PlayerView<'_>, city: CityId, plot: PlotId) -> Vec<Task> {
+        let mut jobs = Vec::new();
+        let (direct, clear) = v.worker_prospects(plot);
+        if let Some(k) = v.repairable_improvement(plot) {
+            jobs.extend(self.task(v, city, plot, k, Some(BuilderAction::RepairImprovement)))
+        }
+        for &k in &direct {
+            jobs.extend(self.task(v, city, plot, k, None))
+        }
+        if let Some((a, kinds)) = clear {
+            for k in kinds {
+                if !direct.contains(&k) {
+                    jobs.extend(self.task(v, city, plot, k, Some(a)))
+                }
+            }
+        }
+        jobs
+    }
+}
+
+/// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
+/// actual work site. An unlocked winner excludes all later locked types.
+pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) -> Option<Task> {
+    let budget = Budget::new(v, city);
+    let mut best = None;
+    let mut jobs = vec![];
+    for p in v.worker_plots(city) {
+        if Some(p) == exclude || queued(v, p) {
+            continue;
+        }
+        let sites = budget.sites(v, city, p);
+        if let Some(job) = sites
+            .iter()
+            .filter(|j| j.value >= 0)
+            .max_by_key(|j| (j.value, std::cmp::Reverse(j.kind.index())))
+            && best
+                .is_none_or(|(_, start, value)| start != 0 || job.start == 0 && job.value > value)
+        {
+            best = Some((job.kind, job.start, job.value));
+        }
+        jobs.extend(sites)
+    }
+    let (kind, _, _) = best?;
+    jobs.into_iter()
+        .rev()
+        .filter(|j| j.kind == kind && j.value > 0)
+        .max_by_key(|j| j.value)
+}
+
+pub(super) fn queued(v: &PlayerView<'_>, plot: PlotId) -> bool {
+    use c6_state::ProductionItem::*;
+    v.owned_cities().any(|(_, c)| {
+        c.queue
+            .iter()
+            .any(|q| matches!(q.item,District{plot:p,..}|Wonder{plot:p,..} if p==plot))
+    })
+}

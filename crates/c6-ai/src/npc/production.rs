@@ -2,7 +2,7 @@
 mod military;
 mod savings;
 mod values;
-use super::{Sighting, tactics::workers, value};
+use super::{Activation, Sighting, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
 use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
@@ -14,9 +14,9 @@ use values::Evaluation;
 
 pub(super) fn choose(
     v: &PlayerView<'_>,
+    active: &mut Activation,
     accounts: &mut Vec<Savings>,
     memory: &[Sighting],
-    rng: &mut Rng,
 ) -> Option<Command> {
     if v.player().cities.is_empty() {
         return None;
@@ -57,7 +57,7 @@ pub(super) fn choose(
                 }));
             }
         }
-        if let Some(order) = city_order(v, c, minor, budget, memory, rng) {
+        if let Some(order) = city_order(v, c, minor, budget, memory, active) {
             return Some(Command::City(order));
         }
         budget.managed.push(id);
@@ -83,20 +83,6 @@ fn growth(v: &PlayerView<'_>, c: &City) -> Option<CitizenFocus> {
     })
 }
 
-fn builder_request(v: &PlayerView<'_>, city: CityId) -> Option<i32> {
-    let builder = v.stock_ids().builder;
-    if v.owned_units()
-        .any(|(_, u)| u.kind == builder && u.charges > 0)
-        || v.owned_cities()
-            .any(|(_, c)| c.queue.iter().any(|o| o.item.unit() == Some(builder)))
-    {
-        return None;
-    }
-    workers::best_task(v, city)
-        .map(|(_, score)| score)
-        .filter(|&x| x > 0)
-}
-
 fn buy(
     v: &PlayerView<'_>,
     budget: &mut Savings,
@@ -105,7 +91,7 @@ fn buy(
     emergency: bool,
 ) -> Option<CityOrder> {
     let price = v.gold_purchase_cost(city, item)?;
-    (price <= v.player().gold && budget.spend(price, false, emergency))
+    (price <= v.player().gold && budget.spend(price, emergency))
         .then_some(CityOrder::PurchaseGold { city, item })
 }
 
@@ -115,12 +101,15 @@ fn city_order(
     minor: bool,
     budget: &mut Savings,
     memory: &[Sighting],
-    rng: &mut Rng,
+    active: &mut Activation,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
     let idle = c.queue.is_empty();
-    if !idle && (!minor || v.player().gold <= 0) {
+    if idle && !budget.reviewed.contains(&city) {
+        budget.reviewed.push(city)
+    }
+    if !idle && !minor {
         return None;
     }
     let military = Military::assess(v, c, memory, budget);
@@ -136,7 +125,7 @@ fn city_order(
             Unit(k) if k == v.stock_ids().builder => {
                 if minor
                     && !military.defensive
-                    && let Some(score) = builder_request(v, city)
+                    && let Some(score) = active.builder_request(v, city)
                 {
                     worker = Some((score, item));
                 }
@@ -221,17 +210,17 @@ fn city_order(
         {
             return Some(order);
         }
-        if !budget.bought_plot.contains(&city) {
-            budget.bought_plot.push(city);
-            if let Some((plot, price)) = best_plot(v, city)
-                && price <= v.player().gold
-                && budget.spend(price, true, false)
-            {
-                return Some(CityOrder::PurchasePlot { city, plot });
-            }
-        }
     }
     if !idle {
+        if military.defensive && !budget.reviewed.contains(&city) && must_clear(v, c, &eval, active)
+        {
+            // RemoveAll is represented by canceling from the tail, so no
+            // successor can become current between individual orders.
+            return Some(CityOrder::CancelProduction {
+                city,
+                index: c.queue.len() - 1,
+            });
+        }
         return None;
     }
     if !military.defensive {
@@ -254,7 +243,7 @@ fn city_order(
     // They may trail a unit by one point but must match a project.
     let mut contract = worker;
     if minor
-        && let Some((score, item)) = district(v, c, &eval, rng)
+        && let Some((score, item)) = active.district_request(v, city, &military)
         && contract.is_none_or(|(s, _)| score > s)
     {
         contract = Some((score, item));
@@ -299,91 +288,210 @@ fn specialty(category: CityStateCategory) -> DistrictRole {
     }
 }
 
-/// Best currently buildable district value before tactical exclusions.
-/// Worker planners compare this with their improvement value.
-pub(super) fn district_value(v: &PlayerView<'_>, city: CityId, plot: PlotId) -> Option<i32> {
-    let (_, c) = v.owned_cities().find(|(id, _)| *id == city)?;
-    let military = Military::default();
-    let eval = Evaluation::new(v, c, &military);
-    district_candidates(v, city)
-        .filter_map(|(kind, favored)| {
-            eval.district(kind, plot, ProductionItem::District { kind, plot }, favored)
-        })
-        .max()
+use c6_core::{DistrictKind, PlayerId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct DistrictGoal {
+    owner: PlayerId,
+    city: CityId,
+    kind: DistrictKind,
+    plot: PlotId,
+    value: i32,
+    since: u32,
+}
+impl DistrictGoal {
+    fn item(self) -> ProductionItem {
+        ProductionItem::District {
+            kind: self.kind,
+            plot: self.plot,
+        }
+    }
+    fn active(self, v: &PlayerView<'_>) -> bool {
+        if self.owner != v.actor() {
+            return true;
+        }
+        if v.production_cost(self.city, self.item()).is_some() {
+            return true;
+        }
+        let d = v.rules().district(self.kind);
+        let p = v.player();
+        let underway = d.prereq_tech.is_some() && d.prereq_tech == p.current_tech
+            || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic;
+        (underway || v.turn().saturating_sub(self.since) < 8)
+            && v.district_forecast_cost(self.city, self.kind, self.plot)
+                .is_some()
+    }
 }
 
-fn district_candidates<'a>(
-    v: &'a PlayerView<'_>,
-    city: CityId,
-) -> impl Iterator<Item = (c6_core::DistrictKind, bool)> + 'a {
-    let favored = v.player().city_state.map(|k| specialty(k.category()));
-    // MinorCivDistricts rejects all specialties except the category
-    // override and Harbor. Neighborhood is absent from the deny list.
-    v.iter_district_sites(city).filter_map(move |item| {
-        let ProductionItem::District { kind, .. } = item else {
+impl Activation {
+    pub fn district_goals(&self, v: &PlayerView<'_>) -> Vec<(DistrictKind, PlotId, i32)> {
+        self.districts
+            .iter()
+            .filter(|g| g.owner == v.actor() && g.active(v))
+            .map(|g| (g.kind, g.plot, g.value))
+            .collect()
+    }
+    fn district_request(
+        &self,
+        v: &PlayerView<'_>,
+        city: CityId,
+        military: &Military,
+    ) -> Option<(i32, ProductionItem)> {
+        let goal = self
+            .districts
+            .iter()
+            .find(|g| g.owner == v.actor() && g.city == city)?;
+        if military.defensive && !v.rules().district(goal.kind).defensible {
             return None;
+        }
+        v.production_cost(city, goal.item())?;
+        Some((goal.value, goal.item()))
+    }
+}
+
+// GetBestDistrict considers bids above the old value. Only the winner
+// attempts ReservePlot and has to beat the incumbent by over 20.
+fn replaces(offer: i32, held: i32) -> bool {
+    offer / 256 > held / 256 + 20
+}
+pub(super) fn plan(v: &PlayerView<'_>, active: &mut Activation, rng: &mut Rng) {
+    active.districts.retain_mut(|g| {
+        if g.owner != v.actor() {
+            return true;
+        }
+        let d = v.rules().district(g.kind);
+        if d.prereq_tech.is_some() && d.prereq_tech == v.player().current_tech
+            || d.prereq_civic.is_some() && d.prereq_civic == v.player().current_civic
+        {
+            g.since = v.turn()
+        }
+        g.active(v)
+    });
+    for (city, c) in v.owned_cities() {
+        let site = if let Some(g) = active
+            .districts
+            .iter()
+            .find(|g| g.owner == v.actor() && g.city == city)
+        {
+            Some(g.plot)
+        } else if let Some(g) = district(v, c, active.reservation(v, city), rng) {
+            active.districts.push(g);
+            Some(g.plot)
+        } else {
+            None
         };
-        let def = v.rules().district(kind);
-        let preferred = Some(def.role) == favored;
-        (preferred || matches!(def.role, DistrictRole::Harbor | DistrictRole::Neighborhood))
-            .then_some((kind, preferred))
-    })
+        active.reserve_worker(v, city, site);
+    }
 }
 
 fn district(
     v: &PlayerView<'_>,
     c: &City,
-    eval: &Evaluation<'_>,
+    worker: Option<(PlotId, i32)>,
     rng: &mut Rng,
-) -> Option<(i32, ProductionItem)> {
-    let mut candidates: Vec<_> = district_candidates(v, c.id).collect();
-    if candidates.is_empty() {
-        return None;
-    }
-    candidates.sort_unstable_by_key(|&(kind, _)| v.rules().district(kind).collection_index);
-    let mut best = None;
+) -> Option<DistrictGoal> {
+    let military = Military::default();
+    let eval = Evaluation::new(v, c, &military);
+    let favored = v.player().city_state.map(|k| specialty(k.category()));
+    let mut candidates: Vec<_> = v
+        .rules()
+        .districts
+        .iter()
+        .filter(|d| {
+            Some(d.role) == favored
+                || matches!(d.role, DistrictRole::Harbor | DistrictRole::Neighborhood)
+        })
+        .collect();
+    candidates.sort_unstable_by_key(|d| d.collection_index);
+    let mut best: Option<DistrictGoal> = None;
     for plot in v.city_radius(c.id).filter(|p| c.territory.contains(p)) {
-        for &(kind, favored) in &candidates {
+        for d in &candidates {
+            let kind = d.kind;
             let item = ProductionItem::District { kind, plot };
-            if let Some(score) = eval.district(kind, plot, item, favored)
-                && best.is_none_or(|(old, _)| score > old || (score == old && rng.below(2) != 0))
+            if let Some(value) = eval.district(kind, plot, item, Some(d.role) == favored)
+                && worker.is_none_or(|(site, score)| site != plot || value > score / 256 * 256)
+                && best
+                    .is_none_or(|old| value > old.value || value == old.value && rng.below(2) != 0)
             {
-                best = Some((score, item));
+                best = Some(DistrictGoal {
+                    owner: v.actor(),
+                    city: c.id,
+                    kind,
+                    plot,
+                    value,
+                    since: v.turn(),
+                });
             }
         }
     }
-    best
+    best.filter(|g| worker.is_none_or(|(site, score)| site != g.plot || replaces(g.value, score)))
 }
 
-fn best_plot(v: &PlayerView<'_>, city: CityId) -> Option<(PlotId, i64)> {
-    let mut best = None;
-    let mut best_score = 0;
-    let mut featured = false;
-    for plot in v.city_radius(city) {
-        let Some(p) = v.remembered_plot(plot) else {
-            continue;
-        };
-        if p.resource.is_none() {
-            continue;
+fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Activation) -> bool {
+    use ProductionItem::*;
+    let Some(order) = c.active_order() else {
+        return false;
+    };
+    let now = match order.item {
+        Unit(k) | Formation { kind: k, .. } => {
+            let u = v.rules().unit(k);
+            // An ordinary military build without a managed contract is retained.
+            return !u.is_combat() && (u.melee == 0 || u.bombard > 0);
         }
-        let Some(price) = v.plot_purchase_cost(city, plot) else {
-            continue;
-        };
-        let feature = p.feature != c6_rules::Feature::None;
-        let resource = v.rules().resource(p.resource);
-        let kind = resource.improvement_on(p.terrain);
-        let score = v
-            .rules()
-            .improvements
-            .get(kind.index())
-            .map_or(0, |d| value::normalize(d.yields));
-        if best.is_none() || (featured && !feature) || score > best_score {
-            if best.is_some() {
-                best_score = score;
+        Building(k) | RepairBuilding(k) => {
+            if v.rules().building(k).defense == 0 {
+                return true;
             }
-            featured = feature;
-            best = Some((plot, price));
+            eval.building(k, order.item)
         }
+        District { kind, plot } => {
+            if !v.rules().district(kind).defensible {
+                return true;
+            }
+            eval.district(
+                kind,
+                plot,
+                order.item,
+                v.player()
+                    .city_state
+                    .is_some_and(|k| specialty(k.category()) == v.rules().district(kind).role),
+            )
+        }
+        RepairDistrict(id) => {
+            return v
+                .own_district(id)
+                .is_some_and(|d| !v.rules().district(d.kind).defensible);
+        }
+        Project(_) => return true,
+        Wonder { .. } => return false,
     }
-    best
+    .unwrap_or(0)
+    .max(0);
+    let required = now + now.max(80 * 256);
+    active
+        .builder_request(v, c.id)
+        .is_some_and(|score| score >= required)
+        || active.districts.iter().any(|g| {
+            g.city == c.id
+                && g.owner == v.actor()
+                && g.item() != order.item
+                && g.value >= required
+                && v.production_cost(c.id, g.item()).is_some()
+        })
+        || v.iter_city_construction(c.id).any(|item| match item {
+            Building(k) if item != order.item => eval
+                .building(k, item)
+                .is_some_and(|score| score >= required),
+            Unit(k) => eval.unit(k).is_some_and(|score| score > required),
+            _ => false,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn district_worker_reservation_requires_more_than_twenty_whole_points() {
+        assert!(!super::replaces(120 * 256 + 255, 100 * 256));
+        assert!(super::replaces(121 * 256, 100 * 256 + 255));
+    }
 }

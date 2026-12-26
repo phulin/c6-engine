@@ -634,7 +634,7 @@ pub fn improvement_site(
     plot: PlotId,
     kind: ImprovementKind,
 ) -> Result<PlotId, &'static str> {
-    projected_improvement_site(rules, state, actor, plot, kind, None)
+    projected_improvement_site(rules, state, actor, plot, kind, None, false)
 }
 
 /// Placement after a prospective clearing order. The clearing order itself
@@ -646,6 +646,7 @@ pub fn projected_improvement_site(
     plot: PlotId,
     kind: ImprovementKind,
     clearing: Option<super::actions::BuilderAction>,
+    prospective: bool,
 ) -> Result<PlotId, &'static str> {
     let idef = rules.improvement(kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
@@ -665,12 +666,14 @@ pub fn projected_improvement_site(
     if idef.adjacent_sea_resource {
         super::placement::sea_resource_site(rules, state, player, plot)?;
     }
-    if let Some(t) = idef.prereq_tech
+    if !prospective
+        && let Some(t) = idef.prereq_tech
         && !player.has_tech(t)
     {
         return Err("missing prerequisite technology");
     }
-    if let Some(c) = idef.prereq_civic
+    if !prospective
+        && let Some(c) = idef.prereq_civic
         && !player.has_civic(c)
     {
         return Err("missing prerequisite civic");

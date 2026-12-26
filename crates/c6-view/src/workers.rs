@@ -31,12 +31,25 @@ impl PlayerView<'_> {
     /// Future builder actions use the same territory and placement checks as execution.
     /// Do not project a harvest, feature clearing or replacement onto a resource.
     pub fn worker_improvements_at(&self, p: PlotId) -> Vec<ImprovementKind> {
-        self.worker_sites(p, None)
+        self.worker_sites(p, None, false)
     }
 
     /// Check Plot clears the existing improvement first, then a blocking
     /// feature, and only harvests a resource on a featureless tile.
     pub fn worker_clearing(&self, p: PlotId) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
+        self.clearing(p, false)
+    }
+    /// Forecasts allow a future unlock, never an unowned or unseen tile.
+    pub fn worker_prospects(
+        &self,
+        p: PlotId,
+    ) -> (
+        Vec<ImprovementKind>,
+        Option<(BuilderAction, Vec<ImprovementKind>)>,
+    ) {
+        (self.worker_sites(p, None, true), self.clearing(p, true))
+    }
+    fn clearing(&self, p: PlotId, forecast: bool) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
         if !self.visible_site(p) {
             return None;
         }
@@ -62,10 +75,14 @@ impl PlayerView<'_> {
             } else {
                 BuilderAction::HarvestResource
             };
-            economy::actions::harvest_at(self.rules, self.state, self.actor, p, action).ok()?;
+            if forecast {
+                self.harvest_credit(p, action)?;
+            } else {
+                economy::actions::harvest_at(self.rules, self.state, self.actor, p, action).ok()?;
+            }
             action
         };
-        let replacements = self.worker_sites(p, Some(action));
+        let replacements = self.worker_sites(p, Some(action), forecast);
         (!replacements.is_empty()).then_some((action, replacements))
     }
 
@@ -105,7 +122,12 @@ impl PlayerView<'_> {
         Some(credit)
     }
 
-    fn worker_sites(&self, p: PlotId, clearing: Option<BuilderAction>) -> Vec<ImprovementKind> {
+    fn worker_sites(
+        &self,
+        p: PlotId,
+        clearing: Option<BuilderAction>,
+        forecast: bool,
+    ) -> Vec<ImprovementKind> {
         if !self.visible_site(p) {
             return vec![];
         }
@@ -169,7 +191,7 @@ impl PlayerView<'_> {
                     }
                 }
                 economy::projected_improvement_site(
-                    self.rules, self.state, self.actor, p, d.kind, clearing,
+                    self.rules, self.state, self.actor, p, d.kind, clearing, forecast,
                 )
                 .is_ok()
             })
@@ -286,5 +308,11 @@ impl PlayerView<'_> {
             .count();
         cap(Source::Volcano, volcanoes, 0);
         Some(result)
+    }
+}
+
+impl PlayerView<'_> {
+    pub fn research_yields(&self) -> Yields {
+        economy::treasury::research_yields(self.rules, self.stock_ids, self.state, self.actor)
     }
 }

@@ -198,3 +198,18 @@ pub fn tradable_income(
     }
     (net / 100).clamp(0, i64::from(u32::MAX)) as u32
 }
+
+/// The two progression rates that would be credited on activation.
+pub fn research_yields(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+) -> c6_core::Yields {
+    let y = budget(rules, ids, state, actor, |_, _| {}).total;
+    c6_core::Yields {
+        science: y.science,
+        culture: y.culture,
+        ..c6_core::Yields::ZERO
+    }
+}

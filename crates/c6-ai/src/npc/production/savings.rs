@@ -17,8 +17,9 @@ pub struct Savings {
     balance: i64,
     accounts: [i64; 4],
     pub(super) managed: Vec<CityId>,
+    #[serde(default)]
+    pub(super) reviewed: Vec<CityId>,
     pub(super) focused: Vec<CityId>,
-    pub(super) bought_plot: Vec<CityId>,
 }
 
 fn q8(gold: i64) -> i64 {
@@ -32,8 +33,9 @@ impl Savings {
         }
         self.turn = Some(turn);
         self.managed.clear();
+        self.reviewed.clear();
         self.focused.clear();
-        self.bought_plot.clear();
+
         let balance = q8(gold);
         let income = balance - self.balance;
         self.balance = balance;
@@ -89,7 +91,7 @@ impl Savings {
     }
 
     /// Prices have already passed the simulation's legality and balance checks.
-    pub(super) fn spend(&mut self, price: i64, plot: bool, emergency: bool) -> bool {
+    pub(super) fn spend(&mut self, price: i64, emergency: bool) -> bool {
         let amount = q8(price);
         if amount <= 0 || self.balance < amount {
             return false;
@@ -97,11 +99,10 @@ impl Savings {
         if emergency {
             self.debit_all(amount);
         } else {
-            let slot = if plot { PLOTS } else { UNITS };
+            let slot = UNITS;
             let saved = self.accounts[slot];
             let reserve = self.accounts[RESERVE];
-            if saved + reserve <= amount || (saved <= amount / 2 && (plot || reserve <= 2 * amount))
-            {
+            if saved + reserve <= amount || (saved <= amount / 2 && reserve <= 2 * amount) {
                 return false;
             }
             self.debit_with_reserve(slot, amount);
@@ -146,9 +147,9 @@ mod tests {
             balance: 500 * 256,
             ..Default::default()
         };
-        assert!(!exact.spend(20000, false, false));
-        assert!(exact.spend(20000, false, true));
-        assert!(s.spend(20000, false, false));
+        assert!(!exact.spend(20000, false));
+        assert!(exact.spend(20000, true));
+        assert!(s.spend(20000, false));
         let after = s.accounts;
         s.start(2, 70000, true);
         assert_eq!(s.accounts, after);

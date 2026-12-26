@@ -26,13 +26,27 @@ impl<'a> Evaluation<'a> {
     }
 
     fn delay(&self, item: ProductionItem) -> Option<i32> {
-        self.v.production_cost(self.c.id, item)?;
+        if let ProductionItem::District { kind, plot } = item {
+            self.v
+                .production_cost(self.c.id, item)
+                .or_else(|| self.v.district_forecast_cost(self.c.id, kind, plot))?
+        } else {
+            self.v.production_cost(self.c.id, item)?
+        };
         let mut turns = self.v.production_turns(self.c.id, item)?;
         if let ProductionItem::Unit(k) = item {
             let unit = self.v.rules().unit(k);
             if unit.prereq_tech.is_some() || unit.prereq_civic.is_some() {
                 turns += 5;
             }
+        }
+        if let ProductionItem::District { kind, .. } = item {
+            let d = self.v.rules().district(kind);
+            let research = crate::npc::development::Research::new(self.v);
+            turns += d
+                .prereq_tech
+                .map_or(0, |t| research.tech(self.v, t))
+                .max(d.prereq_civic.map_or(0, |c| research.civic(self.v, c)));
         }
         if matches!(
             item,
