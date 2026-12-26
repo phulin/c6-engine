@@ -63,31 +63,58 @@ fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzeraint
 #[test]
 fn barbarian_report_must_reach_home_before_guard_raids() {
     use c6_ai::{NpcDriver, npc::NpcOperation::*};
-    use c6_core::Rng;
+    use c6_rules::barbarians::{TribeKind, TribeName};
     let ids = stock_rules().1;
-    let (sim, (guard, scout, city)) = scenario(
-        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
-        |w| {
-            let city = found(w, A, 3);
-            found(w, B, 21);
-            w.place_camp(plot(11), 1);
-            (
-                spawn(w, C, ids.warrior, 11),
-                spawn(w, C, ids.scout, 5),
-                city,
+    let (mut sim, (tribe, guard, scout, city, extra, ranged)) = scenario(BARBS, |w| {
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        w.place_camp(plot(11), 1);
+        let tribe = w
+            .start_tribe(
+                plot(11),
+                TribeName {
+                    kind: TribeKind::Melee,
+                    number: 1,
+                },
             )
-        },
-    );
-    let mut ai = NpcDriver::new();
-    let mut rng = Rng::from_seed(42);
-    assert_eq!(
+            .unwrap();
+        let guard = spawn(w, C, ids.warrior, 11);
+        let extra = spawn(w, C, ids.warrior, 12);
+        let ranged = spawn(w, C, ids.archer, 13);
+        let scout = spawn(w, C, ids.scout, 6);
+        w.edit_tribe(tribe, |t| {
+            t.scout = scout;
+            t.boldness = 10;
+        });
+        for uid in [guard, scout, extra, ranged] {
+            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+        }
+        w.set_active_player(C);
+        (tribe, guard, scout, city, extra, ranged)
+    });
+    assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
-            .own_camps()
-            .count(),
-        0
+            .own_tribes()
+            .next()
+            .is_none()
     );
-    ai.choose_command(&PlayerView::from_simulator(&sim, C).unwrap(), &mut rng);
+    assert!(sim.state().tribes()[0].report.is_none());
+    sim.execute(
+        C,
+        Command::MoveUnit {
+            unit: scout,
+            to: plot(5),
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().tribes()[0].report.unwrap().city, city);
+    assert!(
+        sim.validate(C, &Command::DeliverScoutReport { scout })
+            .is_err()
+    );
+    let mut ai = NpcDriver::new();
+    npc_order(&sim, &mut ai);
     assert!(
         ai.state()
             .operations
@@ -104,11 +131,11 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let mut ai = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
         );
-        let mut state = sim.snapshot();
+        let mut state: GameState =
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         w.set_turn(2);
-        w.set_active_player(C);
         if survive {
             w.move_unit(scout, plot(10));
         } else {
@@ -117,27 +144,37 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let mut rt = SimRuntime::rebuild(w.state());
         c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-        let view = PlayerView::from_simulator(&sim, C).unwrap();
-        assert!(!view.is_visible(plot(3)));
-        let cmd = ai.choose_command(&view, &mut rng);
-        let assigned=ai.state().operations.iter().any(|o|{
-            matches!(o,RaidCity{target_city,units,..} if *target_city==city && units.contains(&guard))
-        });
-        assert_eq!(assigned, survive);
+        assert!(
+            !PlayerView::from_simulator(&sim, C)
+                .unwrap()
+                .is_visible(plot(3))
+        );
+        let cmd = npc_order(&sim, &mut ai);
         if survive {
+            assert_eq!(cmd, Command::DeliverScoutReport { scout });
+            sim.execute(C, cmd).unwrap();
+            let cmd = npc_order(&sim, &mut ai);
             assert_eq!(
                 cmd,
-                Command::MoveVia {
-                    unit: guard,
-                    via: vec![plot(10)],
-                    destination: plot(9)
+                Command::MusterRaid {
+                    tribe,
+                    recruits: vec![guard, extra, ranged]
                 }
             );
+            sim.execute(C, cmd).unwrap();
+            assert!(sim.state().tribes()[0].muster.is_none());
+            assert!(sim.state().tribes()[0].delivered.is_empty());
+        } else {
+            assert!(sim.state().tribes()[0].report.is_none());
+            assert!(!matches!(
+                cmd,
+                Command::DeliverScoutReport { .. } | Command::MusterRaid { .. }
+            ));
         }
-        sim.execute(C, cmd).unwrap();
-        if survive {
-            assert!(sim.state().units().get(guard).unwrap().plot.index() < plot(11).index());
-        }
+        let raiding = ai.state().operations.iter().any(|op| {
+            matches!(op, RaidCity { target_city, units, .. } if *target_city == city && units.contains(&guard))
+        });
+        assert_eq!(raiding, survive);
     }
 }
 
@@ -231,6 +268,7 @@ fn raid_pillages_only_the_assigned_city() {
             owner: C,
             target_city,
             target_plot,
+            phase: c6_ai::npc::RaidPhase::Pillage { since: 1 },
             units: vec![unit],
         });
         let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::from_state(state));

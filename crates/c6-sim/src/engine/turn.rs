@@ -253,7 +253,7 @@ impl Simulator {
         }
     }
 
-    /// Round boundary: update world era, periodic barbarian camp spawns (world object only).
+    /// Round boundary for the world era and Congress.
     fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
         // Update world era to max major player era.
         let max_era = self
@@ -279,65 +279,6 @@ impl Simulator {
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
             diplomacy::congress::advance(&mut world, events);
-        }
-
-        // Barbarian camps spawn a unit every 12 turns if camp plot is unoccupied (cap total barb units).
-        let barb_id = self
-            .state
-            .players()
-            .iter()
-            .find(|(_, p)| p.alive && p.kind == PlayerKind::Barbarian)
-            .map(|(id, _)| id);
-        if let Some(barb_id) = barb_id {
-            let barb_units = self
-                .state
-                .players()
-                .get(barb_id)
-                .map_or(0, |p| p.units.len());
-            if barb_units < 12 {
-                let mut spawns = Vec::new();
-                {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    for camp in world.camps_mut() {
-                        camp.turns_since_spawn += 1;
-                        if camp.turns_since_spawn >= 12 {
-                            camp.turns_since_spawn = 0;
-                            spawns.push(camp.plot);
-                        }
-                    }
-                }
-                for plot in spawns {
-                    if !self.runtime.has_any_unit(plot) {
-                        let def = self.rules.unit(self.stock_ids.warrior);
-                        let mp = MovementPoints::from_whole(def.base_movement as u32);
-                        let mut world = self.state.world_mut(&mut self.deltas);
-                        world.spawn_unit(Unit {
-                            id: UnitId::NONE,
-                            tribe: None,
-                            owner: barb_id,
-                            kind: self.stock_ids.warrior,
-                            plot,
-                            hp: Unit::MAX_HP,
-                            movement: mp,
-                            movement_start: mp,
-                            has_moved: false,
-                            attacks_remaining: 1,
-                            charges: 0,
-                            xp: 0,
-                            level: 0,
-                            promotions: Default::default(),
-                            formation: Default::default(),
-                            exit_cost: Default::default(),
-                            escort: None,
-                            fortified_turns: 0,
-                            embarked: false,
-                            standing_order: StandingOrder::None,
-                            acted_this_turn: false,
-                            religion: None,
-                        });
-                    }
-                }
-            }
         }
 
         self.settle_after_action(events);
@@ -534,9 +475,12 @@ impl Simulator {
             }
             self.runtime.scratch.opening = cities;
         } else {
-            crate::world::barbarians::share_research(
+            crate::world::barbarians::activate(
                 &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
+                self.stock_ids,
+                &mut self.state,
+                &mut self.deltas,
+                &mut self.runtime,
                 actor,
             );
         }

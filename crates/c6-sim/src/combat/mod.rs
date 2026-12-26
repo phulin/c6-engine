@@ -836,6 +836,11 @@ pub fn apply_unit_attack(
                 rem
             };
 
+            if def_remaining_hp <= 0 {
+                crate::world::barbarians::combat_loss(rules, world, plan.attacker, def_id);
+            } else if atk_remaining_hp <= 0 {
+                crate::world::barbarians::combat_loss(rules, world, def_id, plan.attacker);
+            }
             if plan.mode == AttackMode::Theological
                 && (def_remaining_hp <= 0 || atk_remaining_hp <= 0)
             {

@@ -88,7 +88,8 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | Combat | Corps and armies, fleets, siege support, embarked defense, city and district strikes, theological and air combat, interception, carriers, nuclear projects and fallout |
 | Progression | Research, boosts, governments, policies, faith, beliefs, Great People, Great Works, relics, parks, tourism and six victory checks |
 | Diplomacy | War, peace, envoys, levies, timed deals, five alliance types, espionage, favor and Congress votes |
-| World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts, scout reports, raids and minor homeland defense |
+| World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts and minor homeland defense |
+| Barbarians | Regional camp placement, land and naval tribe recruitment, scout reports, pillage scores, regrouping and city assault recruitment |
 
 The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 buildings, 44 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
 
@@ -111,6 +112,6 @@ Default self-play uses computer-controlled seats. For human camp rewards set `Pl
 - Catalog coverage exceeds effect coverage. Some policies, promotions, unique abilities, buildings and wonders have only their data, prerequisites or a subset of effects. The leader roster covers the core and two expansions represented in this catalog. Additional leader packs are outside this roster.
 - Future research uses fixed prerequisites. The leading major era drives transitions. Historic moments, boosts, the four available dedications and Great Person rewards are selective. Religious followers use proportional pressure estimates. Art theming uses creator identity.
 - Congress has a fixed agenda of Military Advisory, Patronage and later Diplomatic Victory. Alliances use initial bonuses. Deals cover gold, recurring gold, favor, strategic resources, borders, friendship and alliances. Counterspying is city-wide.
-- Barbarian recruitment still uses a fixed 12-turn interval and a global unit limit. Tribe-specific spawning, raid recruitment and tribal village rewards remain incomplete.
+- Tribal village rewards remain incomplete.
 - The map generator models five single-tile natural wonders. Volcanoes and floodplains are terrain features. Dynamic disasters, climate progression and detailed start balancing remain incomplete.
 - Air interception, nuclear delivery and resource allocation use simplified rules. Heuristic self-play exercises only part of the command surface. See [scenario tests](crates/c6-ai/tests/phase4) and [invariant tests](crates/c6-ai/tests/invariants.rs) for the tested behavior.

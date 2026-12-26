@@ -4,6 +4,8 @@
 //! with ONE shared tactical controller + typed `Operation` enum operating
 //! purely over `PlayerView` and standard `Command`s.
 
+mod raids;
+pub use raids::RaidPhase;
 mod tactics;
 pub use tactics::Activation;
 
@@ -26,6 +28,8 @@ pub enum NpcOperation {
         owner: PlayerId,
         target_city: CityId,
         target_plot: PlotId,
+        #[serde(default)]
+        phase: RaidPhase,
         units: Vec<UnitId>,
     },
     DefendHome {
@@ -87,6 +91,11 @@ impl NpcDriver {
             };
         }
         let kind = view.player().kind;
+        if kind == PlayerKind::Barbarian
+            && let Some(command) = self.state.tribe_command(view)
+        {
+            return command;
+        }
 
         // 1. City-States: found initial city immediately if they have a Settler.
         if kind == PlayerKind::CityState {
@@ -180,18 +189,35 @@ impl NpcAiState {
     fn plan(&mut self, view: &PlayerView<'_>) {
         use NpcOperation::*;
         let actor = view.actor();
-        let owns = |id: &UnitId| view.player().units.contains(id);
         self.operations.retain_mut(|op| match op {
             Scout {
                 owner, unit, camp, ..
-            } => *owner != actor || (owns(unit) && view.own_camps().any(|p| p == *camp)),
+            } => {
+                *owner != actor
+                    || view
+                        .own_unit(*unit)
+                        .and_then(|u| u.tribe)
+                        .and_then(|id| view.own_tribe(id))
+                        .is_some_and(|t| t.alive && t.camp == *camp && t.scout == *unit)
+            }
             RaidCity {
                 owner,
                 target_city,
                 target_plot,
                 units,
+                ..
             } if *owner == actor => {
-                units.retain(owns);
+                units.retain(|uid| {
+                    view.own_unit(*uid).is_some_and(|u| {
+                        u.tribe.is_none_or(|id| {
+                            view.own_tribe(id)
+                                .and_then(|t| t.expedition.as_ref())
+                                .is_some_and(|e| {
+                                    e.target.city == *target_city && e.members.contains(uid)
+                                })
+                        })
+                    })
+                });
                 !units.is_empty()
                     && (!view.is_visible(*target_plot)
                         || view
@@ -221,12 +247,14 @@ impl NpcAiState {
             return;
         }
         for (unit, u) in view.owned_units() {
-            if view.rules().unit(u.kind).class != c6_rules::UnitClass::Recon {
+            let Some(tribe) = u.tribe.and_then(|id| view.own_tribe(id)) else {
+                continue;
+            };
+            if !tribe.alive || tribe.scout != unit {
                 continue;
             }
-            if self.order(unit).is_none()
-                && let Some(camp) = view.own_camps().min_by_key(|&p| view.distance(p, u.plot))
-            {
+            let camp = tribe.camp;
+            if self.order(unit).is_none() {
                 self.operations.push(Scout {
                     owner: actor,
                     unit,
@@ -234,51 +262,18 @@ impl NpcAiState {
                     report: None,
                 });
             }
-            let Some(Scout { camp, report, .. }) = self
-                .operations
-                .iter_mut()
-                .find(|o| matches!(o,Scout{unit:id,..} if *id==unit))
-            else {
-                continue;
-            };
-            let camp = *camp;
-            if report.is_none() {
-                *report = view
-                    .iter_visible_foreign_cities()
-                    .filter(|c| {
-                        view.is_at_war(c.owner)
-                            && view.distance(u.plot, c.plot)
-                                <= u32::from(view.rules().unit(u.kind).sight)
-                    })
-                    .min_by_key(|c| view.distance(u.plot, c.plot))
-                    .map(|c| (c.id, c.plot));
-            }
-            if view.distance(u.plot, camp) <= 1
-                && let Some((target_city, target_plot)) = report.take()
-            {
-                let units = view
-                    .owned_units()
-                    .filter(|(id, g)| {
-                        view.distance(g.plot, camp) <= 2
-                            && view.rules().unit(g.kind).is_combat()
-                            && self.order(*id).is_none()
-                    })
-                    .map(|(id, _)| id)
-                    .collect::<Vec<_>>();
-                if !units.is_empty() {
-                    self.operations.push(RaidCity {
-                        owner: actor,
-                        target_city,
-                        target_plot,
-                        units,
-                    });
-                }
-            }
         }
         for camp in view.own_camps() {
             let units = view
                 .owned_units()
-                .filter(|(id, u)| self.order(*id).is_none() && view.distance(u.plot, camp) <= 2)
+                .filter(|(id, u)| {
+                    self.order(*id).is_none()
+                        && view.distance(u.plot, camp) <= 2
+                        && u.tribe.is_none_or(|id| {
+                            view.own_tribe(id)
+                                .is_some_and(|t| t.alive && t.camp == camp)
+                        })
+                })
                 .map(|(id, _)| id)
                 .collect::<Vec<_>>();
             if !units.is_empty() {

@@ -3,6 +3,7 @@
 //! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
 
 pub(crate) mod barbarians;
+pub use barbarians::rallied as tribe_rallied;
 mod landscape;
 mod regions;
 
@@ -287,38 +288,6 @@ pub fn generate_with_leaders(
         &biases,
     );
 
-    let spawn_unit = |world: &mut c6_state::WorldMut<'_>,
-                      owner: PlayerId,
-                      kind: c6_core::UnitKind,
-                      plot: PlotId| {
-        let def = rules.unit(kind);
-        let mp = MovementPoints::from_whole(def.base_movement as u32);
-        world.spawn_unit(Unit {
-            id: UnitId::NONE,
-            tribe: None,
-            owner,
-            kind,
-            plot,
-            hp: Unit::MAX_HP,
-            movement: mp,
-            movement_start: mp,
-            has_moved: false,
-            attacks_remaining: if def.is_combat() { 1 } else { 0 },
-            charges: def.charges,
-            xp: 0,
-            level: 0,
-            promotions: Default::default(),
-            formation: Default::default(),
-            exit_cost: Default::default(),
-            escort: None,
-            fortified_turns: 0,
-            embarked: false,
-            standing_order: StandingOrder::None,
-            acted_this_turn: false,
-            religion: None,
-        });
-    };
-
     // Major players start with 1 Settler + 1 Warrior on their start plot.
     for i in 0..cfg.major_players as usize {
         let pid = world.add_player(Player::new(
@@ -336,8 +305,8 @@ pub fn generate_with_leaders(
             crate::traits::initialize(rules, &mut world, pid, def);
         }
         if let Some(&start) = start_plots.get(i) {
-            spawn_unit(&mut world, pid, ids.settler, start);
-            spawn_unit(&mut world, pid, ids.warrior, start);
+            spawn_unit(rules, &mut world, pid, ids.settler, start, None);
+            spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
         }
     }
 
@@ -355,14 +324,14 @@ pub fn generate_with_leaders(
             ids.chiefdom,
         ));
         if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
-            spawn_unit(&mut world, pid, ids.settler, start);
-            spawn_unit(&mut world, pid, ids.warrior, start);
+            spawn_unit(rules, &mut world, pid, ids.settler, start, None);
+            spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
         }
     }
 
-    // Barbarian player + initial camps.
+    // The first camp draw belongs to the first barbarian activation.
     if cfg.barbarians {
-        let barb_id = world.add_player(Player::new(
+        world.add_player(Player::new(
             PlayerId::NONE,
             "Barbarians".into(),
             PlayerKind::Barbarian,
@@ -373,36 +342,6 @@ pub fn generate_with_leaders(
             rules.resources.len(),
             ids.chiefdom,
         ));
-        let camp_target = (cfg.major_players as usize * 2).clamp(2, 8);
-        let mut camp_plots = Vec::new();
-        for &cand in &candidates {
-            if camp_plots.len() >= camp_target {
-                break;
-            }
-            if start_plots
-                .iter()
-                .all(|&s| world.state().board().geometry().distance(s, cand) >= 6)
-                && camp_plots
-                    .iter()
-                    .all(|&c| world.state().board().geometry().distance(c, cand) >= 6)
-            {
-                world.place_camp(cand, 1);
-                spawn_unit(&mut world, barb_id, ids.warrior, cand);
-                // Each outpost starts with a garrison and a separate recon unit.
-                let scout = world
-                    .state()
-                    .board()
-                    .geometry()
-                    .neighbors_raw(cand)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .find(|&p| world.state().board().is_passable_land(p));
-                if let Some(p) = scout {
-                    spawn_unit(&mut world, barb_id, ids.scout, p);
-                }
-                camp_plots.push(cand);
-            }
-        }
     }
 
     // Tribal Villages.
@@ -413,10 +352,9 @@ pub fn generate_with_leaders(
             if placed >= village_target {
                 break;
             }
-            if !world.state().board().has_camp(cand)
-                && start_plots
-                    .iter()
-                    .all(|&s| world.state().board().geometry().distance(s, cand) >= 4)
+            if start_plots
+                .iter()
+                .all(|&s| world.state().board().geometry().distance(s, cand) >= 4)
             {
                 world.place_village(cand);
                 placed += 1;
@@ -425,4 +363,40 @@ pub fn generate_with_leaders(
     }
 
     state
+}
+
+fn spawn_unit(
+    rules: &CompiledRules,
+    world: &mut c6_state::WorldMut<'_>,
+    owner: PlayerId,
+    kind: c6_core::UnitKind,
+    plot: PlotId,
+    tribe: Option<c6_core::TribeId>,
+) -> UnitId {
+    let def = rules.unit(kind);
+    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    world.spawn_unit(Unit {
+        tribe,
+        id: UnitId::NONE,
+        owner,
+        kind,
+        plot,
+        hp: Unit::MAX_HP,
+        movement: mp,
+        movement_start: mp,
+        has_moved: false,
+        attacks_remaining: if def.is_combat() { 1 } else { 0 },
+        charges: def.charges,
+        xp: 0,
+        level: 0,
+        promotions: Default::default(),
+        formation: Default::default(),
+        exit_cost: Default::default(),
+        escort: None,
+        fortified_turns: 0,
+        embarked: false,
+        standing_order: StandingOrder::None,
+        acted_this_turn: false,
+        religion: None,
+    })
 }

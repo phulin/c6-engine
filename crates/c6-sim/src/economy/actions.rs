@@ -228,6 +228,15 @@ pub fn apply_pillage(
             u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
         }
     });
+    if let Some(id) = world.state().units().get(plan.unit).and_then(|u| u.tribe)
+        && world
+            .state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+    {
+        world.edit_tribe(id, |t| t.raid_score += 5);
+    }
     let gain = plan.amount * 100;
     match plan.plunder {
         PlunderKind::Gold => world.player_mut(actor)?.gold += i64::from(gain),

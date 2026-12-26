@@ -303,15 +303,20 @@ impl<'a> WorldMut<'a> {
 
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
         self.break_escort(id);
-        let (old_owner, plot) = {
+        let (old_owner, plot, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
-            if old != new_owner {
-                u.tribe = None;
-            }
+            let tribe = if old != new_owner {
+                u.tribe.take()
+            } else {
+                None
+            };
             u.owner = new_owner;
-            (old, u.plot)
+            (old, u.plot, tribe)
         };
+        if let Some(tribe) = tribe {
+            self.leave_tribe(tribe, id);
+        }
         if old_owner != new_owner {
             self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
@@ -337,14 +342,8 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
-        if let Some(tribe) = unit.tribe
-            && self
-                .state
-                .tribes
-                .get(tribe.index())
-                .is_some_and(|t| t.scout == id)
-        {
-            self.edit_tribe(tribe, |t| t.report = None);
+        if let Some(tribe) = unit.tribe {
+            self.leave_tribe(tribe, id);
         }
         self.take_waypoints(id);
         if !self.state.flights.is_empty() {
@@ -743,7 +742,6 @@ impl<'a> WorldMut<'a> {
             self.state.camps.push(BarbarianCamp {
                 plot,
                 spawned_turn: turn,
-                turns_since_spawn: 0,
                 tribe: None,
             });
             self.deltas.push(Delta::PlotChanged { plot });
@@ -763,6 +761,8 @@ impl<'a> WorldMut<'a> {
                     t.alive = false;
                     t.report = None;
                     t.delivered.clear();
+                    t.raided.clear();
+                    t.expedition = None;
                     t.muster = None;
                     t.defender = UnitId::NONE;
                 });
@@ -773,11 +773,6 @@ impl<'a> WorldMut<'a> {
         } else {
             false
         }
-    }
-
-    pub fn camps_mut(&mut self) -> &mut [BarbarianCamp] {
-        self.deltas.push(Delta::CampsChanged);
-        &mut self.state.camps
     }
 
     pub fn place_village(&mut self, plot: PlotId) {

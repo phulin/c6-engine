@@ -35,6 +35,7 @@ impl SearchScratch {
 /// Non-serializable derived indexes owned by `Simulator`.
 #[derive(Clone, Debug)]
 pub struct SimRuntime {
+    pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
@@ -54,6 +55,7 @@ impl SimRuntime {
         let plot_count = state.board().plot_count();
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
+            camp_map: None,
             nav: Default::default(),
             plot_count,
             sight_paths: vec![Vec::new(); state.players().slot_count()],

@@ -531,7 +531,6 @@ pub struct Religion {
 pub struct BarbarianCamp {
     pub plot: PlotId,
     pub spawned_turn: u32,
-    pub turns_since_spawn: u16,
     #[serde(default)]
     pub tribe: Option<c6_core::TribeId>,
 }

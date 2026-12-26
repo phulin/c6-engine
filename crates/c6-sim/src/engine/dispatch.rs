@@ -34,10 +34,15 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 id,
             ),
-            Plan::MusterRaid(id, needed) => crate::world::barbarians::raids::recruit(
+            Plan::ReturnRaid(id) => crate::world::barbarians::raids::return_raid(
+                &mut self.state.world_mut(&mut self.deltas),
+                id,
+            ),
+            Plan::MusterRaid(id, needed, members) => crate::world::barbarians::raids::recruit(
                 &mut self.state.world_mut(&mut self.deltas),
                 id,
                 needed,
+                members,
             ),
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

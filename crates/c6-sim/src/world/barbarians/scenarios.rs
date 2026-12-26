@@ -1,0 +1,330 @@
+use super::{activate, combat_loss, recruitment::classify};
+use crate::SimRuntime;
+use c6_core::{PlayerId, PlotId, TribeId, UnitId};
+use c6_rules::{
+    Feature, Terrain,
+    barbarians::{TribeKind, TribeName},
+    stock_rules,
+};
+use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+
+pub(super) const BARB: PlayerId = PlayerId::new(0);
+pub(super) const CAMP: PlotId = PlotId::new(105);
+const ID: TribeId = TribeId::new(0);
+
+pub(super) fn setup() -> GameState {
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new(
+        31,
+        10,
+        500,
+        Board::new(20, 12, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for kind in [PlayerKind::Barbarian, PlayerKind::Major] {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            kind,
+            240,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    // Isolate recruitment from placement. No additional land is hidden.
+    w.update_player_sight(PlayerId::new(1), |p, _, _| {
+        for i in 0..240 {
+            p.visible.insert(i);
+            p.discovered.insert(i);
+        }
+    });
+    w.place_camp(CAMP, 1);
+    s
+}
+
+pub(super) fn run(s: &mut GameState, n: usize) {
+    let (r, ids) = stock_rules();
+    let mut runtime = SimRuntime::rebuild(s);
+    let mut deltas = DeltaLog::new();
+    for _ in 0..n {
+        activate(r, ids, s, &mut deltas, &mut runtime, BARB);
+        runtime.verify_matches_rebuild(s).unwrap();
+    }
+}
+
+#[test]
+fn area_and_water_thresholds_take_priority_over_unowned_horses() {
+    let ids = stock_rules().1;
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let kind = |w: &c6_state::WorldMut<'_>| classify(w.state().board(), CAMP, ids);
+    w.set_resource(PlotId::new(109), ids.horses);
+    assert_eq!(kind(&w), TribeKind::Melee);
+    w.set_resource(PlotId::new(108), ids.horses);
+    assert_eq!(kind(&w), TribeKind::Cavalry);
+    let neighbors = w.state().board().geometry().neighbors_raw(CAMP);
+    for p in &neighbors[..4] {
+        w.set_terrain(*p, Terrain::Coast, false);
+    }
+    for i in 126..131 {
+        w.set_terrain(PlotId::new(i), Terrain::Coast, false);
+    }
+    // The connected basin must contain at least 10 water plots.
+    assert_eq!(kind(&w), TribeKind::Cavalry);
+    w.set_terrain(PlotId::new(131), Terrain::Coast, false);
+    w.set_terrain(PlotId::new(132), Terrain::Coast, false);
+    assert_eq!(kind(&w), TribeKind::Naval);
+    w.set_feature(neighbors[1], Feature::Ice);
+    assert_eq!(kind(&w), TribeKind::Cavalry);
+    w.set_feature(neighbors[1], Feature::None);
+    for i in 0..240 {
+        w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+    }
+    for i in 100..114 {
+        w.set_terrain(PlotId::new(i), Terrain::Grassland, false);
+    }
+    assert_eq!(kind(&w), TribeKind::Naval);
+    w.set_terrain(PlotId::new(114), Terrain::Grassland, false);
+    assert_eq!(kind(&w), TribeKind::Cavalry);
+}
+
+#[test]
+fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
+    let mut s = setup();
+    let ids = stock_rules().1;
+    run(&mut s, 1);
+    let t = s.tribes()[0].clone();
+    assert_eq!((t.military_turns, t.military_count, t.boldness), (1, 0, 2));
+    let guard = s.units().get(t.defender).unwrap();
+    assert_eq!(
+        (guard.kind, guard.plot, guard.tribe),
+        (ids.spearman, CAMP, Some(ID))
+    );
+    let scout = s.units().get(t.scout).unwrap();
+    assert_eq!((scout.kind, scout.plot), (ids.scout, PlotId::new(126)));
+    run(&mut s, 13);
+    assert_eq!(s.units().len(), 2);
+    run(&mut s, 1);
+    assert_eq!(s.units().len(), 3);
+    assert_eq!(
+        s.units().get(UnitId::new(2)).unwrap().plot,
+        PlotId::new(104)
+    );
+    assert_eq!(s.tribes()[0].military_count, 1);
+    let mut reloaded = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    run(&mut s, 75);
+    run(&mut reloaded, 75);
+    assert_eq!(s, reloaded);
+    assert_eq!(s.units().len(), 7);
+    assert_eq!(s.tribes()[0].military_count, 5);
+}
+
+#[test]
+fn scout_loss_requires_five_nonmilitary_activations() {
+    let mut s = setup();
+    run(&mut s, 12);
+    let t = s.tribes()[0].clone();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    combat_loss(stock_rules().0, &mut w, UnitId::NONE, t.scout);
+    w.remove_unit(t.scout);
+    assert_eq!(w.state().tribes()[0].boldness, 19);
+    run(&mut s, 5);
+    assert!(s.tribes()[0].scout.is_none());
+    assert_eq!(s.tribes()[0].scout_turns, 4);
+    run(&mut s, 1);
+    assert_ne!(s.tribes()[0].scout, t.scout);
+    assert!(s.tribes()[0].scout.is_some());
+    assert_eq!(s.tribes()[0].military_count, 1);
+}
+
+#[test]
+fn forced_naval_ranged_roll_and_cavalry_spawn_have_independent_clocks() {
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for i in 120..140 {
+        w.set_terrain(PlotId::new(i), Terrain::Coast, false);
+    }
+    w.start_tribe(
+        CAMP,
+        TribeName {
+            kind: TribeKind::Naval,
+            number: 2,
+        },
+    )
+    .unwrap();
+    let other = PlotId::new(54);
+    w.place_camp(other, 1);
+    w.set_resource(other, stock_rules().1.horses);
+    run(&mut s, 10);
+    let naval = s.tribes()[0].clone();
+    let scout = s.units().get(naval.scout).unwrap();
+    assert_eq!(scout.kind, stock_rules().1.galley);
+    assert_eq!(naval.military_count, 1);
+    let ship = s
+        .units()
+        .iter()
+        .find(|(id, u)| u.tribe == Some(ID) && *id != naval.scout)
+        .unwrap()
+        .1;
+    assert_eq!(stock_rules().0.unit(ship.kind).key, "quadrireme");
+    assert!(s.board().is_navigable_water(ship.plot));
+    assert_eq!(s.tribes()[1].name.kind, TribeKind::Cavalry);
+    run(&mut s, 14);
+    assert_eq!(s.tribes()[1].military_count, 0);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[1].military_count, 1);
+}
+
+#[test]
+fn blocked_spawns_reset_the_timer_and_retired_names_do_not_replace_unused_ones() {
+    let mut s = setup();
+    run(&mut s, 1);
+    let first = s.tribes()[0].clone();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for p in w.state().board().geometry().neighbors_raw(CAMP) {
+        w.set_terrain(p, Terrain::Mountain, false);
+    }
+    run(&mut s, 14);
+    assert_eq!(
+        (s.tribes()[0].military_count, s.tribes()[0].military_turns),
+        (0, 0)
+    );
+    let mut w = s.world_mut(&mut log);
+    w.remove_camp(CAMP);
+    w.place_camp(PlotId::new(155), 1);
+    run(&mut s, 1);
+    assert!(!s.tribes()[0].alive);
+    assert_eq!(s.tribes()[0].military_turns, 0);
+    assert_eq!(s.tribes()[1].name.kind, first.name.kind);
+    assert_ne!(s.tribes()[1].name, first.name);
+    assert_eq!(s.units().get(first.defender).unwrap().tribe, Some(ID));
+}
+
+#[test]
+fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
+    use crate::{combat, movement};
+    let (r, ids) = stock_rules();
+    for melee in [false, true] {
+        let mut s = setup();
+        run(&mut s, 1);
+        let major = PlayerId::new(1);
+        let p = PlotId::new(106);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_war(BARB, major, true);
+        w.update_player_sight(BARB, |obs, _, _| {
+            obs.discovered.insert(p.index());
+            obs.visible.insert(p.index());
+        });
+        let unit =
+            super::super::spawn_unit(r, &mut w, BARB, ids.warrior, PlotId::new(107), Some(ID));
+        let captive = super::super::spawn_unit(r, &mut w, major, ids.builder, p, None);
+        let rt = SimRuntime::rebuild(&s);
+        if melee {
+            let plan =
+                combat::prepare_unit_attack(r, &s, &rt, BARB, unit, c6_rules::AttackMode::Melee, p)
+                    .unwrap();
+            combat::apply_unit_attack(r, &mut s.world_mut(&mut log), &rt, plan);
+        } else {
+            let plan = movement::prepare_step(r, &s, &rt, BARB, unit, p).unwrap();
+            movement::apply_step(r, &mut s.world_mut(&mut log), &rt, plan);
+        }
+        let u = s.units().get(captive).unwrap();
+        assert_eq!((u.owner, u.tribe), (BARB, Some(ID)));
+        assert!(u.movement.is_zero());
+        s.world_mut(&mut log).transfer_unit(captive, major);
+        assert_eq!(s.units().get(captive).unwrap().tribe, None);
+    }
+}
+
+fn reported(difficulty: c6_rules::Difficulty) -> GameState {
+    let mut s = setup();
+    run(&mut s, 1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_tribe(ID, |t| {
+        t.boldness = 10;
+        t.delivered.push(c6_state::ScoutReport {
+            owner: PlayerId::new(1),
+            city: c6_core::CityId::new(0),
+            plot: PlotId::new(10),
+            difficulty,
+        });
+    });
+    s
+}
+
+#[test]
+fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
+    use super::raids::{deficits, recruit};
+    use c6_rules::Difficulty::*;
+    let (r, ids) = stock_rules();
+    for (difficulty, required, interval) in [(Prince, [2, 1, 0, 0], 2), (Immortal, [3, 2, 0, 0], 1)]
+    {
+        let mut s = reported(difficulty);
+        let mut log = DeltaLog::new();
+        let needed = deficits(r, &s, BARB, ID, &[]).unwrap();
+        assert_eq!(needed, required);
+        recruit(&mut s.world_mut(&mut log), ID, needed, Vec::new());
+        assert!(deficits(r, &s, BARB, ID, &[]).is_none());
+        let mut recruits = Vec::new();
+        for i in 0..required[0] + required[1] {
+            run(&mut s, if i == 0 { 1 } else { interval });
+            let t = &s.tribes()[0];
+            assert_eq!((t.military_turns, t.military_count), (0, 0));
+            let uid = UnitId::new(2 + u32::from(i));
+            let unit = s.units().get(uid).unwrap();
+            assert_eq!(
+                unit.kind,
+                if i < required[0] {
+                    ids.warrior
+                } else {
+                    ids.slinger
+                }
+            );
+            recruits.push(uid);
+        }
+        assert_eq!(s.tribes()[0].needed, [0; 4]);
+        let turn = s.turn();
+        s.world_mut(&mut log).set_turn(turn + 10);
+        let needed = deficits(r, &s, BARB, ID, &recruits).unwrap();
+        assert_eq!(needed, [0; 4]);
+        recruit(&mut s.world_mut(&mut log), ID, needed, recruits);
+        assert!(s.tribes()[0].muster.is_none());
+    }
+}
+
+#[test]
+fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
+    use super::raids::recruit;
+    let mut s = reported(c6_rules::Difficulty::Prince);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for p in w.state().board().geometry().neighbors_raw(CAMP) {
+        w.set_terrain(p, Terrain::Mountain, false);
+    }
+    let start = w.state().turn();
+    recruit(&mut w, ID, [2, 1, 0, 0], Vec::new());
+    run(&mut s, 1);
+    assert_eq!(s.units().len(), 2);
+    assert_eq!(s.tribes()[0].needed, [1, 1, 0, 0]);
+    for elapsed in [9, 10] {
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(start + elapsed);
+        recruit(&mut w, ID, [2, 1, 0, 0], Vec::new());
+        assert_eq!(w.state().tribes()[0].muster.is_some(), elapsed < 10);
+    }
+    run(&mut s, 14);
+    assert_eq!(s.tribes()[0].needed, [2, 1, 0, 0]);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[0].needed, [1, 1, 0, 0]);
+}

@@ -25,11 +25,17 @@ pub struct Activation {
 }
 
 impl Activation {
-    pub(super) fn reset(&mut self, key: (u32, PlayerId)) {
-        self.key = Some(key);
+    pub(super) fn replan(&mut self) {
         self.planned = false;
         self.steps.clear();
         self.transits.clear();
+    }
+    pub(super) fn available(&self, id: UnitId) -> bool {
+        !self.done.contains(&id)
+    }
+    pub(super) fn reset(&mut self, key: (u32, PlayerId)) {
+        self.key = Some(key);
+        self.replan();
         self.done.clear();
     }
 }
@@ -155,7 +161,10 @@ impl NpcAiState {
                     promotion,
                 };
             }
-            if let Some(RaidCity { target_city, .. }) = order
+            if let Some(RaidCity {
+                target_city, phase, ..
+            }) = order
+                && phase.pillages()
                 && def.bombard == 0
                 && u.escort.is_none()
                 && v.visible_owning_city(u.plot) == Some(*target_city)
@@ -175,6 +184,15 @@ impl NpcAiState {
                 }
                 let melee = attack.mode == AttackMode::Melee;
                 let city = matches!(attack.target, CombatTarget::City(_));
+                if city
+                    && let Some(RaidCity {
+                        phase, target_plot, ..
+                    }) = order
+                    && (*target_plot != attack.target_plot
+                        || !phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i))))
+                {
+                    continue;
+                }
                 let kill = (!city || melee) && f.defender_damage >= i32::from(attack.target_hp);
                 if !kill && melee && damage * 2 < f.attacker_damage {
                     continue;
@@ -268,6 +286,7 @@ impl NpcAiState {
 
     fn plan_moves(&mut self, v: &PlayerView<'_>, rng: &mut Rng, scratch: &mut SpatialScratch) {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        self.check_arrivals(v, &mut q);
         let mut danger = None;
         let mut reserved = Vec::new();
         // Garrison and raiding orders precede independent exploration.
@@ -289,19 +308,29 @@ impl NpcAiState {
                     Some(DefendHome { home_plot, .. }) => Some(*home_plot),
                     _ => None,
                 };
+                let tribe = u.tribe.and_then(|i| v.own_tribe(i));
                 let raid = match order {
                     Some(RaidCity {
                         target_plot,
                         target_city,
+                        phase,
                         ..
-                    }) => Some((*target_plot, *target_city)),
+                    }) => Some((
+                        if phase.rallying() {
+                            tribe.map_or(*target_plot, |t| t.camp)
+                        } else {
+                            *target_plot
+                        },
+                        *target_city,
+                        *phase,
+                    )),
                     _ => None,
                 };
                 let hostile = v
                     .iter_visible_foreign_units()
                     .filter(|e| {
                         v.is_at_war(e.owner)
-                            && raid.is_none_or(|(city, _)| {
+                            && raid.is_none_or(|(city, _, _)| {
                                 v.distance(u.plot, e.plot) <= 3 || v.distance(city, e.plot) <= 3
                             })
                             && home.is_none_or(|h| v.distance(h, e.plot) <= 4)
@@ -396,7 +425,10 @@ impl NpcAiState {
                         .find(|&mode| def.supports_attack_mode(mode));
                     let enemy = hostile.map(|e| e.plot);
                     let target = enemy.or(raid.map(|r| r.0));
-                    if let (Some(mode), Some(target)) = (mode, target) {
+                    if let (Some(mode), Some(target)) = (mode, target)
+                        && (enemy.is_some()
+                            || raid.is_some_and(|(_, _, phase)| phase.attacks_city(tribe)))
+                    {
                         goal = q
                             .attack_origins(id, mode, target, 1)
                             .iter()
@@ -406,7 +438,8 @@ impl NpcAiState {
                             .min_by_key(|&p| (risk[p.index()], v.distance(u.plot, p)));
                     }
                     if goal.is_none()
-                        && let Some((_, city)) = raid
+                        && let Some((_, city, phase)) = raid
+                        && phase.pillages()
                         && def.bombard == 0
                         && u.escort.is_none()
                     {

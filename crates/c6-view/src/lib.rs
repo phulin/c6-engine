@@ -175,6 +175,10 @@ impl<'a> PlayerView<'a> {
         })
     }
 
+    pub fn tribe_rallied(&self, id: c6_core::TribeId) -> bool {
+        c6_sim::world::tribe_rallied(self.state, self.actor, id)
+    }
+
     pub fn own_unit(&self, id: UnitId) -> Option<&'a Unit> {
         self.state.units().get(id).filter(|u| u.owner == self.actor)
     }

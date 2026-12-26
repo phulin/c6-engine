@@ -26,6 +26,9 @@ impl WorldMut<'_> {
             muster: None,
             needed: [0; 4],
             last_recruit: None,
+            raid_score: 0,
+            raided: Vec::new(),
+            expedition: None,
         });
         site.tribe = Some(tribe);
         self.deltas.push(Delta::CampsChanged);
@@ -44,6 +47,13 @@ impl WorldMut<'_> {
                 t.muster = None;
                 changed = true;
             }
+            if t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
+                t.expedition = None;
+                changed = true;
+            }
+            let raided = t.raided.len();
+            t.raided.retain(|r| r.city != city);
+            changed |= raided != t.raided.len();
             let before = t.delivered.len();
             t.delivered.retain(|r| r.city != city);
             if changed || before != t.delivered.len() {
@@ -53,6 +63,28 @@ impl WorldMut<'_> {
             }
         }
     }
+
+    pub(super) fn leave_tribe(&mut self, id: TribeId, unit: UnitId) {
+        let Some(t) = self.state.tribes.get_mut(id.index()) else {
+            return;
+        };
+        let mut changed = false;
+        if t.scout == unit && t.report.take().is_some() {
+            changed = true;
+        }
+        if let Some(e) = t.expedition.as_mut() {
+            let count = e.members.len();
+            e.members.retain(|&u| u != unit);
+            changed |= count != e.members.len();
+            if e.members.is_empty() {
+                t.expedition = None;
+            }
+        }
+        if changed {
+            self.deltas.push(Delta::TribeChanged { tribe: id });
+        }
+    }
+
     pub fn set_raid_cooldown(&mut self, target: PlayerId, turn: u32) {
         if self.state.players.get(target).is_none() {
             return;

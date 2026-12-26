@@ -102,11 +102,11 @@ pub(crate) fn deficits(
     }
     let t = s.tribes().get(id.index())?;
     let target = t.raid_target(s.turn())?;
-    let force =
-        t.name
-            .kind
-            .force(target.difficulty, true)
-            .available(r, player.techs, player.civics);
+    let force = t
+        .name
+        .kind
+        .force(target.difficulty, !t.assembling_assault())
+        .available(r, player.techs, player.civics);
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
         let u = s.units().get(uid)?;
@@ -125,25 +125,107 @@ pub(crate) fn deficits(
     Some(needed)
 }
 
-pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4]) {
+pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], members: Vec<UnitId>) {
     let turn = w.state().turn();
     w.edit_tribe(id, |t| {
         t.last_recruit = Some(turn);
         let Some(m) = t.muster.take().or_else(|| {
-            t.delivered.pop().map(|target| c6_state::Muster {
+            let assault = !t.raided.is_empty();
+            let target = if assault {
+                t.raided.pop()?
+            } else {
+                let target = t.delivered.pop()?;
+                t.raid_score = 0;
+                target
+            };
+            Some(c6_state::Muster {
                 target,
                 started: turn,
+                assault,
             })
         }) else {
             return;
         };
-        if needed != [0; 4] {
+        if needed == [0; 4] && !members.is_empty() {
+            t.expedition = Some(c6_state::Expedition {
+                target: m.target,
+                assault: m.assault,
+                members,
+            });
+        } else {
             t.needed = needed;
-            // The turn limiter evaluates the recruit node before testing
-            // expiry. Restoring the ordinary rate does not clear queued tags.
-            if turn.saturating_sub(m.started) < 10 {
+            // The limiter evaluates recruitment before expiry. Restoring
+            // the ordinary rate does not clear an outstanding spawn order.
+            let limit = if m.assault { 15 } else { 10 };
+            if turn.saturating_sub(m.started) < limit {
                 t.muster = Some(m);
             }
+        }
+    });
+}
+
+/// Operation Move at a rally point requires a unit within the goal radius
+/// and a strict majority connected to the rally by short hops.
+pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+    let Some(t) = s.tribes().get(id.index()) else {
+        return false;
+    };
+    let Some(e) = &t.expedition else { return false };
+    if !t.alive
+        || !s
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+    {
+        return false;
+    }
+    let g = s.board().geometry();
+    let (radius, spacing) = if e.assault { (2, 2) } else { (1, 4) };
+    // The largest stock assault is four melee, three ranged, two siege
+    // and one support. Each member may extend the connected chain.
+    let mut plots = [PlotId::NONE; 10];
+    if e.members.len() > plots.len() {
+        return false;
+    }
+    let mut close = false;
+    let mut connected = 0;
+    for (i, &uid) in e.members.iter().enumerate() {
+        let Some(u) = s
+            .units()
+            .get(uid)
+            .filter(|u| u.owner == actor && u.tribe == Some(id))
+        else {
+            return false;
+        };
+        plots[i] = u.plot;
+        let distance = g.distance(u.plot, t.camp);
+        close |= distance <= radius;
+        if distance <= spacing {
+            plots.swap(connected, i);
+            connected += 1;
+        }
+    }
+    if !close {
+        return false;
+    }
+    let n = e.members.len();
+    let mut i = 0;
+    while i < connected && 2 * connected <= n {
+        for j in connected..n {
+            if g.distance(plots[i], plots[j]) <= spacing {
+                plots.swap(connected, j);
+                connected += 1;
+            }
+        }
+        i += 1;
+    }
+    2 * connected > n
+}
+
+pub(crate) fn return_raid(w: &mut WorldMut<'_>, id: TribeId) {
+    w.edit_tribe(id, |t| {
+        if let Some(e) = t.expedition.take() {
+            t.raided.push(e.target);
         }
     });
 }

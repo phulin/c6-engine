@@ -1,8 +1,15 @@
 //! Barbarian world mechanics. Tactical orders are issued by c6-ai.
+mod placement;
 pub(crate) mod raids;
+pub use raids::rallied;
+mod recruitment;
+pub(crate) use placement::CampMap;
+#[cfg(test)]
+mod scenarios;
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
 use c6_state::{PlayerKind, WorldMut};
+pub(crate) use recruitment::{activate, combat_loss};
 
 /// XP2 Barbarian::Manager::AcquireTechsAndCivics, on first activation.
 /// Only knowledge gained since the previous activation needs counting.

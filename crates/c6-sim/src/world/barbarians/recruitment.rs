@@ -1,0 +1,292 @@
+//! XP2 outposts without Clans mode. Each tribe gets one activation after
+//! shared research. The NPC driver chooses operations in c6-ai.
+use crate::SimRuntime;
+use c6_core::{PlayerId, PlotId, TribeId, UnitId};
+use c6_rules::{
+    CompiledRules, Domain, FormationClass, StockIds, Terrain,
+    barbarians::{RecruitTag, TribeKind, TribeName},
+};
+use c6_state::{Board, DeltaLog, GameState, WorldMut};
+
+/// Only the two size thresholds are needed. The land area flood stops at
+/// impassable tiles, while the water landmass includes ice.
+fn reaches_size<const N: usize>(
+    b: &Board,
+    start: PlotId,
+    accepts: impl Fn(PlotId) -> bool,
+) -> bool {
+    let mut queue = [start; N];
+    let mut count = 1;
+    let mut head = 0;
+    while head < count {
+        let p = queue[head];
+        head += 1;
+        for n in b.geometry().neighbors_raw(p) {
+            if n.is_some() && accepts(n) && !queue[..count].contains(&n) {
+                queue[count] = n;
+                count += 1;
+                if count == N {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub(super) fn classify(b: &Board, camp: PlotId, ids: StockIds) -> TribeKind {
+    if !reaches_size::<15>(b, camp, |p| b.is_passable_land(p)) {
+        return TribeKind::Naval;
+    }
+    let mut water = b
+        .geometry()
+        .neighbors_raw(camp)
+        .into_iter()
+        .filter(|&p| p.is_some() && b.is_navigable_water(p));
+    if water.clone().count() > 3
+        && water.any(|p| reaches_size::<10>(b, p, |q| b.terrain(q).is_water()))
+    {
+        return TribeKind::Naval;
+    }
+    if b.geometry()
+        .in_radius(camp, 3)
+        .any(|(p, _)| b.owner(p).is_none() && b.resource(p) == Some(ids.horses))
+    {
+        return TribeKind::Cavalry;
+    }
+    TribeKind::Melee
+}
+
+fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> TribeName {
+    // Unused names first. Once exhausted, retired names are sampled in
+    // historical order, preserving repeated entries and excluding living names.
+    let mut unused = (1u16 << TribeName::NAMES_PER_KIND) - 1;
+    let mut living = 0u16;
+    let mut retired = 0u32;
+    for tribe in w.state().tribes().iter().filter(|t| t.name.kind == kind) {
+        let bit = 1 << (tribe.name.number - 1);
+        unused &= !bit;
+        if tribe.alive {
+            living |= bit;
+        }
+    }
+    let reusable =
+        |t: &&c6_state::Tribe| t.name.kind == kind && living & (1 << (t.name.number - 1)) == 0;
+    if unused == 0 {
+        retired = w.state().tribes().iter().filter(reusable).count() as u32;
+    }
+    let number = if unused != 0 {
+        let idx = w.gameplay_rng().below(unused.count_ones());
+        for _ in 0..idx {
+            unused &= unused - 1;
+        }
+        unused.trailing_zeros() as u8 + 1
+    } else if retired > 0 {
+        let idx = w.gameplay_rng().below(retired) as usize;
+        w.state()
+            .tribes()
+            .iter()
+            .filter(reusable)
+            .nth(idx)
+            .expect("counted retired name")
+            .name
+            .number
+    } else {
+        w.gameplay_rng().below(u32::from(TribeName::NAMES_PER_KIND)) as u8 + 1
+    };
+    TribeName { kind, number }
+}
+
+struct Activation<'a> {
+    rules: &'a CompiledRules,
+    state: &'a mut GameState,
+    deltas: &'a mut DeltaLog,
+    runtime: &'a mut SimRuntime,
+    owner: PlayerId,
+}
+
+impl Activation<'_> {
+    fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {
+        let p = self.state.players().get(self.owner)?;
+        let unit = self
+            .rules
+            .tribe_roster
+            .best(self.rules, tag, p.techs, p.civics)?;
+        let camp = self.state.tribes()[tribe.index()].camp;
+        let board = self.state.board();
+        let ocean = self.rules.ocean_tech.is_some_and(|t| p.has_tech(t));
+        let plot = board.geometry().neighborhood(camp, range).find(|&plot| {
+            let passable = match unit.domain {
+                Domain::Sea => {
+                    board.is_navigable_water(plot)
+                        && (ocean || board.terrain(plot) != Terrain::Ocean)
+                }
+                Domain::Land => board.is_passable_land(plot),
+                Domain::Air => false,
+            };
+            passable && board.district(plot).is_none() && !self.runtime.has_any_unit(plot)
+        })?;
+        let id = super::super::spawn_unit(
+            self.rules,
+            &mut self.state.world_mut(self.deltas),
+            self.owner,
+            unit.kind,
+            plot,
+            Some(tribe),
+        );
+        // A second recruit in this activation must see this occupant.
+        self.runtime.sync_spatial(self.state, self.deltas);
+        Some(id)
+    }
+
+    fn initialize(&mut self, plot: PlotId, ids: StockIds) {
+        let kind = classify(self.state.board(), plot, ids);
+        let mut w = self.state.world_mut(self.deltas);
+        let name = name_tribe(&mut w, kind);
+        let Some(id) = w.start_tribe(plot, name) else {
+            return;
+        };
+        let defender = self.spawn(id, RecruitTag::AntiCavalry, 0);
+        let scout = self.spawn(id, kind.scout(), 3);
+        self.state.world_mut(self.deltas).edit_tribe(id, |t| {
+            t.defender = defender.unwrap_or(UnitId::NONE);
+            t.scout = scout.unwrap_or(UnitId::NONE);
+        });
+    }
+
+    fn advance(&mut self, id: TribeId) {
+        let tribe = &self.state.tribes()[id.index()];
+        let mut military_turns = tribe.military_turns + 1;
+        let mut military_count = tribe.military_count;
+        let mut needed = tribe.needed;
+        let mut scout = tribe.scout;
+        let mut scout_turns = tribe.scout_turns;
+        let name = tribe.name;
+        let force = name.kind.force(
+            tribe
+                .muster
+                .map(|m| m.target.difficulty)
+                .unwrap_or_default(),
+            !tribe.assembling_assault(),
+        );
+        let interval = if tribe.muster.is_some() {
+            force.interval
+        } else {
+            name.kind.interval()
+        };
+        if military_turns >= interval {
+            military_turns = 0;
+            if let Some(slot) = needed.iter().position(|&count| count != 0) {
+                // A requested tag is consumed even on a blocked camp. These
+                // spawns do not increment the standard reinforcement counter.
+                self.spawn(id, force.slots[slot].0, 1);
+                needed[slot] -= 1;
+            } else if military_count < 5 {
+                let ranged = self.state.world_mut(self.deltas).gameplay_rng().below(100)
+                    < name.ranged_percent();
+                if self.spawn(id, name.kind.military(ranged), 1).is_some() {
+                    military_count += 1;
+                }
+            }
+        } else if scout.is_none() {
+            scout_turns += 1;
+            if scout_turns > 4 {
+                scout_turns = 0;
+                scout = self.spawn(id, name.kind.scout(), 2).unwrap_or(UnitId::NONE);
+            }
+        }
+        self.state.world_mut(self.deltas).edit_tribe(id, |t| {
+            t.boldness += 2;
+            t.needed = needed;
+            t.scout = scout;
+            t.scout_turns = scout_turns;
+            t.military_count = military_count;
+            t.military_turns = military_turns;
+        });
+    }
+}
+
+pub(crate) fn activate(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &mut GameState,
+    deltas: &mut DeltaLog,
+    runtime: &mut SimRuntime,
+    owner: PlayerId,
+) {
+    super::share_research(rules, &mut state.world_mut(deltas), owner);
+    runtime.sync_spatial(state, deltas);
+    let mut turn = Activation {
+        rules,
+        state,
+        deltas,
+        runtime,
+        owner,
+    };
+    for i in 0..turn.state.camps().len() {
+        let camp = turn.state.camps()[i];
+        if camp.tribe.is_none() {
+            turn.initialize(camp.plot, ids);
+        }
+    }
+    if turn.state.board().camp_regions().is_empty() {
+        super::super::regions::assign(&mut turn.state.world_mut(turn.deltas), Vec::new());
+    }
+    let mut map = turn.runtime.camp_map.take().unwrap_or_default();
+    let draws = map.evaluate(turn.state);
+    for _ in 0..draws {
+        let mut w = turn.state.world_mut(turn.deltas);
+        let Some(plot) = map.draw(w.gameplay_rng()) else {
+            break;
+        };
+        if draws > 1
+            && w.state().tribes().iter().any(|t| {
+                w.state().board().geometry().distance(plot, t.camp) <= super::placement::SPACING
+            })
+        {
+            continue;
+        }
+        w.place_camp(plot, w.state().turn());
+        turn.initialize(plot, ids);
+    }
+    turn.runtime.camp_map = Some(map);
+    for i in 0..turn.state.camps().len() {
+        if let Some(id) = turn.state.camps()[i].tribe {
+            turn.advance(id);
+        }
+    }
+}
+
+/// Manager::OnCombatOccurred requires two units. Noncombat removals and
+/// district fire do not dispatch this tribe callback.
+pub(crate) fn combat_loss(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    winner: UnitId,
+    loser: UnitId,
+) {
+    let Some(lost) = world.state().units().get(loser) else {
+        return;
+    };
+    if let Some(id) = lost.tribe {
+        let support = rules.unit(lost.kind).formation == FormationClass::Support;
+        world.edit_tribe(id, |t| {
+            if t.scout == loser {
+                t.report = None;
+                t.scout = UnitId::NONE;
+                t.scout_turns = 0;
+                t.boldness -= 5;
+            } else {
+                if !support {
+                    t.military_count -= 1;
+                }
+                if t.defender == loser {
+                    t.defender = UnitId::NONE;
+                }
+                t.boldness -= 10;
+            }
+        });
+    } else if let Some(id) = world.state().units().get(winner).and_then(|u| u.tribe) {
+        world.edit_tribe(id, |t| t.boldness += 15);
+    }
+}

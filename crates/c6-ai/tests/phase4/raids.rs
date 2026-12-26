@@ -1,5 +1,6 @@
 use super::*;
-use c6_core::TribeId;
+use c6_ai::NpcDriver;
+use c6_core::{Rng, TribeId};
 use c6_rules::{
     Difficulty,
     barbarians::{TribeKind, TribeName},
@@ -140,7 +141,7 @@ fn reporting_scout_keeps_first_city_while_spotting_another_player() {
 }
 
 #[test]
-fn recruitment_requires_boldness_available_tags_and_distinct_units() {
+fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     let ids = stock_rules().1;
     let (mut sim, (t, units)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
@@ -190,7 +191,10 @@ fn recruitment_requires_boldness_available_tags_and_distinct_units() {
         assert!(sim.execute(C, request(recruits)).is_err());
         assert!(sim.state() == &before);
     }
-    let command = request(vec![units[2], units[1], units[4]]);
+    let mut driver = NpcDriver::new();
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let command = driver.choose_command(&view, &mut Rng::from_seed(1));
+    assert_eq!(command, request(vec![units[2], units[1], units[4]]));
     sim.execute(C, command).unwrap();
     assert!(sim.validate(C, &request(vec![])).is_err());
 }
@@ -216,7 +220,11 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
         w.edit_tribe(id, |t| {
             t.report = Some(target);
             t.delivered.extend([target, other, target]);
-            t.muster = Some(c6_state::Muster { target, started: 1 });
+            t.muster = Some(c6_state::Muster {
+                target,
+                started: 1,
+                assault: false,
+            });
         });
         (first, second)
     });
@@ -229,4 +237,158 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
     assert_eq!(t.delivered[0].city, second);
     s.world_mut(&mut log).remove_city(second);
     assert!(s.tribes()[0].delivered.is_empty());
+}
+
+fn resume(mut state: GameState) -> Simulator {
+    let mut rt = SimRuntime::rebuild(&state);
+    c6_sim::visibility::refresh_all(
+        stock_rules().0,
+        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut rt,
+    );
+    Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
+        .with_runtime_verification(true)
+}
+
+fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
+    let v = PlayerView::from_simulator(sim, C).unwrap();
+    ai.choose_command(&v, &mut Rng::from_seed(12))
+}
+
+#[test]
+fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrouping() {
+    use c6_ai::npc::{NpcOperation, RaidPhase};
+    let ids = stock_rules().1;
+    let (mut sim, (id, members, city)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        w.set_improvement(plot(4), ids.farm);
+        w.set_improvement(plot(2), ids.farm);
+        let (id, _) = camp(w, 13, 14);
+        let members = [(ids.warrior, 4), (ids.warrior, 2), (ids.archer, 5)].map(|(kind, x)| {
+            let u = spawn(w, C, kind, x);
+            w.edit_unit(u, |u| u.tribe = Some(id));
+            u
+        });
+        w.edit_tribe(id, |t| {
+            t.boldness = 24;
+            t.raid_score = 15;
+            t.delivered.push(ScoutReport {
+                owner: A,
+                city,
+                plot: plot(3),
+                difficulty: Difficulty::Prince,
+            });
+        });
+        (id, members, city)
+    });
+    let mut driver = NpcDriver::new();
+    let cmd = choose(&sim, &mut driver);
+    assert_eq!(
+        cmd,
+        Command::MusterRaid {
+            tribe: id,
+            recruits: members.to_vec()
+        }
+    );
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().tribes()[0].raid_score, 0);
+    for (i, unit) in members[..2].iter().enumerate() {
+        let cmd = choose(&sim, &mut driver);
+        assert_eq!(cmd, Command::Pillage { unit: *unit });
+        sim.execute(C, cmd).unwrap();
+        assert_eq!(sim.state().tribes()[0].raid_score, 5 * (i as i32 + 1));
+        driver = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+        );
+        sim = resume(sim.snapshot());
+    }
+    let _ = choose(&sim, &mut driver);
+    assert!(driver.state().operations.iter().any(|op| matches!(
+        op,
+        NpcOperation::RaidCity {
+            phase: RaidPhase::Return,
+            ..
+        }
+    )));
+    let return_order = Command::ReturnRaid { tribe: id };
+    assert!(sim.validate(C, &return_order).is_err());
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(2);
+    w.move_unit(members[0], plot(12));
+    // A single returning member is short of a strict majority.
+    sim = resume(s);
+    assert!(sim.validate(C, &return_order).is_err());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log).move_unit(members[1], plot(8));
+    // The second member is five from the camp, but only four from the first.
+    sim = resume(s);
+    assert_eq!(choose(&sim, &mut driver), return_order);
+    sim.execute(C, return_order.clone()).unwrap();
+    assert!(sim.validate(C, &return_order).is_err());
+    let t = &sim.state().tribes()[0];
+    assert!(t.expedition.is_none());
+    assert_eq!(t.raided[0].city, city);
+    assert!(t.raid_target(2).is_none());
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(3);
+    w.edit_tribe(id, |t| t.boldness = 25);
+    for uid in members {
+        w.edit_unit(uid, |u| u.acted_this_turn = false);
+    }
+    sim = resume(s);
+    let cmd = choose(&sim, &mut driver);
+    assert_eq!(
+        cmd,
+        Command::MusterRaid {
+            tribe: id,
+            recruits: members.to_vec()
+        }
+    );
+    sim.execute(C, cmd).unwrap();
+    let t = &sim.state().tribes()[0];
+    assert!(t.muster.unwrap().assault);
+    assert_eq!(t.needed, [1, 1, 0, 0]);
+}
+
+#[test]
+fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
+    let ids = stock_rules().1;
+    let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        let (id, _) = camp(w, 11, 12);
+        let u = spawn(w, C, ids.warrior, 6);
+        w.edit_unit(u, |u| u.tribe = Some(id));
+        w.edit_tribe(id, |t| {
+            let target = ScoutReport {
+                owner: A,
+                city,
+                plot: plot(3),
+                difficulty: Difficulty::Settler,
+            };
+            t.delivered.extend([target, target]);
+            t.boldness = 10;
+        });
+        (id, u)
+    });
+    sim.execute(
+        C,
+        Command::MusterRaid {
+            tribe: id,
+            recruits: vec![u],
+        },
+    )
+    .unwrap();
+    let mut s = sim.snapshot();
+    assert!(s.tribes()[0].raid_target(2).is_none());
+    let mut log = DeltaLog::new();
+    s.world_mut(&mut log).remove_unit(u);
+    assert!(s.tribes()[0].expedition.is_none());
+    assert!(s.tribes()[0].raid_target(2).is_some());
 }

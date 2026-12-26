@@ -37,6 +37,20 @@ impl Simulator {
                     .map(Plan::DeliverScoutReport)
                     .ok_or_else(|| CommandError::Rule("scout cannot report here".into()))
             }
+            Command::ReturnRaid { tribe } => {
+                if self
+                    .state
+                    .tribes()
+                    .get(tribe.index())
+                    .and_then(|t| t.expedition.as_ref())
+                    .is_some_and(|e| !e.assault)
+                    && crate::world::barbarians::raids::rallied(&self.state, actor, *tribe)
+                {
+                    Ok(Plan::ReturnRaid(*tribe))
+                } else {
+                    Err(CommandError::Rule("raid force has not returned".into()))
+                }
+            }
             Command::MusterRaid { tribe, recruits } => crate::world::barbarians::raids::deficits(
                 &self.rules,
                 &self.state,
@@ -44,7 +58,17 @@ impl Simulator {
                 *tribe,
                 recruits,
             )
-            .map(|needed| Plan::MusterRaid(*tribe, needed))
+            .map(|needed| {
+                Plan::MusterRaid(
+                    *tribe,
+                    needed,
+                    if needed == [0; 4] {
+                        recruits.clone()
+                    } else {
+                        Vec::new()
+                    },
+                )
+            })
             .ok_or_else(|| CommandError::Rule("invalid raid recruitment".into())),
             Command::Escort { guard, charge } => {
                 if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {
