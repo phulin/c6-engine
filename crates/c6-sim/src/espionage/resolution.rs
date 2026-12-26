@@ -107,6 +107,13 @@ pub(super) fn result(
         - bonus(rules, state, actor, Channel::SpyOffense)
         - home_bonus(rules, state.players().get(actor).unwrap(), true)
         + bonus(rules, state, s.owner, Channel::SpyDefense)
+        + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::City,
+            Channel::SpyDefense,
+            &crate::modifiers::EvalContext::for_city(s.owner, s.city),
+        )
         + home_bonus(rules, defender, false)
         + defense;
     let outcome = classify(roll(world), needed);

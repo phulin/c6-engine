@@ -228,6 +228,16 @@ pub(super) fn predicate_matches(
             ctx.plot
                 .is_some_and(|p| state.board().owner(p) == Some(ctx.player))
         }),
+        Predicate::EstablishedGovernor(g) => ctx
+            .city
+            .zip(state.players().get(ctx.player))
+            .is_some_and(|(city, p)| {
+                p.governor_assignments[*g as usize] == city && p.is_established(*g)
+            }),
+        Predicate::EstablishedPromotion(title) => ctx
+            .city
+            .zip(state.players().get(ctx.player))
+            .is_some_and(|(city, p)| p.has_established_promotion(city, *title)),
         Predicate::EstablishedTitles(n) => ctx
             .city
             .zip(state.players().get(ctx.player))

@@ -41,6 +41,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     };
 
     global::install(&mut r);
+    crate::governors::install(&mut r);
     crate::research::install(&mut r);
     let tech = |key: &str| {
         r.techs

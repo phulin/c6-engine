@@ -152,6 +152,7 @@ pub enum Channel {
     DiplomaticVisibility,
     StrengthPerVisibilityLevel,
     SpyCapacity,
+    HarvestPercent,
     Triggered,
 }
 
@@ -185,6 +186,7 @@ impl Channel {
             | GreatPersonPointsPercent
             | SpyTimePercent
             | LevyDiscount
+            | HarvestPercent
             | HarvestFaith
             | RelicPercent
             | PressureRemoval
@@ -358,6 +360,8 @@ pub enum Predicate {
     MilitaryUnit,
     HasGovernor,
     EstablishedTitles(u8),
+    EstablishedGovernor(crate::GovernorKind),
+    EstablishedPromotion(crate::GovernorPromotion),
     SpecialtyDistricts(u8),
     ProducingWalls,
     ProducingBuildingIn(crate::DistrictRole),

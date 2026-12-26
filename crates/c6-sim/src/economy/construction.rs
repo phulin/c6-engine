@@ -663,7 +663,7 @@ pub(crate) fn grant_unit(
         |(_, plot)| plot,
     );
     let extra_charges = if def.flags.can_improve {
-        let ctx = EvalContext::for_player(owner);
+        let ctx = EvalContext::for_city(owner, city_id);
         modifiers::sum_i32(
             rules,
             world.state(),

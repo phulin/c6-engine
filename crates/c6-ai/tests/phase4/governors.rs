@@ -1,0 +1,335 @@
+use super::*;
+use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
+use c6_sim::{
+    modifiers::{self, EvalContext},
+    progression,
+};
+use c6_state::ProductionItem;
+
+fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
+    let mut p = w.player_mut(A).unwrap();
+    p.governor_assignments[g as usize] = city;
+    p.governors.earned[g as usize] = 1;
+    for &title in titles {
+        assert_eq!(title.governor(), g);
+        p.governors.earned[g as usize] |= title.bit();
+    }
+    p.governors.sites.push((g, city, turns));
+}
+
+#[test]
+fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establishment() {
+    let (rules, ids) = stock_rules();
+    let (sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 10);
+        found(w, B, 17);
+        w.edit_city(city, |c| c.population = 4);
+        let rt = SimRuntime::rebuild(w.state());
+        for (id, x) in [(city, 3), (other, 11)] {
+            economy::complete_item(
+                rules,
+                w,
+                &rt,
+                id,
+                ProductionItem::District {
+                    kind: ids.campus,
+                    plot: plot(x),
+                },
+            );
+        }
+        establish(
+            w,
+            city,
+            G::Pingala,
+            &[
+                P::Researcher,
+                P::Connoisseur,
+                P::Grants,
+                P::SpaceInitiative,
+                P::Curator,
+            ],
+            4,
+        );
+        (city, other)
+    });
+    let mut state = sim.snapshot();
+    let flat = |s: &GameState, id| {
+        modifiers::sum_yields(
+            rules,
+            s,
+            TargetKind::City,
+            YieldFlat,
+            &EvalContext::for_city(A, id),
+        )
+    };
+    let before = flat(&state, city);
+    let before_other = economy::city_yields(rules, &state, other);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(A).unwrap().advance_governors();
+    let after = flat(w.state(), city);
+    assert_eq!(
+        (
+            after.science - before.science,
+            after.culture - before.culture
+        ),
+        (400, 400)
+    );
+    assert_eq!(before_other, economy::city_yields(rules, w.state(), other));
+    let mut ctx = EvalContext::for_city(A, city);
+    let pct = modifiers::sum_yields(rules, w.state(), TargetKind::City, LocalYieldPercent, &ctx);
+    assert_eq!((pct.science, pct.culture), (15, 15));
+    assert_eq!(
+        modifiers::sum_i32(
+            rules,
+            w.state(),
+            TargetKind::City,
+            SpaceProductionPercent,
+            &ctx
+        ),
+        30
+    );
+    for kind in [
+        WorkKind::Writing,
+        WorkKind::Art,
+        WorkKind::Music,
+        WorkKind::Relic,
+        WorkKind::Artifact,
+    ] {
+        ctx.work = Some(kind);
+        assert_eq!(
+            modifiers::sum_i32(rules, w.state(), TargetKind::City, WorkTourismPercent, &ctx),
+            if matches!(kind, WorkKind::Relic | WorkKind::Artifact) {
+                0
+            } else {
+                100
+            }
+        );
+    }
+    progression::great_people::settle_great_people(rules, ids, &mut w, A);
+    assert_eq!(
+        w.state().players().get(A).unwrap().gp_points
+            [c6_rules::GreatPersonClass::Scientist as usize],
+        300
+    );
+    w.player_mut(A).unwrap().unassign_governor(city);
+    assert_eq!(flat(w.state(), city), before);
+}
+
+#[test]
+fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bonus() {
+    use c6_sim::BuilderAction::*;
+    let (rules, ids) = stock_rules();
+    let (sim, (city, home, rival, builder, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let home = found(w, A, 8);
+        let rival = found(w, B, 14);
+        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        w.player_mut(A).unwrap().techs.insert(ids.pottery.index());
+        w.set_feature(plot(1), c6_rules::Feature::Woods);
+        w.set_resource(plot(3), ids.wheat);
+        (
+            city,
+            home,
+            rival,
+            spawn(w, A, ids.builder, 1),
+            spawn(w, A, ids.builder, 3),
+        )
+    });
+    let mut state = sim.snapshot();
+    establish(
+        &mut state.world_mut(&mut DeltaLog::new()),
+        city,
+        G::Magnus,
+        &[P::SurplusLogistics],
+        5,
+    );
+    let bonus = |o, d| {
+        economy::trade::route_yields(rules, &state, o, d).food
+            - economy::trade::route_yields(rules, sim.state(), o, d).food
+    };
+    assert_eq!(bonus(home, city), 200);
+    assert_eq!(bonus(city, home), 0);
+    assert_eq!(bonus(rival, city), 0);
+    assert_eq!(
+        modifiers::sum_i32(
+            rules,
+            &state,
+            TargetKind::City,
+            GrowthPercent,
+            &EvalContext::for_city(A, city)
+        ),
+        20
+    );
+    for (id, action) in [(builder, RemoveFeature), (farmer, HarvestResource)] {
+        let amount = |s: &GameState| {
+            let y = economy::actions::prepare_builder_action(rules, s, A, id, action)
+                .unwrap()
+                .yields;
+            y.food + y.production
+        };
+        let base = amount(sim.state());
+        assert!(base > 0);
+        assert_eq!(amount(&state), (base / 100 * 150 / 100) * 100);
+    }
+}
+
+#[test]
+fn liang_adds_a_builder_charge_only_in_her_established_city() {
+    let (rules, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 10);
+        found(w, B, 17);
+        establish(w, city, G::Liang, &[P::ZoningCommissioner], 5);
+        for id in [city, other] {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(rules, w, &rt, id, ProductionItem::Unit(ids.builder));
+            let builder = w
+                .state()
+                .units()
+                .iter()
+                .filter(|(_, u)| u.kind == ids.builder)
+                .last()
+                .unwrap()
+                .1;
+            assert_eq!(
+                builder.charges,
+                rules.unit(ids.builder).charges + u8::from(id == city)
+            );
+            assert_eq!(
+                modifiers::sum_i32(
+                    rules,
+                    w.state(),
+                    TargetKind::City,
+                    DistrictProductionPercent,
+                    &EvalContext::for_city(A, id)
+                ),
+                if id == city { 20 } else { 0 }
+            );
+        }
+    });
+}
+
+#[test]
+fn reyna_and_amani_bonuses_stay_in_their_own_city() {
+    let (rules, _) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 10);
+        found(w, B, 17);
+        w.edit_city(city, |c| c.population = 5);
+        let ctx = EvalContext::for_city(A, city);
+        let base = modifiers::sum_yields(rules, w.state(), TargetKind::City, YieldFlat, &ctx);
+        establish(w, city, G::Reyna, &[P::Harbormaster, P::TaxCollector], 5);
+        establish(w, other, G::Amani, &[P::Emissary, P::LocalInformants], 5);
+        let y = modifiers::sum_yields(rules, w.state(), TargetKind::City, YieldFlat, &ctx);
+        assert_eq!(y.gold - base.gold, 1000);
+        let value = |id, channel| {
+            modifiers::sum_i32(
+                rules,
+                w.state(),
+                TargetKind::City,
+                channel,
+                &EvalContext::for_city(A, id),
+            )
+        };
+        assert_eq!((value(city, SpyDefense), value(other, SpyDefense)), (0, 3));
+        assert_eq!(
+            (
+                value(city, BorderGrowthPercent),
+                value(other, BorderGrowthPercent)
+            ),
+            (20, 0)
+        );
+    });
+}
+
+#[test]
+fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
+    let (rules, _) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 14);
+        city
+    });
+    let strength = |state: &GameState| {
+        c6_sim::combat::evaluate_city_defense(rules, state, sim.runtime(), city)
+    };
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    establish(
+        &mut w,
+        city,
+        G::Victor,
+        &[P::GarrisonCommander, P::Embrasure, P::ArmsRaceProponent],
+        2,
+    );
+    assert_eq!(strength(w.state()), strength(sim.state()));
+    w.player_mut(A).unwrap().advance_governors();
+    assert_eq!(strength(w.state()), strength(sim.state()) + 5);
+    for p in &rules.projects {
+        w.edit_city(city, |c| {
+            c.queue.clear();
+            c.queue.push(c6_state::ProductionOrder {
+                item: ProductionItem::Project(p.kind),
+                cost: 1000,
+                progress: 0,
+                fraction: 0,
+            });
+        });
+        let bonus = modifiers::sum_i32(
+            rules,
+            w.state(),
+            TargetKind::City,
+            ProjectProductionPercent,
+            &EvalContext::for_city(A, city),
+        );
+        assert_eq!(bonus, if p.weapon.is_some() { 30 } else { 0 });
+    }
+}
+
+#[test]
+fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
+    let (rules, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.set_river(plot(1), c6_core::Direction::NorthEast);
+        w.set_terrain(plot(3), Terrain::Coast, false);
+        for (x, kind) in [(1, ids.commercial_hub), (3, ids.harbor), (4, ids.campus)] {
+            w.claim_plot_for_city(city, plot(x));
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                rules,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind,
+                    plot: plot(x),
+                },
+            );
+        }
+        let before = economy::city_yields(rules, w.state(), city);
+        establish(w, city, G::Reyna, &[P::Harbormaster], 5);
+        let after = economy::city_yields(rules, w.state(), city);
+        assert!(after.gold > before.gold);
+        for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
+            let mut ctx = EvalContext::for_city(A, city);
+            ctx.plot = Some(plot(x));
+            assert_eq!(
+                modifiers::sum_i32(
+                    rules,
+                    w.state(),
+                    TargetKind::City,
+                    DistrictAdjacencyPercent,
+                    &ctx
+                ),
+                bonus
+            );
+        }
+    });
+}

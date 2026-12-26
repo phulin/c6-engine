@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 macro_rules! trees {
     ($($g:ident { $($name:ident: $i:literal => $parents:expr),+ $(,)? }),+ $(,)?) => {
-        #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
+        #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash,Serialize,Deserialize)]
         pub enum GovernorPromotion { $($($name,)+)+ }
         impl GovernorPromotion {
             pub const ALL:&'static [Self]=&[$($(Self::$name,)+)+];
@@ -34,4 +34,150 @@ impl GovernorKind {
             _ => 5,
         }
     }
+}
+
+/// City-local effects begin at establishment. Appointment bonuses and
+/// promotions use the same channels as policies and building effects.
+pub(crate) fn install(rules: &mut crate::Ruleset) {
+    use crate::{Channel::*, ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*, WorkKind};
+    use GovernorKind::*;
+    use GovernorPromotion::*;
+    use c6_core::Yields;
+    let mut add = |target, channel, predicate, op| {
+        rules.global_modifiers.push(ModifierDef {
+            target,
+            channel,
+            predicate,
+            op,
+        })
+    };
+    add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));
+    add(
+        City,
+        ProjectProductionPercent,
+        All(vec![
+            EstablishedPromotion(ArmsRaceProponent),
+            ProducingWeaponProject,
+        ]),
+        AddPercent(30),
+    );
+
+    add(
+        City,
+        DistrictAdjacencyPercent,
+        All(vec![
+            EstablishedPromotion(Harbormaster),
+            Any(vec![
+                DistrictRole(crate::DistrictRole::CommercialHub),
+                DistrictRole(crate::DistrictRole::Harbor),
+            ]),
+        ]),
+        AddPercent(100),
+    );
+    add(
+        City,
+        SpyDefense,
+        EstablishedPromotion(LocalInformants),
+        Add(3),
+    );
+
+    add(
+        City,
+        HarvestPercent,
+        EstablishedGovernor(Magnus),
+        AddPercent(50),
+    );
+    add(
+        City,
+        GrowthPercent,
+        EstablishedPromotion(SurplusLogistics),
+        AddPercent(20),
+    );
+    add(
+        City,
+        TradeToOrigin,
+        All(vec![
+            EstablishedPromotion(SurplusLogistics),
+            Not(Box::new(InternationalRoute)),
+        ]),
+        AddYields(Yields::whole(2, 0, 0, 0, 0, 0)),
+    );
+
+    add(Player, BuilderCharges, EstablishedGovernor(Liang), Add(1));
+    add(
+        City,
+        DistrictProductionPercent,
+        EstablishedPromotion(ZoningCommissioner),
+        AddPercent(20),
+    );
+
+    add(
+        City,
+        LocalYieldPercent,
+        EstablishedGovernor(Pingala),
+        AddYields(Yields {
+            science: 15,
+            culture: 15,
+            ..Yields::ZERO
+        }),
+    );
+    add(
+        City,
+        YieldFlat,
+        EstablishedPromotion(Researcher),
+        PerPopulation(Yields {
+            science: 100,
+            ..Yields::ZERO
+        }),
+    );
+    add(
+        City,
+        YieldFlat,
+        EstablishedPromotion(Connoisseur),
+        PerPopulation(Yields {
+            culture: 100,
+            ..Yields::ZERO
+        }),
+    );
+    add(
+        Player,
+        GreatPersonPointsPercent,
+        EstablishedPromotion(Grants),
+        AddPercent(100),
+    );
+    add(
+        City,
+        SpaceProductionPercent,
+        EstablishedPromotion(SpaceInitiative),
+        AddPercent(30),
+    );
+    add(
+        City,
+        WorkTourismPercent,
+        All(vec![
+            EstablishedPromotion(Curator),
+            Any(vec![
+                Work(WorkKind::Art),
+                Work(WorkKind::Writing),
+                Work(WorkKind::Music),
+            ]),
+        ]),
+        AddPercent(100),
+    );
+
+    add(
+        City,
+        YieldFlat,
+        EstablishedPromotion(TaxCollector),
+        PerPopulation(Yields {
+            gold: 200,
+            ..Yields::ZERO
+        }),
+    );
+    add(
+        City,
+        BorderGrowthPercent,
+        EstablishedGovernor(Reyna),
+        AddPercent(20),
+    );
 }

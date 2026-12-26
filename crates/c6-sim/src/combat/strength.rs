@@ -341,6 +341,14 @@ pub fn evaluate_city_defense(
         );
     }
 
+    base += modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::CombatStrength,
+        &EvalContext::for_city(city.owner, city_id),
+    );
+
     // Wounded city penalty.
     let hp_pen = health_penalty(city.hp, city.max_hp);
     (base + hp_pen).max(1)
