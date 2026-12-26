@@ -49,6 +49,7 @@ pub(super) fn reserve_district(
         extra_regional_production: 0,
         extra_regional_entertainment: 0,
         last_strike_turn: None,
+        last_damage_turn: None,
         id: DistrictId::NONE,
         city,
         kind,

@@ -99,12 +99,15 @@ pub(super) fn invest(
         return None;
     };
     let item = order.item;
-    let variable = match item {
-        ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
-        ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
-        ProductionItem::Unit(k) => rules.unit(k).cost_progression != 0,
-        _ => false,
-    };
+    let repair =
+        matches!(item, ProductionItem::Project(k) if rules.project(k).repair_outer_defenses);
+    let variable = repair
+        || match item {
+            ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
+            ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
+            ProductionItem::Unit(k) => rules.unit(k).cost_progression != 0,
+            _ => false,
+        };
     let cost = if variable {
         super::city_production_cost_hundredths(rules, state, city, item)
     } else {
@@ -131,10 +134,22 @@ pub(super) fn invest(
         });
     let progress = value(order.progress, order.fraction);
     let remaining = (value(cost, 0) - progress).max(0);
-    let completed = credit >= remaining;
+    let owner = city.owner;
+    let completed = if repair {
+        super::defenses::repair(w, id, (progress + credit) / TICK)
+    } else {
+        credit >= remaining
+    };
     if progress == 0 && credit > 0 {
-        super::stockpile::spend(rules, w, city.owner, id, item);
+        super::stockpile::spend(rules, w, owner, id, item);
     }
+    let cost = if repair && !completed {
+        super::defenses::cost(w.state(), w.state().cities().get(id).unwrap())
+    } else {
+        cost
+    };
+    // Repair credits are converted to HP immediately, including
+    // fractional production. Unspent sub-HP ticks do not carry forward.
     w.edit_city(id, |c| {
         if let Some((kind, amount)) = conversion {
             let slot = &mut c.project_yields_q8[kind as usize];
@@ -150,7 +165,11 @@ pub(super) fn invest(
         } else {
             let order = &mut c.queue[0];
             order.cost = cost;
-            (order.progress, order.fraction) = split(progress + credit);
+            (order.progress, order.fraction) = if repair {
+                (0, 0)
+            } else {
+                split(progress + credit)
+            };
         }
     });
     completed.then_some(item)

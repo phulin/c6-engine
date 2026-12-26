@@ -289,6 +289,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,
                 last_strike_turn: Some(w.state().turn()),
+                last_damage_turn: None,
                 id: c6_core::DistrictId::NONE,
                 city,
                 kind: ids.encampment,

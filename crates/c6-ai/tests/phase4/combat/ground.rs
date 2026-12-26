@@ -4,7 +4,7 @@ use c6_rules::{GovernorKind, GovernorPromotion};
 use c6_sim::combat::{CombatTarget, compute_damage};
 use c6_state::{District, ProductionItem, ProductionOrder};
 
-fn fort(w: &mut WorldMut<'_>, city: CityId) -> DistrictId {
+pub(super) fn fort(w: &mut WorldMut<'_>, city: CityId) -> DistrictId {
     let center = w.state().board().district(plot(7)).unwrap();
     let template = *w.state().districts().get(center).unwrap();
     w.insert_district(District {

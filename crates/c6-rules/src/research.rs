@@ -201,6 +201,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         .iter()
         .enumerate()
         .map(|(i, n)| TechDef {
+            urban_defenses: if n.key == "steel" { 400 } else { 0 },
             has_boost: !matches!(
                 n.key,
                 "pottery" | "animal_husbandry" | "mining" | "future_tech"

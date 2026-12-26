@@ -159,6 +159,7 @@ fn transfer_with_identity(
         c.production_salvage = 0;
     });
     super::structures::transfer(rules, world, city, old, lost_capital);
+    economy::defenses::acquired(rules, world, city, old);
     crate::traits::acquired(rules, world, recipient, city);
 }
 

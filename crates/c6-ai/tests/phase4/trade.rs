@@ -268,6 +268,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,
                 last_strike_turn: None,
+                last_damage_turn: None,
             });
             t
         });

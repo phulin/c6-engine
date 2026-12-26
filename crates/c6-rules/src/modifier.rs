@@ -857,6 +857,7 @@ pub struct CompiledRules {
     pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
     pub great_people_units: [Option<UnitKind>; crate::GreatPersonClass::COUNT],
+    pub urban_defenses: Option<(TechKind, i16)>,
     pub border_civic: Option<CivicKind>,
     pub flanking_civic: Option<CivicKind>,
 }
@@ -908,6 +909,11 @@ impl CompiledRules {
             )
         });
         Ok(Self {
+            urban_defenses: rules
+                .techs
+                .iter()
+                .find(|t| t.urban_defenses > 0)
+                .map(|t| (t.kind, t.urban_defenses)),
             border_civic: rules
                 .civics
                 .iter()

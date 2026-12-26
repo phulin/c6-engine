@@ -111,6 +111,9 @@ pub(super) fn siege_support(
         .unwrap()
         .city;
     let c = state.cities().get(city).unwrap();
+    if crate::economy::defenses::urban(rules, state, c) > 0 {
+        return (false, 15);
+    }
     let mut ram = true;
     let mut tower = true;
     for i in c.buildings.iter_ones() {

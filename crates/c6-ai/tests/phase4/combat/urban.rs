@@ -1,0 +1,230 @@
+use super::*;
+use c6_state::ProductionItem::{self, Building, Project};
+
+fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let (r, _) = stock_rules();
+    let (tech, hp) = r.urban_defenses.unwrap();
+    assert_eq!(hp, 400);
+    w.player_mut(owner).unwrap().current_tech = Some(tech);
+    assert_eq!(
+        c6_sim::progression::credit_science(r, w, owner, 1_000_000),
+        Some(tech)
+    );
+}
+
+fn repair() -> ProductionItem {
+    Project(
+        stock_rules()
+            .0
+            .projects
+            .iter()
+            .find(|p| p.repair_outer_defenses)
+            .unwrap()
+            .kind,
+    )
+}
+
+#[test]
+fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
+    let (r, ids) = stock_rules();
+    let (sim, (city, new)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 7);
+        found(w, B, 20);
+        w.add_city_building(city, ids.ancient_walls);
+        w.edit_city(city, |c| {
+            c.outer_max_hp = 100;
+            c.outer_hp = 37;
+        });
+        for wall in [ids.ancient_walls, ids.medieval_walls] {
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(r.building(wall).prereq_tech.unwrap().index());
+        }
+        steel(w, A);
+        (city, found(w, A, 13))
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for (id, hp, wall) in [
+        (city, 337, ids.medieval_walls),
+        (new, 400, ids.ancient_walls),
+    ] {
+        let c = sim.state().cities().get(id).unwrap();
+        assert_eq!((c.outer_hp, c.outer_max_hp), (hp, 400));
+        assert!(!view.producible_items(id).contains(&Building(wall)));
+        assert_eq!(view.producible_items(id).contains(&repair()), id == city);
+    }
+}
+
+#[test]
+fn steel_stops_both_siege_support_effects_and_live_hits_stamp_cooldown() {
+    let (_, ids) = stock_rules();
+    for support in [ids.battering_ram, ids.siege_tower] {
+        let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            let city = found(w, B, 8);
+            steel(w, B);
+            w.set_war(A, B, true);
+            spawn(w, A, support, 7);
+            (city, spawn(w, A, ids.warrior, 7))
+        });
+        let preview = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_attacks(unit)
+            .find(|a| a.target_plot == plot(8))
+            .unwrap()
+            .forecast;
+        let expected = c6_sim::combat::compute_damage(
+            preview.attacker_strength,
+            preview.defender_strength,
+            c6_sim::combat::COMBAT_FORECAST_ROLL,
+            200,
+        );
+        assert_eq!(preview.wall_damage, expected * 15 / 100);
+        assert!(preview.defender_damage <= 1);
+        attack(&mut sim, unit, 8);
+        let s = sim.state();
+        assert!(s.cities().get(city).unwrap().outer_hp < 400);
+        assert_eq!(
+            s.districts()
+                .get(s.board().district(plot(8)).unwrap())
+                .unwrap()
+                .last_damage_turn,
+            Some(s.turn())
+        );
+    }
+}
+
+#[test]
+fn conquest_with_steel_restores_absolute_damage_without_the_old_walls() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        steel(w, A);
+        let city = found(w, B, 8);
+        w.add_city_building(city, ids.ancient_walls);
+        w.edit_city(city, |c| {
+            c.hp = 1;
+            c.outer_max_hp = 100;
+            c.outer_hp = 0;
+        });
+        w.set_war(A, B, true);
+        (city, spawn(w, A, ids.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    let s = sim.state();
+    let c = s.cities().get(city).unwrap();
+    assert_eq!(c.owner, A);
+    assert_eq!((c.outer_hp, c.outer_max_hp), (300, 400));
+    assert!(!c.has_building(ids.ancient_walls));
+    assert_eq!(
+        s.districts()
+            .get(s.board().district(plot(8)).unwrap())
+            .unwrap()
+            .last_damage_turn,
+        None
+    );
+}
+
+#[test]
+fn rebellion_preserves_per_city_urban_defenses() {
+    let (mut sim, city) = scenario(
+        &[
+            PlayerKind::CityState,
+            PlayerKind::Major,
+            PlayerKind::Major,
+            PlayerKind::Major,
+        ],
+        |w| {
+            found(w, A, 21);
+            let city = found(w, B, 6);
+            steel(w, B);
+            let rival = found(w, C, 10);
+            w.edit_city(rival, |c| c.population = 30);
+            w.set_met(B, C);
+            found(w, PlayerId::new(3), 2);
+            w.edit_city(city, |c| {
+                c.loyalty = 1;
+                c.outer_hp = 311;
+            });
+            city
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    let s = sim.state();
+    let c = s.cities().get(city).unwrap();
+    assert_eq!(
+        s.players().get(c.owner).unwrap().kind,
+        PlayerKind::FreeCities
+    );
+    assert_eq!(c.identity.inherited_urban_defenses, 400);
+    assert_eq!((c.outer_hp, c.outer_max_hp), (311, 400));
+}
+
+#[test]
+fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (city, fort)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 7);
+        found(w, B, 20);
+        let fort = ground::fort(w, city);
+        w.add_city_building(city, ids.ancient_walls);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(r.building(ids.medieval_walls).prereq_tech.unwrap().index());
+        w.edit_city(city, |c| {
+            c.outer_max_hp = 100;
+            c.outer_hp = 75;
+        });
+        w.edit_district(fort, |d| {
+            d.outer_max_hp = 100;
+            d.outer_hp = 62;
+            d.last_damage_turn = Some(4);
+        });
+        w.set_turn(6);
+        (city, fort)
+    });
+    let item = repair();
+    let set = Command::SetProduction { city, item };
+    assert!(sim.validate(A, &set).is_err());
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).set_turn(7);
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.producible_items(city).contains(&item));
+    assert!(
+        !view
+            .producible_items(city)
+            .contains(&Building(ids.medieval_walls))
+    );
+    sim.execute(A, set).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (gain, center, site, cost) in [
+        (125, 87, 74, 300),
+        (200, 100, 94, 200),
+        (60, 100, 99, 0),
+        (11, 100, 100, 0),
+    ] {
+        let order = w
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .active_order()
+            .unwrap();
+        assert_eq!((order.progress, order.fraction, order.cost), (0, 0, cost));
+        let done = economy::credit_production(r, &mut w, sim.runtime(), city, gain);
+        assert_eq!(done, (site == 100).then_some(item));
+        assert_eq!(w.state().cities().get(city).unwrap().outer_hp, center);
+        assert_eq!(w.state().districts().get(fort).unwrap().outer_hp, site);
+    }
+    let sim = Simulator::from_snapshot(state);
+    let options = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .producible_items(city);
+    assert!(options.contains(&Building(ids.medieval_walls)));
+    assert!(!options.contains(&item));
+}

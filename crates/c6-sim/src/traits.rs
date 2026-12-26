@@ -102,6 +102,9 @@ pub(crate) fn researched(
     owner: PlayerId,
     tech: TechKind,
 ) {
+    if rules.tech(tech).urban_defenses > 0 {
+        crate::economy::defenses::research(rules, w, owner);
+    }
     apply(
         rules,
         w,

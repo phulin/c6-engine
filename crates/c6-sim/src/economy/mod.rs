@@ -5,6 +5,7 @@ pub mod actions;
 pub mod coastal_raid;
 pub mod construction;
 mod culture_bomb;
+pub(crate) mod defenses;
 pub(crate) mod district_cost;
 mod placement;
 pub mod power;

@@ -303,6 +303,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
             extra_regional_production: 0,
             extra_regional_entertainment: 0,
             last_strike_turn: None,
+            last_damage_turn: None,
         });
         w.add_city_building(city, ids.library);
         w.add_city_building(city, ids.university);

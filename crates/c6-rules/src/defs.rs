@@ -660,6 +660,8 @@ pub struct ResourceDef {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
     #[serde(default)]
+    pub urban_defenses: i16,
+    #[serde(default)]
     pub has_boost: bool,
     /// Definition order in the game data, independent of serialized TechKind IDs.
     pub collection_index: u16,
@@ -826,6 +828,8 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    #[serde(default)]
+    pub repair_outer_defenses: bool,
     #[serde(default)]
     pub plant: Option<PlantProject>,
     #[serde(default)]

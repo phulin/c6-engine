@@ -188,6 +188,10 @@ pub(super) fn apply(
             };
             if eligible {
                 let loss = base + w.gameplay_rng().below(record.source.damage_span()) as i16;
+                if loss > 0 {
+                    let turn = w.state().turn();
+                    w.edit_district(district, |d| d.last_damage_turn = Some(turn));
+                }
                 let reduce = |hp: &mut i16| *hp = (*hp - loss).max(0);
                 if center {
                     w.edit_city(id, |c| {

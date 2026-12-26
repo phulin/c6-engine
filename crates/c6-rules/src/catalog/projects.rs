@@ -16,6 +16,7 @@ pub(super) fn district_activities(r: &mut Ruleset) {
             .expect("project prerequisite")
             .kind;
         r.projects.push(ProjectDef {
+            repair_outer_defenses: false,
             plant: None,
             prereq_civic: None,
             recapture: None,
@@ -168,6 +169,7 @@ pub(super) fn power_plants(
             Convert { create, .. } => (r.buildings[create.index()].district, create),
         };
         r.projects.push(ProjectDef {
+            repair_outer_defenses: false,
             plant: Some(plant),
             kind: ProjectKind::new(r.projects.len() as u16),
             key: key.into(),

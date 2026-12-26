@@ -432,6 +432,7 @@ impl Player {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct CityIdentity {
+    pub inherited_urban_defenses: i16,
     pub fraction_q8: u8,
     pub liberator: Option<PlayerId>,
     /// Major civilizations' cumulative influence during independence.
@@ -593,6 +594,7 @@ pub struct District {
     pub suspended_fraction: u8,
     #[serde(default)]
     pub last_strike_turn: Option<u32>,
+    pub last_damage_turn: Option<u32>,
     pub id: DistrictId,
     pub city: CityId,
     pub kind: DistrictKind,

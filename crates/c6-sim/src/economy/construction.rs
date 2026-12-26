@@ -57,6 +57,11 @@ pub fn city_production_cost_hundredths(
     city: &c6_state::City,
     item: ProductionItem,
 ) -> i32 {
+    if let ProductionItem::Project(k) = item
+        && rules.project(k).repair_outer_defenses
+    {
+        return super::defenses::cost(state, city);
+    }
     let base = production_cost_hundredths(rules, state, city.owner, item);
     if let ProductionItem::Building(k) = item
         && rules.building(k).blocks_coastal_flooding
@@ -268,6 +273,16 @@ pub(super) fn check_item(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.defense > 0 && super::defenses::urban(rules, state, city) > 0 {
+                return Err("urban defenses replace walls");
+            }
+            if def
+                .prereq_building
+                .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
+                && super::defenses::damage(state, city) > 0
+            {
+                return Err("damaged outer defenses");
+            }
             if def.blocks_coastal_flooding
                 && !city.territory.iter().any(|&p| {
                     state.board().lowland(p).is_some()
@@ -354,6 +369,9 @@ pub(super) fn check_item(
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
+            if def.repair_outer_defenses {
+                super::defenses::eligible(state, city)?;
+            }
             if def.prereq_civic.is_some_and(|c| !player.has_civic(c)) {
                 return Err("missing prerequisite civic");
             }

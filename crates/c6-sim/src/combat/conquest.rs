@@ -73,7 +73,7 @@ pub(super) fn take_city(
         crate::progression::religion::benefits::change(rules, w, city, |c| {
             c.owner_before_occupation = Some(predecessor);
             c.hp = c.max_hp - c.max_hp / 2;
-            c.outer_hp = 0;
+
             c.population =
                 (i32::from(c.population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         });
@@ -158,10 +158,7 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
         let b = &r.buildings[i];
         if center && b.outer_defense_hp > 0 {
             w.remove_city_building(city, b.kind);
-            w.edit_city(city, |c| {
-                c.outer_max_hp = (c.outer_max_hp - b.outer_defense_hp as i16).max(0);
-                c.outer_hp = c.outer_hp.min(c.outer_max_hp);
-            });
+            // Transfer recomputes capacity after preserving pre-removal damage.
         } else if b.pillageable
             && !b.palace
             && (b.district == kind || r.district(kind).replaces == Some(b.district))

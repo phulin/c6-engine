@@ -119,6 +119,7 @@ pub fn apply_found_city(
     } else {
         1
     };
+    let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
     let city_id = world.insert_city(City {
         siphoned_gold: 0,
         works: Vec::new(),
@@ -142,8 +143,8 @@ pub fn apply_found_city(
         power_supplied: 0,
         hp: 200,
         max_hp: 200,
-        outer_hp: 0,
-        outer_max_hp: 0,
+        outer_hp: outer,
+        outer_max_hp: outer,
         ranged_attack_used: false,
         founded_turn: world.state().turn(),
         territory,
@@ -184,6 +185,7 @@ pub fn apply_found_city(
         extra_regional_production: 0,
         extra_regional_entertainment: 0,
         last_strike_turn: None,
+        last_damage_turn: None,
         id: DistrictId::NONE,
         city: city_id,
         kind: ids.city_center,
