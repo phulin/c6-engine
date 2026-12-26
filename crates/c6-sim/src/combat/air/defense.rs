@@ -37,6 +37,7 @@ pub(in crate::combat) fn combat_base(rules: &CompiledRules, state: &GameState, u
     } else {
         i32::from(d.melee)
     };
+    let base = base + strength::melee_base_bonus(rules, state, u.owner, d);
     if base == 0 {
         return 0;
     }

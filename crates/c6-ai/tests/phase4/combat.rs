@@ -204,3 +204,6 @@ mod urban;
 
 #[path = "combat/experience.rs"]
 mod experience;
+
+#[path = "combat/nihang.rs"]
+mod nihang;

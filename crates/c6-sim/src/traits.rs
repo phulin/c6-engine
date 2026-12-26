@@ -165,7 +165,8 @@ pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: 
             Event::Kill(
                 winner,
                 i32::from(victim.melee),
-                rules.unit(victor.kind).era > victim.era,
+                crate::combat::unit_era(w.state(), victor.owner, rules.unit(victor.kind))
+                    > crate::combat::unit_era(w.state(), defeated.owner, victim),
             ),
         );
     }

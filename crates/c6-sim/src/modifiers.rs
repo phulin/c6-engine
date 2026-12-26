@@ -294,14 +294,19 @@ pub fn unit_bonus(
     {
         return training;
     }
-    training
+    let value = training
         + sum_i32(
             rules,
             state,
             TargetKind::Unit,
             channel,
             &EvalContext::for_unit(u.owner, u.id, u.plot),
-        )
+        );
+    if channel == Channel::WoundPenaltyDiscount {
+        value.min(100)
+    } else {
+        value
+    }
 }
 
 #[inline]

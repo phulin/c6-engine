@@ -10,6 +10,7 @@ impl UnitDef {
         matches!(
             self.promotion_class,
             Recon
+                | Nihang
                 | Melee
                 | Ranged
                 | AntiCavalry
@@ -103,6 +104,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                     "apostle" => UnitClass::Apostle,
                     "spy" => UnitClass::Spy,
                     "warrior_monk" => UnitClass::Monk,
+                    "lahore_nihang" => UnitClass::Nihang,
                     "rock_band" => UnitClass::RockBand,
                     "giant_death_robot" => UnitClass::GiantDeathRobot,
                     _ => UnitClass::$class,
@@ -119,6 +121,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                 build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"),
                 charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
+                progress_target_percent: ($key=="lahore_nihang").then_some(400),
+                city_state_unlock: ($key=="lahore_nihang").then_some(crate::CityState::Lahore),
                 faith_cost: if flags.faith_purchase { 2*$cost } else { 0 },
                 prereq_tech, prereq_civic,
                 prereq_resource: (!$res.is_empty()).then(|| r.resources.iter()
@@ -258,6 +262,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(123, "sweden_carolean", "Sweden Carolean", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 3, 2, 3, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
     unit!(124, "khmer_domrey", "Domrey", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 40, 0, 50, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "guidance_systems", "bombard", [exerts_zoc, can_attack_after_moving, unique], Ranged);
     unit!(125, "indonesian_jong", "Jong", Sea, Naval, NavalRanged, Civic("mercenaries"), 300, 5, 2, 5, 45, 55, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
+    unit!(126, "lahore_nihang", "Nihang", Land, LandCombat, Melee, Start, 100, 2, 2, 2, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase, unique]);
     for unit in &mut r.units {
         if matches!(unit.key.as_str(),"indonesian_jong"|"mongolian_keshig") {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::EscortMobility,crate::Predicate::Always));
@@ -289,7 +294,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 126);
+        assert_eq!(r.units.len(), 127);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

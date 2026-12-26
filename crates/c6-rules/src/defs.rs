@@ -130,6 +130,7 @@ pub enum UnitClass {
     Spy = 18,
     RockBand = 19,
     GiantDeathRobot = 20,
+    Nihang = 21,
 }
 
 #[repr(u8)]
@@ -360,6 +361,10 @@ pub struct UnitDef {
     pub faith_cost: i32,
     /// Additional production cost per previously trained/purchased copy (e.g. +30 Settler, +4 Builder).
     pub cost_progression: i32,
+    #[serde(default)]
+    pub progress_target_percent: Option<u16>,
+    #[serde(default)]
+    pub city_state_unlock: Option<crate::CityState>,
     /// Population consumed on completion (`1` for Settler, requires pop >= 2).
     pub population_cost: u8,
     /// Gold maintenance per turn (whole gold).
@@ -560,8 +565,18 @@ pub struct PowerPlant {
     pub range: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncampmentBuilding {
+    Barracks,
+    Stable,
+    Armory,
+    MilitaryAcademy,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    #[serde(default)]
+    pub encampment_building: Option<EncampmentBuilding>,
     pub regional: Option<RegionalBuilding>,
     pub powered_amenities: i32,
     #[serde(default)]

@@ -175,6 +175,13 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,Open),
             };
             r.buildings.push(BuildingDef {
+                encampment_building: match $key {
+                    "barracks" | "basilikoi_paides" => Some(crate::EncampmentBuilding::Barracks),
+                    "stable" | "ordu" => Some(crate::EncampmentBuilding::Stable),
+                    "armory" => Some(crate::EncampmentBuilding::Armory),
+                    "military_academy" => Some(crate::EncampmentBuilding::MilitaryAcademy),
+                    _ => None,
+                },
                 regional,powered_amenities:match $key{"aquatics_center"|"stadium"=>2,"shopping_mall"=>1,_=>0},blocks_coastal_flooding: $key == "flood_barrier",
                 prevents_ram: matches!($key,"medieval_walls"|"renaissance_walls"|"tsikhe"),
                 prevents_tower: matches!($key,"renaissance_walls"|"tsikhe"),

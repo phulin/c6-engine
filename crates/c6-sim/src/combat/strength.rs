@@ -93,6 +93,44 @@ pub fn evaluate_unit_strength(
         / 256
 }
 
+/// CLASS_ALL_ERAS on a unit without a prerequisite uses its owner's era.
+pub(crate) fn unit_era(s: &GameState, owner: PlayerId, def: &c6_rules::UnitDef) -> c6_rules::Era {
+    if def.promotion_class == UnitClass::Nihang {
+        s.players().get(owner).map_or(def.era, |p| p.era)
+    } else {
+        def.era
+    }
+}
+
+/// Each operating building can grant the ability to every Nihang owned by
+/// the player. Multiple sources of the same ability only count once.
+pub(crate) fn melee_base_bonus(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+    unit: &c6_rules::UnitDef,
+) -> i32 {
+    if unit.promotion_class != UnitClass::Nihang {
+        return 0;
+    }
+    let mut tiers = 0u8;
+    let Some(p) = state.players().get(owner) else {
+        return 0;
+    };
+    for city in p.cities.iter().filter_map(|&id| state.cities().get(id)) {
+        for index in city.buildings.iter_ones() {
+            let b = &rules.buildings[index];
+            if city.has_operating_building(b.kind)
+                && let Some(tier) = b.encampment_building
+                && tier != c6_rules::EncampmentBuilding::Stable
+            {
+                tiers |= 1 << tier as u8;
+            }
+        }
+    }
+    15 * tiers.count_ones() as i32
+}
+
 pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
     let era = state
         .players()
@@ -211,6 +249,11 @@ pub(super) fn unit_strength_q8(
     } else {
         def.melee as i32
     };
+    let base = if !anti_air && (!attacking || method == AttackMode::Melee) {
+        base + melee_base_bonus(rules, state, unit.owner, def)
+    } else {
+        base
+    };
     if base <= 0 {
         return 0;
     }
@@ -258,7 +301,9 @@ pub(super) fn unit_strength_q8(
             method: (role != StrengthRole::SupportComparison).then_some(method),
             opponent_owner: opp_owner,
             opponent_class: opp_class,
-            opponent_era: opp_def.map(|d| d.era),
+            opponent_era: opp_def
+                .zip(opp_owner)
+                .map(|(d, owner)| unit_era(state, owner, d)),
             opponent_domain: opp_def.map(|d| d.domain),
             opponent_anti_air: opp_def.is_some_and(|d| d.flags.anti_air_class),
             opponent_fortified: opp_unit.is_some_and(|u| u.fortified_turns > 0),

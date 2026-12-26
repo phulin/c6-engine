@@ -20,12 +20,15 @@ pub fn production_cost_hundredths(
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
-            super::super::congress::price(
-                state,
-                def,
-                UnitCost::Production,
-                (def.cost + def.cost_progression * built).max(1) as i64,
-            ) as i32
+            let cost = if let Some(percent) = def.progress_target_percent {
+                let progress =
+                    super::super::actions::progress_percent(rules, state, player_id) as i32;
+                super::super::production::scaled_value(def.cost, percent, progress)
+            } else {
+                def.cost + def.cost_progression * built
+            };
+            super::super::congress::price(state, def, UnitCost::Production, i64::from(cost.max(1)))
+                as i32
                 * 100
         }
         ProductionItem::Building(kind) => rules.building(kind).cost.max(1) * 100,
@@ -77,7 +80,14 @@ pub fn gold_purchase_cost_hundredths(
     item: ProductionItem,
 ) -> Option<i64> {
     match item {
-        ProductionItem::Unit(k) if rules.units.get(k.index()).is_none_or(|d| d.flags.spy) => None,
+        ProductionItem::Unit(k)
+            if rules
+                .units
+                .get(k.index())
+                .is_none_or(|d| d.flags.spy || d.flags.faith_purchase) =>
+        {
+            None
+        }
         ProductionItem::Building(k) if rules.buildings.get(k.index())?.blocks_coastal_flooding => {
             None
         }
@@ -140,7 +150,10 @@ pub fn faith_purchase_cost_hundredths(
     let p = state.players().get(city.owner).ok_or("unknown player")?;
     if def.prereq_tech.is_some_and(|t| !p.has_tech(t))
         || def.prereq_civic.is_some_and(|c| !p.has_civic(c))
-        || (def.flags.unique && !p.unique_units.contains(unit_kind.index()))
+        || match def.city_state_unlock {
+            Some(city_state) => !state.has_city_state_bonus(city.owner, city_state),
+            None => def.flags.unique && !p.unique_units.contains(unit_kind.index()),
+        }
     {
         return Err("missing faith purchase prerequisite");
     }

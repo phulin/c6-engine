@@ -16,13 +16,12 @@ pub(crate) fn commanders<'a>(
     use UnitClass::*;
     let def = r.unit(u.kind);
     let class = match def.promotion_class {
-        Recon | Melee | Ranged | AntiCavalry | LightCavalry | HeavyCavalry | Siege | Monk => {
-            Some(Class::General)
-        }
+        Recon | Melee | Ranged | AntiCavalry | LightCavalry | HeavyCavalry | Siege | Monk
+        | Nihang => Some(Class::General),
         NavalMelee | NavalRanged | NavalRaider | NavalCarrier => Some(Class::Admiral),
         _ => None,
     };
-    let era = def.era;
+    let era = crate::combat::unit_era(s, u.owner, def);
     let (owner, escort) = (u.owner, u.escort);
     let sources = if class.is_none() || matches!(era, Era::Ancient | Era::Future) {
         &[][..]

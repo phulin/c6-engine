@@ -656,3 +656,32 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         MovementPoints::from_whole(2)
     );
 }
+
+#[test]
+fn nihang_uses_current_owner_era_for_commanders() {
+    let (sim, _, _) = recruit("hannibal_barca", |w, _| {
+        spawn(w, A, kind("lahore_nihang"), 3);
+    });
+    let id = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == kind("lahore_nihang"))
+        .unwrap()
+        .0;
+    for (era, led) in [
+        (Era::Ancient, 0),
+        (Era::Classical, 1),
+        (Era::Medieval, 1),
+        (Era::Renaissance, 0),
+    ] {
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new()).player_mut(A).unwrap().era = era;
+        let sim = Simulator::from_snapshot(s);
+        assert_eq!(strength(&sim, id), 25 + 5 * led);
+        assert_eq!(
+            movement::max_movement(stock_rules().0, sim.state(), id),
+            MovementPoints::from_whole(2 + led as u32)
+        );
+    }
+}

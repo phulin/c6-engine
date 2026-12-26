@@ -586,8 +586,32 @@ pub(super) fn predicate_matches(
             let kind = ctx
                 .target_unit_kind
                 .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
-            kind.is_some_and(|k| rules.unit(k).era <= *era)
+            kind.is_some_and(|k| crate::combat::unit_era(state, ctx.player, rules.unit(k)) <= *era)
         }
+        // PlotUnitFlanked tests different owners, including neutral combatants.
+        Predicate::UnitFlanked => ctx.plot.is_some_and(|plot| {
+            state
+                .units()
+                .iter()
+                .filter(|(_, other)| {
+                    let d = rules.unit(other.kind);
+                    other.owner != ctx.player
+                        && other.hp > 0
+                        && d.on_primary_layer()
+                        && d.is_combat()
+                        && state.board().geometry().distance(plot, other.plot) == 1
+                })
+                .nth(1)
+                .is_some()
+        }),
+        // PlayerIsSuzerainOfX checks the actual envoy leader, independently
+        // of economic alliance sharing for a minor's regular bonus.
+        Predicate::SuzerainOf(city) => state.players().iter().any(|(id, p)| {
+            p.alive
+                && p.kind == c6_state::PlayerKind::CityState
+                && p.city_state == Some(*city)
+                && state.suzerain(id) == Some(ctx.player)
+        }),
         Predicate::CombatAttacking => ctx.combat.is_some_and(|c| c.attacking),
         Predicate::CombatDefending => ctx.combat.is_some_and(|c| !c.attacking),
         Predicate::CombatMethod(m) => ctx.combat.is_some_and(|c| c.method == Some(*m)),

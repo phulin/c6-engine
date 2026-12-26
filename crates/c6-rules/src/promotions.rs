@@ -299,6 +299,26 @@ pub(super) fn populate(r: &mut Ruleset) {
     add("gdr_siege_laser", GiantDeathRobot, 1, &[]);
     add("gdr_bonus_movement", GiantDeathRobot, 1, &[]);
     add("gdr_armor_upgrade", GiantDeathRobot, 1, &[]);
+    add("nihang_flanked_bonus", Nihang, 1, &[]);
+    add("nihang_faith_for_victories", Nihang, 1, &[]);
+    add(
+        "nihang_movement_bonus",
+        Nihang,
+        2,
+        &["nihang_flanked_bonus", "nihang_no_wounded_penalty"],
+    );
+    add(
+        "nihang_no_wounded_penalty",
+        Nihang,
+        2,
+        &["nihang_faith_for_victories", "nihang_movement_bonus"],
+    );
+    add(
+        "nihang_suzerain_combat_bonus",
+        Nihang,
+        3,
+        &["nihang_movement_bonus", "nihang_no_wounded_penalty"],
+    );
     for (tech, promo) in [
         ("advanced_ai", "gdr_aa_defense"),
         ("advanced_power_cells", "gdr_siege_laser"),
@@ -444,6 +464,11 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "indulgence_vendor" => vec![stat(ConversionGold, 100)],
         "translator" => vec![stat(SpreadStrength, 200)],
         "orator" => vec![stat(SpreadCharges, 2)],
+        "nihang_flanked_bonus" => vec![bonus(UnitFlanked, 7)],
+        "nihang_faith_for_victories" => vec![stat(KillFaithPercent, 50)],
+        "nihang_movement_bonus" => vec![stat(MovementAllowance, 1)],
+        "nihang_no_wounded_penalty" => vec![stat(WoundPenaltyDiscount, 100)],
+        "nihang_suzerain_combat_bonus" => vec![bonus(SuzerainOf(crate::CityState::Lahore), 10)],
         "monk_exploding_palms" => vec![bonus(Always, 10)],
         "monk_cobra_strike" => vec![bonus(Always, 15)],
         "monk_sweeping_wind" => vec![stat(ExtraAttacks, 1)],
@@ -457,10 +482,10 @@ mod tests {
     #[test]
     fn promotion_edges_are_class_local_and_all_nodes_reachable() {
         let r = crate::stock_rules().0;
-        assert_eq!(r.promotions.len(), 140);
+        assert_eq!(r.promotions.len(), 145);
         assert_eq!(
             r.promotions.iter().map(|p| p.parents.len()).sum::<usize>(),
-            114
+            120
         );
         for def in &r.promotions {
             for &parent in &def.parents {

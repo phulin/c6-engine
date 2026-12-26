@@ -778,12 +778,14 @@ pub(crate) fn record_training(
     kind: UnitKind,
 ) {
     let def = rules.unit(kind);
+    let melee =
+        def.melee + crate::combat::melee_base_bonus(rules, world.state(), owner, def) as i16;
     if let Some(mut p) = world.player_mut(owner) {
         if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
             *slot = slot.saturating_add(1);
         }
-        if def.can_form_military_formation() && def.melee > p.highest_melee_strength {
-            p.highest_melee_strength = def.melee;
+        if def.can_form_military_formation() && melee > p.highest_melee_strength {
+            p.highest_melee_strength = melee;
         }
         if def.can_form_military_formation() && def.ranged > p.highest_ranged_strength {
             p.highest_ranged_strength = def.ranged;

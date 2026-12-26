@@ -172,15 +172,24 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let s = w.state();
     let victor = s.units().get(winner).unwrap();
     let victim = s.units().get(loser).unwrap();
+    let owner = victor.owner;
+    let defeated = victim.owner;
+    let class = r.unit(victor.kind).promotion_class;
+    let strength = air::combat_base(r, s, victim);
+    let faith = strength * modifiers::unit_bonus(r, s, victor, Channel::KillFaithPercent) / 100;
+    if faith > 0 {
+        w.player_mut(owner).unwrap().faith += i64::from(faith) * 100;
+    }
+    let s = w.state();
     if !s
         .players()
-        .get(victim.owner)
+        .get(defeated)
         .is_some_and(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
-        || !s.has_city_state_bonus(victor.owner, CityState::Wolin)
+        || !s.has_city_state_bonus(owner, CityState::Wolin)
     {
         return;
     }
-    let class = match r.unit(victor.kind).promotion_class {
+    let class = match class {
         UnitClass::Melee
         | UnitClass::Ranged
         | UnitClass::AntiCavalry
@@ -188,14 +197,15 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
         | UnitClass::LightCavalry
         | UnitClass::Recon
         | UnitClass::Siege
+        | UnitClass::Nihang
         | UnitClass::Monk => GreatPersonClass::General,
         UnitClass::NavalMelee | UnitClass::NavalRanged | UnitClass::NavalRaider => {
             GreatPersonClass::Admiral
         }
         _ => return,
     };
-    let points = air::combat_base(r, s, victim) * 25 / 100;
-    if points > 0 && great_people::can_earn_class(r, s, victor.owner, class) {
-        great_people::change_points(r, w, victor.owner, class, points * 100);
+    let points = strength * 25 / 100;
+    if points > 0 && great_people::can_earn_class(r, s, owner, class) {
+        great_people::change_points(r, w, owner, class, points * 100);
     }
 }

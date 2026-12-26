@@ -199,6 +199,7 @@ pub enum Channel {
     JumpRange,
     FlankingPercent,
     JointWarExperienceRange,
+    KillFaithPercent,
 }
 }
 
@@ -264,6 +265,7 @@ impl Channel {
             | WeaponMaintenanceDiscount
             | WorkTourismPercent
             | TourismReduction
+            | KillFaithPercent
             | WoundPenaltyDiscount
             | ExperiencePercent
             | TourismPercent => ModifierOp::AddPercent(value),
@@ -509,6 +511,8 @@ pub enum Predicate {
     CombatVsBarbarian,
     All(Vec<Predicate>),
     Any(Vec<Predicate>),
+    UnitFlanked,
+    SuzerainOf(crate::CityState),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
