@@ -51,6 +51,26 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
             op,
         })
     };
+    // Regional loyalty is credited to the governor's player, including when
+    // the governor is visiting a City-State. The plot is the receiving center.
+    add(
+        Plot,
+        LoyaltyPerTurn,
+        All(vec![
+            EstablishedPromotion(GarrisonCommander),
+            FriendlyTerritory,
+        ]),
+        Add(4),
+    );
+    add(
+        Plot,
+        LoyaltyPerTurn,
+        All(vec![
+            EstablishedPromotion(Emissary),
+            Not(Box::new(FriendlyTerritory)),
+        ]),
+        Add(2),
+    );
     add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));
     add(
         City,

@@ -386,3 +386,87 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         );
     }
 }
+
+#[test]
+fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established() {
+    use c6_rules::{GovernorKind::Victor, GovernorPromotion::GarrisonCommander};
+    for (distance, bonus) in [(10, 4), (11, 0)] {
+        let (sim, (post, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let post = found(w, A, 1);
+            let other = found(w, A, 1 + distance);
+            found(w, B, 21);
+            let mut p = w.player_mut(A).unwrap();
+            p.governor_assignments[Victor as usize] = post;
+            p.governors.earned[Victor as usize] = 1 | GarrisonCommander.bit();
+            p.governors.sites.push((Victor, post, 2));
+            (post, other)
+        });
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .advance_governors();
+        for (city, points) in [(post, 4), (other, bonus)] {
+            let after = loyalty_per_turn_q8(sim.rules(), &state, sim.runtime(), city);
+            assert_eq!(after - delta(&sim, city), points * 256);
+        }
+    }
+}
+
+#[test]
+fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberation() {
+    use c6_rules::{GovernorKind::Amani, GovernorPromotion::Emissary};
+    let free = PlayerId::new(3);
+    let (sim, (post, city)) = scenario(
+        &[
+            PlayerKind::Major,
+            PlayerKind::Major,
+            PlayerKind::CityState,
+            PlayerKind::FreeCities,
+        ],
+        |w| {
+            found(w, A, 1);
+            found(w, B, 16);
+            let post = found(w, C, 11);
+            let city = found(w, free, 21);
+            w.edit_city(city, |c| c.loyalty = 50);
+            let mut p = w.player_mut(A).unwrap();
+            p.governor_assignments[Amani as usize] = post;
+            p.governors.earned[Amani as usize] = 1 | Emissary.bit();
+            p.governors.sites.push((Amani, post, 4));
+            (post, city)
+        },
+    );
+    for mode in 0..3 {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.player_mut(A).unwrap().advance_governors();
+        if mode == 1 {
+            w.edit_city(city, |c| {
+                c.identity.rejected.insert(A.index());
+            });
+        }
+        if mode == 2 {
+            w.edit_city(city, |c| c.identity.liberator = Some(A));
+        }
+        let after = loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), city);
+        let expected = if mode == 0 { 2 * 256 } else { 0 };
+        assert_eq!(delta(&sim, city) - after, expected);
+        // In the host city two virtual envoys give +4, Emissary gives -2.
+        assert_eq!(
+            loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), post) - delta(&sim, post),
+            2 * 256
+        );
+        settle_city_loyalty(sim.rules(), &mut w, sim.runtime(), city);
+        let accumulated = &w.state().cities().get(city).unwrap().identity.accumulated;
+        assert_eq!(
+            accumulated
+                .iter()
+                .find(|(id, _)| *id == A)
+                .map_or(0, |x| x.1),
+            i64::from(expected)
+        );
+    }
+}

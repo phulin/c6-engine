@@ -88,7 +88,7 @@ pub(crate) enum Rebellion {
 struct Pressure {
     domestic: i64,
     foreign: i64,
-    works: i32,
+    direct: i32,
 }
 
 impl Pressure {
@@ -102,7 +102,7 @@ impl Pressure {
         } else {
             (a.max(b) * 256 / smaller).min(3 * 256) as i32
         };
-        sign * ((ratio - ONE) / 2) * 20 - self.works
+        sign * ((ratio - ONE) / 2) * 20 + self.direct
     }
 }
 
@@ -113,6 +113,49 @@ fn pressure(
     contributions: &mut [i64; 64],
 ) -> Pressure {
     let mut result = Pressure::default();
+    // Governor pressure is independent of population, first contact and the
+    // host city's owner. Credit foreign sources for Free City accessions too.
+    for (id, p) in state.players().iter() {
+        if !p.alive
+            || p.governors.sites.is_empty()
+            || city.identity.liberator == Some(id)
+            || city.identity.rejected.contains(id.index())
+            || (id != city.owner
+                && state.diplomacy().get(city.owner, id).alliance_kind == Some(Alliance::Cultural))
+        {
+            continue;
+        }
+        for &(governor, site, turns) in &p.governors.sites {
+            if turns < governor.turns_to_establish()
+                || p.governor_assignments[governor as usize] != site
+                || p.governors.earned[governor as usize] & !1 == 0
+            {
+                continue;
+            }
+            let Some(source) = state.cities().get(site) else {
+                continue;
+            };
+            if state.board().geometry().distance(city.plot, source.plot) > LOYALTY_RADIUS + 1 {
+                continue;
+            }
+            let mut ctx = EvalContext::for_city(id, site);
+            ctx.plot = Some(city.plot);
+            let raw = ONE
+                * sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Plot,
+                    Channel::LoyaltyPerTurn,
+                    &ctx,
+                );
+            if id == city.owner {
+                result.direct += raw;
+            } else {
+                result.direct -= raw;
+                contributions[id.index()] += i64::from(raw);
+            }
+        }
+    }
     let owner = city.owner;
     let geom = state.board().geometry();
     for (id, source) in state.cities().iter() {
@@ -149,7 +192,7 @@ fn pressure(
                     Channel::ForeignWorkPressure,
                     &ctx,
                 );
-            result.works += works;
+            result.direct -= works;
             if !rejected {
                 contributions[other.index()] += i64::from(works);
             }
