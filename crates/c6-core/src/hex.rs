@@ -216,21 +216,32 @@ impl HexGeometry {
         let w = self.width as i32;
         let x = c.x as i32;
         let y = c.y as i32;
-        let (left, right) = if !self.wrap_x {
-            ((x - r).max(0), (x + r).min(w - 1))
-        } else if 2 * r + 1 >= w {
-            (0, w - 1)
-        } else {
-            (x - r, x + r)
-        };
+        let whole_row = self.wrap_x && 2 * r + 1 >= w;
         let rows = (y - r).max(0)..=(y + r).min(self.height as i32 - 1);
         std::iter::once((center, 0)).chain(rows.flat_map(move |row| {
-            (left..=right).filter_map(move |col| {
-                let col = if col < 0 {col + w} else if col >= w {col - w} else {col};
-                let plot = PlotId::from_index(row as usize * self.width as usize + col as usize);
-                if plot == center {return None}
-                let dist = self.distance(center, plot);
-                (dist <= radius).then_some((plot, dist))
+            // In axial coordinates the intersection of |dq| <= r and
+            // |dq + dr| <= r gives a contiguous span on this row.
+            let dr = row - y;
+            let origin = x + row / 2 - y / 2;
+            let lo = origin - r + (-dr).max(0);
+            let hi = origin + r - dr.max(0);
+            let span = if whole_row {
+                0..=w - 1
+            } else if self.wrap_x {
+                lo..=hi
+            } else {
+                lo.max(0)..=hi.min(w - 1)
+            };
+            span.filter_map(move |col| {
+                let x = if col < 0 {col + w} else if col >= w {col - w} else {col};
+                let plot = PlotId::from_index(row as usize * w as usize + x as usize);
+                if plot == center { return None; }
+                if whole_row {
+                    let dist = self.distance(center, plot);
+                    return (dist <= radius).then_some((plot, dist));
+                }
+                let dq = col - origin;
+                Some((plot, dr.abs().max(dq.abs()).max((dr + dq).abs()) as u32))
             })
         }))
     }
@@ -245,6 +256,26 @@ impl HexGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radius_matches_distance_without_duplicates() {
+        for wrap in [false, true] {
+            for width in [3, 8, 15] {
+                let g = HexGeometry::new(width, 8, wrap);
+                for i in 0..g.plot_count() {
+                    let center = PlotId::from_index(i);
+                    for radius in [0, 1, 2, 3, 6, 50] {
+                        let mut actual: Vec<_> = g.in_radius(center, radius).collect();
+                        assert_eq!(actual.first(), Some(&(center, 0)));
+                        actual.sort_unstable();
+                        let expected: Vec<_> = (0..g.plot_count()).map(PlotId::from_index)
+                            .map(|p| (p, g.distance(center, p))).filter(|&(_, d)| d <= radius).collect();
+                        assert_eq!(actual, expected);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn hex_neighbors_symmetric_and_wrapping() {

@@ -200,8 +200,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        self.player.visible.iter_ones()
-            .flat_map(|idx| self.runtime.units_at(PlotId::from_index(idx)))
+        self.runtime.visible_units(&self.player.visible)
             .filter_map(|id| {
                 let u = self.state.units().get(id)?;
                 (u.owner != self.actor).then_some(VisibleUnit {
@@ -382,6 +381,9 @@ impl<'a> PlayerView<'a> {
                         let range = if mode == AttackMode::Melee { 1 } else { def.range as u32 };
                         self.state.board().geometry().in_radius(u.plot, range).skip(1)
                             .filter_map(move |(plot, _)| {
+                                if !self.runtime.has_any_unit(plot) && self.state.city_at_plot(plot).is_none() {
+                                    return None;
+                                }
                                 let plan = combat::prepare_unit_attack(self.rules, self.state,
                                     self.runtime, self.actor, unit, mode, plot).ok()?;
                                 Some(AttackOption {
@@ -394,32 +396,17 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn legal_city_strikes(&self, city: CityId) -> Vec<UnitId> {
-        let Some(c) = self.state.cities().get(city) else {
-            return Vec::new();
-        };
-        if c.owner != self.actor || c.ranged_attack_used || c.outer_max_hp == 0 {
-            return Vec::new();
-        }
-        let mut targets = Vec::new();
-        self.state
-            .board()
-            .geometry()
-            .for_each_in_radius(c.plot, 2, |plot, dist| {
-                if dist == 0 || !self.is_visible(plot) {
-                    return;
-                }
-                for uid in self.runtime.units_at(plot) {
-                    if self
-                        .state
-                        .units()
-                        .get(uid)
-                        .is_some_and(|u| self.state.is_at_war(self.actor, u.owner))
-                    {
-                        targets.push(uid);
-                    }
-                }
-            });
-        targets
+        self.iter_legal_city_strikes(city).collect()
+    }
+
+    pub fn iter_legal_city_strikes(&self, city: CityId) -> impl Iterator<Item = UnitId> + '_ {
+        self.state.cities().get(city)
+            .filter(|c| c.owner == self.actor && !c.ranged_attack_used && c.outer_max_hp > 0)
+            .into_iter()
+            .flat_map(|c| self.state.board().geometry().in_radius(c.plot, 2).skip(1))
+            .filter(|&(plot, _)| self.is_visible(plot))
+            .flat_map(|(plot, _)| self.runtime.units_at(plot))
+            .filter(|&id| self.state.units().get(id).is_some_and(|u| self.is_at_war(u.owner)))
     }
 
     pub fn can_found_city(&self, settler: UnitId) -> bool {

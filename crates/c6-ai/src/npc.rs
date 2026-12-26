@@ -110,7 +110,7 @@ impl NpcDriver {
             }
             // Fire walled city ranged strikes at any enemy in range.
             for (cid, _) in view.owned_cities() {
-                if let Some(&target) = view.legal_city_strikes(cid).first() {
+                if let Some(target) = view.iter_legal_city_strikes(cid).next() {
                     return Command::CityStrike { city: cid, target };
                 }
             }

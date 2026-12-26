@@ -212,7 +212,18 @@ impl BitSet {
 
     #[inline]
     pub fn iter_ones(&self) -> impl Iterator<Item = usize> + '_ {
-        self.words.iter().enumerate().flat_map(|(wi, &w)| {
+        Self::indices(self.words.iter().copied())
+    }
+
+    /// Enumerate set bits shared by two masks, without allocating a temporary bitset.
+    #[inline]
+    pub fn intersection<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = usize> + 'a {
+        Self::indices(self.words.iter().zip(&other.words).map(|(&a, &b)| a & b))
+    }
+
+    #[inline]
+    fn indices(words: impl Iterator<Item = u64>) -> impl Iterator<Item = usize> {
+        words.enumerate().flat_map(|(wi, w)| {
             let base = wi << 6;
             let mut bits = w;
             std::iter::from_fn(move || {
@@ -240,6 +251,7 @@ mod tests {
         assert!(a.insert(65));
         assert!(b.insert(65));
         assert!(b.insert(129));
+        assert_eq!(a.intersection(&b).collect::<Vec<_>>(), [65]);
         let mut added = Vec::new();
         a.union_diff(&b, |i| added.push(i));
         assert_eq!(added, vec![129]);

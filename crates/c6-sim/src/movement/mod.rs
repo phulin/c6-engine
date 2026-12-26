@@ -97,9 +97,7 @@ pub fn is_in_enemy_zoc(
             return true;
         }
         // War-enemy unit with `exerts_zoc`, same domain, unembarked; blocked by river unless in a city.
-        let in_city = state.city_at_plot(n).is_some();
-        let river_blocks = !in_city && board.crosses_river(dest, n);
-        if river_blocks {
+        if !runtime.has_any_unit(n) {
             continue;
         }
         for other_id in runtime.units_at(n) {
@@ -110,7 +108,9 @@ pub fn is_in_enemy_zoc(
                 continue;
             }
             let other_def = rules.unit(other.kind);
-            if !other_def.flags.exerts_zoc {
+            if !other_def.flags.exerts_zoc
+                || (state.city_at_plot(n).is_none() && board.crosses_river(dest, n))
+            {
                 continue;
             }
             // Same effective surface domain (embarked land counts as Sea for ZoC).

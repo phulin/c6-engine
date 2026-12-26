@@ -60,6 +60,7 @@ pub struct SimRuntime {
     pub(crate) sight_paths: Vec<Vec<u32>>,
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
+    occupied: BitSet,
     unit_prev: Vec<UnitId>,
     unit_next: Vec<UnitId>,
     /// Reusable scratch buffers for pathfinding and visibility.
@@ -74,6 +75,7 @@ impl SimRuntime {
             plot_count,
             sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
+            occupied: BitSet::new(plot_count),
             unit_prev: vec![UnitId::NONE; unit_slots],
             unit_next: vec![UnitId::NONE; unit_slots],
             scratch: SearchScratch::new(plot_count),
@@ -105,6 +107,7 @@ impl SimRuntime {
             self.unit_prev[head.index()] = id;
         }
         self.plot_unit_head[plot.index()] = id;
+        self.occupied.insert(plot.index());
     }
 
     #[inline]
@@ -115,6 +118,9 @@ impl SimRuntime {
             self.unit_next[prev.index()] = next;
         } else if self.plot_unit_head[plot.index()] == id {
             self.plot_unit_head[plot.index()] = next;
+            if next.is_none() {
+                self.occupied.remove(plot.index());
+            }
         }
         if next.is_some() {
             self.unit_prev[next.index()] = prev;
@@ -167,9 +173,17 @@ impl SimRuntime {
         self.plot_unit_head[plot.index()].is_some()
     }
 
+    #[inline]
+    pub fn visible_units<'a>(&'a self, visible: &'a BitSet) -> impl Iterator<Item = UnitId> + 'a {
+        self.occupied.intersection(visible).flat_map(|i| self.units_at(PlotId::from_index(i)))
+    }
+
     /// Fast oracle check: verifies that incremental spatial tracking matches a fresh rebuild.
     pub fn verify_matches_rebuild(&self, state: &GameState) -> Result<(), String> {
         let fresh = Self::rebuild(state);
+        if self.occupied != fresh.occupied {
+            return Err("occupied plots drifted from live units".into());
+        }
         for i in 0..self.plot_count {
             let p = PlotId::from_index(i);
             if !self.has_any_unit(p) && !fresh.has_any_unit(p) {
