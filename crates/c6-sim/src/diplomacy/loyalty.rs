@@ -72,6 +72,7 @@ pub fn loyalty_per_turn(
     // Verified GS citizen pressure: `pop * (10 - dist) / 10`, capital gets +1.0 per citizen.
     let mut own_pressure = 0.0f64;
     let mut foreign_pressure = 0.0f64;
+    let mut work_pressure = 0;
     for (other_id, other) in state.cities().iter() {
         let dist = geom.distance(city.plot, other.plot);
         if dist <= LOYALTY_RADIUS {
@@ -90,6 +91,11 @@ pub fn loyalty_per_turn(
             } else if state.diplomacy().get(owner, other.owner).alliance_kind
                 != Some(c6_rules::Alliance::Cultural) {
                 foreign_pressure += p;
+                if !other.works.is_empty() {
+                    let works = other.works.iter().filter(|w|other.has_operating_building(w.slot.building)).count();
+                    work_pressure += works as i32 * crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,
+                        c6_rules::Channel::ForeignWorkPressure,&crate::modifiers::EvalContext::for_player(other.owner));
+                }
             }
         }
     }
@@ -107,7 +113,7 @@ pub fn loyalty_per_turn(
         -(((10.0 * (ratio - 1.0)).round() as i32).clamp(0, 20))
     };
 
-    let mut delta = pressure_delta;
+    let mut delta = pressure_delta - work_pressure;
 
     // Governor: +8 loyalty.
     if city_has_governor(state, city_id) {
@@ -125,7 +131,8 @@ pub fn loyalty_per_turn(
             .is_some_and(|u| u.owner == owner && rules.unit(u.kind).domain != c6_rules::Domain::Air && rules.unit(u.kind).is_combat())
     });
     if garrisoned {
-        delta += 2;
+        delta += 2 + crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::City,c6_rules::Channel::GarrisonLoyalty,
+            &crate::modifiers::EvalContext::for_city(owner,city_id));
     }
     // Amenities influence loyalty (+3/+6 happy/ecstatic, -3/-6 unhappy).
     let net_amen = economy::city_net_amenities(rules, state, city_id);

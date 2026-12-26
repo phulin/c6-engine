@@ -16,16 +16,26 @@ pub fn plot_yields(
     plot: PlotId,
     owner: Option<PlayerId>,
 ) -> Yields {
-    if state.fallout(plot)>0 {return Yields::ZERO;}
+    if state.fallout(plot) > 0 {
+        return Yields::ZERO;
+    }
     let b = state.board();
     let mut y = b.terrain(plot).base_yields();
     if b.is_hills(plot) {
         y.production += 100;
     }
     y += b.feature(plot).yields_on(b.terrain(plot));
-    for n in b.geometry().neighbors_raw(plot).into_iter().filter_map(PlotId::into_option) {
-        if let Some(w) = b.natural_wonder(n).and_then(|k|rules.natural_wonders.get(k.index())) {
-            y+=w.adjacent;
+    for n in b
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        if let Some(w) = b
+            .natural_wonder(n)
+            .and_then(|k| rules.natural_wonders.get(k.index()))
+        {
+            y += w.adjacent;
         }
     }
 
@@ -315,7 +325,15 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
                 Channel::DistrictAdjacencyPercent,
                 &ctx,
             );
-            let adj = district_adjacency_yields(rules, state, d.kind, d.plot).scale_percent(pct);
+            let extra = modifiers::sum_yields(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::DistrictAdjacencyFlat,
+                &ctx,
+            );
+            let adj = (district_adjacency_yields(rules, state, d.kind, d.plot) + extra)
+                .scale_percent(pct);
             y += adj;
             if rules.district(d.kind).role == c6_rules::DistrictRole::HolySite {
                 y.production += adj.faith
@@ -341,6 +359,23 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);
     y += modifiers::sum_yields(rules, state, TargetKind::City, Channel::YieldFlat, &ctx);
+
+    let extra = modifiers::sum_yields(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::LocalYieldPercent,
+        &ctx,
+    );
+    if extra != Yields::ZERO {
+        let apply = |v: i32, pct: i32| (i64::from(v) * i64::from(100 + pct.max(-100)) / 100) as i32;
+        y.food = apply(y.food, extra.food);
+        y.production = apply(y.production, extra.production);
+        y.gold = apply(y.gold, extra.gold);
+        y.science = apply(y.science, extra.science);
+        y.culture = apply(y.culture, extra.culture);
+        y.faith = apply(y.faith, extra.faith);
+    }
 
     // Happiness and loyalty are additive percentage points on non-food yields.
     let (_, amenity_pct) = amenity_modifiers(city_net_amenities(rules, state, city_id));

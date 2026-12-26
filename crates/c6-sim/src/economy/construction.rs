@@ -300,7 +300,8 @@ pub fn can_produce(
                 return Err("district already exists in city");
             }
             if def.specialty {
-                let cap = 1 + (city.population.saturating_sub(1) as usize) / 3;
+                let extra = modifiers::sum_i32(rules,state,TargetKind::City,Channel::DistrictCapacity,&EvalContext::for_city(city.owner,city_id));
+                let cap = 1 + (city.population.saturating_sub(1) as usize) / 3 + extra.max(0) as usize;
                 let existing = city
                     .districts
                     .iter()
@@ -684,6 +685,10 @@ pub(crate) fn grant_unit(
             &ctx,
         )
         .max(0) as u8
+    } else if def.flags.can_spread_religion {
+        let mut ctx = EvalContext::for_city(owner,city_id);
+        ctx.target_unit_kind=Some(kind);
+        modifiers::sum_i32(rules,world.state(),TargetKind::Player,Channel::SpreadCharges,&ctx).max(0) as u8
     } else {
         0
     };

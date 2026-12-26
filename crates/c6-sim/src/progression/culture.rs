@@ -32,7 +32,7 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        tourism += super::works::output(c).1;
+        tourism += super::works::owner_output(rules,state,c).1;
         if c.outer_max_hp > 0 {
             tourism += 1;
         }

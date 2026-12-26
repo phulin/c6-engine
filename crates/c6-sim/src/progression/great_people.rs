@@ -94,6 +94,12 @@ pub fn settle_great_people(
         let class = GreatPersonClass::ALL[class_idx];
         super::ages::record(world, actor, super::ages::Moment::GreatPerson);
         world.bump_gp_threshold(class, 4000);
+        let bonus=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::Player,c6_rules::Channel::GpFavor,
+            &crate::modifiers::EvalContext::for_player(actor));
+        if bonus!=0 {
+            let p=world.player_mut(actor).unwrap();
+            p.diplomatic_favor=p.diplomatic_favor.saturating_add(bonus);
+        }
         let kind = match class {
             General => ids.great_general,
             Prophet => ids.great_prophet,

@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierSource {
     Global,
+    Leader(crate::Leader),
+    Civilization(crate::Civilization),
     Policy(PolicyKind),
     Belief(c6_core::BeliefId, crate::BeliefKind),
     Government(GovernmentKind),
@@ -81,10 +83,21 @@ pub enum Channel {
     SpyTimePercent = 37,
     SpyOffense = 38,
     SpyDefense = 39,
+    WildcardSlots,
+    MilitarySlots,
+    DistrictCapacity,
+    LevyDiscount,
+    GarrisonLoyalty,
+    DistrictAdjacencyFlat,
+    LocalYieldPercent,
+    GpFavor,
+    ForeignWorkPressure,
+    TradeCapacity,
+    AutomaticTheme,
 }
 
 impl Channel {
-    pub const COUNT: usize = 40;
+    pub const COUNT: usize = Self::AutomaticTheme as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -110,6 +123,12 @@ pub enum ModifierOp {
     PerConvertedCity(Yields),
     PerFollowers(Yields, u16),
     PerWonder(Yields),
+    PerAdjacentFeature(Feature, Yields),
+    PerAdjacentTerrain(Terrain, Yields),
+    PerSuzerainty(Yields),
+    PerForeignConversion(Yields),
+    PerTerritoryTerrain(Terrain, Yields),
+    PoweredBuildingBonus(i32),
     AddPercent(i32),
     SetFlag(RuleFlag),
 }
@@ -119,6 +138,22 @@ pub enum Predicate {
     Always,
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,
+    HomeContinent,
+    InternationalRoute,
+    CityOnCoast,
+    OnRiver,
+    NearCoast,
+    Levied,
+    OpponentAge(crate::Age),
+    OpponentMinor,
+    DifferentReligion,
+    ProducingDistrict(crate::DistrictRole),
+    ProducingNearRiver,
+    WonderEraBetween(Era, Era),
+    HasNotImproved,
+    HappyCity,
+    UnitType(UnitKind),
+    GpClass(crate::GreatPersonClass),
     MilitaryAdvisory(bool),
     Patronage(bool),
     IsCapital,
@@ -188,6 +223,8 @@ pub struct CompiledModifier {
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
     buckets: Vec<Vec<CompiledModifier>>,
+    // Isolate optional trait effects, keeping the neutral path independent of roster size.
+    traits: Vec<Vec<CompiledModifier>>,
     /// Fast rejection for channels sourced entirely by promotions. A mixed
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
@@ -213,7 +250,10 @@ impl CompiledModifiers {
 
         push(ModifierSource::Global, &rules.global_modifiers);
         for belief in &rules.beliefs {
-            push(ModifierSource::Belief(belief.id, belief.kind), &belief.modifiers);
+            push(
+                ModifierSource::Belief(belief.id, belief.kind),
+                &belief.modifiers,
+            );
         }
         for p in &rules.policies {
             push(ModifierSource::Policy(p.kind), &p.modifiers);
@@ -237,21 +277,63 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
-        let promotion_sources = buckets.iter().map(|bucket| {
-            let mut mask = c6_core::BitMask192::default();
-            for m in bucket {
-                let ModifierSource::Promotion(id) = m.source else { return None };
-                mask.insert(id.index());
+        let promotion_sources = buckets
+            .iter()
+            .map(|bucket| {
+                let mut mask = c6_core::BitMask192::default();
+                for m in bucket {
+                    let ModifierSource::Promotion(id) = m.source else {
+                        return None;
+                    };
+                    mask.insert(id.index());
+                }
+                Some(mask)
+            })
+            .collect();
+        let stride = TargetKind::COUNT * Channel::COUNT;
+        let mut traits = vec![Vec::new(); rules.leaders.len() * stride];
+        for (i, leader) in rules.leaders.iter().enumerate() {
+            for (source, effects) in [
+                (ModifierSource::Leader(leader.leader), &leader.abilities),
+                (
+                    ModifierSource::Civilization(leader.civilization),
+                    &leader.civilization_abilities,
+                ),
+            ] {
+                for def in effects {
+                    let idx = i * stride + Self::bucket_index(def.target, def.channel);
+                    traits[idx].push(CompiledModifier {
+                        source,
+                        def: def.clone(),
+                    });
+                }
             }
-            Some(mask)
-        }).collect();
-        Self { buckets, promotion_sources }
+        }
+        Self {
+            buckets,
+            promotion_sources,
+            traits,
+        }
+    }
+
+    #[inline]
+    pub fn traits(
+        &self,
+        leader: Option<crate::Leader>,
+        target: TargetKind,
+        channel: Channel,
+    ) -> &[CompiledModifier] {
+        let Some(id) = leader else { return &[] };
+        let idx =
+            id as usize * TargetKind::COUNT * Channel::COUNT + Self::bucket_index(target, channel);
+        self.traits.get(idx).map_or(&[], Vec::as_slice)
     }
 
     #[inline]
     pub fn may_modify_unit(&self, channel: Channel, learned: &c6_core::BitMask192) -> bool {
         self.promotion_sources[Self::bucket_index(TargetKind::Unit, channel)]
-            .as_ref().is_none_or(|mask| mask.intersects(learned))
+            .as_ref()
+            .is_none_or(|mask| mask.intersects(learned))
     }
 
     #[inline]
@@ -282,7 +364,9 @@ impl CompiledRules {
             .iter()
             .find(|c| c.unlocks_flanking)
             .map(|c| c.kind);
-        let trainable_units = rules.units.iter()
+        let trainable_units = rules
+            .units
+            .iter()
             .filter(|d| d.trainable() && !d.flags.unique)
             .map(|d| d.kind)
             .collect();

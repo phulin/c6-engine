@@ -54,7 +54,14 @@ pub fn cost(
     let cost = troops(rules, state, city_state)
         .map(|(_, cost)| cost)
         .sum::<i64>();
-    (cost > 0).then_some(cost)
+    let discount = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::LevyDiscount,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
+    (cost > 0).then_some(cost * i64::from(100 - discount.clamp(0, 100)) / 100)
 }
 
 fn hand_over(world: &mut WorldMut<'_>, id: UnitId, recipient: PlayerId) {

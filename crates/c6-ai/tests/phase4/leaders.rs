@@ -86,3 +86,69 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let plan = economy::actions::prepare_upgrade(rules, sim.state(), A, warrior).unwrap();
     assert_eq!(plan.next_kind, legion);
 }
+
+#[test]
+fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::modifiers::{EvalContext, sum_i32};
+    let (sim, _) = open(Leader::QinShiHuang);
+    let bonus = |id, ch| {
+        sum_i32(
+            sim.rules(),
+            sim.state(),
+            TargetKind::Player,
+            ch,
+            &EvalContext::for_player(id),
+        )
+    };
+    for ch in [Channel::EurekaPercent, Channel::InspirationPercent] {
+        assert_eq!(bonus(A, ch) - bonus(B, ch), 10);
+    }
+    assert_eq!(
+        bonus(A, Channel::BuilderCharges) - bonus(B, Channel::BuilderCharges),
+        1
+    );
+    for d in &sim.rules().leaders {
+        assert!(
+            !d.abilities.is_empty() || !d.civilization_abilities.is_empty() || !d.events.is_empty(),
+            "{:?}",
+            d.leader
+        );
+    }
+}
+
+#[test]
+fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
+    let ids = stock_rules().1;
+    let (sim, (warrior, victim)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 15);
+        w.set_war(A, B, true);
+        let warrior = spawn(w, A, ids.warrior, 8);
+        let victim = spawn(w, B, ids.warrior, 9);
+        w.edit_unit(warrior, |u| u.hp = 50);
+        w.edit_unit(victim, |u| u.hp = 1);
+        (warrior, victim)
+    });
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .player_mut(A)
+        .unwrap()
+        .leader = Some(Leader::Tomyris);
+    let mut enhanced = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let forecast = |s: &Simulator| {
+        PlayerView::from_simulator(s, A)
+            .unwrap()
+            .iter_legal_attacks(warrior)
+            .next()
+            .unwrap()
+            .forecast
+    };
+    let before = forecast(&sim);
+    let after = forecast(&enhanced);
+    assert_eq!(before.attacker_strength + 5, after.attacker_strength);
+    attack(&mut enhanced, warrior, 9);
+    assert!(enhanced.state().units().get(victim).is_none());
+    assert!(enhanced.state().units().get(warrior).unwrap().hp > 50);
+}

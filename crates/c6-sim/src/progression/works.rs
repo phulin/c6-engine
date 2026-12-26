@@ -14,6 +14,33 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
+    output_with_theme(city, |_| false)
+}
+
+pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Yields, i32) {
+    if city.works.is_empty() {
+        return (Yields::ZERO, 0);
+    }
+    let auto = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::AutomaticTheme,
+        &crate::modifiers::EvalContext::for_player(city.owner),
+    ) > 0;
+    output_with_theme(city, |building| {
+        let slots = rules.building(building).work_slots as usize;
+        auto && slots >= 3
+            && city
+                .works
+                .iter()
+                .filter(|w| w.slot.building == building)
+                .count()
+                == slots
+    })
+}
+
+fn output_with_theme(city: &City, themed: impl Fn(c6_core::BuildingKind) -> bool) -> (Yields, i32) {
     let mut yields = Yields::ZERO;
     let mut tourism = 0;
     for work in &city.works {
@@ -21,7 +48,10 @@ pub fn output(city: &City) -> (Yields, i32) {
             continue;
         }
         let (mut y, mut t) = work.kind.yield_and_tourism();
-        if work.kind == WorkKind::Art {
+        if themed(work.slot.building) {
+            y += y;
+            t *= 2;
+        } else if work.kind == WorkKind::Art {
             let mut creators = [UnitId::NONE; 3];
             let mut count = 0;
             for w in city

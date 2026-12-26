@@ -15,4 +15,242 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
         Leader::Tomyris => vec![HealOnKill(30)],
         _ => vec![],
     };
+    use crate::{
+        Channel::*, Civilization as C, DistrictRole as D, Era, Feature as F, GreatPersonClass as G,
+        ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*, Terrain as T, UnitClass as U,
+    };
+    use c6_core::Yields as Y;
+    let effect = |target, channel, predicate, op| ModifierDef {
+        target,
+        channel,
+        predicate,
+        op,
+    };
+    let player = |channel, n| effect(Player, channel, Always, Add(n));
+    let combat = |p, n| effect(Combat, CombatStrength, p, Add(n));
+    let city = |channel, p, n| effect(City, channel, p, Add(n));
+    let plot = |p, y| effect(Plot, YieldFlat, p, AddYields(y));
+    let local = |p, production, science, culture| {
+        effect(
+            City,
+            LocalYieldPercent,
+            p,
+            AddYields(Y {
+                production,
+                science,
+                culture,
+                ..Y::ZERO
+            }),
+        )
+    };
+    let route = |y| effect(City, TradeSent, InternationalRoute, AddYields(y));
+    let adjacent = |role, op| effect(City, DistrictAdjacencyFlat, DistrictRole(role), op);
+    let rain = |role, y| adjacent(role, PerAdjacentFeature(F::Rainforest, y));
+    let river = |role, y| {
+        effect(
+            City,
+            DistrictAdjacencyFlat,
+            All(vec![DistrictRole(role), OnRiver]),
+            AddYields(y),
+        )
+    };
+    let culture = Y::whole(0, 0, 0, 0, 1, 0);
+    let science = Y::whole(0, 0, 0, 1, 0, 0);
+    let faith = Y::whole(0, 0, 0, 0, 0, 1);
+    let production = Y::whole(0, 1, 0, 0, 0, 0);
+    let gold = Y::whole(0, 0, 1, 0, 0, 0);
+    let food = Y::whole(1, 0, 0, 0, 0, 0);
+    let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
+    def.civilization_abilities = match def.civilization {
+        C::Arabia => vec![effect(
+            City,
+            YieldFlat,
+            IsCapital,
+            PerForeignConversion(science),
+        )],
+        C::England => vec![effect(
+            City,
+            YieldFlat,
+            CityPowered,
+            PoweredBuildingBonus(4),
+        )],
+        C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
+        C::Russia => vec![plot(Terrain(T::Tundra), production + faith)],
+        C::Germany => vec![city(DistrictCapacity, Always, 1)],
+        C::Greece => vec![player(WildcardSlots, 1)],
+        C::Egypt => vec![
+            city(DistrictProductionPercent, ProducingNearRiver, 15),
+            city(WonderProductionPercent, ProducingNearRiver, 15),
+        ],
+        C::France => vec![city(
+            WonderProductionPercent,
+            WonderEraBetween(Era::Medieval, Era::Industrial),
+            20,
+        )],
+        C::Brazil => vec![
+            rain(
+                D::Campus,
+                Y {
+                    science: 50,
+                    ..Y::ZERO
+                },
+            ),
+            rain(D::HolySite, faith),
+            rain(D::TheaterSquare, culture),
+            rain(D::CommercialHub, gold),
+        ],
+        C::Kongo => vec![effect(
+            Player,
+            GreatPersonPointsPercent,
+            Any(vec![
+                GpClass(G::Writer),
+                GpClass(G::Artist),
+                GpClass(G::Musician),
+                GpClass(G::Merchant),
+            ]),
+            AddPercent(50),
+        )],
+        C::Sumeria => vec![player(LevyDiscount, 50)],
+        C::Netherlands => vec![
+            river(D::Campus, science + science),
+            river(D::IndustrialZone, production + production),
+            river(D::TheaterSquare, culture + culture),
+        ],
+        C::Georgia => vec![city(BuildingProductionPercent, ProducingWalls, 50)],
+        C::Cree => vec![effect(Player, TradeCapacity, HasTech(ids.pottery), Add(1))],
+        C::Scotland => vec![local(HappyCity, 5, 5, 0)],
+        C::Zulu => vec![city(GarrisonLoyalty, Always, 3)],
+        C::Canada => vec![
+            plot(
+                All(vec![
+                    Terrain(T::Tundra),
+                    Any(vec![Improvement(ids.mine), Improvement(ids.lumber_mill)]),
+                ]),
+                production + production,
+            ),
+            plot(
+                All(vec![
+                    Terrain(T::Tundra),
+                    Any(vec![Improvement(ids.farm), Improvement(ids.camp)]),
+                ]),
+                food + food,
+            ),
+        ],
+        C::Maori => vec![
+            plot(
+                All(vec![
+                    HasNotImproved,
+                    Any(vec![Feature(F::Woods), Feature(F::Rainforest)]),
+                ]),
+                production,
+            ),
+            plot(Improvement(ids.fishing_boats), food),
+        ],
+        C::Mali => vec![
+            effect(
+                City,
+                YieldFlat,
+                Always,
+                PerAdjacentTerrain(T::Desert, food + faith),
+            ),
+            plot(Improvement(ids.mine), Y::whole(0, -1, 4, 0, 0, 0)),
+            city(UnitProductionPercent, Always, -30),
+            city(BuildingProductionPercent, Always, -30),
+        ],
+        C::Ottomans => vec![
+            city(UnitProductionPercent, UnitClass(U::Siege), 50),
+            combat(All(vec![UnitClass(U::Siege), CombatVsCityOrDistrict]), 5),
+        ],
+        C::Spain => vec![effect(
+            City,
+            TradeSent,
+            Always,
+            AddYields(Y::whole(0, 1, 3, 0, 0, 2)),
+        )],
+        C::Sweden => vec![player(GpFavor, 50)],
+        C::India => vec![effect(
+            Player,
+            SpreadCharges,
+            UnitType(ids.missionary),
+            Add(2),
+        )],
+        _ => vec![],
+    };
+    def.abilities = match def.leader {
+        Leader::Pachacuti => vec![effect(
+            City,
+            TradeSent,
+            FriendlyTerritory,
+            PerTerritoryTerrain(T::Mountain, food),
+        )],
+        Leader::QinShiHuang => vec![player(BuilderCharges, 1)],
+        Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5)],
+        Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
+        Leader::Cleopatra => vec![
+            route(Y::whole(0, 0, 4, 0, 0, 0)),
+            effect(
+                City,
+                TradeReceived,
+                InternationalRoute,
+                AddYields(gold + gold),
+            ),
+        ],
+        Leader::Catherine => vec![player(SpyOffense, 1)],
+        Leader::Hojo => vec![
+            combat(NearCoast, 5),
+            city(
+                DistrictProductionPercent,
+                Any(vec![
+                    ProducingDistrict(D::HolySite),
+                    ProducingDistrict(D::TheaterSquare),
+                    ProducingDistrict(D::Encampment),
+                ]),
+                100,
+            ),
+        ],
+        Leader::Harald => vec![city(UnitProductionPercent, UnitClass(U::NavalMelee), 50)],
+        Leader::Tomyris => vec![combat(CombatVsWounded, 5)],
+        Leader::Philip => vec![combat(DifferentReligion, 5)],
+        Leader::Pericles => vec![effect(
+            City,
+            LocalYieldPercent,
+            Always,
+            PerSuzerainty(Y {
+                culture: 5,
+                ..Y::ZERO
+            }),
+        )],
+        Leader::Wilhelmina => vec![
+            route(culture + culture),
+            effect(
+                City,
+                TradeReceived,
+                InternationalRoute,
+                AddYields(culture + culture),
+            ),
+        ],
+        Leader::Seondeok => vec![local(HasGovernor, 0, 3, 3)],
+        Leader::Lautaro => vec![combat(
+            Any(vec![
+                OpponentAge(crate::Age::Golden),
+                OpponentAge(crate::Age::Heroic),
+            ]),
+            10,
+        )],
+        Leader::GenghisKhan => vec![combat(cavalry, 3)],
+        Leader::Matthias => vec![
+            combat(Levied, 5),
+            effect(Unit, MovementAllowance, Levied, Add(2)),
+        ],
+        Leader::EleanorEngland | Leader::EleanorFrance => vec![player(ForeignWorkPressure, 1)],
+        Leader::Kristina => vec![player(AutomaticTheme, 1)],
+        Leader::Shaka => vec![combat(
+            Any(vec![
+                Formation(crate::MilitaryFormation::Corps),
+                Formation(crate::MilitaryFormation::Army),
+            ]),
+            5,
+        )],
+        _ => vec![],
+    };
 }

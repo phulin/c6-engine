@@ -258,6 +258,10 @@ pub fn validate_policies(
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
     let gov = rules.government(p.government);
+    let bonus = |channel| crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,channel,
+        &crate::modifiers::EvalContext::for_player(actor)).clamp(0,255) as u8;
+    let military_slots = gov.military_slots.saturating_add(bonus(c6_rules::Channel::MilitarySlots));
+    let wildcard_slots = gov.wildcard_slots.saturating_add(bonus(c6_rules::Channel::WildcardSlots));
     let mut mil = 0u8;
     let mut eco = 0u8;
     let mut dip = 0u8;
@@ -273,9 +277,9 @@ pub fn validate_policies(
         }
         match def.slot {
             PolicySlotKind::Military => {
-                if mil < gov.military_slots {
+                if mil < military_slots {
                     mil += 1;
-                } else if wild < gov.wildcard_slots {
+                } else if wild < wildcard_slots {
                     wild += 1;
                 } else {
                     return Err("no military or wildcard slot available");
@@ -284,7 +288,7 @@ pub fn validate_policies(
             PolicySlotKind::Economic => {
                 if eco < gov.economic_slots {
                     eco += 1;
-                } else if wild < gov.wildcard_slots {
+                } else if wild < wildcard_slots {
                     wild += 1;
                 } else {
                     return Err("no economic or wildcard slot available");
@@ -293,14 +297,14 @@ pub fn validate_policies(
             PolicySlotKind::Diplomatic => {
                 if dip < gov.diplomatic_slots {
                     dip += 1;
-                } else if wild < gov.wildcard_slots {
+                } else if wild < wildcard_slots {
                     wild += 1;
                 } else {
                     return Err("no diplomatic or wildcard slot available");
                 }
             }
             PolicySlotKind::Wildcard => {
-                if wild < gov.wildcard_slots {
+                if wild < wildcard_slots {
                     wild += 1;
                 } else {
                     return Err("no wildcard slot available");

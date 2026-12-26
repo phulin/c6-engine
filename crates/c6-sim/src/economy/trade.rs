@@ -24,7 +24,8 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
-    let mut cap = p.trade_capacity as usize;
+    let mut cap = p.trade_capacity as usize + crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,
+        c6_rules::Channel::TradeCapacity,&crate::modifiers::EvalContext::for_player(actor)).max(0) as usize;
     for &cid in &p.cities {
         let Some(c) = state.cities().get(cid) else {
             continue;
@@ -66,14 +67,11 @@ pub fn route_yields(
             };
         }
     }
-    total + alliance_yields(rules, state, orig, dest, c6_rules::Channel::TradeSent)
+    total + route_modifiers(rules, state, orig, dest, c6_rules::Channel::TradeSent)
 }
 
-fn alliance_yields(rules: &CompiledRules, state: &GameState, city: &c6_state::City,
+fn route_modifiers(rules: &CompiledRules, state: &GameState, city: &c6_state::City,
     partner: &c6_state::City, channel: c6_rules::Channel) -> Yields {
-    if !state.diplomacy().get(city.owner, partner.owner).alliance {
-        return Yields::ZERO;
-    }
     let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
     ctx.plot = Some(partner.plot);
     crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
@@ -87,7 +85,7 @@ pub fn city_trade_route_yields(rules: &CompiledRules, state: &GameState, city_id
             total += route_yields(rules, state, r.origin, r.destination);
         } else if r.destination == city_id
             && let (Some(dest), Some(orig)) = (state.cities().get(city_id), state.cities().get(r.origin)) {
-            total += alliance_yields(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
+            total += route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
         }
     }
     total
