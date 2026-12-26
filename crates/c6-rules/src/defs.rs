@@ -873,4 +873,5 @@ pub enum PlantProject {
         consume: [BuildingKind; 2],
         create: BuildingKind,
     },
+    Decommission(BuildingKind),
 }

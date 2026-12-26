@@ -7,7 +7,9 @@ use c6_state::{City, ProductionItem, WorldMut, disasters::Reactor};
 pub(super) fn eligible(city: &City, plant: PlantProject) -> Result<(), &'static str> {
     // Projects_XP2.RequiredBuilding checks possession, even if damaged.
     let present = match plant {
-        PlantProject::Recommission(kind) => city.has_building(kind),
+        PlantProject::Recommission(kind) | PlantProject::Decommission(kind) => {
+            city.has_building(kind)
+        }
         PlantProject::Convert { consume, .. } => consume.iter().any(|&k| city.has_building(k)),
     };
     present.then_some(()).ok_or("missing required power plant")
@@ -53,9 +55,6 @@ pub(super) fn finish(
     kind: ProjectKind,
 ) {
     let pdef = rules.project(kind);
-    if let Some((event, score)) = pdef.competition {
-        world.score_competition(owner, event, score);
-    }
     if let Some((amount, favor)) = pdef.recapture {
         crate::climate::recapture(world, owner, amount, favor);
     }
@@ -102,6 +101,9 @@ pub(super) fn finish(
             return;
         }
         match plant {
+            PlantProject::Decommission(building) => {
+                world.remove_city_building(city_id, building);
+            }
             PlantProject::Recommission(building) => {
                 if let Some(i) = world
                     .state()
@@ -137,5 +139,9 @@ pub(super) fn finish(
                 );
             }
         }
+    }
+    // Building costs are paid before the project advances and awards points.
+    if let Some((event, score)) = pdef.competition {
+        world.score_competition(owner, event, score);
     }
 }

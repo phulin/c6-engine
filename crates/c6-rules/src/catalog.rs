@@ -686,6 +686,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             space: None,
         });
     }
+    projects::decommission(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");

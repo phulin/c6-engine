@@ -272,3 +272,79 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
         }
     }
 }
+
+#[test]
+fn climate_accords_require_membership_and_consume_the_correct_plant_at_completion() {
+    use c6_rules::CompetitionKind::ClimateAccords;
+    use c6_state::congress::{Competition, Entrant, Stage};
+    let (r, ids) = stock_rules();
+    let order = |k| {
+        Project(
+            r.projects
+                .iter()
+                .find(|d| d.plant == Some(PlantProject::Decommission(k)))
+                .unwrap()
+                .kind,
+        )
+    };
+    for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+        let item = order(k);
+        let (mut sim, city) = prepared(|w, city| {
+            plant(w, city, k, 3);
+            w.pillage_building(city, k);
+            assert!(economy::can_produce(r, w.state(), city, item).is_err());
+            w.edit_congress(|c| {
+                c.competitions.push(Competition {
+                    kind: ClimateAccords,
+                    stage: Stage::Active,
+                    start: 1,
+                    end: 31,
+                    entrants: vec![Entrant {
+                        player: B,
+                        score: 0,
+                    }],
+                })
+            });
+            assert!(economy::can_produce(r, w.state(), city, item).is_err());
+            w.edit_congress(|c| {
+                c.competitions[0].entrants.push(Entrant {
+                    player: A,
+                    score: 0,
+                })
+            });
+            city
+        });
+        let available = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .producible_items(city);
+        for target in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+            assert_eq!(available.contains(&order(target)), target == k);
+        }
+        set(&mut sim, city, item);
+        assert_eq!(credit(&mut sim, city, 39900), None);
+        assert!(sim.state().cities().get(city).unwrap().has_building(k));
+        let score = |s: &Simulator| {
+            s.state()
+                .congress()
+                .competition(ClimateAccords)
+                .unwrap()
+                .score(A)
+        };
+        assert_eq!(score(&sim), Some(0));
+        // The final turn of production cannot spend the building after the
+        // competition has ended, even if the queue was loaded from a save.
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_congress(|c| c.competitions[0].stage = Stage::Completed);
+        let mut expired = Simulator::from_snapshot(state);
+        assert_ne!(credit(&mut expired, city, 100), Some(item));
+        assert!(expired.state().cities().get(city).unwrap().has_building(k));
+        assert_eq!(score(&expired), Some(0));
+        assert_eq!(credit(&mut sim, city, 100), Some(item));
+        assert_eq!(score(&sim), Some(100));
+        assert!(!sim.state().cities().get(city).unwrap().has_building(k));
+        assert!(sim.state().climate().disasters.reactors.is_empty());
+        assert!(economy::can_produce(r, sim.state(), city, item).is_err());
+    }
+}

@@ -165,29 +165,76 @@ pub(super) fn power_plants(
             Recommission(uranium),
         ),
     ] {
-        let (district, building) = match plant {
-            Recommission(b) => (center, b),
-            Convert { create, .. } => (r.buildings[create.index()].district, create),
-        };
-        r.projects.push(ProjectDef {
-            competition: None,
-            repair_outer_defenses: false,
-            plant: Some(plant),
-            kind: ProjectKind::new(r.projects.len() as u16),
-            key: key.into(),
-            name: name.into(),
-            cost,
-            district,
-            prereq_tech: r.buildings[building.index()].prereq_tech,
-            prereq_civic: None,
-            activity: None,
-            progress_target_percent: None,
-            once_per_player: false,
-            citizen_pressure_q8: 0,
-            completion_loyalty: 0,
-            weapon: None,
-            recapture: None,
-            space: None,
-        });
+        add_plant(r, center, key, name, cost, plant);
     }
+}
+
+pub(super) fn decommission(
+    r: &mut Ruleset,
+    center: DistrictKind,
+    coal: BuildingKind,
+    oil: BuildingKind,
+    nuclear: BuildingKind,
+) {
+    for (key, name, plant) in [
+        (
+            "decommission_coal_power_plant",
+            "Decommission Coal Power Plant",
+            coal,
+        ),
+        (
+            "decommission_oil_power_plant",
+            "Decommission Oil Power Plant",
+            oil,
+        ),
+        (
+            "decommission_nuclear_power_plant",
+            "Decommission Nuclear Power Plant",
+            nuclear,
+        ),
+    ] {
+        add_plant(r, center, key, name, 400, PlantProject::Decommission(plant));
+    }
+}
+
+fn add_plant(
+    r: &mut Ruleset,
+    center: DistrictKind,
+    key: &str,
+    name: &str,
+    cost: i32,
+    plant: PlantProject,
+) {
+    let (district, prereq_tech, competition) = match plant {
+        PlantProject::Recommission(k) => (center, r.buildings[k.index()].prereq_tech, None),
+        PlantProject::Convert { create, .. } => {
+            let def = &r.buildings[create.index()];
+            (def.district, def.prereq_tech, None)
+        }
+        PlantProject::Decommission(k) => (
+            r.buildings[k.index()].district,
+            None,
+            Some((crate::CompetitionKind::ClimateAccords, 100)),
+        ),
+    };
+    r.projects.push(ProjectDef {
+        competition,
+        repair_outer_defenses: false,
+        plant: Some(plant),
+        kind: ProjectKind::new(r.projects.len() as u16),
+        key: key.into(),
+        name: name.into(),
+        cost,
+        district,
+        prereq_tech,
+        prereq_civic: None,
+        activity: None,
+        progress_target_percent: None,
+        once_per_player: false,
+        citizen_pressure_q8: 0,
+        completion_loyalty: 0,
+        weapon: None,
+        recapture: None,
+        space: None,
+    });
 }
