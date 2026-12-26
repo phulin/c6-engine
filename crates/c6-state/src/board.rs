@@ -41,13 +41,20 @@ pub struct Board {
     pub(crate) terrain: Vec<Terrain>,
     pub(crate) hills: BitSet,
     pub(crate) feature: Vec<Feature>,
+    #[serde(with = "crate::sparse")]
     pub(crate) resource: Vec<ResourceKind>,
+    #[serde(with = "crate::sparse")]
     pub(crate) natural_wonder: Vec<NaturalWonderKind>,
+    #[serde(with = "crate::sparse")]
     pub(crate) owner: Vec<PlayerId>,
+    #[serde(with = "crate::sparse")]
     pub(crate) city_owner: Vec<CityId>,
+    #[serde(with = "crate::sparse")]
     pub(crate) district: Vec<DistrictId>,
+    #[serde(with = "crate::sparse")]
     pub(crate) improvement: Vec<ImprovementKind>,
     pub(crate) improvement_pillaged: BitSet,
+    #[serde(with = "crate::sparse")]
     pub(crate) wonder: Vec<WonderKind>,
     pub(crate) route: Vec<RouteTier>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.

@@ -150,6 +150,7 @@ pub struct Player {
     pub units: Vec<UnitId>,
     pub discovered: BitSet,
     pub visible: BitSet,
+    #[serde(with = "crate::sparse")]
     pub remembered: Vec<RememberedPlot>,
     pub score: i32,
 }

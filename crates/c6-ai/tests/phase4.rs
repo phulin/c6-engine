@@ -469,3 +469,19 @@ fn lazy_actions_respect_ownership_and_visibility() {
             .unwrap();
     }
 }
+
+#[test]
+fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig::default());
+    let player = sim.state().players().get(A).unwrap();
+    let mut wire = serde_json::to_value(player).unwrap();
+    let dense = serde_json::to_value(&player.remembered).unwrap();
+    assert!(
+        serde_json::to_vec(&wire["remembered"]).unwrap().len() * 10
+            < serde_json::to_vec(&dense).unwrap().len()
+    );
+    wire["remembered"]["entries"][0][0] = serde_json::json!(player.remembered.len());
+    assert!(serde_json::from_value::<Player>(wire.clone()).is_err());
+    wire["remembered"] = dense;
+    assert_eq!(serde_json::from_value::<Player>(wire).unwrap(), *player);
+}

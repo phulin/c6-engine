@@ -46,11 +46,31 @@ pub struct HexCoord {
 /// Precomputed hex map geometry.
 /// `neighbors[plot][dir]` holds `PlotId::NONE` when crossing a non-wrapping map edge.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Dimensions")]
 pub struct HexGeometry {
     width: u16,
     height: u16,
     wrap_x: bool,
+    #[serde(skip_serializing)]
     neighbors: Vec<[PlotId; 6]>,
+}
+
+#[derive(Deserialize)]
+struct Dimensions {
+    width: u16,
+    height: u16,
+    wrap_x: bool,
+}
+
+impl TryFrom<Dimensions> for HexGeometry {
+    type Error = &'static str;
+    fn try_from(d: Dimensions) -> Result<Self, Self::Error> {
+        let count = d.width as usize * d.height as usize;
+        if count == 0 || count > 16_777_216 {
+            return Err("invalid board dimensions");
+        }
+        Ok(Self::new(d.width, d.height, d.wrap_x))
+    }
 }
 
 impl HexGeometry {
