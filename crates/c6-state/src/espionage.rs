@@ -31,6 +31,10 @@ pub struct Station {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
     pub rank: u8,
+    #[serde(default)]
+    pub promotions: c6_core::BitMask192,
+    #[serde(default)]
+    pub choices: c6_core::BitMask192,
     pub station: Option<Station>,
     pub captured_by: Option<PlayerId>,
 }

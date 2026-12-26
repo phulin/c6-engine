@@ -234,6 +234,7 @@ pub enum RuleFlag {
     PreventResourceHarvest,
     SkipFreeCity,
     BlockRockBands,
+    UnlimitedPromotionChoices,
     DisableInfluence,
     NoForeignHealing,
     DisableGrievanceDecay,
@@ -252,6 +253,7 @@ impl RuleFlag {
             | NoForeignHealing
             | DisableGrievanceDecay
             | BlockRockBands
+            | UnlimitedPromotionChoices
             | DisableInfluence
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {

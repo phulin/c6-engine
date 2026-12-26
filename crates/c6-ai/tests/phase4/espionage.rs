@@ -159,3 +159,69 @@ fn dominance_halves_operations_in_the_target_civilization() {
         .unwrap();
     assert_eq!(station.assignment.unwrap().completes, 8);
 }
+
+#[test]
+fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
+    let (r, _) = stock_rules();
+    for unlimited in [false, true] {
+        let (mut sim, city) = training();
+        sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+            .unwrap();
+        let (mut sim, _) = advance(sim.snapshot(), 4);
+        sim.execute(A, operate(Mission::SabotageProduction))
+            .unwrap();
+        let mut state = sim.snapshot();
+        if unlimited {
+            state
+                .world_mut(&mut DeltaLog::new())
+                .player_mut(A)
+                .unwrap()
+                .active_policies
+                .push(
+                    r.policies
+                        .iter()
+                        .find(|p| p.key == "future_counter_science")
+                        .unwrap()
+                        .kind,
+                );
+        }
+        let sim = (0..128)
+            .find_map(|seed| {
+                let mut s = state.clone();
+                *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::Rng::from_seed(seed);
+                let (result, events) = advance(s, 12);
+                matches!(
+                    events.first(),
+                    Some(GameEvent::SpyMissionResolved {
+                        outcome: Outcome::Success,
+                        ..
+                    })
+                )
+                .then_some(result)
+            })
+            .unwrap();
+        let offers = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .spy_promotions(0)
+            .collect::<Vec<_>>();
+        assert_eq!(offers.len(), if unlimited { 17 } else { 3 });
+        let mut restored = Simulator::from_snapshot(
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
+        );
+        assert!(
+            PlayerView::from_simulator(&restored, A)
+                .unwrap()
+                .spy_promotions(0)
+                .eq(offers.iter().copied())
+        );
+        let command = Command::Espionage(Order::Promote {
+            spy: 0,
+            promotion: offers[0],
+        });
+        restored.execute(A, command.clone()).unwrap();
+        assert!(restored.validate(A, &command).is_err());
+        let spy = restored.state().players().get(A).unwrap().spies[0].unwrap();
+        assert_eq!(spy.rank, 1);
+        assert!(spy.promotions.contains(offers[0].index()));
+    }
+}

@@ -326,12 +326,19 @@ impl Simulator {
                 let old = charges(&self.state);
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
+                    u.promotion_choices = None;
                     u.promotions.insert(promotion.index());
                     u.level = u.level.saturating_add(1);
                     u.hp = (u.hp + 50).min(Unit::MAX_HP);
                     u.movement = MovementPoints::ZERO;
                     u.acted_this_turn = true;
                 });
+                if matches!(
+                    self.rules.promotion(promotion).unit_class,
+                    c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
+                ) {
+                    progression::choices::selected(&mut world, actor, promotion);
+                }
                 let extra = charges(world.state()) - old;
                 if extra > 0 {
                     world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));

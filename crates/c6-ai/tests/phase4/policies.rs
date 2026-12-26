@@ -487,3 +487,50 @@ fn weariness_decays_before_allocating_to_conquered_then_founded_cities() {
         assert_eq!(w.state().diplomacy().get(A, B).weariness, 200);
     });
 }
+
+#[test]
+fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
+    let (r, _) = stock_rules();
+    let band = r
+        .units
+        .iter()
+        .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
+        .unwrap()
+        .kind;
+    let (mut sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
+        let one = found(w, A, 2);
+        let two = found(w, A, 9);
+        found(w, B, 18);
+        for city in [one, two] {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(r, w, &rt, city, c6_state::ProductionItem::Unit(band));
+            slot(w, &["future_victory_culture"]);
+        }
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    let units = v
+        .owned_units()
+        .filter(|(_, u)| u.kind == band)
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
+    let limited = v.legal_promotions(units[0]);
+    let all = v.legal_promotions(units[1]);
+    assert_eq!(limited.len(), 3);
+    assert_eq!(all.len(), 12);
+    let promote = |promotion| Command::PromoteUnit {
+        unit: units[0],
+        promotion,
+    };
+    assert!(
+        sim.validate(
+            A,
+            &promote(*all.iter().find(|p| !limited.contains(p)).unwrap())
+        )
+        .is_err()
+    );
+    sim.execute(A, promote(limited[0])).unwrap();
+    assert_eq!(
+        sim.state().players().get(A).unwrap().promotion_history,
+        vec![(limited[0], 1)]
+    );
+}

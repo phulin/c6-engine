@@ -1,0 +1,86 @@
+//! XP2 random promotions are proposed once, when the promotion is earned.
+//! Shuffle before sorting by prior selections so tied choices use gameplay RNG.
+use crate::modifiers::{EvalContext, has_flag};
+use c6_core::{BitMask192, PlayerId, PromotionKind, UnitId, UnitKind};
+use c6_rules::{CompiledRules, RuleFlag};
+use c6_state::WorldMut;
+
+fn draw(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    kind: UnitKind,
+) -> Option<[PromotionKind; 3]> {
+    let mut ctx = EvalContext::for_player(owner);
+    ctx.target_unit_kind = Some(kind);
+    if has_flag(r, w.state(), RuleFlag::UnlimitedPromotionChoices, &ctx) {
+        return None;
+    }
+    let class = r.unit(kind).promotion_class;
+    let mut pool: Vec<_> = r
+        .promotions
+        .iter()
+        .filter(|p| p.unit_class == class)
+        .map(|p| p.kind)
+        .collect();
+    let mut shuffled = Vec::with_capacity(pool.len());
+    while !pool.is_empty() {
+        let index = w.gameplay_rng().below(pool.len() as u32) as usize;
+        shuffled.push(pool.remove(index));
+    }
+    let player = w.state().players().get(owner)?;
+    shuffled.sort_by_key(|&k| {
+        player
+            .promotion_history
+            .iter()
+            .find(|(id, _)| *id == k)
+            .map_or(0, |&(_, n)| n)
+    });
+    shuffled.get(..3)?.try_into().ok()
+}
+
+pub(crate) fn spy(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    kind: UnitKind,
+) -> BitMask192 {
+    let choices = draw(r, w, owner, kind);
+    let mut mask = BitMask192::default();
+    for p in &r.promotions {
+        if p.unit_class == r.unit(kind).promotion_class
+            && choices.is_none_or(|set| set.contains(&p.kind))
+        {
+            mask.insert(p.kind.index());
+        }
+    }
+    mask
+}
+
+pub(crate) fn offer(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    let Some(u) = w.state().units().get(id) else {
+        return;
+    };
+    if u.can_promote() {
+        return;
+    }
+    let choices = draw(r, w, u.owner, u.kind);
+    w.edit_unit(id, |u| {
+        u.promotion_choices = choices;
+        u.xp = u.xp_for_next_level();
+    });
+}
+
+pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: PromotionKind) {
+    if let Some(mut p) = w.player_mut(owner) {
+        if let Some((_, n)) = p
+            .promotion_history
+            .iter_mut()
+            .find(|(k, _)| *k == promotion)
+        {
+            *n += 1;
+        } else {
+            p.promotion_history.push((promotion, 1));
+        }
+    }
+}

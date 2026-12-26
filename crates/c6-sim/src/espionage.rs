@@ -9,10 +9,25 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
-    Dispatch { spy: u16, city: CityId },
-    Operate { spy: u16, mission: Mission },
-    Recall { spy: u16 },
-    Release { owner: PlayerId, spy: u16 },
+    Dispatch {
+        spy: u16,
+        city: CityId,
+    },
+    Operate {
+        spy: u16,
+        mission: Mission,
+    },
+    Recall {
+        spy: u16,
+    },
+    Promote {
+        spy: u16,
+        promotion: c6_core::PromotionKind,
+    },
+    Release {
+        owner: PlayerId,
+        spy: u16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,9 +109,10 @@ pub fn validate(
 ) -> Result<(), &'static str> {
     let (owner, id) = match order {
         Order::Release { owner, spy } => (owner, spy),
-        Order::Recall { spy } | Order::Operate { spy, .. } | Order::Dispatch { spy, .. } => {
-            (actor, spy)
-        }
+        Order::Promote { spy, .. }
+        | Order::Recall { spy }
+        | Order::Operate { spy, .. }
+        | Order::Dispatch { spy, .. } => (actor, spy),
     };
     let player = state.players().get(owner).ok_or("unknown player")?;
     let spy = player
@@ -120,6 +136,13 @@ pub fn validate(
         return Err("spy already on assignment");
     }
     match order {
+        Order::Promote { promotion, .. } => {
+            if !spy.choices.contains(promotion.index())
+                || spy.promotions.contains(promotion.index())
+            {
+                return Err("spy promotion unavailable");
+            }
+        }
         Order::Dispatch { city, .. } => {
             let target = state.cities().get(city).ok_or("unknown destination")?;
             if target.owner != actor
@@ -173,6 +196,16 @@ pub(crate) fn apply(
 ) {
     let turn = world.state().turn();
     match order {
+        Order::Promote { spy, promotion } => {
+            world.edit_spies(actor, |agents| {
+                if let Some(s) = &mut agents[spy as usize] {
+                    s.promotions.insert(promotion.index());
+                    s.choices = Default::default();
+                    s.rank += 1;
+                }
+            });
+            progression::choices::selected(world, actor, promotion);
+        }
         Order::Dispatch { spy, city } => {
             let owner = world.state().cities().get(city).unwrap().owner;
             world.edit_spies(actor, |agents| {
@@ -435,7 +468,12 @@ pub fn settle(
                 mission,
                 Mission::GainSources | Mission::Travel | Mission::Counterspy
             ) {
-                spy.rank = (spy.rank + 1).min(3);
+                if spy.rank < 3
+                    && spy.choices.count() == 0
+                    && !matches!(outcome, Outcome::Killed | Outcome::SuccessKilled)
+                {
+                    spy.choices = progression::choices::spy(rules, world, actor, ids.spy);
+                }
             }
         }
         let detected = matches!(

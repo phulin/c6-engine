@@ -167,6 +167,8 @@ pub struct Player {
     pub arsenal: Arsenal,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spies: Vec<Option<crate::espionage::Spy>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promotion_history: Vec<(c6_core::PromotionKind, u32)>,
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
@@ -274,6 +276,7 @@ impl Player {
             bankruptcy_amenities: 0,
             arsenal: Arsenal::default(),
             spies: Vec::new(),
+            promotion_history: Vec::new(),
             faith: 0,
             era: Era::Ancient,
             ages: AgeProgress::default(),
@@ -558,6 +561,8 @@ pub struct Unit {
     pub xp: u16,
     pub level: u8,
     pub promotions: c6_core::BitMask192,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_choices: Option<[c6_core::PromotionKind; 3]>,
     #[serde(default)]
     pub formation: c6_rules::MilitaryFormation,
     pub fortified_turns: u8,

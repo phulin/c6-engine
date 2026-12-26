@@ -280,6 +280,16 @@ impl<'a> PlayerView<'a> {
         self.player.tourism.dominant_over.contains(target.index())
     }
 
+    pub fn spy_promotions(&self, spy: u16) -> impl Iterator<Item = PromotionKind> + '_ {
+        self.rules
+            .promotions
+            .iter()
+            .map(|p| p.kind)
+            .filter(move |&promotion| {
+                self.can_order_spy(c6_sim::espionage::Order::Promote { spy, promotion })
+            })
+    }
+
     pub fn spy_capacity(&self) -> usize {
         c6_sim::espionage::capacity(self.rules, self.player)
     }

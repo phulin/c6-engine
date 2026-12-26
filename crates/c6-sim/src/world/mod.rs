@@ -410,6 +410,7 @@ fn spawn_unit(
         xp: 0,
         level: 0,
         promotions: Default::default(),
+        promotion_choices: None,
         formation: Default::default(),
         exit_cost: Default::default(),
         escort: None,

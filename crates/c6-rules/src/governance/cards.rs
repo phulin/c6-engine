@@ -476,6 +476,18 @@ pub(super) fn attach(r: &mut Ruleset) {
             ),
         ],
     );
+    for (key, kind) in [
+        ("future_victory_culture", "rock_band"),
+        ("future_counter_science", "spy"),
+    ] {
+        add(
+            key,
+            vec![ModifierDef::flag(
+                crate::RuleFlag::UnlimitedPromotionChoices,
+                unit(kind),
+            )],
+        );
+    }
     let plot_discount = || m(City, PlotCostPercent, Always, AddPercent(-20));
     add("land_surveyors", vec![plot_discount()]);
     add(

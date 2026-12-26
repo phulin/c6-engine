@@ -674,6 +674,7 @@ pub(crate) fn grant_unit(
         xp: 0,
         level: 0,
         promotions: Default::default(),
+        promotion_choices: None,
         formation: Default::default(),
         exit_cost: Default::default(),
         escort: None,
@@ -683,6 +684,12 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    if matches!(
+        def.promotion_class,
+        c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
+    ) {
+        crate::progression::choices::offer(rules, world, unit);
+    }
     if let Some((base, _)) = base {
         world.base_aircraft(unit, base);
     }

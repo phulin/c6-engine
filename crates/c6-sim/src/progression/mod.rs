@@ -3,6 +3,7 @@
 
 pub mod ages;
 pub mod boosts;
+pub(crate) mod choices;
 pub mod culture;
 pub mod great_people;
 pub mod parks;
@@ -295,6 +296,9 @@ pub fn can_promote(
     };
     !unit.movement.is_zero()
         && unit.can_promote()
+        && unit
+            .promotion_choices
+            .is_none_or(|set| set.contains(&promotion))
         && !unit.has_promotion(promotion)
         && rules.unit(unit.kind).promotion_class == def.unit_class
         && def.unit_class != c6_rules::UnitClass::GiantDeathRobot

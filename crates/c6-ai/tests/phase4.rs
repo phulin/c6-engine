@@ -33,6 +33,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         xp: 0,
         level: 0,
         promotions: Default::default(),
+        promotion_choices: None,
         formation: Default::default(),
         exit_cost: Default::default(),
         escort: None,
