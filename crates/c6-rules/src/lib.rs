@@ -5,6 +5,8 @@ pub mod barbarians;
 mod beliefs;
 pub mod catalog;
 pub mod defs;
+mod governors;
+pub use governors::GovernorPromotion;
 mod governance;
 mod leaders;
 pub mod modifier;

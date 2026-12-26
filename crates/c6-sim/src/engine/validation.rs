@@ -354,6 +354,26 @@ impl Simulator {
                 .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::EstablishTradeRoute(route))
             }
+            Command::LaunchInquisition { apostle } => {
+                progression::religion::inquisition_cost(&self.rules, &self.state, actor, *apostle)
+                    .map(|n| Plan::LaunchInquisition(*apostle, n))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            Command::RemoveHeresy { inquisitor } => {
+                let (city, religion) = progression::religion::spread_target(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *inquisitor,
+                    true,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SpreadReligion {
+                    unit: *inquisitor,
+                    city,
+                    religion,
+                })
+            }
             Command::EvangelizeBelief { apostle, belief } => progression::religion::can_evangelize(
                 &self.rules,
                 &self.state,
@@ -440,6 +460,14 @@ impl Simulator {
                     unit: *unit,
                     city,
                     religion,
+                })
+            }
+            Command::PromoteGovernor { promotion } => {
+                if !player.can_promote_governor(*promotion) {
+                    return Err(CommandError::Rule("governor promotion unavailable".into()));
+                }
+                Ok(Plan::PromoteGovernor {
+                    promotion: *promotion,
                 })
             }
             Command::AssignGovernor { governor, city } => {

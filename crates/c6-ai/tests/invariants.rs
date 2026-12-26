@@ -354,6 +354,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             outer_hp: 0,
             outer_max_hp: 0,
         });
+        w.add_city_building(c0, ids.shrine);
         let trader = w.spawn_unit(mk(p0, ids.trader, s0, 0));
         let prophet = w.spawn_unit(mk(p0, ids.great_prophet, hs_plot, 1));
         w.set_met(p0, p1);

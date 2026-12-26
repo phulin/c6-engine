@@ -1,0 +1,72 @@
+//! Per-governor promotions and decaying turns on site.
+use crate::Player;
+use c6_core::CityId;
+use c6_rules::{GovernorKind as G, GovernorPromotion};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Governors {
+    pub earned: [u8; G::COUNT],
+    pub sites: Vec<(G, CityId, u8)>,
+}
+
+impl Governors {
+    pub fn need_tick(&self, assignments: &[CityId; G::COUNT]) -> bool {
+        !self.sites.is_empty() || assignments.iter().any(|c| c.is_some())
+    }
+}
+
+impl Player {
+    pub fn governor_at(&self, city: CityId) -> Option<G> {
+        G::ALL
+            .into_iter()
+            .find(|&g| city.is_some() && self.governor_assignments[g as usize] == city)
+    }
+    pub fn has_governor(&self, g: G) -> bool {
+        self.governors.earned[g as usize] != 0 || self.governor_assignments[g as usize].is_some()
+    }
+    pub fn governor_title_count(&self, g: G) -> u8 {
+        (self.governors.earned[g as usize] | u8::from(self.has_governor(g))).count_ones() as u8
+    }
+    pub fn can_promote_governor(&self, promotion: GovernorPromotion) -> bool {
+        let g = promotion.governor();
+        let mask = self.governors.earned[g as usize] | 1;
+        self.governor_titles > 0
+            && self.has_governor(g)
+            && mask & promotion.bit() == 0
+            && mask & promotion.prerequisites() != 0
+    }
+    pub fn is_established(&self, g: G) -> bool {
+        let city = self.governor_assignments[g as usize];
+        city.is_some()
+            && self
+                .governors
+                .sites
+                .iter()
+                .any(|&(who, at, n)| who == g && at == city && n >= g.turns_to_establish())
+    }
+    pub fn unassign_governor(&mut self, city: CityId) {
+        if let Some(g) = self.governor_at(city) {
+            self.governors.earned[g as usize] |= 1;
+            self.governor_assignments[g as usize] = CityId::NONE;
+        }
+    }
+    pub fn advance_governors(&mut self) {
+        let mut seen = 0u8;
+        self.governors.sites.retain_mut(|(g, city, n)| {
+            if self.governor_assignments[*g as usize] == *city {
+                *n = (*n + 1).min(g.turns_to_establish());
+                seen |= 1 << (*g as usize);
+            } else {
+                *n = n.saturating_sub(1);
+            }
+            *n > 0
+        });
+        for g in G::ALL {
+            let city = self.governor_assignments[g as usize];
+            if city.is_some() && seen & (1 << (g as usize)) == 0 {
+                self.governors.sites.push((g, city, 1));
+            }
+        }
+    }
+}

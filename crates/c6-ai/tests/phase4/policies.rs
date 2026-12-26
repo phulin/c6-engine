@@ -267,3 +267,168 @@ fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
         assert_eq!(sim.state().players().get(A).unwrap().gold, gold + bonus);
     }
 }
+
+#[test]
+fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
+    use c6_rules::{GovernorKind::Victor, GovernorPromotion::*};
+    use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
+    let (r, _) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.player_mut(A).unwrap().governor_titles = 3;
+        slot(w, &["civil_prestige", "communications_office"]);
+        city
+    });
+    let promote = |promotion| Command::PromoteGovernor { promotion };
+    assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
+    sim.execute(
+        A,
+        Command::AssignGovernor {
+            governor: Victor,
+            city,
+        },
+    )
+    .unwrap();
+    let rt = SimRuntime::rebuild(sim.state());
+    let before = loyalty_per_turn_q8(r, sim.state(), &rt, city);
+    assert!(sim.validate(A, &promote(Embrasure)).is_err());
+    sim.execute(A, promote(GarrisonCommander)).unwrap();
+    assert_eq!(loyalty_per_turn_q8(r, sim.state(), &rt, city), before + 256);
+    assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
+    sim.validate(A, &promote(Embrasure)).unwrap();
+    let housing = economy::city_housing(r, sim.state(), city);
+    let amenities = economy::city_net_amenities(r, sim.state(), city);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    for turn in 1..=3 {
+        state
+            .world_mut(&mut log)
+            .player_mut(A)
+            .unwrap()
+            .advance_governors();
+        let active = i32::from(turn == 3);
+        assert_eq!(economy::city_housing(r, &state, city), housing + 2 * active);
+        assert_eq!(
+            economy::city_net_amenities(r, &state, city),
+            amenities + active
+        );
+    }
+    let restored: GameState = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    assert!(restored.players().get(A).unwrap().is_established(Victor));
+}
+
+#[test]
+fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
+    let (r, ids) = stock_rules();
+    let kind = r
+        .units
+        .iter()
+        .find(|u| u.flags.requires_inquisition)
+        .unwrap()
+        .kind;
+    for (card, charges, survives) in [(false, 3, false), (true, 2, true), (true, 1, false)] {
+        let (mut sim, (city, apostle, rel, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            let rival = found(w, B, 18);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                c6_state::ProductionItem::District {
+                    kind: ids.holy_site,
+                    plot: plot(3),
+                },
+            );
+            w.add_city_building(city, ids.temple);
+            let prophet = spawn(w, A, ids.great_prophet, 3);
+            let rel = c6_sim::progression::religion::apply_found_religion(
+                w,
+                A,
+                prophet,
+                city,
+                ids.belief_tithe,
+                ids.belief_work_ethic,
+            );
+            let prophet = spawn(w, B, ids.great_prophet, 18);
+            let other = c6_sim::progression::religion::apply_found_religion(
+                w,
+                B,
+                prophet,
+                rival,
+                ids.belief_tithe,
+                ids.belief_work_ethic,
+            );
+            w.edit_city(city, |c| {
+                c.religion_pressure = vec![(rel, 1000), (other, 400)]
+            });
+            if card {
+                slot(w, &["inquisition"]);
+            }
+            w.player_mut(A).unwrap().faith = 100000;
+            let apostle = spawn(w, A, ids.apostle, 3);
+            w.edit_unit(apostle, |u| {
+                u.charges = charges;
+                u.religion = Some(rel);
+            });
+            (city, apostle, rel, other)
+        });
+        let buy = Command::PurchaseFaith { city, unit: kind };
+        assert!(sim.validate(A, &buy).is_err());
+        sim.execute(A, Command::LaunchInquisition { apostle })
+            .unwrap();
+        assert_eq!(
+            sim.state()
+                .units()
+                .get(apostle)
+                .map(|u| (u.charges, u.movement)),
+            survives.then_some((1, MovementPoints::ZERO))
+        );
+        assert!(sim.state().players().get(A).unwrap().launched_inquisition);
+        sim.execute(A, buy).unwrap();
+        let inquisitor = sim
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == kind)
+            .unwrap()
+            .0;
+        sim.execute(A, Command::RemoveHeresy { inquisitor })
+            .unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.religion_pressure.contains(&(other, 100)));
+        assert!(c.religion_pressure.contains(&(rel, 1150)));
+    }
+}
+
+#[test]
+fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
+    let (r, _) = stock_rules();
+    let band = r
+        .units
+        .iter()
+        .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
+        .unwrap()
+        .kind;
+    for block in [false, true] {
+        let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 18);
+            if block {
+                slot(w, &["music_censorship"]);
+            }
+            let before = economy::city_net_amenities(r, w.state(), city);
+            w.edit_city(city, |c| c.population = 10);
+            assert_eq!(
+                economy::city_net_amenities(r, w.state(), city),
+                before - 4 - i32::from(block)
+            );
+            spawn(w, B, band, 4)
+        });
+        let v = PlayerView::from_simulator(&sim, B).unwrap();
+        assert_eq!(v.legal_step_moves(unit).contains(&plot(3)), !block);
+        assert_eq!(v.spatial_queries().route(unit, plot(3)).is_some(), !block);
+    }
+}

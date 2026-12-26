@@ -695,6 +695,7 @@ impl Navigation {
             to: self.tiles[i],
             dir,
             closed: !self.allowed(to),
+            owner: self.sites[i].owner,
             enemy_city: self.enemy_city(i),
             occupants: self.occupants[i],
         }

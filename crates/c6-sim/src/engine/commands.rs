@@ -140,6 +140,12 @@ pub enum Command {
         trader: UnitId,
         destination: CityId,
     },
+    LaunchInquisition {
+        apostle: UnitId,
+    },
+    RemoveHeresy {
+        inquisitor: UnitId,
+    },
     EvangelizeBelief {
         apostle: UnitId,
         belief: BeliefId,
@@ -162,6 +168,9 @@ pub enum Command {
     },
     SpreadReligion {
         unit: UnitId,
+    },
+    PromoteGovernor {
+        promotion: c6_rules::GovernorPromotion,
     },
     AssignGovernor {
         governor: GovernorKind,
@@ -435,6 +444,7 @@ pub(super) enum Plan {
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
     EstablishTradeRoute(c6_state::TradeRoute),
+    LaunchInquisition(UnitId, u8),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),
     FoundPantheon(BeliefId),
     FoundReligion {
@@ -457,6 +467,9 @@ pub(super) enum Plan {
         unit: UnitId,
         city: CityId,
         religion: c6_core::ReligionId,
+    },
+    PromoteGovernor {
+        promotion: c6_rules::GovernorPromotion,
     },
     AssignGovernor {
         governor: GovernorKind,

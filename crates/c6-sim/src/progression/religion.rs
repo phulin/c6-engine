@@ -202,8 +202,56 @@ pub fn can_spread_religion(
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<(CityId, ReligionId), &'static str> {
+    spread_target(rules, state, actor, unit_id, false)
+}
+
+pub(crate) fn inquisition_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> Result<u8, &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    let u = state.units().get(id).ok_or("unknown apostle")?;
+    let def = rules.unit(u.kind);
+    if u.owner != actor
+        || !def.flags.launch_inquisition
+        || u.movement.is_zero()
+        || state.board().owner(u.plot) != Some(actor)
+        || p.religion.is_none()
+        || p.launched_inquisition
+    {
+        return Err("cannot launch inquisition");
+    }
+    let cost = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::InquisitionCharges,
+        &EvalContext::for_player(actor),
+    ) as u8;
+    if cost == 0 && u.charges < def.charges {
+        return Err("apostle needs full base charges");
+    }
+    Ok(if cost < u.charges { cost } else { 0 })
+}
+
+pub(crate) fn spread_target(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+    purge: bool,
+) -> Result<(CityId, ReligionId), &'static str> {
     let u = state.units().get(unit_id).ok_or("unknown unit")?;
-    if u.owner != actor || !rules.unit(u.kind).flags.can_spread_religion {
+    let flags = rules.unit(u.kind).flags;
+    if u.owner != actor
+        || !(if purge {
+            flags.requires_inquisition
+        } else {
+            flags.can_spread_religion
+        })
+    {
         return Err("unit cannot spread religion");
     }
     if u.charges == 0 || u.movement.is_zero() {
@@ -214,12 +262,18 @@ pub fn can_spread_religion(
         .or_else(|| state.players().get(actor).and_then(|p| p.religion))
         .ok_or("no religion associated with unit")?;
     let geom = state.board().geometry();
-    let target = state
-        .cities()
-        .iter()
-        .find(|(_, c)| geom.distance(u.plot, c.plot) <= 1)
-        .map(|(cid, _)| cid)
-        .ok_or("must be adjacent to or inside a city to spread religion")?;
+    let target = std::iter::once(u.plot)
+        .chain(
+            geom.neighbors_raw(u.plot)
+                .iter()
+                .copied()
+                .filter(|id| id.is_some()),
+        )
+        .find_map(|plot| {
+            let (id, city) = state.city_at_plot(plot)?;
+            (city.owner == actor || (!purge && plot != u.plot)).then_some(id)
+        })
+        .ok_or("no eligible city in range")?;
     Ok((target, rel))
 }
 
@@ -246,19 +300,26 @@ pub fn apply_spread(
     } else {
         0
     };
-    let strength = 200 * (100 + extra) / 100;
+    let def = rules.unit(unit.kind);
+    let pressure = (2 * i32::from(def.religious_strength)
+        - i32::from(c6_state::Unit::MAX_HP - unit.hp))
+    .max(0);
+    let strength = pressure * (100 + extra.max(0)) / 100;
     let owner = unit.owner;
     let previous = city.majority_religion();
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
-    let remove =
-        modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval).clamp(0, 100);
+    let remove = (i32::from(def.religion_evict_percent)
+        + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
+    .clamp(0, 100);
     let first = world
         .state()
         .cities()
         .get(city_id)
         .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
-        if remove > 0 {
+        if remove == 100 {
+            c.religion_pressure.retain(|(id, _)| *id == religion);
+        } else if remove > 0 {
             for (id, n) in &mut c.religion_pressure {
                 if *id != religion {
                     *n = (i64::from(*n) * i64::from(100 - remove) / 100) as i32;

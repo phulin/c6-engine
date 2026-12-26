@@ -429,6 +429,8 @@ pub struct UnitFlags {
     #[serde(default)]
     pub protects_traders: bool,
     pub can_spread_religion: bool,
+    pub launch_inquisition: bool,
+    pub requires_inquisition: bool,
     pub theological_attack: bool,
     pub can_found_religion: bool,
     pub general_aura: bool,
@@ -471,6 +473,8 @@ pub struct UnitDef {
     pub maintenance: i32,
     /// Build/spread charges (`0` for normal combat units).
     pub charges: u8,
+    pub religion_evict_percent: u8,
+    pub faith_building: Option<BuildingKind>,
     pub prereq_tech: Option<TechKind>,
     pub prereq_civic: Option<CivicKind>,
     pub prereq_resource: Option<ResourceKind>,

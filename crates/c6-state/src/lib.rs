@@ -12,6 +12,7 @@ pub mod diplomacy;
 pub mod entities;
 pub mod espionage;
 pub mod game;
+pub mod governors;
 mod sparse;
 mod tribes;
 pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};

@@ -471,12 +471,8 @@ impl<'a> WorldMut<'a> {
                     }
                 }
             }
-            for assignment in &mut p.governor_assignments {
-                if *assignment == city_id {
-                    *assignment = CityId::NONE;
-                    p.governor_titles = p.governor_titles.saturating_add(1);
-                }
-            }
+            p.unassign_governor(city_id);
+            p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
         let routes: Vec<_> = self
             .state

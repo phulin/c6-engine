@@ -228,6 +228,13 @@ pub(super) fn predicate_matches(
             ctx.plot
                 .is_some_and(|p| state.board().owner(p) == Some(ctx.player))
         }),
+        Predicate::EstablishedTitles(n) => ctx
+            .city
+            .zip(state.players().get(ctx.player))
+            .is_some_and(|(city, p)| {
+                p.governor_at(city)
+                    .is_some_and(|g| p.is_established(g) && p.governor_title_count(g) >= *n)
+            }),
         Predicate::HasGovernor => ctx
             .city
             .is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),

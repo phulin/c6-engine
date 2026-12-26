@@ -372,6 +372,21 @@ impl Simulator {
                     actor,
                 );
             }
+            Plan::LaunchInquisition(apostle, cost) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.launched_inquisition = true;
+                }
+                if cost == 0 {
+                    world.remove_unit(apostle);
+                } else {
+                    world.edit_unit(apostle, |u| {
+                        u.charges -= cost;
+                        u.movement = MovementPoints::ZERO;
+                        u.acted_this_turn = true;
+                    });
+                }
+            }
             Plan::Evangelize(apostle, belief, rel) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 progression::religion::evangelize(&self.rules, &mut world, rel, apostle, belief);
@@ -438,6 +453,13 @@ impl Simulator {
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 progression::religion::apply_spread(&self.rules, &mut world, unit, city, religion);
+            }
+            Plan::PromoteGovernor { promotion } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.governor_titles -= 1;
+                    p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
+                }
             }
             Plan::AssignGovernor { governor, city } => {
                 let mut world = self.state.world_mut(&mut self.deltas);

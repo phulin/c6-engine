@@ -171,6 +171,7 @@ pub(super) struct Member {
     terrain: bool,
     free_disembark: bool,
     open: bool,
+    blocked_by: c6_core::BitMask64,
 }
 
 impl Member {
@@ -180,6 +181,7 @@ impl Member {
             to,
             dir,
             closed: false,
+            owner: None,
             enemy_city: false,
             occupants: Default::default(),
         };
@@ -209,6 +211,24 @@ impl Member {
                 && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
             free_disembark: f.free_disembark,
             open: f.ignores_closed_borders,
+            blocked_by: {
+                let mut mask = c6_core::BitMask64::EMPTY;
+                if def.promotion_class == c6_rules::UnitClass::RockBand {
+                    for (id, _) in s.players().iter() {
+                        if id != u.owner
+                            && modifiers::has_flag(
+                                r,
+                                s,
+                                RuleFlag::BlockRockBands,
+                                &modifiers::EvalContext::for_player(id),
+                            )
+                        {
+                            mask.insert(id.index());
+                        }
+                    }
+                }
+                mask
+            },
             ignores_zoc: f.ignores_zoc,
         })
     }
@@ -220,13 +240,14 @@ impl Member {
             to,
             dir,
             closed,
+            owner,
             enemy_city,
             occupants,
         } = edge;
         if to.blocked() {
             return Err(MoveError::Impassable);
         }
-        if closed && !self.open {
+        if closed && !self.open || owner.is_some_and(|id| self.blocked_by.contains(id.index())) {
             return Err(MoveError::ClosedBorders);
         }
         let bridge = self.domain == Domain::Land && to.bridge();
@@ -307,6 +328,7 @@ pub(super) struct Edge {
     pub to: TileNav,
     pub dir: usize,
     pub closed: bool,
+    pub owner: Option<c6_core::PlayerId>,
     pub enemy_city: bool,
     pub occupants: Occupants,
 }

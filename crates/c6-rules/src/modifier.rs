@@ -144,6 +144,8 @@ pub enum Channel {
     OuterDefenseStrength,
     RangedStrikeStrength,
     PlotCostPercent,
+    LoyaltyPerTitle,
+    InquisitionCharges,
     Triggered,
 }
 
@@ -229,6 +231,7 @@ pub enum RuleFlag {
     Martyr,
     PreventResourceHarvest,
     SkipFreeCity,
+    BlockRockBands,
     DisableInfluence,
     NoForeignHealing,
     DisableGrievanceDecay,
@@ -246,6 +249,7 @@ impl RuleFlag {
             | SkipFreeCity
             | NoForeignHealing
             | DisableGrievanceDecay
+            | BlockRockBands
             | DisableInfluence
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
@@ -392,6 +396,7 @@ pub enum Predicate {
     Settler,
     MilitaryUnit,
     HasGovernor,
+    EstablishedTitles(u8),
     SpecialtyDistricts(u8),
     ProducingWalls,
     ProducingBuildingIn(crate::DistrictRole),

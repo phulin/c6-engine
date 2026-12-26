@@ -337,6 +337,15 @@ impl Simulator {
             // Aggregate empire opening yields across all owned cities.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                if world
+                    .state()
+                    .players()
+                    .get(actor)
+                    .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
+                    && let Some(mut p) = world.player_mut(actor)
+                {
+                    p.advance_governors();
+                }
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
                 progression::space::advance(&self.rules, &mut world, actor, events);

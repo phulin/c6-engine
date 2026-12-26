@@ -62,6 +62,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                 cost: $cost, base_movement: $moves, sight: $sight, maintenance: $maintenance,
                 melee: $melee, ranged: $ranged, bombard: $bombard, range: $range, anti_air: $aa,
                 air_slots: $slots, religious_strength: $religion,
+                religion_evict_percent: match $key {"missionary"=>10,"apostle"=>25,"inquisitor"=>75,_=>0},
+                faith_building:match $key {"missionary"=>Some("shrine"),"apostle"|"inquisitor"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("faith prerequisite").kind),
                 charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
                 faith_cost: if flags.faith_purchase { $cost } else { 0 },
@@ -94,10 +96,10 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!("caravel", "Caravel", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean]);
     unit!("trader", "Trader", Land, Civilian, Civilian, Civic("foreign_trade"), 40, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, is_trader, ignores_closed_borders]);
     unit!("missionary", "Missionary", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 100, 3, 6, 0, "", 0, 0, "", "", [ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
-    unit!("apostle", "Apostle", Land, Civilian, Religious, Start, 200, 4, 2, 0, 0, 0, 0, 0, 0, 0, 110, 3, 15, 0, "", 0, 0, "", "", [theological_attack, ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
+    unit!("apostle", "Apostle", Land, Civilian, Religious, Start, 200, 4, 2, 0, 0, 0, 0, 0, 0, 0, 110, 3, 15, 0, "", 0, 0, "", "", [launch_inquisition, theological_attack, ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!("great_prophet", "Great Prophet", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, can_found_religion, untrainable]);
     unit!("great_general", "Great General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, general_aura, untrainable]);
-    unit!("inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [theological_attack, ignores_closed_borders, untrainable, faith_purchase]);
+    unit!("inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [requires_inquisition, theological_attack, ignores_closed_borders, untrainable, faith_purchase]);
     unit!("guru", "Guru", Land, Civilian, Religious, Start, 120, 4, 2, 0, 0, 0, 0, 0, 0, 0, 90, 0, 12, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
     unit!("warrior_monk", "Warrior Monk", Land, LandCombat, Melee, Start, 100, 3, 2, 2, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase]);
     unit!("archaeologist", "Archaeologist", Land, Civilian, Civilian, Civic("natural_history"), 400, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", []);

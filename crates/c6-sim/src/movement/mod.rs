@@ -201,6 +201,7 @@ pub fn evaluate_step(
         from: TileNav::live(rules, state, from),
         to: TileNav::live(rules, state, to),
         dir: dir as usize,
+        owner: b.owner(to),
         closed: !can_enter_territory(state, unit.owner, b.owner(to)),
         enemy_city: state
             .city_at_plot(to)

@@ -420,6 +420,37 @@ pub(super) fn attach(r: &mut Ruleset) {
         "national_identity",
         vec![m(Unit, WoundPenaltyDiscount, Always, AddPercent(50))],
     );
+    add(
+        "civil_prestige",
+        vec![
+            amenity(EstablishedTitles(2), 1),
+            m(City, Housing, EstablishedTitles(2), Add(2)),
+        ],
+    );
+    add(
+        "communications_office",
+        vec![m(City, LoyaltyPerTitle, Always, Add(1))],
+    );
+    add(
+        "inquisition",
+        vec![
+            m(Player, InquisitionCharges, Always, Add(1)),
+            m(
+                Unit,
+                TheologicalStrength,
+                All(vec![ReligiousUnit, FriendlyTerritory]),
+                Add(15),
+            ),
+            pct(Always, 0, 0, -25, 0),
+        ],
+    );
+    add(
+        "music_censorship",
+        vec![
+            amenity(PopulationAtLeast(10), -1),
+            ModifierDef::flag(crate::RuleFlag::BlockRockBands, Always),
+        ],
+    );
     let plot_discount = || m(City, PlotCostPercent, Always, AddPercent(-20));
     add("land_surveyors", vec![plot_discount()]);
     add(

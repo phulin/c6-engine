@@ -227,6 +227,10 @@ pub struct Player {
     pub gp_points: [i32; GreatPersonClass::COUNT],
     /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
     pub governor_titles: u8,
+    #[serde(default)]
+    pub governors: crate::governors::Governors,
+    #[serde(default)]
+    pub launched_inquisition: bool,
     pub governor_assignments: [CityId; GovernorKind::COUNT],
     /// Base & earned Trade Route capacity.
     pub trade_capacity: u8,
@@ -309,6 +313,8 @@ impl Player {
             tourism: TourismProgress::default(),
             gp_points: [0; GreatPersonClass::COUNT],
             governor_titles: 0,
+            governors: Default::default(),
+            launched_inquisition: false,
             governor_assignments: [CityId::NONE; GovernorKind::COUNT],
             trade_capacity: 0,
             barbarians_killed: 0,

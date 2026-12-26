@@ -23,7 +23,7 @@ pub fn can_assign_governor(
     if c.owner != actor {
         return Err("city not owned");
     }
-    let already_hired = p.governor_assignments[governor as usize].is_some();
+    let already_hired = p.has_governor(governor);
     if !already_hired && p.governor_titles == 0 {
         return Err("no governor titles available");
     }
@@ -40,9 +40,11 @@ pub fn apply_assign_governor(
     city: CityId,
 ) {
     if let Some(mut p) = world.player_mut(actor) {
-        if p.governor_assignments[governor as usize].is_none() {
+        p.unassign_governor(city);
+        if !p.has_governor(governor) {
             p.governor_titles = p.governor_titles.saturating_sub(1);
         }
+        p.governors.earned[governor as usize] |= 1;
         p.governor_assignments[governor as usize] = city;
     }
 }
@@ -197,8 +199,15 @@ fn local(
         Channel::LoyaltyPerTurn,
         &ctx,
     );
-    if city_has_governor(state, city.id) {
-        points += 8;
+    if let Some(g) = p.governor_at(city.id) {
+        points += 8 + i32::from(p.governor_title_count(g))
+            * sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::LoyaltyPerTitle,
+                &ctx,
+            );
     }
     if city.districts.iter().any(|&id| {
         state.districts().get(id).is_some_and(|d| {

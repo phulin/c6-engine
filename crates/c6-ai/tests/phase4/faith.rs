@@ -318,7 +318,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
                 belief("religious_unity"),
                 belief("work_ethic"),
             );
-            let first = spawn(w, A, ids.missionary, 19);
+            let first = spawn(w, A, ids.missionary, 20);
             let second = spawn(w, A, ids.missionary, 18);
             for unit in [first, second] {
                 w.edit_unit(unit, |u| u.religion = Some(religion));
@@ -334,8 +334,8 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.edit_city(minor, |c| c.religion_pressure.clear());
-    w.move_unit(first, plot(20));
-    w.move_unit(second, plot(19));
+    w.move_unit(first, plot(21));
+    w.move_unit(second, plot(20));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, Command::SpreadReligion { unit: second })
         .unwrap();
