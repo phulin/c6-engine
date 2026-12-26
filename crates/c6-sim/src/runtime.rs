@@ -11,6 +11,7 @@ use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
 pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
+    pub(crate) sight_changes: Vec<crate::visibility::units::Change>,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) seen_changes: Vec<PlotId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
@@ -24,6 +25,7 @@ impl SearchScratch {
         Self {
             paths: Default::default(),
             opening: Vec::new(),
+            sight_changes: Vec::new(),
             spotted: Vec::new(),
             seen_changes: Vec::new(),
             segment: Vec::new(),
@@ -43,6 +45,7 @@ pub struct SimRuntime {
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
     /// are rebuilt lazily after snapshot loading or a structural change.
+    pub(crate) unit_sight: Vec<Option<crate::visibility::units::Source>>,
     pub(crate) sight_paths: Vec<Vec<crate::visibility::SightCount>>,
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
@@ -62,6 +65,7 @@ impl SimRuntime {
             terrain: Default::default(),
             nav: Default::default(),
             plot_count,
+            unit_sight: Vec::new(),
             sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
             occupied: BitSet::new(plot_count),

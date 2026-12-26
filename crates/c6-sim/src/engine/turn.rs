@@ -98,13 +98,18 @@ impl Simulator {
                 _ => None,
             }));
         }
-        let movement = visibility::single_move(self.deltas.pending_sight());
+        let incremental = !dirty_vis.is_empty()
+            && visibility::units::plan(
+                &self.rules,
+                &self.state,
+                &mut self.runtime,
+                dirty_vis,
+                self.deltas.pending_sight(),
+            );
         let mut world = self.state.world_mut(&mut self.deltas);
-        if !dirty_vis.is_empty()
-            && !movement.is_some_and(|m| {
-                visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, dirty_vis, m)
-            })
-        {
+        if incremental {
+            visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
+        } else if !dirty_vis.is_empty() {
             visibility::refresh_player_mask(&self.rules, &mut world, &mut self.runtime, dirty_vis);
         }
         if !memory.is_empty() {

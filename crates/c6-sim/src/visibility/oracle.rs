@@ -138,12 +138,18 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
             );
             let row = std::mem::take(&mut rt.sight_paths[recipient.index()]);
             let old = rt.sight_paths[owner.index()].clone();
-            let step = (owner, from, to, unit);
+            let step = [c6_state::Delta::UnitMoved {
+                owner,
+                from,
+                to,
+                id: unit,
+            }];
             let mask = super::recipients(w.state(), c6_core::BitMask64::bit(owner.index()));
-            assert!(!super::refresh_move(rules, &mut w, &mut rt, mask, step));
+            assert!(!super::units::plan(rules, w.state(), &mut rt, mask, &step));
             assert_eq!(rt.sight_paths[owner.index()], old);
             rt.sight_paths[recipient.index()] = row;
-            assert!(super::refresh_move(rules, &mut w, &mut rt, mask, step));
+            assert!(super::units::plan(rules, w.state(), &mut rt, mask, &step));
+            super::units::publish(rules, &mut w, &mut rt, mask);
             for id in [owner, recipient, ally, minor] {
                 let a = w.state().players().get(id).unwrap();
                 let b = expected.players().get(id).unwrap();
@@ -158,5 +164,58 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
             }
             assert_eq!(w.state().diplomacy(), expected.diplomacy());
         }
+    }
+}
+
+#[test]
+fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
+    use crate::{MatchConfig, SimRuntime, Simulator};
+    use c6_core::PlayerId;
+    let (r, ids) = c6_rules::stock_rules();
+    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(1);
+    let minor = PlayerId::new(2);
+    let mut rt = SimRuntime::rebuild(&state);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.add_envoys(a, minor, 3);
+    super::refresh_all(r, &mut w, &mut rt);
+    let mut scout = *w
+        .state()
+        .units()
+        .get(w.state().players().get(minor).unwrap().units[0])
+        .unwrap();
+    scout.kind = ids.scout;
+    scout.plot = PlotId::new(0);
+    let mut id = scout.id;
+    for step in 0..4 {
+        log.clear();
+        let mut w = state.world_mut(&mut log);
+        match step {
+            0 => id = w.spawn_unit(scout),
+            1 => {
+                w.move_unit(id, PlotId::new(1));
+                w.transfer_unit(id, b);
+            }
+            2 => {
+                w.remove_unit(id);
+                id = w.spawn_unit(scout);
+            }
+            _ => {
+                w.remove_unit(id);
+            }
+        }
+        rt.sync_spatial(&state, &mut log);
+        let mask = rt.dirty_visibility_mask(&state, &log);
+        assert!(super::units::plan(
+            r,
+            &state,
+            &mut rt,
+            mask,
+            log.pending_sight()
+        ));
+        super::units::publish(r, &mut state.world_mut(&mut log), &mut rt, mask);
+        super::verify_sight(r, &state, &rt, mask);
     }
 }

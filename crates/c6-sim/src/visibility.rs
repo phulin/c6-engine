@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod oracle;
 mod rays;
+pub(crate) mod units;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
@@ -394,6 +395,7 @@ fn rebuild_paths(
     paths: &mut [SightCount],
     visible: &mut BitSet,
     detection: &mut BitSet,
+    sources: Option<&mut [Option<units::Source>]>,
 ) {
     paths.fill(SightCount::default());
     visible.clear();
@@ -407,7 +409,7 @@ fn rebuild_paths(
         }
     };
     // Share direct sources only. A friend's allies cannot relay their sight.
-    add_sources(rules, state, player, &mut add);
+    add_sources(rules, state, player, sources, &mut add);
     if player.kind == c6_state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
             if !source.alive || id == player.id {
@@ -419,7 +421,7 @@ fn rebuild_paths(
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
-                add_sources(rules, state, source, &mut add);
+                add_sources(rules, state, source, None, &mut add);
             }
         }
     }
@@ -429,19 +431,16 @@ fn add_sources(
     rules: &CompiledRules,
     state: &GameState,
     player: &Player,
+    mut sources: Option<&mut [Option<units::Source>]>,
     mut add: impl FnMut(usize, bool),
 ) {
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
-            unit_sight(
-                state.board(),
-                u.plot,
-                sight_range(rules, state, u),
-                elevated(rules, state.board(), state.districts(), u.plot),
-                through_features(rules, state, u),
-                rules.unit(u.kind),
-                &mut add,
-            );
+            let source = units::Source::resolve(rules, state, u);
+            if let Some(index) = &mut sources {
+                index[id.index()] = Some(source);
+            }
+            source.visit(rules, state.board(), state.districts(), &mut add);
         }
     }
     for flight in state.flights() {
@@ -547,124 +546,6 @@ fn detect_contacts(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerI
     }
 }
 
-/// Only a single displacement with no board, ownership, or research changes can
-/// take this path. Other actions and cold snapshots use the full computation.
-pub(crate) fn single_move(
-    entries: &[Delta],
-) -> Option<(PlayerId, PlotId, PlotId, c6_core::UnitId)> {
-    let mut movement = None;
-    for entry in entries {
-        match *entry {
-            Delta::UnitChanged { .. }
-            | Delta::OrderChanged { .. }
-            | Delta::DiplomaticOpinionChanged { .. }
-            | Delta::RaidCooldownChanged { .. }
-            | Delta::TribeChanged { .. } => {}
-            Delta::UnitMoved {
-                id,
-                owner,
-                from,
-                to,
-            } if movement.is_none() => {
-                movement = Some((owner, from, to, id));
-            }
-            _ => return None,
-        }
-    }
-    movement
-}
-
-pub(crate) fn refresh_move(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: &mut SimRuntime,
-    targets: BitMask64,
-    (pid, from, to, unit): (PlayerId, PlotId, PlotId, c6_core::UnitId),
-) -> bool {
-    // A cold recipient forces a rebuild for the whole group. Preflight all
-    // rows before changing any counters so a fallback cannot double-add.
-    let state = world.state();
-    debug_assert_eq!(targets, recipients(state, BitMask64::bit(pid.index())));
-    for i in targets.iter_ones() {
-        let id = PlayerId::from_index(i);
-        if !state
-            .players()
-            .get(id)
-            .is_some_and(|p| p.alive && (id == pid || p.kind == c6_state::PlayerKind::Major))
-            || runtime
-                .sight_paths
-                .get(i)
-                .is_none_or(|row| row.len() != state.board().plot_count())
-        {
-            return false;
-        }
-    }
-    let Some(u) = world.state().units().get(unit) else {
-        return false;
-    };
-    let source = rules.unit(u.kind);
-    let through = through_features(rules, world.state(), u);
-    let sight = sight_range(rules, world.state(), u);
-    for i in targets.iter_ones() {
-        let paths = &mut runtime.sight_paths[i];
-        world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
-            // Add before subtracting so overlapping footprints stay visible.
-            unit_sight(
-                b,
-                to,
-                sight,
-                elevated(rules, b, districts, to),
-                through,
-                source,
-                |i, detected| {
-                    if detected {
-                        paths[i].detected += 1;
-                        if paths[i].detected == 1 {
-                            p.detection.insert(i);
-                        }
-                    }
-                    paths[i].visible += 1;
-                    if paths[i].visible == 1 {
-                        p.visible.insert(i);
-                        p.discovered.insert(i);
-                        let plot = PlotId::from_index(i);
-                        let memory = snapshot(rules, b, districts, Some(p), plot);
-                        if p.remembered[i] != memory {
-                            runtime.terrain.changed(p.id, plot);
-                            p.remembered[i] = memory;
-                        }
-                    }
-                },
-            );
-            unit_sight(
-                b,
-                from,
-                sight,
-                elevated(rules, b, districts, from),
-                through,
-                source,
-                |i, detected| {
-                    if detected {
-                        paths[i].detected -= 1;
-                        if paths[i].detected == 0 {
-                            p.detection.remove(i);
-                        }
-                    }
-                    paths[i].visible -= 1;
-                    if paths[i].visible == 0 {
-                        p.visible.remove(i);
-                    }
-                },
-            );
-        });
-    }
-    // Contact tests consult the other player's visibility too.
-    for i in targets.iter_ones() {
-        detect_contacts(rules, world, PlayerId::from_index(i));
-    }
-    true
-}
-
 /// Visibility itself is unchanged for these players. Preserve the old
 /// snapshot under fog, and apply each observer's resource reveal rules.
 pub(crate) fn refresh_memory(
@@ -695,6 +576,7 @@ pub fn refresh_player_mask(
 ) {
     let state = world.state();
     let plots = state.board().plot_count();
+    runtime.unit_sight.resize(state.units().slot_count(), None);
     runtime
         .sight_paths
         .resize_with(state.players().slot_count(), Vec::new);
@@ -707,7 +589,15 @@ pub fn refresh_player_mask(
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
-        rebuild_paths(rules, world.state(), player, paths, visible, detection);
+        rebuild_paths(
+            rules,
+            world.state(),
+            player,
+            paths,
+            visible,
+            detection,
+            Some(&mut runtime.unit_sight),
+        );
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 p.detection = BitSet::new(plots);
@@ -759,7 +649,17 @@ pub(crate) fn verify_sight(
             &mut paths,
             &mut expected,
             &mut detection,
+            None,
         );
+        for &id in &player.units {
+            if let Some(u) = state.units().get(id) {
+                assert_eq!(
+                    runtime.unit_sight[id.index()],
+                    Some(units::Source::resolve(rules, state, u)),
+                    "unit sight source drifted for {id:?}"
+                );
+            }
+        }
         assert_eq!(player.detection, detection, "detection drifted for {pid:?}");
         assert_eq!(
             runtime.sight_paths[i], paths,
