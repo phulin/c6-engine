@@ -233,6 +233,7 @@ impl Member {
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
                     || def.early_embark.is_some_and(|t| p.has_tech(t))),
             ocean: f.can_enter_ocean
+                || ability(RuleFlag::OceanAccess)
                 || (def.domain == Domain::Sea
                     && p.gp_bonuses.contains(
                         c6_rules::great_people::actions::Legacy::OceanNavigation as usize,

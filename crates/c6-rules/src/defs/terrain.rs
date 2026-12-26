@@ -59,9 +59,12 @@ pub enum Feature {
     VolcanicSoil = 8,
     Lake = 9,
     Volcano = 10,
+    GeothermalFissure = 11,
 }
 
 impl Feature {
+    pub const COUNT: usize = Self::GeothermalFissure as usize + 1;
+
     /// Additional movement cost (whole points) for entering a tile with this feature.
     #[inline]
     pub const fn movement_surcharge(self) -> u32 {
@@ -106,6 +109,7 @@ impl Feature {
             Self::Reef => Yields::whole(1, 1, 0, 0, 0, 0),
             // Eruptions roll individual permanent yields.
             Self::VolcanicSoil => Yields::ZERO,
+            Self::GeothermalFissure => Yields::whole(0, 0, 0, 1, 0, 0),
             Self::None | Self::Ice | Self::Lake | Self::Volcano => Yields::ZERO,
         }
     }

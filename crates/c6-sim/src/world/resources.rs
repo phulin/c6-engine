@@ -77,7 +77,7 @@ impl Candidates {
         let mut near_ice = vec![false; n];
         let mut coast = 0;
         let mut continents = Vec::new();
-        let mut by_site = [None; Terrain::COUNT * 4 * (Feature::Volcano as usize + 1)];
+        let mut by_site = [None; Terrain::COUNT * 4 * Feature::COUNT];
         for i in 0..n {
             let p = PlotId::from_index(i);
             let id = b.continent(p) as usize;

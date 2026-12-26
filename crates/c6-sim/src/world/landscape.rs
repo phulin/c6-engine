@@ -4,7 +4,7 @@ use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{Board, WorldMut};
 
-fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
+pub(super) fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
         .neighbors_raw(p)
         .into_iter()

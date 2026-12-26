@@ -26,6 +26,7 @@ pub mod modifier;
 pub mod natural;
 mod promotions;
 mod research;
+pub mod starts;
 mod structures;
 pub mod training;
 mod traits;

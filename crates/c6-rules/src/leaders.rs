@@ -126,6 +126,8 @@ pub struct LeaderDef {
     pub replaces_rainforest_science: bool,
     pub citizen_names: u8,
     pub bias: StartBias,
+    #[serde(default)]
+    pub start: crate::starts::Start,
     pub unlocks: Vec<Unlock>,
     pub abilities: Vec<ModifierDef>,
     pub civilization_abilities: Vec<ModifierDef>,
@@ -528,6 +530,7 @@ impl Leader {
             },
             civilization,
             bias,
+            start: crate::starts::Start::major(r, civilization),
             unlocks: unlocks.to_vec(),
             abilities: vec![],
             civilization_abilities: vec![],

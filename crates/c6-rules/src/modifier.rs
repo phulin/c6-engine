@@ -330,6 +330,7 @@ pub enum RuleFlag {
     IgnoreRangedDistrictPenalty,
     EscortMobility,
     IgnoreShores,
+    OceanAccess,
 }
 }
 

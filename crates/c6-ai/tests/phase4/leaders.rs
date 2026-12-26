@@ -3,10 +3,67 @@ use c6_rules::{Leader, Unlock};
 use c6_sim::MatchConfig;
 use c6_sim::{MovementOrder, UnitOrder};
 
+fn next_round(sim: &mut Simulator) {
+    for _ in 0..sim.state().players().len() {
+        let actor = sim.state().active_player();
+        sim.execute(actor, Command::EndTurn).unwrap();
+        if sim.state().active_player() == A {
+            return;
+        }
+    }
+    panic!("turn did not return to the first player");
+}
+
 fn open(leader: Leader) -> (Simulator, CityId) {
     let mut sim = Simulator::new_stock_with_leaders(MatchConfig::default(), &[leader])
         .with_runtime_verification(true);
     let settler = sim.state().players().get(A).unwrap().units[0];
+    if leader == Leader::Kupe {
+        let start = sim.state().units().get(settler).unwrap();
+        assert!(start.embarked);
+        assert_eq!(sim.state().board().terrain(start.plot), Terrain::Ocean);
+        assert_eq!(start.movement, MovementPoints::from_whole(4));
+        let b = sim.state().board();
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let path = b
+            .geometry()
+            .neighborhood(start.plot, b.geometry().width())
+            .filter(|&p| b.is_passable_land(p) && b.natural_wonder(p).is_none())
+            .find_map(|goal| {
+                c6_sim::movement::route(
+                    sim.rules(),
+                    sim.state(),
+                    &mut rt,
+                    settler,
+                    goal,
+                    c6_sim::movement::NavView::Actual,
+                    b.plot_count() * 4,
+                )
+                .map(<[_]>::to_vec)
+            })
+            .unwrap();
+        let mut turn = 0;
+        for step in path {
+            let to = step.plot;
+            while turn < step.turn {
+                next_round(&mut sim);
+                turn += 1;
+            }
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit { unit: settler, to }),
+            )
+            .unwrap();
+            assert_eq!(
+                sim.state().units().get(settler).unwrap().movement,
+                step.remaining
+            );
+        }
+        if sim.state().units().get(settler).unwrap().movement.is_zero() {
+            next_round(&mut sim);
+        }
+        assert!(!sim.state().units().get(settler).unwrap().embarked);
+    }
     sim.execute(
         A,
         Command::Unit(UnitOrder::FoundCity {

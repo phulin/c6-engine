@@ -15,6 +15,7 @@ mod resources;
 pub use resources::{ResourceAbundance, can_place_resource};
 mod roster;
 mod setup;
+mod starts;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
 pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
 
@@ -314,37 +315,51 @@ pub fn generate_with_options(
     resources::place(rules, &mut world, stock, options.resources);
 
     // 4. Create Players: Major Civs, City-States, and Barbarian player.
-    let total_settled = cfg.major_players as usize + roster.len();
+    let mut candidates = Vec::new();
+    let start_plots = if let Some(stock) = stock {
+        starts::place(
+            rules,
+            ids,
+            &mut world,
+            stock,
+            cfg.major_players.into(),
+            leaders,
+            &roster,
+            &bases,
+        )
+    } else {
+        // Explicit, unlisted custom boards keep their original placement policy.
+        let total_settled = cfg.major_players as usize + roster.len();
 
-    // Pick well-spaced fertile land start positions.
-    let mut candidates: Vec<PlotId> = (0..plot_count)
-        .map(PlotId::from_index)
-        .filter(|&p| {
-            let t = world.state().board().terrain(p);
-            world.state().board().natural_wonder(p).is_none()
-                && matches!(t, Terrain::Grassland | Terrain::Plains)
-        })
-        .collect();
-    world.map_rng().shuffle(&mut candidates);
+        // Pick well-spaced fertile land start positions.
+        candidates = (0..plot_count)
+            .map(PlotId::from_index)
+            .filter(|&p| {
+                let t = world.state().board().terrain(p);
+                world.state().board().natural_wonder(p).is_none()
+                    && matches!(t, Terrain::Grassland | Terrain::Plains)
+            })
+            .collect();
+        world.map_rng().shuffle(&mut candidates);
 
-    let biases: Vec<_> = leaders
-        .iter()
-        .take(cfg.major_players as usize)
-        .map(|&l| {
-            rules
-                .leader(Some(l))
-                .map_or(c6_rules::StartBias::None, |d| d.bias)
-        })
-        .collect();
-    let start_plots = landscape::starts(
-        world.state().board(),
-        &candidates,
-        cfg.major_players as usize,
-        total_settled,
-        continents,
-        &biases,
-    );
-
+        let biases: Vec<_> = leaders
+            .iter()
+            .take(cfg.major_players as usize)
+            .map(|&l| {
+                rules
+                    .leader(Some(l))
+                    .map_or(c6_rules::StartBias::None, |d| d.bias)
+            })
+            .collect();
+        landscape::starts(
+            world.state().board(),
+            &candidates,
+            cfg.major_players as usize,
+            total_settled,
+            continents,
+            &biases,
+        )
+    };
     // Major players start with 1 Settler + 1 Warrior on their start plot.
     for i in 0..cfg.major_players as usize {
         let pid = world.add_player(Player::new(
@@ -361,13 +376,22 @@ pub fn generate_with_options(
         if let Some(def) = rules.leader(leaders.get(i).copied()) {
             crate::traits::initialize(rules, &mut world, pid, def);
         }
-        if let Some(&start) = start_plots.get(i) {
+        if let Some(start) = start_plots.get(i).copied().and_then(PlotId::into_option) {
             world.player_mut(pid).unwrap().set_start_plot(Some(start));
-            spawn_unit(rules, &mut world, pid, ids.settler, start, None);
             let warrior = rules
                 .leader(leaders.get(i).copied())
                 .map_or(ids.warrior, |d| d.unit(ids.warrior));
-            spawn_unit(rules, &mut world, pid, warrior, start, None);
+            for kind in [ids.settler, warrior] {
+                let id = spawn_unit(rules, &mut world, pid, kind, start, None);
+                if world.state().board().terrain(start).is_water() {
+                    world.edit_unit(id, |u| u.embarked = true);
+                    let mp = crate::movement::max_movement(rules, world.state(), id);
+                    world.edit_unit(id, |u| {
+                        u.movement = mp;
+                        u.movement_start = mp;
+                    });
+                }
+            }
         }
     }
 
@@ -386,7 +410,11 @@ pub fn generate_with_options(
         );
         minor.city_state = Some(identity);
         let pid = world.add_player(minor);
-        if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
+        if let Some(start) = start_plots
+            .get(cfg.major_players as usize + i)
+            .copied()
+            .and_then(PlotId::into_option)
+        {
             world.player_mut(pid).unwrap().set_start_plot(Some(start));
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
             spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
@@ -409,7 +437,9 @@ pub fn generate_with_options(
     }
 
     // Tribal Villages.
-    if cfg.tribal_villages {
+    if cfg.tribal_villages && stock.is_some() {
+        starts::villages(&mut world, &start_plots);
+    } else if cfg.tribal_villages {
         let village_target = (plot_count / 120).clamp(3, 24);
         let mut placed = 0;
         for &cand in &candidates {

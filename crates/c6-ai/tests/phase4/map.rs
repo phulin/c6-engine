@@ -69,7 +69,13 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
             );
         }
         if count == 6 {
-            assert_ne!(b.continent(starts[0]), b.continent(starts[1]));
+            // The major regions are visited in reverse fertility order.
+            // The first two players can be on the same continent.
+            let continents: Vec<_> = starts[..count as usize]
+                .iter()
+                .map(|&p| b.continent(p))
+                .collect();
+            assert_eq!(continents, [1, 1, 1, 2, 2, 2]);
         }
     }
 }

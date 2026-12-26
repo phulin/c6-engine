@@ -43,6 +43,7 @@ impl Distribution {
                 }
             }
             Feature::Floodplains => flood(flat),
+            Feature::GeothermalFissure => return false,
             _ => 1 << (16 + feature as u8),
         };
         self.sites & mask != 0
