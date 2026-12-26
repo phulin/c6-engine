@@ -445,6 +445,10 @@ pub fn sum_i32(
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
+            ModifierOp::BankruptcyAmenities => {
+                let loss = state.players().get(ctx.player).map_or(0, |p| i32::from(p.bankruptcy_amenities));
+                total = total.saturating_sub(loss);
+            }
             ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
             _ => {}
         }

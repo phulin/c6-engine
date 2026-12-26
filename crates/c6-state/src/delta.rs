@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
+    TreasuryChanged { player: PlayerId },
     CongressChanged,
     SightChanged { owner: PlayerId },
     UnitSpawned {
@@ -168,7 +169,7 @@ impl DeltaLog {
             Delta::SightChanged { .. } | Delta::PlayerResearchChanged { .. } => {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
-            Delta::CongressChanged | Delta::ReligionChanged { .. } | Delta::AgeChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
+            Delta::TreasuryChanged { .. } | Delta::CongressChanged | Delta::ReligionChanged { .. } | Delta::AgeChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
                 self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::FullRebuild => {

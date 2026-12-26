@@ -458,11 +458,7 @@ impl Simulator {
                 .into_iter()
                 .flat_map(|p| p.units.iter())
                 .filter_map(|&uid| self.state.units().get(uid))
-                .map(|u| {
-                    (self.rules.unit(u.kind).maintenance * u.formation.cost_percent() / 100
-                        - unit_disc)
-                        .max(0)
-                })
+                .map(|u| economy::treasury::upkeep(&self.rules, u, unit_disc))
                 .sum();
 
             // 1. Science.
@@ -481,8 +477,15 @@ impl Simulator {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let net_gold = (total.gold as i64) - ((bldg_maint + unit_maint) as i64) * 100;
+                economy::treasury::settle(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    net_gold,
+                    unit_disc,
+                    events,
+                );
                 if let Some(p) = world.player_mut(actor) {
-                    p.gold = (p.gold + net_gold).max(0);
                     p.faith = p.faith.saturating_add(total.faith.max(0) as i64);
                 }
             }

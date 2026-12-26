@@ -246,6 +246,15 @@ pub enum GameEvent {
         player: PlayerId,
         civic: CivicKind,
     },
+    Bankruptcy {
+        player: PlayerId,
+        deficit: i64,
+        amenity_loss: u16,
+    },
+    UnitDisbanded {
+        player: PlayerId,
+        unit: UnitId,
+    },
     CongressOpened,
     ResolutionPassed(c6_state::congress::Resolution),
     DealChanged {

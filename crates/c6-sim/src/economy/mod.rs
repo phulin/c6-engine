@@ -7,6 +7,7 @@ pub mod power;
 pub mod queue;
 pub mod settlement;
 pub mod trade;
+pub mod treasury;
 pub mod yields;
 
 pub use construction::*;

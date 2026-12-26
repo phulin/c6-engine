@@ -104,6 +104,8 @@ pub struct Player {
     pub original_capital: CityId,
     /// Gold treasury in hundredths (`1.00 gold == 100`).
     pub gold: i64,
+    #[serde(default)]
+    pub bankruptcy_amenities: u16,
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
@@ -199,6 +201,7 @@ impl Player {
             capital: CityId::NONE,
             original_capital: CityId::NONE,
             gold: 0,
+            bankruptcy_amenities: 0,
             faith: 0,
             era: Era::Ancient,
             age: c6_rules::Age::Normal,

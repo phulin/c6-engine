@@ -108,6 +108,13 @@ impl<'a> WorldMut<'a> {
         self.state.players.get_mut(id)
     }
 
+    pub fn set_treasury(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
+        let p = self.state.players.get_mut(player).unwrap();
+        p.gold = balance;
+        p.bankruptcy_amenities = amenity_loss;
+        self.deltas.push(Delta::TreasuryChanged { player });
+    }
+
     pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut Player)) {
         if let Some(p) = self.state.players.get_mut(id) {
             update(p);

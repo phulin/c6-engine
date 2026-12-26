@@ -146,6 +146,10 @@ impl<'de> Deserialize<'de> for BitMask192 {
 }
 
 impl BitMask192 {
+    pub fn count(&self) -> u32 {
+        self.0.iter().map(|v| v.count_ones()).sum()
+    }
+
     #[inline]
     pub fn contains(&self, index: usize) -> bool {
         index < 192 && self.0[index / 64] & (1 << (index % 64)) != 0

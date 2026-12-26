@@ -100,6 +100,7 @@ pub enum RuleFlag {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
     Add(i32),
+    BankruptcyAmenities,
     AddYields(Yields),
     PerConvertedCity(Yields),
     PerFollowers(Yields, u16),
