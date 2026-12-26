@@ -143,13 +143,12 @@ pub fn can_found_religion(
         })
     });
     if !has_holy_site
-        && modifiers::sum_i32(
+        && !modifiers::has_flag(
             rules,
             state,
-            TargetKind::City,
-            Channel::ProphetSite,
+            c6_rules::RuleFlag::ProphetSite,
             &EvalContext::for_city(actor, city_id),
-        ) == 0
+        )
     {
         return Err("city requires a completed Holy Site");
     }

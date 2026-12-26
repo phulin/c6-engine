@@ -65,7 +65,7 @@ pub enum Channel {
     InspirationPercent = 19,
     AttackRange = 20,
     ExtraAttacks = 21,
-    UnitAbilities = 22,
+    Abilities = 22,
     AirSlots = 23,
     SpreadCharges = 24,
     BorderGrowthPercent = 25,
@@ -93,33 +93,22 @@ pub enum Channel {
     GpFavor,
     ForeignWorkPressure,
     TradeCapacity,
-    AutomaticTheme,
-    MissionaryTerrain,
-    MonasticIsolation,
     HarvestFaith,
     Healing,
     GreatPersonPointsFlat,
-    JesuitEducation,
-    FaithUnit,
-    HolySiteBomb,
-    ConvertNewCities,
     EnvoyPressure,
     ConversionEnvoys,
     RelicPercent,
     EconomicSlots,
     DiplomaticSlots,
     Appeal,
-    ProphetSite,
-    DoubleNavalTraining,
     FavorPerSuzerainty,
     MomentScore,
     GreatPersonFlat,
     LoyaltyFloor,
-    Martyr,
     PressureRemoval,
     ConversionGold,
     ReligiousTourismPenalty,
-    ProtectReligiousTourism,
     ProjectProductionPercent,
     SpaceProductionPercent,
     CityPower,
@@ -129,6 +118,40 @@ pub enum Channel {
 
 impl Channel {
     pub const COUNT: usize = Self::Triggered as usize + 1;
+
+    /// The scalar unit belongs to the channel, including percentage discounts.
+    pub const fn scalar(self, value: i32) -> ModifierOp {
+        use Channel::*;
+        match self {
+            YieldPercent
+            | UnitProductionPercent
+            | BuildingProductionPercent
+            | DistrictProductionPercent
+            | WonderProductionPercent
+            | PurchaseDiscountPercent
+            | GrowthPercent
+            | CitizenPressurePercent
+            | EurekaPercent
+            | InspirationPercent
+            | BorderGrowthPercent
+            | FaithPurchaseDiscount
+            | PressurePercent
+            | DistrictAdjacencyPercent
+            | HolySiteProductionPercent
+            | SpreadStrength
+            | GreatPersonPointsPercent
+            | SpyTimePercent
+            | LevyDiscount
+            | HarvestFaith
+            | RelicPercent
+            | PressureRemoval
+            | ReligiousTourismPenalty
+            | ProjectProductionPercent
+            | SpaceProductionPercent
+            | TourismPercent => ModifierOp::AddPercent(value),
+            _ => ModifierOp::Add(value),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -144,6 +167,30 @@ pub enum RuleFlag {
     ExertZoneOfControl,
     Concealed,
     SeeThroughFeatures,
+    AutomaticTheme,
+    MissionaryTerrain,
+    MonasticIsolation,
+    JesuitEducation,
+    FaithUnit,
+    HolySiteBomb,
+    ConvertNewCities,
+    ProphetSite,
+    DoubleNavalTraining,
+    Martyr,
+    ProtectReligiousTourism,
+}
+
+impl RuleFlag {
+    pub const fn target(self) -> TargetKind {
+        use RuleFlag::*;
+        match self {
+            AutomaticTheme | ConvertNewCities | ProtectReligiousTourism => TargetKind::Player,
+            JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
+                TargetKind::City
+            }
+            _ => TargetKind::Unit,
+        }
+    }
 }
 
 /// A grant determines its trigger. The compiler can never register a kill
@@ -303,6 +350,39 @@ pub struct CompiledModifier {
 }
 
 impl ModifierDef {
+    pub fn flag(flag: RuleFlag, predicate: Predicate) -> Self {
+        Self {
+            target: flag.target(),
+            channel: Channel::Abilities,
+            predicate,
+            op: ModifierOp::SetFlag(flag),
+        }
+    }
+
+    fn compatible(&self) -> bool {
+        use Channel::*;
+        use ModifierOp::*;
+        let yields = matches!(
+            self.channel,
+            YieldFlat | LocalYieldPercent | TradeSent | TradeReceived | DistrictAdjacencyFlat
+        );
+        match self.op {
+            Grant(g) => {
+                self.channel == Triggered && self.target == Self::grant(g, Predicate::Always).target
+            }
+            SetFlag(f) => self.channel == Abilities && self.target == f.target(),
+            Add(n) | AddPercent(n) => {
+                !yields
+                    && !matches!(self.channel, Triggered | Abilities)
+                    && self.op == self.channel.scalar(n)
+            }
+            BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..) => {
+                self.channel == Amenities
+            }
+            _ => yields,
+        }
+    }
+
     pub fn grant(grant: Grant, predicate: Predicate) -> Self {
         let target = match grant.hook() {
             ModifierHook::GameStart => TargetKind::Player,
@@ -337,16 +417,22 @@ impl CompiledModifiers {
     }
 
     const HOOKS: usize = TargetKind::COUNT * Channel::COUNT;
-    const STRIDE: usize = Self::HOOKS + ModifierHook::CampCleared as usize + 1;
+    const FLAGS: usize = Self::HOOKS + ModifierHook::CampCleared as usize + 1;
+    const STRIDE: usize = Self::FLAGS + RuleFlag::ProtectReligiousTourism as usize + 1;
 
     fn index(def: &ModifierDef) -> usize {
         match def.op {
+            ModifierOp::SetFlag(f) => Self::FLAGS + f as usize,
             ModifierOp::Grant(g) => Self::HOOKS + g.hook() as usize,
             _ => Self::bucket_index(def.target, def.channel),
         }
     }
 
     pub fn compile(rules: &Ruleset) -> Self {
+        Self::try_compile(rules).expect("invalid modifier in ruleset")
+    }
+
+    pub fn try_compile(rules: &Ruleset) -> Result<Self, (ModifierSource, Channel, ModifierOp)> {
         let mut buckets = vec![Vec::new(); Self::STRIDE];
         let mut push = |source: ModifierSource, list: &[ModifierDef]| {
             for def in list {
@@ -425,11 +511,14 @@ impl CompiledModifiers {
             entries.append(&mut bucket);
             offsets.push(u32::try_from(entries.len()).expect("modifier index overflow"));
         }
-        Self {
+        if let Some(m) = entries.iter().find(|m| !m.def.compatible()) {
+            return Err((m.source, m.def.channel, m.def.op));
+        }
+        Ok(Self {
             entries,
             offsets,
             promotion_sources,
-        }
+        })
     }
 
     #[inline]
@@ -443,7 +532,24 @@ impl CompiledModifiers {
         leader: Option<crate::Leader>,
         hook: ModifierHook,
     ) -> impl Iterator<Item = &CompiledModifier> {
-        let index = Self::HOOKS + hook as usize;
+        self.indexed(leader, Self::HOOKS + hook as usize)
+    }
+
+    #[inline]
+    pub fn flags(
+        &self,
+        leader: Option<crate::Leader>,
+        flag: RuleFlag,
+    ) -> impl Iterator<Item = &CompiledModifier> {
+        self.indexed(leader, Self::FLAGS + flag as usize)
+    }
+
+    #[inline]
+    fn indexed(
+        &self,
+        leader: Option<crate::Leader>,
+        index: usize,
+    ) -> impl Iterator<Item = &CompiledModifier> {
         self.bucket(index).iter().chain(
             leader
                 .into_iter()
@@ -490,7 +596,11 @@ pub struct CompiledRules {
 
 impl CompiledRules {
     pub fn new(rules: Ruleset) -> Self {
-        let modifiers = CompiledModifiers::compile(&rules);
+        Self::try_new(rules).expect("invalid modifier in ruleset")
+    }
+
+    pub fn try_new(rules: Ruleset) -> Result<Self, (ModifierSource, Channel, ModifierOp)> {
+        let modifiers = CompiledModifiers::try_compile(&rules)?;
         let mut embark_speed_techs = c6_core::BitMask128::EMPTY;
         for t in &rules.techs {
             if t.boosts_embarked_movement {
@@ -510,7 +620,7 @@ impl CompiledRules {
             .filter(|d| d.trainable() && !d.flags.unique)
             .map(|d| d.kind)
             .collect();
-        Self {
+        Ok(Self {
             trainable_units,
             rules,
             modifiers,
@@ -518,7 +628,7 @@ impl CompiledRules {
             embark_speed_techs,
             ocean_tech,
             flanking_civic,
-        }
+        })
     }
 }
 
@@ -527,5 +637,58 @@ impl std::ops::Deref for CompiledRules {
     #[inline]
     fn deref(&self) -> &Self::Target {
         &self.rules
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_scalar_units_are_rejected_before_play() {
+        use Channel::*;
+        use ModifierOp::*;
+        let (rules, _) = crate::stock_rules();
+        for (channel, op) in [
+            (GrowthPercent, Add(5)),
+            (Amenities, AddPercent(5)),
+            (YieldFlat, Add(10)),
+            (Abilities, Add(1)),
+        ] {
+            let mut data = rules.rules.clone();
+            data.global_modifiers.push(ModifierDef {
+                target: TargetKind::City,
+                channel,
+                predicate: Predicate::Always,
+                op,
+            });
+            assert_eq!(
+                CompiledRules::try_new(data).unwrap_err(),
+                (ModifierSource::Global, channel, op)
+            );
+        }
+    }
+
+    #[test]
+    fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
+        let (rules, _) = crate::stock_rules();
+        let mut data = rules.rules.clone();
+        let flag = RuleFlag::Martyr;
+        let entries = rules.modifiers.flags(None, flag).collect::<Vec<_>>();
+        assert!(entries.len() >= 2);
+        assert!(
+            entries
+                .iter()
+                .all(|m| m.def.op == ModifierOp::SetFlag(flag))
+        );
+        let mut effect = ModifierDef::flag(flag, Predicate::Always);
+        effect.target = TargetKind::Player;
+        let leader = &mut data.leaders[0];
+        leader.abilities.push(effect);
+        let source = ModifierSource::Leader(leader.leader);
+        assert_eq!(
+            CompiledRules::try_new(data).unwrap_err(),
+            (source, Channel::Abilities, ModifierOp::SetFlag(flag))
+        );
     }
 }

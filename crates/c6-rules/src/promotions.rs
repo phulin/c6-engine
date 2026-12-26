@@ -327,14 +327,9 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         target: TargetKind::Unit,
         channel,
         predicate: Always,
-        op: ModifierOp::Add(n),
+        op: channel.scalar(n),
     };
-    let flag = |f| ModifierDef {
-        target: TargetKind::Unit,
-        channel: UnitAbilities,
-        predicate: Always,
-        op: ModifierOp::SetFlag(f),
-    };
+    let flag = |f| ModifierDef::flag(f, Always);
     let defending = |mode| All(vec![CombatDefending, CombatMethod(mode)]);
     let versus = |classes: &[Class]| Any(classes.iter().copied().map(CombatVsUnitClass).collect());
     let land = || CombatVsDomain(Domain::Land);
@@ -396,7 +391,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "rolling_barrage" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
         "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
         "debater" => vec![stat(TheologicalStrength, 20)],
-        "martyr" => vec![stat(Martyr, 1)],
+        "martyr" => vec![flag(Martyr)],
         "proselytizer" => vec![stat(PressureRemoval, 75)],
         "indulgence_vendor" => vec![stat(ConversionGold, 100)],
         "translator" => vec![stat(SpreadStrength, 200)],

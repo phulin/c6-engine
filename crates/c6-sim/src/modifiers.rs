@@ -177,12 +177,21 @@ fn predicate_matches(
             .and_then(|id| state.units().get(id))
             .is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
         Predicate::NearHolySite(radius) => ctx.plot.is_some_and(|plot| {
-            state.districts().iter().any(|(_, d)| {
-                d.completed
-                    && !d.pillaged
-                    && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
-                    && state.board().geometry().distance(d.plot, plot) <= *radius
-            })
+            state
+                .board()
+                .geometry()
+                .in_radius(plot, *radius)
+                .filter_map(|(p, _)| {
+                    state
+                        .board()
+                        .district(p)
+                        .and_then(|id| state.districts().get(id))
+                })
+                .any(|d| {
+                    d.completed
+                        && !d.pillaged
+                        && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+                })
         }),
         Predicate::HasWorshipBuilding => ctx
             .city
@@ -582,23 +591,26 @@ pub fn has_ability(
     u: &c6_state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
-    if !rules
+    has_flag(
+        rules,
+        state,
+        flag,
+        &EvalContext::for_unit(u.owner, u.id, u.plot),
+    )
+}
+
+#[inline]
+pub fn has_flag(
+    rules: &CompiledRules,
+    state: &GameState,
+    flag: c6_rules::RuleFlag,
+    ctx: &EvalContext,
+) -> bool {
+    let leader = state.players().get(ctx.player).and_then(|p| p.leader);
+    rules
         .modifiers
-        .may_modify_unit(Channel::UnitAbilities, &u.promotions)
-        && rules
-            .modifiers
-            .traits(
-                state.players().get(u.owner).and_then(|p| p.leader),
-                TargetKind::Unit,
-                Channel::UnitAbilities,
-            )
-            .is_empty()
-    {
-        return false;
-    }
-    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
-    matching_modifiers(rules, state, TargetKind::Unit, Channel::UnitAbilities, &ctx)
-        .any(|m| m.def.op == ModifierOp::SetFlag(flag))
+        .flags(leader, flag)
+        .any(|m| active(rules, state, ctx, m))
 }
 
 /// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.

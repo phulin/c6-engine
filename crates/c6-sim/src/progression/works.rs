@@ -21,13 +21,12 @@ pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Y
     if city.works.is_empty() {
         return (Yields::ZERO, 0);
     }
-    let auto = crate::modifiers::sum_i32(
+    let auto = crate::modifiers::has_flag(
         rules,
         state,
-        c6_rules::TargetKind::Player,
-        c6_rules::Channel::AutomaticTheme,
+        c6_rules::RuleFlag::AutomaticTheme,
         &crate::modifiers::EvalContext::for_player(city.owner),
-    ) > 0;
+    );
     let relic = crate::modifiers::sum_i32(
         rules,
         state,

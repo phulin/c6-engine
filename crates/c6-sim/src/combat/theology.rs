@@ -37,9 +37,13 @@ pub(super) fn victory(
         return;
     };
     let center = loser.plot;
-    let protected =
-        modifiers::unit_bonus(rules, world.state(), loser, Channel::MonasticIsolation) > 0;
-    if modifiers::unit_bonus(rules, world.state(), loser, Channel::Martyr) > 0 {
+    let protected = modifiers::has_ability(
+        rules,
+        world.state(),
+        loser,
+        c6_rules::RuleFlag::MonasticIsolation,
+    );
+    if modifiers::has_ability(rules, world.state(), loser, c6_rules::RuleFlag::Martyr) {
         crate::progression::works::relic(rules, world, loser.owner, loser.id);
     }
     for i in 0..world.state().cities().slot_count() {

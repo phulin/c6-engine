@@ -28,7 +28,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         predicate,
         op,
     };
-    let player = |channel, v| effect(Player, channel, Always, Add(v));
+    let player = |channel, v| effect(Player, channel, Always, crate::Channel::scalar(channel, v));
     let gp = |class, v| effect(Player, GreatPersonFlat, GpClass(class), Add(v));
     let pct = |predicate, production, science, culture, faith| {
         effect(
@@ -55,7 +55,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         Player,
         ReligiousTourismPenalty,
         HasCivic(enlightenment),
-        Add(50),
+        AddPercent(50),
     ));
     for w in &mut r.wonders {
         let here = || InWonderCity(w.kind);
@@ -85,9 +85,18 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             _ => vec![],
         };
         let mods = match w.key.as_str() {
-            "stonehenge" => vec![effect(City, ProphetSite, here(), Add(1))],
-            "mont_st_michel" => vec![effect(Unit, Martyr, UnitType(ids.apostle), Add(1))],
-            "cristo_redentor" => vec![player(ProtectReligiousTourism, 1)],
+            "stonehenge" => vec![crate::ModifierDef::flag(
+                crate::RuleFlag::ProphetSite,
+                here(),
+            )],
+            "mont_st_michel" => vec![crate::ModifierDef::flag(
+                crate::RuleFlag::Martyr,
+                UnitType(ids.apostle),
+            )],
+            "cristo_redentor" => vec![crate::ModifierDef::flag(
+                crate::RuleFlag::ProtectReligiousTourism,
+                Always,
+            )],
             "temple_artemis" => vec![effect(
                 City,
                 Amenities,
@@ -95,7 +104,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
             )],
             "oracle" => vec![effect(Player, GreatPersonPointsFlat, here(), Add(2))],
-            "hanging_gardens" => vec![effect(City, GrowthPercent, Always, Add(15))],
+            "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
                 effect(Unit, MovementAllowance, UnitDomain(Domain::Sea), Add(1)),
                 gp(G::Admiral, 1),
@@ -134,7 +143,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "alhambra" => vec![player(MilitarySlots, 1), gp(G::General, 2)],
             "chichen_itza" => vec![plot(Feature(F::Rainforest), Y::whole(0, 1, 0, 0, 2, 0))],
             "venetian_arsenal" => vec![
-                effect(City, DoubleNavalTraining, Always, Add(1)),
+                crate::ModifierDef::flag(crate::RuleFlag::DoubleNavalTraining, Always),
                 gp(G::Engineer, 2),
             ],
             "great_zimbabwe" => vec![route(), gp(G::Merchant, 2)],

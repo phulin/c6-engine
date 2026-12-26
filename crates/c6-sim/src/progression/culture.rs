@@ -83,7 +83,12 @@ pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pl
             &crate::modifiers::EvalContext::for_player(id),
         )
     };
-    let religious = if bonus(actor, c6_rules::Channel::ProtectReligiousTourism) > 0 {
+    let religious = if crate::modifiers::has_flag(
+        rules,
+        world.state(),
+        c6_rules::RuleFlag::ProtectReligiousTourism,
+        &crate::modifiers::EvalContext::for_player(actor),
+    ) {
         0
     } else {
         super::works::relic_tourism(rules, world.state(), actor) as i64

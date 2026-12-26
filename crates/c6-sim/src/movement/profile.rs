@@ -202,7 +202,7 @@ impl Member {
             hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
             woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
             terrain: def.religious_strength > 0
-                && modifiers::unit_bonus(r, s, u, Channel::MissionaryTerrain) > 0,
+                && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
             free_disembark: f.free_disembark,
             open: f.ignores_closed_borders,
             ignores_zoc: f.ignores_zoc,

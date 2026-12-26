@@ -114,7 +114,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         predicate,
         op,
     };
-    let city = |ch, pred, n| effect(City, ch, pred, Add(n));
+    let city = |ch, pred, n| effect(City, ch, pred, crate::Channel::scalar(ch, n));
     let building = |key: &str| HasBuilding(r.buildings.iter().find(|b| b.key == key).unwrap().kind);
     let improvement =
         |key: &str| Improvement(r.improvements.iter().find(|i| i.key == key).unwrap().kind);
@@ -136,7 +136,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             crate::Grant::KillFaithPercent(50),
             NearHolySite(8),
         )],
-        "goddess_of_the_harvest" => vec![effect(Player, HarvestFaith, Always, Add(100))],
+        "goddess_of_the_harvest" => vec![effect(Player, HarvestFaith, Always, AddPercent(100))],
         "divine_spark" => vec![effect(
             Player,
             GreatPersonPointsFlat,
@@ -153,8 +153,14 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             ]),
             Add(1),
         )],
-        "missionary_zeal" => vec![effect(Unit, MissionaryTerrain, ReligiousUnit, Add(1))],
-        "monastic_isolation" => vec![effect(Unit, MonasticIsolation, Always, Add(1))],
+        "missionary_zeal" => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::MissionaryTerrain,
+            ReligiousUnit,
+        )],
+        "monastic_isolation" => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::MonasticIsolation,
+            Always,
+        )],
         "holy_waters" => vec![effect(
             Unit,
             Healing,
@@ -188,10 +194,13 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             )
         })
         .collect(),
-        "jesuit_education" => vec![city(JesuitEducation, Always, 1)],
+        "jesuit_education" => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::JesuitEducation,
+            Always,
+        )],
         "warrior_monks" => vec![
-            city(
-                FaithUnit,
+            crate::ModifierDef::flag(
+                crate::RuleFlag::FaithUnit,
                 All(vec![
                     UnitType(
                         r.units
@@ -202,12 +211,17 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
                     ),
                     building("temple"),
                 ]),
-                1,
             ),
-            city(HolySiteBomb, Always, 1),
+            crate::ModifierDef::flag(crate::RuleFlag::HolySiteBomb, Always),
         ],
-        "burial_grounds" => vec![city(HolySiteBomb, Always, 1)],
-        "religious_colonization" => vec![effect(Player, ConvertNewCities, Always, Add(1))],
+        "burial_grounds" => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::HolySiteBomb,
+            Always,
+        )],
+        "religious_colonization" => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::ConvertNewCities,
+            Always,
+        )],
         "papal_primacy" => vec![effect(Player, EnvoyPressure, Always, Add(200))],
         "religious_unity" => vec![effect(Player, ConversionEnvoys, Always, Add(1))],
         "reliquaries" => vec![city(RelicPercent, Always, 200)],

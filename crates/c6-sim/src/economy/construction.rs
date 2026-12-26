@@ -533,7 +533,7 @@ pub fn faith_purchase_cost_hundredths(
     if def.promotion_class == c6_rules::UnitClass::Monk {
         let mut ctx = EvalContext::for_city(city.owner, city_id);
         ctx.target_unit_kind = Some(unit_kind);
-        if modifiers::sum_i32(rules, state, TargetKind::City, Channel::FaithUnit, &ctx) == 0 {
+        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
             return Err("monastery requires Warrior Monks and a Temple");
         }
     }

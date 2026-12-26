@@ -26,9 +26,9 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
         predicate,
         op,
     };
-    let player = |channel, n| effect(Player, channel, Always, Add(n));
+    let player = |channel, n| effect(Player, channel, Always, crate::Channel::scalar(channel, n));
     let combat = |p, n| effect(Combat, CombatStrength, p, Add(n));
-    let city = |channel, p, n| effect(City, channel, p, Add(n));
+    let city = |channel, p, n| effect(City, channel, p, crate::Channel::scalar(channel, n));
     let plot = |p, y| effect(Plot, YieldFlat, p, AddYields(y));
     let local = |p, production, science, culture| {
         effect(
@@ -243,7 +243,10 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             effect(Unit, MovementAllowance, Levied, Add(2)),
         ],
         Leader::EleanorEngland | Leader::EleanorFrance => vec![player(ForeignWorkPressure, 1)],
-        Leader::Kristina => vec![player(AutomaticTheme, 1)],
+        Leader::Kristina => vec![crate::ModifierDef::flag(
+            crate::RuleFlag::AutomaticTheme,
+            Always,
+        )],
         Leader::Shaka => vec![combat(
             Any(vec![
                 Formation(crate::MilitaryFormation::Corps),

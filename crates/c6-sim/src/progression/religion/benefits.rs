@@ -21,7 +21,12 @@ pub(crate) fn on_founded(
     city: CityId,
 ) {
     if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion)
-        && player_bonus(rules, w.state(), owner, Channel::ConvertNewCities) > 0
+        && modifiers::has_flag(
+            rules,
+            w.state(),
+            c6_rules::RuleFlag::ConvertNewCities,
+            &EvalContext::for_player(owner),
+        )
     {
         w.edit_city(city, |c| c.add_religion_pressure(rel, 200));
     }
@@ -31,14 +36,12 @@ pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
     let c = w.state().cities().get(city).unwrap();
     let owner = c.owner;
     let center = c.plot;
-    if modifiers::sum_i32(
+    if !modifiers::has_flag(
         rules,
         w.state(),
-        TargetKind::City,
-        Channel::HolySiteBomb,
+        c6_rules::RuleFlag::HolySiteBomb,
         &EvalContext::for_city(owner, city),
-    ) == 0
-    {
+    ) {
         return;
     }
     for p in w
@@ -132,14 +135,12 @@ pub fn building_cost(
     if !matches!(
         rules.district(b.district).role,
         DistrictRole::Campus | DistrictRole::TheaterSquare
-    ) || modifiers::sum_i32(
+    ) || !modifiers::has_flag(
         rules,
         state,
-        TargetKind::City,
-        Channel::JesuitEducation,
+        c6_rules::RuleFlag::JesuitEducation,
         &EvalContext::for_city(actor, city),
-    ) == 0
-    {
+    ) {
         return Err("faith purchase unavailable");
     }
     Ok(i64::from(b.cost) * 200)
