@@ -461,7 +461,7 @@ impl Simulator {
                         .and_then(|c| c.queue.get(from))
                         .copied()
                 {
-                    economy::queue::suspend(&mut world, order);
+                    economy::queue::suspend(&mut world, city, order);
                 }
                 world.edit_city(city, |c| {
                     let order = c.queue.remove(from);

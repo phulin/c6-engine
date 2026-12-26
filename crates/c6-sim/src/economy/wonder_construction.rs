@@ -136,6 +136,7 @@ pub(super) fn finish(
         w.edit_district(id, |d| {
             d.completed = true;
             d.suspended_progress = 0;
+            d.suspended_fraction = 0;
         });
     }
     connections(rules, w, plot, kind, true);

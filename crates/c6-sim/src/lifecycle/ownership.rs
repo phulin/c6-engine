@@ -139,6 +139,8 @@ fn transfer_with_identity(
         c.loyalty = loyalty;
         c.power_supplied = 0;
         c.queue.clear();
+        c.suspended.clear();
+        c.overflow_fraction = 0;
         c.production_overflow = 0;
         c.production_salvage = 0;
     });

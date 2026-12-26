@@ -149,6 +149,7 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
             construction_cost: 0,
             wonder: None,
             suspended_progress: 0,
+            suspended_fraction: 0,
             last_strike_turn: None,
         });
         w.add_city_building(city, ids.library);

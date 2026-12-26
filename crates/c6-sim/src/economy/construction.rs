@@ -459,6 +459,7 @@ pub fn complete_item(
             world.edit_district(id, |d| {
                 d.completed = true;
                 d.suspended_progress = 0;
+                d.suspended_fraction = 0;
             });
             super::district_cost::refresh_type(rules, world, owner, kind);
             if rules.district(kind).role == c6_rules::DistrictRole::HolySite {
@@ -766,6 +767,7 @@ pub fn default_opening_order(
     ProductionOrder {
         item,
         progress: 0,
+        fraction: 0,
         cost,
     }
 }

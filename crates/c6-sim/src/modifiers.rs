@@ -372,7 +372,23 @@ fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .and_then(|c| c.active_order())
-            .is_some_and(|order| match (pred, order.item) {
+            .and_then(|order| match order.item {
+                // Repairs use the same building and zoning multipliers.
+                c6_state::ProductionItem::RepairDistrict(id) => {
+                    state
+                        .districts()
+                        .get(id)
+                        .map(|d| c6_state::ProductionItem::District {
+                            kind: d.kind,
+                            plot: d.plot,
+                        })
+                }
+                c6_state::ProductionItem::RepairBuilding(kind) => {
+                    Some(c6_state::ProductionItem::Building(kind))
+                }
+                item => Some(item),
+            })
+            .is_some_and(|item| match (pred, item) {
                 (
                     Predicate::ProducingDistrict(role),
                     c6_state::ProductionItem::District { kind, .. },
@@ -662,6 +678,22 @@ pub fn has_flag(
         .modifiers
         .flags(leader, flag)
         .any(|m| active(rules, state, ctx, m))
+}
+
+/// XP2 applies each production modifier to the multiplier in Q8. Negative
+/// percentages also round toward negative infinity when stored.
+pub(crate) fn production_bonus_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    channel: Channel,
+    ctx: &EvalContext,
+) -> i32 {
+    matching_modifiers(rules, state, TargetKind::City, channel, ctx)
+        .map(|m| match m.def.op {
+            ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
+            _ => 0,
+        })
+        .sum()
 }
 
 /// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.

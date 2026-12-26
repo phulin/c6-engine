@@ -75,7 +75,10 @@ pub struct ProductionOrder {
     pub item: ProductionItem,
     /// Production invested in hundredths (`1.00 hammer == 100`).
     pub progress: i32,
-    /// Cost in hundredths. Progress-scaled projects refresh this when credited.
+    /// Remainder in 1/64 of a hundredth. A Q8 tick is exactly 25 such units.
+    #[serde(default)]
+    pub fraction: u8,
+    /// Cost in hundredths. Scaling costs refresh when credited.
     pub cost: i32,
 }
 
@@ -397,7 +400,12 @@ pub struct City {
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
     pub queue: Vec<ProductionOrder>,
+    /// Off-queue work for items without a physical construction site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suspended: Vec<ProductionOrder>,
     pub production_overflow: i32,
+    #[serde(default)]
+    pub overflow_fraction: u8,
     /// Wonder race refunds enter overflow on the next activation.
     #[serde(default)]
     pub production_salvage: i32,
@@ -498,6 +506,8 @@ pub struct District {
     /// Invested production in hundredths while the site is off the queue.
     #[serde(default)]
     pub suspended_progress: i32,
+    #[serde(default)]
+    pub suspended_fraction: u8,
     #[serde(default)]
     pub last_strike_turn: Option<u32>,
     pub id: DistrictId,

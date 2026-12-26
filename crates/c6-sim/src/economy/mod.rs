@@ -6,6 +6,7 @@ pub mod construction;
 pub(crate) mod district_cost;
 mod placement;
 pub mod power;
+mod production;
 pub mod queue;
 pub mod settlement;
 mod sites;

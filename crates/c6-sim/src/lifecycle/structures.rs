@@ -49,6 +49,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             w.edit_district(id, |d| {
                 d.kind = kind;
                 d.suspended_progress = 0;
+                d.suspended_fraction = 0;
                 d.last_strike_turn = None;
             });
         } else {

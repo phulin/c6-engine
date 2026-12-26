@@ -54,7 +54,6 @@ pub(crate) fn settle_opening(
 ) -> Option<ProductionItem> {
     let yields = opening.yields;
     let owner = world.state().cities().get(city_id)?.owner;
-    let mut completed_item = None;
 
     // (a) Production.
     if world.state().cities().get(city_id)?.production_salvage > 0 {
@@ -65,42 +64,7 @@ pub(crate) fn settle_opening(
         });
     }
     discard_invalid_orders(rules, world, city_id);
-    if let Some(active) = world
-        .state()
-        .cities()
-        .get(city_id)
-        .and_then(|c| c.active_order().copied())
-    {
-        let mut item_pct = 0i32;
-        let mut ctx = EvalContext::for_city(owner, city_id);
-        let channel = match active.item {
-            ProductionItem::Unit(uk) => {
-                ctx.target_unit_kind = Some(uk);
-                Some(Channel::UnitProductionPercent)
-            }
-            ProductionItem::Building(_) => Some(Channel::BuildingProductionPercent),
-            ProductionItem::District { .. } => Some(Channel::DistrictProductionPercent),
-            ProductionItem::Wonder { .. } => Some(Channel::WonderProductionPercent),
-            ProductionItem::Project(kind) => {
-                if rules.project(kind).space.is_some() {
-                    item_pct += modifiers::sum_i32(
-                        rules,
-                        world.state(),
-                        TargetKind::City,
-                        Channel::SpaceProductionPercent,
-                        &ctx,
-                    );
-                }
-                Some(Channel::ProjectProductionPercent)
-            }
-            ProductionItem::RepairDistrict(_) | ProductionItem::RepairBuilding(_) => None,
-        };
-        if let Some(ch) = channel {
-            item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, ch, &ctx);
-        }
-        let prod_gain = ((yields.production as i64 * (100 + item_pct as i64)) / 100).max(0) as i32;
-        completed_item = apply_production(rules, world, runtime, city_id, prod_gain);
-    }
+    let completed_item = apply_production(rules, world, runtime, city_id, yields.production.max(0));
 
     // (b) Growth (re-read housing/amenities after any building completion).
     let (pop, housing, net_amen) = {
@@ -345,7 +309,7 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         if can_produce(rules, world.state(), city_id, order.item).is_ok() {
             break;
         }
-        super::queue::suspend(world, *order);
+        super::queue::suspend(world, city_id, *order);
         world.edit_city(city_id, |c| {
             c.queue.remove(0);
         });
@@ -360,37 +324,7 @@ fn apply_production(
     city_id: CityId,
     gain: i32,
 ) -> Option<ProductionItem> {
-    // BuildQueue checks the current project cost when crediting production.
-    // Research can increase that cost while an order is in progress.
-    let updated_cost = world.state().cities().get(city_id).and_then(|c| {
-        let order = c.active_order()?;
-        let ProductionItem::Project(kind) = order.item else {
-            return None;
-        };
-        rules.project(kind).progress_target_percent?;
-        Some(super::production_cost_hundredths(
-            rules,
-            world.state(),
-            c.owner,
-            order.item,
-        ))
-    });
-    let mut finished = None;
-    world.edit_city(city_id, |c| {
-        c.production_overflow = c.production_overflow.saturating_add(gain);
-        if let Some(order) = c.queue.first_mut() {
-            if let Some(cost) = updated_cost {
-                order.cost = cost;
-            }
-            order.progress = order
-                .progress
-                .saturating_add(std::mem::take(&mut c.production_overflow));
-            if order.progress >= order.cost {
-                c.production_overflow = order.progress - order.cost;
-                finished = Some(c.queue.remove(0).item);
-            }
-        }
-    });
+    let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
         complete_item(rules, world, runtime, city_id, item);
         super::queue::activate_front(rules, world, city_id);

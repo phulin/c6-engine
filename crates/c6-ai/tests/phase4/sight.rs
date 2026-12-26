@@ -285,6 +285,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
                 construction_cost: 0,
                 wonder: None,
                 suspended_progress: 0,
+                suspended_fraction: 0,
                 last_strike_turn: Some(w.state().turn()),
                 id: c6_core::DistrictId::NONE,
                 city,

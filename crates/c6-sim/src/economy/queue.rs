@@ -62,6 +62,7 @@ pub(super) fn reserve_site(
         construction_cost,
         wonder,
         suspended_progress: 0,
+        suspended_fraction: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,
         city,
@@ -96,12 +97,53 @@ fn site(world: &WorldMut<'_>, item: ProductionItem) -> Option<DistrictId> {
     }
 }
 
-pub(crate) fn suspend(world: &mut WorldMut<'_>, order: ProductionOrder) {
-    if let Some(id) = site(world, order.item)
-        && order.progress > 0
-    {
-        world.edit_district(id, |d| d.suspended_progress = order.progress);
+pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
+    if order.progress == 0 && order.fraction == 0 {
+        return;
     }
+    if let Some(id) = site(world, order.item) {
+        world.edit_district(id, |d| {
+            d.suspended_progress = order.progress;
+            d.suspended_fraction = order.fraction;
+        });
+    } else {
+        world.edit_city(city, |c| {
+            debug_assert!(!c.suspended.iter().any(|o| o.item == order.item));
+            c.suspended.push(order);
+        });
+    }
+}
+
+// XP2 has a single progress account for a unit or project type even when
+// the queue contains several copies. The front copy owns the invested work.
+fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
+    if order.progress != 0 || order.fraction != 0 {
+        return;
+    }
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    let saved = c.suspended.iter().position(|o| o.item == order.item);
+    let queued = c.queue.iter().enumerate().skip(1).find_map(|(i, o)| {
+        (o.item == order.item && (o.progress > 0 || o.fraction > 0)).then_some(i)
+    });
+    if saved.is_none() && queued.is_none() {
+        return;
+    }
+    w.edit_city(city, |c| {
+        let pending = if let Some(i) = saved {
+            c.suspended.swap_remove(i)
+        } else if let Some(i) = queued {
+            let pending = c.queue[i];
+            c.queue[i].progress = 0;
+            c.queue[i].fraction = 0;
+            pending
+        } else {
+            return;
+        };
+        c.queue[0].progress = pending.progress;
+        c.queue[0].fraction = pending.fraction;
+    });
 }
 
 pub(crate) fn place_order(
@@ -122,7 +164,7 @@ pub(crate) fn place_order(
         if previous.item == order.item {
             return;
         }
-        suspend(world, previous);
+        suspend(world, city, previous);
     }
     if let ProductionItem::District { kind, plot } = order.item {
         reserve_district(rules, world, city, kind, plot);
@@ -132,22 +174,26 @@ pub(crate) fn place_order(
             .state()
             .districts()
             .get(id)
-            .is_some_and(|d| d.suspended_progress != 0)
+            .is_some_and(|d| d.suspended_progress != 0 || d.suspended_fraction != 0)
     {
         world.edit_district(id, |d| {
-            order.progress = std::mem::take(&mut d.suspended_progress)
+            order.progress = std::mem::take(&mut d.suspended_progress);
+            order.fraction = std::mem::take(&mut d.suspended_fraction);
         });
     }
     world.edit_city(city, |c| {
+        if let Some(i) = c.suspended.iter().position(|o| o.item == order.item) {
+            let saved = c.suspended.swap_remove(i);
+            order.progress = saved.progress;
+            order.fraction = saved.fraction;
+        }
         if append || c.queue.is_empty() {
             c.queue.push(order);
         } else {
             c.queue[0] = order;
         }
     });
-    if matches!(order.item, ProductionItem::Wonder { .. }) {
-        activate_front(rules, world, city);
-    }
+    activate_front(rules, world, city);
 }
 
 /// Queued wonders claim no land until they reach the front. A different
@@ -160,6 +206,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         .and_then(|c| c.active_order())
         .copied()
     {
+        resume_front(w, city, order);
         let ProductionItem::Wonder { kind, plot } = order.item else {
             return;
         };
@@ -202,6 +249,7 @@ pub(crate) fn prioritize_repair(
                     item,
                     cost,
                     progress: 0,
+                    fraction: 0,
                 },
             )
         });

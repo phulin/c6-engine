@@ -69,6 +69,7 @@ fn insert(
         construction_cost: 113,
         wonder: None,
         suspended_progress: 72,
+        suspended_fraction: 0,
         last_strike_turn: None,
         completed,
         pillaged: false,

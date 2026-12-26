@@ -341,6 +341,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             construction_cost: 0,
             wonder: None,
             suspended_progress: 0,
+            suspended_fraction: 0,
             last_strike_turn: None,
             id: c6_core::DistrictId::NONE,
             city: c0,

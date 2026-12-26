@@ -1,0 +1,213 @@
+use super::*;
+use c6_state::ProductionItem::{self, Building, District, Project, Unit as Train};
+
+fn setup(configure: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        configure(w, city);
+        city
+    })
+}
+fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
+    sim.execute(A, Command::SetProduction { city, item })
+        .unwrap();
+}
+fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let result = economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, amount);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut rt);
+    let saved = serde_json::to_vec(&state).unwrap();
+    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
+        .with_runtime_verification(true);
+    result
+}
+fn work(sim: &Simulator, city: CityId) -> (i32, u8) {
+    let order = sim
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .active_order()
+        .unwrap();
+    (order.progress, order.fraction)
+}
+
+#[test]
+fn switches_preserve_unit_building_and_project_work_independently() {
+    let (r, ids) = stock_rules();
+    let p = r
+        .projects
+        .iter()
+        .find(|p| p.key == "bread_and_circuses")
+        .unwrap();
+    let (mut sim, city) = setup(|w, city| {
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            District {
+                kind: p.district,
+                plot: plot(3),
+            },
+        );
+    });
+    let items = [Train(ids.warrior), Building(ids.monument), Project(p.kind)];
+    for (i, item) in items.into_iter().enumerate() {
+        set(&mut sim, city, item);
+        assert_eq!(credit(&mut sim, city, 500 + i as i32 * 125), None);
+    }
+    sim.execute(A, Command::CancelProduction { city, index: 0 })
+        .unwrap();
+    assert_eq!(sim.state().cities().get(city).unwrap().suspended.len(), 3);
+    for (i, item) in items.into_iter().enumerate() {
+        set(&mut sim, city, item);
+        assert_eq!(work(&sim, city), (500 + i as i32 * 125, 0));
+    }
+    assert_eq!(credit(&mut sim, city, 1750), Some(Project(p.kind)));
+    set(&mut sim, city, Project(p.kind));
+    assert_eq!(work(&sim, city), (0, 0));
+}
+
+#[test]
+fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() {
+    let ids = stock_rules().1;
+    let (mut sim, city) = setup(|_, _| {});
+    let item = Train(ids.warrior);
+    set(&mut sim, city, item);
+    credit(&mut sim, city, 1500);
+    for _ in 0..2 {
+        sim.execute(A, Command::QueueProduction { city, item })
+            .unwrap();
+    }
+    sim.execute(
+        A,
+        Command::MoveProduction {
+            city,
+            from: 0,
+            to: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(work(&sim, city), (1500, 0));
+    assert_eq!(sim.state().cities().get(city).unwrap().queue[2].progress, 0);
+    sim.execute(A, Command::CancelProduction { city, index: 0 })
+        .unwrap();
+    assert_eq!(work(&sim, city), (1500, 0));
+    assert_eq!(credit(&mut sim, city, 2500), Some(item));
+    assert_eq!(work(&sim, city), (0, 0));
+    assert!(sim.state().cities().get(city).unwrap().suspended.is_empty());
+}
+
+#[test]
+fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
+    let (r, ids) = stock_rules();
+    let (mut sim, city) = setup(|_, _| {});
+    let item = Train(ids.builder);
+    set(&mut sim, city, item);
+    sim.execute(A, Command::QueueProduction { city, item })
+        .unwrap();
+    let first = r.unit(ids.builder).cost * 100;
+    let extra = r.unit(ids.builder).cost_progression * 100;
+    assert!(extra > 0);
+    assert_eq!(credit(&mut sim, city, first), Some(item));
+    assert_eq!(credit(&mut sim, city, first), None);
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().queue[0].cost,
+        first + extra
+    );
+    assert_eq!(credit(&mut sim, city, extra), Some(item));
+}
+
+#[test]
+fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped() {
+    let ids = stock_rules().1;
+    for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
+        let (mut sim, city) = setup(|w, city| {
+            w.player_mut(A).unwrap().active_policies.push(ids.agoge);
+            w.edit_city(city, |c| c.production_overflow = stored);
+        });
+        let item = Train(ids.warrior);
+        set(&mut sim, city, item);
+        assert_eq!(credit(&mut sim, city, harvest), Some(item));
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().production_overflow,
+            expected
+        );
+    }
+    let (mut sim, city) = setup(|w, city| {
+        w.player_mut(A).unwrap().active_policies.push(ids.agoge);
+        w.edit_city(city, |c| c.production_overflow = 200);
+    });
+    set(&mut sim, city, Train(ids.warrior));
+    credit(&mut sim, city, 100);
+    assert_eq!(work(&sim, city), (450, 0));
+}
+
+#[test]
+fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
+    let ids = stock_rules().1;
+    let (mut sim, city) =
+        setup(|w, _| w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::MansaMusa));
+    let item = Building(ids.monument);
+    set(&mut sim, city, item);
+    // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
+    credit(&mut sim, city, 100);
+    assert_eq!(work(&sim, city), (69, 59));
+    set(&mut sim, city, Train(ids.scout));
+    credit(&mut sim, city, 100);
+    set(&mut sim, city, item);
+    assert_eq!(work(&sim, city), (69, 59));
+    credit(&mut sim, city, 6300);
+    assert_eq!(work(&sim, city), (4475, 0));
+}
+
+#[test]
+fn unassigned_turn_production_rolls_forward_only_once() {
+    let (sim, city) = setup(|_, _| {});
+    let expected = economy::city_yields(sim.rules(), sim.state(), city).production;
+    assert!(expected > 0);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().production_overflow,
+        expected
+    );
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    set(&mut sim, city, Train(stock_rules().1.scout));
+    credit(&mut sim, city, 100);
+    credit(&mut sim, city, 200);
+    assert_eq!(work(&sim, city), (expected + 300, 0));
+}
+
+#[test]
+fn repairing_a_holy_site_uses_hojos_district_multiplier() {
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = setup(|w, city| {
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            rules,
+            w,
+            &rt,
+            city,
+            District {
+                kind: ids.holy_site,
+                plot: plot(3),
+            },
+        );
+        let d = w.state().board().district(plot(3)).unwrap();
+        w.edit_district(d, |site| site.pillaged = true);
+    });
+    let d = sim.state().board().district(plot(3)).unwrap();
+    set(&mut sim, city, ProductionItem::RepairDistrict(d));
+    credit(&mut sim, city, 100);
+    assert_eq!(work(&sim, city), (200, 0));
+}

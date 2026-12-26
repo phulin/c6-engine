@@ -18,6 +18,7 @@ fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
                 item: ProductionItem::Unit(ids.warrior),
                 cost: 100_000,
                 progress: 0,
+                fraction: 0,
             })
         });
         let mut p = w.player_mut(owner).unwrap();
@@ -263,6 +264,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
                 construction_cost: 0,
                 wonder: None,
                 suspended_progress: 0,
+                suspended_fraction: 0,
                 last_strike_turn: None,
             });
             t

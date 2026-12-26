@@ -512,6 +512,7 @@ impl Simulator {
                     order: ProductionOrder {
                         item: *item,
                         progress: 0,
+                        fraction: 0,
                         cost,
                     },
                 })

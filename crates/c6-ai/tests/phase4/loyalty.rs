@@ -328,6 +328,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 construction_cost: 0,
                 wonder: None,
                 suspended_progress: 0,
+                suspended_fraction: 0,
                 last_strike_turn: None,
             });
             (local, rival)
@@ -342,11 +343,13 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             c.queue.push(ProductionOrder {
                 item: ProductionItem::Unit(ids.warrior),
                 progress: 0,
+                fraction: 0,
                 cost: 4000,
             });
             c.queue.push(ProductionOrder {
                 item,
                 progress: 0,
+                fraction: 0,
                 cost,
             });
         });

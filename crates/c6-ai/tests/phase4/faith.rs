@@ -443,6 +443,7 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
                     construction_cost: 0,
                     wonder: None,
                     suspended_progress: 0,
+                    suspended_fraction: 0,
                     last_strike_turn: None,
                 })
             };
