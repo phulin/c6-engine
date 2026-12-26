@@ -39,6 +39,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         escort: None,
         fortified_turns: 0,
         embarked: false,
+        fuel_penalty: 0,
         standing_order: StandingOrder::None,
         acted_this_turn: false,
         religion: None,
@@ -501,9 +502,56 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
         assert_eq!(w.state().cities().get(near).unwrap().power_supplied, 2);
         assert_eq!(w.state().cities().get(far).unwrap().power_supplied, 0);
         economy::power::settle(rules, &mut w, A);
-        assert_eq!(strength(w.state()), base - 5);
+        assert_eq!(strength(w.state()), base - 20);
         assert_eq!(economy::city_yields(rules, w.state(), home), unpowered);
     }
+}
+
+#[test]
+fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units() {
+    let (rules, ids) = stock_rules();
+    let (sim, (army, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
+        let army = (1..=5)
+            .map(|x| spawn(w, A, ids.infantry, x))
+            .collect::<Vec<_>>();
+        let minor = spawn(w, B, ids.infantry, 15);
+        w.player_mut(A).unwrap().strategic_stock[ids.oil.index()] = 4;
+        w.player_mut(B).unwrap().strategic_stock[ids.oil.index()] = 1;
+        (army, minor)
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    economy::power::settle(rules, &mut w, B);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(B)
+            .unwrap()
+            .strategic_amount(ids.oil),
+        1
+    );
+    assert_eq!(w.state().units().get(minor).unwrap().fuel_penalty, 0);
+    economy::power::settle(rules, &mut w, A);
+    for &id in &army {
+        assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 3);
+    }
+    let fresh = spawn(&mut w, A, ids.infantry, 6);
+    assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
+    w.player_mut(A).unwrap().strategic_stock[ids.oil.index()] = 6;
+    economy::power::settle(rules, &mut w, A);
+    assert!(
+        army.iter()
+            .all(|&id| w.state().units().get(id).unwrap().fuel_penalty == 0)
+    );
+    assert!(
+        !w.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .shortages
+            .contains(ids.oil.index())
+    );
 }
 
 #[test]

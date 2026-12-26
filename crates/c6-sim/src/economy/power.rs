@@ -4,16 +4,33 @@ use c6_core::{BitMask64, PlayerId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
 
-pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+// XP2 Units::DoTurnActivate truncates to a whole percentage before
+// converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.
+fn reduction(deficit: i32, demand: i32) -> u8 {
+    let percent = i64::from(deficit) * 100 / i64::from(demand);
+    ((percent * 256 / 100) * 20 / 256) as u8
+}
+
+fn military_upkeep(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    held: &[i32; 64],
+) {
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
-    let held = super::stockpile::reserved(rules, world.state(), player);
+    if player.kind != c6_state::PlayerKind::Major {
+        return;
+    }
+    let count = player.units.len();
+    let mut needs_update = false;
     let mut demand = [0i32; 64];
     for &id in &player.units {
         let Some(unit) = world.state().units().get(id) else {
             continue;
         };
+        needs_update |= unit.fuel_penalty != 0;
         let def = rules.unit(unit.kind);
         if let Some(res) = def.prereq_resource
             && def.resource_upkeep > 0
@@ -21,16 +38,57 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             demand[res.index()] += def.resource_upkeep as i32;
         }
     }
-    let mut player = world.player_mut(actor).unwrap();
-    let mut shortages = BitMask64::EMPTY;
-    for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
-        if *stock - held[i] < needed {
-            shortages.insert(i);
+    let mut penalties = [0u8; 64];
+    {
+        let Some(mut player) = world.player_mut(actor) else {
+            return;
+        };
+        let mut shortages = BitMask64::EMPTY;
+        for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
+            if needed == 0 {
+                continue;
+            }
+            let paid = needed.min((*stock - held[i]).max(0));
+            *stock -= paid;
+            if paid < needed {
+                shortages.insert(i);
+                penalties[i] = reduction(needed - paid, needed);
+                needs_update = true;
+            }
         }
-        *stock -= needed.min((*stock - held[i]).max(0));
+        player.shortages = shortages;
     }
-    player.shortages = shortages;
-    drop(player);
+    if !needs_update {
+        return;
+    }
+    // Stamp only units already in service. A newly trained unit does not
+    // inherit a deficit incurred before it was built.
+    for i in 0..count {
+        let Some(unit) = world
+            .state()
+            .players()
+            .get(actor)
+            .and_then(|p| world.state().units().get(p.units[i]))
+        else {
+            continue;
+        };
+        let def = rules.unit(unit.kind);
+        let penalty = def
+            .prereq_resource
+            .filter(|_| def.resource_upkeep > 0)
+            .map_or(0, |k| penalties[k.index()]);
+        if penalty != unit.fuel_penalty {
+            world.edit_unit(unit.id, |u| u.fuel_penalty = penalty);
+        }
+    }
+}
+
+pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(player) = world.state().players().get(actor) else {
+        return;
+    };
+    let held = super::stockpile::reserved(rules, world.state(), player);
+    military_upkeep(rules, world, actor, &held);
     let mut plants = Vec::new();
     let mut loads = Vec::new();
     for &city in &world.state().players().get(actor).unwrap().cities {

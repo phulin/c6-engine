@@ -79,6 +79,7 @@ fn main() {
             escort: None,
             fortified_turns: 0,
             embarked: false,
+            fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
             religion: None,

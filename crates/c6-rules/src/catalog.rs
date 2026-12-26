@@ -296,12 +296,6 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             op: ModifierOp::Add(bonus),
         });
     }
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::Combat,
-        channel: Channel::CombatStrength,
-        predicate: Predicate::ResourceShortage,
-        op: ModifierOp::Add(-5),
-    });
     r.buildings[monument.index()].modifiers.push(ModifierDef {
         target: TargetKind::City,
         channel: Channel::LoyaltyPerTurn,

@@ -563,6 +563,8 @@ pub struct Unit {
     pub formation: c6_rules::MilitaryFormation,
     pub fortified_turns: u8,
     pub embarked: bool,
+    /// Combat strength lost to this unit's fuel deficit at activation.
+    pub fuel_penalty: u8,
     pub standing_order: StandingOrder,
     pub acted_this_turn: bool,
     /// Religion carried by religious units (Missionary/Apostle).

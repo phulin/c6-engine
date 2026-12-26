@@ -59,7 +59,7 @@ Simulation callers can use `movement::route` and `movement::tactical_reach` with
 
 `NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. Callers with a planned leg can issue `MoveVia` to reuse its intermediate plots. It applies the same live checks and falls back to replanning if the route is blocked. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
 
-The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Snapshot schema 2 supports JSON and bincode 1.3. Version 1 snapshots are incompatible because district IDs changed and player subsystems are now nested.
+The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Snapshot schema 3 supports JSON and bincode 1.3. It rejects earlier schemas. Version 2 separated wonder sites from district IDs and nested player subsystems. Version 3 stores fuel penalties on individual units.
 
 ## Architecture
 

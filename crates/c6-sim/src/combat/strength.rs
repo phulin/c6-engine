@@ -111,6 +111,14 @@ pub fn evaluate_unit_strength(
     }
 
     let mut total = base;
+    if unit.fuel_penalty != 0
+        && state
+            .players()
+            .get(unit.owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+    {
+        total -= i32::from(unit.fuel_penalty);
+    }
     if unit.hp < Unit::MAX_HP {
         let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
         total += health_penalty(unit.hp, Unit::MAX_HP) * (100 - discount) / 100;

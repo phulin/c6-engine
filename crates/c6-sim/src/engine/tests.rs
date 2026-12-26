@@ -160,6 +160,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             escort: None,
             fortified_turns: 0,
             embarked: false,
+            fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
             religion: None,
