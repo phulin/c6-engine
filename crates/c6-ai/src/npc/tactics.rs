@@ -1,0 +1,395 @@
+//! One observed movement batch per activation. Re-evaluate attacks against
+//! the live view between orders, including after a unit changes position.
+use super::{NpcAiState, NpcOperation::*};
+use c6_core::{PlayerId, PlotId, Rng, UnitId};
+use c6_rules::{AttackMode, Domain, PlunderKind};
+use c6_sim::{Command, combat::CombatTarget, movement::SpatialQueries};
+use c6_state::{StandingOrder, Unit};
+use c6_view::PlayerView;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activation {
+    pub(super) key: Option<(u32, PlayerId)>,
+    planned: bool,
+    // Reversed for pop(). A step is valid only from its expected origin.
+    steps: Vec<(UnitId, PlotId, PlotId)>,
+    done: Vec<UnitId>,
+}
+
+impl Activation {
+    pub(super) fn reset(&mut self, key: (u32, PlayerId)) {
+        self.key = Some(key);
+        self.planned = false;
+        self.steps.clear();
+        self.done.clear();
+    }
+}
+
+impl NpcAiState {
+    pub(super) fn tactics(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+        let mut best = None;
+        let mut priority = i32::MIN;
+        for (id, u) in v.owned_units() {
+            if u.movement.is_zero() || self.activation.done.contains(&id) {
+                continue;
+            }
+            let def = v.rules().unit(u.kind);
+            if def.flags.can_improve
+                && let Some(&improvement) = v.legal_improvements(id).first()
+            {
+                self.activation.done.push(id);
+                return Command::ImproveTile {
+                    builder: id,
+                    improvement,
+                };
+            }
+            let order = self.order(id);
+            if !def.is_combat() || matches!(order, Some(Scout { .. })) {
+                continue;
+            }
+            if let Some(promotion) = v.iter_legal_promotions(id).next() {
+                self.activation.done.push(id);
+                return Command::PromoteUnit {
+                    unit: id,
+                    promotion,
+                };
+            }
+            if let Some(RaidCity { target_city, .. }) = order
+                && def.bombard == 0
+                && u.escort.is_none()
+                && v.visible_owning_city(u.plot) == Some(*target_city)
+                && v.can_pillage(id)
+            {
+                self.activation.done.push(id);
+                return Command::Pillage { unit: id };
+            }
+            for attack in v.iter_legal_attacks(id) {
+                let f = attack.forecast;
+                let damage = f.defender_damage + f.wall_damage;
+                if damage <= 0 || f.attacker_damage >= i32::from(u.hp) {
+                    continue;
+                }
+                let melee = attack.mode == AttackMode::Melee;
+                let city = matches!(attack.target, CombatTarget::City(_));
+                let kill = (!city || melee) && f.defender_damage >= i32::from(attack.target_hp);
+                if !kill && melee && damage * 2 < f.attacker_damage {
+                    continue;
+                }
+                if let Some(DefendHome { home_plot, .. }) = order {
+                    if city || v.distance(*home_plot, attack.target_plot) > 4 {
+                        continue;
+                    }
+                    // Do not abandon the garrison to chase a second threat.
+                    if melee
+                        && u.plot == *home_plot
+                        && kill
+                        && v.iter_visible_foreign_units().any(|other| {
+                            other.plot != attack.target_plot
+                                && v.is_at_war(other.owner)
+                                && v.rules().unit(other.kind).is_combat()
+                                && v.distance(*home_plot, other.plot) <= 2
+                        })
+                    {
+                        continue;
+                    }
+                }
+                // Resolve kills first. Soften targets with ranged fire before
+                // committing melee units, then use the updated HP next pass.
+                let score = 2000 * i32::from(kill) + 500 * i32::from(!melee) + damage * 2
+                    - f.attacker_damage;
+                if score > priority {
+                    priority = score;
+                    best = Some(Command::Attack {
+                        attacker: id,
+                        mode: attack.mode,
+                        plot: attack.target_plot,
+                    });
+                }
+            }
+        }
+        if let Some(command) = best {
+            return command;
+        }
+        if !self.activation.planned {
+            self.plan_moves(v, rng);
+            self.activation.planned = true;
+        }
+        while let Some((unit, from, to)) = self.activation.steps.pop() {
+            if self.activation.done.contains(&unit)
+                || !v
+                    .owned_units()
+                    .any(|(id, u)| id == unit && u.plot == from && !u.movement.is_zero())
+            {
+                continue;
+            }
+            if v.distance(from, to) == 1 {
+                if v.iter_legal_step_moves(unit).any(|p| p == to) {
+                    return Command::MoveUnit { unit, to };
+                }
+            } else {
+                // Transit through a friendly stack or a mountain tunnel.
+                return Command::MoveTo {
+                    unit,
+                    destination: to,
+                };
+            }
+        }
+        for (unit, u) in v.owned_units() {
+            if !u.movement.is_zero()
+                && !u.has_moved
+                && !self.activation.done.contains(&unit)
+                && u.standing_order != StandingOrder::Fortify
+                && v.rules().unit(u.kind).is_combat()
+            {
+                self.activation.done.push(unit);
+                return Command::FortifyUnit { unit };
+            }
+        }
+        Command::EndTurn
+    }
+
+    fn plan_moves(&mut self, v: &PlayerView<'_>, rng: &mut Rng) {
+        let mut q = v.spatial_queries();
+        let mut danger = None;
+        let mut reserved = Vec::new();
+        // Garrison and raiding orders precede independent exploration.
+        for scouting in [false, true] {
+            for (id, u) in v.owned_units() {
+                let def = v.rules().unit(u.kind);
+                if u.movement.is_zero()
+                    || self.activation.done.contains(&id)
+                    || def.domain == Domain::Air
+                    || (!def.is_combat() && !def.flags.can_improve)
+                {
+                    continue;
+                }
+                let order = self.order(id);
+                if matches!(order, Some(Scout { .. })) != scouting {
+                    continue;
+                }
+                let home = match order {
+                    Some(DefendHome { home_plot, .. }) => Some(*home_plot),
+                    _ => None,
+                };
+                let raid = match order {
+                    Some(RaidCity {
+                        target_plot,
+                        target_city,
+                        ..
+                    }) => Some((*target_plot, *target_city)),
+                    _ => None,
+                };
+                let hostile = v
+                    .iter_visible_foreign_units()
+                    .filter(|e| {
+                        v.is_at_war(e.owner)
+                            && raid.is_none_or(|(city, _)| {
+                                v.distance(u.plot, e.plot) <= 3 || v.distance(city, e.plot) <= 3
+                            })
+                            && home.is_none_or(|h| v.distance(h, e.plot) <= 4)
+                    })
+                    .min_by_key(|e| (v.distance(home.unwrap_or(u.plot), e.plot), e.hp));
+                if def.is_combat()
+                    && let Some(h) = home
+                {
+                    if h == u.plot {
+                        continue;
+                    }
+                    if hostile.is_none()
+                        && v.distance(h, u.plot) <= 2
+                        && (reserved.contains(&h)
+                            || v.owned_units().any(|(_, other)| {
+                                other.plot == h && v.rules().unit(other.kind).is_combat()
+                            }))
+                    {
+                        continue;
+                    }
+                }
+                let risk = danger.get_or_insert_with(|| q.next_turn_danger().to_vec());
+                let safe = |p: PlotId| risk[p.index()] == 0;
+                let free = |p: &PlotId| !reserved.contains(p);
+                let mut goal = None;
+                if let Some(Scout { camp, report, .. }) = order {
+                    if report.is_some() {
+                        goal = approach(v, &mut q, u, *camp, &reserved);
+                    } else {
+                        goal = q
+                            .frontier(id)
+                            .and_then(|path| {
+                                path.iter().rev().find(|a| {
+                                    a.turn == 0 && a.can_stop && safe(a.plot) && free(&a.plot)
+                                })
+                            })
+                            .map(|a| a.plot);
+                        if goal.is_none() {
+                            goal = q
+                                .reach(id, 1)
+                                .iter()
+                                .filter(|a| free(&a.plot))
+                                .max_by_key(|a| {
+                                    let unseen = v
+                                        .neighbors(a.plot)
+                                        .into_iter()
+                                        .filter(|p| p.is_some() && !v.is_discovered(*p))
+                                        .count();
+                                    (
+                                        std::cmp::Reverse(risk[a.plot.index()]),
+                                        unseen,
+                                        rng.below(256),
+                                    )
+                                })
+                                .map(|a| a.plot);
+                        }
+                    }
+                } else if def.flags.can_improve {
+                    goal = q
+                        .reach(id, 1)
+                        .iter()
+                        .map(|a| a.plot)
+                        .filter(free)
+                        .filter(|&p| {
+                            safe(p)
+                                && v.remembered_plot(p).is_some_and(|m| {
+                                    m.owner() == Some(v.actor())
+                                        && m.improvement.is_none()
+                                        && m.district_kind.is_none()
+                                        && !m.terrain.is_water()
+                                })
+                        })
+                        .max_by_key(|&p| {
+                            (
+                                v.remembered_plot(p).unwrap().resource.is_some(),
+                                rng.below(256),
+                            )
+                        });
+                } else if u.hp < 40 {
+                    if !safe(u.plot) {
+                        goal = q
+                            .reach(id, 1)
+                            .iter()
+                            .map(|a| a.plot)
+                            .filter(free)
+                            .min_by_key(|&p| (risk[p.index()], home.map(|h| v.distance(p, h))))
+                            .filter(|p| risk[p.index()] < risk[u.plot.index()]);
+                    }
+                } else {
+                    let mode = [AttackMode::Ranged, AttackMode::Bombard, AttackMode::Melee]
+                        .into_iter()
+                        .find(|&mode| def.supports_attack_mode(mode));
+                    let enemy = hostile.map(|e| e.plot);
+                    let target = enemy.or(raid.map(|r| r.0));
+                    if let (Some(mode), Some(target)) = (mode, target) {
+                        goal = q
+                            .attack_origins(id, mode, target, 1)
+                            .iter()
+                            .copied()
+                            .filter(free)
+                            .filter(|p| *p != u.plot && home.is_none_or(|h| v.distance(*p, h) <= 4))
+                            .min_by_key(|&p| (risk[p.index()], v.distance(u.plot, p)));
+                    }
+                    if goal.is_none()
+                        && let Some((_, city)) = raid
+                        && def.bombard == 0
+                        && u.escort.is_none()
+                    {
+                        goal = q
+                            .reach(id, 1)
+                            .iter()
+                            .map(|a| a.plot)
+                            .filter(free)
+                            .filter(|&p| {
+                                v.visible_owning_city(p) == Some(city)
+                                    && v.remembered_plot(p).is_some_and(|m| {
+                                        (m.improvement.is_some()
+                                            && !m.improvement_pillaged
+                                            && v.rules().improvement(m.improvement).plunder
+                                                != PlunderKind::None)
+                                            || (m.district_kind.is_some()
+                                                && m.wonder.is_none()
+                                                && m.navigation
+                                                    & c6_state::RememberedPlot::DISTRICT_ACTIVE
+                                                    != 0
+                                                && v.rules().district(m.district_kind).plunder
+                                                    != PlunderKind::None)
+                                    })
+                            })
+                            .min_by_key(|&p| (risk[p.index()], v.distance(u.plot, p)));
+                    }
+                    if goal.is_none()
+                        && let Some(t) = target.or(home)
+                    {
+                        goal = q
+                            .reach(id, 1)
+                            .iter()
+                            .map(|a| a.plot)
+                            .filter(free)
+                            .filter(|&p| {
+                                home.is_none_or(|h| {
+                                    v.distance(p, h) <= 4
+                                        || v.distance(p, h) < v.distance(u.plot, h)
+                                })
+                            })
+                            .filter(|&p| v.distance(p, t) < v.distance(u.plot, t))
+                            .min_by_key(|&p| (v.distance(p, t), risk[p.index()]));
+                        if goal.is_none() && v.distance(u.plot, t) > 2 {
+                            goal = approach(v, &mut q, u, t, &reserved);
+                        }
+                    }
+                }
+                let Some(to) = goal else {
+                    continue;
+                };
+                let mut from = u.plot;
+                if v.distance(from, to) == 1 && v.iter_legal_step_moves(id).any(|p| p == to) {
+                    self.activation.steps.push((id, from, to));
+                    from = to;
+                } else if let Some(path) = q.take_path_to(id, to) {
+                    for a in path
+                        .iter()
+                        .take_while(|a| a.turn == 0)
+                        .filter(|a| a.can_stop)
+                    {
+                        self.activation.steps.push((id, from, a.plot));
+                        from = a.plot;
+                    }
+                }
+                if from != u.plot {
+                    reserved.push(from);
+                }
+            }
+        }
+        self.activation.steps.reverse();
+    }
+}
+
+// An enemy city or a friendly camp guard can occupy the objective. Stop
+// beside it, preserving any movement needed for an attack or a report.
+fn approach(
+    v: &PlayerView<'_>,
+    q: &mut SpatialQueries<'_>,
+    u: &Unit,
+    target: PlotId,
+    reserved: &[PlotId],
+) -> Option<PlotId> {
+    if v.distance(u.plot, target) <= 1 {
+        return None;
+    }
+    let mut ring = v.neighbors(target);
+    ring.sort_unstable_by_key(|&p| {
+        if p.is_none() {
+            u32::MAX
+        } else {
+            v.distance(u.plot, p)
+        }
+    });
+    ring.into_iter()
+        .filter(|p| p.is_some() && v.is_discovered(*p))
+        .find_map(|p| {
+            q.route(u.id, p)?
+                .iter()
+                .rev()
+                .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+                .map(|a| a.plot)
+        })
+}

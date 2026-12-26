@@ -4,6 +4,9 @@
 //! with ONE shared tactical controller + typed `Operation` enum operating
 //! purely over `PlayerView` and standard `Command`s.
 
+mod tactics;
+pub use tactics::Activation;
+
 use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};
 use c6_sim::Command;
 use c6_state::{PlayerKind, ProductionItem};
@@ -36,13 +39,13 @@ pub enum NpcOperation {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NpcAiState {
     pub operations: Vec<NpcOperation>,
+    #[serde(default)]
+    pub activation: Activation,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct NpcDriver {
     state: NpcAiState,
-    processed_turn: (u32, PlayerId),
-    acted_units: Vec<UnitId>,
 }
 
 impl NpcDriver {
@@ -51,11 +54,7 @@ impl NpcDriver {
     }
 
     pub fn from_state(state: NpcAiState) -> Self {
-        Self {
-            state,
-            processed_turn: (0, PlayerId::NONE),
-            acted_units: Vec::new(),
-        }
+        Self { state }
     }
 
     pub fn state(&self) -> &NpcAiState {
@@ -65,9 +64,8 @@ impl NpcDriver {
     /// Unified tactical + homeland decision step for Barbarians, City-States, and Free Cities.
     pub fn choose_command(&mut self, view: &PlayerView<'_>, rng: &mut Rng) -> Command {
         let key = (view.turn(), view.actor());
-        if self.processed_turn != key {
-            self.processed_turn = key;
-            self.acted_units.clear();
+        if self.state.activation.key != Some(key) {
+            self.state.activation.reset(key);
             self.state.plan(view);
         }
 
@@ -116,146 +114,7 @@ impl NpcDriver {
             }
         }
 
-        // 2. Shared Tactical Pass (Barbarians, City-States, Free Cities):
-        //    Priority: Promote -> High-value Attack -> Move toward hostile -> Wander/Fortify.
-
-        for (uid, u) in view.owned_units() {
-            if self.acted_units.contains(&uid) || u.movement.is_zero() {
-                continue;
-            }
-            let def = view.rules().unit(u.kind);
-            if def.flags.can_improve
-                && let Some(&improvement) = view.legal_improvements(uid).first()
-            {
-                self.acted_units.push(uid);
-                return Command::ImproveTile {
-                    builder: uid,
-                    improvement,
-                };
-            }
-            let order = self.state.order(uid);
-            if let Some(NpcOperation::Scout { camp, report, .. }) = order {
-                let mut steps = [PlotId::NONE; 6];
-                let moves = crate::legal_steps(view, uid, &mut steps);
-                self.acted_units.push(uid);
-                if let Some(&to) = moves.iter().max_by_key(|&&p| {
-                    if report.is_some() {
-                        return -(view.distance(p, *camp) as i32);
-                    }
-                    let frontier = view
-                        .neighbors(p)
-                        .into_iter()
-                        .filter(|n| n.is_some() && !view.is_discovered(*n))
-                        .count();
-                    16 * frontier as i32 + rng.below(16) as i32
-                }) {
-                    return Command::MoveUnit { unit: uid, to };
-                }
-                continue;
-            }
-            if matches!(order, Some(NpcOperation::RaidCity { .. })) && view.can_pillage(uid) {
-                self.acted_units.push(uid);
-                return Command::Pillage { unit: uid };
-            }
-            // Promote ready units.
-            if let Some(promo) = view.iter_legal_promotions(uid).next() {
-                self.acted_units.push(uid);
-                return Command::PromoteUnit {
-                    unit: uid,
-                    promotion: promo,
-                };
-            }
-            // Take best legal attack (prefer kills or favorable damage ratio).
-            let attacks = view.iter_legal_attacks(uid);
-            if let Some(best) = attacks.max_by_key(|a| {
-                let kill_bonus = if a.forecast.defender_damage >= 80 {
-                    200
-                } else {
-                    0
-                };
-                kill_bonus + a.forecast.defender_damage * 2 - a.forecast.attacker_damage
-            }) {
-                if best.forecast.defender_damage > 0
-                    && (kind == PlayerKind::Barbarian
-                        || best.forecast.defender_damage >= best.forecast.attacker_damage / 2)
-                {
-                    self.acted_units.push(uid);
-                    return Command::Attack {
-                        attacker: uid,
-                        mode: best.mode,
-                        plot: best.target_plot,
-                    };
-                }
-            }
-
-            // Move toward nearest visible hostile unit or city (or wander near home).
-            let mut steps = [PlotId::NONE; 6];
-            let moves = crate::legal_steps(view, uid, &mut steps);
-            if moves.is_empty() {
-                self.acted_units.push(uid);
-                continue;
-            }
-
-            let enemy = crate::nearest_enemy(view, u.plot);
-            let chosen = match order {
-                Some(NpcOperation::RaidCity { target_plot, .. }) => {
-                    let target = enemy
-                        .filter(|&p| view.distance(u.plot, p) <= 2)
-                        .unwrap_or(*target_plot);
-                    moves
-                        .iter()
-                        .copied()
-                        .min_by_key(|&p| view.distance(p, target))
-                }
-                Some(NpcOperation::DefendHome { home_plot, .. }) => {
-                    let home = *home_plot;
-                    let goal = enemy
-                        .filter(|&p| view.distance(home, p) <= 4)
-                        .unwrap_or(home);
-                    if def.is_combat()
-                        && (u.plot == home
-                            || (goal == home
-                                && view.distance(u.plot, home) <= 2
-                                && !moves.contains(&home)))
-                    {
-                        self.acted_units.push(uid);
-                        if u.standing_order != c6_state::StandingOrder::Fortify {
-                            return Command::FortifyUnit { unit: uid };
-                        }
-                        continue;
-                    }
-                    moves
-                        .iter()
-                        .copied()
-                        .filter(|&p| {
-                            view.distance(p, home) <= 4
-                                || view.distance(p, home) < view.distance(u.plot, home)
-                        })
-                        .min_by_key(|&p| {
-                            if def.flags.can_improve {
-                                rng.below(100)
-                            } else {
-                                view.distance(p, goal)
-                            }
-                        })
-                }
-                _ => enemy
-                    .and_then(|target| {
-                        moves
-                            .iter()
-                            .copied()
-                            .min_by_key(|&p| view.distance(p, target))
-                    })
-                    .or_else(|| Some(moves[rng.below(moves.len() as u32) as usize])),
-            };
-
-            self.acted_units.push(uid);
-            if let Some(to) = chosen {
-                return Command::MoveUnit { unit: uid, to };
-            }
-        }
-
-        Command::EndTurn
+        self.state.tactics(view, rng)
     }
 }
 

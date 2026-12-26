@@ -48,6 +48,8 @@ pub struct VisibleCity {
 
 #[derive(Clone, Copy, Debug)]
 pub struct AttackOption {
+    pub target: combat::CombatTarget,
+    pub target_hp: i16,
     pub mode: AttackMode,
     pub target_plot: PlotId,
     pub forecast: CombatForecast,
@@ -294,6 +296,11 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    /// Owning city is live intelligence only on currently visible plots.
+    pub fn visible_owning_city(&self, plot: PlotId) -> Option<CityId> {
+        self.is_visible(plot).then(|| self.state.board().city_owner(plot)).flatten()
+    }
+
     pub fn city_yields(&self, city: CityId) -> Yields {
         if self.state.cities().get(city).is_some_and(|c| c.owner == self.actor) {
             economy::city_yields(self.rules, self.state, city)
@@ -475,7 +482,12 @@ impl<'a> PlayerView<'a> {
                                 }
                                 let plan = combat::prepare_unit_attack(self.rules, self.state,
                                     self.runtime, self.actor, unit, mode, plot).ok()?;
+                                let target_hp = match plan.target {
+                                    combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
+                                    combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+                                };
                                 Some(AttackOption {
+                                    target: plan.target, target_hp,
                                     mode, target_plot: plot,
                                     forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
                                 })

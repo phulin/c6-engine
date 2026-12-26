@@ -17,9 +17,11 @@ pub struct SpatialQueries<'a> {
     actor: PlayerId,
     nav: Navigation,
     paths: PathScratch,
+    last_path: Option<UnitId>,
     last_reach: Option<(UnitId, u32)>,
     origins: Vec<PlotId>,
     danger: Vec<u16>,
+    next_activation: bool,
     attackers: Vec<UnitId>,
 }
 
@@ -37,9 +39,11 @@ impl<'a> SpatialQueries<'a> {
             actor,
             nav: Default::default(),
             paths: Default::default(),
+            last_path: None,
             last_reach: None,
             origins: Vec::new(),
             danger: Vec::new(),
+            next_activation: false,
             attackers: Vec::new(),
         }
     }
@@ -54,6 +58,7 @@ impl<'a> SpatialQueries<'a> {
             return true;
         }
         self.last_reach = None;
+        self.last_path = None;
         let view = NavView::Observed(self.actor);
         let ok = match turns {
             Some(1) => search::run::<true>(
@@ -82,6 +87,9 @@ impl<'a> SpatialQueries<'a> {
         };
         if ok {
             self.last_reach = key;
+            if key.is_none() {
+                self.last_path = Some(u.id);
+            }
         }
         ok
     }
@@ -95,6 +103,30 @@ impl<'a> SpatialQueries<'a> {
         }
         &self.paths.results
     }
+    /// Extract a stop from the last reach, frontier or route without a second
+    /// search. Returns None if the stop was not part of that unit's query.
+    pub fn take_path_to(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
+        self.own(unit)?;
+        if goal.index() >= self.state.board().plot_count() {
+            return None;
+        }
+        if self.last_reach.is_some_and(|(id, _)| id == unit) {
+            if !self.paths.path_to_stop(goal) {
+                return None;
+            }
+            self.last_reach = None;
+        } else if self.last_path != Some(unit) {
+            return None;
+        }
+        self.last_path = None;
+        let i = self
+            .paths
+            .results
+            .iter()
+            .position(|a| a.plot == goal && a.can_stop)?;
+        Some(&self.paths.results[..=i])
+    }
+
     pub fn route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         let u = self.own(unit)?;
         self.search(u, Some(goal), None)
@@ -184,13 +216,26 @@ impl<'a> SpatialQueries<'a> {
     /// weapons cover each discovered plot. Counts potential firing positions,
     /// independent of whether an attackable target occupies that plot.
     pub fn danger(&mut self) -> &[u16] {
-        if !self.danger.is_empty() {
+        self.coverage(false)
+    }
+
+    /// Defensive planning must include enemies who exhausted their movement
+    /// during the last activation. Project a fresh allowance on observed tiles.
+    pub fn next_turn_danger(&mut self) -> &[u16] {
+        self.coverage(true)
+    }
+
+    fn coverage(&mut self, next: bool) -> &[u16] {
+        if !self.danger.is_empty() && self.next_activation == next {
             return &self.danger;
         }
         let Some(player) = self.state.players().get(self.actor) else {
             return &[];
         };
         let g = self.state.board().geometry();
+        self.next_activation = next;
+        self.danger.clear();
+        self.attackers.clear();
         self.danger.resize(g.plot_count(), 0);
         self.attackers.resize(g.plot_count(), UnitId::NONE);
         for id in self.runtime.visible_units(&player.visible) {
@@ -200,6 +245,15 @@ impl<'a> SpatialQueries<'a> {
             if !self.state.is_at_war(self.actor, u.owner) {
                 continue;
             }
+            let mut preview = *u;
+            if next {
+                preview.has_moved = false;
+                preview.movement =
+                    super::formation_allowance(self.rules, self.state, u, u.embarked);
+                preview.movement_start = preview.movement;
+                preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
+            }
+            let u = &preview;
             let Some(mode) = [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
                 .into_iter()
                 .find(|&mode| {

@@ -103,6 +103,12 @@ impl Navigation {
         fresh
             .prepare(r, s, actor, view)
             .ok_or("missing navigation observer")?;
+        if !self.land.is_empty() {
+            fresh.label_land(s.board().geometry());
+        }
+        if !self.sea.is_empty() {
+            fresh.label_sea(s.board().geometry());
+        }
         if self.tiles != fresh.tiles
             || self.sites != fresh.sites
             || self.sources != fresh.sources
@@ -173,10 +179,15 @@ impl Navigation {
             let len = s.board().plot_count();
             self.sources.clear();
             let mut topology = self.tiles.len() != len;
-            self.tiles.resize(len, TileNav::default());
+            // Fresh observed batches need only decode the observer's known
+            // plots. Incremental rebuilds still compare all prior tiles.
+            let sparse =
+                observer.filter(|_| matches!(view, NavView::Observed(_)) && self.tiles.is_empty());
+            self.tiles.resize(len, TileNav::unknown());
             self.sites.resize(len, Site::default());
             self.min_edge_cost_q8 = Mp::ONE.q8();
-            for i in 0..len {
+            let all = 0..if sparse.is_some() { 0 } else { len };
+            for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
                 let p = PlotId::from_index(i);
                 let (tile, site) = if let Some(player) = observer
                     && !player.visible.contains(i)
@@ -259,20 +270,8 @@ impl Navigation {
                 }
             }
             if topology {
-                components(
-                    s.board().geometry(),
-                    &self.tiles,
-                    &mut self.land,
-                    &mut self.pending,
-                    TileNav::land,
-                );
-                components(
-                    s.board().geometry(),
-                    &self.tiles,
-                    &mut self.sea,
-                    &mut self.pending,
-                    TileNav::sea,
-                );
+                self.land.clear();
+                self.sea.clear();
             }
             self.terrain_min = self.min_edge_cost_q8;
             self.view = Some(view);
@@ -428,14 +427,49 @@ impl Navigation {
     pub(super) fn friendly(&self, p: PlotId) -> bool {
         self.sites[p.index()].owner == self.actor
     }
-    pub(super) fn connected(&self, profile: &UnitMoveProfile, from: PlotId, to: PlotId) -> bool {
+    // Reach and frontier queries never need a full-map flood fill.
+    fn label_land(&mut self, g: &HexGeometry) {
+        components(
+            g,
+            &self.tiles,
+            &mut self.land,
+            &mut self.pending,
+            TileNav::land,
+        );
+    }
+    fn label_sea(&mut self, g: &HexGeometry) {
+        components(
+            g,
+            &self.tiles,
+            &mut self.sea,
+            &mut self.pending,
+            TileNav::sea,
+        );
+    }
+    pub(super) fn connected(
+        &mut self,
+        g: &HexGeometry,
+        profile: &UnitMoveProfile,
+        from: PlotId,
+        to: PlotId,
+    ) -> bool {
         let components = match profile.lead.domain {
             Domain::Air => return false,
-            Domain::Sea => &self.sea,
+            Domain::Sea => {
+                if self.sea.is_empty() {
+                    self.label_sea(g);
+                }
+                &self.sea
+            }
             Domain::Land if profile.lead.can_embark || self.min_edge_cost_q8 == 0 => {
                 return !self.tiles[to.index()].blocked();
             }
-            Domain::Land => &self.land,
+            Domain::Land => {
+                if self.land.is_empty() {
+                    self.label_land(g);
+                }
+                &self.land
+            }
         };
         let start = components[from.index()];
         // A unit stranded by a pillaged canal may still leave that tile.

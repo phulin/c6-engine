@@ -121,6 +121,24 @@ impl PathScratch {
         }
     }
 
+    /// Reuse the exact parent chain that produced a tactical stop. Materializing
+    /// a path replaces the result buffer, consuming the reach query.
+    pub(super) fn path_to_stop(&mut self, goal: PlotId) -> bool {
+        let Some(at) = self.arrival(goal) else {
+            return false;
+        };
+        let mut id = self.heads[goal.index() * 2 + at.embarked as usize].1;
+        while id != NONE {
+            let label = self.labels[id as usize];
+            if label.at == at {
+                self.path(id);
+                return true;
+            }
+            id = label.prior;
+        }
+        false
+    }
+
     fn path(&mut self, mut id: u32) {
         self.results.clear();
         while self.labels[id as usize].parent != NONE {
@@ -312,7 +330,7 @@ pub(super) fn run<const SINGLE: bool>(
     }
     if let Some(g) = goal
         && g != start
-        && (!nav.connected(&profile, start, g) || nav.conflict(&profile, g))
+        && (!nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g))
     {
         return false;
     }

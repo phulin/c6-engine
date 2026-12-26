@@ -122,8 +122,163 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let cmd = ai.choose_command(&view, &mut rng);
         assert_eq!(ai.state().operations.iter().any(|o|matches!(o,RaidCity{target_city,units,..} if *target_city==city && units.contains(&guard))),survive);
         if survive {
-            assert!(matches!(cmd,Command::MoveUnit{unit,..} if unit==guard));
+            assert!(
+                matches!(cmd,Command::MoveUnit{unit,..} | Command::MoveTo{unit,..} if unit==guard),
+                "{cmd:?}"
+            );
+        }
+        sim.execute(C, cmd).unwrap();
+        if survive {
+            assert!(sim.state().units().get(guard).unwrap().plot.index() < plot(11).index());
+        }
+    }
+}
+
+fn npc_order(sim: &Simulator, ai: &mut c6_ai::NpcDriver) -> Command {
+    let view = PlayerView::from_simulator(sim, C).unwrap();
+    ai.choose_command(&view, &mut c6_core::Rng::from_seed(12))
+}
+
+const BARBS: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian];
+
+#[test]
+fn ranged_guard_moves_into_range_then_fires_after_a_checkpoint() {
+    let ids = stock_rules().1;
+    let (mut sim, archer) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(10), 1);
+        spawn(w, A, ids.warrior, 8);
+        spawn(w, C, ids.settler, 10);
+        w.set_active_player(C);
+        spawn(w, C, ids.archer, 11)
+    });
+    let mut ai = c6_ai::NpcDriver::new();
+    let cmd = npc_order(&sim, &mut ai);
+    assert!(matches!(cmd,Command::MoveUnit{unit,..} if unit==archer));
+    sim.execute(C, cmd).unwrap();
+    let mut restored = c6_ai::NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+    );
+    let cmd = npc_order(&sim, &mut restored);
+    assert_eq!(cmd, npc_order(&sim, &mut ai));
+    assert!(
+        matches!(cmd,Command::Attack{attacker,mode:AttackMode::Ranged,..} if attacker==archer),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+}
+
+#[test]
+fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
+    let ids = stock_rules().1;
+    let (mut sim, (warrior, archer)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(10), 1);
+        spawn(w, A, ids.warrior, 8);
+        w.set_active_player(C);
+        (spawn(w, C, ids.warrior, 9), spawn(w, C, ids.archer, 10))
+    });
+    let mut ai = c6_ai::NpcDriver::new();
+    for expected in [archer, warrior] {
+        let cmd = npc_order(&sim, &mut ai);
+        assert!(
+            matches!(cmd,Command::Attack{attacker,..} if attacker==expected),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn guard_survives_instead_of_taking_a_lethal_exchange() {
+    let ids = stock_rules().1;
+    let (sim, guard) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(10), 1);
+        spawn(w, A, ids.warrior, 9);
+        w.set_active_player(C);
+        let guard = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(guard, |u| u.hp = 5);
+        guard
+    });
+    let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::new());
+    assert_eq!(cmd, Command::FortifyUnit { unit: guard });
+}
+
+#[test]
+fn raid_pillages_only_the_assigned_city() {
+    let ids = stock_rules().1;
+    let (sim, (a, b, unit)) = scenario(BARBS, |w| {
+        let a = found(w, A, 3);
+        let b = found(w, B, 21);
+        w.set_improvement(plot(4), ids.farm);
+        w.set_active_player(C);
+        (a, b, spawn(w, C, ids.warrior, 4))
+    });
+    for (target_city, target_plot) in [(a, plot(3)), (b, plot(21))] {
+        let mut state = c6_ai::npc::NpcAiState::default();
+        state.operations.push(c6_ai::npc::NpcOperation::RaidCity {
+            owner: C,
+            target_city,
+            target_plot,
+            units: vec![unit],
+        });
+        let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::from_state(state));
+        assert_eq!(
+            matches!(cmd, Command::Pillage { .. }),
+            target_city == a,
+            "{cmd:?}"
+        );
+    }
+}
+
+#[test]
+fn city_state_reinforcement_returns_to_garrison_over_two_steps() {
+    let ids = stock_rules().1;
+    let (mut sim, guard) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            found(w, C, 10);
+            w.set_active_player(C);
+            spawn(w, C, ids.warrior, 12)
+        },
+    );
+    let mut ai = c6_ai::NpcDriver::new();
+    for _ in 0..8 {
+        let cmd = npc_order(&sim, &mut ai);
+        if matches!(cmd, Command::EndTurn) {
+            break;
         }
         sim.execute(C, cmd).unwrap();
     }
+    assert_eq!(sim.state().units().get(guard).unwrap().plot, plot(10));
+}
+
+#[test]
+fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() {
+    let ids = stock_rules().1;
+    let (sim, enemy) = scenario(BARBS, |w| {
+        spawn(w, C, ids.builder, 10);
+        let enemy = spawn(w, A, ids.warrior, 8);
+        w.edit_unit(enemy, |u| {
+            u.movement = MovementPoints::ZERO;
+            u.attacks_remaining = 0;
+            u.has_moved = true;
+        });
+        enemy
+    });
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = view.spatial_queries();
+    assert_eq!(q.danger()[plot(10).index()], 0);
+    assert_eq!(q.next_turn_danger()[plot(10).index()], 1);
+    assert_eq!(q.danger()[plot(10).index()], 0);
+    assert_eq!(
+        sim.state().units().get(enemy).unwrap().movement,
+        MovementPoints::ZERO
+    );
 }
