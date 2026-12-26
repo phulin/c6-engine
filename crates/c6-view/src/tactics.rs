@@ -25,6 +25,17 @@ impl<'a> PlayerView<'a> {
         .is_ok()
     }
 
+    /// Plots another city can release to this city at no gold cost.
+    pub fn iter_swappable_plots(&self, city: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(|c| self.state.board().geometry().city_plots(c.plot))
+            .filter(move |&p| economy::citizens::swap(self.state, self.actor, city, p).is_some())
+    }
+
     /// City center and workable plots in city index order.
     pub fn managed_plots(&self, city: CityId) -> Option<Vec<economy::citizens::ManagedPlot>> {
         economy::citizens::managed_plots(self.rules, self.state, self.actor, city)

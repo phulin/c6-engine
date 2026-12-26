@@ -211,6 +211,12 @@ impl WorldMut<'_> {
             }
         }
         self.claim_plot_for_city(new_city, plot);
+        // XP2 attributes a park to the owner of its southern base tile.
+        for park in &mut self.state.parks {
+            if park.plots[3] == plot {
+                park.city = new_city;
+            }
+        }
     }
 
     pub fn place_wonder_site(&mut self, site: crate::WonderSite) {

@@ -160,14 +160,15 @@ pub fn amenities(state: &GameState, city: CityId) -> i32 {
         let Some(host) = state.cities().get(park.city).filter(|h| h.owner == c.owner) else {
             continue;
         };
-        let key = (g.distance(host.plot, c.plot), city);
+        let base = park.plots[3];
+        let key = (g.distance(base, c.plot), city);
         let closer = state
             .cities()
             .iter()
             .filter(|(id, other)| {
                 *id != host.id
                     && other.owner == c.owner
-                    && (g.distance(host.plot, other.plot), *id) < key
+                    && (g.distance(base, other.plot), *id) < key
             })
             .take(4)
             .count();

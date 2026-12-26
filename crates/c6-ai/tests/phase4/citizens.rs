@@ -344,3 +344,125 @@ fn specialist_rows_follow_unique_buildings_across_ethiopia_indices() {
         }
     }
 }
+
+fn swap(city: CityId, plot: PlotId) -> Command {
+    Command::City(CityOrder::SwapTileOwner { city, plot })
+}
+
+#[test]
+fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements() {
+    let ids = stock_rules().1;
+    let p = plot(5);
+    let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, A, 7);
+        found(w, B, 17);
+        w.claim_plot_for_city(a, p);
+        w.set_feature(p, Feature::Woods);
+        w.set_improvement(p, ids.lumber_mill);
+        (a, b)
+    });
+    sim.execute(A, manage(a, p)).unwrap();
+    let gold = sim.state().players().get(A).unwrap().gold;
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
+    assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
+    sim.execute(A, swap(b, p)).unwrap();
+    let s = sim.state();
+    assert_eq!(s.players().get(A).unwrap().gold, gold);
+    assert_eq!(s.board().owner(p), Some(A));
+    assert_eq!(s.board().city_owner(p), Some(b));
+    assert_eq!(s.board().improvement(p), Some(ids.lumber_mill));
+    let old = s.cities().get(a).unwrap();
+    assert!(!old.territory.contains(&p));
+    assert!(old.locked_plots.is_empty());
+    assert!(!old.worked_plots.contains(&p));
+    let new = s.cities().get(b).unwrap();
+    assert!(new.territory.contains(&p));
+    assert_eq!(new.worked_plots, [p]);
+    sim.execute(A, swap(a, p)).unwrap();
+    assert_eq!(sim.state().board().city_owner(p), Some(a));
+}
+
+#[test]
+fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sites() {
+    let (r, ids) = stock_rules();
+    let p = plot(5);
+    for (distance, adjacent, occupied, district, valid) in [
+        (3, true, false, false, true),
+        (4, true, false, false, false),
+        (3, false, false, false, false),
+        (3, true, true, false, false),
+        (3, true, false, true, false),
+    ] {
+        let (mut sim, (b, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let a = found(w, A, 3);
+            let b = found(w, A, 5 + distance);
+            let foreign = found(w, B, 17);
+            w.claim_plot_for_city(a, p);
+            if adjacent {
+                w.claim_plot_for_city(b, plot(6));
+            }
+            w.edit_city(a, |c| c.occupied = occupied);
+            if district {
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    w,
+                    &rt,
+                    a,
+                    ProductionItem::District {
+                        kind: ids.campus,
+                        plot: p,
+                    },
+                );
+            }
+            (b, foreign)
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.iter_swappable_plots(b).any(|tile| tile == p), valid);
+        assert_eq!(view.iter_swappable_plots(foreign).count(), 0);
+        let before = sim.snapshot();
+        for cmd in [swap(foreign, p), swap(b, PlotId::NONE), swap(b, plot(17))] {
+            assert!(sim.execute(A, cmd).is_err());
+        }
+        assert_eq!(sim.state(), &before);
+        assert_eq!(sim.execute(A, swap(b, p)).is_ok(), valid);
+    }
+}
+
+#[test]
+fn another_city_center_protects_its_ring_even_with_a_shared_border() {
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        let city = found(w, A, 7);
+        found(w, B, 18);
+        w.claim_plot_for_city(city, plot(5));
+        city
+    });
+    assert!(sim.execute(A, swap(city, plot(4))).is_err());
+}
+
+#[test]
+fn park_host_follows_the_southern_base_tile() {
+    use c6_sim::progression::parks;
+    let p = plot(5);
+    let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, A, 7);
+        found(w, B, 18);
+        let north = w.state().board().geometry().plot_at(5, 5).unwrap();
+        let plots = parks::site(w.state(), north).unwrap();
+        assert_eq!(plots[3], p);
+        for tile in plots {
+            w.claim_plot_for_city(a, tile);
+        }
+        w.create_park(c6_state::works::Park { city: a, plots });
+        (a, b)
+    });
+    sim.execute(A, swap(b, p)).unwrap();
+    assert_eq!(sim.state().parks()[0].city, b);
+    assert_eq!(parks::amenities(sim.state(), a), 1);
+    assert_eq!(parks::amenities(sim.state(), b), 2);
+    assert!(sim.state().in_park(p));
+}

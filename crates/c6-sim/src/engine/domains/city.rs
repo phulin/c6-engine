@@ -51,6 +51,10 @@ pub enum CityOrder {
         city: CityId,
         plot: PlotId,
     },
+    SwapTileOwner {
+        city: CityId,
+        plot: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -94,6 +98,7 @@ pub(in crate::engine) enum Plan {
         plot: PlotId,
         locked: u8,
     },
+    SwapTileOwner(economy::citizens::PlotSwap),
 }
 
 impl Simulator {
@@ -253,6 +258,11 @@ impl Simulator {
                     cost,
                 })
             }
+            CityOrder::SwapTileOwner { city, plot } => {
+                economy::citizens::swap(&self.state, actor, *city, *plot)
+                    .map(Plan::SwapTileOwner)
+                    .ok_or_else(|| CommandError::Rule("cannot swap tile owner".into()))
+            }
             CityOrder::ManageCitizen { city, plot } => {
                 economy::citizens::next_lock(&self.rules, &self.state, actor, *city, *plot)
                     .map(|locked| Plan::ManageCitizen {
@@ -380,6 +390,9 @@ impl Simulator {
                     economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
                 }
                 events.push(GameEvent::ProductionCompleted { city, item });
+            }
+            Plan::SwapTileOwner(swap) => {
+                swap.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
             }
             Plan::ManageCitizen { city, plot, locked } => economy::citizens::lock(
                 &self.rules,

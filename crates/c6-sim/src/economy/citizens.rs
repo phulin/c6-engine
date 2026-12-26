@@ -1,6 +1,7 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
 use crate::modifiers::YieldBatch;
+use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
 use c6_state::{City, GameState, WorldMut, YieldMask};
@@ -78,6 +79,62 @@ pub struct ManagedPlot {
     pub workers: u8,
     pub locked: u8,
     pub yields: Yields,
+}
+
+pub struct PlotSwap {
+    source: CityId,
+    destination: CityId,
+    plot: PlotId,
+}
+
+/// The recipient must already border the tile. Another city center
+/// reserves its first ring, including when it belongs to a third city.
+pub fn swap(s: &GameState, actor: PlayerId, destination: CityId, plot: PlotId) -> Option<PlotSwap> {
+    let target = s.cities().get(destination).filter(|c| c.owner == actor)?;
+    let b = s.board();
+    if plot.index() >= b.plot_count()
+        || b.owner(plot) != Some(actor)
+        || b.has_structure(plot)
+        || b.geometry().distance(target.plot, plot) > super::CITY_WORK_RADIUS
+    {
+        return None;
+    }
+    let source = b.city_owner(plot)?;
+    let from = s.cities().get(source)?;
+    if source == destination
+        || from.owner != actor
+        || from.occupied
+        || s.pending_capture().is_some_and(|c| c.city == source)
+    {
+        return None;
+    }
+    let mut adjacent = false;
+    for n in b
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        if b.city_owner(n) == Some(destination) {
+            adjacent = true;
+        } else if s.city_at_plot(n).is_some() {
+            return None;
+        }
+    }
+    adjacent.then_some(PlotSwap {
+        source,
+        destination,
+        plot,
+    })
+}
+
+impl PlotSwap {
+    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+        crate::climate::coast::claim(r, w, self.destination, self.plot);
+        crate::world::activate_annexed_plot(r, w, self.plot);
+        reassign_citizens(r, w, self.destination);
+        reassign_citizens(r, w, self.source);
+    }
 }
 
 pub fn managed_plots(
