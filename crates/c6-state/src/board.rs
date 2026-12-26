@@ -412,6 +412,11 @@ impl Board {
             .and_then(c6_rules::natural::landmark)
     }
     #[inline]
+    pub fn has_feature(&self, plot: PlotId) -> bool {
+        !matches!(self.feature(plot), Feature::None | Feature::Lake)
+            || self.natural_wonder(plot).is_some()
+    }
+    #[inline]
     pub fn blocked_feature(&self, plot: PlotId) -> bool {
         self.feature(plot) == Feature::Ice || self.landmark(plot).is_some_and(|s| s.impassable)
     }

@@ -199,6 +199,8 @@ pub struct BuildingDef {
     #[serde(default)]
     pub district_copy: Option<DistrictCopy>,
     pub tourism: i32,
+    /// Increased foreign visitor output when the destination reaches this era.
+    pub enhanced_tourism: Option<(super::Era, i32)>,
     pub palace: bool,
     pub kind: BuildingKind,
     pub key: String,

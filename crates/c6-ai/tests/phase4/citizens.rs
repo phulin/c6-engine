@@ -457,7 +457,11 @@ fn park_host_follows_the_southern_base_tile() {
         for tile in plots {
             w.claim_plot_for_city(a, tile);
         }
-        w.create_park(c6_state::works::Park { city: a, plots });
+        w.create_park(c6_state::works::Park {
+            founder: A,
+            city: a,
+            plots,
+        });
         (a, b)
     });
     sim.execute(A, swap(b, p)).unwrap();

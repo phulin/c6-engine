@@ -539,7 +539,7 @@ pub fn can_build_improvement(
     } else {
         udef.flags.can_improve
     };
-    if !capable || idef.tunnel || unit.charges == 0 || unit.movement.is_zero() {
+    if !capable || idef.adjacent_build || unit.charges == 0 || unit.movement.is_zero() {
         return Err("unit cannot build improvement");
     }
     if !workable_origin(state, unit.plot) {

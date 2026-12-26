@@ -80,6 +80,8 @@ pub(crate) fn points<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Park {
+    /// The original founder supplies any dedication multiplier after conquest.
+    pub founder: c6_core::PlayerId,
     pub city: CityId,
     /// North, west, east, south. The southern plot is the base tile.
     pub plots: [c6_core::PlotId; 4],

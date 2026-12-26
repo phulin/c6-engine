@@ -7,9 +7,16 @@ use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind, WorldMut};
 
 #[derive(Default)]
 struct Output {
+    cities: Vec<CityTourism>,
+    religious: bool,
+}
+
+// City subtotals round independently and can be negative. Only a positive
+// combined subtotal reaches a destination after religious reductions.
+struct CityTourism {
     secular: i32,
-    // Religious reductions round down separately in each city.
-    religious: Vec<i32>,
+    religious: i32,
+    enhanced: Option<(c6_rules::Era, i32)>,
 }
 
 fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i32 {
@@ -44,18 +51,13 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         .religion
         .and_then(|id| s.religions().get(id))
         .map(|rel| rel.holy_city);
-    // Visit empire-wide lists once. Only keep a per-city subtotal when a
-    // percentage modifier makes the individual city rounding observable.
+    // Accumulate empire-wide lists once, keyed by host city.
     let mut by_city = Vec::new();
-    let mut add = |city: c6_core::CityId, amount: i32| {
-        if percent == 100 {
-            total.secular += amount;
-        } else {
-            if by_city.is_empty() {
-                by_city.resize(s.cities().slot_count(), 0);
-            }
-            by_city[city.index()] += amount;
+    let add = |by_city: &mut Vec<i32>, city: c6_core::CityId, amount: i32| {
+        if by_city.is_empty() {
+            by_city.resize(s.cities().slot_count(), 0);
         }
+        by_city[city.index()] += amount;
     };
     let local = |id, channel| {
         modifiers::sum_i32(
@@ -68,17 +70,20 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
     };
     for park in s.parks() {
         if s.cities().get(park.city).is_some_and(|c| c.owner == actor) {
-            add(
-                park.city,
-                park.plots
-                    .iter()
-                    .map(|&p| super::parks::appeal(r, s, p).max(0))
-                    .sum::<i32>()
-                    * (100 + bonus(r, s, actor, Channel::ParkTourismPercent))
-                    / 100
-                    * (100 + local(park.city, Channel::ParkTourismPercent))
-                    / 100,
-            );
+            let mut value = park
+                .plots
+                .iter()
+                .map(|&p| super::parks::appeal(r, s, p))
+                .sum::<i32>();
+            if value > 0 {
+                value *= (100 + bonus(r, s, park.founder, Channel::ParkTourismPercent)) / 100;
+            }
+            add(&mut by_city, park.city, value);
+        }
+    }
+    for &id in &player.cities {
+        if let Some(value) = by_city.get_mut(id.index()).filter(|v| **v != 0) {
+            *value = *value * (100 + local(id, Channel::ParkTourismPercent).max(0)) / 100;
         }
     }
     for w in &r.wonders {
@@ -93,7 +98,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 Channel::WonderTourismPercent,
                 &EvalContext::for_city(actor, id),
             );
-            add(id, base * (100 + extra) / 100);
+            add(&mut by_city, id, base * (100 + extra) / 100);
         }
     }
     for &id in &player.cities {
@@ -101,26 +106,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             continue;
         };
         let (_, mut regular, mut religious) = super::works::split_output(r, s, city);
-        let mut improvement_tourism = 0;
-        for &plot in &city.territory {
-            if let Some(kind) = s.board().improvement(plot)
-                && !s.board().is_improvement_pillaged(plot)
-                && s.board().geometry().distance(city.plot, plot) <= 3
-            {
-                let def = r.improvement(kind);
-                if def.seaside_resort {
-                    improvement_tourism += super::parks::appeal(r, s, plot).max(0)
-                        * (100 + local(id, Channel::ResortTourismPercent))
-                        / 100;
-                }
-                let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
-                let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
-                if food || culture {
-                    let y = crate::economy::yields::improvement_yields(s, plot, Some(actor), def);
-                    improvement_tourism += if food { y.food } else { y.culture } / 100;
-                }
-            }
-        }
+        regular += tile_tourism(r, s, player, city);
         let green = modifiers::sum_i32(
             r,
             s,
@@ -131,15 +117,8 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         if green > 0 {
             regular += green * crate::economy::power::free_power(r, s, city).max(0) / 100;
         }
-        if improvement_tourism != 0 {
-            regular +=
-                improvement_tourism * (100 + local(id, Channel::ImprovementTourismPercent)) / 100;
-        }
         if holy_city == Some(id) {
             religious += 8 * (100 + religious_tourism_bonus(r, s, city)) / 100;
-        }
-        if religious > 0 {
-            total.religious.push(religious * percent / 100);
         }
         if let Some(extra) = by_city.get(id.index()) {
             regular += extra;
@@ -151,9 +130,11 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             Channel::TourismFlat,
             &EvalContext::for_city(actor, id),
         );
+        let mut enhanced = None;
         for i in city.buildings.iter_ones() {
             if !city.pillaged_buildings.contains(i) {
                 regular += r.buildings[i].tourism;
+                enhanced = enhanced.or(r.buildings[i].enhanced_tourism);
             }
         }
         let rewards = player.competition_rewards;
@@ -179,9 +160,60 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 );
             }
         }
-        total.secular += regular * percent / 100;
+        let secular = regular * percent / 100;
+        let religious = religious * percent / 100;
+        if secular != 0 || religious != 0 {
+            total.religious |= religious > 0;
+            total.cities.push(CityTourism {
+                secular,
+                religious,
+                enhanced,
+            });
+        }
     }
     total
+}
+
+fn tile_tourism(r: &CompiledRules, s: &GameState, player: &Player, city: &c6_state::City) -> i32 {
+    let b = s.board();
+    let ctx = EvalContext::for_city(player.id, city.id);
+    let local = |channel| modifiers::sum_i32(r, s, TargetKind::City, channel, &ctx);
+    let per_feature = local(Channel::TourismPerFeature).max(0);
+    let mut amount = 0;
+    let mut multiplier = None;
+    for &plot in &city.territory {
+        let kind = b.improvement(plot);
+        if (kind.is_none() && per_feature == 0) || b.geometry().distance(city.plot, plot) > 3 {
+            continue;
+        }
+        // Flight counts all features. Passability is only a yield requirement.
+        if per_feature > 0 && b.has_feature(plot) {
+            amount += per_feature;
+        }
+        let Some(kind) = kind else { continue };
+        let def = r.improvement(kind);
+        let value = if def.appeal_tourism {
+            // The resort reads signed Appeal, including the pillage penalty.
+            let extra = if def.seaside_resort {
+                local(Channel::ResortTourismPercent)
+            } else {
+                0
+            };
+            super::parks::appeal(r, s, plot) * (100 + extra) / 100
+        } else {
+            let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
+            let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
+            if !(food || culture) {
+                continue;
+            }
+            let y = crate::economy::yields::developed_yields(r, s, plot, player.id);
+            (if food { y.food } else { y.culture }) / 100
+        };
+        let factor = *multiplier
+            .get_or_insert_with(|| 100 + local(Channel::ImprovementTourismPercent).max(0));
+        amount += value * factor / 100;
+    }
+    amount
 }
 
 pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId) -> i32 {
@@ -189,7 +221,7 @@ pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId
         return 0;
     };
     let out = output(r, s, p);
-    out.secular + out.religious.iter().sum::<i32>()
+    out.cities.iter().map(|c| c.secular + c.religious).sum()
 }
 
 pub(crate) fn majority_religion(s: &GameState, p: &Player) -> Option<ReligionId> {
@@ -211,22 +243,35 @@ fn gain_q8(
     out: &Output,
     protected: bool,
 ) -> i64 {
-    let mut base = out.secular;
     let id = rival.id;
-    if !out.religious.is_empty() {
-        let reduction = if protected {
-            0
-        } else {
-            bonus(r, s, id, Channel::ReligiousTourismPenalty).max(0)
-        };
-        let different = p
-            .religion
+    let reduction = if out.religious && !protected {
+        bonus(r, s, id, Channel::ReligiousTourismPenalty).max(0)
+    } else {
+        0
+    };
+    let different = out.religious
+        && p.religion
             .zip(majority_religion(s, rival))
             .is_some_and(|(a, b)| a != b);
-        for &city in &out.religious {
-            let reduced = city * (100 - reduction) / 100;
-            base += if different { reduced / 2 } else { reduced };
+    let mut base = 0;
+    for city in &out.cities {
+        let mut religious = city.religious;
+        if religious > 0 {
+            religious = religious * (100 - reduction) / 100;
+            if different {
+                religious /= 2;
+            }
         }
+        let mut amount = city.secular + religious;
+        if amount <= 0 {
+            continue;
+        }
+        if let Some((era, bonus)) = city.enhanced
+            && rival.era >= era
+        {
+            amount = amount * (100 + bonus) / 100;
+        }
+        base += amount;
     }
     if base <= 0 {
         return 0;
@@ -327,16 +372,15 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         .map_or(0, |ally| {
             i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)
         });
-    if out.secular == 0
+    if out.cities.is_empty()
         && shared_q8 == 0
-        && out.religious.is_empty()
         && p.tourism.from.is_empty()
         && p.tourism.dominant_over.is_empty()
         && p.cumulative_tourism.iter().all(|&n| n == 0)
     {
         return;
     }
-    let protected = !out.religious.is_empty()
+    let protected = out.religious
         && modifiers::has_flag(
             r,
             s,

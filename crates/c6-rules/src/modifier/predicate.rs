@@ -97,6 +97,7 @@ pub enum Predicate {
     HasCivic(CivicKind),
     Terrain(Terrain),
     Feature(Feature),
+    PassableFeature,
     Improvement(c6_core::ImprovementKind),
     PlotResource(c6_core::ResourceKind),
     VisibleResource,

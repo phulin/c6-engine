@@ -681,6 +681,10 @@ pub(super) fn predicate_matches(
             state.board().feature(p) == c6_rules::Feature::Woods
                 && !state.board().has_feature_been_added(p)
         }),
+        Predicate::PassableFeature => ctx.plot.is_some_and(|p| {
+            let b = state.board();
+            b.has_feature(p) && (b.is_passable_land(p) || b.is_navigable_water(p))
+        }),
         Predicate::Feature(f) => ctx.plot.is_some_and(|p| state.board().feature(p) == *f),
         Predicate::Hills => ctx.plot.is_some_and(|p| state.board().is_hills(p)),
         Predicate::UnitDomain(dom) => {

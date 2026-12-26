@@ -16,6 +16,26 @@ pub fn plot_yields(
     plot: PlotId,
     owner: Option<PlayerId>,
 ) -> Yields {
+    tile::<false>(rules, state, plot, owner)
+}
+
+/// XP2 compares the full plot with its natural output. Plot modifiers
+/// supplied by buildings and policies count even when the tile is unworked.
+pub(crate) fn developed_yields(
+    r: &CompiledRules,
+    s: &GameState,
+    p: PlotId,
+    actor: PlayerId,
+) -> Yields {
+    tile::<false>(r, s, p, Some(actor)) - tile::<true>(r, s, p, Some(actor))
+}
+
+fn tile<const NATURAL: bool>(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    owner: Option<PlayerId>,
+) -> Yields {
     if state.fallout(plot) > 0 {
         return Yields::ZERO;
     }
@@ -47,7 +67,8 @@ pub fn plot_yields(
     y += disasters.fertility(plot);
     // Great Bath counts all historical floods of the plot's river, including
     // events before construction and floods mitigated by a Dam.
-    if b.feature(plot) == c6_rules::Feature::Floodplains
+    if !NATURAL
+        && b.feature(plot) == c6_rules::Feature::Floodplains
         && let Some(floodplain) = b.floodplain(plot)
         && let Some(river) = disasters.river(floodplain.river)
         && let Some(city) = b.city_owner(plot)
@@ -108,7 +129,8 @@ pub fn plot_yields(
         }
     }
 
-    if let Some(imp) = b.improvement(plot)
+    if !NATURAL
+        && let Some(imp) = b.improvement(plot)
         && !b.is_improvement_pillaged(plot)
     {
         let def = rules.improvement(imp);
@@ -122,13 +144,13 @@ pub fn plot_yields(
             y.gold += 200;
         }
         if def.seaside_resort {
-            y.gold += 100 * crate::progression::parks::appeal(rules, state, plot).max(0);
+            y.gold += 100 * crate::progression::parks::appeal(rules, state, plot);
         }
     }
-    if crate::progression::parks::forestry(state, plot) {
+    if !NATURAL && crate::progression::parks::forestry(state, plot) {
         y.gold += 200;
     }
-    if let Some(player) = owner {
+    if !NATURAL && let Some(player) = owner {
         let mut ctx = EvalContext::for_player(player);
         ctx.plot = Some(plot);
         y += modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
@@ -310,6 +332,11 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
         supply += 1 + i32::from(entertainment);
     }
     for &plot in &city.territory {
+        if let Some(k) = b.improvement(plot)
+            && !b.is_improvement_pillaged(plot)
+        {
+            supply += rules.improvement(k).amenities;
+        }
         if let Some(kind) = state.board().wonder(plot) {
             supply += rules.wonder(kind).amenities;
         }

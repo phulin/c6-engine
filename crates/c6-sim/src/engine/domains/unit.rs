@@ -52,6 +52,11 @@ pub enum UnitOrder {
     ProjectProduction {
         unit: UnitId,
     },
+    ImproveAdjacent {
+        builder: UnitId,
+        plot: PlotId,
+        improvement: ImprovementKind,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -144,6 +149,29 @@ impl Simulator {
                 )
                 .map(Plan::BuilderAction)
                 .map_err(|m| CommandError::Rule(m.into()))
+            }
+            UnitOrder::ImproveAdjacent {
+                builder,
+                plot,
+                improvement,
+            } => {
+                if !movement::infrastructure::can_build_adjacent(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *builder,
+                    *plot,
+                    *improvement,
+                ) {
+                    return Err(CommandError::Rule(
+                        "invalid adjacent improvement or builder".into(),
+                    ));
+                }
+                Ok(Plan::ImproveTile {
+                    builder: *builder,
+                    plot: *plot,
+                    improvement: *improvement,
+                })
             }
             UnitOrder::BuildTunnel { engineer, mountain } => {
                 if !movement::infrastructure::can_build_tunnel(

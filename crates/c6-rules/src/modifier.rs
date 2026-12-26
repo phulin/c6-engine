@@ -147,6 +147,7 @@ pub enum Channel {
     TradeYieldPercent,
     TradeTourismPercent,
     TourismFlat,
+    TourismPerFeature,
     ForeignPressurePercent,
     ConquestPopulationPercent,
     StockpileCapacity,

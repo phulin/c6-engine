@@ -526,6 +526,9 @@ pub struct ImprovementDef {
     pub drought_vulnerable: bool,
     pub prevents_drought: bool,
     pub seaside_resort: bool,
+    pub appeal_tourism: bool,
+    pub adjacent_build: bool,
+    pub amenities: i32,
     #[serde(default)]
     pub air_slots: u8,
     pub engineer_only: bool,

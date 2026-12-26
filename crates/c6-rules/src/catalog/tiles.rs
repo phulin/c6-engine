@@ -11,6 +11,7 @@ pub(super) struct TileIds {
     pub fort: ImprovementKind,
     pub oil_well: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
+    pub ski_resort: ImprovementKind,
     pub missile_silo: ImprovementKind,
     pub airstrip: ImprovementKind,
     pub kampung: ImprovementKind,
@@ -95,6 +96,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             district_yields: Vec::new(),
             excludes_adjacent_copy: false,
             seaside_resort: key == "beach_resort",
+            appeal_tourism: matches!(key, "beach_resort" | "ski_resort"),
+            adjacent_build: matches!(key, "mountain_tunnel" | "ski_resort"),
+            amenities: i32::from(key == "ski_resort"),
             drought_vulnerable: matches!(
                 key,
                 "camp"
@@ -412,6 +416,25 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
+    let ski_resort = add_imp(
+        "ski_resort",
+        "Ski Resort",
+        None,
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::None,
+        false,
+        false,
+        terrain_mask(&[Terrain::Mountain]),
+    );
+    let def = &mut r.improvements[ski_resort.index()];
+    def.prereq_civic = Some(civic("professional_sports"));
+    def.excludes_adjacent_copy = true;
+    def.clear_site_hills = Some(terrain_mask(&[Terrain::Mountain]));
+    for kind in [pasture, plantation] {
+        r.improvements[kind.index()].culture_tourism_tech = Some(tech("flight"));
+    }
     let def = &mut r.improvements[pairidaeza.index()];
     def.prereq_civic = Some(civic("early_empire"));
     def.civilization = Some(crate::Civilization::Persia);
@@ -689,6 +712,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         fort,
         oil_well,
         mountain_tunnel,
+        ski_resort,
         missile_silo,
         airstrip,
         kampung,

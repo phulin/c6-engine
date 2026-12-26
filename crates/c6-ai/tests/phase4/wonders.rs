@@ -739,7 +739,11 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
             .map(|p| appeal(r, w.state(), p).max(0))
             .iter()
             .sum::<i32>();
-        w.create_park(c6_state::works::Park { city: home, plots });
+        w.create_park(c6_state::works::Park {
+            founder: A,
+            city: home,
+            plots,
+        });
         assert_eq!(tourism(w.state()) - before, 2 * value);
     });
 }

@@ -260,7 +260,8 @@ fn output_with_theme(
     let mut yields = Yields::ZERO;
     let mut tourism = 0;
     for work in &city.works {
-        if matches!(work.slot.venue,Venue::Building(kind) if !city.has_operating_building(kind)) {
+        // A pillaged building loses its modifiers, but its collection remains displayed.
+        if matches!(work.slot.venue,Venue::Building(kind) if !city.has_building(kind)) {
             continue;
         }
         let (mut y, mut t) = work.kind.yield_and_tourism();

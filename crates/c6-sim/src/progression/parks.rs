@@ -152,7 +152,11 @@ pub fn prepare(
     {
         return None;
     }
-    Some(Park { city, plots })
+    Some(Park {
+        founder: actor,
+        city,
+        plots,
+    })
 }
 
 pub(crate) fn apply(

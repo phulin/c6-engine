@@ -77,6 +77,22 @@ impl<'a> PlayerView<'a> {
     pub fn can_pillage_route(&self, unit: UnitId) -> bool {
         economy::routes::pillage(self.rules, self.state, self.actor, unit).is_ok()
     }
+    pub fn can_build_adjacent(
+        &self,
+        builder: UnitId,
+        plot: PlotId,
+        improvement: ImprovementKind,
+    ) -> bool {
+        movement::infrastructure::can_build_adjacent(
+            self.rules,
+            self.state,
+            self.actor,
+            builder,
+            plot,
+            improvement,
+        )
+    }
+
     pub fn can_build_tunnel(&self, engineer: UnitId, mountain: PlotId) -> bool {
         movement::infrastructure::can_build_tunnel(
             self.rules, self.state, self.actor, engineer, mountain,

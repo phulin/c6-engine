@@ -399,7 +399,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                 alternative_prereqs:Vec::new(),excludes:Vec::new(),unique:$unique,worship:$worship,
                 cost:$cost,maintenance:$maintenance,housing:$housing,amenities:$amenities,defense:$defense,
                 outer_defense_hp:$walls, yields:$yields, power_demand:$power, plant:None,
-                palace:$key == "palace",tourism:0,
+                palace:$key == "palace",tourism:if $key=="shopping_mall" {4} else {0},
+                enhanced_tourism:($key=="film_studio").then_some((Era::Modern,100)),
                 grants_trade_route:matches!($key,"market"|"sukiennice"|"lighthouse"),modifiers,
             });
         }};
@@ -564,7 +565,12 @@ pub(crate) fn install(r: &mut Ruleset) {
         predicate:Predicate::Always,op:ModifierOp::PerPopulation(Yields{culture:50,..Yields::ZERO})
     });
     links(&mut r.buildings[id("stave_church").index()], &[id("shrine")], &[]);
-    for (wall, amount) in [("ancient_walls",1),("medieval_walls",2),("renaissance_walls",3),("tsikhe",3)] {
+    let golden =Predicate::Any(vec![Predicate::Age(Age::Golden), Predicate::Age(Age::Heroic)]);
+    r.buildings[id("tsikhe").index()].modifiers.extend([
+        ModifierDef { target:TargetKind::City,channel:Channel::YieldFlat,predicate:golden.clone(),op:ModifierOp::AddYields(Yields::whole(0,0,0,0,0,4)) },
+        ModifierDef {target:TargetKind::City,channel:Channel::TourismFlat,predicate:Predicate::All(vec![golden,Predicate::HasCivic(conservation)]),op:ModifierOp::Add(3)}
+    ]);
+    for (wall, amount) in [("arena",1),("tlachtli",1),("ancient_walls",1),("medieval_walls",2),("renaissance_walls",3),("tsikhe",3)] {
         r.buildings[id(wall).index()].modifiers.push(ModifierDef {
             target: TargetKind::City,
             channel: Channel::TourismFlat,

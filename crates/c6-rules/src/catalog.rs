@@ -48,6 +48,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     global::install(&mut r);
     crate::governors::install(&mut r);
     crate::research::install(&mut r);
+    global::tourism(&mut r);
     let tech = |key: &str| {
         r.techs
             .iter()
@@ -127,6 +128,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         fort,
         oil_well,
         mountain_tunnel,
+        ski_resort,
         missile_silo,
         airstrip,
         kampung,
@@ -833,6 +835,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         outback_station,
         pairidaeza,
         mountain_tunnel,
+        ski_resort,
         wheat,
         cattle,
         stone,

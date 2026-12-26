@@ -233,7 +233,11 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         let p = park[0];
         w.set_feature(p, Feature::Woods);
         w.edit_city(city, |c| c.engineers.appeal = 2);
-        w.create_park(c6_state::works::Park { city, plots: park });
+        w.create_park(c6_state::works::Park {
+            founder: A,
+            city,
+            plots: park,
+        });
         let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
         let base = tourism(w.state());
         let before = parks::appeal(r, w.state(), p);

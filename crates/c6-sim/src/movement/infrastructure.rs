@@ -48,26 +48,47 @@ pub fn can_build_tunnel(
     engineer: UnitId,
     plot: PlotId,
 ) -> bool {
-    let Some(u) = state.units().get(engineer) else {
+    rules
+        .improvements
+        .iter()
+        .find(|d| d.tunnel)
+        .is_some_and(|d| can_build_adjacent(rules, state, actor, engineer, plot, d.kind))
+}
+
+pub fn can_build_adjacent(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    builder: UnitId,
+    plot: PlotId,
+    kind: c6_core::ImprovementKind,
+) -> bool {
+    let Some(d) = rules
+        .improvements
+        .get(kind.index())
+        .filter(|d| d.adjacent_build)
+    else {
+        return false;
+    };
+    let Some(u) = state.units().get(builder) else {
         return false;
     };
     let b = state.board();
+    let flags = &rules.unit(u.kind).flags;
+    let capable = if d.engineer_only {
+        flags.engineer
+    } else {
+        flags.can_improve
+    };
     u.owner == actor
-        && rules.unit(u.kind).flags.engineer
+        && capable
         && u.charges > 0
         && !u.movement.is_zero()
         && plot.index() < b.plot_count()
         && b.geometry().is_adjacent(u.plot, plot)
-        && !b.terrain(u.plot).is_water()
+        && b.terrain(u.plot).is_water() == b.terrain(plot).is_water()
         && crate::economy::construction::workable_origin(state, u.plot)
-        && rules
-            .improvements
-            .iter()
-            .find(|d| d.tunnel)
-            .is_some_and(|d| {
-                crate::economy::construction::improvement_site(rules, state, actor, plot, d.kind)
-                    .is_ok()
-            })
+        && crate::economy::construction::improvement_site(rules, state, actor, plot, kind).is_ok()
 }
 
 // Entrances can share a mountain or belong to one contiguous mountain range.

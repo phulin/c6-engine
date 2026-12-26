@@ -62,7 +62,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     state
         .world_mut(&mut DeltaLog::new())
         .pillage_building(venue, ids.amphitheater);
-    assert_eq!(player_tourism_per_turn(r, &state, A), tourism);
+    assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 2);
 }
 
 #[test]
@@ -178,3 +178,5 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 7);
 }
+#[path = "culture/venues.rs"]
+mod venues;

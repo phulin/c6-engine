@@ -86,6 +86,11 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     let coast = Predicate::Terrain(Terrain::Coast);
     let sea_resource = Predicate::All(vec![coast.clone(), Predicate::VisibleResource]);
     for (key, predicate, yields) in [
+        (
+            "marae",
+            Predicate::PassableFeature,
+            Yields::whole(0, 0, 0, 0, 1, 1),
+        ),
         ("lighthouse", coast.clone(), Yields::whole(1, 0, 0, 0, 0, 0)),
         (
             "shipyard",
@@ -131,6 +136,12 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     }
     let fissure = Predicate::OwnedFeatureWithinThree(Feature::GeothermalFissure);
     for (key, channel, predicate, op) in [
+        (
+            "marae",
+            Channel::TourismPerFeature,
+            Predicate::HasTech(ids.flight),
+            ModifierOp::Add(1),
+        ),
         (
             "stave_church",
             Channel::DistrictAdjacencyFlat,

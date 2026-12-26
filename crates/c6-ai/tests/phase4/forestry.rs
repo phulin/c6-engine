@@ -160,7 +160,11 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
                 .is_ok()
         };
         assert!(harvest(w));
-        w.create_park(Park { city, plots });
+        w.create_park(Park {
+            founder: A,
+            city,
+            plots,
+        });
         assert!(!harvest(w));
         spawn(w, A, ids.builder, 4)
     });

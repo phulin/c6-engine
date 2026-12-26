@@ -409,7 +409,11 @@ fn wonder_tourism_requires_governor_park_tourism_does_not() {
         for p in plots {
             w.set_feature(p, c6_rules::Feature::Woods);
         }
-        w.create_park(c6_state::works::Park { city, plots });
+        w.create_park(c6_state::works::Park {
+            founder: A,
+            city,
+            plots,
+        });
         let park = tourism(w) - base;
         assert!(park > 0);
         dedicate(w, Age::Golden, &[WishYouWereHere]);

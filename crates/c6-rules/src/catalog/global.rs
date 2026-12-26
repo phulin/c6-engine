@@ -1,4 +1,38 @@
 use super::*;
+pub(super) fn tourism(r: &mut Ruleset) {
+    let printing = r.techs.iter().find(|t| t.key == "printing").unwrap().kind;
+    let computers = r.techs.iter().find(|t| t.key == "computers").unwrap().kind;
+    let environmentalism = r
+        .civics
+        .iter()
+        .find(|c| c.key == "environmentalism")
+        .unwrap()
+        .kind;
+    r.global_modifiers.extend([
+        ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::WorkTourismPercent,
+            predicate: Predicate::All(vec![
+                Predicate::HasTech(printing),
+                Predicate::Work(WorkKind::Writing),
+            ]),
+            op: ModifierOp::AddPercent(100),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::TourismPercent,
+            predicate: Predicate::HasTech(computers),
+            op: ModifierOp::AddPercent(25),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::TourismPercent,
+            predicate: Predicate::HasCivic(environmentalism),
+            op: ModifierOp::AddPercent(25),
+        },
+    ]);
+}
+
 pub(super) fn install(r: &mut Ruleset) {
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::City,
