@@ -325,6 +325,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 max_hp: 0,
                 outer_hp: 0,
                 outer_max_hp: 0,
+                construction_cost: 0,
+                suspended_progress: 0,
                 last_strike_turn: None,
             });
             (local, rival)

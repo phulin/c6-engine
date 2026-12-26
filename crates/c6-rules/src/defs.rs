@@ -555,8 +555,19 @@ pub enum DistrictRole {
     Spaceport,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DistrictCost {
+    #[default]
+    Fixed,
+    Progress,
+    /// Discount percentage applied to base cost before game progress.
+    UnderAverage(u8),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    #[serde(default)]
+    pub pricing: DistrictCost,
     pub internal_only: bool,
     pub unique: bool,
     pub role: DistrictRole,

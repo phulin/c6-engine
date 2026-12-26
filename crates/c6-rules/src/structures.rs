@@ -32,7 +32,15 @@ pub(crate) fn install(r: &mut Ruleset) {
     let mut district = |key:&str,name:&str,req,role,plunder: PlunderKind,specialty,defensible,coastal_only,unique,
                         cost,maintenance,housing,citizen_yields,trade_domestic_yields,trade_intl_yields,gp_class| {
         let (prereq_tech,prereq_civic,_) = unlock(req);
+        let pricing = match role {
+            DistrictRole::Spaceport | DistrictRole::Center => crate::DistrictCost::Fixed,
+            DistrictRole::Government => crate::DistrictCost::UnderAverage(25),
+            _ if specialty => crate::DistrictCost::UnderAverage(40),
+            _ if cost > 0 => crate::DistrictCost::Progress,
+            _ => crate::DistrictCost::Fixed,
+        };
         r.districts.push(DistrictDef {
+            pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
             internal_only: key == "wonder",

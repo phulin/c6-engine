@@ -79,12 +79,13 @@ impl Drop for PlayerEdit<'_> {
         if self.arsenal != p.arsenal {
             self.log.push(Delta::ArsenalChanged { player });
         }
-        if self.research != (p.techs, p.civics) {
-            self.log.push(Delta::PlayerResearchChanged { player });
-        }
         if self.government != (p.government, p.government_legacies) || self.policies != policies(p)
         {
             self.log.push(Delta::PlayerPoliciesChanged { player });
+        }
+        if self.research != (p.techs, p.civics) {
+            self.player.district_discounts = None;
+            self.log.push(Delta::PlayerResearchChanged { player });
         }
     }
 }

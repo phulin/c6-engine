@@ -102,6 +102,7 @@ pub fn boost_tech(
     }
     drop(p);
     if completed {
+        crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
     }
     if new_era {
@@ -164,6 +165,7 @@ pub fn boost_civic(
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
     if completed {
+        crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
@@ -213,6 +215,7 @@ pub fn credit_science(
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
     if completed {
+        crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
         Some(tech)
     } else {
@@ -273,6 +276,7 @@ pub fn credit_culture(
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
     if completed {
+        crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
         Some(civic)
     } else {

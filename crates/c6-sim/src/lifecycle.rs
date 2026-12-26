@@ -143,6 +143,8 @@ pub fn apply_found_city(
     // Install City Center district & Ancient Road under city.
     world.set_route(plot, c6_core::RouteTier::Ancient);
     world.insert_district(District {
+        construction_cost: 0,
+        suspended_progress: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,
         city: city_id,
@@ -160,6 +162,7 @@ pub fn apply_found_city(
         world.add_city_building(city_id, ids.palace);
     }
 
+    economy::district_cost::refresh_all(rules, world, actor);
     crate::progression::religion::benefits::on_founded(rules, world, actor, city_id);
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);

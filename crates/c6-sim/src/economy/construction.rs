@@ -19,33 +19,20 @@ pub fn production_cost_hundredths(
     let player = state.players().get(player_id);
     match item {
         ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
-            production_cost_hundredths(
-                rules,
-                state,
-                player_id,
-                ProductionItem::District {
-                    kind: d.kind,
-                    plot: d.plot,
-                },
-            ) / 4
+            let cost = super::district_cost::price(rules, state, player_id, d.kind, d.plot);
+            super::district_cost::repair(cost)
         }),
-        ProductionItem::RepairBuilding(kind) => rules.building(kind).cost.max(1) * 25,
+        ProductionItem::RepairBuilding(kind) => {
+            super::district_cost::repair(rules.building(kind).cost.max(1))
+        }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
             (def.cost + def.cost_progression * built).max(1) * 100
         }
         ProductionItem::Building(kind) => rules.building(kind).cost.max(1) * 100,
-        ProductionItem::District { kind, .. } => {
-            let base = rules.district(kind).cost.max(1);
-            // District cost scales 1x..5x with tech/civic completion fraction.
-            let prog_pct = player.map_or(0, |p| {
-                let tech_pct = (p.techs.count() * 100) / rules.techs.len().max(1) as u32;
-                let civic_pct = (p.civics.count() * 100) / rules.civics.len().max(1) as u32;
-                tech_pct.max(civic_pct) as i32
-            });
-            let scaled = base * (100 + prog_pct * 4) / 100;
-            scaled.max(1) * 100
+        ProductionItem::District { kind, plot } => {
+            super::district_cost::price(rules, state, player_id, kind, plot) * 100
         }
         ProductionItem::Wonder { kind, .. } => rules.wonder(kind).cost.max(1) * 100,
         ProductionItem::Project(kind) => {
@@ -462,7 +449,11 @@ pub fn complete_item(
         }
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
-            world.edit_district(id, |d| d.completed = true);
+            world.edit_district(id, |d| {
+                d.completed = true;
+                d.suspended_progress = 0;
+            });
+            super::district_cost::refresh_type(rules, world, owner, kind);
             if rules.district(kind).role == c6_rules::DistrictRole::HolySite {
                 crate::progression::religion::benefits::holy_site(rules, world, city_id, plot);
             }

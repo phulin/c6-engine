@@ -338,6 +338,7 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         if can_produce(rules, world.state(), city_id, order.item).is_ok() {
             break;
         }
+        super::queue::suspend(world, *order);
         world.edit_city(city_id, |c| {
             c.queue.remove(0);
         });

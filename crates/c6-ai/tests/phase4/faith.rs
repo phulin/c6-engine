@@ -440,6 +440,8 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
                     max_hp: 100,
                     outer_hp: 0,
                     outer_max_hp: 0,
+                    construction_cost: 0,
+                    suspended_progress: 0,
                     last_strike_turn: None,
                 })
             };

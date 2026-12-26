@@ -24,20 +24,13 @@ fn select(
         .ok_or("no valid site")
 }
 
-pub(super) fn district(
+pub(super) fn unlocked(
     rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
     player: &Player,
     kind: DistrictKind,
-    requested: Option<PlotId>,
-) -> SiteResult {
+) -> Result<(), &'static str> {
     let leader = rules.leader(player.leader);
-    let city_id = city.id;
     let def = rules.district(kind);
-    if requested.is_some_and(|p| state.in_park(p)) {
-        return Err("protected national park");
-    }
     if leader.is_some_and(|l| l.district(kind) != kind) {
         return Err("replaced by civilization unique");
     }
@@ -58,6 +51,23 @@ pub(super) fn district(
         return Err("missing prerequisite civic");
     }
 
+    Ok(())
+}
+
+pub(super) fn district(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    kind: DistrictKind,
+    requested: Option<PlotId>,
+) -> SiteResult {
+    let city_id = city.id;
+    let def = rules.district(kind);
+    if requested.is_some_and(|p| state.in_park(p)) {
+        return Err("protected national park");
+    }
+    unlocked(rules, player, kind)?;
     let existing = city
         .districts
         .iter()

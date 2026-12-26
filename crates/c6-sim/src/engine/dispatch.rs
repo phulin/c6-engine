@@ -453,6 +453,16 @@ impl Simulator {
             }
             Plan::EditQueue { city, from, to } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                if to.is_none()
+                    && let Some(order) = world
+                        .state()
+                        .cities()
+                        .get(city)
+                        .and_then(|c| c.queue.get(from))
+                        .copied()
+                {
+                    economy::queue::suspend(&mut world, order);
+                }
                 world.edit_city(city, |c| {
                     let order = c.queue.remove(from);
                     if let Some(index) = to {

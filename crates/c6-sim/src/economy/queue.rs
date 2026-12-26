@@ -1,4 +1,4 @@
-//! Site reservations survive queue edits and city ownership changes.
+//! District sites keep their initial price and invested production across queue edits.
 use c6_core::{CityId, DistrictId, DistrictKind, ImprovementKind, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::{District, ProductionItem, ProductionOrder, WorldMut};
@@ -13,6 +13,21 @@ pub(super) fn reserve_district(
     if let Some(id) = world.state().board().district(plot) {
         return id;
     }
+    let owner = world
+        .state()
+        .cities()
+        .get(city)
+        .expect("district city")
+        .owner;
+    if world
+        .state()
+        .players()
+        .get(owner)
+        .is_some_and(|p| p.district_discounts.is_none())
+    {
+        super::district_cost::refresh_all(rules, world, owner);
+    }
+    let construction_cost = super::district_cost::price(rules, world.state(), owner, kind, plot);
     let hp = if rules.district(kind).defensible {
         100
     } else {
@@ -20,6 +35,8 @@ pub(super) fn reserve_district(
     };
     world.set_improvement(plot, ImprovementKind::NONE);
     let id = world.insert_district(District {
+        construction_cost,
+        suspended_progress: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,
         city,
@@ -32,24 +49,65 @@ pub(super) fn reserve_district(
         outer_hp: 0,
         outer_max_hp: 0,
     });
+    super::district_cost::refresh_type(rules, world, owner, kind);
     super::reassign_citizens(rules, world, city);
     id
+}
+
+fn site(world: &WorldMut<'_>, item: ProductionItem) -> Option<DistrictId> {
+    match item {
+        ProductionItem::District { plot, .. } => world.state().board().district(plot),
+        ProductionItem::RepairDistrict(id) => Some(id),
+        _ => None,
+    }
+}
+
+pub(crate) fn suspend(world: &mut WorldMut<'_>, order: ProductionOrder) {
+    if let Some(id) = site(world, order.item)
+        && order.progress > 0
+    {
+        world.edit_district(id, |d| d.suspended_progress = order.progress);
+    }
 }
 
 pub(crate) fn place_order(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
-    order: ProductionOrder,
+    mut order: ProductionOrder,
     append: bool,
 ) {
+    if !append
+        && let Some(previous) = world
+            .state()
+            .cities()
+            .get(city)
+            .and_then(|c| c.active_order())
+            .copied()
+    {
+        if previous.item == order.item {
+            return;
+        }
+        suspend(world, previous);
+    }
     if let ProductionItem::District { kind, plot } = order.item {
         reserve_district(rules, world, city, kind, plot);
+    }
+    if let Some(id) = site(world, order.item)
+        && world
+            .state()
+            .districts()
+            .get(id)
+            .is_some_and(|d| d.suspended_progress != 0)
+    {
+        world.edit_district(id, |d| {
+            order.progress = std::mem::take(&mut d.suspended_progress)
+        });
     }
     world.edit_city(city, |c| {
         if append || c.queue.is_empty() {
             c.queue.push(order);
-        } else if c.queue[0].item != order.item {
+        } else {
             c.queue[0] = order;
         }
     });

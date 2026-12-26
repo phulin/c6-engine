@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod construction;
+pub(crate) mod district_cost;
 pub mod power;
 pub mod queue;
 pub mod settlement;

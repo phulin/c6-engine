@@ -338,6 +338,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             .neighbor(s0, c6_core::Direction::East)
             .unwrap();
         w.insert_district(District {
+            construction_cost: 0,
+            suspended_progress: 0,
             last_strike_turn: None,
             id: c6_core::DistrictId::NONE,
             city: c0,

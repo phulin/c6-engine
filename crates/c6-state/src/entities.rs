@@ -186,6 +186,10 @@ pub struct Player {
     pub unique_units: BitMask128,
     #[serde(default)]
     pub unique_districts: BitMask64,
+    /// Eligibility at the last pricing event. Completing one type need
+    /// not change the quoted price of a different type until research.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub district_discounts: Option<BitMask64>,
     #[serde(default)]
     pub unique_buildings: BitMask128,
     pub unit_counts: Vec<u16>,
@@ -278,6 +282,7 @@ impl Player {
             leader: None,
             unique_units: BitMask128::EMPTY,
             unique_districts: BitMask64::EMPTY,
+            district_discounts: None,
             unique_buildings: BitMask128::EMPTY,
             unit_counts: vec![0; unit_count],
             strategic_stock: vec![0; resource_count],
@@ -481,6 +486,12 @@ impl City {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
+    /// Whole production fixed at placement, including for later repairs.
+    #[serde(default)]
+    pub construction_cost: i32,
+    /// Invested production in hundredths while the site is off the queue.
+    #[serde(default)]
+    pub suspended_progress: i32,
     #[serde(default)]
     pub last_strike_turn: Option<u32>,
     pub id: DistrictId,
