@@ -416,6 +416,10 @@ impl Simulator {
                 }
                 world.mark_policies_changed(actor);
             }
+            Plan::Deal(plan) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                events.push(diplomacy::deals::apply(&mut world, plan));
+            }
             Plan::DeclareWar(target) => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
@@ -873,6 +877,11 @@ impl Simulator {
                 progression::validate_policies(&self.rules, &self.state, actor, policies)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetPolicies(policies.clone()))
+            }
+            Command::Deal(order) => {
+                diplomacy::deals::prepare(&self.rules, self.stock_ids, &self.state, actor, *order)
+                    .map(Plan::Deal)
+                    .map_err(|m| CommandError::Rule(m.into()))
             }
             Command::DeclareWar { target } => {
                 diplomacy::can_declare_war(&self.state, actor, *target)

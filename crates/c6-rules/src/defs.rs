@@ -3,6 +3,15 @@
 //! `match UnitKind` branches inside simulation code.
 
 use crate::modifier::ModifierDef;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Alliance {
+    Economic,
+    Research,
+    Cultural,
+    Religious,
+    Military,
+}
 use c6_core::{
     BitMask128, BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
     ProjectKind, PromotionKind, ResourceKind, TechKind, UnitKind, WonderKind, Yields,

@@ -145,6 +145,7 @@ pub struct StockIds {
     pub c_foreign_trade: CivicKind,
     pub c_military_tradition: CivicKind,
     pub c_state_workforce: CivicKind,
+    pub c_civil_service: CivicKind,
     pub c_early_empire: CivicKind,
     pub c_mysticism: CivicKind,
     pub c_games_and_recreation: CivicKind,
@@ -190,6 +191,23 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         ..Ruleset::default()
     };
 
+    for (alliance, outgoing, incoming) in [
+        (Alliance::Economic, Yields::whole(0,0,6,0,0,0), Yields::whole(0,0,3,0,0,0)),
+        (Alliance::Research, Yields::whole(0,0,0,2,0,0), Yields::whole(0,0,0,1,0,0)),
+        (Alliance::Cultural, Yields::whole(0,0,0,0,2,0), Yields::whole(0,0,0,0,1,0)),
+        (Alliance::Religious, Yields::whole(0,0,0,0,0,2), Yields::whole(0,0,0,0,0,1)),
+    ] {
+        for (channel, y) in [(Channel::TradeSent, outgoing), (Channel::TradeReceived, incoming)] {
+            r.global_modifiers.push(ModifierDef {
+                target: TargetKind::City, channel, predicate: Predicate::Alliance(alliance),
+                op: ModifierOp::AddYields(y),
+            });
+        }
+    }
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Combat, channel: Channel::CombatStrength,
+        predicate: Predicate::CommonMilitaryEnemy, op: ModifierOp::Add(5),
+    });
     for (age, percent) in [(Age::Dark, -50), (Age::Golden, 50), (Age::Heroic, 50)] {
         r.global_modifiers.push(ModifierDef {
             target: TargetKind::Player, channel: Channel::CitizenPressurePercent,
@@ -255,6 +273,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let c_foreign_trade = civic("foreign_trade");
     let c_military_tradition = civic("military_tradition");
     let c_state_workforce = civic("state_workforce");
+    let c_civil_service = civic("civil_service");
     let c_early_empire = civic("early_empire");
     let c_mysticism = civic("mysticism");
     let c_games_and_recreation = civic("games_and_recreation");
@@ -654,6 +673,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         c_foreign_trade,
         c_military_tradition,
         c_state_workforce,
+        c_civil_service,
         c_early_empire,
         c_mysticism,
         c_games_and_recreation,

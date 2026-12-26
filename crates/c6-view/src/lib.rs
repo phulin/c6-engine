@@ -157,6 +157,14 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
+        self.state.diplomacy().deals().iter().filter(|d| d.partner(self.actor).is_some())
+    }
+
+    pub fn relation(&self, other: PlayerId) -> Option<c6_state::Relation> {
+        self.has_met(other).then(|| self.state.diplomacy().get(self.actor, other))
+    }
+
     pub fn is_at_war(&self, other: PlayerId) -> bool {
         self.state.is_at_war(self.actor, other)
     }

@@ -201,6 +201,7 @@ pub fn evaluate_unit_strength(
         combat: Some(CombatEvalFacts {
             attacking,
             method,
+            opponent_owner: opp_owner,
             opponent_class: opp_class,
             opponent_domain: opp_def.map(|d| d.domain),
             opponent_fortified: opp_unit.is_some_and(|u|u.fortified_turns > 0),

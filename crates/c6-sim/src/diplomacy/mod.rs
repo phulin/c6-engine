@@ -1,6 +1,7 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
 pub mod loyalty;
+pub mod deals;
 
 use c6_core::PlayerId;
 use c6_state::{GameState, PlayerKind, WorldMut};
@@ -21,6 +22,9 @@ pub fn can_declare_war(state: &GameState, actor: PlayerId, target: PlayerId) -> 
         return Err("already at war");
     }
     let rel = state.diplomacy().get(actor, target);
+    if rel.friendship || rel.alliance {
+        return Err("active friendship or alliance");
+    }
     if state.turn() < rel.peace_until {
         return Err("peace treaty still active");
     }
@@ -93,8 +97,9 @@ pub fn settle_influence_with_rules(rules: &c6_rules::CompiledRules, world: &mut 
         c6_rules::Channel::InfluencePerTurn, &crate::modifiers::EvalContext::for_player(actor));
     let suzerainties = state.players().iter().filter(|(id, other)|
         other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)).count();
+    let allies = state.diplomacy().allies(actor).count() as i32;
     let p = world.player_mut(actor).unwrap();
-    p.diplomatic_favor = p.diplomatic_favor.saturating_add(gov.favor + suzerainties as i32);
+    p.diplomatic_favor = p.diplomatic_favor.saturating_add(gov.favor + suzerainties as i32 + allies);
     p.influence_points += (gov.influence as i32 + bonus) * 100;
     let threshold = gov.influence_threshold as i32 * 100;
     while threshold > 0 && p.influence_points >= threshold {

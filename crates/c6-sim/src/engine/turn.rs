@@ -211,6 +211,7 @@ impl Simulator {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.set_turn(new_turn);
+                diplomacy::deals::settle(&mut world, events);
             }
             self.settle_round_boundary(events);
             if self.state.phase() == Phase::Finished {

@@ -10,6 +10,8 @@ pub struct Relation {
     pub open_borders: bool,
     pub friendship: bool,
     pub alliance: bool,
+    #[serde(default)]
+    pub alliance_kind: Option<c6_rules::Alliance>,
     pub grievances: i32,
     pub peace_until: u32,
     pub war_declared_turn: u32,
@@ -19,6 +21,8 @@ pub struct Relation {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) deals: Vec<Deal>,
     stride: usize,
     cells: Vec<Relation>,
     war_masks: Vec<BitMask64>,
@@ -27,9 +31,53 @@ pub struct DiplomacyMatrix {
 }
 
 impl DiplomacyMatrix {
+    pub fn deals(&self) -> &[Deal] {
+        &self.deals
+    }
+
+    pub fn allies(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (PlayerId, c6_rules::Alliance)> + '_ {
+        self.deals
+            .iter()
+            .filter(|d| d.active)
+            .filter_map(move |d| Some((d.partner(player)?, d.terms.alliance?)))
+    }
+
+    pub(crate) fn refresh_agreements(&mut self, a: PlayerId, b: PlayerId) {
+        let mut alliance = None;
+        let mut friendship = false;
+        let mut ab = false;
+        let mut ba = false;
+        for deal in self.deals.iter().filter(|d| d.active && d.between(a, b)) {
+            let t = deal.terms;
+            alliance = alliance.or(t.alliance);
+            friendship |= t.friendship;
+            let (first, second) = if deal.from == a {
+                (t.give, t.request)
+            } else {
+                (t.request, t.give)
+            };
+            ab |= first.open_borders;
+            ba |= second.open_borders;
+        }
+        for idx in [self.idx(a, b), self.idx(b, a)] {
+            self.cells[idx].alliance_kind = alliance;
+            self.cells[idx].alliance = alliance.is_some();
+            self.cells[idx].friendship = friendship || alliance.is_some();
+        }
+        self.set_open_borders(a, b, ab || alliance.is_some());
+        self.set_open_borders(b, a, ba || alliance.is_some());
+    }
+
     pub fn new(player_count: usize) -> Self {
-        assert!(player_count <= 64, "bitmask fast-path supports up to 64 players");
+        assert!(
+            player_count <= 64,
+            "bitmask fast-path supports up to 64 players"
+        );
         Self {
+            deals: Vec::new(),
             stride: player_count,
             cells: vec![Relation::default(); player_count * player_count],
             war_masks: vec![BitMask64::EMPTY; player_count],
@@ -140,6 +188,9 @@ impl DiplomacyMatrix {
             self.cells[ba].open_borders = false;
             self.cells[ab].friendship = false;
             self.cells[ba].friendship = false;
+            self.deals.retain(|deal| !deal.between(a, b));
+            self.cells[ab].alliance_kind = None;
+            self.cells[ba].alliance_kind = None;
             self.cells[ab].alliance = false;
             self.cells[ba].alliance = false;
             self.cells[ab].war_declared_turn = turn;
@@ -185,5 +236,48 @@ impl DiplomacyMatrix {
         self.ensure_player(victim);
         let idx = self.idx(against, victim);
         self.cells[idx].grievances = self.cells[idx].grievances.saturating_add(amount);
+    }
+}
+
+/// Amounts are in whole gold, favor points and stockpile units.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Payment {
+    pub gold: u32,
+    pub gold_per_turn: u16,
+    pub favor: u16,
+    pub strategic: Option<(c6_core::ResourceKind, u16)>,
+    pub open_borders: bool,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Terms {
+    pub give: Payment,
+    pub request: Payment,
+    pub friendship: bool,
+    pub alliance: Option<c6_rules::Alliance>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deal {
+    pub from: PlayerId,
+    pub to: PlayerId,
+    pub terms: Terms,
+    pub active: bool,
+    pub expires: u32,
+}
+
+impl Deal {
+    pub fn partner(&self, actor: PlayerId) -> Option<PlayerId> {
+        if self.from == actor {
+            Some(self.to)
+        } else if self.to == actor {
+            Some(self.from)
+        } else {
+            None
+        }
+    }
+
+    pub fn between(&self, a: PlayerId, b: PlayerId) -> bool {
+        self.partner(a) == Some(b)
     }
 }

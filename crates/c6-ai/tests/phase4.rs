@@ -918,3 +918,6 @@ mod faith;
 
 #[path = "phase4/strikes.rs"]
 mod strikes;
+
+#[path = "phase4/deals.rs"]
+mod deals;

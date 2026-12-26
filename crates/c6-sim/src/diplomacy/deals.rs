@@ -1,0 +1,248 @@
+//! Bilateral consent and settlement. A proposal never reserves assets.
+use crate::GameEvent;
+use c6_core::PlayerId;
+use c6_rules::{CompiledRules, ResourceClass, StockIds};
+use c6_state::diplomacy::{Deal, Payment, Terms};
+use c6_state::{GameState, PlayerKind, WorldMut};
+use serde::{Deserialize, Serialize};
+
+pub const DURATION: u32 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Order {
+    Offer { to: PlayerId, terms: Terms },
+    Accept { from: PlayerId },
+    Decline { from: PlayerId },
+    Withdraw { to: PlayerId },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Status {
+    Proposed,
+    Accepted,
+    Declined,
+    Withdrawn,
+    Expired,
+}
+
+pub(crate) struct Plan {
+    status: Status,
+    deal: Deal,
+    index: Option<usize>,
+}
+
+fn check_payment(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    from: PlayerId,
+    to: PlayerId,
+    payment: Payment,
+    check_balance: bool,
+) -> Result<(), &'static str> {
+    let payer = state.players().get(from).ok_or("unknown player")?;
+    let payee = state.players().get(to).ok_or("unknown player")?;
+    if payment.open_borders && !payer.has_civic(ids.c_early_empire) {
+        return Err("border treaty requires Early Empire");
+    }
+    if check_balance
+        && (payer.gold < i64::from(payment.gold) * 100
+            || payer.diplomatic_favor < i32::from(payment.favor))
+    {
+        return Err("insufficient gold or favor");
+    }
+    if let Some((kind, amount)) = payment.strategic {
+        if amount == 0
+            || !rules
+                .resources
+                .get(kind.index())
+                .is_some_and(|r| r.class == ResourceClass::Strategic)
+        {
+            return Err("invalid strategic shipment");
+        }
+        if check_balance
+            && (payer.strategic_amount(kind) < i32::from(amount)
+                || payee.strategic_amount(kind) + i32::from(amount) > 50)
+        {
+            return Err("invalid stockpile balance");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prepare(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> Result<Plan, &'static str> {
+    let deals = state.diplomacy().deals();
+    let plan = match order {
+        Order::Offer { to, terms } => {
+            if deals.iter().any(|d| !d.active && d.between(actor, to)) {
+                return Err("already negotiating");
+            }
+            Plan {
+                status: Status::Proposed,
+                index: None,
+                deal: Deal {
+                    from: actor,
+                    to,
+                    terms,
+                    active: false,
+                    expires: state.turn() + 2,
+                },
+            }
+        }
+        _ => {
+            let (from, to, status) = match order {
+                Order::Accept { from } => (from, actor, Status::Accepted),
+                Order::Decline { from } => (from, actor, Status::Declined),
+                Order::Withdraw { to } => (actor, to, Status::Withdrawn),
+                _ => unreachable!(),
+            };
+            let (i, &deal) = deals
+                .iter()
+                .enumerate()
+                .find(|(_, d)| {
+                    !d.active && d.from == from && d.to == to && d.expires > state.turn()
+                })
+                .ok_or("no matching proposal")?;
+            if status != Status::Accepted {
+                return Ok(Plan {
+                    status,
+                    deal,
+                    index: Some(i),
+                });
+            }
+            Plan {
+                status,
+                deal,
+                index: Some(i),
+            }
+        }
+    };
+    let Deal {
+        from, to, terms, ..
+    } = plan.deal;
+    if from == to
+        || [from, to].iter().any(|&id| {
+            !state
+                .players()
+                .get(id)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        })
+    {
+        return Err("deals require two living major players");
+    }
+    let rel = state.diplomacy().get(from, to);
+    if !rel.met || rel.at_war || terms == Terms::default() {
+        return Err("empty deal or unavailable partner");
+    }
+    if terms.friendship && rel.friendship {
+        return Err("already friends");
+    }
+    if let Some(kind) = terms.alliance {
+        if !rel.friendship || rel.alliance {
+            return Err("alliance requires unallied friends");
+        }
+        for id in [from, to] {
+            if !state
+                .players()
+                .get(id)
+                .unwrap()
+                .has_civic(ids.c_civil_service)
+                || state.diplomacy().allies(id).any(|(_, k)| kind == k)
+            {
+                return Err("alliance requires Civil Service and an unused alliance type");
+            }
+        }
+    }
+    check_payment(rules, ids, state, from, to, terms.give, true)?;
+    check_payment(
+        rules,
+        ids,
+        state,
+        to,
+        from,
+        terms.request,
+        plan.status == Status::Accepted,
+    )?;
+    Ok(plan)
+}
+
+fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: Payment) {
+    for (id, sign) in [(from, -1i32), (to, 1)] {
+        let p = world.player_mut(id).unwrap();
+        p.gold += i64::from(sign) * i64::from(payment.gold) * 100;
+        p.diplomatic_favor += sign * i32::from(payment.favor);
+        if let Some((kind, amount)) = payment.strategic {
+            p.strategic_stock[kind.index()] += sign * i32::from(amount);
+        }
+    }
+}
+
+pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) -> GameEvent {
+    let mut d = plan.deal;
+    if let Some(index) = plan.index {
+        world.remove_deal(index);
+    }
+    if plan.status == Status::Proposed {
+        world.add_deal(d);
+    }
+    if plan.status == Status::Accepted {
+        let t = d.terms;
+        transfer(world, d.from, d.to, t.give);
+        transfer(world, d.to, d.from, t.request);
+        if t.friendship
+            || t.alliance.is_some()
+            || t.give.open_borders
+            || t.request.open_borders
+            || t.give.gold_per_turn != t.request.gold_per_turn
+        {
+            d.active = true;
+            d.expires = world.state().turn() + DURATION;
+            world.add_deal(d);
+        }
+    }
+    GameEvent::DealChanged {
+        from: d.from,
+        to: d.to,
+        status: plan.status,
+    }
+}
+
+// Pay at round end, including the final round. Net opposite payments and cap at
+// available treasury so an insolvent partner cannot create money.
+pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    for i in (0..world.state().diplomacy().deals().len()).rev() {
+        let d = world.state().diplomacy().deals()[i];
+        let alive = [d.from, d.to]
+            .into_iter()
+            .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
+        if alive && d.active {
+            let net =
+                i64::from(d.terms.give.gold_per_turn) - i64::from(d.terms.request.gold_per_turn);
+            let (payer, recipient) = if net >= 0 {
+                (d.from, d.to)
+            } else {
+                (d.to, d.from)
+            };
+            let payment =
+                (net.abs() * 100).min(world.state().players().get(payer).unwrap().gold.max(0));
+            if payment > 0 {
+                world.player_mut(payer).unwrap().gold -= payment;
+                world.player_mut(recipient).unwrap().gold += payment;
+            }
+        }
+        if !alive || world.state().turn() >= d.expires {
+            world.remove_deal(i);
+            events.push(GameEvent::DealChanged {
+                from: d.from,
+                to: d.to,
+                status: Status::Expired,
+            });
+        }
+    }
+}

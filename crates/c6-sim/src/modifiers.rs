@@ -23,6 +23,7 @@ pub struct EvalContext {
 pub struct CombatEvalFacts {
     pub attacking: bool,
     pub method: AttackMode,
+    pub opponent_owner: Option<PlayerId>,
     pub opponent_class: Option<UnitClass>,
     pub opponent_domain: Option<c6_rules::Domain>,
     pub opponent_fortified: bool,
@@ -140,6 +141,12 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::Alliance(kind) => ctx.plot.and_then(|plot| state.board().owner(plot))
+            .is_some_and(|other| state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)),
+        Predicate::CommonMilitaryEnemy => ctx.combat.and_then(|c| c.opponent_owner).is_some_and(|enemy|
+            state.is_at_war(ctx.player, enemy) &&
+            state.diplomacy().allies(ctx.player).any(|(other, kind)|
+                kind == c6_rules::Alliance::Military && state.is_at_war(other, enemy))),
         Predicate::Age(age) => state
             .players()
             .get(ctx.player)

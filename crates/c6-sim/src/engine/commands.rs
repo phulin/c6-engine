@@ -142,6 +142,7 @@ pub enum Command {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    Deal(crate::diplomacy::deals::Order),
     DeclareWar {
         target: PlayerId,
     },
@@ -242,6 +243,11 @@ pub enum GameEvent {
     CivicCompleted {
         player: PlayerId,
         civic: CivicKind,
+    },
+    DealChanged {
+        from: PlayerId,
+        to: PlayerId,
+        status: crate::diplomacy::deals::Status,
     },
     WarDeclared {
         aggressor: PlayerId,
@@ -356,6 +362,7 @@ pub(super) enum Plan {
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
     SetPolicies(Vec<PolicyKind>),
+    Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId),
     MakePeace(PlayerId),
     SendEnvoy(PlayerId),

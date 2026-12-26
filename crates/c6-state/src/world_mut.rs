@@ -635,6 +635,20 @@ impl<'a> WorldMut<'a> {
 
     // --- Diplomacy ---
 
+    pub fn add_deal(&mut self, deal: crate::diplomacy::Deal) {
+        let (a,b) = (deal.from,deal.to);
+        self.state.diplomacy.deals.push(deal);
+        if deal.active { self.state.diplomacy.refresh_agreements(a,b); }
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
+    pub fn remove_deal(&mut self, index: usize) {
+        let deal = self.state.diplomacy.deals.remove(index);
+        let (a,b) = (deal.from, deal.to);
+        if deal.active { self.state.diplomacy.refresh_agreements(a,b); }
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
         if !self.state.diplomacy.has_met(a, b) {
             self.state.diplomacy.set_met(a, b);

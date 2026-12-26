@@ -1,0 +1,140 @@
+use super::*;
+use c6_sim::diplomacy::deals::{self, Order::*};
+use c6_state::diplomacy::{Payment, Terms};
+
+fn partners() -> (Simulator, (CityId, CityId)) {
+    let ids = stock_rules().1;
+    scenario(&[PlayerKind::Major; 3], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, B, 10);
+        found(w, C, 18);
+        w.set_met(A, B);
+        for id in [A, B] {
+            let p = w.player_mut(id).unwrap();
+            p.civics.insert(ids.c_early_empire.index());
+            p.civics.insert(ids.c_civil_service.index());
+        }
+        w.player_mut(A).unwrap().gold = 10000;
+        w.player_mut(B).unwrap().strategic_stock[ids.iron.index()] = 20;
+        (a, b)
+    })
+}
+
+fn switch(sim: &Simulator, actor: PlayerId) -> Simulator {
+    let mut state: GameState =
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .set_active_player(actor);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+#[test]
+fn agreements_recheck_balances_and_expire_after_thirty_payments() {
+    let (mut sim, _) = partners();
+    let iron = sim.stock_ids().iron;
+    let terms = Terms {
+        give: Payment {
+            gold: 25,
+            gold_per_turn: 2,
+            open_borders: true,
+            ..Default::default()
+        },
+        request: Payment {
+            strategic: Some((iron, 15)),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    sim.execute(A, Command::Deal(Offer { to: B, terms }))
+        .unwrap();
+    assert_eq!(
+        PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .iter_deals()
+            .count(),
+        0
+    );
+    assert!(sim.execute(A, Command::Deal(Accept { from: A })).is_err());
+    let mut bad = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = bad.world_mut(&mut log);
+    w.set_active_player(B);
+    w.player_mut(A).unwrap().gold = 0;
+    let mut stale = Simulator::from_snapshot(bad);
+    let before = stale.snapshot();
+    assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
+    assert_eq!(stale.state(), &before);
+    let mut sim = switch(&sim, B);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    assert!(sim.state().diplomacy().has_open_borders(A, B));
+    assert!(!sim.state().diplomacy().has_open_borders(B, A));
+    assert_eq!(
+        sim.state().players().get(A).unwrap().strategic_amount(iron),
+        15
+    );
+    assert_eq!(
+        sim.state().players().get(B).unwrap().strategic_amount(iron),
+        5
+    );
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    for turn in 2..=31 {
+        w.set_turn(turn);
+        deals::settle(&mut w, &mut Vec::new());
+        assert_eq!(w.state().diplomacy().has_open_borders(A, B), turn < 31);
+    }
+    assert_eq!(s.players().get(A).unwrap().gold, 1500);
+    assert_eq!(s.players().get(B).unwrap().gold, 8500);
+    assert!(s.diplomacy().deals().is_empty());
+}
+
+#[test]
+fn alliance_requires_consent_friendship_and_blocks_war() {
+    let (mut sim, (origin, dest)) = partners();
+    let base = economy::trade::route_yields(sim.rules(), sim.state(), origin, dest);
+    let alliance = Terms {
+        alliance: Some(c6_rules::Alliance::Research),
+        ..Default::default()
+    };
+    assert!(
+        sim.execute(
+            A,
+            Command::Deal(Offer {
+                to: B,
+                terms: alliance
+            })
+        )
+        .is_err()
+    );
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                friendship: true,
+                ..Default::default()
+            },
+        }),
+    )
+    .unwrap();
+    let mut sim = switch(&sim, B);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    sim.execute(
+        B,
+        Command::Deal(Offer {
+            to: A,
+            terms: alliance,
+        }),
+    )
+    .unwrap();
+    let mut sim = switch(&sim, A);
+    sim.execute(A, Command::Deal(Accept { from: B })).unwrap();
+    assert!(sim.state().diplomacy().has_open_borders(B, A));
+    assert!(sim.state().diplomacy().has_open_borders(A, B));
+    assert!(sim.execute(A, Command::DeclareWar { target: B }).is_err());
+    assert_eq!(
+        economy::trade::route_yields(sim.rules(), sim.state(), origin, dest).science,
+        base.science + 200
+    );
+}

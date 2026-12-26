@@ -75,10 +75,12 @@ pub enum Channel {
     DistrictAdjacencyPercent = 31,
     HolySiteProductionPercent = 32,
     SpreadStrength = 33,
+    TradeSent = 34,
+    TradeReceived = 35,
 }
 
 impl Channel {
-    pub const COUNT: usize = 34;
+    pub const COUNT: usize = 36;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -108,6 +110,8 @@ pub enum ModifierOp {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Predicate {
     Always,
+    Alliance(crate::Alliance),
+    CommonMilitaryEnemy,
     IsCapital,
     CityPowered,
     Age(crate::Age),

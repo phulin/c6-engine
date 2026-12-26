@@ -66,7 +66,17 @@ pub fn route_yields(
             };
         }
     }
-    total
+    total + alliance_yields(rules, state, orig, dest, c6_rules::Channel::TradeSent)
+}
+
+fn alliance_yields(rules: &CompiledRules, state: &GameState, city: &c6_state::City,
+    partner: &c6_state::City, channel: c6_rules::Channel) -> Yields {
+    if !state.diplomacy().get(city.owner, partner.owner).alliance {
+        return Yields::ZERO;
+    }
+    let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
+    ctx.plot = Some(partner.plot);
+    crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
 }
 
 /// Sum all active trade route yields arriving at `city_id` (as origin).
@@ -75,6 +85,9 @@ pub fn city_trade_route_yields(rules: &CompiledRules, state: &GameState, city_id
     for (_, r) in state.trade_routes().iter() {
         if r.origin == city_id {
             total += route_yields(rules, state, r.origin, r.destination);
+        } else if r.destination == city_id
+            && let (Some(dest), Some(orig)) = (state.cities().get(city_id), state.cities().get(r.origin)) {
+            total += alliance_yields(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
         }
     }
     total

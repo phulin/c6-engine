@@ -87,7 +87,8 @@ pub fn loyalty_per_turn(
             let p = (other.population as f64) * per_cit * ((10 - dist) as f64) / 10.0;
             if other.owner == owner {
                 own_pressure += p;
-            } else {
+            } else if state.diplomacy().get(owner, other.owner).alliance_kind
+                != Some(c6_rules::Alliance::Cultural) {
                 foreign_pressure += p;
             }
         }
