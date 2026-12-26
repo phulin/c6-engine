@@ -379,148 +379,40 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let uranium = add_res("uranium", "Uranium", ResourceClass::Strategic, Some(tech("combined_arms")), mine, Yields::whole(0, 2, 0, 0, 0, 0));
     let aluminum = add_res("aluminum", "Aluminum", ResourceClass::Strategic, Some(tech("radio")), mine, Yields::whole(0, 0, 0, 1, 0, 0));
 
-    // --- Districts ---
-    let mut add_dist = |key: &str,
-                        name: &str,
-                        specialty: bool,
-                        defensible: bool,
-                        coastal: bool,
-                        cost: i32,
-                        maint: i32,
-                        tech: Option<TechKind>,
-                        civic: Option<CivicKind>,
-                        citizen_yields: Yields,
-                        trade_dom: Yields,
-                        trade_intl: Yields,
-                        gp_class: Option<GreatPersonClass>|
-     -> DistrictKind {
-        let kind = DistrictKind::new(r.districts.len() as u16);
-        r.districts.push(DistrictDef {
-            plunder: match key {
-                "city_center" | "encampment" => PlunderKind::None,
-                "campus" | "spaceport" => PlunderKind::Science,
-                "holy_site" => PlunderKind::Faith,
-                "theater_square" => PlunderKind::Culture,
-                _ => PlunderKind::Gold,
-            },
-            role: match key {
-                "city_center" => DistrictRole::Center,
-                "campus" => DistrictRole::Campus,
-                "holy_site" => DistrictRole::HolySite,
-                "commercial_hub" => DistrictRole::CommercialHub,
-                "harbor" => DistrictRole::Harbor,
-                "industrial_zone" => DistrictRole::IndustrialZone,
-                "theater_square" => DistrictRole::TheaterSquare,
-                "encampment" => DistrictRole::Encampment,
-                _ => DistrictRole::General,
-            },
-            kind,
-            key: key.into(),
-            name: name.into(),
-            specialty,
-            defensible,
-            coastal_only: coastal,
-            cost,
-            maintenance: maint,
-            housing: 0,
-            citizen_slots: if specialty { 1 } else { 0 },
-            citizen_yields,
-            trade_domestic_yields: trade_dom,
-            trade_intl_yields: trade_intl,
-            gp_class,
-            prereq_tech: tech,
-            prereq_civic: civic,
-            modifiers: Vec::new(),
-        });
-        kind
-    };
-
-    let city_center = add_dist("city_center", "City Center", false, true, false, 0, 0, None, None, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
-    let campus = add_dist("campus", "Campus", true, false, false, 54, 1, Some(writing), None, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
-    let holy_site = add_dist("holy_site", "Holy Site", true, false, false, 54, 1, Some(astrology), None, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), Some(GreatPersonClass::Prophet));
-    let commercial_hub = add_dist("commercial_hub", "Commercial Hub", true, false, false, 54, 0, Some(currency), None, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
-    let harbor = add_dist("harbor", "Harbor", true, false, true, 54, 0, Some(sailing), None, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
-    let encampment = add_dist("encampment", "Encampment", true, true, false, 54, 1, Some(bronze_working), None, Yields::whole(0, 2, 1, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::General));
-    let theater_square = add_dist("theater_square", "Theater Square", true, false, false, 54, 1, None, Some(c_drama_and_poetry), Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), Some(GreatPersonClass::Writer));
-    let industrial_zone = add_dist("industrial_zone", "Industrial Zone", true, false, false, 54, 1, Some(apprenticeship), None, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
-    let entertainment_complex = add_dist("entertainment_complex", "Entertainment Complex", true, false, false, 54, 1, None, Some(c_games_and_recreation), Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
-    let spaceport = add_dist("spaceport", "Spaceport", false, false, false, 1800, 0, Some(rocketry), None, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
-
-    // --- Buildings ---
-    let mut add_bldg = |key: &str,
-                        name: &str,
-                        district: DistrictKind,
-                        prereq: Option<BuildingKind>,
-                        tech: Option<TechKind>,
-                        cost: i32,
-                        maint: i32,
-                        yields: Yields,
-                        housing: i32,
-                        amenities: i32,
-                        defense: i32,
-                        outer_hp: i32|
-     -> BuildingKind {
-        let kind = BuildingKind::new(r.buildings.len() as u16);
-        r.buildings.push(BuildingDef {
-            power_demand: 0,
-            plant: None,
-            palace: key == "palace",
-            grants_trade_route: matches!(key, "market" | "lighthouse"),
-            tourism: if key == "amphitheater" { 2 } else { 0 },
-            kind,
-            key: key.into(),
-            name: name.into(),
-            district,
-            prereq_building: prereq,
-            prereq_tech: tech,
-            prereq_civic: None,
-            cost,
-            maintenance: maint,
-            yields,
-            housing,
-            amenities,
-            defense,
-            outer_defense_hp: outer_hp,
-            modifiers: Vec::new(),
-        });
-        kind
-    };
-
-    let palace = add_bldg("palace", "Palace", city_center, None, None, 0, 0, Yields::whole(0, 2, 5, 2, 1, 0), 1, 1, 3, 0);
-    let monument = add_bldg("monument", "Monument", city_center, None, None, 60, 0, Yields::whole(0, 0, 0, 0, 1, 0), 0, 0, 0, 0);
-    let granary = add_bldg("granary", "Granary", city_center, None, Some(pottery), 65, 0, Yields::whole(1, 0, 0, 0, 0, 0), 2, 0, 0, 0);
-    let water_mill = add_bldg("water_mill", "Water Mill", city_center, None, Some(wheel), 80, 0, Yields::whole(1, 1, 0, 0, 0, 0), 0, 0, 0, 0);
-    let ancient_walls = add_bldg("ancient_walls", "Ancient Walls", city_center, None, Some(masonry), 80, 0, Yields::ZERO, 0, 0, 3, 100);
-    let medieval_walls = add_bldg("medieval_walls", "Medieval Walls", city_center, Some(ancient_walls), Some(engineering), 225, 0, Yields::ZERO, 0, 0, 3, 200);
-    let library = add_bldg("library", "Library", campus, None, Some(writing), 90, 1, Yields::whole(0, 0, 0, 2, 0, 0), 0, 0, 0, 0);
-    let university = add_bldg("university", "University", campus, Some(library), Some(apprenticeship), 250, 2, Yields::whole(0, 0, 0, 4, 0, 0), 1, 0, 0, 0);
-    let shrine = add_bldg("shrine", "Shrine", holy_site, None, Some(astrology), 70, 1, Yields::whole(0, 0, 0, 0, 0, 2), 0, 0, 0, 0);
-    let temple = add_bldg("temple", "Temple", holy_site, Some(shrine), Some(construction), 120, 2, Yields::whole(0, 0, 0, 0, 0, 4), 0, 0, 0, 0);
-    let market = add_bldg("market", "Market", commercial_hub, None, Some(currency), 120, 0, Yields::whole(0, 0, 3, 0, 0, 0), 0, 0, 0, 0);
-    let lighthouse = add_bldg("lighthouse", "Lighthouse", harbor, None, Some(sailing), 120, 0, Yields::whole(1, 0, 1, 0, 0, 0), 1, 0, 0, 0);
-    let barracks = add_bldg("barracks", "Barracks", encampment, None, Some(bronze_working), 90, 1, Yields::whole(0, 1, 0, 0, 0, 0), 1, 0, 0, 0);
-    let amphitheater = add_bldg("amphitheater", "Amphitheater", theater_square, None, None, 150, 1, Yields::whole(0, 0, 0, 0, 2, 0), 0, 0, 0, 0);
-    let workshop = add_bldg("workshop", "Workshop", industrial_zone, None, Some(apprenticeship), 195, 1, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
-    let arena = add_bldg("arena", "Arena", entertainment_complex, None, None, 150, 1, Yields::whole(0, 0, 0, 0, 1, 0), 0, 2, 0, 0);
-
-    let factory = add_bldg("factory", "Factory", industrial_zone, Some(workshop), Some(tech("industrialization")), 330, 2, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
-    let coal_plant = add_bldg("coal_power_plant", "Coal Power Plant", industrial_zone, Some(factory), Some(tech("industrialization")), 300, 3, Yields::ZERO, 0, 0, 0, 0);
-    let oil_plant = add_bldg("oil_power_plant", "Oil Power Plant", industrial_zone, Some(factory), Some(tech("electricity")), 360, 3, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
-    let nuclear_plant = add_bldg("nuclear_power_plant", "Nuclear Power Plant", industrial_zone, Some(factory), Some(tech("nuclear_fission")), 480, 3, Yields::whole(0, 4, 0, 3, 0, 0), 0, 0, 0, 0);
-    let research_lab = add_bldg("research_lab", "Research Lab", campus, Some(university), Some(tech("chemistry")), 440, 3, Yields::whole(0, 0, 0, 3, 0, 0), 0, 0, 0, 0);
+    crate::structures::install(&mut r);
+    let city_center = r.districts.iter().find(|d| d.key == "city_center").unwrap().kind;
+    let campus = r.districts.iter().find(|d| d.key == "campus").unwrap().kind;
+    let holy_site = r.districts.iter().find(|d| d.key == "holy_site").unwrap().kind;
+    let commercial_hub = r.districts.iter().find(|d| d.key == "commercial_hub").unwrap().kind;
+    let harbor = r.districts.iter().find(|d| d.key == "harbor").unwrap().kind;
+    let encampment = r.districts.iter().find(|d| d.key == "encampment").unwrap().kind;
+    let theater_square = r.districts.iter().find(|d| d.key == "theater_square").unwrap().kind;
+    let industrial_zone = r.districts.iter().find(|d| d.key == "industrial_zone").unwrap().kind;
+    let entertainment_complex = r.districts.iter().find(|d| d.key == "entertainment_complex").unwrap().kind;
+    let spaceport = r.districts.iter().find(|d| d.key == "spaceport").unwrap().kind;
+    let palace = r.buildings.iter().find(|d| d.key == "palace").unwrap().kind;
+    let monument = r.buildings.iter().find(|d| d.key == "monument").unwrap().kind;
+    let granary = r.buildings.iter().find(|d| d.key == "granary").unwrap().kind;
+    let water_mill = r.buildings.iter().find(|d| d.key == "water_mill").unwrap().kind;
+    let ancient_walls = r.buildings.iter().find(|d| d.key == "ancient_walls").unwrap().kind;
+    let medieval_walls = r.buildings.iter().find(|d| d.key == "medieval_walls").unwrap().kind;
+    let library = r.buildings.iter().find(|d| d.key == "library").unwrap().kind;
+    let university = r.buildings.iter().find(|d| d.key == "university").unwrap().kind;
+    let shrine = r.buildings.iter().find(|d| d.key == "shrine").unwrap().kind;
+    let temple = r.buildings.iter().find(|d| d.key == "temple").unwrap().kind;
+    let market = r.buildings.iter().find(|d| d.key == "market").unwrap().kind;
+    let lighthouse = r.buildings.iter().find(|d| d.key == "lighthouse").unwrap().kind;
+    let barracks = r.buildings.iter().find(|d| d.key == "barracks").unwrap().kind;
+    let amphitheater = r.buildings.iter().find(|d| d.key == "amphitheater").unwrap().kind;
+    let workshop = r.buildings.iter().find(|d| d.key == "workshop").unwrap().kind;
+    let arena = r.buildings.iter().find(|d| d.key == "arena").unwrap().kind;
+    let factory = r.buildings.iter().find(|d| d.key == "factory").unwrap().kind;
+    let coal_plant = r.buildings.iter().find(|d| d.key == "coal_power_plant").unwrap().kind;
+    let oil_plant = r.buildings.iter().find(|d| d.key == "oil_power_plant").unwrap().kind;
+    let nuclear_plant = r.buildings.iter().find(|d| d.key == "nuclear_power_plant").unwrap().kind;
+    let research_lab = r.buildings.iter().find(|d| d.key == "research_lab").unwrap().kind;
     for (kind, fuel, output_per_fuel) in [(coal_plant, coal, 4), (oil_plant, oil, 4), (nuclear_plant, uranium, 16)] {
         r.buildings[kind.index()].plant = Some(PowerPlant {fuel, output_per_fuel, range: 6});
-    }
-    for (kind, demand, bonus) in [
-        (factory, 2, Yields::whole(0, 3, 0, 0, 0, 0)),
-        (research_lab, 3, Yields::whole(0, 0, 0, 5, 0, 0)),
-    ] {
-        let def = &mut r.buildings[kind.index()];
-        def.power_demand = demand;
-        def.modifiers.push(ModifierDef {
-            target: TargetKind::City, channel: Channel::YieldFlat,
-            predicate: Predicate::CityPowered, op: ModifierOp::AddYields(bonus),
-        });
     }
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::Combat, channel: Channel::CombatStrength,
@@ -771,50 +663,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         ],
     );
 
-    // --- Wonders ---
-    let mut add_wonder = |key: &str,
-                          name: &str,
-                          era: Era,
-                          cost: i32,
-                          tech: Option<TechKind>,
-                          civic: Option<CivicKind>,
-                          yields: Yields,
-                          modifiers: Vec<ModifierDef>|
-     -> WonderKind {
-        let kind = WonderKind::new(r.wonders.len() as u16);
-        r.wonders.push(WonderDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            era,
-            cost,
-            prereq_tech: tech,
-            prereq_civic: civic,
-            yields,
-            amenities: 0,
-            housing: 0,
-            modifiers,
-        });
-        kind
-    };
-
-    let stonehenge = add_wonder("stonehenge", "Stonehenge", Era::Ancient, 180, Some(astrology), None, Yields::whole(0, 0, 0, 0, 0, 2), vec![]);
-    let pyramids = add_wonder(
-        "pyramids",
-        "Pyramids",
-        Era::Ancient,
-        220,
-        Some(masonry),
-        None,
-        Yields::whole(0, 0, 0, 0, 2, 0),
-        vec![ModifierDef {
-            target: TargetKind::Player,
-            channel: Channel::BuilderCharges,
-            predicate: Predicate::Always,
-            op: ModifierOp::Add(1),
-        }],
-    );
-    let oracle = add_wonder("oracle", "Oracle", Era::Ancient, 290, None, Some(c_mysticism), Yields::whole(0, 0, 0, 0, 1, 1), vec![]);
+    let stonehenge = r.wonders.iter().find(|d| d.key == "stonehenge").unwrap().kind;
+    let pyramids = r.wonders.iter().find(|d| d.key == "pyramids").unwrap().kind;
+    let oracle = r.wonders.iter().find(|d| d.key == "oracle").unwrap().kind;
+    r.wonders[pyramids.index()].modifiers.push(ModifierDef {
+        target: TargetKind::Player, channel: Channel::BuilderCharges, predicate: Predicate::Always,
+        op: ModifierOp::Add(1),
+    });
 
     // --- Promotions (100% declarative modifiers!) ---
     let mut add_promo = |key: &str,

@@ -6,6 +6,7 @@ pub mod defs;
 pub mod modifier;
 mod research;
 mod units;
+mod structures;
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;

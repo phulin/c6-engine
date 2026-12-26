@@ -377,10 +377,12 @@ impl UnitDef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DistrictRole {
     General, Center, Campus, HolySite, CommercialHub, Harbor, IndustrialZone, TheaterSquare, Encampment,
+    Aerodrome, Canal, Dam, Aqueduct, Government, Spaceport,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub unique: bool,
     pub role: DistrictRole,
     pub plunder: PlunderKind,
     pub kind: DistrictKind,
@@ -414,6 +416,10 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub unique: bool,
+    pub worship: bool,
+    pub alternative_prereqs: Vec<BuildingKind>,
+    pub excludes: Vec<BuildingKind>,
     pub power_demand: u16,
     pub plant: Option<PowerPlant>,
     pub grants_trade_route: bool,
@@ -529,6 +535,17 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    /// Low byte for flat terrain, high byte for hills.
+    pub terrain_mask: u16,
+    pub feature_mask: u16,
+    pub bridge: bool,
+    pub coastal: bool,
+    pub river: bool,
+    pub mountain: bool,
+    pub adjacent_district: Option<DistrictKind>,
+    pub adjacent_resource: Option<ResourceKind>,
+    pub adjacent_improvement: Option<ImprovementKind>,
+    pub requires: Vec<BuildingKind>,
     pub kind: WonderKind,
     pub key: String,
     pub name: String,

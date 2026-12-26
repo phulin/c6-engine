@@ -618,3 +618,62 @@ fn era_thresholds_pressure_and_heroic_dedications() {
         1000
     );
 }
+
+#[test]
+fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain() {
+    use c6_state::ProductionItem::{Building, District, Wonder};
+    let (rules, ids) = stock_rules();
+    assert_eq!(
+        (
+            rules.districts.len(),
+            rules.buildings.len(),
+            rules.wonders.len()
+        ),
+        (30, 72, 44)
+    );
+    let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 14);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            rules,
+            w,
+            &rt,
+            city,
+            District {
+                kind: ids.encampment,
+                plot: plot(3),
+            },
+        );
+        w.add_city_building(city, building("stable"));
+        w.set_terrain(plot(1), Terrain::Desert, false);
+        let p = w.player_mut(A).unwrap();
+        for t in &rules.techs {
+            p.techs.insert(t.kind.index());
+        }
+        city
+    });
+    let can = |item| {
+        sim.validate(A, &Command::SetProduction { city, item })
+            .is_ok()
+    };
+    assert!(!can(Building(ids.barracks)));
+    assert!(can(Building(building("armory"))));
+    assert!(!can(Building(building("ordu"))));
+    let pyramids = Wonder {
+        kind: ids.pyramids,
+        plot: plot(1),
+    };
+    assert!(can(pyramids));
+    assert!(!can(Wonder {
+        kind: ids.pyramids,
+        plot: plot(2)
+    }));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_producible_items(city)
+            .any(|item| item == pyramids)
+    );
+}

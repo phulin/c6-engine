@@ -100,6 +100,11 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     };
     let mut hundredths = water;
 
+    for &plot in &city.territory {
+        if let Some(kind) = b.wonder(plot) {
+            hundredths += rules.wonder(kind).housing * 100;
+        }
+    }
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
@@ -137,6 +142,11 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     };
     let demand = (city.population as i32 + 1) / 2;
     let mut supply = city.luxury_amenities as i32;
+    for &plot in &city.territory {
+        if let Some(kind) = state.board().wonder(plot) {
+            supply += rules.wonder(kind).amenities;
+        }
+    }
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             supply += rules.buildings[bi].amenities;
@@ -267,6 +277,11 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
     };
     let mut y = city_center_yields(rules, state, city.plot, city.owner);
 
+    for &plot in &city.territory {
+        if let Some(kind) = state.board().wonder(plot) {
+            y += rules.wonder(kind).yields;
+        }
+    }
     // Worked plots.
     for &p in &city.worked_plots {
         if p != city.plot {
@@ -449,6 +464,10 @@ pub fn can_produce(
     let city = state.cities().get(city_id).ok_or("unknown city")?;
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
+    let prerequisites_met = |def: &c6_rules::BuildingDef| {
+        def.prereq_building.is_none_or(|b| city.has_operating_building(b)
+            || def.alternative_prereqs.iter().any(|&k| city.has_operating_building(k)))
+    };
     match item {
         ProductionItem::Unit(kind) if kind.index() >= rules.units.len() => Err("unknown unit"),
         ProductionItem::Building(kind) if kind.index() >= rules.buildings.len() => Err("unknown building"),
@@ -469,7 +488,7 @@ pub fn can_produce(
                 .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)) {
                 return Err("repair district first");
             }
-            if def.prereq_building.is_some_and(|b| !city.has_operating_building(b)) {
+            if !prerequisites_met(def) {
                 return Err("repair prerequisite first");
             }
             Ok(())
@@ -519,6 +538,15 @@ pub fn can_produce(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.unique && !player.unique_buildings.contains(kind.index()) {
+                return Err("unique building unavailable");
+            }
+            if def.excludes.iter().any(|&other| city.has_building(other)) {
+                return Err("mutually exclusive building");
+            }
+            if def.worship && city.majority_religion().is_none() {
+                return Err("worship building requires a religion");
+            }
             if def.palace || def.cost <= 0 {
                 return Err("building cannot be constructed");
             }
@@ -538,9 +566,7 @@ pub fn can_produce(
             {
                 return Err("missing prerequisite civic");
             }
-            if let Some(pb) = def.prereq_building
-                && !city.has_operating_building(pb)
-            {
+            if !prerequisites_met(def) {
                 return Err("missing prerequisite building");
             }
             let has_dist = city.districts.iter().any(|&did| {
@@ -556,6 +582,9 @@ pub fn can_produce(
         }
         ProductionItem::District { kind, plot } => {
             let def = rules.district(kind);
+            if def.unique && !player.unique_districts.contains(kind.index()) {
+                return Err("unique district unavailable");
+            }
             if def.cost == 0 {
                 return Err("cannot construct city center");
             }
@@ -609,6 +638,28 @@ pub fn can_produce(
             {
                 return Err("plot already occupied");
             }
+            if state.board().natural_wonder(plot).is_some() {
+                return Err("natural wonder tile");
+            }
+            use c6_rules::DistrictRole;
+            let b = state.board();
+            let adj = b.geometry().is_adjacent(city.plot, plot);
+            match def.role {
+                DistrictRole::Encampment if adj => return Err("encampment adjacent to center"),
+                DistrictRole::Aqueduct if !adj || !(b.has_fresh_water(plot)
+                    || b.geometry().neighbors_raw(plot).into_iter().filter_map(PlotId::into_option)
+                        .any(|n| b.terrain(n) == Terrain::Mountain)) => return Err("aqueduct needs water and city center"),
+                DistrictRole::Dam if b.feature(plot) != c6_rules::Feature::Floodplains
+                    || !b.has_any_river(plot) => return Err("dam requires river floodplains"),
+                DistrictRole::Canal if b.is_hills(plot) || b.geometry().neighbors_raw(plot)
+                    .into_iter().filter_map(PlotId::into_option)
+                    .filter(|&n| b.is_navigable_water(n) || state.city_at_plot(n).is_some()).count() < 2
+                    => return Err("canal needs two water or city neighbors"),
+                DistrictRole::Government if player.cities.iter().filter_map(|&c| state.cities().get(c))
+                    .flat_map(|c| &c.districts).any(|&id| state.districts().get(id)
+                        .is_some_and(|d| d.kind == kind)) => return Err("one government plaza per empire"),
+                _ => {}
+            }
             if def.coastal_only {
                 if state.board().terrain(plot) != Terrain::Coast {
                     return Err("coastal district must be placed on Coast");
@@ -633,13 +684,33 @@ pub fn can_produce(
             {
                 return Err("missing prerequisite civic");
             }
+            let b = state.board();
             if !city.territory.contains(&plot)
-                || !state.board().is_passable_land(plot)
+                || b.geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
+                || b.natural_wonder(plot).is_some()
                 || plot == city.plot
                 || state.board().district(plot).is_some()
                 || state.board().wonder(plot).is_some()
             {
                 return Err("invalid wonder plot");
+            }
+            let surface = b.terrain(plot) as u8 + 8 * u8::from(b.is_hills(plot));
+            if (def.terrain_mask == 0 && !b.is_passable_land(plot))
+                || (def.terrain_mask != 0 && def.terrain_mask & (1 << surface) == 0)
+                || (def.feature_mask != 0 && def.feature_mask & (1 << b.feature(plot) as u8) == 0)
+                || (def.coastal && !b.is_coastal_land(plot))
+                || (def.river && !b.has_any_river(plot))
+                || def.requires.iter().any(|&building| !city.has_operating_building(building)) {
+                return Err("wonder site requirements not met");
+            }
+            let neighbors = || b.geometry().neighbors_raw(plot).into_iter().filter_map(PlotId::into_option);
+            if (def.mountain && !neighbors().any(|p| b.terrain(p) == Terrain::Mountain))
+                || def.adjacent_resource.is_some_and(|r| !neighbors().any(|p| b.resource(p) == Some(r)))
+                || def.adjacent_improvement.is_some_and(|i| !neighbors().any(|p| b.improvement(p) == Some(i)))
+                || def.adjacent_district.is_some_and(|k| !neighbors().any(|p| b.district(p)
+                    .and_then(|id| state.districts().get(id))
+                    .is_some_and(|d| d.kind == k && d.completed && !d.pillaged))) {
+                return Err("missing wonder adjacency");
             }
             Ok(())
         }
@@ -799,7 +870,9 @@ pub fn complete_item(
             }
         }
         ProductionItem::Wonder { kind, plot } => {
+            world.set_improvement(plot, ImprovementKind::NONE);
             world.complete_wonder(kind, city_id, plot);
+            reassign_citizens(rules, world, city_id);
             crate::progression::ages::record(world, owner, crate::progression::ages::Moment::Wonder);
         }
         ProductionItem::Project(kind) => {

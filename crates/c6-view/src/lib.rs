@@ -344,6 +344,11 @@ impl<'a> PlayerView<'a> {
                     .chain(self.rules.buildings.iter().map(|b| Building(b.kind)))
                     .filter(allowed)
                     .chain(districts)
+                    .chain(self.rules.wonders.iter()
+                        .filter(move |w| w.prereq_tech.is_none_or(|t| self.player.has_tech(t))
+                            && w.prereq_civic.is_none_or(|v| self.player.has_civic(v)))
+                        .filter_map(move |w| c.territory.iter()
+                            .map(|&plot| Wonder {kind: w.kind, plot}).find(allowed)))
                     .chain(self.rules.projects.iter().map(|p| Project(p.kind)).filter(allowed))
             })
     }

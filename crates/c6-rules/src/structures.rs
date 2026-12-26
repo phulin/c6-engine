@@ -1,0 +1,334 @@
+//! Stable district, building and wonder definitions. Resolve names only here.
+use crate::*;
+use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
+
+enum Unlock {
+    Start,
+    Tech(&'static str),
+    Civic(&'static str),
+}
+
+fn links(b: &mut BuildingDef, requires: &[BuildingKind], excludes: &[BuildingKind]) {
+    b.prereq_building = requires.first().copied();
+    b.alternative_prereqs
+        .extend(requires.iter().skip(1).copied());
+    b.excludes.extend_from_slice(excludes);
+}
+
+#[rustfmt::skip]
+pub(crate) fn install(r: &mut Ruleset) {
+    use Unlock::*;
+    let unlock = |value| match value {
+        Start => (None,None,Era::Ancient),
+        Tech(key) => {
+            let def = r.techs.iter().find(|t|t.key == key).expect("structure tech");
+            (Some(def.kind),None,def.era)
+        }
+        Civic(key) => {
+            let def = r.civics.iter().find(|c|c.key == key).expect("structure civic");
+            (None,Some(def.kind),def.era)
+        }
+    };
+    let mut district = |key:&str,name:&str,req,role,plunder,specialty,defensible,coastal_only,unique,
+                        cost,maintenance,housing,citizen_yields,trade_domestic_yields,trade_intl_yields,gp_class| {
+        let (prereq_tech,prereq_civic,_) = unlock(req);
+        r.districts.push(DistrictDef {
+            kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
+            role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
+            citizen_slots:u8::from(specialty), citizen_yields,trade_domestic_yields,trade_intl_yields,
+            gp_class,prereq_tech,prereq_civic,modifiers:Vec::new(),
+        });
+    };
+    district("city_center", "City Center", Start, DistrictRole::Center, PlunderKind::None, false, true, false, false, 0, 0, 0, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("campus", "Campus", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
+    district("holy_site", "Holy Site", Tech("astrology"), DistrictRole::HolySite, PlunderKind::Faith, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), Some(GreatPersonClass::Prophet));
+    district("commercial_hub", "Commercial Hub", Tech("currency"), DistrictRole::CommercialHub, PlunderKind::Gold, true, false, false, false, 54, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
+    district("harbor", "Harbor", Tech("celestial_navigation"), DistrictRole::Harbor, PlunderKind::Gold, true, false, true, false, 54, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("encampment", "Encampment", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, true, true, false, false, 54, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::General));
+    district("theater_square", "Theater Square", Civic("drama_and_poetry"), DistrictRole::TheaterSquare, PlunderKind::Culture, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), Some(GreatPersonClass::Writer));
+    district("industrial_zone", "Industrial Zone", Tech("apprenticeship"), DistrictRole::IndustrialZone, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    district("entertainment_complex", "Entertainment Complex", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
+    district("spaceport", "Spaceport", Tech("rocketry"), DistrictRole::Spaceport, PlunderKind::Science, false, false, false, false, 1800, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("aerodrome", "Aerodrome", Tech("flight"), DistrictRole::Aerodrome, PlunderKind::Gold, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("neighborhood", "Neighborhood", Civic("urbanization"), DistrictRole::General, PlunderKind::Gold, false, true, false, false, 54, 0, 4, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("aqueduct", "Aqueduct", Tech("engineering"), DistrictRole::Aqueduct, PlunderKind::Gold, false, false, false, false, 36, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("wonder", "Wonder", Start, DistrictRole::General, PlunderKind::None, false, false, false, false, 0, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("acropolis", "Acropolis", Civic("drama_and_poetry"), DistrictRole::General, PlunderKind::Culture, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), None);
+    district("bath", "Bath", Tech("engineering"), DistrictRole::General, PlunderKind::Gold, false, false, false, true, 18, 0, 2, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("hansa", "Hansa", Tech("apprenticeship"), DistrictRole::General, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    district("lavra", "Lavra", Tech("astrology"), DistrictRole::General, PlunderKind::Faith, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), None);
+    district("mbanza", "Mbanza", Civic("guilds"), DistrictRole::General, PlunderKind::Gold, false, true, false, true, 27, 0, 5, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("street_carnival", "Street Carnival", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, true, 27, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
+    district("royal_navy_dockyard", "Royal Navy Dockyard", Tech("celestial_navigation"), DistrictRole::General, PlunderKind::Gold, true, false, true, true, 27, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("government", "Government", Civic("state_workforce"), DistrictRole::Government, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 2, 0, 0, 0), None);
+    district("water_entertainment_complex", "Water Entertainment Complex", Civic("natural_history"), DistrictRole::General, PlunderKind::Heal, true, false, true, false, 54, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
+    district("water_street_carnival", "Water Street Carnival", Civic("natural_history"), DistrictRole::General, PlunderKind::Heal, true, false, true, true, 27, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
+    district("ikanda", "Ikanda", Tech("bronze_working"), DistrictRole::General, PlunderKind::None, true, true, false, true, 27, 1, 1, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    district("seowon", "Seowon", Tech("writing"), DistrictRole::General, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), None);
+    district("canal", "Canal", Tech("steam_power"), DistrictRole::Canal, PlunderKind::Gold, false, false, false, false, 81, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("dam", "Dam", Tech("buttress"), DistrictRole::Dam, PlunderKind::Heal, false, false, false, false, 81, 0, 3, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("cothon", "Cothon", Tech("celestial_navigation"), DistrictRole::General, PlunderKind::Gold, true, false, true, true, 27, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("suguba", "Suguba", Tech("currency"), DistrictRole::General, PlunderKind::Gold, true, false, false, true, 27, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;
+    let mut buildings: Vec<&str> = Vec::new();
+    macro_rules! building {
+        ($key:literal,$name:literal,$district:literal,$req:expr,$cost:literal,$maintenance:literal,
+         $housing:literal,$amenities:literal,$defense:literal,$walls:literal,$unique:literal,
+         $worship:literal,$yields:expr,$power:literal,$bonus:expr) => {{
+            let (prereq_tech,prereq_civic,_) = unlock($req);
+            let mut modifiers = Vec::new();
+            if $bonus != Yields::ZERO {
+                modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::YieldFlat,
+                    predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
+            }
+            buildings.push($key);
+            r.buildings.push(BuildingDef {
+                kind: BuildingKind::new(r.buildings.len() as u16), key:$key.into(),name:$name.into(),
+                district:district_id($district),prereq_tech,prereq_civic,prereq_building:None,
+                alternative_prereqs:Vec::new(),excludes:Vec::new(),unique:$unique,worship:$worship,
+                cost:$cost,maintenance:$maintenance,housing:$housing,amenities:$amenities,defense:$defense,
+                outer_defense_hp:$walls, yields:$yields, power_demand:$power, plant:None,
+                palace:$key == "palace",tourism:if $key == "amphitheater" {2} else {0},
+                grants_trade_route:matches!($key,"market"|"lighthouse"),modifiers,
+            });
+        }};
+    }
+    macro_rules! wonder {
+        ($key:literal,$name:literal,$req:expr,$cost:literal,$amenities:literal,$housing:literal,
+         $yields:expr,$coast:literal,$river:literal,$mountain:literal,$district:literal,
+         $resource:literal,$imp:literal,$requires:expr) => {{
+            let (prereq_tech,prereq_civic,era) = unlock($req);
+            r.wonders.push(WonderDef {
+                kind:WonderKind::new(r.wonders.len() as u16),key:$key.into(),name:$name.into(),
+                era,prereq_tech,prereq_civic,cost:$cost,amenities:$amenities,housing:$housing,
+                terrain_mask:terrain_mask($key),feature_mask:feature_mask($key),
+                bridge:$key == "golden_gate_bridge",
+                yields:$yields,coastal:$coast,river:$river,mountain:$mountain,
+                adjacent_district:(!$district.is_empty()).then(||district_id($district)),
+                adjacent_resource:r.resources.iter().find(|d|d.key == $resource).map(|d|d.kind),
+                adjacent_improvement:r.improvements.iter().find(|d|d.key == $imp).map(|d|d.kind),
+                requires:Vec::from($requires),modifiers:Vec::new(),
+            });
+        }};
+    }
+    building!("palace", "Palace", "city_center", Start, 1, 0, 1, 2, 0, 0, false, false, Yields::whole(0, 2, 5, 2, 1, 0), 0, Yields::ZERO);
+    building!("monument", "Monument", "city_center", Start, 60, 0, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 1, 0), 0, Yields::ZERO);
+    building!("granary", "Granary", "city_center", Tech("pottery"), 65, 0, 2, 0, 0, 0, false, false, Yields::whole(1, 0, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("water_mill", "Water Mill", "city_center", Tech("wheel"), 80, 0, 0, 0, 0, 0, false, false, Yields::whole(1, 1, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("ancient_walls", "Ancient Walls", "city_center", Tech("masonry"), 80, 0, 0, 0, 3, 100, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("medieval_walls", "Medieval Walls", "city_center", Tech("castles"), 220, 0, 0, 0, 3, 100, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("library", "Library", "campus", Tech("writing"), 90, 1, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 2, 0, 0), 0, Yields::ZERO);
+    building!("university", "University", "campus", Tech("education"), 250, 2, 1, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 4, 0, 0), 0, Yields::ZERO);
+    building!("shrine", "Shrine", "holy_site", Tech("astrology"), 70, 1, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 0, 2), 0, Yields::ZERO);
+    building!("temple", "Temple", "holy_site", Civic("theology"), 120, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 0, 4), 0, Yields::ZERO);
+    building!("market", "Market", "commercial_hub", Tech("currency"), 120, 0, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 2, 0, 0, 0), 0, Yields::ZERO);
+    building!("lighthouse", "Lighthouse", "harbor", Tech("celestial_navigation"), 120, 0, 1, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("barracks", "Barracks", "encampment", Tech("bronze_working"), 90, 1, 1, 0, 0, 0, false, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("amphitheater", "Amphitheater", "theater_square", Civic("drama_and_poetry"), 150, 1, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 2, 0), 0, Yields::ZERO);
+    building!("workshop", "Workshop", "industrial_zone", Tech("apprenticeship"), 195, 1, 0, 0, 0, 0, false, false, Yields::whole(0, 3, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("arena", "Arena", "entertainment_complex", Civic("games_and_recreation"), 150, 1, 0, 2, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 1, 0), 0, Yields::ZERO);
+    building!("factory", "Factory", "industrial_zone", Tech("industrialization"), 330, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 3, 0, 0, 0, 0), 2, Yields::whole(0, 3, 0, 0, 0, 0));
+    building!("coal_power_plant", "Coal Power Plant", "industrial_zone", Tech("industrialization"), 300, 3, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("oil_power_plant", "Oil Power Plant", "industrial_zone", Tech("electricity"), 360, 3, 0, 0, 0, 0, false, false, Yields::whole(0, 3, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("nuclear_power_plant", "Nuclear Power Plant", "industrial_zone", Tech("nuclear_fission"), 480, 3, 0, 0, 0, 0, false, false, Yields::whole(0, 4, 0, 3, 0, 0), 0, Yields::ZERO);
+    building!("research_lab", "Research Lab", "campus", Tech("chemistry"), 440, 3, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 3, 0, 0), 3, Yields::whole(0, 0, 0, 5, 0, 0));
+    building!("stable", "Stable", "encampment", Tech("horseback_riding"), 120, 1, 1, 0, 0, 0, false, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("stave_church", "Stave Church", "holy_site", Civic("theology"), 120, 2, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 0, 4), 0, Yields::ZERO);
+    building!("madrasa", "Madrasa", "campus", Civic("theology"), 250, 2, 1, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 5, 0, 0), 0, Yields::ZERO);
+    building!("armory", "Armory", "encampment", Tech("military_engineering"), 195, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 3, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("shipyard", "Shipyard", "harbor", Tech("mass_production"), 290, 1, 0, 0, 0, 0, false, false, Yields::whole(1, 0, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("bank", "Bank", "commercial_hub", Tech("banking"), 290, 0, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 5, 0, 0, 0), 0, Yields::ZERO);
+    building!("renaissance_walls", "Renaissance Walls", "city_center", Tech("siege_tactics"), 300, 0, 0, 0, 3, 100, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("museum_art", "Art Museum", "theater_square", Civic("humanism"), 290, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 2, 0), 0, Yields::ZERO);
+    building!("museum_artifact", "Archaeological Museum", "theater_square", Civic("humanism"), 290, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 2, 0), 0, Yields::ZERO);
+    building!("electronics_factory", "Electronics Factory", "industrial_zone", Tech("industrialization"), 330, 2, 0, 0, 0, 0, true, false, Yields::whole(0, 3, 0, 0, 0, 0), 2, Yields::whole(0, 5, 0, 0, 0, 0));
+    building!("stock_exchange", "Stock Exchange", "commercial_hub", Tech("economics"), 330, 0, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 4, 0, 0, 0), 3, Yields::whole(0, 0, 7, 0, 0, 0));
+    building!("military_academy", "Military Academy", "encampment", Tech("military_science"), 330, 2, 1, 0, 0, 0, false, false, Yields::whole(0, 4, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("sewer", "Sewer", "city_center", Tech("sanitation"), 200, 2, 2, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("zoo", "Zoo", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 1, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("hangar", "Hangar", "aerodrome", Tech("flight"), 380, 1, 0, 0, 0, 0, false, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("seaport", "Seaport", "harbor", Tech("electricity"), 440, 0, 1, 0, 0, 0, false, false, Yields::whole(2, 0, 2, 0, 0, 0), 0, Yields::ZERO);
+    building!("broadcast_center", "Broadcast Center", "theater_square", Tech("radio"), 440, 3, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 2, 0), 3, Yields::whole(0, 0, 0, 0, 4, 0));
+    building!("film_studio", "Film Studio", "theater_square", Tech("radio"), 440, 3, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 2, 0), 3, Yields::whole(0, 0, 0, 0, 4, 0));
+    building!("airport", "Airport", "aerodrome", Tech("advanced_flight"), 480, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 4, 0, 0, 0, 0), 1, Yields::whole(0, 2, 0, 0, 0, 0));
+    building!("stadium", "Stadium", "entertainment_complex", Civic("professional_sports"), 480, 3, 0, 1, 0, 0, false, false, Yields::ZERO, 2, Yields::ZERO);
+    building!("cathedral", "Cathedral", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("gurdwara", "Gurdwara", "holy_site", Start, 190, 0, 1, 0, 0, 0, false, true, Yields::whole(2, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("meeting_house", "Meeting House", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 2, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("mosque", "Mosque", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("pagoda", "Pagoda", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("synagogue", "Synagogue", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 5), 0, Yields::ZERO);
+    building!("wat", "Wat", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 2, 0, 3), 0, Yields::ZERO);
+    building!("stupa", "Stupa", "holy_site", Start, 190, 0, 0, 1, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("dar_e_mehr", "Dar E Mehr", "holy_site", Start, 190, 0, 0, 0, 0, 0, false, true, Yields::whole(0, 0, 0, 0, 0, 3), 0, Yields::ZERO);
+    building!("ferris_wheel", "Ferris Wheel", "water_entertainment_complex", Civic("natural_history"), 290, 1, 0, 2, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 3, 0), 0, Yields::ZERO);
+    building!("aquarium", "Aquarium", "water_entertainment_complex", Civic("natural_history"), 360, 2, 0, 1, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("aquatics_center", "Aquatics Center", "water_entertainment_complex", Civic("professional_sports"), 480, 3, 0, 1, 0, 0, false, false, Yields::ZERO, 2, Yields::ZERO);
+    building!("gov_tall", "Audience Chamber", "government", Start, 150, 1, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_wide", "Ancestral Hall", "government", Start, 150, 1, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_conquest", "Warlord’s Throne", "government", Start, 150, 1, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_citystates", "Foreign Ministry", "government", Start, 290, 2, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_spies", "Intelligence Agency", "government", Start, 290, 2, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_faith", "Grand Master’s Chapel", "government", Start, 290, 2, 0, 0, 0, 0, false, false, Yields::whole(0, 0, 0, 0, 0, 5), 0, Yields::ZERO);
+    building!("gov_military", "War Department", "government", Start, 440, 3, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_culture", "National History Museum", "government", Start, 440, 3, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("gov_science", "Royal Society", "government", Start, 440, 3, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("food_market", "Food Market", "neighborhood", Tech("replaceable_parts"), 380, 1, 0, 0, 0, 0, false, false, Yields::whole(4, 0, 0, 0, 0, 0), 1, Yields::whole(2, 0, 0, 0, 0, 0));
+    building!("shopping_mall", "Shopping Mall", "neighborhood", Civic("capitalism"), 440, 1, 0, 1, 0, 0, false, false, Yields::whole(0, 0, 2, 0, 0, 0), 1, Yields::whole(0, 0, 2, 0, 0, 0));
+    building!("ordu", "Ordu", "encampment", Tech("horseback_riding"), 120, 1, 1, 0, 0, 0, true, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("tsikhe", "Tsikhe", "city_center", Tech("siege_tactics"), 260, 0, 0, 0, 3, 200, true, false, Yields::whole(0, 0, 0, 0, 0, 4), 0, Yields::ZERO);
+    building!("flood_barrier", "Flood Barrier", "city_center", Tech("computers"), 80, 1, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("hydroelectric_dam", "Hydroelectric Dam", "dam", Tech("electricity"), 440, 1, 0, 0, 0, 0, false, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("grand_bazaar", "Grand Bazaar", "commercial_hub", Tech("banking"), 220, 0, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 5, 0, 0, 0), 0, Yields::ZERO);
+    building!("marae", "Marae", "theater_square", Civic("drama_and_poetry"), 150, 0, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("queens_bibliotheque", "Queens Bibliotheque", "government", Start, 217, 2, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
+    building!("thermal_bath", "Thermal Bath", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 2, 0, 0, true, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
+    let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
+    links(&mut r.buildings[id("barracks").index()], &[], &[id("stable")]);
+    links(&mut r.buildings[id("stable").index()], &[], &[id("barracks")]);
+    links(&mut r.buildings[id("temple").index()], &[id("shrine")], &[]);
+    links(&mut r.buildings[id("stave_church").index()], &[id("shrine")], &[]);
+    links(&mut r.buildings[id("medieval_walls").index()], &[id("ancient_walls")], &[]);
+    links(&mut r.buildings[id("university").index()], &[id("library")], &[]);
+    links(&mut r.buildings[id("madrasa").index()], &[id("library")], &[]);
+    links(&mut r.buildings[id("armory").index()], &[id("barracks"), id("stable")], &[]);
+    links(&mut r.buildings[id("shipyard").index()], &[id("lighthouse")], &[]);
+    links(&mut r.buildings[id("bank").index()], &[id("market")], &[]);
+    links(&mut r.buildings[id("renaissance_walls").index()], &[id("medieval_walls")], &[]);
+    links(&mut r.buildings[id("museum_art").index()], &[id("amphitheater")], &[id("museum_artifact")]);
+    links(&mut r.buildings[id("museum_artifact").index()], &[id("amphitheater")], &[id("museum_art")]);
+    links(&mut r.buildings[id("factory").index()], &[id("workshop")], &[]);
+    links(&mut r.buildings[id("electronics_factory").index()], &[id("workshop")], &[]);
+    links(&mut r.buildings[id("stock_exchange").index()], &[id("bank")], &[]);
+    links(&mut r.buildings[id("military_academy").index()], &[id("armory")], &[]);
+    links(&mut r.buildings[id("zoo").index()], &[id("arena")], &[]);
+    links(&mut r.buildings[id("seaport").index()], &[id("shipyard")], &[]);
+    links(&mut r.buildings[id("nuclear_power_plant").index()], &[id("factory")], &[id("coal_power_plant"), id("oil_power_plant")]);
+    links(&mut r.buildings[id("broadcast_center").index()], &[id("museum_art"), id("museum_artifact")], &[]);
+    links(&mut r.buildings[id("film_studio").index()], &[id("museum_art"), id("museum_artifact")], &[]);
+    links(&mut r.buildings[id("research_lab").index()], &[id("university")], &[]);
+    links(&mut r.buildings[id("airport").index()], &[id("hangar")], &[]);
+    links(&mut r.buildings[id("stadium").index()], &[id("zoo")], &[]);
+    links(&mut r.buildings[id("cathedral").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("gurdwara").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("meeting_house").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("mosque").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("pagoda").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("synagogue").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("wat").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("stupa").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("dar_e_mehr").index()], &[id("temple")], &[]);
+    links(&mut r.buildings[id("aquarium").index()], &[id("ferris_wheel")], &[]);
+    links(&mut r.buildings[id("aquatics_center").index()], &[id("aquarium")], &[]);
+    links(&mut r.buildings[id("gov_tall").index()], &[], &[id("gov_wide"), id("gov_conquest")]);
+    links(&mut r.buildings[id("gov_wide").index()], &[], &[id("gov_tall"), id("gov_conquest")]);
+    links(&mut r.buildings[id("gov_conquest").index()], &[], &[id("gov_tall"), id("gov_wide")]);
+    links(&mut r.buildings[id("gov_citystates").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")]);
+    links(&mut r.buildings[id("gov_spies").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_faith"), id("queens_bibliotheque")]);
+    links(&mut r.buildings[id("gov_faith").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_spies"), id("queens_bibliotheque")]);
+    links(&mut r.buildings[id("gov_military").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_culture"), id("gov_science")]);
+    links(&mut r.buildings[id("gov_culture").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_military"), id("gov_science")]);
+    links(&mut r.buildings[id("gov_science").index()], &[id("gov_citystates"), id("gov_spies"), id("gov_faith"), id("queens_bibliotheque")], &[id("gov_military"), id("gov_culture")]);
+    links(&mut r.buildings[id("food_market").index()], &[], &[id("shopping_mall")]);
+    links(&mut r.buildings[id("shopping_mall").index()], &[], &[id("food_market")]);
+    links(&mut r.buildings[id("ordu").index()], &[], &[id("barracks")]);
+    links(&mut r.buildings[id("tsikhe").index()], &[id("medieval_walls")], &[]);
+    links(&mut r.buildings[id("coal_power_plant").index()], &[id("factory")], &[id("oil_power_plant"), id("nuclear_power_plant")]);
+    links(&mut r.buildings[id("oil_power_plant").index()], &[id("factory")], &[id("coal_power_plant"), id("nuclear_power_plant")]);
+    links(&mut r.buildings[id("grand_bazaar").index()], &[id("market")], &[]);
+    links(&mut r.buildings[id("queens_bibliotheque").index()], &[id("gov_tall"), id("gov_wide"), id("gov_conquest")], &[id("gov_citystates"), id("gov_spies"), id("gov_faith")]);
+    links(&mut r.buildings[id("thermal_bath").index()], &[id("arena")], &[]);
+    wonder!("stonehenge", "Stonehenge", Tech("astrology"), 180, 0, 0, Yields::whole(0, 0, 0, 0, 0, 2), false, false, false, "", "stone", "", &[]);
+    wonder!("pyramids", "Pyramids", Tech("masonry"), 220, 0, 0, Yields::whole(0, 0, 0, 0, 2, 0), false, false, false, "", "", "", &[]);
+    wonder!("oracle", "Oracle", Civic("mysticism"), 290, 0, 0, Yields::whole(0, 0, 0, 0, 1, 1), false, false, false, "", "", "", &[]);
+    wonder!("hanging_gardens", "Hanging Gardens", Tech("irrigation"), 180, 0, 2, Yields::ZERO, false, true, false, "", "", "", &[]);
+    wonder!("great_lighthouse", "Great Lighthouse", Tech("celestial_navigation"), 290, 0, 0, Yields::whole(0, 0, 3, 0, 0, 0), false, false, false, "harbor", "", "", &[id("lighthouse")]);
+    wonder!("colossus", "Colossus", Tech("shipbuilding"), 400, 0, 0, Yields::whole(0, 0, 3, 0, 0, 0), false, false, false, "harbor", "", "", &[]);
+    wonder!("petra", "Petra", Tech("mathematics"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("colosseum", "Colosseum", Civic("games_and_recreation"), 400, 2, 0, Yields::whole(0, 0, 0, 0, 2, 0), false, false, false, "entertainment_complex", "", "", &[id("arena")]);
+    wonder!("great_library", "Great Library", Civic("recorded_history"), 400, 0, 0, Yields::whole(0, 0, 0, 2, 0, 0), false, false, false, "campus", "", "", &[id("library")]);
+    wonder!("mahabodhi_temple", "Mahabodhi Temple", Civic("theology"), 400, 0, 0, Yields::whole(0, 0, 0, 0, 0, 4), false, false, false, "holy_site", "", "", &[id("temple")]);
+    wonder!("terracotta_army", "Terracotta Army", Tech("construction"), 400, 0, 0, Yields::ZERO, false, false, false, "encampment", "", "", &[id("barracks"), id("stable")]);
+    wonder!("hagia_sophia", "Hagia Sophia", Tech("buttress"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 4), false, false, false, "holy_site", "", "", &[]);
+    wonder!("alhambra", "Alhambra", Tech("castles"), 710, 2, 0, Yields::ZERO, false, false, false, "encampment", "", "", &[]);
+    wonder!("chichen_itza", "Chichen Itza", Civic("guilds"), 710, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("mont_st_michel", "Mont St Michel", Civic("divine_right"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 2), false, false, false, "", "", "", &[]);
+    wonder!("venetian_arsenal", "Venetian Arsenal", Tech("mass_production"), 920, 0, 0, Yields::ZERO, false, false, false, "industrial_zone", "", "", &[]);
+    wonder!("great_zimbabwe", "Great Zimbabwe", Tech("banking"), 920, 0, 0, Yields::whole(0, 0, 5, 0, 0, 0), false, false, false, "commercial_hub", "cattle", "", &[id("market")]);
+    wonder!("forbidden_city", "Forbidden City", Tech("printing"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 5, 0), false, false, false, "city_center", "", "", &[]);
+    wonder!("potala_palace", "Potala Palace", Tech("astronomy"), 1060, 0, 0, Yields::whole(0, 0, 0, 0, 2, 3), false, false, true, "", "", "", &[]);
+    wonder!("ruhr_valley", "Ruhr Valley", Tech("industrialization"), 1240, 0, 0, Yields::ZERO, false, true, false, "industrial_zone", "", "", &[id("factory")]);
+    wonder!("bolshoi_theatre", "Bolshoi Theatre", Civic("opera_ballet"), 1240, 0, 0, Yields::ZERO, false, false, false, "theater_square", "", "", &[]);
+    wonder!("oxford_university", "Oxford University", Tech("scientific_theory"), 1240, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[id("university")]);
+    wonder!("big_ben", "Big Ben", Tech("economics"), 1450, 0, 0, Yields::whole(0, 0, 6, 0, 0, 0), false, true, false, "commercial_hub", "", "", &[id("bank")]);
+    wonder!("hermitage", "Hermitage", Civic("natural_history"), 1450, 0, 0, Yields::ZERO, false, true, false, "", "", "", &[]);
+    wonder!("eiffel_tower", "Eiffel Tower", Tech("steel"), 1620, 0, 0, Yields::ZERO, false, false, false, "city_center", "", "", &[]);
+    wonder!("broadway", "Broadway", Civic("mass_media"), 1620, 0, 0, Yields::ZERO, false, false, false, "theater_square", "", "", &[]);
+    wonder!("cristo_redentor", "Cristo Redentor", Civic("mass_media"), 1620, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, false, false, "", "", "", &[]);
+    wonder!("estadio_do_maracana", "Estadio Do Maracana", Civic("professional_sports"), 1740, 2, 0, Yields::whole(0, 0, 0, 0, 6, 0), false, false, false, "entertainment_complex", "", "", &[id("stadium")]);
+    wonder!("sydney_opera_house", "Sydney Opera House", Civic("cultural_heritage"), 1850, 0, 0, Yields::whole(0, 0, 0, 0, 8, 0), false, false, false, "harbor", "", "", &[]);
+    wonder!("temple_artemis", "Temple Artemis", Tech("archery"), 180, 0, 3, Yields::whole(4, 0, 0, 0, 0, 0), false, false, false, "", "", "camp", &[]);
+    wonder!("kilwa_kisiwani", "Kilwa Kisiwani", Tech("machinery"), 710, 0, 0, Yields::ZERO, true, false, false, "", "", "", &[]);
+    wonder!("kotoku_in", "Kotoku In", Civic("divine_right"), 710, 0, 0, Yields::ZERO, false, false, false, "holy_site", "", "", &[id("temple")]);
+    wonder!("casa_de_contratacion", "Casa De Contratacion", Tech("cartography"), 920, 0, 0, Yields::ZERO, false, false, false, "government", "", "", &[]);
+    wonder!("st_basils_cathedral", "St Basils Cathedral", Civic("reformed_church"), 920, 0, 0, Yields::ZERO, false, false, false, "city_center", "", "", &[]);
+    wonder!("taj_mahal", "Taj Mahal", Civic("humanism"), 920, 0, 0, Yields::ZERO, false, true, false, "", "", "", &[]);
+    wonder!("statue_liberty", "Statue Liberty", Civic("civil_engineering"), 1240, 0, 0, Yields::ZERO, false, false, false, "harbor", "", "", &[]);
+    wonder!("amundsen_scott_research_station", "Amundsen Scott Research Station", Civic("rapid_deployment"), 1620, 0, 0, Yields::ZERO, false, false, false, "campus", "", "", &[id("research_lab")]);
+    wonder!("great_bath", "Great Bath", Tech("pottery"), 180, 1, 3, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("machu_picchu", "Machu Picchu", Tech("engineering"), 400, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), false, false, false, "", "", "", &[]);
+    wonder!("meenakshi_temple", "Meenakshi Temple", Civic("civil_service"), 710, 0, 0, Yields::whole(0, 0, 0, 0, 0, 3), false, false, false, "holy_site", "", "", &[]);
+    wonder!("university_sankore", "University Sankore", Tech("education"), 710, 0, 0, Yields::whole(0, 0, 0, 3, 0, 1), false, false, false, "campus", "", "", &[id("university")]);
+    wonder!("orszaghaz", "Orszaghaz", Tech("sanitation"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, true, false, "", "", "", &[]);
+    wonder!("panama_canal", "Panama Canal", Tech("steam_power"), 920, 0, 0, Yields::whole(0, 0, 10, 0, 0, 0), false, false, false, "", "", "", &[]);
+    wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+}
+fn terrain_mask(key: &str) -> u16 {
+    match key {
+        "alhambra" | "cristo_redentor" | "oracle" | "potala_palace" => {
+            (1 << (Terrain::Desert as u8 + 8))
+                | (1 << (Terrain::Grassland as u8 + 8))
+                | (1 << (Terrain::Plains as u8 + 8))
+                | (1 << (Terrain::Snow as u8 + 8))
+                | (1 << (Terrain::Tundra as u8 + 8))
+        }
+        "bolshoi_theatre"
+        | "broadway"
+        | "colosseum"
+        | "eiffel_tower"
+        | "estadio_do_maracana"
+        | "forbidden_city"
+        | "great_library"
+        | "hagia_sophia"
+        | "stonehenge"
+        | "kilwa_kisiwani" => {
+            (1 << (Terrain::Desert as u8))
+                | (1 << (Terrain::Grassland as u8))
+                | (1 << (Terrain::Plains as u8))
+                | (1 << (Terrain::Snow as u8))
+                | (1 << (Terrain::Tundra as u8))
+        }
+        "colossus" | "great_lighthouse" | "sydney_opera_house" | "venetian_arsenal"
+        | "statue_liberty" | "golden_gate_bridge" => 1 << (Terrain::Coast as u8),
+        "oxford_university" | "terracotta_army" => {
+            (1 << (Terrain::Grassland as u8)) | (1 << (Terrain::Plains as u8))
+        }
+        "pyramids" | "petra" => 1 << (Terrain::Desert as u8),
+        "amundsen_scott_research_station" => {
+            (1 << (Terrain::Snow as u8 + 8)) | (1 << (Terrain::Snow as u8))
+        }
+        "university_sankore" => (1 << (Terrain::Desert as u8 + 8)) | (1 << (Terrain::Desert as u8)),
+        "machu_picchu" => 1 << (Terrain::Mountain as u8),
+        _ => 0,
+    }
+}
+
+fn feature_mask(key: &str) -> u16 {
+    match key {
+        "chichen_itza" => 1 << Feature::Rainforest as u8,
+        "mahabodhi_temple" => 1 << Feature::Woods as u8,
+        "mont_st_michel" => (1 << Feature::Floodplains as u8) | (1 << Feature::Marsh as u8),
+        "great_bath" => 1 << Feature::Floodplains as u8,
+        _ => 0,
+    }
+}
