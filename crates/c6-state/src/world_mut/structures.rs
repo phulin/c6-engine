@@ -3,6 +3,28 @@ use super::{Base, Delta, District, WorldMut};
 use c6_core::{BuildingKind, CityId, DistrictId, EntityId, PlayerId, PlotId, WonderKind};
 
 impl WorldMut<'_> {
+    // XP2 tears down the old city's buildings and invokes
+    // OnConstructionComplete for every surviving building on transfer.
+    pub(super) fn transfer_reactor(&mut self, city: CityId) {
+        let reactors = &mut self.state.climate.disasters.reactors;
+        if let Some(i) = reactors.iter().position(|r| r.city == city) {
+            let mut reactor = reactors.remove(i);
+            reactor.age = 0;
+            reactor.last_accident_turn = None;
+            reactors.push(reactor);
+            self.deltas.push(Delta::ClimateChanged);
+        }
+    }
+
+    pub(super) fn remove_reactors(&mut self, remove: impl Fn(&crate::disasters::Reactor) -> bool) {
+        let reactors = &mut self.state.climate.disasters.reactors;
+        let before = reactors.len();
+        reactors.retain(|r| !remove(r));
+        if reactors.len() != before {
+            self.deltas.push(Delta::ClimateChanged);
+        }
+    }
+
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
@@ -15,6 +37,7 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_city_building(&mut self, id: CityId, kind: BuildingKind) {
+        self.remove_reactors(|r| r.city == id && r.building == kind);
         self.end_assignments(id, Some(kind));
         let Some(city) = self.state.cities.get_mut(id) else {
             return;
@@ -67,6 +90,7 @@ impl WorldMut<'_> {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
+        self.remove_reactors(|r| r.plot == d.plot);
         for site in &mut self.state.board.wonder_sites {
             for link in &mut site.connections {
                 if *link == Some(id) {

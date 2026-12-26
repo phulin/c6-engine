@@ -189,6 +189,14 @@ pub(crate) fn advance(
         });
         events.push(GameEvent::ClimatePhaseChanged { phase });
     }
+    // XP2 updates reactor age after event selection, even for pillaged plants.
+    if !world.state().climate().disasters.reactors.is_empty() {
+        world.edit_climate(|c| {
+            for reactor in &mut c.disasters.reactors {
+                reactor.age += 1;
+            }
+        });
+    }
 }
 
 fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {

@@ -9,6 +9,8 @@ pub struct Disasters {
     pub rivers: Vec<River>,
     pub volcanoes: Vec<Volcano>,
     pub history: Vec<Occurrence>,
+    /// Registration order breaks ties in the shared random event draw.
+    pub reactors: Vec<Reactor>,
     pub storms: Vec<Storm>,
     pub droughts: Vec<Drought>,
     pub(crate) fertility: Vec<(PlotId, Yields)>,
@@ -105,4 +107,14 @@ impl Disasters {
             .ok()
             .map(|i| &self.rivers[i])
     }
+}
+
+/// Age survives pillage and repair. A transfer constructs a fresh reactor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reactor {
+    pub city: c6_core::CityId,
+    pub building: c6_core::BuildingKind,
+    pub plot: PlotId,
+    pub age: u32,
+    pub last_accident_turn: Option<u32>,
 }

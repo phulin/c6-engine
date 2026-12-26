@@ -33,6 +33,7 @@ pub enum Source {
     Hurricane,
     Drought,
     SeaLevel,
+    NuclearAccident,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,3 +117,72 @@ pub const FLOOD_YIELDS: [[[u32; 2]; 3]; 3] = [
     [[30, 15], [25, 30], [45, 10]],
     [[45, 25], [40, 40], [60, 15]],
 ];
+
+/// Unlike global weather, reactor frequency multiplies age before subtracting
+/// MinTurnAtRisk. XP2 Minimal has twice the other settings' frequency.
+pub fn accident_weight(intensity: Intensity, severity: Severity, age: u32) -> Option<u32> {
+    let minimum = *[10, 20, 30].get(severity.index())?;
+    (age >= minimum).then(|| {
+        age * if intensity == Intensity::Minimal {
+            2
+        } else {
+            1
+        } - minimum
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Destroy,
+    Improvement,
+    District,
+    Building,
+    Population,
+    Civilians,
+    Land,
+    Naval,
+    Garrison,
+    Walls,
+    Fallout(u32),
+    DestroySpecifiedBuilding,
+}
+
+impl Source {
+    /// XP2 rolls MinHP + Rand(MaxHP - MinHP).
+    pub fn damage_span(self) -> u32 {
+        if self == Self::NuclearAccident {
+            30
+        } else {
+            20
+        }
+    }
+}
+
+pub fn accident_damage(severity: Severity) -> &'static [(Effect, u32)] {
+    use Effect::*;
+    match severity {
+        Severity::Minor => &[(Improvement, 10), (Building, 20), (Fallout(2), 100)],
+        Severity::Major => &[
+            (Civilians, 50),
+            (Improvement, 40),
+            (District, 50),
+            (Building, 100),
+            (Fallout(10), 100),
+            (Land, 50),
+            (Naval, 50),
+            (Garrison, 50),
+        ],
+        Severity::Extreme => &[
+            (Improvement, 100),
+            (DestroySpecifiedBuilding, 100),
+            (District, 100),
+            (Population, 80),
+            (Fallout(20), 100),
+            (Land, 100),
+            (Naval, 100),
+            (Garrison, 100),
+            (Civilians, 100),
+        ],
+        Severity::Phase(_) => &[],
+    }
+}

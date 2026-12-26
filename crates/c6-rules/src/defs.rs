@@ -523,6 +523,8 @@ pub struct DistrictDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowerPlant {
+    #[serde(default)]
+    pub reactor: bool,
     pub fuel: ResourceKind,
     pub output_per_fuel: u16,
     pub range: u32,
@@ -793,6 +795,8 @@ impl SpaceProject {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
     #[serde(default)]
+    pub plant: Option<PlantProject>,
+    #[serde(default)]
     pub prereq_civic: Option<CivicKind>,
     /// Sequestered carbon (before /1000) and diplomatic favor on completion.
     #[serde(default)]
@@ -901,4 +905,13 @@ pub struct NaturalWonderDef {
     pub volcano: bool,
     pub eruption: Option<crate::disasters::Source>,
     pub adjacent: Yields,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlantProject {
+    Recommission(BuildingKind),
+    Convert {
+        consume: [BuildingKind; 2],
+        create: BuildingKind,
+    },
 }

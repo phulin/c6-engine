@@ -67,7 +67,15 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
             Channel::ProjectProductionPercent
         }
     };
-    (scale + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx))).max(0)
+    scale = (scale + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx))).max(0);
+    // BuildQueue::GetProjectProductionMultiplier multiplies a conversion
+    // project's own Q8 bonus by the resulting building's multiplier.
+    if let ProductionItem::Project(k) = item
+        && let Some(c6_rules::PlantProject::Convert { create, .. }) = rules.project(k).plant
+    {
+        scale = scale * multiplier(rules, state, city, ProductionItem::Building(create)) / ONE;
+    }
+    scale
 }
 
 /// AddProgress applies item bonuses to the current credit plus any previous

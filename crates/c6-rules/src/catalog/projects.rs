@@ -16,6 +16,7 @@ pub(super) fn district_activities(r: &mut Ruleset) {
             .expect("project prerequisite")
             .kind;
         r.projects.push(ProjectDef {
+            plant: None,
             prereq_civic: None,
             recapture: None,
             kind: ProjectKind::new(r.projects.len() as u16),
@@ -116,5 +117,73 @@ pub(super) fn district_activities(r: &mut Ruleset) {
                 ..Default::default()
             },
         );
+    }
+}
+
+pub(super) fn power_plants(
+    r: &mut Ruleset,
+    center: DistrictKind,
+    coal: BuildingKind,
+    oil: BuildingKind,
+    uranium: BuildingKind,
+) {
+    use PlantProject::*;
+    for (key, name, cost, plant) in [
+        (
+            "convert_reactor_to_coal",
+            "Convert to Coal Power",
+            200,
+            Convert {
+                consume: [oil, uranium],
+                create: coal,
+            },
+        ),
+        (
+            "convert_reactor_to_oil",
+            "Convert to Oil Power",
+            300,
+            Convert {
+                consume: [coal, uranium],
+                create: oil,
+            },
+        ),
+        (
+            "convert_reactor_to_uranium",
+            "Convert to Nuclear Power",
+            400,
+            Convert {
+                consume: [coal, oil],
+                create: uranium,
+            },
+        ),
+        (
+            "recommission_reactor",
+            "Recommission Nuclear Reactor",
+            400,
+            Recommission(uranium),
+        ),
+    ] {
+        let (district, building) = match plant {
+            Recommission(b) => (center, b),
+            Convert { create, .. } => (r.buildings[create.index()].district, create),
+        };
+        r.projects.push(ProjectDef {
+            plant: Some(plant),
+            kind: ProjectKind::new(r.projects.len() as u16),
+            key: key.into(),
+            name: name.into(),
+            cost,
+            district,
+            prereq_tech: r.buildings[building.index()].prereq_tech,
+            prereq_civic: None,
+            activity: None,
+            progress_target_percent: None,
+            once_per_player: false,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
+            weapon: None,
+            recapture: None,
+            space: None,
+        });
     }
 }

@@ -1,5 +1,6 @@
 //! Production eligibility, pricing, completion and builder improvements.
 
+mod projects;
 use super::{queue, reassign_citizens, stockpile};
 use crate::modifiers::{self, EvalContext};
 use crate::movement;
@@ -197,6 +198,7 @@ pub(super) fn check_item(
                         || leader.is_some_and(|l| l.district(def.district) == d.kind))
                         && d.completed
                         && !d.pillaged
+                        && state.fallout(d.plot) == 0
                         && !state.board().is_flooded(d.plot)
                 })
             }) {
@@ -335,6 +337,7 @@ pub(super) fn check_item(
                         || leader.is_some_and(|l| l.district(def.district) == d.kind))
                         && d.completed
                         && !d.pillaged
+                        && state.fallout(d.plot) == 0
                         && !state.board().is_flooded(d.plot)
                 })
             });
@@ -365,8 +368,12 @@ pub(super) fn check_item(
                         || leader.is_some_and(|l| l.district(def.district) == d.kind))
                         && d.completed
                         && !d.pillaged
+                        && state.fallout(d.plot) == 0
                 })
             });
+            if let Some(plant) = def.plant {
+                projects::eligible(city, plant)?;
+            }
             if !has_dist {
                 return Err("missing required district for project");
             }
@@ -568,6 +575,9 @@ pub(super) fn finish_funded(
             let first_build = !city.has_building(kind);
             world.add_city_building(city_id, kind);
             if first_build {
+                if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
+                    projects::register(rules, world, city_id, kind);
+                }
                 crate::progression::ages::quests::building(rules, world, owner, bdef);
                 if let Some(d) = rules.archaeology.filter(|d| d.museum == kind) {
                     crate::progression::boost_civic(rules, world, owner, d.history);
@@ -628,45 +638,7 @@ pub(super) fn finish_funded(
             );
         }
         ProductionItem::Project(kind) => {
-            let pdef = rules.project(kind);
-            if let Some((amount, favor)) = pdef.recapture {
-                crate::climate::recapture(world, owner, amount, favor);
-            }
-            if let Some(activity) = &pdef.activity {
-                super::production::award_points(rules, world, owner, activity);
-            }
-            if let Some(project) = pdef.weapon {
-                if let c6_rules::WeaponProject::Unlock(device) = project
-                    && world
-                        .state()
-                        .players()
-                        .get(owner)
-                        .is_some_and(|p| !p.arsenal.weapon_programs[device as usize])
-                {
-                    crate::progression::ages::record_with_rules(
-                        rules,
-                        world,
-                        owner,
-                        crate::progression::ages::Moment::WeaponsProgram,
-                    );
-                }
-                world.edit_arsenal(owner, |p| match project {
-                    c6_rules::WeaponProject::Unlock(device) => {
-                        p.weapon_programs[device as usize] = true
-                    }
-                    c6_rules::WeaponProject::Produce(device, _) => {
-                        p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
-                    }
-                });
-            }
-            if pdef.completion_loyalty != 0 {
-                world.edit_city(city_id, |c| {
-                    c.set_loyalty_q8(c.loyalty_q8() + i32::from(pdef.completion_loyalty) * 256)
-                });
-            }
-            if let Some(mission) = pdef.space {
-                crate::progression::space::complete(rules, world, city_id, mission);
-            }
+            projects::finish(rules, world, runtime, city_id, owner, kind);
         }
     }
 }

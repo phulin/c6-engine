@@ -1,0 +1,274 @@
+use super::*;
+use c6_core::BuildingKind;
+use c6_rules::{PlantProject, disasters::accident_weight};
+use c6_state::ProductionItem::RepairBuilding;
+
+fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
+    let (r, ids) = stock_rules();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        w,
+        &rt,
+        city,
+        District {
+            kind: ids.industrial_zone,
+            plot: plot(x),
+        },
+    );
+    w.add_city_building(city, ids.factory);
+    economy::complete_item(r, w, &rt, city, Building(kind));
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let mut player = w.player_mut(owner).unwrap();
+    for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
+        player
+            .techs
+            .insert(r.building(k).prereq_tech.unwrap().index());
+    }
+}
+
+fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {
+    plant(w, city, stock_rules().1.nuclear_plant, 3);
+    w.edit_climate(|c| c.disasters.reactors[0].age = age);
+}
+
+fn project(create: Option<BuildingKind>) -> ProductionItem {
+    Project(
+        stock_rules()
+            .0
+            .projects
+            .iter()
+            .find(|def| match def.plant {
+                Some(PlantProject::Recommission(_)) => create.is_none(),
+                Some(PlantProject::Convert { create: target, .. }) => create == Some(target),
+                _ => false,
+            })
+            .unwrap()
+            .kind,
+    )
+}
+
+#[test]
+fn risk_uses_age_before_increment_and_fills_the_interval_between_storms_and_droughts() {
+    for (severity, minimum) in [
+        (Severity::Minor, 10),
+        (Severity::Major, 20),
+        (Severity::Extreme, 30),
+    ] {
+        assert_eq!(
+            accident_weight(Intensity::Minimal, severity, minimum - 1),
+            None
+        );
+        assert_eq!(
+            accident_weight(Intensity::Minimal, severity, minimum),
+            Some(minimum)
+        );
+        assert_eq!(
+            accident_weight(Intensity::Moderate, severity, minimum),
+            Some(0)
+        );
+        assert_eq!(
+            accident_weight(Intensity::Hyperreal, severity, minimum + 1),
+            Some(1)
+        );
+    }
+    let (mut sim, _) = prepared(|w, city| reactor(w, city, 10));
+    let d = roll_round(&mut sim, |rng| rng.below(2000) == 20).unwrap();
+    assert_eq!(d.source, Source::Drought);
+    assert_eq!(sim.state().climate().disasters.reactors[0].age, 11);
+    let d = roll_round(&mut sim, |rng| rng.below(2000) == 20).unwrap();
+    assert_eq!(
+        (d.source, d.severity),
+        (Source::NuclearAccident, Severity::Minor)
+    );
+    assert_eq!(sim.state().fallout(plot(3)), 1);
+    let site = sim.state().climate().disasters.reactors[0];
+    assert_eq!((site.last_accident_turn, site.age), (Some(3), 12));
+    let d = roll_round(&mut sim, |rng| rng.below(2000) == 20).unwrap();
+    assert_eq!(d.source, Source::Drought);
+    assert_eq!(sim.state().fallout(plot(3)), 0);
+    assert_eq!(sim.state().climate().disasters.reactors[0].age, 13);
+}
+
+#[test]
+fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_for_recommissioning()
+ {
+    let (r, ids) = stock_rules();
+    let (mut sim, (city, unit, worker)) = prepared(|w, city| {
+        reactor(w, city, 31);
+        (
+            city,
+            spawn(w, A, ids.warrior, 3),
+            spawn(w, A, ids.builder, 3),
+        )
+    });
+    // Storms 20, minor 21, major 11, catastrophic 1. The district's
+    // population roll is fourth. The land damage range has width 30.
+    let d = roll_round(&mut sim, |rng| {
+        if rng.below(2000) != 52 {
+            return false;
+        }
+        for _ in 0..3 {
+            rng.below(100);
+        }
+        if rng.below(100) >= 80 {
+            return false;
+        }
+        rng.below(100);
+        rng.below(100);
+        rng.below(30) >= 20
+    })
+    .unwrap();
+    assert_eq!(
+        (d.source, d.severity, d.plot),
+        (Source::NuclearAccident, Severity::Extreme, plot(3))
+    );
+    assert_eq!((d.population_lost, d.units_lost), (1, 1));
+    assert_eq!(sim.state().fallout(plot(3)), 19);
+    assert_eq!(sim.state().fallout(plot(2)), 0);
+    assert!(sim.state().units().get(worker).is_none());
+    assert!((51..=60).contains(&sim.state().units().get(unit).unwrap().hp));
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.has_building(ids.nuclear_plant));
+    assert!(!c.has_operating_building(ids.nuclear_plant));
+    let district = sim.state().board().district(plot(3)).unwrap();
+    assert!(sim.state().districts().get(district).unwrap().pillaged);
+    assert!(
+        economy::can_produce(
+            r,
+            sim.state(),
+            city,
+            ProductionItem::RepairDistrict(district)
+        )
+        .is_err()
+    );
+    // Recommissioning takes place at the city center, not in the zone.
+    let order = project(None);
+    set(&mut sim, city, order);
+    assert_eq!(credit(&mut sim, city, 40000), Some(order));
+    let site = sim.state().climate().disasters.reactors[0];
+    assert_eq!((site.age, site.last_accident_turn), (0, Some(2)));
+    assert!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(ids.nuclear_plant)
+    );
+    assert!(sim.state().districts().get(district).unwrap().pillaged);
+    assert_eq!(sim.state().fallout(plot(3)), 19);
+}
+
+#[test]
+fn major_accident_cannot_shorten_existing_fallout() {
+    for (old, expected) in [(0, 9), (18, 17)] {
+        let (mut sim, _) = prepared(|w, city| {
+            reactor(w, city, 21);
+            w.set_fallout(plot(3), old);
+        });
+        let d = roll_round(&mut sim, |rng| rng.below(2000) == 31).unwrap();
+        assert_eq!(
+            (d.source, d.severity),
+            (Source::NuclearAccident, Severity::Major)
+        );
+        assert_eq!(sim.state().fallout(plot(3)), expected);
+    }
+}
+
+#[test]
+fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
+    let (r, ids) = stock_rules();
+    let (mut sim, city) = prepared(|w, city| {
+        reactor(w, city, 28);
+        city
+    });
+    let mut old = ids.nuclear_plant;
+    for (new, cost) in [
+        (ids.coal_plant, 20000),
+        (ids.oil_plant, 30000),
+        (ids.nuclear_plant, 40000),
+    ] {
+        let order = project(Some(new));
+        assert!(economy::can_produce(r, sim.state(), city, project(Some(old))).is_err());
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(view.producible_items(city).contains(&order));
+        set(&mut sim, city, order);
+        assert_eq!(credit(&mut sim, city, cost - 100), None);
+        assert!(sim.state().cities().get(city).unwrap().has_building(old));
+        assert_eq!(credit(&mut sim, city, 100), Some(order));
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(!c.has_building(old));
+        assert!(c.has_operating_building(new));
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            view.reactor(city).map(|r| r.age),
+            (new == ids.nuclear_plant).then_some(0)
+        );
+        old = new;
+    }
+}
+
+#[test]
+fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
+    let (r, ids) = stock_rules();
+    let (mut sim, city) = prepared(|w, city| {
+        reactor(w, city, 27);
+        w.edit_climate(|c| c.disasters.reactors[0].last_accident_turn = Some(1));
+        w.pillage_building(city, ids.nuclear_plant);
+        city
+    });
+    let repair = RepairBuilding(ids.nuclear_plant);
+    let cost = economy::production_cost_hundredths(r, sim.state(), A, repair);
+    set(&mut sim, city, repair);
+    assert_eq!(credit(&mut sim, city, cost), Some(repair));
+    let reactor = sim.state().climate().disasters.reactors[0];
+    assert_eq!((reactor.age, reactor.last_accident_turn), (27, Some(1)));
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    let sim = Simulator::from_snapshot(state);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .reactor(city)
+            .is_none()
+    );
+    let view = PlayerView::from_simulator(&sim, B).unwrap();
+    let reactor = view.reactor(city).unwrap();
+    assert_eq!((reactor.age, reactor.last_accident_turn), (0, None));
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).remove_city(city);
+    assert!(state.climate().disasters.reactors.is_empty());
+}
+
+#[test]
+fn accident_candidates_group_by_severity_then_registration_not_city_order() {
+    let (_, ids) = stock_rules();
+    for (ticket, expected, severity) in [
+        (20, 16, Severity::Minor),
+        (31, 3, Severity::Minor),
+        (42, 16, Severity::Major),
+        (43, 3, Severity::Major),
+    ] {
+        let (mut sim, _) = prepared(|w, city| {
+            let other = w.state().players().get(B).unwrap().cities[0];
+            plant(w, other, ids.nuclear_plant, 16);
+            plant(w, city, ids.nuclear_plant, 3);
+            w.edit_climate(|c| {
+                for site in &mut c.disasters.reactors {
+                    site.age = 21;
+                }
+            });
+        });
+        let d = roll_round(&mut sim, |rng| rng.below(2000) == ticket).unwrap();
+        assert_eq!(
+            (d.source, d.plot, d.severity),
+            (Source::NuclearAccident, plot(expected), severity)
+        );
+        for site in &sim.state().climate().disasters.reactors {
+            assert_eq!(
+                site.last_accident_turn,
+                (site.plot == plot(expected)).then_some(2)
+            );
+        }
+    }
+}

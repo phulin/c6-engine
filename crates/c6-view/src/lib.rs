@@ -149,6 +149,17 @@ impl<'a> PlayerView<'a> {
             ))
         })
     }
+    pub fn reactor(&self, city: CityId) -> Option<&c6_state::disasters::Reactor> {
+        if self.state.cities().get(city)?.owner != self.actor {
+            return None;
+        }
+        self.state
+            .climate()
+            .disasters
+            .reactors
+            .iter()
+            .find(|r| r.city == city)
+    }
     pub fn drought(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
             .then(|| self.state.climate().disasters.drought_at(plot))

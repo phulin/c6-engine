@@ -1,5 +1,5 @@
 //! Gathering Storm makes one weighted draw for all eligible sites each round.
-use super::damage;
+use super::{accidents, damage};
 use crate::GameEvent;
 use c6_core::EntityId;
 use c6_core::{PlotId, Yields};
@@ -176,8 +176,10 @@ pub(crate) fn advance(
     }
     let choices = candidates(r, w.state());
     let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
-    let weight =
-        choices.iter().map(|x| x.weight).sum::<u32>() + weather.iter().map(|x| x.1).sum::<u32>();
+    let accidents = accidents::candidates(w.state());
+    let weight = choices.iter().map(|x| x.weight).sum::<u32>()
+        + weather.iter().map(|x| x.1).sum::<u32>()
+        + accidents.iter().map(|x| x.weight).sum::<u32>();
     let mut ticket = roll(w, weight.max(turns.saturating_mul(10)));
     for choice in choices {
         if ticket < choice.weight {
@@ -186,6 +188,22 @@ pub(crate) fn advance(
             return;
         }
         ticket -= choice.weight;
+    }
+    // XP2 registration order places nuclear risks between storms and droughts.
+    let mut weather = weather.into_iter().peekable();
+    while let Some((event, weight)) = weather.next_if(|(e, _)| e.source != Source::Drought) {
+        if ticket < weight {
+            super::weather::start(r, w, event, events);
+            return;
+        }
+        ticket -= weight;
+    }
+    for accident in accidents {
+        if ticket < accident.weight {
+            events.push(GameEvent::Disaster(accidents::trigger(r, w, accident)));
+            return;
+        }
+        ticket -= accident.weight;
     }
     for (event, weight) in weather {
         if ticket < weight {

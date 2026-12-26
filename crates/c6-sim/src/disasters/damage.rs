@@ -7,20 +7,8 @@ use c6_rules::{
 };
 use c6_state::{GameState, StandingOrder, WorldMut, disasters::Occurrence};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Effect {
-    Destroy,
-    Improvement,
-    District,
-    Building,
-    Population,
-    Civilians,
-    Land,
-    Naval,
-    Garrison,
-    Walls,
-}
 use Effect::*;
+use c6_rules::disasters::Effect;
 
 pub(super) fn resolve(
     r: &CompiledRules,
@@ -118,7 +106,7 @@ pub(super) fn axial_radius_two(b: &c6_state::Board, center: PlotId) -> Vec<PlotI
     plots
 }
 
-fn apply(
+pub(super) fn apply(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     p: PlotId,
@@ -199,7 +187,7 @@ fn apply(
                 (false, false) => d.max_hp > 0,
             };
             if eligible {
-                let loss = base + w.gameplay_rng().below(20) as i16;
+                let loss = base + w.gameplay_rng().below(record.source.damage_span()) as i16;
                 let reduce = |hp: &mut i16| *hp = (*hp - loss).max(0);
                 if center {
                     w.edit_city(id, |c| {
@@ -260,7 +248,7 @@ fn units(
         let mut damage = if civilians {
             hp
         } else {
-            base + w.gameplay_rng().below(20) as i16
+            base + w.gameplay_rng().below(source.damage_span()) as i16
         };
         if source == Source::Hurricane {
             let s = w.state();

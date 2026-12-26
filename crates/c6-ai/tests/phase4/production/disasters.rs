@@ -368,3 +368,6 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
     assert!((51..=70).contains(&d.outer_hp));
     assert!((51..=70).contains(&d.hp));
 }
+
+#[path = "reactors.rs"]
+mod reactors;

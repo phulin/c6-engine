@@ -301,6 +301,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         (nuclear_plant, uranium, 16),
     ] {
         r.buildings[kind.index()].plant = Some(PowerPlant {
+            reactor: kind == nuclear_plant,
             fuel,
             output_per_fuel,
             range: 6,
@@ -433,6 +434,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            plant: None,
             prereq_civic: None,
             recapture: None,
             activity: None,
@@ -506,6 +508,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                plant: None,
                 prereq_civic: None,
                 recapture: None,
                 activity: None,
@@ -527,6 +530,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            plant: None,
             prereq_civic: None,
             recapture: None,
             activity: None,
@@ -566,6 +570,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
+            plant: None,
             prereq_civic: None,
             recapture: None,
             activity: None,
@@ -585,6 +590,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     }
     projects::district_activities(&mut r);
     r.projects.push(ProjectDef {
+        plant: None,
         kind: ProjectKind::new(r.projects.len() as u16),
         key: "carbon_recapture".into(),
         name: "Carbon Recapture".into(),
@@ -606,6 +612,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         weapon: None,
         space: None,
     });
+    projects::power_plants(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");

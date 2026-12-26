@@ -1,4 +1,5 @@
 //! Structural damage from river floods and espionage.
+mod accidents;
 mod damage;
 mod events;
 mod weather;
