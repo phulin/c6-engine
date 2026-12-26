@@ -77,10 +77,11 @@ pub(crate) fn populate(
             ModifierDef::grant(CapitalRoad, Always),
             effect(City, TradePost, FriendlyTerritory, AddYields(gold)),
         ],
-        C::Mongolia => vec![ModifierDef::grant(
-            TradingPost(PostTrigger::RouteStarted),
-            Always,
-        )],
+        C::Mongolia => vec![
+            ModifierDef::grant(TradingPost(PostTrigger::RouteStarted), Always),
+            effect(Player, DiplomaticVisibility, TradingPostInTarget, Add(1)),
+            player(StrengthPerVisibilityLevel, 3),
+        ],
         C::Arabia => vec![effect(
             City,
             YieldFlat,
@@ -266,7 +267,19 @@ pub(crate) fn populate(
                 AddYields(gold + gold),
             ),
         ],
-        Leader::Catherine => vec![player(SpyOffense, 1)],
+        Leader::Catherine => vec![
+            player(DiplomaticVisibility, 1),
+            effect(Player, SpyCapacity, HasTech(ids.castles), Add(1)),
+            ModifierDef::grant(
+                CapitalUnit(UnitTrigger::Research(ids.castles), ids.spy),
+                HasCapital,
+            ),
+            ModifierDef::grant(
+                CapitalUnit(UnitTrigger::CapitalFounded, ids.spy),
+                HasTech(ids.castles),
+            ),
+            ModifierDef::flag(crate::RuleFlag::FreePromotion, UnitType(ids.spy)),
+        ],
         Leader::Hojo => vec![
             combat(NearCoast, 5),
             city(

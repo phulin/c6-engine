@@ -632,6 +632,7 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub free_unit: Option<UnitKind>,
     pub concert_tourism: i32,
     #[serde(default)]
     pub replaces: Option<BuildingKind>,

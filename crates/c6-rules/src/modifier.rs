@@ -149,6 +149,9 @@ pub enum Channel {
     PlotCostPercent,
     LoyaltyPerTitle,
     InquisitionCharges,
+    DiplomaticVisibility,
+    StrengthPerVisibilityLevel,
+    SpyCapacity,
     Triggered,
 }
 
@@ -241,6 +244,7 @@ pub enum RuleFlag {
     UnlimitedPromotionChoices,
     DisableInfluence,
     NoForeignHealing,
+    FreePromotion,
     DisableGrievanceDecay,
     ProtectReligiousTourism,
 }
@@ -372,6 +376,7 @@ pub enum Predicate {
     HasDistrict(DistrictKind),
     HasBuilding(BuildingKind),
     HasTech(TechKind),
+    TradingPostInTarget,
     HasCivic(CivicKind),
     Terrain(Terrain),
     Feature(Feature),

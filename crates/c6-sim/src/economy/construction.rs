@@ -208,7 +208,7 @@ pub(super) fn check_item(
             }
             if def.flags.spy
                 && player.espionage.spies.iter().flatten().count()
-                    >= crate::espionage::capacity(rules, player)
+                    >= crate::espionage::capacity(rules, state, player)
             {
                 return Err("no available spy slot");
             }
@@ -525,7 +525,11 @@ pub(super) fn finish_funded(
         }
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
+            let first_build = !city.has_building(kind);
             world.add_city_building(city_id, kind);
+            if first_build && let Some(unit) = bdef.free_unit {
+                grant_unit(rules, world, Some(runtime), city_id, unit);
+            }
             if bdef.government_tier > 0
                 && let Some(mut p) = world.player_mut(owner)
             {
@@ -626,11 +630,22 @@ pub(crate) fn grant_unit(
     let (owner, city_plot) = (city.owner, city.plot);
     let def = rules.unit(kind);
     if def.flags.spy {
+        let mut agent = c6_state::espionage::Spy::default();
+        let mut ctx = EvalContext::for_player(owner);
+        ctx.target_unit_kind = Some(kind);
+        if modifiers::has_flag(
+            rules,
+            world.state(),
+            c6_rules::RuleFlag::FreePromotion,
+            &ctx,
+        ) {
+            agent.choices = crate::progression::choices::spy(rules, world, owner, kind);
+        }
         world.edit_spies(owner, |spies| {
             if let Some(slot) = spies.iter_mut().find(|slot| slot.is_none()) {
-                *slot = Some(Default::default());
+                *slot = Some(agent);
             } else {
-                spies.push(Some(Default::default()));
+                spies.push(Some(agent));
             }
         });
         return;

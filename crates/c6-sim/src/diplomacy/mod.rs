@@ -2,6 +2,7 @@
 
 pub mod congress;
 pub mod deals;
+pub mod intelligence;
 pub mod levy;
 pub mod loyalty;
 pub mod weariness;

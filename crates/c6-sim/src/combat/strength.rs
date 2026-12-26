@@ -80,8 +80,20 @@ pub fn evaluate_unit_strength(
     };
     let def = rules.unit(unit.kind);
 
+    let (opp_unit, opp_owner, opp_is_site) = match opponent {
+        Some(CombatTarget::Unit(oid)) => {
+            let ou = state.units().get(oid);
+            (ou, ou.map(|u| u.owner), false)
+        }
+        Some(CombatTarget::City(cid)) => (None, state.cities().get(cid).map(|c| c.owner), true),
+        None => (None, None, false),
+    };
+    let intelligence = opp_owner.map_or(0, |target| {
+        crate::diplomacy::intelligence::combat_bonus(rules, state, unit.owner, target)
+    });
+
     if method == AttackMode::Theological {
-        return theology::strength(rules, state, unit);
+        return theology::strength(rules, state, unit) + intelligence;
     }
 
     // 1. Base strength for this role.
@@ -110,7 +122,7 @@ pub fn evaluate_unit_strength(
         return 0;
     }
 
-    let mut total = base;
+    let mut total = base + intelligence;
     if unit.fuel_penalty != 0
         && state
             .players()
@@ -124,14 +136,6 @@ pub fn evaluate_unit_strength(
         total += health_penalty(unit.hp, Unit::MAX_HP) * (100 - discount) / 100;
     }
 
-    let (opp_unit, opp_owner, opp_is_site) = match opponent {
-        Some(CombatTarget::Unit(oid)) => {
-            let ou = state.units().get(oid);
-            (ou, ou.map(|u| u.owner), false)
-        }
-        Some(CombatTarget::City(cid)) => (None, state.cities().get(cid).map(|c| c.owner), true),
-        None => (None, None, false),
-    };
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
     let opp_class = opp_def.map(|d| d.class);
 
@@ -142,6 +146,7 @@ pub fn evaluate_unit_strength(
         adjacency: 0,
         work: None,
         player: unit.owner,
+        foreign_player: opp_owner,
         city: state.board().city_owner(unit.plot),
         unit: Some(unit_id),
         plot: Some(unit.plot),

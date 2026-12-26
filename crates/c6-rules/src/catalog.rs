@@ -63,6 +63,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let astrology = tech("astrology");
     let irrigation = tech("irrigation");
     let writing = tech("writing");
+    let castles = tech("castles");
+    let printing = tech("printing");
     let archery = tech("archery");
     let masonry = tech("masonry");
     let bronze_working = tech("bronze_working");
@@ -285,6 +287,20 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             range: 6,
         });
     }
+    r.global_modifiers.extend([
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::StrengthPerVisibilityLevel,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(3),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::DiplomaticVisibility,
+            predicate: Predicate::HasTech(printing),
+            op: ModifierOp::Add(1),
+        },
+    ]);
     for (rank, bonus) in [
         (MilitaryFormation::Corps, 10),
         (MilitaryFormation::Army, 17),
@@ -538,6 +554,20 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let belief_choral_music = belief("choral_music");
     let belief_work_ethic = belief("work_ethic");
 
+    let agency = r
+        .buildings
+        .iter_mut()
+        .find(|b| b.key == "gov_spies")
+        .expect("Intelligence Agency");
+    agency.free_unit = Some(spy);
+    for channel in [Channel::SpyCapacity, Channel::SpyOffense] {
+        agency.modifiers.push(ModifierDef {
+            target: TargetKind::Player,
+            channel,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(1),
+        });
+    }
     let ids = StockIds {
         settler,
         builder,
@@ -647,6 +677,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         astrology,
         irrigation,
         writing,
+        castles,
+        printing,
         archery,
         masonry,
         bronze_working,

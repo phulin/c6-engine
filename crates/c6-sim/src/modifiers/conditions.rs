@@ -396,6 +396,17 @@ pub(super) fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| (*min..=*max).contains(&c.loyalty)),
+        Predicate::TradingPostInTarget => ctx
+            .foreign_player
+            .and_then(|id| state.players().get(id))
+            .is_some_and(|p| {
+                p.cities.iter().any(|&id| {
+                    state
+                        .cities()
+                        .get(id)
+                        .is_some_and(|c| c.trading_posts.contains(ctx.player.index()))
+                })
+            }),
         Predicate::HasCapital => state
             .players()
             .get(ctx.player)

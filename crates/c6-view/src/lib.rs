@@ -295,7 +295,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn spy_capacity(&self) -> usize {
-        c6_sim::espionage::capacity(self.rules, self.player)
+        c6_sim::espionage::capacity(self.rules, self.state, self.player)
     }
 
     pub fn can_order_spy(&self, order: c6_sim::espionage::Order) -> bool {
@@ -338,6 +338,12 @@ impl<'a> PlayerView<'a> {
     pub fn relation(&self, other: PlayerId) -> Option<c6_state::Relation> {
         self.has_met(other)
             .then(|| self.state.diplomacy().get(self.actor, other))
+    }
+
+    pub fn diplomatic_visibility(&self, other: PlayerId) -> Option<u8> {
+        self.has_met(other).then(|| {
+            c6_sim::diplomacy::intelligence::visibility(self.rules, self.state, self.actor, other)
+        })
     }
 
     pub fn is_at_war(&self, other: PlayerId) -> bool {

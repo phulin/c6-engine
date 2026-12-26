@@ -12,6 +12,7 @@ use c6_state::{GameState, PlayerKind};
 #[derive(Clone, Copy, Debug)]
 pub struct EvalContext {
     pub player: PlayerId,
+    pub foreign_player: Option<PlayerId>,
     pub city: Option<CityId>,
     pub unit: Option<UnitId>,
     pub plot: Option<PlotId>,
@@ -45,6 +46,7 @@ impl EvalContext {
     pub fn for_player(player: PlayerId) -> Self {
         Self {
             player,
+            foreign_player: None,
             city: None,
             unit: None,
             plot: None,
@@ -61,6 +63,7 @@ impl EvalContext {
     pub fn for_city(player: PlayerId, city: CityId) -> Self {
         Self {
             player,
+            foreign_player: None,
             city: Some(city),
             unit: None,
             plot: None,
@@ -77,6 +80,7 @@ impl EvalContext {
     pub fn for_unit(player: PlayerId, unit: UnitId, plot: PlotId) -> Self {
         Self {
             player,
+            foreign_player: None,
             city: None,
             unit: Some(unit),
             plot: Some(plot),
@@ -188,7 +192,20 @@ pub(crate) fn active(
     ctx: &EvalContext,
     m: &CompiledModifier,
 ) -> bool {
-    source_is_active(state, ctx, m.source) && predicate_matches(rules, state, ctx, &m.def.predicate)
+    let active = match m.source {
+        ModifierSource::Building(kind) if m.def.target == TargetKind::Player => {
+            state.players().get(ctx.player).is_some_and(|p| {
+                p.cities.iter().any(|&id| {
+                    state
+                        .cities()
+                        .get(id)
+                        .is_some_and(|c| c.has_operating_building(kind))
+                })
+            })
+        }
+        _ => source_is_active(state, ctx, m.source),
+    };
+    active && predicate_matches(rules, state, ctx, &m.def.predicate)
 }
 
 #[inline]

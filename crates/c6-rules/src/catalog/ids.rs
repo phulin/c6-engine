@@ -117,6 +117,8 @@ pub struct StockIds {
     pub astrology: TechKind,
     pub irrigation: TechKind,
     pub writing: TechKind,
+    pub castles: TechKind,
+    pub printing: TechKind,
     pub archery: TechKind,
     pub masonry: TechKind,
     pub bronze_working: TechKind,

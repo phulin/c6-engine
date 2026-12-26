@@ -45,12 +45,13 @@ pub enum Outcome {
     Aborted,
 }
 
-pub fn capacity(rules: &CompiledRules, player: &Player) -> usize {
+pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
     player
         .civics
         .iter_ones()
         .filter(|&i| rules.civics.get(i).is_some_and(|c| c.grants_spy))
         .count()
+        + bonus(rules, state, player.id, Channel::SpyCapacity).max(0) as usize
 }
 
 fn district(
@@ -119,7 +120,7 @@ fn mission_allowed(
                 p.espionage.sources_until(station.owner, station.city) <= state.turn()
             }) && state.fallout(city.plot) == 0
         }
-        Mission::FomentUnrest => {
+        Mission::ListeningPost | Mission::FomentUnrest => {
             state.fallout(city.plot) == 0
                 && state
                     .players()
@@ -500,7 +501,10 @@ fn reward(
     rank: u8,
 ) {
     match m {
-        Mission::Travel | Mission::Counterspy | Mission::GuardDistrict(_) => {}
+        Mission::ListeningPost
+        | Mission::Travel
+        | Mission::Counterspy
+        | Mission::GuardDistrict(_) => {}
         Mission::GainSources => {
             world.add_spy_sources(actor, s.owner, s.city, world.state().turn() + 24)
         }
@@ -653,6 +657,7 @@ pub fn settle(
             if !matches!(
                 mission,
                 Mission::GainSources
+                    | Mission::ListeningPost
                     | Mission::Travel
                     | Mission::Counterspy
                     | Mission::GuardDistrict(_)

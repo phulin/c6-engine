@@ -143,6 +143,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,None),
             };
             r.buildings.push(BuildingDef {
+                free_unit:None,
                 concert_tourism:match $key {
                     "marae"|"amphitheater"|"arena"|"ferris_wheel"=>250,
                     "shipyard"|"university"|"madrasa"=>500,

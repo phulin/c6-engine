@@ -14,6 +14,7 @@ pub enum Mission {
     NeutralizeGovernor,
     FabricateScandal,
     GreatWorkHeist,
+    ListeningPost,
 }
 
 impl Mission {
@@ -22,7 +23,11 @@ impl Mission {
             Self::SiphonFunds | Self::FomentUnrest | Self::FabricateScandal => Some(13),
             Self::DisruptRocketry | Self::GreatWorkHeist => Some(15),
             Self::SabotageProduction | Self::StealTechBoost | Self::NeutralizeGovernor => Some(14),
-            Self::Travel | Self::Counterspy | Self::GuardDistrict(_) | Self::GainSources => None,
+            Self::ListeningPost
+            | Self::Travel
+            | Self::Counterspy
+            | Self::GuardDistrict(_)
+            | Self::GainSources => None,
         }
     }
 

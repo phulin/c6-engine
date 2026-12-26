@@ -588,3 +588,137 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         assert!(after.execute(A, operate(Mission::GreatWorkHeist)).is_err());
     }
 }
+
+#[test]
+fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affects_combat() {
+    use c6_rules::Leader;
+    use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
+    let (rules, ids) = stock_rules();
+    let (mut sim, target) = training();
+    sim.execute(
+        A,
+        Command::Espionage(Order::Dispatch {
+            spy: 0,
+            city: target,
+        }),
+    )
+    .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    for (leader, rank, printing, post, levels, strength) in [
+        (None, 0, false, false, 1, 0),
+        (None, 1, false, false, 1, 0),
+        (None, 2, false, false, 2, 3),
+        (Some(Leader::Catherine), 2, true, false, 4, 9),
+        (Some(Leader::GenghisKhan), 2, false, true, 3, 12),
+        (Some(Leader::GenghisKhan), 3, true, true, 4, 18),
+    ] {
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let unit = spawn(&mut w, A, ids.warrior, 7);
+        let enemy = spawn(&mut w, B, ids.warrior, 8);
+        w.player_mut(A).unwrap().leader = leader;
+        if printing {
+            w.player_mut(A).unwrap().techs.insert(ids.printing.index());
+        }
+        w.player_mut(B).unwrap().techs.insert(ids.printing.index());
+        if post {
+            w.edit_city(target, |c| {
+                c.trading_posts.insert(A.index());
+            });
+        }
+        w.edit_spies(A, |spies| spies[0].as_mut().unwrap().rank = rank);
+        let mut sim = Simulator::from_snapshot(s);
+        sim.execute(A, operate(Mission::ListeningPost)).unwrap();
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.diplomatic_visibility(B), Some(levels));
+        assert_eq!(completion(&sim), 16);
+        let score = |id, opp, attacking| {
+            evaluate_unit_strength(
+                rules,
+                sim.state(),
+                sim.runtime(),
+                id,
+                attacking,
+                AttackMode::Melee,
+                Some(CombatTarget::Unit(opp)),
+                plot(7),
+                plot(8),
+            )
+        };
+        assert_eq!(
+            score(unit, enemy, true),
+            i32::from(rules.unit(ids.warrior).melee) + strength
+        );
+        assert_eq!(
+            score(enemy, unit, false),
+            i32::from(rules.unit(ids.warrior).melee)
+        );
+        let (after, _) = advance(sim.snapshot(), 16);
+        assert_eq!(after.state().rng(), sim.state().rng());
+        let p = after.state().players().get(A).unwrap();
+        assert_eq!(p.espionage.spies[0].unwrap().choices.count(), 0);
+        assert_eq!(
+            PlayerView::from_simulator(&after, A)
+                .unwrap()
+                .diplomatic_visibility(B),
+            Some(levels - if rank >= 2 { 2 } else { 1 })
+        );
+    }
+}
+
+#[test]
+fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
+    let (rules, ids) = stock_rules();
+    let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
+        let home = found(w, A, 2);
+        found(w, B, 16);
+        home
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let capacity =
+        |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
+    assert_eq!(capacity(&w), 0);
+    w.player_mut(A).unwrap().current_tech = Some(ids.castles);
+    assert_eq!(
+        c6_sim::progression::credit_science(rules, &mut w, A, 200000),
+        Some(ids.castles)
+    );
+    assert_eq!(capacity(&w), 1);
+    let agency = rules
+        .buildings
+        .iter()
+        .find(|b| b.key == "gov_spies")
+        .unwrap()
+        .kind;
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        home,
+        ProductionItem::Building(agency),
+    );
+    assert_eq!(capacity(&w), 2);
+    let agents = &w.state().players().get(A).unwrap().espionage.spies;
+    assert_eq!(agents.len(), 2);
+    assert!(
+        agents
+            .iter()
+            .flatten()
+            .all(|agent| agent.rank == 0 && agent.choices.count() == 3)
+    );
+    w.pillage_building(home, agency);
+    assert_eq!(capacity(&w), 1);
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        home,
+        ProductionItem::RepairBuilding(agency),
+    );
+    assert_eq!(capacity(&w), 2);
+    assert_eq!(w.state().players().get(A).unwrap().espionage.spies.len(), 2);
+}
