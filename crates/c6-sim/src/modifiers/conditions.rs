@@ -6,6 +6,10 @@ pub(super) fn predicate_matches(
     pred: &Predicate,
 ) -> bool {
     match pred {
+        Predicate::Retired(k) => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
         Predicate::InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
@@ -96,6 +100,10 @@ pub(super) fn predicate_matches(
             .is_some_and(|other| {
                 other != ctx.player
                     && match pred {
+                        Predicate::Retired(k) => state
+                            .players()
+                            .get(ctx.player)
+                            .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
                         Predicate::AlliedRoute => state.diplomacy().get(ctx.player, other).alliance,
                         Predicate::SuzerainRoute => {
                             state.suzerain(other) == Some(ctx.player)
@@ -404,12 +412,11 @@ pub(super) fn predicate_matches(
                 && b.resource(plot).is_some_and(|id| {
                     let res = rules.resource(id);
                     res.class == *class
-                        && res.reveal_tech.is_none_or(|t| {
-                            state
+                        && ((res.reveal_tech.is_none() && res.reveal_civic.is_none())
+                            || state
                                 .players()
                                 .get(ctx.player)
-                                .is_some_and(|p| p.has_tech(t))
-                        })
+                                .is_some_and(|p| p.sees_resource(res)))
                 })
         }),
         Predicate::MilitaryUnit => ctx

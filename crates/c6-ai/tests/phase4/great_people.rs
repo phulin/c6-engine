@@ -448,3 +448,5 @@ fn a_future_era_recruit_exhausts_the_class_and_the_snapshot_keeps_the_slot_empty
     assert_eq!(sim.state().great_people().past.len(), 1);
     assert_eq!(sim.state().great_people().past[0].person, writer);
 }
+#[path = "great_people/actions.rs"]
+mod actions;

@@ -466,6 +466,7 @@ pub enum Predicate {
     FollowsFoundedReligion,
     ForeignCityFollowingReligion,
     Hills,
+    Retired(crate::great_people::actions::Legacy),
     UnitDomain(Domain),
     UnitClass(UnitClass),
     UnitEraAtMost(Era),

@@ -82,6 +82,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let iron_working = tech("iron_working");
     let currency = tech("currency");
     let engineering = tech("engineering");
+    let mathematics = tech("mathematics");
+    let computers = tech("computers");
     let chemistry = tech("chemistry");
     let construction = tech("construction");
     let machinery = tech("machinery");
@@ -747,6 +749,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         iron_working,
         currency,
         engineering,
+        mathematics,
+        computers,
         chemistry,
         construction,
         machinery,
@@ -804,6 +808,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     r.camp_inspiration = Some(ids.c_military_tradition);
     crate::leaders::populate(&mut r, ids);
     crate::wonders::populate(&mut r, ids);
+    crate::great_people::actions::install(&mut r, ids);
     (Arc::new(CompiledRules::new(r)), ids)
 }
 

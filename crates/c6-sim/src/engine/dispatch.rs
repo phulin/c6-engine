@@ -65,6 +65,14 @@ impl Simulator {
                     formation: merge.formation,
                 });
             }
+            Plan::ActivateGreatPerson(plan) => plan.apply(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                &self.runtime,
+                actor,
+                &mut events,
+            ),
             Plan::GreatPerson(order) => progression::great_people::apply(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),

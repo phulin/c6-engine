@@ -1,5 +1,6 @@
 //! XP2 Great People. Point totals are hundredths. Offer and patronage prices
 //! are whole points or whole units of currency.
+pub mod actions;
 mod pool;
 use super::ages::Recruitment;
 use crate::modifiers::{self, EvalContext};
@@ -294,7 +295,7 @@ pub fn choices<'a>(
     Class::TIMELINE.into_iter().filter_map(move |class| {
         let offer = s.great_people().offer(class)?;
         let allowed = eligible(rules, s, actor, class, offer);
-        let points = s.players().get(actor)?.gp_points[class as usize] / 100;
+        let points = s.players().get(actor)?.person_points(class) / 100;
         let claimed_by_you = offer.claimant == Some(actor);
         let patronage = |currency| {
             (allowed && !claimed_by_you)
@@ -351,9 +352,9 @@ fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> 
     s.players()
         .iter()
         .filter(|(id, p)| {
-            p.gp_points[class as usize] / 100 >= offer.cost && eligible(rules, s, *id, class, offer)
+            p.person_points(class) / 100 >= offer.cost && eligible(rules, s, *id, class, offer)
         })
-        .max_by_key(|(id, p)| (p.gp_points[class as usize], std::cmp::Reverse(id.index())))
+        .max_by_key(|(id, p)| (p.person_points(class), std::cmp::Reverse(id.index())))
         .map(|(id, _)| id)
 }
 
@@ -391,7 +392,7 @@ pub(crate) fn change_points(
         return;
     };
     if offer.claimant.is_none()
-        && w.state().players().get(actor).unwrap().gp_points[class as usize] / 100 >= offer.cost
+        && w.state().players().get(actor).unwrap().person_points(class) / 100 >= offer.cost
         && highest(rules, w.state(), class, offer) == Some(actor)
     {
         claim(rules, w, actor, class, offer);
@@ -451,7 +452,9 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
     };
     let class = person.definition().unwrap().class;
     let offer = w.state().great_people().offer(class).unwrap();
-    let balance = w.state().players().get(actor).unwrap().gp_points[class as usize] / 100;
+    let p = w.state().players().get(actor).unwrap();
+    let balance = p.person_points(class) / 100;
+    let spendable = balance - p.free_person_points();
     let refund = modifiers::sum_i32(
         rules,
         w.state(),
@@ -481,7 +484,7 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
                 Currency::Faith => Recruitment::Faith { percent },
             };
             if grant(rules, w, actor, person, method) {
-                change_points(rules, w, actor, class, refund - balance * 100);
+                change_points(rules, w, actor, class, refund - spendable * 100);
                 let mut p = w.player_mut(actor).unwrap();
                 match currency {
                     Currency::Gold => p.gold -= payment,

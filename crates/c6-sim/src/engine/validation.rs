@@ -106,6 +106,15 @@ impl Simulator {
             )
             .map(Plan::Merge)
             .map_err(|e| CommandError::Rule(e.into())),
+            Command::ActivateGreatPerson { unit } => progression::great_people::actions::prepare(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+            )
+            .map(Plan::ActivateGreatPerson)
+            .ok_or_else(|| CommandError::Rule("cannot activate Great Person".into())),
             Command::GreatPerson(order) => {
                 progression::great_people::validate(&self.rules, &self.state, actor, *order)
                     .map_err(|m| CommandError::Rule(m.into()))?;

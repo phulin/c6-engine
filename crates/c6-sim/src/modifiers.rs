@@ -491,12 +491,12 @@ impl<'a> YieldBatch<'a> {
                                     board.resource(p).is_some_and(|k| {
                                         let res = rules.resource(k);
                                         res.class == class
-                                            && res.reveal_tech.is_none_or(|tech| {
-                                                state
+                                            && ((res.reveal_tech.is_none()
+                                                && res.reveal_civic.is_none())
+                                                || state
                                                     .players()
                                                     .get(city.owner)
-                                                    .is_some_and(|owner| owner.has_tech(tech))
-                                            })
+                                                    .is_some_and(|owner| owner.sees_resource(res)))
                                     })
                                 }
                                 _ => unreachable!(),

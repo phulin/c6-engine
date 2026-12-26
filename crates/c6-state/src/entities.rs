@@ -251,6 +251,8 @@ pub struct Player {
     pub cumulative_tourism: Vec<i64>,
     #[serde(default)]
     pub tourism: TourismProgress,
+    pub gp_bonuses: BitMask64,
+    pub revealed_resources: BitMask64,
     /// Great Person points accrued per class (hundredths).
     #[serde(deserialize_with = "crate::works::points")]
     pub gp_points: [i32; GreatPersonClass::COUNT],
@@ -354,6 +356,8 @@ impl Player {
             lifetime_culture: 0,
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
+            gp_bonuses: BitMask64::EMPTY,
+            revealed_resources: BitMask64::EMPTY,
             gp_points: [0; GreatPersonClass::COUNT],
             gp_earned: [0; GreatPersonClass::COUNT],
             governor_titles: 0,
@@ -371,6 +375,27 @@ impl Player {
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
         }
+    }
+
+    #[inline]
+    pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
+        self.revealed_resources.contains(res.kind.index())
+            || (res.reveal_tech.is_none_or(|t| self.has_tech(t))
+                && res.reveal_civic.is_none_or(|k| self.has_civic(k)))
+    }
+    pub fn free_person_points(&self) -> i32 {
+        if self
+            .gp_bonuses
+            .contains(c6_rules::great_people::actions::Legacy::FreePersonPoints as usize)
+        {
+            100
+        } else {
+            0
+        }
+    }
+    /// Hundredths including points that cannot be spent down.
+    pub fn person_points(&self, class: GreatPersonClass) -> i32 {
+        self.gp_points[class as usize].saturating_add(100 * self.free_person_points())
     }
 
     #[inline]

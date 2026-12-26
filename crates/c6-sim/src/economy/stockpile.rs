@@ -213,9 +213,7 @@ pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Pl
                 continue;
             };
             let def = rules.resource(res);
-            if def.class != ResourceClass::Strategic
-                || def.reveal_tech.is_some_and(|t| !player.has_tech(t))
-            {
+            if def.class != ResourceClass::Strategic || !player.sees_resource(def) {
                 continue;
             }
             let improved =

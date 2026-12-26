@@ -56,11 +56,10 @@ pub fn plot_yields(
 
     if let Some(res_kind) = b.resource(plot) {
         let res = rules.resource(res_kind);
-        let revealed = res.reveal_tech.is_none_or(|t| {
-            owner
+        let revealed = (res.reveal_tech.is_none() && res.reveal_civic.is_none())
+            || owner
                 .and_then(|o| state.players().get(o))
-                .is_some_and(|p| p.has_tech(t))
-        });
+                .is_some_and(|p| p.sees_resource(res));
         if revealed {
             y += res.yields;
         }
@@ -437,6 +436,9 @@ pub(crate) fn opening_yields(
                         }
                     }
                 }
+            }
+            if role == HolySite && state.great_people().holy_science == Some(did) {
+                adj.science += adj.faith;
             }
             // Mirrored adjacency includes modifiers to the source yield.
             if matches!(role, CommercialHub | Harbor) && adj.gold > 0 {

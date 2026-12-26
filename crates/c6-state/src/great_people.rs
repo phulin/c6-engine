@@ -21,6 +21,7 @@ pub struct Past {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GreatPeople {
+    pub holy_science: Option<c6_core::DistrictId>,
     pub initialized: bool,
     pub current: [Option<Offer>; GreatPersonClass::COUNT],
     pub past: Vec<Past>,

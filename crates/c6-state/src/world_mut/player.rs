@@ -10,7 +10,7 @@ pub struct PlayerEdit<'a> {
     id: PlayerId,
     cities: &'a c6_core::EntityStore<c6_core::CityId, crate::City>,
     ambassador: Option<(c6_core::CityId, i32)>,
-    research: (BitMask128, BitMask128),
+    research: (BitMask128, BitMask128, BitMask64),
     government: (GovernmentKind, BitMask64),
     policies: BitMask192,
     ages: crate::AgeProgress,
@@ -70,7 +70,7 @@ impl WorldMut<'_> {
             id,
             cities: &self.state.cities,
             ambassador: player.ambassador(),
-            research: (player.techs, player.civics),
+            research: (player.techs, player.civics, player.revealed_resources),
             government: (player.government, player.government_legacies),
             policies: policies(player),
             ages: player.ages,
@@ -133,7 +133,7 @@ impl Drop for PlayerEdit<'_> {
         {
             self.log.push(Delta::PlayerPoliciesChanged { player });
         }
-        if self.research != (p.techs, p.civics) {
+        if self.research != (p.techs, p.civics, p.revealed_resources) {
             self.log.push(Delta::PlayerResearchChanged { player });
         }
     }

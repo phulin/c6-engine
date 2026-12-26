@@ -128,6 +128,8 @@ pub struct StockIds {
     pub iron_working: TechKind,
     pub currency: TechKind,
     pub engineering: TechKind,
+    pub mathematics: TechKind,
+    pub computers: TechKind,
     pub chemistry: TechKind,
     pub construction: TechKind,
     pub machinery: TechKind,

@@ -236,6 +236,9 @@ pub enum Command {
         city_state: PlayerId,
     },
     EndTurn,
+    ActivateGreatPerson {
+        unit: UnitId,
+    },
     /// Transfer an eligible unit between cities or to a naval district.
     TransferToCity {
         unit: UnitId,
@@ -483,6 +486,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
+    ActivateGreatPerson(crate::progression::great_people::actions::Activation),
     DeliverScoutReport(c6_core::TribeId),
     AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
     ReturnRaid(c6_core::TribeId),

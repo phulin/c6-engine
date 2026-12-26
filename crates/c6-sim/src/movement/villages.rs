@@ -24,10 +24,7 @@ fn strategic(
         .strategics
         .iter()
         .copied()
-        .filter(|&k| {
-            r.resource(k).reveal_tech.is_none_or(|t| p.has_tech(t))
-                && stockpile::available(r, s, p, k) < cap
-        })
+        .filter(|&k| p.sees_resource(r.resource(k)) && stockpile::available(r, s, p, k) < cap)
         .max_by_key(|&k| r.resource(k).reveal_tech.map(|t| r.tech(t).era))
 }
 

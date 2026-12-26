@@ -1,4 +1,5 @@
 //! Stock Gathering Storm recruitment pool. IDs follow this table's order.
+pub mod actions;
 use crate::{Era, GreatPersonClass};
 use serde::{Deserialize, Serialize};
 
