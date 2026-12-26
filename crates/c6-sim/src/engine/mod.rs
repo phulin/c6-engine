@@ -42,11 +42,21 @@ impl Simulator {
 
     /// Assign leaders in major-player order. Unspecified slots use neutral rules.
     pub fn new_stock_with_leaders(cfg: MatchConfig, leaders: &[c6_rules::Leader]) -> Self {
+        Self::new_stock_with_roster(cfg, leaders, Default::default())
+            .expect("default city-state selection")
+    }
+
+    /// Set major leaders and fixed or excluded city-states in player order.
+    pub fn new_stock_with_roster(
+        cfg: MatchConfig,
+        leaders: &[c6_rules::Leader],
+        minors: crate::CityStateSelection<'_>,
+    ) -> Result<Self, crate::CityStateSelectionError> {
         let (rules, stock_ids) = stock_rules();
-        let state = crate::world::generate_with_leaders(rules, stock_ids, cfg, leaders);
+        let state = crate::world::generate_with_roster(rules, stock_ids, cfg, leaders, minors)?;
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
-        sim
+        Ok(sim)
     }
 
     pub fn from_parts(

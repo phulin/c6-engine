@@ -5,6 +5,8 @@ pub mod archaeology;
 pub mod barbarians;
 mod beliefs;
 pub mod catalog;
+mod city_states;
+pub use city_states::{CityState, CityStateCategory, CityStatePool};
 mod concerts;
 pub mod defs;
 pub mod disasters;

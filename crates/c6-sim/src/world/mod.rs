@@ -1,6 +1,6 @@
 //! Deterministic map generation (Duel Pangaea, Standard Continents, custom)
 //! and world objects (rivers, resources, barbarian camps, tribal villages).
-//! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
+//! Map generation uses the map stream. City-state setup uses the sync stream.
 
 pub(crate) mod barbarians;
 pub use barbarians::raids::at_objective as expedition_at_objective;
@@ -9,6 +9,8 @@ mod coast;
 mod landscape;
 mod natural;
 mod regions;
+mod roster;
+pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
@@ -114,6 +116,17 @@ pub fn generate_with_leaders(
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
 ) -> GameState {
+    generate_with_roster(rules, ids, cfg, leaders, CityStateSelection::default())
+        .expect("default city-state selection")
+}
+
+pub fn generate_with_roster(
+    rules: &CompiledRules,
+    ids: StockIds,
+    cfg: MatchConfig,
+    leaders: &[c6_rules::Leader],
+    minors: CityStateSelection<'_>,
+) -> Result<GameState, CityStateSelectionError> {
     let (width, height, wrap_x, continents) = match cfg.profile {
         MapProfile::DuelPangaea => (44, 26, true, 1u8),
         MapProfile::StandardContinents => (84, 54, true, 2u8),
@@ -134,6 +147,7 @@ pub fn generate_with_leaders(
     );
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
+    let roster = minors.resolve(cfg.city_states as usize, world.gameplay_rng())?;
 
     world.edit_climate(|c| {
         c.map_size = match cfg.profile {
@@ -321,7 +335,7 @@ pub fn generate_with_leaders(
     }
 
     // 4. Create Players: Major Civs, City-States, and Barbarian player.
-    let total_settled = cfg.major_players as usize + cfg.city_states as usize;
+    let total_settled = cfg.major_players as usize + roster.len();
 
     // Pick well-spaced fertile land start positions.
     let mut candidates: Vec<PlotId> = (0..plot_count)
@@ -376,10 +390,10 @@ pub fn generate_with_leaders(
     }
 
     // City-States start with 1 Settler + 1 Warrior.
-    for i in 0..cfg.city_states as usize {
-        let pid = world.add_player(Player::new(
+    for (i, identity) in roster.into_iter().enumerate() {
+        let mut minor = Player::new(
             PlayerId::NONE,
-            format!("City-State {}", i + 1),
+            identity.name().to_owned(),
             PlayerKind::CityState,
             plot_count,
             rules.techs.len(),
@@ -387,7 +401,9 @@ pub fn generate_with_leaders(
             rules.units.len(),
             rules.resources.len(),
             ids.chiefdom,
-        ));
+        );
+        minor.city_state = Some(identity);
+        let pid = world.add_player(minor);
         if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
             world.player_mut(pid).unwrap().start_plot = Some(start);
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
@@ -429,7 +445,7 @@ pub fn generate_with_leaders(
     }
 
     crate::progression::research::initialize(rules, &mut world);
-    state
+    Ok(state)
 }
 
 pub(crate) fn spawn_unit(

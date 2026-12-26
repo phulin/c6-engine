@@ -469,6 +469,14 @@ impl<'a> PlayerView<'a> {
         self.state.diplomacy().has_met(self.actor, other)
     }
 
+    /// City-state identity is available after first contact.
+    pub fn city_state(&self, other: PlayerId) -> Option<c6_rules::CityState> {
+        let p = self.state.players().get(other)?;
+        (p.kind == PlayerKind::CityState && (other == self.actor || self.has_met(other)))
+            .then_some(p.city_state)
+            .flatten()
+    }
+
     pub fn known_players(&self) -> Vec<(PlayerId, PlayerKind, bool)> {
         self.iter_known_players().collect()
     }

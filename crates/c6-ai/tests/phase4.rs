@@ -992,3 +992,6 @@ mod war_agreements;
 
 #[path = "phase4/upgrades.rs"]
 mod upgrades;
+
+#[path = "phase4/roster.rs"]
+mod roster;

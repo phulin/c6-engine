@@ -1,0 +1,218 @@
+use super::*;
+use c6_rules::{CityState, CityState::*, CityStateCategory};
+use c6_sim::{CityStatePool, CityStateSelection, CityStateSelectionError as Error, MatchConfig};
+
+fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Error> {
+    let (rules, ids) = stock_rules();
+    c6_sim::world::generate_with_roster(
+        rules,
+        ids,
+        MatchConfig {
+            seed: 77,
+            map_seed: 123,
+            city_states: count,
+            ..Default::default()
+        },
+        &[],
+        selection,
+    )
+}
+
+fn check_research_after_shuffle(s: &GameState, count: usize) -> u32 {
+    let (r, _) = stock_rules();
+    let mut control = GameState::new(
+        77,
+        123,
+        150,
+        Board::new(8, 6, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = control.world_mut(&mut log);
+    for i in (1..=count).rev() {
+        w.gameplay_rng().below(i as u32);
+    }
+    let seed = w.gameplay_rng().seed();
+    c6_sim::progression::research::initialize(r, &mut w);
+    assert_eq!(control.research(), s.research());
+    assert_eq!(control.rng().gameplay, s.rng().gameplay);
+    seed
+}
+
+fn seats(s: &GameState) -> Vec<CityState> {
+    s.players()
+        .iter()
+        .filter(|(_, p)| p.kind == PlayerKind::CityState)
+        .map(|(_, p)| {
+            let identity = p.city_state.unwrap();
+            assert_eq!(p.name, identity.name());
+            identity
+        })
+        .collect()
+}
+
+#[test]
+fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw() {
+    for (pool, n, seed, expected) in [
+        (
+            CityStatePool::EXPANSIONS,
+            30,
+            740503895,
+            [Cahokia, Mogadishu, LaVenta, Preslav, Ngazargamu, Yerevan],
+        ),
+        (
+            CityStatePool {
+                vikings: false,
+                ..Default::default()
+            },
+            42,
+            1107199595,
+            [Lahore, Vilnius, Preslav, Venice, Nalanda, Bologna],
+        ),
+        (
+            CityStatePool::default(),
+            48,
+            659699613,
+            [Hunza, Zanzibar, Valletta, Granada, Johannesburg, Venice],
+        ),
+    ] {
+        let cities = pool.identities().collect::<Vec<_>>();
+        assert_eq!(cities.len(), n);
+        for &category in &CityStateCategory::ALL {
+            assert_eq!(
+                cities.iter().filter(|c| c.category() == category).count(),
+                n / 6
+            );
+        }
+        let s = setup(
+            6,
+            CityStateSelection {
+                pool,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(seats(&s), expected);
+        assert_eq!(check_research_after_shuffle(&s, n), seed);
+        let all = setup(
+            48,
+            CityStateSelection {
+                pool,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let active = seats(&all);
+        assert_eq!(active.len(), n);
+        assert!(cities.iter().all(|city| active.contains(city)));
+        assert_eq!(&active[..6], &expected);
+    }
+}
+
+#[test]
+fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
+    let random = setup(3, Default::default()).unwrap();
+    let selection = CityStateSelection {
+        seats: &[Some(Akkad), None, Some(Kabul)],
+        excluded: &[Wolin, Akkad],
+        ..Default::default()
+    };
+    let explicit = setup(3, selection).unwrap();
+    assert_eq!(explicit, setup(3, selection).unwrap());
+    let picked = seats(&explicit);
+    assert_eq!(picked[0], Akkad);
+    assert_eq!(picked[2], Kabul);
+    assert!(![Akkad, Kabul, Wolin].contains(&picked[1]));
+    check_research_after_shuffle(&explicit, 45);
+    assert_eq!(explicit.rng().map, random.rng().map);
+    assert_eq!(explicit.rng().policy, random.rng().policy);
+    for (id, p) in explicit.players().iter() {
+        assert_eq!(p.start_plot, random.players().get(id).unwrap().start_plot);
+        if p.kind == PlayerKind::CityState {
+            let start = p.start_plot.unwrap();
+            assert_eq!(p.units.len(), 2);
+            assert!(
+                p.units
+                    .iter()
+                    .all(|&id| explicit.units().get(id).unwrap().plot == start)
+            );
+        } else {
+            assert_eq!(p.city_state, None);
+        }
+    }
+}
+
+#[test]
+fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
+    let none = setup(0, Default::default()).unwrap();
+    assert!(seats(&none).is_empty());
+    check_research_after_shuffle(&none, 48);
+    let fixed = CityStateSelection {
+        seats: &[None, Some(Kabul)],
+        excluded: &CityState::ALL,
+        ..Default::default()
+    };
+    let s = setup(3, fixed).unwrap();
+    check_research_after_shuffle(&s, 0);
+    assert_eq!(seats(&s), [Kabul]);
+    assert_eq!(setup(1, fixed), Err(Error::TooManySeats));
+    assert_eq!(
+        setup(
+            2,
+            CityStateSelection {
+                seats: &[Some(Kabul), Some(Kabul)],
+                ..Default::default()
+            }
+        ),
+        Err(Error::Duplicate(Kabul))
+    );
+    assert_eq!(
+        setup(
+            1,
+            CityStateSelection {
+                seats: &[Some(Wolin)],
+                pool: CityStatePool::EXPANSIONS,
+                ..Default::default()
+            }
+        ),
+        Err(Error::Unavailable(Wolin))
+    );
+}
+
+#[test]
+fn identity_is_revealed_at_contact_and_survives_reload() {
+    let config = MatchConfig {
+        city_states: 1,
+        ..Default::default()
+    };
+    let sim = Simulator::new_stock_with_roster(
+        config,
+        &[],
+        CityStateSelection {
+            seats: &[Some(Wolin)],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let minor = state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::CityState)
+        .unwrap()
+        .0;
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .city_state(minor),
+        None
+    );
+    state.world_mut(&mut DeltaLog::new()).set_met(A, minor);
+    let resumed = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&resumed, A).unwrap();
+    assert_eq!(view.city_state(minor), Some(Wolin));
+    assert_eq!(view.city_state(B), None);
+}
