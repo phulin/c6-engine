@@ -1,0 +1,177 @@
+//! Persistent movement orders. Only the chosen waypoints survive a checkpoint.
+//! Validate one legal stop at a time, including every intervening friendly stack.
+use super::{GameEvent, Simulator};
+use crate::movement::{self, MoveError, NavView, StepPlan};
+use c6_core::{MovementPoints, PlayerId, UnitId};
+use c6_state::{StandingOrder, Unit, game::Waypoint};
+
+impl Simulator {
+    fn prepare_segment(
+        &self,
+        mut cursor: Unit,
+        steps: &[Waypoint],
+        segment: &mut Vec<StepPlan>,
+    ) -> bool {
+        segment.clear();
+        for &waypoint in steps.iter().rev() {
+            if waypoint.turn > self.state.turn()
+                || waypoint.plot.index() >= self.state.board().plot_count()
+            {
+                return false;
+            }
+            let to = waypoint.plot;
+            let prepare = |pass| {
+                movement::prepare_from(&self.rules, &self.state, &self.runtime, &cursor, to, pass)
+            };
+            let result = if waypoint.tunnel {
+                movement::infrastructure::crossing_from(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    &cursor,
+                    to,
+                )
+            } else {
+                prepare(false)
+            };
+            match result {
+                Ok(plan) => {
+                    segment.push(plan);
+                    return true;
+                }
+                Err(MoveError::BlockedByFriendlyStack) => {
+                    let Ok(plan) = prepare(true) else {
+                        return false;
+                    };
+                    if plan.triggers_zoc || plan.cost >= cursor.movement {
+                        return false;
+                    }
+                    cursor.movement = cursor.movement - plan.cost;
+                    cursor.plot = to;
+                    cursor.exit_cost = plan.exit_cost;
+                    cursor.embarked = plan.next_embarked;
+                    cursor.has_moved = true;
+                    segment.push(plan);
+                }
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
+    pub(super) fn advance_unit_move_to(
+        &mut self,
+        actor: PlayerId,
+        unit: UnitId,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let Some(u) = self.state.units().get(unit) else {
+            return;
+        };
+        let StandingOrder::MoveTo { destination, .. } = u.standing_order else {
+            return;
+        };
+        if u.owner != actor {
+            return;
+        }
+        let domain = self.rules.unit(u.kind).domain;
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        let mut steps = {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.invalidate_waypoints();
+            world.take_waypoints(unit)
+        };
+        if steps.first().is_some_and(|p| p.plot != destination) {
+            steps.clear();
+        }
+        let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
+        let mut retry = false;
+        let mut complete = false;
+        loop {
+            let Some(&cursor) = self.state.units().get(unit) else {
+                break;
+            };
+            if cursor.plot == destination {
+                complete = true;
+                break;
+            }
+            if cursor.movement == MovementPoints::ZERO {
+                break;
+            }
+            if steps.is_empty() {
+                let view = if retry {
+                    NavView::Actual
+                } else {
+                    NavView::Explore(actor, domain)
+                };
+                let Some(path) = movement::route(
+                    &self.rules,
+                    &self.state,
+                    &mut self.runtime,
+                    unit,
+                    destination,
+                    view,
+                    usize::MAX,
+                ) else {
+                    complete = true;
+                    break;
+                };
+                let turn = self.state.turn();
+                steps.extend(path.iter().rev().map(|a| Waypoint {
+                    plot: a.plot,
+                    turn: turn.saturating_add(a.turn),
+                    tunnel: a.tunnel,
+                }));
+            }
+            if steps.last().is_some_and(|p| p.turn > self.state.turn()) {
+                break;
+            }
+            if !self.prepare_segment(cursor, &steps, &mut segment) {
+                // A changed occupant, ZoC or previously unseen obstacle can
+                // invalidate the next leg. Retry once from the last legal stop.
+                if retry {
+                    complete = true;
+                    break;
+                }
+                retry = true;
+                steps.clear();
+                continue;
+            }
+            retry = false;
+            for &step in &segment {
+                steps.pop();
+                let outcome = movement::apply_step(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    &self.runtime,
+                    step,
+                );
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                events.push(GameEvent::UnitMoved {
+                    unit,
+                    from: step.from,
+                    to: step.to,
+                });
+                if outcome.cleared_camp {
+                    events.push(GameEvent::CampCleared {
+                        player: actor,
+                        plot: step.to,
+                    });
+                }
+                if outcome.claimed_village {
+                    events.push(GameEvent::VillageClaimed {
+                        player: actor,
+                        plot: step.to,
+                    });
+                }
+            }
+        }
+        self.runtime.scratch.segment = segment;
+        let mut world = self.state.world_mut(&mut self.deltas);
+        if complete {
+            world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+        } else if !steps.is_empty() {
+            world.set_waypoints(unit, steps);
+        }
+    }
+}

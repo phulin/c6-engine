@@ -132,6 +132,7 @@ impl Simulator {
             Plan::MoveTo { unit, destination } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
+                    world.take_waypoints(unit);
                     world.edit_unit(unit, |u| {
                         u.standing_order = StandingOrder::MoveTo {
                             destination,
@@ -505,6 +506,7 @@ impl Simulator {
         {
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.deltas.clear();
         } else {
             self.settle_after_action(&mut events);

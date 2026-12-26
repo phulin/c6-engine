@@ -24,77 +24,6 @@ impl Simulator {
         self.begin_activation(first, &mut events);
     }
 
-    /// Execute one unit's queued `MoveTo` along A* path for as far as its remaining MP allows.
-    pub(super) fn advance_unit_move_to(
-        &mut self,
-        actor: PlayerId,
-        unit: UnitId,
-        events: &mut Vec<GameEvent>,
-    ) {
-        for _ in 0..16 {
-            let Some(u) = self.state.units().get(unit) else {
-                break;
-            };
-            let StandingOrder::MoveTo { destination, .. } = u.standing_order else {
-                break;
-            };
-            if u.plot == destination {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
-                break;
-            }
-            if u.movement.is_zero() {
-                break;
-            }
-            let path = movement::find_path(
-                &self.rules,
-                &self.state,
-                &mut self.runtime,
-                unit,
-                destination,
-                false,
-                512,
-            );
-            let Some(next) = path.and_then(|p| p.first().copied()) else {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
-                break;
-            };
-            let Ok(step) =
-                movement::prepare_step(&self.rules, &self.state, &self.runtime, actor, unit, next)
-            else {
-                break;
-            };
-            let outcome = {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                movement::apply_step(&self.rules, &mut world, &self.runtime, step)
-            };
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            events.push(GameEvent::UnitMoved {
-                unit,
-                from: step.from,
-                to: step.to,
-            });
-            if outcome.cleared_camp {
-                events.push(GameEvent::CampCleared {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
-            if outcome.claimed_village {
-                events.push(GameEvent::VillageClaimed {
-                    player: actor,
-                    plot: step.to,
-                });
-            }
-            if step.to == destination {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
-                break;
-            }
-        }
-    }
-
     /// Delta-driven post-action settlement: sync spatial index, reconcile defeats & luxury
     /// amenities only when dirtied, refresh visibility for affected players, check victory.
     pub(super) fn settle_after_action(&mut self, events: &mut Vec<GameEvent>) {
@@ -127,6 +56,8 @@ impl Simulator {
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
         self.publish_sight();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.state.world_mut(&mut self.deltas).invalidate_waypoints();
         self.reconciled = self.state.pending_capture().is_none();
 
         // 6. Victory check.

@@ -255,3 +255,94 @@ fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
         }
     }
 }
+
+#[test]
+fn queued_moves_cross_stacks_and_resume_a_saved_route() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 19);
+        spawn(w, A, ids.warrior, 4);
+        spawn(w, A, ids.warrior, 3)
+    });
+    sim.execute(
+        A,
+        Command::MoveTo {
+            unit,
+            destination: plot(7),
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(5));
+    let saved = serde_json::to_value(sim.state()).unwrap();
+    assert_eq!(saved["waypoints"][0][1].as_array().unwrap().len(), 2);
+    let mut restored = Simulator::from_snapshot(serde_json::from_value(saved.clone()).unwrap())
+        .with_runtime_verification(true);
+    for host in [&mut sim, &mut restored] {
+        host.execute(A, Command::EndTurn).unwrap();
+        host.execute(B, Command::EndTurn).unwrap();
+        let u = host.state().units().get(unit).unwrap();
+        assert_eq!(u.plot, plot(7));
+        assert_eq!(u.standing_order, StandingOrder::None);
+        assert!(
+            serde_json::to_value(host.state())
+                .unwrap()
+                .get("waypoints")
+                .is_none()
+        );
+    }
+    assert_eq!(sim.state(), restored.state());
+
+    let mut s: GameState = serde_json::from_value(saved).unwrap();
+    let mut log = DeltaLog::new();
+    spawn(&mut s.world_mut(&mut log), B, ids.warrior, 6);
+    let mut blocked = Simulator::from_snapshot(s);
+    blocked.execute(A, Command::EndTurn).unwrap();
+    blocked.execute(B, Command::EndTurn).unwrap();
+    assert_eq!(blocked.state().units().get(unit).unwrap().plot, plot(5));
+}
+
+#[test]
+fn tunnel_path_is_executable_and_disappears_after_pillaging() {
+    let (r, ids) = stock_rules();
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        found(w, A, 2);
+        found(w, B, 19);
+        for x in 3..=6 {
+            w.set_terrain(plot(x), Terrain::Mountain, false);
+        }
+        for x in [3, 6] {
+            w.set_improvement(plot(x), ids.mountain_tunnel);
+        }
+        for x in 2..=7 {
+            let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(x));
+            w.remember_plot(A, plot(x), m);
+        }
+        spawn(w, A, ids.warrior, 2)
+    });
+    let mut rt = SimRuntime::rebuild(sim.state());
+    let path = route(r, sim.state(), &mut rt, unit, plot(7), NavView::Actual, 100).unwrap();
+    assert_eq!(path.len(), 1);
+    assert!(path[0].tunnel);
+    assert!(path[0].remaining.is_zero());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    state
+        .world_mut(&mut log)
+        .set_improvement_pillaged(plot(6), true);
+    rt.sync_spatial(&state, &mut log);
+    assert!(route(r, &state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
+    sim.execute(
+        A,
+        Command::MoveTo {
+            unit,
+            destination: plot(7),
+        },
+    )
+    .unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!(u.plot, plot(7));
+    assert_eq!(u.standing_order, StandingOrder::None);
+}

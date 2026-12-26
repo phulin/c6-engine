@@ -3,6 +3,7 @@
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
 mod air;
+mod orders;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
@@ -242,6 +243,7 @@ impl<'a> WorldMut<'a> {
             (u.owner, from)
         };
         if from != to {
+            if !self.state.waypoints.is_empty() { self.take_waypoints(id); }
             if !self.state.flights.is_empty() { self.move_aircraft(id, to); }
             self.deltas.push(Delta::UnitMoved {
                 id,
@@ -266,6 +268,7 @@ impl<'a> WorldMut<'a> {
             let old_plot = u.plot;
             let old_owner = u.owner;
             let old_kind = u.kind;
+            let old_order = u.standing_order;
             let old_promotions = u.promotions;
             f(u);
             if old_kind != u.kind || old_promotions != u.promotions {
@@ -277,6 +280,9 @@ impl<'a> WorldMut<'a> {
                 id,
                 owner: old_owner,
             });
+            if old_order != u.standing_order && !self.state.waypoints.is_empty() {
+                self.take_waypoints(id);
+            }
         }
     }
 
@@ -289,6 +295,7 @@ impl<'a> WorldMut<'a> {
             (old, u.plot)
         };
         if old_owner != new_owner {
+            self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
                 old_p.units.retain(|&uid| uid != id);
@@ -312,6 +319,7 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        self.take_waypoints(id);
         if !self.state.flights.is_empty() {
             self.state.flights.retain(|f|f.unit != id);
             self.destroy_base(Base::Carrier(id));

@@ -15,6 +15,14 @@ use c6_core::{
 use c6_rules::{Era, GreatPersonClass};
 use serde::{Deserialize, Serialize};
 
+/// A remaining step in a standing movement order. The next step is last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waypoint {
+    pub plot: PlotId,
+    pub turn: u32,
+    pub tunnel: bool,
+}
+
 pub const SNAPSHOT_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +56,8 @@ pub struct GameState {
     pub(crate) districts: EntityStore<DistrictId, District>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) flights: Vec<crate::air::Flight>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
@@ -91,6 +101,7 @@ impl GameState {
             cities: EntityStore::new(),
             districts: EntityStore::new(),
             flights: Vec::new(),
+            waypoints: Vec::new(),
             units: EntityStore::new(),
             trade_routes: EntityStore::new(),
             religions: EntityStore::new(),

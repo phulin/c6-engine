@@ -1,6 +1,7 @@
 //! Simulation host and public engine interface.
 
 mod commands;
+mod orders;
 mod dispatch;
 #[cfg(test)]
 mod tests;

@@ -31,11 +31,11 @@ fn formation_allowance(
     u: &c6_state::Unit,
     embarked: bool,
 ) -> MovementPoints {
-    let own = allowance(rules, state, u, embarked);
+    let own = allowance(rules, state, u, u.plot, embarked);
     u.escort
         .and_then(|id| state.units().get(id))
         .map_or(own, |other| {
-            own.min(allowance(rules, state, other, embarked))
+            own.min(allowance(rules, state, other, u.plot, embarked))
         })
 }
 
@@ -67,6 +67,7 @@ fn allowance(
     rules: &CompiledRules,
     state: &GameState,
     u: &c6_state::Unit,
+    plot: PlotId,
     embarked: bool,
 ) -> MovementPoints {
     let unit_id = u.id;
@@ -76,7 +77,7 @@ fn allowance(
     } else {
         def.base_movement as u32
     };
-    let ctx = EvalContext::for_unit(u.owner, unit_id, u.plot);
+    let ctx = EvalContext::for_unit(u.owner, unit_id, plot);
     let bonus = modifiers::sum_i32(
         rules,
         state,
@@ -353,6 +354,18 @@ fn prepare_directed_step(
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
+    prepare_from(rules, state, runtime, unit, to, swapping)
+}
+
+pub(crate) fn prepare_from(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit: &c6_state::Unit,
+    to: PlotId,
+    pass: bool,
+) -> Result<StepPlan, MoveError> {
+    let unit_id = unit.id;
     if unit.movement.is_zero() {
         return Err(MoveError::NoMovement);
     }
@@ -364,7 +377,7 @@ fn prepare_directed_step(
         unit.plot,
         to,
         unit.embarked,
-        swapping,
+        pass,
     )?;
     step.cost = step.cost + unit.exit_cost;
     let exit_cost = transition_exit(rules, state, unit, unit.embarked, step, unit.movement);

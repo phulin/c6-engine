@@ -30,6 +30,12 @@ pub(super) struct TileNav {
 const _: () = assert!(size_of::<TileNav>() == 4);
 
 impl TileNav {
+    pub fn unexplored(domain: Domain) -> Self {
+        Self {
+            bits: if domain == Domain::Sea { WATER } else { 0 },
+            ..Self::default()
+        }
+    }
     pub fn unknown() -> Self {
         Self {
             bits: ICE,

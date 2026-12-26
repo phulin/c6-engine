@@ -146,7 +146,7 @@ pub fn apply_establish_route(
 ) -> TradeRouteId {
     let dest_plot = world.state().cities().get(destination).unwrap().plot;
     // Build Ancient/era roads along the route path!
-    if let Some(path) = movement::find_path(rules, world.state(), runtime, trader, dest_plot, false, 512) {
+    if let Some(path) = movement::route(rules, world.state(), runtime, trader, dest_plot, movement::NavView::Actual, usize::MAX) {
         let road = match world.state().players().get(actor).map(|p| p.era) {
             Some(c6_rules::Era::Ancient) | None => RouteTier::Ancient,
             Some(c6_rules::Era::Classical | c6_rules::Era::Medieval | c6_rules::Era::Renaissance) => {
@@ -155,7 +155,7 @@ pub fn apply_establish_route(
             Some(c6_rules::Era::Industrial) => RouteTier::Industrial,
             _ => RouteTier::Modern,
         };
-        for plot in path {
+        for plot in path.iter().map(|a|a.plot) {
             if !world.state().board().terrain(plot).is_water()
                 && world.state().board().route(plot) < road
             {

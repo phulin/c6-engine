@@ -140,6 +140,18 @@ pub fn crossing(
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
+    crossing_from(rules, state, rt, u, to)
+}
+
+pub(crate) fn crossing_from(
+    rules: &CompiledRules,
+    state: &GameState,
+    rt: &SimRuntime,
+    u: &c6_state::Unit,
+    to: PlotId,
+) -> Result<StepPlan, MoveError> {
+    let actor = u.owner;
+    let unit = u.id;
     let b = state.board();
     if to.index() >= b.plot_count()
         || to == u.plot
@@ -160,10 +172,10 @@ pub fn crossing(
     for id in [Some(unit), u.escort].into_iter().flatten() {
         let member = state.units().get(id).ok_or(MoveError::UnknownUnit)?;
         let def = rules.unit(member.kind);
-        if def.domain != Domain::Land || member.embarked {
+        if def.domain != Domain::Land || u.embarked {
             return Err(MoveError::Impassable);
         }
-        if member.movement < cost {
+        if u.movement < cost || member.movement < cost {
             return Err(MoveError::InsufficientMovement);
         }
         if state

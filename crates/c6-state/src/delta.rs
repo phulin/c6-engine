@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
+    OrderChanged { unit: UnitId },
     PlayerChanged { player: PlayerId },
     CityChanged { city: CityId },
     PlayerAdded { player: PlayerId },
@@ -145,7 +146,8 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::CaptureDecisionChanged { .. }
+            Delta::OrderChanged { .. }
+            | Delta::CaptureDecisionChanged { .. }
             | Delta::FogUpdated { .. }
             | Delta::TurnChanged
             | Delta::PhaseChanged

@@ -15,6 +15,18 @@ pub enum NavView {
     Actual,
     /// Only discovered terrain, last seen infrastructure and currently visible units.
     Observed(PlayerId),
+    /// Issue an order beyond the frontier. Undiscovered plots are assumed
+    /// flat land or coast until a live step can validate them.
+    Explore(PlayerId, Domain),
+}
+
+impl NavView {
+    fn observer(self) -> Option<PlayerId> {
+        match self {
+            Self::Actual => None,
+            Self::Observed(p) | Self::Explore(p, _) => Some(p),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,7 +99,7 @@ impl Navigation {
             | Delta::CityRemoved { .. }
             | Delta::FullRebuild => self.view = None,
             Delta::FogUpdated { player } | Delta::PlayerChanged { player }
-                if self.view == Some(NavView::Observed(player)) =>
+                if self.view.and_then(NavView::observer) == Some(player) =>
             {
                 self.view = None
             }
@@ -116,7 +128,7 @@ impl Navigation {
     ) -> Option<()> {
         let observer = match view {
             NavView::Actual => None,
-            NavView::Observed(id) => Some(s.players().get(id)?),
+            NavView::Observed(id) | NavView::Explore(id, _) => Some(s.players().get(id)?),
         };
         if self.view != Some(view) {
             let len = s.board().plot_count();
@@ -131,7 +143,13 @@ impl Navigation {
                     && !player.visible.contains(i)
                 {
                     if !player.discovered.contains(i) {
-                        (TileNav::unknown(), Site::default())
+                        (
+                            match view {
+                                NavView::Explore(_, domain) => TileNav::unexplored(domain),
+                                _ => TileNav::unknown(),
+                            },
+                            Site::default(),
+                        )
                     } else {
                         let m = player.remembered[i];
                         let district = m
