@@ -602,6 +602,7 @@ pub struct Religion {
     pub id: ReligionId,
     pub founder: PlayerId,
     pub holy_city: CityId,
+    /// NONE until the Founder slot has been chosen.
     pub founder_belief: BeliefId,
     pub follower_belief: BeliefId,
     #[serde(default)]

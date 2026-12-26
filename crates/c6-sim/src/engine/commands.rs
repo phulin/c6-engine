@@ -162,6 +162,8 @@ pub enum Command {
     },
     FoundReligion {
         prophet: UnitId,
+        /// The second founding choice can be Founder, Worship or Enhancer.
+        /// Preserve the original command field name for recorded games.
         founder_belief: BeliefId,
         follower_belief: BeliefId,
     },

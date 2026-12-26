@@ -429,6 +429,8 @@ pub struct UnitFlags {
     #[serde(default)]
     pub protects_traders: bool,
     pub can_spread_religion: bool,
+    #[serde(default)]
+    pub evangelize_belief: bool,
     pub launch_inquisition: bool,
     pub requires_inquisition: bool,
     pub theological_attack: bool,

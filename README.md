@@ -99,7 +99,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 
 | Rule | Reference to check | Regression tests |
 | --- | --- | --- |
-| Religion | City follower apportionment, majority ties, pressure changes and prophet placement | [Growth, removal, equal pressures and founding sites](crates/c6-ai/tests/phase4/faith/pressure.rs) and [trade, relay order and modifiers](crates/c6-ai/tests/phase4/faith/spread.rs) |
+| Religion | City follower apportionment, majority ties, pressure changes and prophet placement | [Growth, removal, equal pressures and founding sites](crates/c6-ai/tests/phase4/faith/pressure.rs), [trade and relay order](crates/c6-ai/tests/phase4/faith/spread.rs) and [belief choices](crates/c6-ai/tests/phase4/faith/beliefs.rs) |
 | District projects | XP2 project overrides, production conversions, power dispatch and Great Person point escalation | [Project income, pressure, power, amenities and rewards](crates/c6-ai/tests/phase4/production/projects.rs) |
 | Production | Build queue progress by type, Q8 multipliers, overflow and current unit prices | [Switches, repeat orders, bonus production and fractional progress](crates/c6-ai/tests/phase4/production.rs) |
 | Strategic resources | Build queue reservations, unit and project start costs, extraction and stockpile limits | [Purchases, upgrades, competing orders, fuel and storage](crates/c6-ai/tests/phase4/production/stockpile.rs) |

@@ -485,6 +485,8 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
         );
     }
 }
+#[path = "faith/beliefs.rs"]
+mod beliefs;
 #[path = "faith/pressure.rs"]
 mod pressure;
 #[path = "faith/spread.rs"]

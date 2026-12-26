@@ -8,7 +8,7 @@ pub use pressure::settle_pressure;
 
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
-use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind, UnitClass};
+use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
 
 pub const PANTHEON_FAITH_COST: i64 = 2500; // 25 Faith
@@ -54,6 +54,26 @@ pub fn belief_claimed(state: &GameState, belief: BeliefId) -> bool {
         })
 }
 
+/// All three secondary classes have the same adoption order. The same
+/// slot check applies on founding and on either subsequent evangelization.
+fn secondary_slot(rules: &CompiledRules, belief: BeliefId, religion: Option<&Religion>) -> bool {
+    match rules.beliefs.get(belief.index()).map(|d| d.kind) {
+        Some(BeliefKind::Founder) => religion.is_none_or(|r| r.founder_belief.is_none()),
+        Some(BeliefKind::Enhancer) => religion.is_none_or(|r| r.enhancer.is_none()),
+        Some(BeliefKind::Worship) => religion.is_none_or(|r| r.worship.is_none()),
+        _ => false,
+    }
+}
+
+fn choose_secondary(rules: &CompiledRules, rel: &mut Religion, belief: BeliefId) {
+    match rules.belief(belief).kind {
+        BeliefKind::Founder => rel.founder_belief = belief,
+        BeliefKind::Enhancer => rel.enhancer = Some(belief),
+        BeliefKind::Worship => rel.worship = Some(belief),
+        _ => unreachable!("validated secondary belief"),
+    }
+}
+
 pub fn can_evangelize(
     rules: &CompiledRules,
     state: &GameState,
@@ -62,23 +82,32 @@ pub fn can_evangelize(
     belief: BeliefId,
 ) -> Result<ReligionId, &'static str> {
     let u = state.units().get(apostle).ok_or("unknown apostle")?;
+    let def = rules.unit(u.kind);
     if u.owner != actor
-        || u.charges < 3
+        || !def.flags.evangelize_belief
+        || u.charges < def.charges
         || u.movement.is_zero()
-        || rules.unit(u.kind).promotion_class != UnitClass::Apostle
     {
-        return Err("evangelizing requires an apostle with movement and three charges");
+        return Err("evangelizing requires movement and all base spread charges");
     }
-    let id = u.religion.ok_or("apostle has no religion")?;
+    if state.board().owner(u.plot) != Some(actor) {
+        return Err("evangelizing requires home territory");
+    }
+    // The operation grants a belief to the player's founded religion,
+    // independent of which religion this particular apostle spreads.
+    let id = state
+        .players()
+        .get(actor)
+        .and_then(|p| p.religion)
+        .ok_or("player has no founded religion")?;
     let rel = state.religions().get(id).ok_or("unknown religion")?;
-    if rel.founder != actor || belief_claimed(state, belief) {
-        return Err("not the founder or belief already taken");
+    if rel.founder != actor
+        || !secondary_slot(rules, belief, Some(rel))
+        || belief_claimed(state, belief)
+    {
+        return Err("requires an unclaimed belief in an open class");
     }
-    match rules.beliefs.get(belief.index()).map(|b| b.kind) {
-        Some(BeliefKind::Enhancer) if rel.enhancer.is_none() => Ok(id),
-        Some(BeliefKind::Worship) if rel.worship.is_none() => Ok(id),
-        _ => Err("requires an open enhancer or worship slot"),
-    }
+    Ok(id)
 }
 
 pub(crate) fn evangelize(
@@ -89,13 +118,7 @@ pub(crate) fn evangelize(
     belief: BeliefId,
 ) {
     world.remove_unit(apostle);
-    world.edit_religion(id, |rel| {
-        if rules.belief(belief).kind == BeliefKind::Worship {
-            rel.worship = Some(belief)
-        } else {
-            rel.enhancer = Some(belief)
-        }
-    });
+    world.edit_religion(id, |rel| choose_secondary(rules, rel, belief));
 }
 
 pub fn can_found_religion(
@@ -124,10 +147,7 @@ pub fn can_found_religion(
     if belief_claimed(state, founder_belief) || belief_claimed(state, follower_belief) {
         return Err("belief already taken");
     }
-    if !rules
-        .beliefs
-        .get(founder_belief.index())
-        .is_some_and(|d| d.kind == BeliefKind::Founder)
+    if !secondary_slot(rules, founder_belief, None)
         || !rules
             .beliefs
             .get(follower_belief.index())
@@ -228,15 +248,17 @@ pub(crate) fn found(
 ) -> ReligionId {
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     world.remove_unit(prophet_id);
-    let id = world.insert_religion(Religion {
+    let mut religion = Religion {
         id: ReligionId::NONE,
         founder: actor,
         holy_city,
-        founder_belief,
+        founder_belief: BeliefId::NONE,
         follower_belief,
         worship: None,
         enhancer: None,
-    });
+    };
+    choose_secondary(rules, &mut religion, founder_belief);
+    let id = world.insert_religion(religion);
     // Founding applies to every qualifying city owned by the founder.
     for i in 0..world
         .state()
@@ -315,7 +337,7 @@ pub(crate) fn spread_target(
     }
     let rel = u
         .religion
-        .or_else(|| state.players().get(actor).and_then(|p| p.religion))
+        .filter(|&id| state.religions().get(id).is_some())
         .ok_or("no religion associated with unit")?;
     let geom = state.board().geometry();
     let target = std::iter::once(u.plot)
