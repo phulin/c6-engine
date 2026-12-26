@@ -809,7 +809,7 @@ pub struct DistrictActivity {
 }
 
 mod ruleset;
-pub use ruleset::Ruleset;
+pub use ruleset::{Content, Ruleset};
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

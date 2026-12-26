@@ -317,6 +317,7 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
 pub(crate) struct OpeningYields {
     pub yields: Yields,
     pub amenities: i32,
+    pub overflow_cap: i32,
 }
 
 pub(crate) fn opening_yields(
@@ -503,6 +504,9 @@ pub(crate) fn opening_yields(
     let ctx = EvalContext::for_city(city.owner, city_id);
     y += batch.sum(TargetKind::City, Channel::YieldFlat, &ctx);
 
+    let (envoys, kilwa) = batch.envoy_yields(city);
+    let production = y.production;
+    y += envoys;
     let extra = modifiers::sum_yields(
         rules,
         state,
@@ -510,31 +514,28 @@ pub(crate) fn opening_yields(
         Channel::LocalYieldPercent,
         &ctx,
     );
-    if extra != Yields::ZERO {
-        let apply = |v: i32, pct: i32| (i64::from(v) * i64::from(100 + pct.max(-100)) / 100) as i32;
-        y.food = apply(y.food, extra.food);
-        y.production = apply(y.production, extra.production);
-        y.gold = apply(y.gold, extra.gold);
-        y.science = apply(y.science, extra.science);
-        y.culture = apply(y.culture, extra.culture);
-        y.faith = apply(y.faith, extra.faith);
-    }
-
-    // Happiness and loyalty are additive percentage points on non-food yields.
+    let apply = |v: i32, pct: i32| (i64::from(v) * i64::from(100 + pct.max(-100)) / 100) as i32;
+    // XP2 combines local, production-kind, happiness and loyalty modifiers
+    // in one attribute, then clamps the combined percentage once.
     let amenities = city_net_amenities(rules, state, city_id);
     let (_, amenity_pct) = amenity_modifiers(amenities);
-    let non_food_pct = (amenity_pct
-        + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx))
-    .max(-100);
-    if non_food_pct != 0 {
-        let food = y.food;
-        y = y.scale_percent(non_food_pct);
-        y.food = food;
+    let non_food_pct = amenity_pct
+        + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx);
+    let overflow_cap = apply(production, extra.production + non_food_pct);
+    let extra = extra + kilwa;
+    if non_food_pct != 0 || extra != Yields::ZERO {
+        y.food = apply(y.food, extra.food);
+        y.production = apply(y.production, extra.production + non_food_pct);
+        y.gold = apply(y.gold, extra.gold + non_food_pct);
+        y.science = apply(y.science, extra.science + non_food_pct);
+        y.culture = apply(y.culture, extra.culture + non_food_pct);
+        y.faith = apply(y.faith, extra.faith + non_food_pct);
     }
 
     OpeningYields {
         yields: y,
         amenities,
+        overflow_cap,
     }
 }
 

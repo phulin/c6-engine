@@ -324,6 +324,23 @@ fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Cha
     )
 }
 
+fn counter_yield(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
+    let science = bonus(
+        rules,
+        world.state(),
+        owner,
+        Channel::CounterspySciencePerLevel,
+    );
+    if science > 0 {
+        crate::progression::credit_science(
+            rules,
+            world,
+            owner,
+            science * 100 * (1 + i32::from(rank)),
+        );
+    }
+}
+
 fn mission_duration(
     rules: &CompiledRules,
     state: &GameState,
@@ -718,6 +735,7 @@ pub fn settle(
         }
         let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
         if detected {
+            counter_yield(rules, world, s.owner, spy.rank);
             crate::diplomacy::statements::detected(world, s.owner, actor);
             world.add_grievances(actor, s.owner, 25);
         }

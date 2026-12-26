@@ -70,7 +70,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         let (prereq_tech,prereq_civic,_) = unlock(req);
         let pricing = match role {
             DistrictRole::Spaceport | DistrictRole::Center => crate::DistrictCost::Fixed,
-            DistrictRole::Government => crate::DistrictCost::UnderAverage(25),
+            DistrictRole::Government | DistrictRole::DiplomaticQuarter => crate::DistrictCost::UnderAverage(25),
             _ if specialty => crate::DistrictCost::UnderAverage(40),
             _ if cost > 0 => crate::DistrictCost::Progress,
             _ => crate::DistrictCost::Fixed,
@@ -83,7 +83,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             },
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
@@ -101,7 +101,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             },
             venue: Venue::stock(key),
             replaces: None,
-            removed_on_capture: role == DistrictRole::Government,
+            removed_on_capture: matches!(role, DistrictRole::Government|DistrictRole::DiplomaticQuarter),
             exclusive_with: None,
             hills: match key {
                 "acropolis" | "seowon" => Some(true),
@@ -116,7 +116,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             // The Dam specifies healing but leaves PlunderAmount at the schema default.
             plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
-            citizen_slots:u8::from(specialty), citizen_yields,trade_domestic_yields,trade_intl_yields,
+            citizen_slots:u8::from(specialty && role != DistrictRole::DiplomaticQuarter), citizen_yields,trade_domestic_yields,trade_intl_yields,
             person_points,prereq_tech,prereq_civic,modifiers:Vec::new(),
         });
     };
@@ -149,6 +149,9 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("dam", "Dam", Tech("buttress"), DistrictRole::Dam, PlunderKind::Heal, false, false, false, false, 81, 0, 3, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("cothon", "Cothon", Tech("celestial_navigation"), DistrictRole::General, PlunderKind::Gold, true, false, true, true, 27, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
     district("suguba", "Suguba", Tech("currency"), DistrictRole::General, PlunderKind::Gold, true, false, false, true, 27, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    if r.content.ethiopia {
+        district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
+    }
     let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;
     let conservation = r.civics.iter().find(|c| c.key == "conservation").expect("Conservation").kind;
     let mut buildings: Vec<&str> = Vec::new();
@@ -188,6 +191,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,Open),
             };
             r.buildings.push(BuildingDef {
+                envoy:crate::EnvoyBuilding::stock($key,$worship),
                 encampment_building: match $key {
                     "barracks" | "basilikoi_paides" => Some(crate::EncampmentBuilding::Barracks),
                     "stable" | "ordu" => Some(crate::EncampmentBuilding::Stable),
@@ -339,7 +343,24 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("thermal_bath", "Thermal Bath", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 2, 0, 0, true, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
     building!("prasat", "Prasat", "holy_site", Civic("theology"), 120, 2, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 0, 6), 0, Yields::ZERO);
     building!("tlachtli", "Tlachtli", "entertainment_complex", Civic("games_and_recreation"), 135, 1, 0, 2, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 2, 2), 0, Yields::ZERO);
+    if r.content.ethiopia {
+        building!("consulate","Consulate","diplomatic_quarter",Tech("mathematics"),150,1,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+        building!("chancery","Chancery","diplomatic_quarter",Civic("diplomatic_service"),290,2,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+    }
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
+    if r.content.ethiopia {
+        links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);
+        for (key,channel,amount) in [
+            ("consulate",Channel::InfluencePerTurn,2),
+            ("consulate",Channel::EncampmentSpyDefense,1),
+            ("chancery",Channel::InfluencePerTurn,3),
+            ("chancery",Channel::CounterspySciencePerLevel,50),
+        ] {
+            r.buildings[id(key).index()].modifiers.push(ModifierDef {
+                target:TargetKind::Player,channel,predicate:Predicate::Always,op:ModifierOp::Add(amount)
+            });
+        }
+    }
     for key in ["barracks", "stable", "ordu", "armory", "military_academy"] {
         r.buildings[id(key).index()].modifiers.push(ModifierDef {
             target: TargetKind::City,
@@ -445,6 +466,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("estadio_do_maracana", "Estadio Do Maracana", Civic("professional_sports"), 1740, 2, 0, Yields::whole(0, 0, 0, 0, 6, 0), false, false, false, "entertainment_complex", "", "", &[id("stadium")]);
     wonder!("sydney_opera_house", "Sydney Opera House", Civic("cultural_heritage"), 1850, 0, 0, Yields::whole(0, 0, 0, 0, 8, 0), false, false, false, "harbor", "", "", &[]);
     wonder!("temple_artemis", "Temple Artemis", Tech("archery"), 180, 0, 3, Yields::whole(4, 0, 0, 0, 0, 0), false, false, false, "", "", "camp", &[]);
+    r.suzerainty_wonder=Some(WonderKind::new(r.wonders.len() as u16));
     wonder!("kilwa_kisiwani", "Kilwa Kisiwani", Tech("machinery"), 710, 0, 0, Yields::ZERO, true, false, false, "", "", "", &[]);
     wonder!("kotoku_in", "Kotoku In", Civic("divine_right"), 710, 0, 0, Yields::ZERO, false, false, false, "holy_site", "", "", &[id("temple")]);
     wonder!("casa_de_contratacion", "Casa De Contratacion", Tech("cartography"), 920, 0, 0, Yields::ZERO, false, false, false, "government", "", "", &[]);

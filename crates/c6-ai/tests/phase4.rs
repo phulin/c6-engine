@@ -577,7 +577,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             rules.buildings.len(),
             rules.wonders.len()
         ),
-        (29, 74, 46)
+        (30, 76, 46)
     );
     let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -823,6 +823,8 @@ mod conquest;
 mod culture;
 #[path = "phase4/deals.rs"]
 mod deals;
+#[path = "phase4/envoys.rs"]
+mod envoys;
 #[path = "phase4/espionage.rs"]
 mod espionage;
 #[path = "phase4/faith.rs"]

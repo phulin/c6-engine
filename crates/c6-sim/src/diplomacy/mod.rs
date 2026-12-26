@@ -66,14 +66,27 @@ pub(crate) fn send_envoy(
     give_free_envoy(rules, world, actor, city_state);
 }
 
-fn give_free_envoy(
+pub(crate) fn give_free_envoy(
     rules: &c6_rules::CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     city_state: PlayerId,
 ) {
     let s = world.state();
-    let bonus = |channel| {
+    if !s
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        || !s
+            .players()
+            .get(city_state)
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
+        || !s.diplomacy().has_met(actor, city_state)
+        || s.is_at_war(actor, city_state)
+    {
+        return;
+    }
+    let bonus = |s: &GameState, channel| {
         crate::modifiers::sum_i32(
             rules,
             s,
@@ -82,18 +95,33 @@ fn give_free_envoy(
             &crate::modifiers::EvalContext::for_player(actor),
         )
     };
-    let mut sent = 1;
+    // Rival-government eligibility observes the first-token bonus, but
+    // history compares the lead before and after the entire grant.
+    let before = influence::Influence::before(s, city_state);
     if s.diplomacy().get(actor, city_state).envoys_sent == 0 {
-        sent += bonus(c6_rules::Channel::FirstEnvoyBonus);
+        let first = bonus(s, c6_rules::Channel::FirstEnvoyBonus);
+        if first > 0 {
+            world.add_envoys(actor, city_state, first as u16);
+        }
     }
+    let s = world.state();
+    let mut sent = 1;
     if let Some(rival) = s.suzerain(city_state)
         && rival != actor
         && s.players().get(rival).map(|p| p.government)
             != s.players().get(actor).map(|p| p.government)
     {
-        sent += bonus(c6_rules::Channel::RivalEnvoyBonus);
+        sent += bonus(s, c6_rules::Channel::RivalEnvoyBonus);
     }
-    influence::grant(rules, world, actor, city_state, sent as u16);
+    let religious_bonus = bonus(s, c6_rules::Channel::SameReligionEnvoyBonus);
+    if religious_bonus != 0 {
+        let majority = |id| crate::progression::culture::majority_religion(s, s.players().get(id)?);
+        if majority(actor).is_some_and(|religion| majority(city_state) == Some(religion)) {
+            sent += religious_bonus;
+        }
+    }
+    world.add_envoys(actor, city_state, sent as u16);
+    before.resolve(rules, world, actor);
     crate::progression::religion::benefits::on_envoy(rules, world, actor, city_state);
 }
 

@@ -72,7 +72,10 @@ pub(crate) fn settle_opening(
         world,
         runtime,
         city_id,
-        Credit::Yield(yields.production.max(0)),
+        Credit::Turn {
+            production: yields.production,
+            overflow_cap: opening.overflow_cap,
+        },
     );
 
     // (b) Growth (re-read housing/amenities after any building completion).

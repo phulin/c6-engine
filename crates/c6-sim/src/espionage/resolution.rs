@@ -99,7 +99,37 @@ pub(super) fn result(
                 })
                 .sum::<i32>()
     });
-    let needed = base
+    // The one-hex defense belongs to the target owner, even when the
+    // protected district and the Quarter are administered by different cities.
+    let quarter = defender
+        .cities
+        .iter()
+        .filter_map(|&id| state.cities().get(id))
+        .flat_map(|c| &c.districts)
+        .filter_map(|&id| state.districts().get(id))
+        .any(|d| {
+            d.completed
+                && !d.pillaged
+                && rules.district(d.kind).role == c6_rules::DistrictRole::DiplomaticQuarter
+                && state.board().geometry().distance(d.plot, target) < 2
+        });
+    let consulate = bonus(rules, state, s.owner, Channel::EncampmentSpyDefense);
+    let protected = consulate != 0
+        && (city.buildings.iter_ones().any(|i| {
+            !city.pillaged_buildings.contains(i)
+                && rules.buildings[i].envoy == Some(c6_rules::EnvoyBuilding::Consulate)
+        }) || city
+            .districts
+            .iter()
+            .filter_map(|&id| state.districts().get(id))
+            .any(|d| {
+                let def = rules.district(d.kind);
+                d.completed
+                    && !d.pillaged
+                    && def.replaces.map_or(def, |k| rules.district(k)).role
+                        == c6_rules::DistrictRole::Encampment
+            }));
+    let needed = base + 2 * i32::from(quarter) + consulate * i32::from(protected)
         - i32::from(spy.rank)
         - offense
         - if state

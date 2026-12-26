@@ -22,6 +22,7 @@ pub enum DistrictRole {
     Government,
     Spaceport,
     Neighborhood,
+    DiplomaticQuarter,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,6 +152,8 @@ pub struct BuildingDef {
     pub government_tier: u8,
     pub unique: bool,
     pub worship: bool,
+    #[serde(default)]
+    pub envoy: Option<crate::EnvoyBuilding>,
     pub alternative_prereqs: Vec<BuildingKind>,
     pub excludes: Vec<BuildingKind>,
     pub power_demand: u16,

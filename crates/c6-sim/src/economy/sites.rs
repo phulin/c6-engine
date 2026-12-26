@@ -100,15 +100,17 @@ pub(super) fn district(
             return Err("district already under construction");
         }
     }
-    if def.role == c6_rules::DistrictRole::Government
-        && player
-            .cities
-            .iter()
-            .filter_map(|&c| state.cities().get(c))
-            .flat_map(|c| &c.districts)
-            .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
+    if matches!(
+        def.role,
+        c6_rules::DistrictRole::Government | c6_rules::DistrictRole::DiplomaticQuarter
+    ) && player
+        .cities
+        .iter()
+        .filter_map(|&c| state.cities().get(c))
+        .flat_map(|c| &c.districts)
+        .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
     {
-        return Err("one government plaza per empire");
+        return Err("one district of this kind per empire");
     }
     if def.specialty {
         let extra = modifiers::sum_i32(

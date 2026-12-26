@@ -22,7 +22,12 @@ fn terrain_mask(terrains: &[Terrain]) -> u8 {
 }
 
 pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
+    build_stock_rules_with_content(Content { ethiopia: true })
+}
+
+pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, StockIds) {
     let mut r = Ruleset {
+        content,
         name: "Gathering Storm Core".into(),
         boost_percent: 40,
         natural_wonders: crate::natural::SITES

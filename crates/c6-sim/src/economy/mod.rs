@@ -11,6 +11,7 @@ mod culture_bomb;
 pub(crate) mod defenses;
 pub mod district_charge;
 pub(crate) mod district_cost;
+pub(crate) mod envoys;
 pub mod luxuries;
 mod placement;
 pub mod power;

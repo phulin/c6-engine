@@ -1,8 +1,18 @@
 use super::*;
 
+/// Rules differences between installed Gathering Storm content packs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Content {
+    pub ethiopia: bool,
+}
+
 /// The complete immutable ruleset. All tables are dense `Vec`s indexed by `*Kind::index()`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
+    #[serde(default)]
+    pub content: Content,
+    #[serde(default)]
+    pub suzerainty_wonder: Option<WonderKind>,
     #[serde(default)]
     pub boosts: Option<crate::boosts::Boosts>,
     #[serde(default)]

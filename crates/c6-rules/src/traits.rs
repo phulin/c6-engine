@@ -300,6 +300,7 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
         // Both sources are non-stacking diplomatic production modifiers.
         Leader::Montezuma => vec![
             player(OwnedLuxuryAmenities, 2),

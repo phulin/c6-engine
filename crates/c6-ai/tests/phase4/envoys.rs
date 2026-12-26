@@ -1,0 +1,326 @@
+use super::*;
+use PlayerKind::{CityState as Minor, Major};
+use c6_core::{BuildingKind, ReligionId, Yields};
+use c6_rules::{CityState, Content, DistrictRole, Leader};
+use c6_state::{ProductionItem as Item, Religion};
+
+fn building(key: &str) -> BuildingKind {
+    stock_rules()
+        .0
+        .buildings
+        .iter()
+        .find(|b| b.key == key)
+        .unwrap()
+        .kind
+}
+
+fn minor(w: &mut WorldMut<'_>, pid: PlayerId, kind: CityState) {
+    w.player_mut(pid).unwrap().set_city_state(Some(kind));
+    w.set_met(A, pid);
+}
+
+#[test]
+fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
+    let (rules, ids) = stock_rules();
+    let (mut sim, second) = scenario(&[Major, Major, Minor, Major], |w| {
+        found(w, PlayerId::new(3), 17);
+        let a = found(w, A, 2);
+        let other = found(w, A, 7);
+        let holy = found(w, B, 13);
+        let minor_city = found(w, C, 21);
+        minor(w, C, CityState::Kabul);
+        let religion = w.insert_religion(Religion {
+            id: ReligionId::NONE,
+            founder: B,
+            holy_city: holy,
+            founder_belief: ids.belief_tithe,
+            follower_belief: ids.belief_work_ethic,
+            worship: None,
+            enhancer: None,
+        });
+        for city in [a, other, minor_city] {
+            w.edit_city(city, |c| c.add_religion_pressure(religion, 500));
+        }
+        let mut p = w.player_mut(A).unwrap();
+        p.set_leader(Some(Leader::Tamar));
+        p.set_envoys_available(3);
+        p.active_policies_mut().push(
+            rules
+                .policies
+                .iter()
+                .find(|b| b.key == "diplomatic_league")
+                .unwrap()
+                .kind,
+        );
+        other
+    });
+    let send = Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state: C });
+    sim.execute(A, send.clone()).unwrap();
+    assert_eq!(sim.state().effective_envoys(A, C), 3);
+    sim.execute(A, send.clone()).unwrap();
+    assert_eq!(sim.state().effective_envoys(A, C), 5);
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new())
+        .edit_city(second, |c| c.add_religion_pressure(ReligionId::NONE, 2000));
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(A, send).unwrap();
+    assert_eq!(sim.state().effective_envoys(A, C), 6);
+}
+
+#[test]
+fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
+    let r = stock_rules().0;
+    let (old, _) = c6_rules::catalog::build_stock_rules_with_content(Content { ethiopia: false });
+    assert!(
+        old.districts
+            .iter()
+            .all(|d| d.role != DistrictRole::DiplomaticQuarter)
+    );
+    assert_eq!(old.buildings.len() + 2, r.buildings.len());
+    scenario(&[Major, Minor, Minor], |w| {
+        let city = found(w, A, 2);
+        minor(w, B, CityState::Geneva);
+        minor(w, C, CityState::Hunza);
+        for key in [
+            "library",
+            "madrasa",
+            "research_lab",
+            "market",
+            "bank",
+            "lighthouse",
+            "shipyard",
+            "seaport",
+            "stock_exchange",
+        ] {
+            w.add_city_building(city, building(key));
+        }
+        let before = economy::city_yields(r, w.state(), city);
+        let old_before = economy::city_yields(&old, w.state(), city);
+        for (n, science, gold, old_science, old_gold) in
+            [(1, 2, 6, 2, 4), (2, 4, 14, 4, 8), (3, 7, 26, 6, 12)]
+        {
+            for id in [B, C] {
+                w.add_envoys(A, id, n);
+            }
+            let diff = economy::city_yields(r, w.state(), city) - before;
+            let legacy = economy::city_yields(&old, w.state(), city) - old_before;
+            assert_eq!(diff, Yields::whole(0, 0, gold, science, 0, 0));
+            assert_eq!(legacy, Yields::whole(0, 0, old_gold, old_science, 0, 0));
+        }
+        w.pillage_building(city, building("madrasa"));
+        let val = economy::city_yields(r, w.state(), city);
+        w.remove_envoys(A, B, 6);
+        assert_eq!(
+            val.science - economy::city_yields(r, w.state(), city).science,
+            500
+        );
+    });
+}
+
+#[test]
+fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
+    let (r, ids) = stock_rules();
+    let quarter = r
+        .districts
+        .iter()
+        .find(|d| d.role == DistrictRole::DiplomaticQuarter)
+        .unwrap();
+    let consulate = building("consulate");
+    let chancery = building("chancery");
+    scenario(&[Major, Minor, Minor], |w| {
+        let home = found(w, A, 2);
+        let other = found(w, A, 9);
+        minor(w, B, CityState::Kumasi);
+        minor(w, C, CityState::Kandy);
+        let item = |x| Item::District {
+            kind: quarter.kind,
+            plot: plot(x),
+        };
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(quarter.prereq_tech.unwrap());
+        p.insert_civic(r.building(chancery).prereq_civic.unwrap());
+        let rt = SimRuntime::rebuild(w.state());
+        assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
+        let first = w.state().players().get(A).unwrap().envoys_available;
+        economy::complete_item(r, w, &rt, home, item(3));
+        assert_eq!(
+            w.state().players().get(A).unwrap().envoys_available,
+            first + 1
+        );
+        assert!(economy::can_produce(r, w.state(), other, item(10)).is_err());
+        assert!(economy::can_produce(r, w.state(), home, Item::Building(chancery)).is_err());
+        for kind in [consulate, chancery] {
+            assert!(economy::can_produce(r, w.state(), home, Item::Building(kind)).is_ok());
+            economy::complete_item(r, w, &rt, home, Item::Building(kind));
+        }
+        let before = economy::city_yields(r, w.state(), home);
+        for id in [B, C] {
+            w.add_envoys(A, id, 6);
+        }
+        assert_eq!(
+            economy::city_yields(r, w.state(), home) - before,
+            Yields::whole(0, 0, 0, 0, 6, 6)
+        );
+        let income = |w: &mut WorldMut<'_>| {
+            let start = w.state().players().get(A).unwrap().influence_points;
+            c6_sim::diplomacy::settle_influence(w, A);
+            w.state().players().get(A).unwrap().influence_points - start
+        };
+        assert_eq!(
+            income(w),
+            (i32::from(r.government(ids.chiefdom).influence) + 5) * 100
+        );
+        w.pillage_building(home, consulate);
+        assert_eq!(
+            income(w),
+            (i32::from(r.government(ids.chiefdom).influence) + 3) * 100
+        );
+        assert_eq!(
+            economy::city_yields(r, w.state(), home) - before,
+            Yields::whole(0, 0, 0, 0, 4, 4)
+        );
+    });
+}
+
+#[test]
+fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
+    let r = stock_rules().0;
+    let d = PlayerId::new(3);
+    scenario(&[Major, Major, Minor, Minor], |w| {
+        let host = found(w, A, 2);
+        let other = found(w, A, 8);
+        minor(w, C, CityState::Kumasi);
+        minor(w, d, CityState::Caguana);
+        w.add_city_building(other, building("amphitheater"));
+        for id in [C, d] {
+            w.add_envoys(A, id, 3);
+            w.add_envoys(B, id, 3);
+        }
+        w.complete_wonder(r.suzerainty_wonder.unwrap(), host, plot(3));
+        let culture = |w: &WorldMut<'_>, city| economy::city_yields(r, w.state(), city).culture;
+        let base = culture(w, host);
+        let outside = culture(w, other);
+        assert!(base > 0 && outside > 0);
+        w.remove_envoys(B, C, 1);
+        assert_eq!(culture(w, host), base * 115 / 100);
+        assert_eq!(culture(w, other), outside);
+        w.remove_envoys(B, d, 1);
+        assert_eq!(culture(w, host), base * 130 / 100);
+        // The second city has -10% from amenities, additive with Kilwa.
+        assert_eq!(outside, 387);
+        assert_eq!(culture(w, other), 430 * 105 / 100);
+        w.player_mut(C).unwrap().set_alive(false);
+        assert_eq!(culture(w, other), 330 * 90 / 100);
+    });
+}
+
+#[test]
+fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_units() {
+    let (r, ids) = stock_rules();
+    scenario(&[Major, Minor, Minor], |w| {
+        let city = found(w, A, 2);
+        minor(w, B, CityState::Brussels);
+        minor(w, C, CityState::Kabul);
+        let prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
+        let order = |w: &mut WorldMut<'_>, item| {
+            w.edit_city(city, |c| {
+                c.queue = vec![c6_state::ProductionOrder {
+                    item,
+                    progress: 0,
+                    fraction: 0,
+                    cost: 4000,
+                }]
+            })
+        };
+        let base = prod(w);
+        w.add_envoys(A, B, 3);
+        w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
+        let train = Item::Unit(ids.warrior);
+        order(w, train);
+        assert_eq!(prod(w), base);
+        for item in [
+            Item::Building(ids.monument),
+            Item::District {
+                kind: ids.campus,
+                plot: plot(1),
+            },
+            Item::Wonder {
+                kind: r.wonders[0].kind,
+                plot: plot(1),
+            },
+        ] {
+            order(w, item);
+            assert_eq!(prod(w), (base + 100) * 115 / 100);
+        }
+        order(w, train);
+        w.add_envoys(A, C, 3);
+        assert_eq!(prod(w), (base + 100) * 115 / 100);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::credit_production(r, w, &rt, city, 100);
+        assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 100);
+        w.edit_city(city, |c| c.queue[0].progress = 3900);
+        assert_eq!(
+            economy::settle_city_activation(r, w, &rt, city),
+            Some(train)
+        );
+        assert_eq!(
+            w.state().cities().get(city).unwrap().production_overflow,
+            base - 100
+        );
+    });
+}
+
+#[test]
+fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
+    use super::espionage::{advance, operate, roll_seed, training};
+    use c6_sim::espionage::{Order, Outcome};
+    use c6_state::espionage::Mission;
+    let (r, _) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    sim.execute(A, operate(Mission::SabotageProduction))
+        .unwrap();
+    let quarter = r
+        .districts
+        .iter()
+        .find(|d| d.role == DistrictRole::DiplomaticQuarter)
+        .unwrap();
+    let run = |x, consulate, rank, range| {
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        economy::complete_item(
+            r,
+            &mut w,
+            sim.runtime(),
+            city,
+            Item::District {
+                kind: quarter.kind,
+                plot: plot(x),
+            },
+        );
+        if consulate {
+            w.add_city_building(city, building("consulate"));
+        }
+        w.add_city_building(city, building("chancery"));
+        w.edit_spies(A, |agents| agents[0].as_mut().unwrap().rank = rank);
+        *w.gameplay_rng() = roll_seed(range);
+        let (result, events) = advance(s, 16);
+        let outcome = match events[0] {
+            GameEvent::SpyMissionResolved { outcome, .. } => outcome,
+            GameEvent::SpyEscapeRequired { success: true, .. } => Outcome::SuccessMustEscape,
+            _ => panic!("{events:?}"),
+        };
+        (
+            outcome,
+            result.state().players().get(B).unwrap().science_overflow,
+        )
+    };
+    // A roll of 14 succeeds against base 14, but not through +2 or +3.
+    assert_eq!(run(17, false, 0, 181..196), (Outcome::Success, 0));
+    assert_eq!(run(14, false, 0, 181..196), (Outcome::SuccessMustEscape, 0));
+    assert_eq!(run(14, true, 0, 181..196), (Outcome::Failure, 0));
+    assert_eq!(run(14, true, 2, 0..1), (Outcome::Killed, 15000));
+}

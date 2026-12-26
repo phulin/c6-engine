@@ -4,7 +4,9 @@ mod projects;
 use super::{queue, reassign_citizens, stockpile};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
-use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_core::{
+    CityId, EntityId, ImprovementKind, MovementPoints, PlayerId, PlotId, UnitId, UnitKind,
+};
 use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
 mod cost;
 use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
@@ -435,6 +437,19 @@ pub(super) fn finish_funded(
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
             });
+            if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
+                && world
+                    .state()
+                    .board()
+                    .geometry()
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
+                && let Some(mut p) = world.player_mut(owner)
+            {
+                p.set_envoys_available(p.envoys_available.saturating_add(1));
+            }
             super::district_cost::refresh_type(rules, world, owner, kind);
             super::culture_bomb::trigger(rules, world, city_id, plot);
             crate::progression::ages::settlement::district(rules, world, owner, kind, plot);

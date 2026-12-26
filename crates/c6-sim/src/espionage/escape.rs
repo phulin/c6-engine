@@ -198,6 +198,7 @@ pub(super) fn resolve(
         outcome,
         Outcome::Captured | Outcome::SuccessCaptured | Outcome::Killed | Outcome::SuccessKilled
     ) {
+        super::counter_yield(rules, world, station.owner, agent.rank);
         crate::diplomacy::statements::detected(world, station.owner, actor);
     }
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);

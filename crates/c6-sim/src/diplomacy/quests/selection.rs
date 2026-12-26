@@ -69,16 +69,19 @@ pub(super) fn candidates(
         {
             continue;
         }
-        if d.role == DistrictRole::Government
-            && p.cities
-                .iter()
-                .filter_map(|&id| s.cities().get(id))
-                .flat_map(|c| &c.districts)
-                .any(|&id| {
-                    s.districts()
-                        .get(id)
-                        .is_some_and(|placed| placed.kind == d.kind)
-                })
+        if matches!(
+            d.role,
+            DistrictRole::Government | DistrictRole::DiplomaticQuarter
+        ) && p
+            .cities
+            .iter()
+            .filter_map(|&id| s.cities().get(id))
+            .flat_map(|c| &c.districts)
+            .any(|&id| {
+                s.districts()
+                    .get(id)
+                    .is_some_and(|placed| placed.kind == d.kind)
+            })
         {
             continue;
         }

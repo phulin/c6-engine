@@ -141,8 +141,8 @@ pub(crate) fn change(
     record_with_rules(rules, w, actor, Moment::Conversion);
     if kind == PlayerKind::CityState {
         let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
-        if n > 0 {
-            crate::diplomacy::influence::grant(rules, w, actor, owner, n as u16);
+        for _ in 0..n {
+            crate::diplomacy::give_free_envoy(rules, w, actor, owner);
         }
     }
     Some(religion)

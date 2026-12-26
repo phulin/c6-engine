@@ -448,6 +448,7 @@ pub(crate) struct YieldBatch<'a> {
     rules: &'a CompiledRules,
     state: &'a GameState,
     religion: conversions::ReligionCounts,
+    envoys: Option<(c6_core::PlayerId, crate::economy::envoys::Schedule)>,
 }
 
 impl<'a> YieldBatch<'a> {
@@ -456,7 +457,25 @@ impl<'a> YieldBatch<'a> {
             rules,
             state,
             religion: Default::default(),
+            envoys: None,
         }
+    }
+
+    pub(crate) fn envoy_yields(
+        &mut self,
+        c: &c6_state::City,
+    ) -> (c6_core::Yields, c6_core::Yields) {
+        if self
+            .envoys
+            .as_ref()
+            .is_none_or(|(owner, _)| *owner != c.owner)
+        {
+            self.envoys = Some((
+                c.owner,
+                crate::economy::envoys::Schedule::new(self.rules, self.state, c.owner),
+            ));
+        }
+        self.envoys.as_ref().unwrap().1.yields(self.rules, c)
     }
 
     pub fn snapshot(&self) -> (&'a CompiledRules, &'a GameState) {

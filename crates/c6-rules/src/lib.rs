@@ -8,7 +8,7 @@ pub mod boosts;
 pub mod catalog;
 mod city_states;
 pub mod resources;
-pub use city_states::{CityState, CityStateCategory, CityStatePool};
+pub use city_states::{CityState, CityStateCategory, CityStatePool, EnvoyBuilding};
 mod concerts;
 pub mod congress;
 pub use congress::CompetitionKind;

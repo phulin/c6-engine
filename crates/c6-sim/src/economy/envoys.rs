@@ -1,0 +1,138 @@
+//! Recurring XP2 city-state effects. Envoy yields require effective tokens,
+//! while Kilwa counts actual suzerainties, independent of shared privileges.
+use Category::*;
+use c6_core::{CityId, PlayerId, Yields};
+use c6_rules::{CityStateCategory as Category, CompiledRules, EnvoyBuilding};
+use c6_state::{City, GameState, PlayerKind, ProductionItem};
+
+#[derive(Default)]
+pub(crate) struct Schedule {
+    capital: Option<CityId>,
+    kilwa: Option<CityId>,
+    thresholds: [[i32; 3]; 6],
+    suzerainties: [i32; 6],
+}
+
+impl Schedule {
+    pub(crate) fn new(r: &CompiledRules, s: &GameState, owner: PlayerId) -> Self {
+        let mut schedule = Self::default();
+        let Some(p) = s
+            .players()
+            .get(owner)
+            .filter(|p| p.kind == PlayerKind::Major)
+        else {
+            return schedule;
+        };
+        let kilwa = r
+            .suzerainty_wonder
+            .and_then(|k| s.wonder_city(k))
+            .filter(|&id| s.cities().get(id).is_some_and(|city| city.owner == owner));
+        for (id, minor) in s.players().iter() {
+            let Some(kind) = minor
+                .city_state
+                .filter(|_| minor.alive && minor.kind == PlayerKind::CityState)
+            else {
+                continue;
+            };
+            let n = s.effective_envoys(owner, id);
+            if n < 1 {
+                continue;
+            }
+            schedule.capital = Some(p.capital);
+            let index = kind.category() as usize;
+            let row = &mut schedule.thresholds[index];
+            row[0] += 1;
+            row[1] += i32::from(n >= 3);
+            row[2] += i32::from(n >= 6);
+            if n >= 3 && kilwa.is_some() && s.suzerain(id) == Some(owner) {
+                schedule.kilwa = kilwa;
+                schedule.suzerainties[index] += 1;
+            }
+        }
+        schedule
+    }
+
+    /// Return base yield (hundredths) and additive yield percentage points.
+    pub(crate) fn yields(&self, r: &CompiledRules, c: &City) -> (Yields, Yields) {
+        let Some(capital) = self.capital else {
+            return (Yields::ZERO, Yields::ZERO);
+        };
+        let production = match c.active_order().map(|o| o.item) {
+            Some(ProductionItem::Unit(_)) => Some(Militaristic),
+            Some(
+                ProductionItem::District { .. }
+                | ProductionItem::Building(_)
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::RepairDistrict(_)
+                | ProductionItem::RepairBuilding(_),
+            ) => Some(Industrial),
+            _ => None,
+        };
+        let mut flat = Yields::ZERO;
+        let mut percent = Yields::ZERO;
+        let mut apply = |category: Category, tier: usize| {
+            let (idx, amount) = if r.content.ethiopia {
+                let base = tier.max(1);
+                (
+                    base - 1,
+                    base as i32 * if category == Trade { 2 } else { 1 },
+                )
+            } else {
+                if tier == 3 {
+                    return;
+                }
+                (tier, if category == Trade && tier == 0 { 4 } else { 2 })
+            };
+            add(
+                &mut flat,
+                category,
+                production,
+                100 * amount * self.thresholds[category as usize][idx],
+            );
+        };
+        if capital == c.id {
+            for category in Category::ALL {
+                apply(category, 0)
+            }
+        }
+        for bi in c
+            .buildings
+            .iter_ones()
+            .filter(|&i| !c.pillaged_buildings.contains(i))
+        {
+            let def = &r.buildings[bi];
+            match def.replaces.map_or(def, |k| r.building(k)).envoy {
+                Some(EnvoyBuilding::Category(category, tier)) => apply(category, tier.into()),
+                Some(EnvoyBuilding::Consulate) => {
+                    for category in Category::ALL {
+                        apply(category, 2)
+                    }
+                }
+                Some(EnvoyBuilding::Chancery) => {
+                    for category in Category::ALL {
+                        apply(category, 3)
+                    }
+                }
+                None => {}
+            }
+        }
+        if let Some(host) = self.kilwa {
+            for category in Category::ALL {
+                let n = self.suzerainties[category as usize];
+                let layers = i32::from(n >= 1 && c.id == host) + i32::from(n >= 2);
+                add(&mut percent, category, production, 15 * layers);
+            }
+        }
+        (flat, percent)
+    }
+}
+fn add(y: &mut Yields, category: Category, production: Option<Category>, amount: i32) {
+    match category {
+        Scientific => y.science += amount,
+        Religious => y.faith += amount,
+        Trade => y.gold += amount,
+        Cultural => y.culture += amount,
+        Industrial | Militaristic if production == Some(category) => y.production += amount,
+        _ => {}
+    }
+}

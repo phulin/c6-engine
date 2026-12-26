@@ -96,6 +96,11 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
 
 pub(super) enum Credit {
     Yield(i32),
+    /// DoBuilds caps overflow at the city yield without production-kind effects.
+    Turn {
+        production: i32,
+        overflow_cap: i32,
+    },
     /// DistrictProduction uses a fixed-point fraction of the locked cost
     /// and explicitly limits new overflow to zero.
     Charge {
@@ -115,6 +120,10 @@ pub(super) fn invest(
     let state = w.state();
     let city = state.cities().get(id)?;
     let (incoming, overflow) = match gain {
+        Credit::Turn {
+            production,
+            overflow_cap,
+        } => (value(production.max(0), 0), value(overflow_cap.max(0), 0)),
         Credit::Yield(cents) => {
             let value = value(cents.max(0), 0);
             (value, value)

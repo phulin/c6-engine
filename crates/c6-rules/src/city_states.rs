@@ -22,6 +22,44 @@ impl CityStateCategory {
     ];
 }
 
+/// One tier of the 1/3/6 envoy schedule. Diplomatic Quarter buildings
+/// receive their tier across all six categories.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EnvoyBuilding {
+    Category(CityStateCategory, u8),
+    Consulate,
+    Chancery,
+}
+impl EnvoyBuilding {
+    pub(crate) fn stock(key: &str, worship: bool) -> Option<Self> {
+        use CityStateCategory::*;
+        let (category, tier) = match key {
+            "library" => (Scientific, 1),
+            "university" => (Scientific, 2),
+            "research_lab" => (Scientific, 3),
+            "amphitheater" => (Cultural, 1),
+            "museum_art" | "museum_artifact" => (Cultural, 2),
+            "broadcast_center" => (Cultural, 3),
+            "shrine" => (Religious, 1),
+            "temple" => (Religious, 2),
+            _ if worship => (Religious, 3),
+            "market" | "lighthouse" => (Trade, 1),
+            "bank" | "shipyard" => (Trade, 2),
+            "stock_exchange" | "seaport" => (Trade, 3),
+            "workshop" => (Industrial, 1),
+            "factory" => (Industrial, 2),
+            "coal_power_plant" | "oil_power_plant" | "nuclear_power_plant" => (Industrial, 3),
+            "barracks" | "stable" => (Militaristic, 1),
+            "armory" => (Militaristic, 2),
+            "military_academy" => (Militaristic, 3),
+            "consulate" => return Some(Self::Consulate),
+            "chancery" => return Some(Self::Chancery),
+            _ => return None,
+        };
+        Some(Self::Category(category, tier))
+    }
+}
+
 macro_rules! identities {
     ($($id:ident, $name:literal, $category:ident;)+) => {
         #[repr(u8)]
