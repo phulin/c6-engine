@@ -58,8 +58,33 @@ fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
     let (rules, _) = crate::stock_rules();
     let mut data = rules.rules.clone();
     let flag = RuleFlag::Martyr;
-    let entries = rules.modifiers.flags(None, flag).collect::<Vec<_>>();
-    assert!(entries.len() >= 2);
+    // Mont St. Michel teaches Martyr permanently. Only the learned
+    // promotion supplies the flag, even after the wonder changes hands.
+    let martyr = data
+        .wonders
+        .iter()
+        .find(|wonder| wonder.key == "mont_st_michel")
+        .and_then(|wonder| wonder.grants_promotion)
+        .expect("Mont St. Michel grants a promotion");
+    let mut stock = rules.modifiers.flags(None, flag);
+    assert_eq!(
+        stock.next().unwrap().source,
+        ModifierSource::Promotion(martyr)
+    );
+    assert!(stock.next().is_none());
+
+    // Exercise the multi-source index independently of the stock grant.
+    data.global_modifiers
+        .push(ModifierDef::flag(flag, Predicate::Always));
+    let compiled = CompiledRules::new(data.clone());
+    let entries = compiled.modifiers.flags(None, flag).collect::<Vec<_>>();
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().any(|m| m.source == ModifierSource::Global));
+    assert!(
+        entries
+            .iter()
+            .any(|m| m.source == ModifierSource::Promotion(martyr))
+    );
     assert!(
         entries
             .iter()
