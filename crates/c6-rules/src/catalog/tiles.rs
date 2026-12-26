@@ -14,6 +14,7 @@ pub(super) struct TileIds {
     pub missile_silo: ImprovementKind,
     pub airstrip: ImprovementKind,
     pub kampung: ImprovementKind,
+    pub outback_station: ImprovementKind,
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
     pub stone: ResourceKind,
@@ -79,7 +80,8 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             renewable_power: if key == "solar_farm" { 2 } else { 0 },
             civilization: None,
             adjacent_sea_resource: false,
-            food_per_adjacent: None,
+            adjacency: Vec::new(),
+            clear_site_hills: None,
             production_civic: None,
             housing_tech: None,
             food_tourism_tech: None,
@@ -328,10 +330,56 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             Terrain::Tundra,
         ]),
     );
+    let outback_station = add_imp(
+        "outback_station",
+        "Outback Station",
+        None,
+        Yields::whole(1, 1, 0, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Heal,
+        false,
+        false,
+        fertile,
+    );
+    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
+    let steam = Some(tech("steam_power"));
+    let def = &mut r.improvements[outback_station.index()];
+    def.prereq_civic = Some(civic("guilds"));
+    def.civilization = Some(crate::Civilization::Australia);
+    def.clear_site_hills = Some(terrain_mask(&[Terrain::Desert]));
+    let food = Yields::whole(1, 0, 0, 0, 0, 0);
+    let production = Yields::whole(0, 1, 0, 0, 0, 0);
+    let adjacent = |neighbor, required, yields, tech, civic| ImprovementAdjacency {
+        neighbor,
+        required,
+        yields,
+        tech,
+        civic,
+    };
+    def.adjacency = vec![
+        adjacent(pasture, 1, food, None, None),
+        adjacent(outback_station, 2, production, steam, None),
+        adjacent(
+            outback_station,
+            2,
+            food,
+            None,
+            Some(civic("rapid_deployment")),
+        ),
+    ];
+    r.improvements[pasture.index()].adjacency.push(adjacent(
+        outback_station,
+        1,
+        production,
+        steam,
+        None,
+    ));
     let def = &mut r.improvements[kampung.index()];
     def.civilization = Some(crate::Civilization::Indonesia);
     def.adjacent_sea_resource = true;
-    def.food_per_adjacent = Some(fishing_boats);
+    def.adjacency
+        .push(adjacent(fishing_boats, 1, food, None, None));
     def.production_civic = Some(
         r.civics
             .iter()
@@ -565,6 +613,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         missile_silo,
         airstrip,
         kampung,
+        outback_station,
         wheat,
         cattle,
         stone,

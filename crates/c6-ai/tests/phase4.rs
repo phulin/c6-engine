@@ -842,6 +842,8 @@ mod minors;
 #[path = "phase4/khmer.rs"]
 mod khmer;
 
+#[path = "phase4/australia.rs"]
+mod australia;
 #[path = "phase4/indonesia.rs"]
 mod indonesia;
 

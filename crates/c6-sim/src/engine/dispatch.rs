@@ -293,7 +293,13 @@ impl Simulator {
                 improvement,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::apply_build_improvement(&mut world, builder, plot, improvement);
+                economy::apply_build_improvement(
+                    &self.rules,
+                    &mut world,
+                    builder,
+                    plot,
+                    improvement,
+                );
                 progression::constructed_improvement(&self.rules, &mut world, plot);
             }
             Plan::Fortify(unit) => {

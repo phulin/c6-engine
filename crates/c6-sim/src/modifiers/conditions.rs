@@ -298,15 +298,17 @@ pub(super) fn predicate_matches(
             .players()
             .get(ctx.player)
             .is_some_and(|p| p.ages.age == *age),
-        Predicate::RecentLiberationWar | Predicate::RecentTerritorialWar => state
+        Predicate::RecentLiberationWar
+        | Predicate::RecentTerritorialWar
+        | Predicate::RecentWarReceived
+        | Predicate::RecentCityLiberation => state
             .players()
             .get(ctx.player)
-            .and_then(|p| {
-                if matches!(pred, Predicate::RecentLiberationWar) {
-                    p.liberation_war_turn
-                } else {
-                    p.territorial_war_turn
-                }
+            .and_then(|p| match pred {
+                Predicate::RecentLiberationWar => p.liberation_war_turn,
+                Predicate::RecentTerritorialWar => p.territorial_war_turn,
+                Predicate::RecentWarReceived => p.war_received_turn,
+                _ => p.city_liberated_turn,
             })
             .is_some_and(|turn| turn > 0 && state.turn().saturating_sub(turn) <= 10),
         Predicate::GoldenDedication(d) => state

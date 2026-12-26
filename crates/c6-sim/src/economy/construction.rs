@@ -722,6 +722,14 @@ pub(super) fn improvement_site(
         return Err("improvement requires hills");
     }
     let tbit = 1u8 << (b.terrain(plot) as u8);
+    if let Some(hills) = idef.clear_site_hills
+        && ((b.is_hills(plot) && hills & tbit == 0)
+            || b.feature(plot) != c6_rules::Feature::None
+            || b.resource(plot)
+                .is_some_and(|k| player.sees_resource(rules.resource(k))))
+    {
+        return Err("improvement requires clear terrain");
+    }
     if (idef.allowed_terrains & tbit) == 0 {
         return Err("invalid terrain for improvement");
     }
@@ -729,6 +737,7 @@ pub(super) fn improvement_site(
 }
 
 pub fn apply_build_improvement(
+    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     plot: PlotId,
@@ -736,6 +745,9 @@ pub fn apply_build_improvement(
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.set_improvement_by(plot, kind, owner);
+    if let Some(city) = world.state().board().city_owner(plot) {
+        super::culture_bomb::trigger(rules, world, city, plot);
+    }
     consume_builder_charge(world, builder_id);
 }
 

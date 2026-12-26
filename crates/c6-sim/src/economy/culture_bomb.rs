@@ -1,4 +1,4 @@
-//! Capture neighboring territory when a qualifying district completes.
+//! Capture neighboring territory when a qualifying district or improvement completes.
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, ImprovementKind, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
@@ -12,19 +12,22 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
     let center = c.plot;
     let mut ctx = EvalContext::for_city(owner, city);
     ctx.plot = Some(plot);
-    let capture = w
-        .state()
-        .congress()
-        .outcome(c6_state::congress::Target::Borders(owner))
-        == Some(true)
-        || modifiers::has_flag(r, w.state(), RuleFlag::DistrictCultureBombOwned, &ctx)
-        || (w
-            .state()
-            .board()
-            .district(plot)
-            .and_then(|id| w.state().districts().get(id))
-            .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::HolySite)
-            && modifiers::has_flag(r, w.state(), RuleFlag::HolySiteBomb, &ctx));
+    let capture = if w.state().board().improvement(plot).is_some() {
+        modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx)
+    } else {
+        w.state()
+            .congress()
+            .outcome(c6_state::congress::Target::Borders(owner))
+            == Some(true)
+            || modifiers::has_flag(r, w.state(), RuleFlag::DistrictCultureBombOwned, &ctx)
+            || (w
+                .state()
+                .board()
+                .district(plot)
+                .and_then(|id| w.state().districts().get(id))
+                .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::HolySite)
+                && modifiers::has_flag(r, w.state(), RuleFlag::HolySiteBomb, &ctx))
+    };
     if !capture {
         return;
     }

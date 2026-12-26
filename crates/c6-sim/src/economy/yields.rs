@@ -87,7 +87,7 @@ pub fn plot_yields(
     {
         let def = rules.improvement(imp);
         y += def.yields;
-        y.food += improvement_food(state, plot, def) * 100;
+        y += improvement_adjacency(state, plot, def);
         if def.production_civic.is_some_and(|civic| {
             owner
                 .and_then(|o| state.players().get(o))
@@ -582,21 +582,37 @@ fn score_plot_for_focus(y: Yields, focus: CitizenFocus) -> i32 {
     }
 }
 
-/// Food contributed by the improvement alone, in whole units. Flight
-/// converts only that difference to tourism, excluding the tile's base yield.
-pub(crate) fn improvement_food(
+/// XP2 evaluates improvement adjacencies for the current owner of the
+/// improved tile. The neighboring improvements may belong to other players.
+pub(crate) fn improvement_adjacency(
     state: &GameState,
     plot: PlotId,
     def: &c6_rules::ImprovementDef,
-) -> i32 {
-    let Some(adjacent) = def.food_per_adjacent else {
-        return 0;
-    };
+) -> Yields {
+    if def.adjacency.is_empty() {
+        return Yields::ZERO;
+    }
     let b = state.board();
-    b.geometry()
-        .neighbors_raw(plot)
-        .into_iter()
-        .filter_map(PlotId::into_option)
-        .filter(|&p| b.improvement(p) == Some(adjacent) && !b.is_improvement_pillaged(p))
-        .count() as i32
+    let Some(owner) = b.owner(plot).and_then(|p| state.players().get(p)) else {
+        return Yields::ZERO;
+    };
+    let mut y = Yields::ZERO;
+    for row in &def.adjacency {
+        if row.tech.is_some_and(|tech| !owner.has_tech(tech))
+            || row.civic.is_some_and(|civic| !owner.has_civic(civic))
+        {
+            continue;
+        }
+        let n = b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&p| b.improvement(p) == Some(row.neighbor) && !b.is_improvement_pillaged(p))
+            .count();
+        for _ in 0..n / usize::from(row.required) {
+            y += row.yields;
+        }
+    }
+    y
 }

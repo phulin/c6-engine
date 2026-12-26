@@ -203,6 +203,8 @@ pub struct Player {
     pub territorial_war_turn: Option<u32>,
     #[serde(default)]
     pub liberation_war_turn: Option<u32>,
+    pub war_received_turn: Option<u32>,
+    pub city_liberated_turn: Option<u32>,
     #[serde(default)]
     pub diplomatic_favor: i32,
     pub favor_at_activation: i32,
@@ -332,6 +334,8 @@ impl Player {
             revived_players: BitMask64::EMPTY,
             territorial_war_turn: None,
             liberation_war_turn: None,
+            war_received_turn: None,
+            city_liberated_turn: None,
             diplomatic_favor: 0,
             favor_at_activation: 0,
             new_favor: 0,

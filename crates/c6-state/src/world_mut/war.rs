@@ -53,6 +53,15 @@ impl WorldMut<'_> {
                 }
             }
         }
+        if [a, b].into_iter().all(|id| {
+            self.state
+                .players
+                .get(id)
+                .is_some_and(|p| p.kind == crate::PlayerKind::Major)
+        }) {
+            let turn = self.state.turn;
+            self.player_mut(b).unwrap().war_received_turn = Some(turn);
+        }
         // The attacked City-State blocks influence from the aggressor.
         if self
             .state

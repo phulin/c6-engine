@@ -99,7 +99,8 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                     regular += super::parks::appeal(r, s, plot).max(0);
                 }
                 if def.food_tourism_tech.is_some_and(|t| player.has_tech(t)) {
-                    regular += crate::economy::yields::improvement_food(s, plot, def);
+                    regular +=
+                        crate::economy::yields::improvement_adjacency(s, plot, def).food / 100;
                 }
             }
         }

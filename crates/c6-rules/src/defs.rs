@@ -476,12 +476,24 @@ mod districts;
 pub use districts::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImprovementAdjacency {
+    pub neighbor: ImprovementKind,
+    pub required: u8,
+    pub yields: Yields,
+    pub tech: Option<TechKind>,
+    pub civic: Option<CivicKind>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
     #[serde(default)]
     pub renewable_power: u16,
     pub civilization: Option<crate::Civilization>,
     pub adjacent_sea_resource: bool,
-    pub food_per_adjacent: Option<ImprovementKind>,
+    pub adjacency: Vec<ImprovementAdjacency>,
+    /// Terrain-only rows impose separate hills restrictions and admit
+    /// neither features nor visible resources.
+    pub clear_site_hills: Option<u8>,
     pub production_civic: Option<CivicKind>,
     pub housing_tech: Option<TechKind>,
     pub food_tourism_tech: Option<TechKind>,

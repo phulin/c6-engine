@@ -179,7 +179,10 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let recipient = c.owner;
     let minor = w.state().players().get(recipient).unwrap().kind == PlayerKind::CityState;
     let restore_envoys = minor && c.is_original_capital && recipient == c.original_owner;
-    if c.original_owner != actor {
+    let foreign = c.original_owner != actor;
+    let turn = w.state().turn();
+    w.player_mut(actor).unwrap().city_liberated_turn = Some(turn);
+    if foreign {
         let revive = !minor && w.state().players().get(recipient).unwrap().cities.len() == 1;
         let mut liberator = w.player_mut(actor).unwrap();
         liberator.diplomatic_favor += 100;

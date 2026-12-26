@@ -310,6 +310,7 @@ pub enum RuleFlag {
     DisableGrievanceDecay,
     TradePlunderImmunity,
     DistrictCultureBombOwned,
+    ImprovementCultureBombOwned,
     GoldenAgeQuests,
     ProtectReligiousTourism,
     ShareAllianceSight,
@@ -352,6 +353,7 @@ impl RuleFlag {
             | ShareAllianceSight
             | GoldenAgeQuests
             | DistrictCultureBombOwned
+            | ImprovementCultureBombOwned
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
@@ -453,6 +455,8 @@ pub enum Predicate {
     Age(crate::Age),
     GoldenDedication(crate::Dedication),
     RecentLiberationWar,
+    RecentWarReceived,
+    RecentCityLiberation,
     RecentTerritorialWar,
     Builder,
     Settler,

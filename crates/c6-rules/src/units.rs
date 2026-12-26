@@ -263,7 +263,17 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(124, "khmer_domrey", "Domrey", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 40, 0, 50, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "guidance_systems", "bombard", [exerts_zoc, can_attack_after_moving, unique], Ranged);
     unit!(125, "indonesian_jong", "Jong", Sea, Naval, NavalRanged, Civic("mercenaries"), 300, 5, 2, 5, 45, 55, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
     unit!(126, "lahore_nihang", "Nihang", Land, LandCombat, Melee, Start, 100, 2, 2, 2, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase, unique]);
+    unit!(127, "digger", "Digger", Land, LandCombat, Melee, Tech("replaceable_parts"), 430, 2, 2, 6, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "mechanized_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     for unit in &mut r.units {
+        if unit.key=="digger" {
+            use crate::Predicate::{NearCoast,Not,FriendlyTerritory};
+            for (predicate,n) in [(NearCoast,10),(Not(Box::new(FriendlyTerritory)),5)]{
+                unit.modifiers.push(crate::ModifierDef {
+                    target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                    predicate,op:crate::ModifierOp::Add(n),
+                });
+            }
+        }
         if matches!(unit.key.as_str(),"indonesian_jong"|"mongolian_keshig") {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::EscortMobility,crate::Predicate::Always));
         }
@@ -294,7 +304,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 127);
+        assert_eq!(r.units.len(), 128);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

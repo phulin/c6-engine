@@ -72,6 +72,31 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Australia => {
+            let mut abilities = vec![
+                city(Housing, CityOnCoast, 3),
+                ModifierDef::flag(
+                    crate::RuleFlag::ImprovementCultureBombOwned,
+                    Improvement(ids.pasture),
+                ),
+            ];
+            for (role, y) in [
+                (D::Campus, science),
+                (D::CommercialHub, gold),
+                (D::HolySite, faith),
+                (D::TheaterSquare, culture),
+            ] {
+                for (threshold, yields) in [(2, y), (4, y + y)] {
+                    abilities.push(effect(
+                        City,
+                        DistrictAdjacencyFlat,
+                        All(vec![DistrictRole(role), AppealAtLeast(threshold)]),
+                        AddYields(yields),
+                    ));
+                }
+            }
+            abilities
+        }
         C::Indonesia => vec![
             adjacent(D::HolySite, PerAdjacentTerrainPair(T::Coast, faith)),
             adjacent(D::Campus, PerAdjacentTerrainPair(T::Coast, science)),
@@ -272,6 +297,13 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        // Both sources are non-stacking diplomatic production modifiers.
+        Leader::JohnCurtin => vec![local(
+            Any(vec![RecentWarReceived, RecentCityLiberation]),
+            100,
+            0,
+            0,
+        )],
         Leader::Gitarja => vec![
             effect(
                 City,
