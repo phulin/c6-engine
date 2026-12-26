@@ -133,8 +133,14 @@ fn snapshot(
 ) -> RememberedPlot {
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
     if resource.is_some()
-        && let Some(reveal) = rules.resource(resource).reveal_tech
-        && !p.is_some_and(|pl| pl.has_tech(reveal))
+        && (rules
+            .resource(resource)
+            .reveal_tech
+            .is_some_and(|k| !p.is_some_and(|pl| pl.has_tech(k)))
+            || rules
+                .resource(resource)
+                .reveal_civic
+                .is_some_and(|k| !p.is_some_and(|pl| pl.has_civic(k))))
     {
         resource = c6_core::ResourceKind::NONE;
     }

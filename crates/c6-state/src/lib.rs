@@ -5,6 +5,7 @@
 //! ZERO `BTreeMap`s on hot gameplay paths.
 
 pub mod air;
+pub mod archaeology;
 pub mod board;
 pub mod climate;
 pub mod congress;

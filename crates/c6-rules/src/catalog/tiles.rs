@@ -309,6 +309,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             name: name.into(),
             class,
             reveal_tech: reveal,
+            reveal_civic: None,
             improvement: imp,
             yields,
         });

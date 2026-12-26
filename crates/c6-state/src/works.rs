@@ -15,6 +15,8 @@ pub struct Work {
     /// Stock relic definition index (zero based).
     #[serde(default)]
     pub relic: Option<u8>,
+    #[serde(default)]
+    pub artifact: Option<crate::archaeology::Artifact>,
     pub kind: WorkKind,
     pub creator: UnitId,
     pub slot: Slot,

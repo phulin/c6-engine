@@ -2,6 +2,7 @@
 //! Governments, Policy Slot loadouts, Religion, Culture/Tourism, and Great People.
 
 pub mod ages;
+pub mod archaeology;
 pub mod boosts;
 pub(crate) mod choices;
 pub mod concerts;
@@ -157,6 +158,7 @@ pub fn boost_civic(
     }
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+        archaeology::reveal(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
     }
@@ -279,6 +281,7 @@ pub fn credit_culture(
     culture::refresh_departures(world, actor);
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+        archaeology::reveal(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
         Some(civic)

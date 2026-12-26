@@ -3,6 +3,7 @@
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
 mod air;
+mod archaeology;
 mod coast;
 mod disasters;
 mod espionage;
@@ -362,6 +363,7 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        self.release_archaeologist(id);
         self.state
             .placements
             .captured_from
@@ -414,6 +416,12 @@ impl<'a> WorldMut<'a> {
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         if let Some(p) = self.state.players.get_mut(owner) {
+            if matches!(
+                p.kind,
+                crate::PlayerKind::Major | crate::PlayerKind::CityState
+            ) {
+                p.start_plot.get_or_insert(plot);
+            }
             p.cities.push(id);
             if p.cities.len() == 1 {
                 p.home_continent = Some(self.state.board.continent(plot));
@@ -563,6 +571,7 @@ impl<'a> WorldMut<'a> {
         }
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
+        self.end_assignments(city_id, None);
         for p in territory {
             let b = &mut self.state.board;
             b.owner[p.index()] = new_owner;
@@ -608,6 +617,7 @@ impl<'a> WorldMut<'a> {
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
+        self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {

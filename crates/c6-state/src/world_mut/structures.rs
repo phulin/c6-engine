@@ -15,6 +15,7 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_city_building(&mut self, id: CityId, kind: BuildingKind) {
+        self.end_assignments(id, Some(kind));
         let Some(city) = self.state.cities.get_mut(id) else {
             return;
         };

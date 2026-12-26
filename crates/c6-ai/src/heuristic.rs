@@ -32,6 +32,11 @@ impl Policy for HeuristicPolicy {
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
         for ob in view.iter_obligations() {
             match ob {
+                Obligation::ChooseArtifactPlayer(_) => {
+                    if let Some(player) = view.artifact_player_choices().next() {
+                        return Command::ChooseArtifactPlayer { player };
+                    }
+                }
                 Obligation::EscapeSpy(spy) => {
                     if let Some(route) = view.spy_escape_routes(spy).next() {
                         return Command::Espionage(c6_sim::espionage::Order::Escape { spy, route });

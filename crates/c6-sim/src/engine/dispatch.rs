@@ -402,6 +402,26 @@ impl Simulator {
                     &mut events,
                 );
             }
+            Plan::ExtractArtifact(unit, site) => {
+                let artifact = crate::progression::archaeology::extract(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    actor,
+                    unit,
+                    site,
+                );
+                events.push(GameEvent::ArtifactExtracted { unit, artifact });
+            }
+            Plan::ChooseArtifactPlayer(player) => {
+                if let Some(work) = crate::progression::archaeology::choose(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    actor,
+                    player,
+                ) {
+                    events.push(GameEvent::ArtifactPlaced { work });
+                }
+            }
             Plan::CoastalRaid(plan) => plan.apply(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),

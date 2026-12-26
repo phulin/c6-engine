@@ -370,6 +370,17 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Occupation(*unit, action))
             }
+            Command::ExtractArtifact { unit } => {
+                crate::progression::archaeology::extractable(&self.rules, &self.state, actor, *unit)
+                    .map(|site| Plan::ExtractArtifact(*unit, site))
+                    .ok_or_else(|| CommandError::Rule("cannot excavate this site".into()))
+            }
+            Command::ChooseArtifactPlayer { player } => {
+                crate::progression::archaeology::choices(&self.state, actor)
+                    .any(|id| id == *player)
+                    .then_some(Plan::ChooseArtifactPlayer(*player))
+                    .ok_or_else(|| CommandError::Rule("invalid artifact origin".into()))
+            }
             Command::CoastalRaid { unit, plot } => economy::coastal_raid::prepare(
                 &self.rules,
                 &self.state,

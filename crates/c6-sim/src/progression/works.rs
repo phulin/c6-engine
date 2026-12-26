@@ -47,16 +47,7 @@ pub(super) fn split_output(
     output_with_theme(
         city,
         relic,
-        |building| {
-            let slots = rules.building(building).work_slots as usize;
-            auto && slots >= 3
-                && city
-                    .works
-                    .iter()
-                    .filter(|w| w.slot.building == building)
-                    .count()
-                    == slots
-        },
+        |building| auto && rules.building(building).work_slots >= 3 && full(rules, city, building),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
             ctx.work = Some(kind);
@@ -69,6 +60,30 @@ pub(super) fn split_output(
             )
         },
     )
+}
+
+fn full(rules: &CompiledRules, city: &City, building: c6_core::BuildingKind) -> bool {
+    city.works
+        .iter()
+        .filter(|w| w.slot.building == building)
+        .count()
+        == rules.building(building).work_slots as usize
+}
+
+pub(super) fn automatic_theme(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    building: c6_core::BuildingKind,
+) -> bool {
+    rules.building(building).work_slots >= 3
+        && full(rules, city, building)
+        && crate::modifiers::has_flag(
+            rules,
+            state,
+            c6_rules::RuleFlag::AutomaticTheme,
+            &crate::modifiers::EvalContext::for_player(city.owner),
+        )
 }
 
 fn output_with_theme(
@@ -90,7 +105,10 @@ fn output_with_theme(
             t = t * (100 + relic) / 100;
         }
         let mut scale = 100 + bonus(work.kind);
-        if themed(work.slot.building) {
+        if themed(work.slot.building)
+            || work.kind == WorkKind::Artifact
+                && super::archaeology::themed(city, work.slot.building)
+        {
             y += y;
             scale += 100;
         } else if work.kind == WorkKind::Art {
@@ -134,14 +152,17 @@ pub fn compatible(rules: &CompiledRules, city: &City, slot: Slot, kind: WorkKind
         slot.city == city.id
             && city.has_operating_building(slot.building)
             && slot.index < b.work_slots
-            && b.work_type.is_none_or(|k| k == kind)
+            && b.work_type
+                .map_or(kind != WorkKind::Artifact, |k| k == kind)
     })
 }
 
 pub(crate) fn vacancy(rules: &CompiledRules, c: &City, kind: WorkKind) -> Option<Slot> {
     for i in c.buildings.iter_ones() {
         let b = &rules.buildings[i];
-        if b.work_type.is_some_and(|required| required != kind) {
+        if b.work_type
+            .map_or(kind == WorkKind::Artifact, |required| required != kind)
+        {
             continue;
         }
         for index in 0..b.work_slots {
@@ -206,6 +227,11 @@ pub fn validate(
             let source = owned(from)?;
             let dest = owned(to)?;
             let work = at(state, from).ok_or("no work here")?;
+            if work.kind == WorkKind::Artifact
+                && (!full(rules, source, from.building) || !full(rules, dest, to.building))
+            {
+                return Err("artifacts require full museums");
+            }
             if from == to
                 || work.movable_on > state.turn()
                 || !compatible(rules, dest, to, work.kind)
@@ -231,6 +257,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
             world.edit_works(slot.city, |works| {
                 works.push(Work {
                     relic: None,
+                    artifact: None,
                     kind,
                     creator,
                     slot,
@@ -250,6 +277,11 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();
             let b = at(world.state(), to);
+            let movable_on = if a.kind == WorkKind::Artifact {
+                world.state().turn()
+            } else {
+                movable_on
+            };
             world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
             world.edit_works(to.city, |v| {
                 v.retain(|w| w.slot != to);
@@ -267,6 +299,11 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
                         ..b
                     })
                 });
+            }
+            if a.kind == WorkKind::Artifact {
+                for slot in [from, to] {
+                    super::archaeology::inspire_if_themed(rules, world, slot);
+                }
             }
         }
     }
@@ -350,6 +387,7 @@ pub(crate) fn relic(
         works.push(Work {
             kind: WorkKind::Relic,
             relic: Some(relic),
+            artifact: None,
             creator,
             slot,
             movable_on,

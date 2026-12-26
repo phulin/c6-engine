@@ -15,6 +15,7 @@ pub enum Recruitment {
 #[derive(Clone, Copy, Debug)]
 pub enum Moment {
     Village,
+    Artifact { first: bool, world_first: bool },
     Camp { plot: c6_core::PlotId },
     WeaponsProgram,
     Wonder,
@@ -88,6 +89,7 @@ pub(crate) fn record_with_rules(
         // launch. Only the four space missions have a world-first variant.
         Moment::SpaceMilestone { world_first: true } => 4,
         Moment::SpaceMilestone { world_first: false } | Moment::WeaponsProgram => 2,
+        Moment::Artifact { first, world_first } => 1 + u32::from(first) + u32::from(world_first),
         Moment::Village if world.state().world_era() == Era::Ancient => 1,
         Moment::Camp { plot } => {
             let state = world.state();

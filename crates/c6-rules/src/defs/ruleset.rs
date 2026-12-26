@@ -6,6 +6,8 @@ pub struct Ruleset {
     #[serde(default)]
     pub villages: Option<crate::villages::Villages>,
     #[serde(default)]
+    pub archaeology: Option<crate::archaeology::Archaeology>,
+    #[serde(default)]
     pub camp_inspiration: Option<CivicKind>,
     #[serde(default)]
     pub leaders: Vec<crate::LeaderDef>,

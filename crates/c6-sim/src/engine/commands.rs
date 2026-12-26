@@ -259,6 +259,12 @@ pub enum Command {
         requester: PlayerId,
         accept: bool,
     },
+    ExtractArtifact {
+        unit: UnitId,
+    },
+    ChooseArtifactPlayer {
+        player: PlayerId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +277,7 @@ pub enum Obligation {
     ChooseTech,
     ChooseCivic,
     ChooseProduction(CityId),
+    ChooseArtifactPlayer(UnitId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -460,6 +467,13 @@ pub enum GameEvent {
         kind: c6_state::VictoryKind,
         turn: u32,
     },
+    ArtifactExtracted {
+        unit: UnitId,
+        artifact: c6_state::archaeology::Artifact,
+    },
+    ArtifactPlaced {
+        work: c6_state::works::Work,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -520,6 +534,8 @@ pub(super) enum Plan {
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
     CoastalRaid(economy::coastal_raid::Plan),
+    ExtractArtifact(UnitId, c6_state::archaeology::Record),
+    ChooseArtifactPlayer(PlayerId),
     EstablishTradeRoute(c6_state::TradeRoute),
     LaunchInquisition(UnitId, u8),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),

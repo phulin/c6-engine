@@ -37,10 +37,10 @@ pub(super) fn clearing(
             _ => return Err("feature cannot be cleared"),
         }
     };
-    let resource = b
-        .resource(plot)
-        .map(|k| rules.resource(k))
-        .filter(|res| res.reveal_tech.is_none_or(|tech| player.has_tech(tech)));
+    let resource = b.resource(plot).map(|k| rules.resource(k)).filter(|res| {
+        res.reveal_tech.is_none_or(|tech| player.has_tech(tech))
+            && res.reveal_civic.is_none_or(|k| player.has_civic(k))
+    });
     if let Some(res) = resource
         && (!res.harvest.is_some_and(|h| player.has_tech(h.tech))
             || !super::actions::resource_harvest_allowed(rules, state, player.id))

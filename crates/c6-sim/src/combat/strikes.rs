@@ -167,6 +167,15 @@ pub(crate) fn apply(
     {
         battle.apply(rules, world, false, killed);
     }
+    if let Some(unit) = world.state().units().get(plan.target) {
+        crate::progression::archaeology::battle(
+            world,
+            world.state().cities().get(plan.city).unwrap().owner,
+            unit.owner,
+            unit.plot,
+            killed,
+        );
+    }
     if killed {
         let owner = world.state().cities().get(plan.city).unwrap().owner;
         crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);

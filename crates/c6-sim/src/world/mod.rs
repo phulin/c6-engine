@@ -395,6 +395,7 @@ pub fn generate_with_leaders(
             ids.chiefdom,
         ));
         if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
+            world.player_mut(pid).unwrap().start_plot = Some(start);
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
             spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
         }

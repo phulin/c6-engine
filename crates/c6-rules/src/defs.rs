@@ -161,6 +161,7 @@ pub enum ResourceClass {
     Bonus = 0,
     Luxury = 1,
     Strategic = 2,
+    Artifact = 3,
 }
 
 #[repr(u8)]
@@ -615,6 +616,8 @@ pub struct ResourceDef {
     pub name: String,
     pub class: ResourceClass,
     pub reveal_tech: Option<TechKind>,
+    #[serde(default)]
+    pub reveal_civic: Option<CivicKind>,
     pub improvement: ImprovementKind,
     pub yields: Yields,
 }

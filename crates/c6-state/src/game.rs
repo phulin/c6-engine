@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 23;
+pub const SNAPSHOT_VERSION: u32 = 24;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -88,6 +88,7 @@ pub struct GameState {
     /// The 24 ordinary relics can each be created only once, even if lost.
     #[serde(default)]
     pub(crate) created_relics: BitMask64,
+    pub(crate) archaeology: crate::archaeology::Archaeology,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
@@ -146,6 +147,7 @@ impl GameState {
             world_era: Era::Ancient,
             era_start_turn: 1,
             era_transition_turn: None,
+            archaeology: Default::default(),
             history: Vec::new(),
             created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),

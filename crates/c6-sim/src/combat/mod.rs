@@ -515,6 +515,18 @@ pub fn apply_unit_attack(
     exchange.apply_support(rules, world, plan.attacker, plan.defense.interceptor);
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
     let weariness = crate::diplomacy::weariness::Battle::unit(world.state(), attacker_owner, plan);
+    let opponent = match plan.target {
+        CombatTarget::Unit(id) => world.state().units().get(id).map(|u| u.owner),
+        CombatTarget::City(id) => world.state().cities().get(id).map(|c| c.owner),
+        CombatTarget::District(id) => world
+            .state()
+            .districts()
+            .get(id)
+            .and_then(|d| world.state().cities().get(d.city))
+            .map(|c| c.owner),
+        // An air pillage sets the location but has no defending combat member.
+        CombatTarget::Location(_) => None,
+    };
     let mut claimed_village = false;
     let mut defender_killed = false;
     let mut attacker_killed = false;
@@ -712,6 +724,15 @@ pub fn apply_unit_attack(
         }
     }
 
+    if let Some(defender) = opponent {
+        crate::progression::archaeology::battle(
+            world,
+            attacker_owner,
+            defender,
+            plan.target_plot,
+            attacker_killed || defender_killed,
+        );
+    }
     if let Some(battle) = weariness {
         battle.apply(rules, world, attacker_killed, defender_killed);
     }

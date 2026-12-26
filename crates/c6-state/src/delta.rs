@@ -154,6 +154,7 @@ pub enum Delta {
         player: PlayerId,
         plot: PlotId,
     },
+    ArchaeologyChanged,
 }
 
 /// Bitflag summary of which derived subsystems were dirtied by a batch of deltas.
@@ -211,6 +212,7 @@ impl DeltaLog {
                 self.dirty.set(DirtyMask::SITE_REWARD)
             }
             Delta::OrderChanged { .. }
+            | Delta::ArchaeologyChanged
             | Delta::CaptureDecisionChanged { .. }
             | Delta::MapSurveyed { .. }
             | Delta::FogUpdated { .. }

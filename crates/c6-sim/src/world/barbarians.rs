@@ -98,6 +98,13 @@ pub(super) fn disperse(
     // OnImprovementDestroyedByUnit measures from the ship during a raid.
     if let Some(plot) = unit.and_then(|id| world.state().units().get(id).map(|u| u.plot)) {
         ages::record_with_rules(rules, world, actor, ages::Moment::Camp { plot });
+        crate::progression::archaeology::remember(
+            world,
+            actor,
+            plot,
+            c6_state::archaeology::Source::Camp,
+            None,
+        );
         if let Some(civic) = rules.camp_inspiration {
             boost_civic(rules, world, actor, civic);
         }

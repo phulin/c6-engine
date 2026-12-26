@@ -169,6 +169,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         w.edit_works(id, |works| {
             works.push(Work {
                 relic: None,
+                artifact: None,
                 kind: WorkKind::Writing,
                 creator: UnitId::new(51),
                 slot: Slot {
@@ -212,6 +213,7 @@ fn palace_works_follow_the_largest_unoccupied_city_with_stable_ties() {
         w.edit_works(id, |works| {
             works.push(Work {
                 relic: None,
+                artifact: None,
                 kind: WorkKind::Art,
                 creator: UnitId::new(42),
                 slot: Slot {

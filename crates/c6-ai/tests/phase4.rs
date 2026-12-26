@@ -962,5 +962,7 @@ mod dedications;
 #[path = "phase4/history.rs"]
 mod history;
 
+#[path = "phase4/archaeology.rs"]
+mod archaeology;
 #[path = "phase4/great_people.rs"]
 mod great_people;

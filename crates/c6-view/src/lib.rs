@@ -837,6 +837,20 @@ impl<'a> PlayerView<'a> {
             .is_ok()
     }
 
+    pub fn can_extract_artifact(&self, unit: UnitId) -> bool {
+        c6_sim::progression::archaeology::extractable(self.rules, self.state, self.actor, unit)
+            .is_some()
+    }
+    pub fn artifact_player_choices(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        c6_sim::progression::archaeology::choices(self.state, self.actor)
+    }
+    pub fn archaeologist_home(&self, unit: UnitId) -> Option<CityId> {
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor)?;
+        Some(self.state.archaeology().assignment(unit)?.city)
+    }
     pub fn iter_coastal_raid_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         economy::coastal_raid::targets(self.rules, self.state, self.runtime, self.actor, unit)
     }

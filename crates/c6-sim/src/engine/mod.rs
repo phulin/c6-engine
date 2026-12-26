@@ -186,6 +186,11 @@ pub fn iter_obligations<'a>(
         .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
     capture
         .into_iter()
+        .chain(
+            major
+                .and_then(|_| progression::archaeology::pending(state, actor))
+                .map(|a| Obligation::ChooseArtifactPlayer(a.unit)),
+        )
         .chain(escapes)
         .chain(votes)
         .chain(dedication)

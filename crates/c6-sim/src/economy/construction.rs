@@ -211,6 +211,7 @@ pub(super) fn check_item(
             let def = rules.unit(kind);
             if leader.is_some_and(|l| l.unit(kind) != kind)
                 || !def.trainable()
+                || !crate::progression::archaeology::can_train(rules, state, city, kind)
                 || (def.flags.can_found_city
                     && crate::lifecycle::settlement_disabled(rules, state, city.owner))
                 || (def.flags.unique && !player.unique_units.contains(kind.index()))
@@ -568,6 +569,9 @@ pub(super) fn finish_funded(
             world.add_city_building(city_id, kind);
             if first_build {
                 crate::progression::ages::quests::building(rules, world, owner, bdef);
+                if let Some(d) = rules.archaeology.filter(|d| d.museum == kind) {
+                    crate::progression::boost_civic(rules, world, owner, d.history);
+                }
             }
             if bdef.blocks_coastal_flooding {
                 crate::climate::coast::clear_floods(world, city_id);
@@ -780,6 +784,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::world::activate_site(rules, world, spawn_plot, Some(unit));
     if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {
         world.edit_unit(unit, |u| u.xp = u.xp_for_next_level());
@@ -890,6 +895,12 @@ pub fn can_build_improvement(
     }
     if b.has_structure(plot) || b.improvement(plot).is_some() {
         return Err("plot already has improvement or district");
+    }
+    if b.resource(plot)
+        .and_then(|k| rules.resource(k).reveal_civic)
+        .is_some_and(|k| player.has_civic(k))
+    {
+        return Err("excavate the site first");
     }
     if idef.seaside_resort
         && (b.is_hills(plot)

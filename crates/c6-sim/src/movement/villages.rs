@@ -156,6 +156,13 @@ fn activate(
             .village_history
             .record(*category);
         ages::record_with_rules(r, w, owner, ages::Moment::Village);
+        progression::archaeology::remember(
+            w,
+            owner,
+            unit.as_ref().map_or(plot, |u| u.plot),
+            c6_state::archaeology::Source::Village,
+            None,
+        );
         if let Some(unit) = unit
             && human
             && r.unit(unit.kind).promotion_class == UnitClass::Recon
