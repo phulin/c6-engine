@@ -3,6 +3,7 @@
 
 use crate::ids::{EntityId, PlotId};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// The 6 hex directions in clockwise order from North-East.
 #[repr(u8)]
@@ -51,8 +52,10 @@ pub struct HexGeometry {
     width: u16,
     height: u16,
     wrap_x: bool,
+    // A checkpoint shares only immutable topology. Deserialization rebuilds
+    // the table from the dimensions as before.
     #[serde(skip_serializing)]
-    neighbors: Vec<[PlotId; 6]>,
+    neighbors: Arc<[[PlotId; 6]]>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +112,7 @@ impl HexGeometry {
             width,
             height,
             wrap_x,
-            neighbors,
+            neighbors: neighbors.into(),
         }
     }
 
@@ -376,6 +379,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn cloned_maps_share_the_immutable_neighbor_table() {
+        let g = HexGeometry::new(84, 54, true);
+        let snapshot = g.clone();
+        assert!(Arc::ptr_eq(&g.neighbors, &snapshot.neighbors));
+        drop(g);
+        let origin = snapshot.plot_at(0, 0).unwrap();
+        assert_eq!(
+            snapshot.neighbor(origin, Direction::West),
+            snapshot.plot_at(83, 0)
+        );
     }
 
     #[test]
