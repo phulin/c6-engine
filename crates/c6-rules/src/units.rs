@@ -268,10 +268,34 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(128, "aztec_eagle_warrior", "Eagle Warrior", Land, LandCombat, Melee, Start, 65, 2, 2, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(129, "polish_hussar", "Winged Hussar", Land, LandCombat, HeavyCavalry, Civic("mercantilism"), 330, 4, 2, 5, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "combustion", "tank", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique, force_retreat]);
     unit!(130, "persian_immortal", "Immortal", Land, LandCombat, Melee, Tech("iron_working"), 100, 2, 2, 2, 35, 25, 0, 2, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(131, "macedonian_hypaspist", "Hypaspist", Land, LandCombat, Melee, Tech("iron_working"), 100, 2, 2, 2, 38, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 5, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(132, "macedonian_hetairoi", "Hetairoi", Land, LandCombat, HeavyCavalry, Tech("horseback_riding"), 100, 4, 2, 2, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "replaceable_parts", "knight", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique, free_promotion, basilikoi_cavalry]);
+    let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
         if unit.key=="aztec_eagle_warrior" {
             unit.capture_combat_as=Some(builder);
+        }
+        if unit.key=="macedonian_hypaspist" {
+            use crate::Predicate::*;
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:All(vec![CombatAttacking,CombatVsCityOrDistrict]),op:crate::ModifierOp::Add(5),
+            });
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::SupportPercent,
+                predicate:Always,op:crate::Channel::SupportPercent.scalar(50),
+            });
+        }
+        if unit.key=="macedonian_hetairoi" {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:crate::Predicate::NearbyFriendlyUnit(general),op:crate::ModifierOp::Add(5),
+            });
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::GeneralPointsOnKill,
+                predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(5),
+            });
         }
         if unit.key=="digger" {
             use crate::Predicate::{NearCoast,Not,FriendlyTerritory};
@@ -312,7 +336,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 131);
+        assert_eq!(r.units.len(), 133);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

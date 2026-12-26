@@ -272,37 +272,45 @@ fn apply(
                 progression::grant_technology(r, w, owner, tech.kind);
             }
         }
-        Reward::Eurekas(n) => boosts(
-            r,
-            w,
-            owner,
-            n,
-            r.techs
-                .iter()
-                .filter(|d| {
-                    d.has_boost && !p.has_tech(d.kind) && !p.tech_boosts.contains(d.kind.index())
-                })
-                .map(|d| (d.era, d.collection_index, d.kind))
-                .collect(),
-            progression::boost_tech,
-        ),
-        Reward::Inspirations(n) => boosts(
-            r,
-            w,
-            owner,
-            n,
-            r.civics
-                .iter()
-                .filter(|d| {
-                    d.has_boost && !p.has_civic(d.kind) && !p.civic_boosts.contains(d.kind.index())
-                })
-                .map(|d| (d.era, d.collection_index, d.kind))
-                .collect(),
-            progression::boost_civic,
-        ),
+        Reward::Eurekas(n) => eurekas(r, w, owner, n),
+        Reward::Inspirations(n) => inspirations(r, w, owner, n),
     }
 }
 
+pub(crate) fn eurekas(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
+    let p = w.state().players().get(owner).unwrap();
+    boosts(
+        r,
+        w,
+        owner,
+        n,
+        r.techs
+            .iter()
+            .filter(|d| {
+                d.has_boost && !p.has_tech(d.kind) && !p.tech_boosts.contains(d.kind.index())
+            })
+            .map(|d| (d.era, d.collection_index, d.kind))
+            .collect(),
+        progression::boost_tech,
+    )
+}
+pub(crate) fn inspirations(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {
+    let p = w.state().players().get(owner).unwrap();
+    boosts(
+        r,
+        w,
+        owner,
+        n,
+        r.civics
+            .iter()
+            .filter(|d| {
+                d.has_boost && !p.has_civic(d.kind) && !p.civic_boosts.contains(d.kind.index())
+            })
+            .map(|d| (d.era, d.collection_index, d.kind))
+            .collect(),
+        progression::boost_civic,
+    )
+}
 // Both draws use the same earliest eligible era, even if only one item remains.
 fn boosts<K>(
     r: &CompiledRules,

@@ -131,6 +131,7 @@ pub struct BuildingDef {
     #[serde(default)]
     pub completes_district: bool,
     #[serde(default)]
+    pub training: Option<crate::training::Training>,
     pub encampment_building: Option<EncampmentBuilding>,
     pub regional: Option<RegionalBuilding>,
     pub powered_amenities: i32,

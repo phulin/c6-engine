@@ -49,7 +49,7 @@ impl EnvoyBuilding {
             "workshop" => (Industrial, 1),
             "factory" => (Industrial, 2),
             "coal_power_plant" | "oil_power_plant" | "nuclear_power_plant" => (Industrial, 3),
-            "barracks" | "stable" => (Militaristic, 1),
+            "barracks" | "basilikoi_paides" | "stable" => (Militaristic, 1),
             "armory" => (Militaristic, 2),
             "military_academy" => (Militaristic, 3),
             "consulate" => return Some(Self::Consulate),

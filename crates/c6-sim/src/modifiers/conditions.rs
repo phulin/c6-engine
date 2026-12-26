@@ -19,6 +19,28 @@ pub(super) fn predicate_matches(
                 && id != ctx.player
                 && state.is_at_war(ctx.player, id)
         }),
+        Predicate::HasWorldWonder => ctx.city.is_some_and(|city| {
+            rules
+                .wonders
+                .iter()
+                .any(|d| state.wonder_city(d.kind) == Some(city))
+        }),
+        Predicate::NearbyFriendlyUnit(kind) => {
+            ctx.plot.is_some_and(|p| {
+                state.units().iter().any(|(_, u)| {
+                    u.kind == *kind
+                        && state.board().geometry().distance(p, u.plot) <= 1
+                        && (u.owner == ctx.player
+                            || state
+                                .diplomacy()
+                                .allies(ctx.player)
+                                .any(|(ally, _)| ally == u.owner)
+                            || (state.players().get(u.owner).is_some_and(|other| {
+                                other.kind == c6_state::PlayerKind::CityState
+                            }) && state.suzerain(u.owner) == Some(ctx.player)))
+                })
+            })
+        }
         Predicate::InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
             ctx.city
                 .or_else(|| ctx.plot.and_then(|p| state.board().city_owner(p)))
@@ -552,10 +574,7 @@ pub(super) fn predicate_matches(
             .is_some_and(|c| {
                 c.districts.iter().any(|&did| {
                     state.districts().get(did).is_some_and(|d| {
-                        (d.kind == *kind
-                            || rules
-                                .leader(state.players().get(ctx.player).and_then(|p| p.leader))
-                                .is_some_and(|l| l.district(*kind) == d.kind))
+                        (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
                             && d.completed
                             && !d.pillaged
                     })

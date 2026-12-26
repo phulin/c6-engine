@@ -76,6 +76,13 @@ pub(super) fn take_city(
             c.population =
                 (i32::from(c.population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         });
+        if w.state()
+            .players()
+            .get(previous_owner)
+            .is_some_and(|p| p.kind != PlayerKind::FreeCities)
+        {
+            crate::traits::conquered(rules, w, owner, city);
+        }
         economy::reassign_citizens(rules, w, city);
         crate::diplomacy::congress::emergency::hostile::captured(rules, w, city, previous_owner);
     } else {

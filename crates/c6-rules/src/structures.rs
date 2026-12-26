@@ -5,7 +5,8 @@ use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
     use GreatPersonClass::*;
     match key {
-        "barracks" | "stable" | "ordu" | "armory" | "military_academy" | "tlachtli" => {
+        "barracks" | "basilikoi_paides" | "stable" | "ordu" | "armory" | "military_academy"
+        | "tlachtli" => {
             vec![(General, 1)]
         }
         "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
@@ -199,6 +200,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,Open),
             };
             r.buildings.push(BuildingDef {
+                training: ($key=="basilikoi_paides").then_some(crate::training::Training::Basilikoi),
                 envoy:crate::EnvoyBuilding::stock($key,$worship),
                 encampment_building: match $key {
                     "barracks" | "basilikoi_paides" => Some(crate::EncampmentBuilding::Barracks),
@@ -357,6 +359,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     }
     building!("sukiennice", "Sukiennice", "commercial_hub", Tech("currency"), 120, 0, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 2, 0, 0, 0), 0, Yields::ZERO);
 
+    building!("basilikoi_paides", "Basilikoi Paides", "encampment", Tech("bronze_working"), 90, 1, 1, 0, 0, 0, true, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     if r.content.ethiopia {
         links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);
@@ -371,7 +374,11 @@ pub(crate) fn install(r: &mut Ruleset) {
             });
         }
     }
-    for key in ["barracks", "stable", "ordu", "armory", "military_academy"] {
+    r.buildings[id("basilikoi_paides").index()].modifiers.push(ModifierDef {
+        target:TargetKind::City,channel:Channel::TrainedSciencePercent,predicate:Predicate::Always,op:ModifierOp::AddPercent(25)
+    });
+    links(&mut r.buildings[id("basilikoi_paides").index()], &[], &[id("stable")]);
+    for key in ["barracks", "basilikoi_paides", "stable", "ordu", "armory", "military_academy"] {
         r.buildings[id(key).index()].modifiers.push(ModifierDef {
             target: TargetKind::City,
             channel: Channel::StockpileCapacity,

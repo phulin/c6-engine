@@ -54,6 +54,20 @@ pub(crate) fn acquired(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
     );
 }
 
+pub(crate) fn conquered(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    city: CityId,
+) {
+    apply(
+        rules,
+        w,
+        EvalContext::for_city(owner, city),
+        Event::Conquered,
+    );
+}
+
 pub(crate) fn route_started(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -186,6 +200,7 @@ pub(crate) fn camp(
 
 #[derive(Clone, Copy)]
 enum Event {
+    Conquered,
     Start,
     Acquired(CityId),
     Route(CityId),
@@ -201,6 +216,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
     let owner = ctx.player;
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let hook = match event {
+        Event::Conquered => ModifierHook::CityConquered,
         Event::Start => ModifierHook::GameStart,
         Event::Acquired(_) => ModifierHook::CityAcquired,
         Event::Route(_) => ModifierHook::RouteStarted,
@@ -219,6 +235,19 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             unreachable!()
         };
         match (event, grant) {
+            (Event::Conquered, Grant::CaptureEureka) => {
+                crate::movement::villages::eurekas(rules, w, owner, 1)
+            }
+            (Event::Conquered, Grant::CaptureInspiration) => {
+                crate::movement::villages::inspirations(rules, w, owner, 1)
+            }
+            (Event::Conquered, Grant::CaptureHeal(amount)) => {
+                for id in w.state().players().get(owner).unwrap().units.clone() {
+                    w.edit_unit(id, |u| {
+                        u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
+                    });
+                }
+            }
             (Event::Start, Grant::StartTech(k)) => {
                 let mut p = w.player_mut(owner).unwrap();
                 p.insert_tech(k);

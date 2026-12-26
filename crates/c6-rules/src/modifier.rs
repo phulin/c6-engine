@@ -210,6 +210,9 @@ pub enum Channel {
     MilitaryToWildcard,
     MaxWarmongerPercent,
     MartialLawLoyalty,
+    SupportPercent,
+    GeneralPointsOnKill,
+    TrainedSciencePercent,
     ImprovedRouteLevel,
 }
 }
@@ -226,6 +229,8 @@ impl Channel {
             | WonderProductionPercent
             | UnitPurchaseDiscount
             | PeaceConcertPercent
+            | SupportPercent
+            | TrainedSciencePercent
             | FlankingPercent
             | WearinessPercent
             | MaxWarmongerPercent
@@ -517,7 +522,7 @@ impl ModifierDef {
             | ModifierHook::TechCompleted => TargetKind::Player,
             ModifierHook::CityAcquired | ModifierHook::RouteStarted => TargetKind::City,
             ModifierHook::TraderMoved => TargetKind::Plot,
-            ModifierHook::CityFounded => TargetKind::City,
+            ModifierHook::CityFounded | ModifierHook::CityConquered => TargetKind::City,
             ModifierHook::UnitDefeated | ModifierHook::CampCleared => TargetKind::Unit,
         };
         Self {

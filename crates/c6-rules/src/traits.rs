@@ -72,6 +72,12 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Macedon => vec![
+            ModifierDef::grant(CaptureEureka, HasDistrict(ids.encampment)),
+            ModifierDef::grant(CaptureEureka, HasDistrict(ids.campus)),
+            ModifierDef::grant(CaptureInspiration, HasDistrict(ids.holy_site)),
+            ModifierDef::grant(CaptureInspiration, HasDistrict(ids.theater_square)),
+        ],
         C::Persia => vec![
             player(ImprovedRouteLevel, 1),
             effect(
@@ -327,6 +333,10 @@ pub(crate) fn populate(
     };
     def.abilities = match def.leader {
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
+        Leader::Alexander => vec![
+            player(WearinessPercent, -100),
+            ModifierDef::grant(CaptureHeal(100), HasWorldWonder),
+        ],
         Leader::Cyrus => vec![
             city(MartialLawLoyalty, Always, 5),
             effect(Unit, MovementAllowance, RecentSurpriseWar, Add(2)),

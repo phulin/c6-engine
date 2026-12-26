@@ -412,8 +412,17 @@ pub(super) fn unit_strength_q8(
             defender_plot,
             attacking,
         );
-        let percent = if attacking && allies > 0 {
-            modifiers::unit_bonus(rules, state, unit, Channel::FlankingPercent)
+        let percent = if allies > 0 {
+            modifiers::unit_bonus(
+                rules,
+                state,
+                unit,
+                if attacking {
+                    Channel::FlankingPercent
+                } else {
+                    Channel::SupportPercent
+                },
+            )
         } else {
             0
         };

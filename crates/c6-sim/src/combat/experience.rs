@@ -177,6 +177,10 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let class = r.unit(victor.kind).promotion_class;
     let strength = air::combat_base(r, s, victim);
     let faith = strength * modifiers::unit_bonus(r, s, victor, Channel::KillFaithPercent) / 100;
+    let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
+    if points > 0 && great_people::can_earn_class(r, s, owner, GreatPersonClass::General) {
+        great_people::change_points(r, w, owner, GreatPersonClass::General, points * 100);
+    }
     if faith > 0 {
         *w.player_mut(owner).unwrap().faith_mut() += i64::from(faith) * 100;
     }

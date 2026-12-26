@@ -314,6 +314,8 @@ pub struct UnitFlags {
     #[serde(default)]
     pub protects_traders: bool,
     pub force_retreat: bool,
+    pub free_promotion: bool,
+    pub basilikoi_cavalry: bool,
     pub can_spread_religion: bool,
     #[serde(default)]
     pub evangelize_belief: bool,

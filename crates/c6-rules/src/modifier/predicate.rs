@@ -58,6 +58,8 @@ pub enum Predicate {
     RecentCityLiberation,
     RecentTerritorialWar,
     RecentSurpriseWar,
+    NearbyFriendlyUnit(UnitKind),
+    HasWorldWonder,
     Builder,
     Settler,
     MilitaryUnit,

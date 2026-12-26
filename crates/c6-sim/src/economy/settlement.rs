@@ -358,6 +358,9 @@ pub(super) fn apply_production(
 ) -> Option<ProductionItem> {
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
+        if let ProductionItem::Unit(kind) = item {
+            trained_yields(rules, world, city_id, kind);
+        }
         super::construction::finish_funded(rules, world, runtime, city_id, item);
         super::queue::activate_front(rules, world, city_id);
         if let ProductionItem::Unit(kind) = item
@@ -370,10 +373,31 @@ pub(super) fn apply_production(
                 &EvalContext::for_city(city.owner, city_id),
             )
         {
+            trained_yields(rules, world, city_id, kind);
             super::construction::grant_unit(rules, world, None, city_id, kind);
         }
     }
     finished
+}
+
+// Award once for each queue completion copy, using base unit cost.
+// Gold and Faith purchases do not pass through the production queue.
+fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c6_core::UnitKind) {
+    let def = r.unit(kind);
+    if def.formation == c6_rules::FormationClass::Civilian {
+        return;
+    }
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let pct = modifiers::sum_i32(
+        r,
+        w.state(),
+        TargetKind::City,
+        Channel::TrainedSciencePercent,
+        &EvalContext::for_city(owner, city),
+    );
+    if pct > 0 {
+        crate::progression::credit_science(r, w, owner, def.cost * pct);
+    }
 }
 
 pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -> bool {

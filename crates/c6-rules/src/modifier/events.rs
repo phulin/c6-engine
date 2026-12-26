@@ -9,6 +9,7 @@ pub enum ModifierHook {
     GameStart,
     CityFounded,
     CityAcquired,
+    CityConquered,
     RouteStarted,
     TraderMoved,
     TechCompleted,
@@ -58,12 +59,16 @@ pub enum Grant {
     },
     Heal(CombatTrigger, i16),
     CampFaith(i32),
+    CaptureEureka,
+    CaptureInspiration,
+    CaptureHeal(i16),
 }
 
 impl Grant {
     pub const fn hook(self) -> ModifierHook {
         use Grant::*;
         match self {
+            CaptureEureka | CaptureInspiration | CaptureHeal(_) => ModifierHook::CityConquered,
             StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
             DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {
                 ModifierHook::DedicationSelected

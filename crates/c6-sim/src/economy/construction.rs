@@ -615,6 +615,21 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    let mut training = c6_rules::training::TrainingFlags::default();
+    if let Some(c) = world.state().cities().get(city_id) {
+        for i in c.buildings.iter_ones() {
+            let b = &rules.buildings[i];
+            if let Some(t) = b.training
+                && c.has_operating_building(b.kind)
+                && t.accepts(def)
+            {
+                training.insert(t);
+            }
+        }
+    }
+    if training != Default::default() {
+        world.edit_unit_grants(unit, |g| g.training.merge(training));
+    }
     crate::progression::unit_created(rules, world, unit);
     crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);

@@ -18,11 +18,22 @@ pub enum Training {
     MysteriousCurrents,
     WaterOfLife,
     Lysefjord,
+    Basilikoi,
 }
 
 impl Training {
     pub fn accepts(self, unit: &UnitDef) -> bool {
         match self {
+            Self::Basilikoi => {
+                unit.flags.basilikoi_cavalry
+                    || matches!(
+                        unit.class,
+                        UnitClass::Melee
+                            | UnitClass::Ranged
+                            | UnitClass::AntiCavalry
+                            | UnitClass::Siege
+                    )
+            }
             Self::Altitude => unit.domain == Domain::Land && unit.class == UnitClass::Religious,
             Self::Alpine => unit.domain == Domain::Land && unit.military_ability_class(),
             Self::SpearOfFionn => {
@@ -71,6 +82,7 @@ impl TrainingFlags {
         }
         [
             (Timur, 25),
+            (Basilikoi, 25),
             (JohnMonash, 75),
             (VijayaWimalaratne, 100),
             (SergeyGorshkov, 100),

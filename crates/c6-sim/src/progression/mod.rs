@@ -42,6 +42,9 @@ pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core:
     let u = s.units().get(id).unwrap();
     let (owner, kind) = (u.owner, u.kind);
     if !s.diplomacy().is_levied(id) {
+        if r.unit(kind).flags.free_promotion {
+            w.edit_unit(id, |u| u.xp = u.xp_for_next_level());
+        }
         ages::military::created(r, w, owner, kind);
     }
     boosts::unit_created(r, w, owner, kind);
