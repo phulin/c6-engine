@@ -30,6 +30,18 @@ pub struct StockIds {
     pub infantry: UnitKind,
     pub galley: UnitKind,
     pub caravel: UnitKind,
+    pub trader: UnitKind,
+    pub missionary: UnitKind,
+    pub apostle: UnitKind,
+    pub great_prophet: UnitKind,
+    pub great_general: UnitKind,
+    // Beliefs
+    pub belief_religious_settlements: c6_core::BeliefId,
+    pub belief_fertility_rites: c6_core::BeliefId,
+    pub belief_god_of_craftsmen: c6_core::BeliefId,
+    pub belief_tithe: c6_core::BeliefId,
+    pub belief_choral_music: c6_core::BeliefId,
+    pub belief_work_ethic: c6_core::BeliefId,
     // Districts
     pub city_center: DistrictKind,
     pub campus: DistrictKind,
@@ -468,6 +480,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
                        yields: Yields,
                        housing_hundredths: i32,
                        defense: i32,
+                       plunder: PlunderKind,
                        hills: bool,
                        water_only: bool,
                        allowed: u8|
@@ -482,6 +495,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             yields,
             housing_hundredths,
             defense_bonus: defense,
+            plunder,
             requires_hills: hills,
             water_only,
             allowed_terrains: allowed,
@@ -490,15 +504,15 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         kind
     };
 
-    let farm = add_imp("farm", "Farm", None, Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, false, false, fertile);
-    let mine = add_imp("mine", "Mine", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, true, false, land);
-    let quarry = add_imp("quarry", "Quarry", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, false, false, land);
-    let pasture = add_imp("pasture", "Pasture", Some(animal_husbandry), Yields::whole(0, 1, 0, 0, 0, 0), 50, 0, false, false, land);
-    let camp = add_imp("camp", "Camp", Some(animal_husbandry), Yields::whole(0, 0, 1, 0, 0, 0), 50, 0, false, false, land);
-    let plantation = add_imp("plantation", "Plantation", Some(irrigation), Yields::whole(0, 0, 2, 0, 0, 0), 50, 0, false, false, land);
-    let fishing_boats = add_imp("fishing_boats", "Fishing Boats", Some(sailing), Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, false, true, water);
-    let lumber_mill = add_imp("lumber_mill", "Lumber Mill", Some(construction), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, false, false, land);
-    let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, false, false, land);
+    let farm = add_imp("farm", "Farm", None, Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, PlunderKind::Heal, false, false, fertile);
+    let mine = add_imp("mine", "Mine", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, true, false, land);
+    let quarry = add_imp("quarry", "Quarry", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, PlunderKind::Faith, false, false, land);
+    let pasture = add_imp("pasture", "Pasture", Some(animal_husbandry), Yields::whole(0, 1, 0, 0, 0, 0), 50, 0, PlunderKind::Faith, false, false, land);
+    let camp = add_imp("camp", "Camp", Some(animal_husbandry), Yields::whole(0, 0, 1, 0, 0, 0), 50, 0, PlunderKind::Gold, false, false, land);
+    let plantation = add_imp("plantation", "Plantation", Some(irrigation), Yields::whole(0, 0, 2, 0, 0, 0), 50, 0, PlunderKind::Faith, false, false, land);
+    let fishing_boats = add_imp("fishing_boats", "Fishing Boats", Some(sailing), Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, PlunderKind::Heal, false, true, water);
+    let lumber_mill = add_imp("lumber_mill", "Lumber Mill", Some(construction), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
+    let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
 
     // --- Resources ---
     let mut add_res = |key: &str,
@@ -542,7 +556,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
                         maint: i32,
                         tech: Option<TechKind>,
                         civic: Option<CivicKind>,
-                        citizen_yields: Yields|
+                        citizen_yields: Yields,
+                        trade_dom: Yields,
+                        trade_intl: Yields,
+                        gp_class: Option<GreatPersonClass>|
      -> DistrictKind {
         let kind = DistrictKind::new(r.districts.len() as u16);
         r.districts.push(DistrictDef {
@@ -557,6 +574,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             housing: 0,
             citizen_slots: if specialty { 1 } else { 0 },
             citizen_yields,
+            trade_domestic_yields: trade_dom,
+            trade_intl_yields: trade_intl,
+            gp_class,
             prereq_tech: tech,
             prereq_civic: civic,
             modifiers: Vec::new(),
@@ -564,16 +584,16 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         kind
     };
 
-    let city_center = add_dist("city_center", "City Center", false, true, false, 0, 0, None, None, Yields::ZERO);
-    let campus = add_dist("campus", "Campus", true, false, false, 54, 1, Some(writing), None, Yields::whole(0, 0, 0, 2, 0, 0));
-    let holy_site = add_dist("holy_site", "Holy Site", true, false, false, 54, 1, Some(astrology), None, Yields::whole(0, 0, 0, 0, 0, 2));
-    let commercial_hub = add_dist("commercial_hub", "Commercial Hub", true, false, false, 54, 0, Some(currency), None, Yields::whole(0, 0, 4, 0, 0, 0));
-    let harbor = add_dist("harbor", "Harbor", true, false, true, 54, 0, Some(sailing), None, Yields::whole(1, 0, 2, 0, 0, 0));
-    let encampment = add_dist("encampment", "Encampment", true, true, false, 54, 1, Some(bronze_working), None, Yields::whole(0, 2, 1, 0, 0, 0));
-    let theater_square = add_dist("theater_square", "Theater Square", true, false, false, 54, 1, None, Some(c_drama_and_poetry), Yields::whole(0, 0, 0, 0, 2, 0));
-    let industrial_zone = add_dist("industrial_zone", "Industrial Zone", true, false, false, 54, 1, Some(apprenticeship), None, Yields::whole(0, 2, 0, 0, 0, 0));
-    let entertainment_complex = add_dist("entertainment_complex", "Entertainment Complex", true, false, false, 54, 1, None, Some(c_games_and_recreation), Yields::ZERO);
-    let spaceport = add_dist("spaceport", "Spaceport", false, false, false, 1800, 0, Some(rocketry), None, Yields::ZERO);
+    let city_center = add_dist("city_center", "City Center", false, true, false, 0, 0, None, None, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    let campus = add_dist("campus", "Campus", true, false, false, 54, 1, Some(writing), None, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
+    let holy_site = add_dist("holy_site", "Holy Site", true, false, false, 54, 1, Some(astrology), None, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), Some(GreatPersonClass::Prophet));
+    let commercial_hub = add_dist("commercial_hub", "Commercial Hub", true, false, false, 54, 0, Some(currency), None, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
+    let harbor = add_dist("harbor", "Harbor", true, false, true, 54, 0, Some(sailing), None, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
+    let encampment = add_dist("encampment", "Encampment", true, true, false, 54, 1, Some(bronze_working), None, Yields::whole(0, 2, 1, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::General));
+    let theater_square = add_dist("theater_square", "Theater Square", true, false, false, 54, 1, None, Some(c_drama_and_poetry), Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), Some(GreatPersonClass::Writer));
+    let industrial_zone = add_dist("industrial_zone", "Industrial Zone", true, false, false, 54, 1, Some(apprenticeship), None, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    let entertainment_complex = add_dist("entertainment_complex", "Entertainment Complex", true, false, false, 54, 1, None, Some(c_games_and_recreation), Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
+    let spaceport = add_dist("spaceport", "Spaceport", false, false, false, 1800, 0, Some(rocketry), None, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
 
     // --- Buildings ---
     let mut add_bldg = |key: &str,
@@ -674,6 +694,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 80,
         cost_progression: 30,
+        faith_cost: 0,
         population_cost: 1,
         maintenance: 0,
         charges: 1,
@@ -706,6 +727,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 50,
         cost_progression: 4,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 0,
         charges: 3,
@@ -738,6 +760,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 30,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 0,
         charges: 0,
@@ -766,6 +789,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 40,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 0,
         charges: 0,
@@ -794,6 +818,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 1,
         cost: 35,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 0,
         charges: 0,
@@ -822,6 +847,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 2,
         cost: 60,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 1,
         charges: 0,
@@ -850,6 +876,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 65,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 1,
         charges: 0,
@@ -878,6 +905,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 65,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 1,
         charges: 0,
@@ -906,6 +934,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 80,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 2,
         charges: 0,
@@ -934,6 +963,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 90,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 2,
         charges: 0,
@@ -962,6 +992,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 2,
         cost: 120,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 2,
         charges: 0,
@@ -990,6 +1021,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 220,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 4,
         charges: 0,
@@ -1018,6 +1050,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 2,
         cost: 180,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 3,
         charges: 0,
@@ -1046,6 +1079,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 240,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 4,
         charges: 0,
@@ -1074,6 +1108,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 430,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 6,
         charges: 0,
@@ -1102,6 +1137,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 65,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 1,
         charges: 0,
@@ -1130,6 +1166,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         range: 0,
         cost: 240,
         cost_progression: 0,
+        faith_cost: 0,
         population_cost: 0,
         maintenance: 4,
         charges: 0,
@@ -1142,6 +1179,170 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         flags: UnitFlags {
             can_enter_ocean: true,
             ..melee_flags
+        },
+        modifiers: Vec::new(),
+    });
+
+    let trader = add_unit(UnitDef {
+        kind: UnitKind::NONE,
+        key: "trader".into(),
+        name: "Trader".into(),
+        era: Era::Ancient,
+        domain: Domain::Land,
+        class: UnitClass::Civilian,
+        formation: FormationClass::Civilian,
+        base_movement: 2,
+        sight: 2,
+        melee: 0,
+        ranged: 0,
+        bombard: 0,
+        range: 0,
+        cost: 40,
+        faith_cost: 0,
+        cost_progression: 0,
+        population_cost: 0,
+        maintenance: 0,
+        charges: 0,
+        prereq_tech: None,
+        prereq_civic: Some(c_foreign_trade),
+        prereq_resource: None,
+        resource_cost: 0,
+        obsolete_tech: None,
+        upgrade_to: None,
+        flags: UnitFlags {
+            is_trader: true,
+            ignores_closed_borders: true,
+            ..UnitFlags::default()
+        },
+        modifiers: Vec::new(),
+    });
+    let missionary = add_unit(UnitDef {
+        kind: UnitKind::NONE,
+        key: "missionary".into(),
+        name: "Missionary".into(),
+        era: Era::Ancient,
+        domain: Domain::Land,
+        class: UnitClass::Religious,
+        formation: FormationClass::Civilian,
+        base_movement: 4,
+        sight: 2,
+        melee: 0,
+        ranged: 0,
+        bombard: 0,
+        range: 0,
+        cost: 0,
+        faith_cost: 75,
+        cost_progression: 0,
+        population_cost: 0,
+        maintenance: 0,
+        charges: 3,
+        prereq_tech: None,
+        prereq_civic: None,
+        prereq_resource: None,
+        resource_cost: 0,
+        obsolete_tech: None,
+        upgrade_to: None,
+        flags: UnitFlags {
+            can_spread_religion: true,
+            ignores_closed_borders: true,
+            ..UnitFlags::default()
+        },
+        modifiers: Vec::new(),
+    });
+    let apostle = add_unit(UnitDef {
+        kind: UnitKind::NONE,
+        key: "apostle".into(),
+        name: "Apostle".into(),
+        era: Era::Classical,
+        domain: Domain::Land,
+        class: UnitClass::Religious,
+        formation: FormationClass::Civilian,
+        base_movement: 4,
+        sight: 2,
+        melee: 0,
+        ranged: 0,
+        bombard: 0,
+        range: 0,
+        cost: 0,
+        faith_cost: 200,
+        cost_progression: 0,
+        population_cost: 0,
+        maintenance: 0,
+        charges: 3,
+        prereq_tech: None,
+        prereq_civic: None,
+        prereq_resource: None,
+        resource_cost: 0,
+        obsolete_tech: None,
+        upgrade_to: None,
+        flags: UnitFlags {
+            can_spread_religion: true,
+            ignores_closed_borders: true,
+            ..UnitFlags::default()
+        },
+        modifiers: Vec::new(),
+    });
+    let great_prophet = add_unit(UnitDef {
+        kind: UnitKind::NONE,
+        key: "great_prophet".into(),
+        name: "Great Prophet".into(),
+        era: Era::Ancient,
+        domain: Domain::Land,
+        class: UnitClass::Civilian,
+        formation: FormationClass::Civilian,
+        base_movement: 4,
+        sight: 2,
+        melee: 0,
+        ranged: 0,
+        bombard: 0,
+        range: 0,
+        cost: 0,
+        faith_cost: 0,
+        cost_progression: 0,
+        population_cost: 0,
+        maintenance: 0,
+        charges: 1,
+        prereq_tech: None,
+        prereq_civic: None,
+        prereq_resource: None,
+        resource_cost: 0,
+        obsolete_tech: None,
+        upgrade_to: None,
+        flags: UnitFlags {
+            can_found_religion: true,
+            ..UnitFlags::default()
+        },
+        modifiers: Vec::new(),
+    });
+    let great_general = add_unit(UnitDef {
+        kind: UnitKind::NONE,
+        key: "great_general".into(),
+        name: "Great General".into(),
+        era: Era::Classical,
+        domain: Domain::Land,
+        class: UnitClass::Civilian,
+        formation: FormationClass::Civilian,
+        base_movement: 4,
+        sight: 2,
+        melee: 0,
+        ranged: 0,
+        bombard: 0,
+        range: 0,
+        cost: 0,
+        faith_cost: 0,
+        cost_progression: 0,
+        population_cost: 0,
+        maintenance: 0,
+        charges: 1,
+        prereq_tech: None,
+        prereq_civic: None,
+        prereq_resource: None,
+        resource_cost: 0,
+        obsolete_tech: None,
+        upgrade_to: None,
+        flags: UnitFlags {
+            general_aura: true,
+            ..UnitFlags::default()
         },
         modifiers: Vec::new(),
     });
@@ -1497,6 +1698,62 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, 3);
     let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, 4);
 
+    // --- Beliefs (Pantheons, Founder, Follower) ---
+    let mut add_belief = |key: &str, name: &str, kind: BeliefKind, yields: Yields, combat: i32| {
+        let id = c6_core::BeliefId::new(r.beliefs.len() as u32);
+        r.beliefs.push(BeliefDef {
+            id,
+            key: key.into(),
+            name: name.into(),
+            kind,
+            yields,
+            combat_bonus: combat,
+        });
+        id
+    };
+    let belief_religious_settlements = add_belief(
+        "religious_settlements",
+        "Religious Settlements",
+        BeliefKind::Pantheon,
+        Yields::whole(0, 0, 0, 0, 1, 0),
+        0,
+    );
+    let belief_fertility_rites = add_belief(
+        "fertility_rites",
+        "Fertility Rites",
+        BeliefKind::Pantheon,
+        Yields::whole(1, 0, 0, 0, 0, 0),
+        0,
+    );
+    let belief_god_of_craftsmen = add_belief(
+        "god_of_craftsmen",
+        "God of Craftsmen",
+        BeliefKind::Pantheon,
+        Yields::whole(0, 1, 0, 0, 0, 1),
+        0,
+    );
+    let belief_tithe = add_belief(
+        "tithe",
+        "Tithe",
+        BeliefKind::Founder,
+        Yields::whole(0, 0, 3, 0, 0, 0),
+        0,
+    );
+    let belief_choral_music = add_belief(
+        "choral_music",
+        "Choral Music",
+        BeliefKind::Follower,
+        Yields::whole(0, 0, 0, 0, 2, 0),
+        0,
+    );
+    let belief_work_ethic = add_belief(
+        "work_ethic",
+        "Work Ethic",
+        BeliefKind::Follower,
+        Yields::whole(0, 2, 0, 0, 0, 0),
+        0,
+    );
+
     let ids = StockIds {
         settler,
         builder,
@@ -1515,6 +1772,17 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         infantry,
         galley,
         caravel,
+        trader,
+        missionary,
+        apostle,
+        great_prophet,
+        great_general,
+        belief_religious_settlements,
+        belief_fertility_rites,
+        belief_god_of_craftsmen,
+        belief_tithe,
+        belief_choral_music,
+        belief_work_ethic,
         city_center,
         campus,
         holy_site,

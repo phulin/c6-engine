@@ -5,14 +5,15 @@
 use crate::{
     board::RememberedPlot,
     delta::{Delta, DeltaLog},
-    entities::{BarbarianCamp, City, District, Phase, Player, TradeRoute, Unit, Victory},
+    entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Unit, Victory},
     game::GameState,
 };
 use c6_core::{
-    BuildingKind, CityId, Direction, DistrictId, EntityId, ImprovementKind, NaturalWonderKind,
-    PlayerId, PlotId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
+    BeliefId, BuildingKind, CityId, Direction, DistrictId, EntityId, ImprovementKind,
+    NaturalWonderKind, PlayerId, PlotId, ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId,
+    UnitId, WonderKind,
 };
-use c6_rules::{Era, Feature, Terrain};
+use c6_rules::{Era, Feature, GreatPersonClass, Terrain};
 
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
@@ -73,9 +74,17 @@ impl<'a> WorldMut<'a> {
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;
+        if player.kind == crate::entities::PlayerKind::Major {
+            self.state.starting_majors = self.state.starting_majors.saturating_add(1);
+        }
         let inserted = self.state.players.insert(player);
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
+        // Keep tourism vectors sized to player count.
+        let n = self.state.players.slot_count();
+        for (_, p) in self.state.players.iter_mut() {
+            p.cumulative_tourism.resize(n, 0);
+        }
         self.deltas.push(Delta::FullRebuild);
         id
     }
@@ -96,11 +105,16 @@ impl<'a> WorldMut<'a> {
     pub fn update_player_sight(
         &mut self,
         player: PlayerId,
-        mut update: impl FnMut(&mut Player, &crate::board::Board),
+        mut update: impl FnMut(
+            &mut Player,
+            &crate::board::Board,
+            &c6_core::EntityStore<DistrictId, District>,
+        ),
     ) {
         let board = &self.state.board;
+        let districts = &self.state.districts;
         if let Some(p) = self.state.players.get_mut(player) {
-            update(p, board);
+            update(p, board, districts);
         }
     }
 
@@ -514,6 +528,35 @@ impl<'a> WorldMut<'a> {
 
     pub fn trade_routes_mut(&mut self) -> &mut c6_core::EntityStore<TradeRouteId, TradeRoute> {
         &mut self.state.trade_routes
+    }
+
+    // --- Religion & Great People ---
+
+    pub fn claim_pantheon(&mut self, player: PlayerId, belief: BeliefId) {
+        self.state.pantheons_claimed.insert(belief.index());
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.pantheon = Some(belief);
+        }
+    }
+
+    pub fn insert_religion(&mut self, mut religion: Religion) -> ReligionId {
+        let id = ReligionId::from_index(self.state.religions.slot_count());
+        religion.id = id;
+        let founder = religion.founder;
+        let holy = religion.holy_city;
+        self.state.religions.insert(religion);
+        if let Some(p) = self.state.players.get_mut(founder) {
+            p.religion = Some(id);
+        }
+        if let Some(c) = self.state.cities.get_mut(holy) {
+            c.add_religion_pressure(id, 400);
+        }
+        id
+    }
+
+    pub fn bump_gp_threshold(&mut self, class: GreatPersonClass, delta: i32) {
+        self.state.gp_thresholds[class as usize] =
+            self.state.gp_thresholds[class as usize].saturating_add(delta);
     }
 
     // --- Diplomacy ---

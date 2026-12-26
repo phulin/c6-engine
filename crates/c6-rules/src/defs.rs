@@ -190,6 +190,74 @@ pub enum PolicySlotKind {
     Wildcard = 3,
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlunderKind {
+    None = 0,
+    Gold = 1,
+    Faith = 2,
+    Heal = 3,
+    Science = 4,
+    Culture = 5,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BeliefKind {
+    Pantheon = 0,
+    Founder = 1,
+    Follower = 2,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GovernorKind {
+    Magnus = 0,
+    Pingala = 1,
+    Victor = 2,
+    Liang = 3,
+    Amani = 4,
+    Moksha = 5,
+    Reyna = 6,
+}
+
+impl GovernorKind {
+    pub const COUNT: usize = 7;
+    pub const ALL: [Self; 7] = [
+        Self::Magnus,
+        Self::Pingala,
+        Self::Victor,
+        Self::Liang,
+        Self::Amani,
+        Self::Moksha,
+        Self::Reyna,
+    ];
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GreatPersonClass {
+    General = 0,
+    Scientist = 1,
+    Merchant = 2,
+    Prophet = 3,
+    Writer = 4,
+}
+
+impl GreatPersonClass {
+    pub const COUNT: usize = 5;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BeliefDef {
+    pub id: c6_core::BeliefId,
+    pub key: String,
+    pub name: String,
+    pub kind: BeliefKind,
+    pub yields: Yields,
+    pub combat_bonus: i32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitFlags {
     pub exerts_zoc: bool,
@@ -203,6 +271,11 @@ pub struct UnitFlags {
     pub ignores_woods: bool,
     pub can_attack_after_moving: bool,
     pub can_enter_ocean: bool,
+    pub is_trader: bool,
+    pub can_spread_religion: bool,
+    pub can_found_religion: bool,
+    pub general_aura: bool,
+    pub ignores_closed_borders: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -222,6 +295,8 @@ pub struct UnitDef {
     pub range: u8,
     /// Production cost in whole hammers (stored *100 in economy calculations).
     pub cost: i32,
+    /// Faith purchase cost in whole faith (`0` if not faith-purchasable).
+    pub faith_cost: i32,
     /// Additional production cost per previously trained/purchased copy (e.g. +30 Settler, +4 Builder).
     pub cost_progression: i32,
     /// Population consumed on completion (`1` for Settler, requires pop >= 2).
@@ -269,6 +344,12 @@ pub struct DistrictDef {
     pub housing: i32,
     pub citizen_slots: u8,
     pub citizen_yields: Yields,
+    /// Yields granted to an incoming domestic Trade Route.
+    pub trade_domestic_yields: Yields,
+    /// Yields granted to an incoming international Trade Route.
+    pub trade_intl_yields: Yields,
+    /// Great Person class points generated per turn (`None` for non-GP districts).
+    pub gp_class: Option<GreatPersonClass>,
     pub prereq_tech: Option<TechKind>,
     pub prereq_civic: Option<CivicKind>,
     pub modifiers: Vec<ModifierDef>,
@@ -304,6 +385,7 @@ pub struct ImprovementDef {
     /// Housing in hundredths (`50` == +0.5 housing).
     pub housing_hundredths: i32,
     pub defense_bonus: i32,
+    pub plunder: PlunderKind,
     pub requires_hills: bool,
     pub water_only: bool,
     pub allowed_terrains: u8, // bitmask of Terrain
@@ -423,6 +505,7 @@ pub struct Ruleset {
     pub wonders: Vec<WonderDef>,
     pub promotions: Vec<PromotionDef>,
     pub projects: Vec<ProjectDef>,
+    pub beliefs: Vec<BeliefDef>,
 }
 
 impl Ruleset {
@@ -484,5 +567,10 @@ impl Ruleset {
     #[inline]
     pub fn project(&self, kind: ProjectKind) -> &ProjectDef {
         &self.projects[kind.index()]
+    }
+
+    #[inline]
+    pub fn belief(&self, id: c6_core::BeliefId) -> &BeliefDef {
+        &self.beliefs[id.index()]
     }
 }

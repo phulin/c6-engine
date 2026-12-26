@@ -5,14 +5,14 @@ use crate::{
     board::Board,
     delta::DeltaLog,
     diplomacy::DiplomacyMatrix,
-    entities::{BarbarianCamp, City, District, Phase, Player, TradeRoute, Unit, Victory},
+    entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Unit, Victory},
     world_mut::WorldMut,
 };
 use c6_core::{
-    CityId, DistrictId, EntityStore, PlayerId, PlotId, RngStreams, TradeRouteId, UnitId,
-    WonderKind,
+    BitMask64, CityId, DistrictId, EntityStore, PlayerId, PlotId, ReligionId, RngStreams,
+    TradeRouteId, UnitId, WonderKind,
 };
-use c6_rules::Era;
+use c6_rules::{Era, GreatPersonClass};
 use serde::{Deserialize, Serialize};
 
 pub const SNAPSHOT_VERSION: u32 = 1;
@@ -34,10 +34,14 @@ pub struct GameState {
     pub(crate) districts: EntityStore<DistrictId, District>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
+    pub(crate) religions: EntityStore<ReligionId, Religion>,
+    pub(crate) pantheons_claimed: BitMask64,
+    pub(crate) gp_thresholds: [i32; GreatPersonClass::COUNT],
     pub(crate) diplomacy: DiplomacyMatrix,
     pub(crate) camps: Vec<BarbarianCamp>,
     /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
     pub(crate) wonders_built: Vec<CityId>,
+    pub(crate) starting_majors: u8,
     pub(crate) rng: RngStreams,
 }
 
@@ -65,9 +69,13 @@ impl GameState {
             districts: EntityStore::new(),
             units: EntityStore::new(),
             trade_routes: EntityStore::new(),
+            religions: EntityStore::new(),
+            pantheons_claimed: BitMask64::EMPTY,
+            gp_thresholds: [6000; GreatPersonClass::COUNT],
             diplomacy: DiplomacyMatrix::default(),
             camps: Vec::new(),
             wonders_built: vec![CityId::NONE; wonder_count],
+            starting_majors: 0,
             rng: RngStreams::new(seed, map_seed),
         }
     }
@@ -145,6 +153,26 @@ impl GameState {
     #[inline]
     pub fn trade_routes(&self) -> &EntityStore<TradeRouteId, TradeRoute> {
         &self.trade_routes
+    }
+
+    #[inline]
+    pub fn religions(&self) -> &EntityStore<ReligionId, Religion> {
+        &self.religions
+    }
+
+    #[inline]
+    pub fn pantheons_claimed(&self) -> BitMask64 {
+        self.pantheons_claimed
+    }
+
+    #[inline]
+    pub fn gp_thresholds(&self) -> [i32; GreatPersonClass::COUNT] {
+        self.gp_thresholds
+    }
+
+    #[inline]
+    pub fn starting_majors(&self) -> u8 {
+        self.starting_majors
     }
 
     #[inline]

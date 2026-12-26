@@ -1,12 +1,13 @@
-//! Fast BitSet-based sight calculation, fog-of-war updates, and first-contact discovery.
+//! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
 use crate::runtime::SimRuntime;
-use c6_core::{BitSet, EntityId, PlayerId, PlotId};
+use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Terrain};
 use c6_state::{Board, GameState, RememberedPlot, WorldMut};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
+/// Stack-allocated frontier: zero heap allocations.
 fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut BitSet) {
     let geom = board.geometry();
     out.insert(origin.index());
@@ -14,7 +15,6 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
         return;
     }
     let elevated = board.is_hills(origin);
-    // Ring 1 is always visible around an observer.
     let ring1 = geom.neighbors_raw(origin);
     for p in ring1 {
         let Some(p) = p.into_option() else { continue };
@@ -23,19 +23,18 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
     if sight == 1 {
         return;
     }
-    // For sight >= 2, expand BFS rings up to `sight`, stopping propagation through blockers.
-    // A blocker at ring 1 still reveals itself, but blocks tiles behind it unless observer is elevated
-    // and blocker is not a mountain (elevated sees over single hills/woods, blocked by woods-on-hills or mountains).
-    let mut frontier: Vec<(PlotId, u32)> = Vec::with_capacity(24);
+    let mut frontier = [(PlotId::NONE, 0u32); 64];
+    let mut head = 0usize;
+    let mut tail = 0usize;
+
     for p in ring1 {
         let Some(p) = p.into_option() else { continue };
-        let blocked = is_los_blocker(board, p, elevated);
-        if !blocked {
-            frontier.push((p, 1));
+        if !is_los_blocker(board, p, elevated) {
+            frontier[tail] = (p, 1);
+            tail += 1;
         }
     }
-    let mut head = 0;
-    while head < frontier.len() {
+    while head < tail {
         let (cur, dist) = frontier[head];
         head += 1;
         if dist >= sight {
@@ -47,8 +46,9 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
                 continue;
             }
             out.insert(n.index());
-            if dist + 1 < sight && !is_los_blocker(board, n, elevated) {
-                frontier.push((n, dist + 1));
+            if dist + 1 < sight && tail < frontier.len() && !is_los_blocker(board, n, elevated) {
+                frontier[tail] = (n, dist + 1);
+                tail += 1;
             }
         }
     }
@@ -71,6 +71,7 @@ fn is_los_blocker(board: &Board, plot: PlotId, observer_elevated: bool) -> bool 
 
 /// Snapshot a live plot into a compact 12-byte `RememberedPlot` with strategic
 /// resources redacted if `player` hasn't unlocked their reveal tech.
+#[inline]
 pub fn snapshot_plot_for_player(
     rules: &CompiledRules,
     state: &GameState,
@@ -107,21 +108,24 @@ pub fn snapshot_plot_for_player(
     }
 }
 
-/// Recompute visibility for `players`, updating remembered tiles and recording first contacts.
-pub fn refresh_players(
+/// Recompute visibility for all players set in `player_mask`. Zero heap allocations per call.
+pub fn refresh_player_mask(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &mut SimRuntime,
-    players: &[PlayerId],
+    player_mask: BitMask64,
 ) {
+    if player_mask.is_empty() {
+        return;
+    }
     let plot_count = world.state().board().plot_count();
     if runtime.scratch.sight_buf.len() != plot_count {
         runtime.scratch.sight_buf = BitSet::new(plot_count);
     }
+    runtime.scratch.contacts.clear();
 
-    let mut contacts: Vec<(PlayerId, PlayerId)> = Vec::new();
-
-    for &pid in players {
+    for p_idx in player_mask.iter_ones() {
+        let pid = PlayerId::from_index(p_idx);
         let Some(player) = world.state().players().get(pid) else {
             continue;
         };
@@ -152,49 +156,81 @@ pub fn refresh_players(
             }
         }
 
-        // Snapshot visible plots & detect new contacts.
-        let mut updates: Vec<(PlotId, RememberedPlot)> = Vec::new();
+        // Detect first contacts across currently visible tiles into a single 64-bit mask.
+        let met_mask = world.state().diplomacy().met_mask(pid);
+        let mut new_contacts = BitMask64::EMPTY;
         for plot_idx in runtime.scratch.sight_buf.iter_ones() {
             let plot = PlotId::from_index(plot_idx);
-            updates.push((plot, snapshot_plot_for_player(rules, world.state(), pid, plot)));
             if let Some(owner) = world.state().board().owner(plot)
                 && owner != pid
-                && !world.state().diplomacy().has_met(pid, owner)
+                && !met_mask.contains(owner.index())
             {
-                contacts.push((pid, owner));
+                new_contacts.insert(owner.index());
             }
             for uid in runtime.units_at(plot) {
                 if let Some(u) = world.state().units().get(uid)
                     && u.owner != pid
-                    && !world.state().diplomacy().has_met(pid, u.owner)
+                    && !met_mask.contains(u.owner.index())
                 {
-                    contacts.push((pid, u.owner));
+                    new_contacts.insert(u.owner.index());
                 }
             }
         }
+        for other_idx in new_contacts.iter_ones() {
+            runtime.scratch.contacts.push((pid, PlayerId::from_index(other_idx)));
+        }
 
-        world.update_player_sight(pid, |p, _board| {
+        // Update player's visible, discovered, and remembered plots in-place (ZERO heap allocations).
+        let sight_buf = &runtime.scratch.sight_buf;
+        world.update_player_sight(pid, |p, b, districts| {
             p.visible.clear();
-            p.visible.union_with(&runtime.scratch.sight_buf);
-            p.discovered.union_with(&runtime.scratch.sight_buf);
-            for &(plot, snap) in &updates {
-                p.remembered[plot.index()] = snap;
+            p.visible.union_with(sight_buf);
+            p.discovered.union_with(sight_buf);
+            for plot_idx in sight_buf.iter_ones() {
+                let plot = PlotId::from_index(plot_idx);
+                let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
+                if resource.is_some()
+                    && let Some(reveal) = rules.resource(resource).reveal_tech
+                    && !p.has_tech(reveal)
+                {
+                    resource = c6_core::ResourceKind::NONE;
+                }
+                let district_kind = b
+                    .district(plot)
+                    .and_then(|did| districts.get(did))
+                    .map_or(c6_core::DistrictKind::NONE, |d| d.kind);
+                let owner_slot = b
+                    .owner(plot)
+                    .map_or(RememberedPlot::NONE_OWNER, |o| o.raw() as u8);
+                p.remembered[plot_idx] = RememberedPlot {
+                    terrain: b.terrain(plot),
+                    feature: b.feature(plot),
+                    hills: b.is_hills(plot),
+                    improvement_pillaged: b.is_improvement_pillaged(plot),
+                    route: b.route(plot),
+                    owner_slot,
+                    resource,
+                    improvement: b.improvement(plot).unwrap_or(c6_core::ImprovementKind::NONE),
+                    district_kind,
+                    wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
+                };
             }
         });
     }
 
-    for (a, b) in contacts {
+    let n_contacts = runtime.scratch.contacts.len();
+    for i in 0..n_contacts {
+        let (a, b) = runtime.scratch.contacts[i];
         world.set_met(a, b);
     }
 }
 
 pub fn refresh_all(rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &mut SimRuntime) {
-    let all: Vec<PlayerId> = world
-        .state()
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive)
-        .map(|(id, _)| id)
-        .collect();
-    refresh_players(rules, world, runtime, &all);
+    let mut mask = BitMask64::EMPTY;
+    for (id, p) in world.state().players().iter() {
+        if p.alive {
+            mask.insert(id.index());
+        }
+    }
+    refresh_player_mask(rules, world, runtime, mask);
 }

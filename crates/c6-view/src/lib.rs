@@ -5,10 +5,10 @@
 //! `RefCell`), zero engine signaling backdoors.
 
 use c6_core::{
-    CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, PlayerId, PlotId, PolicyKind,
-    PromotionKind, TechKind, UnitId, Yields,
+    BeliefId, CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, PlayerId, PlotId,
+    PolicyKind, PromotionKind, TechKind, UnitId, Yields,
 };
-use c6_rules::{AttackMode, CompiledRules, StockIds};
+use c6_rules::{AttackMode, BeliefKind, CompiledRules, GovernorKind, StockIds};
 use c6_sim::{
     Obligation, SimRuntime, Simulator,
     combat::{self, CombatForecast},
@@ -495,5 +495,45 @@ impl<'a> PlayerView<'a> {
 
     pub fn gold_purchase_cost(&self, city: CityId, item: ProductionItem) -> Option<i64> {
         economy::gold_purchase_cost_hundredths(self.rules, self.state, city, item)
+    }
+
+    pub fn can_upgrade_unit(&self, unit: UnitId) -> bool {
+        economy::actions::prepare_upgrade(self.rules, self.state, self.actor, unit).is_ok()
+    }
+
+    pub fn can_pillage(&self, unit: UnitId) -> bool {
+        economy::actions::prepare_pillage(self.rules, self.state, self.actor, unit).is_ok()
+    }
+
+    pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
+        self.state
+            .cities()
+            .ids()
+            .filter(|&cid| {
+                economy::trade::can_establish_route(self.rules, self.state, self.actor, trader, cid)
+                    .is_ok()
+            })
+            .collect()
+    }
+
+    pub fn available_pantheons(&self) -> Vec<BeliefId> {
+        if self.player.pantheon.is_some()
+            || self.player.faith < progression::religion::PANTHEON_FAITH_COST
+        {
+            return Vec::new();
+        }
+        self.rules
+            .beliefs
+            .iter()
+            .filter(|b| {
+                b.kind == BeliefKind::Pantheon
+                    && !self.state.pantheons_claimed().contains(b.id.index())
+            })
+            .map(|b| b.id)
+            .collect()
+    }
+
+    pub fn can_assign_governor(&self, governor: GovernorKind, city: CityId) -> bool {
+        diplomacy::loyalty::can_assign_governor(self.state, self.actor, governor, city).is_ok()
     }
 }

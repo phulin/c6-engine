@@ -95,3 +95,314 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
         assert!(view.is_visible(u.plot));
     }
 }
+
+#[test]
+fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
+    use c6_core::{MovementPoints, UnitId};
+    use c6_rules::{GovernorKind, Terrain, stock_rules};
+    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use std::sync::Arc;
+
+    let (rules, ids) = stock_rules();
+    let mut state = GameState::new(
+        11,
+        11,
+        100,
+        Board::new(12, 8, false, Terrain::Grassland),
+        rules.wonders.len(),
+    );
+    let mut deltas = DeltaLog::new();
+    let (p0, p1, u_warrior, u_pillager) = {
+        let mut w = state.world_mut(&mut deltas);
+        let p0 = w.add_player(Player::new(
+            PlayerId::NONE,
+            "Rome".into(),
+            PlayerKind::Major,
+            96,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        let p1 = w.add_player(Player::new(
+            PlayerId::NONE,
+            "Greece".into(),
+            PlayerKind::Major,
+            96,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
+        if let Some(p) = w.player_mut(p0) {
+            p.faith = 3000;
+            p.gold = 30_000;
+            p.techs.insert(ids.iron_working.index());
+            p.strategic_stock[ids.iron.index()] = 20;
+            p.governor_titles = 1;
+        }
+        let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
+        let s1 = w.state().board().geometry().plot_at(8, 3).unwrap();
+        let mp = MovementPoints::from_whole(2);
+        let mk = |owner, kind, plot| Unit {
+            id: UnitId::NONE,
+            owner,
+            kind,
+            plot,
+            hp: 100,
+            movement: mp,
+            movement_start: mp,
+            has_moved: false,
+            attacks_remaining: 1,
+            charges: 1,
+            xp: 0,
+            level: 0,
+            promotions: c6_core::BitMask64::EMPTY,
+            fortified_turns: 0,
+            embarked: false,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+            religion: None,
+        };
+        let set0 = w.spawn_unit(mk(p0, ids.settler, s0));
+        let set1 = w.spawn_unit(mk(p1, ids.settler, s1));
+        c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Rome".into());
+        c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Athens".into());
+
+        // Place p0 warrior inside own territory (upgrade test) and another p0 warrior on p1's mine (pillage test).
+        let u_warrior = w.spawn_unit(mk(p0, ids.warrior, s0));
+        let enemy_mine_plot = w
+            .state()
+            .board()
+            .geometry()
+            .neighbor(s1, c6_core::Direction::West)
+            .unwrap();
+        w.set_improvement(enemy_mine_plot, ids.mine);
+        let u_pillager = w.spawn_unit(mk(p0, ids.warrior, enemy_mine_plot));
+        w.set_war(p0, p1, true);
+        (p0, p1, u_warrior, u_pillager)
+    };
+    let _ = p1;
+
+    let mut sim = Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+    let cap0 = sim.state().players().get(p0).unwrap().capital;
+
+    // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
+    sim.execute(
+        p0,
+        Command::FoundPantheon {
+            belief: ids.belief_fertility_rites,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(p0).unwrap().faith, 500);
+    assert_eq!(
+        sim.state().players().get(p0).unwrap().pantheon,
+        Some(ids.belief_fertility_rites)
+    );
+
+    // 2. Governor assignment consumes title and boosts loyalty.
+    sim.execute(
+        p0,
+        Command::AssignGovernor {
+            governor: GovernorKind::Magnus,
+            city: cap0,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(p0).unwrap().governor_titles, 0);
+    assert!(c6_sim::diplomacy::loyalty::city_has_governor(
+        sim.state(),
+        cap0
+    ));
+
+    // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
+    sim.execute(p0, Command::UpgradeUnit { unit: u_warrior })
+        .unwrap();
+    assert_eq!(sim.state().units().get(u_warrior).unwrap().kind, ids.swordsman);
+    assert_eq!(sim.state().players().get(p0).unwrap().gold, 19_000);
+    assert_eq!(
+        sim.state().players().get(p0).unwrap().strategic_amount(ids.iron),
+        0
+    );
+
+    // 4. Pillage enemy Mine awards gold and marks improvement pillaged.
+    let gold_before = sim.state().players().get(p0).unwrap().gold;
+    sim.execute(p0, Command::Pillage { unit: u_pillager })
+        .unwrap();
+    assert!(sim.state().players().get(p0).unwrap().gold > gold_before);
+    let mine_plot = sim.state().units().get(u_pillager).unwrap().plot;
+    assert!(sim.state().board().is_improvement_pillaged(mine_plot));
+}
+
+#[test]
+fn phase3_trade_routes_religion_and_religious_victory() {
+    use c6_core::{MovementPoints, UnitId};
+    use c6_rules::{Terrain, stock_rules};
+    use c6_state::{
+        Board, DeltaLog, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
+    };
+    use std::sync::Arc;
+
+    let (rules, ids) = stock_rules();
+    let mut state = GameState::new(
+        21,
+        21,
+        100,
+        Board::new(14, 8, false, Terrain::Grassland),
+        rules.wonders.len(),
+    );
+    let mut deltas = DeltaLog::new();
+    let (p0, p1, trader, prophet, city1) = {
+        let mut w = state.world_mut(&mut deltas);
+        let p0 = w.add_player(Player::new(
+            PlayerId::NONE,
+            "Spain".into(),
+            PlayerKind::Major,
+            112,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        let p1 = w.add_player(Player::new(
+            PlayerId::NONE,
+            "France".into(),
+            PlayerKind::Major,
+            112,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        if let Some(p) = w.player_mut(p0) {
+            p.trade_capacity = 1;
+            p.faith = 30_000;
+        }
+        let s0 = w.state().board().geometry().plot_at(2, 3).unwrap();
+        let s1 = w.state().board().geometry().plot_at(6, 3).unwrap();
+        let mp = MovementPoints::from_whole(4);
+        let mk = |owner, kind, plot, charges| Unit {
+            id: UnitId::NONE,
+            owner,
+            kind,
+            plot,
+            hp: 100,
+            movement: mp,
+            movement_start: mp,
+            has_moved: false,
+            attacks_remaining: 0,
+            charges,
+            xp: 0,
+            level: 0,
+            promotions: c6_core::BitMask64::EMPTY,
+            fortified_turns: 0,
+            embarked: false,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+            religion: None,
+        };
+        let set0 = w.spawn_unit(mk(p0, ids.settler, s0, 1));
+        let set1 = w.spawn_unit(mk(p1, ids.settler, s1, 1));
+        let c0 = c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Madrid".into());
+        let c1 = c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Paris".into());
+
+        // Give Madrid a completed Holy Site.
+        let hs_plot = w
+            .state()
+            .board()
+            .geometry()
+            .neighbor(s0, c6_core::Direction::East)
+            .unwrap();
+        w.insert_district(District {
+            id: c6_core::DistrictId::NONE,
+            city: c0,
+            kind: ids.holy_site,
+            plot: hs_plot,
+            completed: true,
+            pillaged: false,
+            hp: 0,
+            max_hp: 0,
+            outer_hp: 0,
+            outer_max_hp: 0,
+        });
+        let trader = w.spawn_unit(mk(p0, ids.trader, s0, 0));
+        let prophet = w.spawn_unit(mk(p0, ids.great_prophet, hs_plot, 1));
+        (p0, p1, trader, prophet, c1)
+    };
+    let _ = p1;
+
+    let mut sim = Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+    let c0 = sim.state().players().get(p0).unwrap().capital;
+
+    // 1. Establish international trade route Madrid -> Paris, building Ancient Roads along path!
+    sim.execute(
+        p0,
+        Command::EstablishTradeRoute {
+            trader,
+            destination: city1,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().trade_routes().len(), 1);
+    assert!(c6_sim::economy::trade::city_trade_route_yields(sim.rules(), sim.state(), c0).gold > 0);
+
+    // 2. Found Religion with Great Prophet at Holy Site -> Madrid becomes Holy City!
+    sim.execute(
+        p0,
+        Command::FoundReligion {
+            prophet,
+            founder_belief: ids.belief_tithe,
+            follower_belief: ids.belief_choral_music,
+        },
+    )
+    .unwrap();
+    let rel_id = sim.state().players().get(p0).unwrap().religion.unwrap();
+    assert_eq!(sim.state().cities().get(c0).unwrap().majority_religion(), Some(rel_id));
+
+    // 3. Purchase Missionary with Faith (75 Faith = 7500), walk to Paris, Spread Religion -> Religious Victory!
+    sim.execute(
+        p0,
+        Command::PurchaseFaith {
+            city: c0,
+            unit: ids.missionary,
+        },
+    )
+    .unwrap();
+    let miss_id = sim
+        .state()
+        .players()
+        .get(p0)
+        .unwrap()
+        .units
+        .iter()
+        .copied()
+        .find(|&uid| sim.state().units().get(uid).unwrap().kind == ids.missionary)
+        .unwrap();
+    // Move Missionary 3 steps along Ancient Road to adjacent to Paris (1 MP left) and Spread Religion!
+    let adjacent_to_paris = sim
+        .state()
+        .board()
+        .geometry()
+        .plot_at(5, 3)
+        .unwrap();
+    sim.execute(
+        p0,
+        Command::MoveTo {
+            unit: miss_id,
+            destination: adjacent_to_paris,
+        },
+    )
+    .unwrap();
+    sim.execute(p0, Command::SpreadReligion { unit: miss_id })
+        .unwrap();
+    assert_eq!(
+        sim.state().victory().map(|v| v.kind),
+        Some(VictoryKind::Religion)
+    );
+}

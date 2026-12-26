@@ -81,7 +81,28 @@ impl Policy for HeuristicPolicy {
             }
         }
 
-        // 3. Send envoys to any met peaceable City-State.
+        // 3. Claim a Pantheon as soon as Faith >= 25.
+        if let Some(&belief) = view.available_pantheons().first() {
+            return Command::FoundPantheon { belief };
+        }
+
+        // 3b. Assign available Governor title to capital/frontier city.
+        if view.player().governor_titles > 0
+            && let Some((cid, _)) = view.owned_cities().next()
+        {
+            for gov in c6_rules::GovernorKind::ALL {
+                if view.player().governor_assignments[gov as usize].is_none()
+                    && view.can_assign_governor(gov, cid)
+                {
+                    return Command::AssignGovernor {
+                        governor: gov,
+                        city: cid,
+                    };
+                }
+            }
+        }
+
+        // 3c. Send envoys to any met peaceable City-State.
         if view.player().envoys_available > 0 {
             for (pid, pkind, at_war) in view.known_players() {
                 if pkind == PlayerKind::CityState && !at_war && view.can_send_envoy(pid) {
@@ -167,6 +188,31 @@ impl Policy for HeuristicPolicy {
                     return Command::MoveUnit { unit: uid, to };
                 }
                 continue;
+            }
+
+            // Trader: establish a trade route if idle in an owned city.
+            if def.flags.is_trader {
+                if let Some(&dest) = view.legal_trade_destinations(uid).first() {
+                    self.acted_units.push(uid);
+                    return Command::EstablishTradeRoute {
+                        trader: uid,
+                        destination: dest,
+                    };
+                }
+                self.acted_units.push(uid);
+                continue;
+            }
+
+            // Upgrade eligible units in friendly territory.
+            if view.can_upgrade_unit(uid) {
+                self.acted_units.push(uid);
+                return Command::UpgradeUnit { unit: uid };
+            }
+
+            // Pillage enemy improvements before moving/attacking.
+            if view.can_pillage(uid) {
+                self.acted_units.push(uid);
+                return Command::Pillage { unit: uid };
             }
 
             // Promote ready combat units.

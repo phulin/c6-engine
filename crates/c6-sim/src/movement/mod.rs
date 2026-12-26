@@ -152,7 +152,7 @@ pub fn evaluate_step(
         return Err(MoveError::Impassable);
     }
 
-    if !can_enter_territory(state, unit.owner, board.owner(to)) {
+    if !def.flags.ignores_closed_borders && !can_enter_territory(state, unit.owner, board.owner(to)) {
         return Err(MoveError::ClosedBorders);
     }
 

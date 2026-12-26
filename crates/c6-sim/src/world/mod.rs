@@ -286,6 +286,7 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
             embarked: false,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
+            religion: None,
         });
     };
 

@@ -1,0 +1,192 @@
+//! Unit upgrades (gold + strategic resource inside own territory) and tile/district pillaging.
+
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_rules::{CompiledRules, PlunderKind};
+use c6_state::{GameState, Unit, WorldMut};
+
+#[derive(Clone, Copy, Debug)]
+pub struct UpgradePlan {
+    pub unit: UnitId,
+    pub next_kind: UnitKind,
+    pub gold_cost_hundredths: i64,
+    pub resource: Option<(c6_core::ResourceKind, i32)>,
+}
+
+/// Standard Civ VI upgrade gold cost: `floor(1.5 * (new_cost - old_cost))` (min 10 gold).
+pub fn prepare_upgrade(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Result<UpgradePlan, &'static str> {
+    let unit = state.units().get(unit_id).ok_or("unknown unit")?;
+    if unit.owner != actor {
+        return Err("unit not owned");
+    }
+    if unit.movement.is_zero() || unit.acted_this_turn {
+        return Err("unit has no movement to upgrade");
+    }
+    if state.board().owner(unit.plot) != Some(actor) {
+        return Err("unit must be inside own territory to upgrade");
+    }
+    let old_def = rules.unit(unit.kind);
+    let next_kind = old_def.upgrade_to.ok_or("unit has no upgrade")?;
+    let new_def = rules.unit(next_kind);
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    if let Some(tech) = new_def.prereq_tech
+        && !player.has_tech(tech)
+    {
+        return Err("missing upgrade technology");
+    }
+    let diff = (new_def.cost - old_def.cost).max(0);
+    // Verified GS formula: base(10) + 2 * prod_diff, floor at 15, round down to multiple of 5.
+    let raw_gold = (10 + 2 * diff).max(15);
+    let gold_whole = raw_gold - (raw_gold % 5);
+    let gold_cost = (gold_whole as i64) * 100;
+    if player.gold < gold_cost {
+        return Err("insufficient gold to upgrade");
+    }
+    let resource = if let Some(rk) = new_def.prereq_resource
+        && new_def.resource_cost > 0
+        && old_def.prereq_resource != Some(rk)
+    {
+        let need = new_def.resource_cost as i32;
+        if player.strategic_amount(rk) < need {
+            return Err("insufficient strategic resource to upgrade");
+        }
+        Some((rk, need))
+    } else {
+        None
+    };
+
+    Ok(UpgradePlan {
+        unit: unit_id,
+        next_kind,
+        gold_cost_hundredths: gold_cost,
+        resource,
+    })
+}
+
+pub fn apply_upgrade(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePlan) {
+    let new_def = rules.unit(plan.next_kind);
+    if let Some(p) = world.player_mut(actor) {
+        p.gold -= plan.gold_cost_hundredths;
+        if let Some((rk, amt)) = plan.resource {
+            p.strategic_stock[rk.index()] -= amt;
+        }
+        if new_def.melee > p.highest_melee_strength {
+            p.highest_melee_strength = new_def.melee;
+        }
+        if new_def.ranged > p.highest_ranged_strength {
+            p.highest_ranged_strength = new_def.ranged;
+        }
+    }
+    world.edit_unit(plan.unit, |u| {
+        u.kind = plan.next_kind;
+        u.movement = MovementPoints::ZERO;
+        u.attacks_remaining = 0;
+        u.acted_this_turn = true;
+    });
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PillagePlan {
+    pub unit: UnitId,
+    pub plot: PlotId,
+    pub plunder: PlunderKind,
+}
+
+pub fn prepare_pillage(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Result<PillagePlan, &'static str> {
+    let unit = state.units().get(unit_id).ok_or("unknown unit")?;
+    if unit.owner != actor {
+        return Err("unit not owned");
+    }
+    let def = rules.unit(unit.kind);
+    if !def.is_combat() || unit.movement.is_zero() {
+        return Err("unit cannot pillage");
+    }
+    // Standard pillage costs 3 MP (or full allowance if unmoved).
+    let cost = MovementPoints::from_whole(3);
+    let allowance = if !unit.has_moved {
+        unit.movement_start
+    } else {
+        MovementPoints::from_quarters(u32::MAX)
+    };
+    if !unit.movement.can_enter(cost, allowance) {
+        return Err("insufficient movement to pillage");
+    }
+    let b = state.board();
+    let plot_owner = b.owner(unit.plot).ok_or("plot is unowned")?;
+    if !state.is_at_war(actor, plot_owner) {
+        return Err("must be at war with plot owner to pillage");
+    }
+    if let Some(imp) = b.improvement(unit.plot)
+        && !b.is_improvement_pillaged(unit.plot)
+    {
+        let plunder = rules.improvement(imp).plunder;
+        if plunder != PlunderKind::None {
+            return Ok(PillagePlan {
+                unit: unit_id,
+                plot: unit.plot,
+                plunder,
+            });
+        }
+    }
+    Err("nothing pillageable on plot")
+}
+
+pub fn apply_pillage(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plan: PillagePlan,
+) {
+    // Verified GS scaling: non-heal rewards scale up to 10x with max(%tech, %civic).
+    let progress_pct = world.state().players().get(actor).map_or(0i64, |p| {
+        let t = (p.techs.count() as i64 * 100) / rules.techs.len().max(1) as i64;
+        let c = (p.civics.count() as i64 * 100) / rules.civics.len().max(1) as i64;
+        t.max(c)
+    });
+    let scale = |base: i64| -> i64 { (base + (9 * base * progress_pct) / 100) * 100 };
+
+    world.set_improvement_pillaged(plan.plot, true);
+    world.edit_unit(plan.unit, |u| {
+        u.movement = u.movement.spend(MovementPoints::from_whole(3));
+        u.acted_this_turn = true;
+        if plan.plunder == PlunderKind::Heal {
+            u.hp = (u.hp + 50).min(Unit::MAX_HP);
+        }
+    });
+    match plan.plunder {
+        PlunderKind::Gold => {
+            let gain = scale(50);
+            if let Some(p) = world.player_mut(actor) {
+                p.gold += gain;
+            }
+        }
+        PlunderKind::Faith => {
+            let gain = scale(25);
+            if let Some(p) = world.player_mut(actor) {
+                p.faith += gain;
+            }
+        }
+        PlunderKind::Science => {
+            let gain = scale(25) as i32;
+            if let Some(p) = world.player_mut(actor) {
+                p.science_overflow += gain;
+            }
+        }
+        PlunderKind::Culture => {
+            let gain = scale(25) as i32;
+            if let Some(p) = world.player_mut(actor) {
+                p.culture_overflow += gain;
+            }
+        }
+        PlunderKind::Heal | PlunderKind::None => {}
+    }
+}

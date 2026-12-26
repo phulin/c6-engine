@@ -1,0 +1,241 @@
+//! Religion & Pantheons: Pantheon founding (25 Faith), Great Prophet religion
+//! founding, Missionary/Apostle spreading, passive pressure (radius 10), and
+//! Religious Victory evaluation.
+
+use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
+use c6_rules::{BeliefKind, CompiledRules};
+use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
+
+pub const PANTHEON_FAITH_COST: i64 = 2500; // 25 Faith
+pub const PASSIVE_PRESSURE_RADIUS: u32 = 10;
+
+pub fn can_found_pantheon(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    belief: BeliefId,
+) -> Result<(), &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    if p.pantheon.is_some() {
+        return Err("pantheon already founded");
+    }
+    if p.faith < PANTHEON_FAITH_COST {
+        return Err("need at least 25 faith for a pantheon");
+    }
+    let def = rules.belief(belief);
+    if def.kind != BeliefKind::Pantheon {
+        return Err("belief is not a pantheon");
+    }
+    if state.pantheons_claimed().contains(belief.index()) {
+        return Err("pantheon already claimed");
+    }
+    Ok(())
+}
+
+pub fn apply_found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: BeliefId) {
+    if let Some(p) = world.player_mut(actor) {
+        p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
+    }
+    world.claim_pantheon(actor, belief);
+}
+
+pub fn can_found_religion(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    prophet_id: UnitId,
+    founder_belief: BeliefId,
+    follower_belief: BeliefId,
+) -> Result<CityId, &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    if p.religion.is_some() {
+        return Err("religion already founded");
+    }
+    let u = state.units().get(prophet_id).ok_or("unknown unit")?;
+    if u.owner != actor || !rules.unit(u.kind).flags.can_found_religion {
+        return Err("unit cannot found religion");
+    }
+    if rules.belief(founder_belief).kind != BeliefKind::Founder
+        || rules.belief(follower_belief).kind != BeliefKind::Follower
+    {
+        return Err("invalid belief categories");
+    }
+    // Must stand on an owned Holy Site or City Center with a Holy Site.
+    let city_id = state
+        .board()
+        .city_owner(u.plot)
+        .ok_or("must be inside own city with a Holy Site")?;
+    let city = state.cities().get(city_id).ok_or("unknown city")?;
+    if city.owner != actor {
+        return Err("must be in own city");
+    }
+    let has_holy_site = city.districts.iter().any(|&did| {
+        state
+            .districts()
+            .get(did)
+            .is_some_and(|d| d.completed && rules.district(d.kind).key == "holy_site")
+    });
+    if !has_holy_site {
+        return Err("city requires a completed Holy Site");
+    }
+    Ok(city_id)
+}
+
+pub fn apply_found_religion(
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    prophet_id: UnitId,
+    holy_city: CityId,
+    founder_belief: BeliefId,
+    follower_belief: BeliefId,
+) -> ReligionId {
+    world.remove_unit(prophet_id);
+    world.insert_religion(Religion {
+        id: ReligionId::NONE,
+        founder: actor,
+        holy_city,
+        founder_belief,
+        follower_belief,
+    })
+}
+
+pub fn can_spread_religion(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Result<(CityId, ReligionId), &'static str> {
+    let u = state.units().get(unit_id).ok_or("unknown unit")?;
+    if u.owner != actor || !rules.unit(u.kind).flags.can_spread_religion {
+        return Err("unit cannot spread religion");
+    }
+    if u.charges == 0 || u.movement.is_zero() {
+        return Err("unit has no spread charges or movement");
+    }
+    let rel = u
+        .religion
+        .or_else(|| state.players().get(actor).and_then(|p| p.religion))
+        .ok_or("no religion associated with unit")?;
+    let geom = state.board().geometry();
+    let target = state
+        .cities()
+        .iter()
+        .find(|(_, c)| geom.distance(u.plot, c.plot) <= 1)
+        .map(|(cid, _)| cid)
+        .ok_or("must be adjacent to or inside a city to spread religion")?;
+    Ok((target, rel))
+}
+
+pub fn apply_spread_religion(
+    world: &mut WorldMut<'_>,
+    unit_id: UnitId,
+    city_id: CityId,
+    religion: ReligionId,
+) {
+    world.edit_city(city_id, |c| {
+        c.add_religion_pressure(religion, 200);
+    });
+    let mut remove = false;
+    world.edit_unit(unit_id, |u| {
+        u.charges = u.charges.saturating_sub(1);
+        u.movement = MovementPoints::ZERO;
+        u.acted_this_turn = true;
+        if u.charges == 0 {
+            remove = true;
+        }
+    });
+    if remove {
+        world.remove_unit(unit_id);
+    }
+}
+
+/// Passive religious pressure spread from cities owned by `actor` (radius 10).
+pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let sources: Vec<(c6_core::PlotId, ReligionId, bool)> = world
+        .state()
+        .players()
+        .get(actor)
+        .into_iter()
+        .flat_map(|p| p.cities.iter())
+        .filter_map(|&cid| {
+            let c = world.state().cities().get(cid)?;
+            let rel = c.majority_religion()?;
+            let is_holy = world
+                .state()
+                .religions()
+                .get(rel)
+                .is_some_and(|r| r.holy_city == cid);
+            Some((c.plot, rel, is_holy))
+        })
+        .collect();
+
+    if sources.is_empty() {
+        return;
+    }
+
+    let targets: Vec<(CityId, c6_core::PlotId)> = world
+        .state()
+        .cities()
+        .iter()
+        .map(|(id, c)| (id, c.plot))
+        .collect();
+
+    let mut deltas = Vec::new();
+    {
+        let geom = world.state().board().geometry();
+        for &(src_plot, rel, is_holy) in &sources {
+            let amount = if is_holy { 4 } else { 1 };
+            for &(tid, tplot) in &targets {
+                let d = geom.distance(src_plot, tplot);
+                if d > 0 && d <= PASSIVE_PRESSURE_RADIUS {
+                    deltas.push((tid, rel, amount));
+                }
+            }
+        }
+    }
+    for (cid, rel, amount) in deltas {
+        world.edit_city(cid, |c| c.add_religion_pressure(rel, amount));
+    }
+}
+
+/// Religious Victory: a founded religion is the majority religion in strictly >50% of
+/// cities of EVERY living major civilization.
+pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
+    let living_majors: Vec<PlayerId> = state
+        .players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && !p.cities.is_empty())
+        .map(|(id, _)| id)
+        .collect();
+    if living_majors.len() < 2 {
+        return None;
+    }
+    for (rid, rel) in state.religions().iter() {
+        if !state.players().get(rel.founder).is_some_and(|p| p.alive) {
+            continue;
+        }
+        let all_converted = living_majors.iter().all(|&pid| {
+            let p = state.players().get(pid).unwrap();
+            let following = p
+                .cities
+                .iter()
+                .filter(|&&cid| {
+                    state
+                        .cities()
+                        .get(cid)
+                        .and_then(|c| c.majority_religion())
+                        == Some(rid)
+                })
+                .count();
+            following * 2 > p.cities.len()
+        });
+        if all_converted {
+            return Some(Victory {
+                winner: rel.founder,
+                kind: VictoryKind::Religion,
+                turn: state.turn(),
+            });
+        }
+    }
+    None
+}

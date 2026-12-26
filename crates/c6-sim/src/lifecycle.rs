@@ -105,6 +105,7 @@ pub fn apply_found_city(
         production_overflow: 0,
         citizen_focus: CitizenFocus::Balanced,
         luxury_amenities: 0,
+        religion_pressure: Vec::new(),
     });
 
     // Install City Center district & Ancient Road under city.
@@ -230,7 +231,17 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
         }
     }
 
-    // 4. Diplomatic Victory: >= 20 Diplomatic Victory Points.
+    // 4. Religious Victory.
+    if let Some(v) = crate::progression::religion::evaluate_religious_victory(state) {
+        return Some(v);
+    }
+
+    // 5. Culture Victory.
+    if let Some(v) = crate::progression::culture::evaluate_culture_victory(state) {
+        return Some(v);
+    }
+
+    // 6. Diplomatic Victory: >= 20 Diplomatic Victory Points.
     for &major in &living_majors {
         if state
             .players()

@@ -246,7 +246,32 @@ pub fn evaluate_unit_strength(
         }
     }
 
-    // 4. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
+    // 4. Great General aura (+5 CS for land combat units within 2 tiles of friendly Great General).
+    if def.domain == Domain::Land {
+        let mut has_general = false;
+        state
+            .board()
+            .geometry()
+            .for_each_in_radius(unit.plot, 2, |p, _| {
+                if has_general {
+                    return;
+                }
+                for uid in runtime.units_at(p) {
+                    if let Some(other) = state.units().get(uid)
+                        && other.owner == unit.owner
+                        && rules.unit(other.kind).flags.general_aura
+                    {
+                        has_general = true;
+                        break;
+                    }
+                }
+            });
+        if has_general {
+            total += 5;
+        }
+    }
+
+    // 5. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
     if method == AttackMode::Melee
         && !opp_is_site
         && rules.flanking_civic.is_some_and(|c| {

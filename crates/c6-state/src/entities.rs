@@ -3,11 +3,11 @@
 
 use crate::board::RememberedPlot;
 use c6_core::{
-    BitMask64, BitMask128, BitSet, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind,
-    GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind, ProjectKind, ResourceKind,
-    TechKind, UnitId, UnitKind, WonderKind,
+    BeliefId, BitMask64, BitMask128, BitSet, BuildingKind, CityId, CivicKind, DistrictId,
+    DistrictKind, GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind, ProjectKind,
+    ReligionId, ResourceKind, TechKind, UnitId, UnitKind, WonderKind,
 };
-use c6_rules::Era;
+use c6_rules::{Era, GovernorKind, GreatPersonClass};
 use serde::{Deserialize, Serialize};
 
 #[repr(u8)]
@@ -126,6 +126,24 @@ pub struct Player {
     pub influence_points: i32,
     pub space_stage: u8,
     pub diplomatic_victory_points: u16,
+    /// Pantheon belief claimed by this player (if any).
+    pub pantheon: Option<BeliefId>,
+    /// Founded religion ID (if any).
+    pub religion: Option<ReligionId>,
+    /// Lifetime accumulated Culture in hundredths (for Domestic Tourists).
+    pub lifetime_culture: i64,
+    /// Cumulative Tourism sent to each player slot (for Foreign Tourists).
+    pub cumulative_tourism: Vec<i64>,
+    /// Great Person points accrued per class (hundredths).
+    pub gp_points: [i32; GreatPersonClass::COUNT],
+    /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
+    pub governor_titles: u8,
+    pub governor_assignments: [CityId; GovernorKind::COUNT],
+    /// Base & earned Trade Route capacity.
+    pub trade_capacity: u8,
+    /// Tracking counters for clean Eureka/Inspiration triggers.
+    pub barbarians_killed: u16,
+    pub improvements_built: u16,
     pub cities: Vec<CityId>,
     pub units: Vec<UnitId>,
     pub discovered: BitSet,
@@ -177,6 +195,16 @@ impl Player {
             influence_points: 0,
             space_stage: 0,
             diplomatic_victory_points: 0,
+            pantheon: None,
+            religion: None,
+            lifetime_culture: 0,
+            cumulative_tourism: Vec::new(),
+            gp_points: [0; GreatPersonClass::COUNT],
+            governor_titles: 0,
+            governor_assignments: [CityId::NONE; GovernorKind::COUNT],
+            trade_capacity: 0,
+            barbarians_killed: 0,
+            improvements_built: 0,
             cities: Vec::new(),
             units: Vec::new(),
             discovered: BitSet::new(plot_count),
@@ -247,9 +275,34 @@ pub struct City {
     pub citizen_focus: CitizenFocus,
     /// Luxury amenities distributed to this city during economy reconciliation.
     pub luxury_amenities: i16,
+    /// Religious pressure per religion in this city (compact list, typically 0..=3 entries).
+    pub religion_pressure: Vec<(ReligionId, i32)>,
 }
 
 impl City {
+    /// Returns the majority religion if one religion has strictly > 50% of total pressure (min 100).
+    pub fn majority_religion(&self) -> Option<ReligionId> {
+        let total: i32 = self.religion_pressure.iter().map(|&(_, v)| v).sum();
+        if total < 100 {
+            return None;
+        }
+        self.religion_pressure
+            .iter()
+            .copied()
+            .find(|&(_, v)| v * 2 > total)
+            .map(|(r, _)| r)
+    }
+
+    pub fn add_religion_pressure(&mut self, religion: ReligionId, amount: i32) {
+        if amount <= 0 {
+            return;
+        }
+        if let Some(entry) = self.religion_pressure.iter_mut().find(|(r, _)| *r == religion) {
+            entry.1 = entry.1.saturating_add(amount);
+        } else {
+            self.religion_pressure.push((religion, amount));
+        }
+    }
     #[inline]
     pub fn has_building(&self, kind: BuildingKind) -> bool {
         self.buildings.contains(kind.index())
@@ -299,6 +352,8 @@ pub struct Unit {
     pub embarked: bool,
     pub standing_order: StandingOrder,
     pub acted_this_turn: bool,
+    /// Religion carried by religious units (Missionary/Apostle).
+    pub religion: Option<ReligionId>,
 }
 
 impl Unit {
@@ -328,6 +383,16 @@ pub struct TradeRoute {
     pub origin: CityId,
     pub destination: CityId,
     pub turns_remaining: u16,
+    pub trader_unit: UnitId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Religion {
+    pub id: ReligionId,
+    pub founder: PlayerId,
+    pub holy_city: CityId,
+    pub founder_belief: BeliefId,
+    pub follower_belief: BeliefId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

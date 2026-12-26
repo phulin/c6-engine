@@ -1,4 +1,6 @@
-//! Diplomacy: war/peace, open borders, grievances, city-state envoys & influence.
+//! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
+
+pub mod loyalty;
 
 use c6_core::PlayerId;
 use c6_state::{GameState, PlayerKind, WorldMut};
@@ -28,6 +30,7 @@ pub fn can_declare_war(state: &GameState, actor: PlayerId, target: PlayerId) -> 
 pub fn apply_declare_war(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     world.set_war(actor, target, true);
     world.add_grievances(actor, target, 100);
+    crate::economy::trade::cancel_routes_between(world, actor, target);
 }
 
 pub fn can_make_peace(state: &GameState, actor: PlayerId, target: PlayerId) -> Result<(), &'static str> {

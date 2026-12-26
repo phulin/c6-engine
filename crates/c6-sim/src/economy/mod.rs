@@ -1,5 +1,8 @@
 //! City & empire economy: plot/city yields, housing, amenities, citizen assignment,
-//! growth, border expansion, production queues, purchasing, and builder improvements.
+//! growth, border expansion, production queues, purchasing, trade routes, upgrades, and pillaging.
+
+pub mod actions;
+pub mod trade;
 
 use crate::modifiers::{self, EvalContext};
 use crate::movement;
@@ -290,6 +293,21 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
     y.science += (city.population as i32) * 50;
     y.culture += (city.population as i32) * 30;
 
+    // Active outgoing trade route yields.
+    y += trade::city_trade_route_yields(rules, state, city_id);
+
+    // Pantheon & majority religion follower belief bonuses.
+    if let Some(p) = state.players().get(city.owner)
+        && let Some(panth) = p.pantheon
+    {
+        y += rules.belief(panth).yields;
+    }
+    if let Some(rel_id) = city.majority_religion()
+        && let Some(rel) = state.religions().get(rel_id)
+    {
+        y += rules.belief(rel.follower_belief).yields;
+    }
+
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);
     y += modifiers::sum_yields(rules, state, TargetKind::City, Channel::YieldFlat, &ctx);
@@ -425,6 +443,9 @@ pub fn can_produce(
     match item {
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
+            if def.cost <= 0 {
+                return Err("unit cannot be trained via production");
+            }
             if let Some(t) = def.prereq_tech
                 && !player.has_tech(t)
             {
@@ -600,6 +621,35 @@ pub fn can_produce(
     }
 }
 
+/// Faith purchase validation & cost for religious units (Missionary, Apostle).
+pub fn faith_purchase_cost_hundredths(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    unit_kind: UnitKind,
+) -> Result<i64, &'static str> {
+    let city = state.cities().get(city_id).ok_or("unknown city")?;
+    let def = rules.unit(unit_kind);
+    if def.faith_cost <= 0 {
+        return Err("unit cannot be purchased with faith");
+    }
+    if def.flags.can_spread_religion {
+        let has_holy_site = city.districts.iter().any(|&did| {
+            state
+                .districts()
+                .get(did)
+                .is_some_and(|d| d.completed && rules.district(d.kind).key == "holy_site")
+        });
+        if !has_holy_site {
+            return Err("requires completed Holy Site");
+        }
+        if city.majority_religion().is_none() {
+            return Err("city has no majority religion");
+        }
+    }
+    Ok(def.faith_cost as i64 * 100)
+}
+
 /// Complete a produced or purchased item for `city_id`.
 pub fn complete_item(
     rules: &CompiledRules,
@@ -631,6 +681,15 @@ pub fn complete_item(
                 0
             };
             let max_mp = MovementPoints::from_whole(def.base_movement as u32);
+            let unit_religion = if def.flags.can_spread_religion {
+                world
+                    .state()
+                    .cities()
+                    .get(city_id)
+                    .and_then(|c| c.majority_religion())
+            } else {
+                None
+            };
             world.spawn_unit(Unit {
                 id: UnitId::NONE,
                 owner,
@@ -649,6 +708,7 @@ pub fn complete_item(
                 embarked: false,
                 standing_order: StandingOrder::None,
                 acted_this_turn: false,
+                religion: unit_religion,
             });
             if let Some(p) = world.player_mut(owner) {
                 if let Some(slot) = p.unit_counts.get_mut(kind.index()) {

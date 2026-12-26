@@ -13,10 +13,10 @@ use crate::{
     world::{MatchConfig, generate_game},
 };
 use c6_core::{
-    CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, MovementPoints, PlayerId, PlotId,
-    PolicyKind, PromotionKind, TechKind, UnitId, Yields,
+    BeliefId, CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, MovementPoints,
+    PlayerId, PlotId, PolicyKind, PromotionKind, TechKind, UnitId, UnitKind, Yields,
 };
-use c6_rules::{AttackMode, Channel, CompiledRules, Domain, StockIds, TargetKind, stock_rules};
+use c6_rules::{AttackMode, Channel, CompiledRules, Domain, GovernorKind, StockIds, TargetKind, stock_rules};
 use c6_state::{
     CitizenFocus, DeltaLog, DirtyMask, GameState, Phase, PlayerKind, ProductionItem,
     ProductionOrder, StandingOrder, Unit,
@@ -61,6 +61,35 @@ pub enum Command {
     PromoteUnit {
         unit: UnitId,
         promotion: PromotionKind,
+    },
+    UpgradeUnit {
+        unit: UnitId,
+    },
+    Pillage {
+        unit: UnitId,
+    },
+    EstablishTradeRoute {
+        trader: UnitId,
+        destination: CityId,
+    },
+    FoundPantheon {
+        belief: BeliefId,
+    },
+    FoundReligion {
+        prophet: UnitId,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    PurchaseFaith {
+        city: CityId,
+        unit: UnitKind,
+    },
+    SpreadReligion {
+        unit: UnitId,
+    },
+    AssignGovernor {
+        governor: GovernorKind,
+        city: CityId,
     },
     SetProduction {
         city: CityId,
@@ -223,6 +252,34 @@ enum Plan {
     Promote {
         unit: UnitId,
         promotion: PromotionKind,
+    },
+    Upgrade(economy::actions::UpgradePlan),
+    Pillage(economy::actions::PillagePlan),
+    EstablishTradeRoute {
+        trader: UnitId,
+        origin: CityId,
+        destination: CityId,
+    },
+    FoundPantheon(BeliefId),
+    FoundReligion {
+        prophet: UnitId,
+        holy_city: CityId,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    PurchaseFaith {
+        city: CityId,
+        unit: UnitKind,
+        cost: i64,
+    },
+    SpreadReligion {
+        unit: UnitId,
+        city: CityId,
+        religion: c6_core::ReligionId,
+    },
+    AssignGovernor {
+        governor: GovernorKind,
+        city: CityId,
     },
     SetProduction {
         city: CityId,
@@ -400,6 +457,15 @@ impl Simulator {
                     to: step.to,
                 });
                 if outcome.cleared_camp {
+                    {
+                        let mut world = self.state.world_mut(&mut self.deltas);
+                        progression::boosts::on_camp_cleared(
+                            &self.rules,
+                            self.stock_ids,
+                            &mut world,
+                            actor,
+                        );
+                    }
                     events.push(GameEvent::CampCleared {
                         player: actor,
                         plot: step.to,
@@ -425,10 +491,27 @@ impl Simulator {
                 self.advance_unit_move_to(actor, unit, &mut events);
             }
             Plan::Attack(atk_plan) => {
+                let target_was_barb = match atk_plan.target {
+                    combat::CombatTarget::Unit(def_id) => self
+                        .state
+                        .units()
+                        .get(def_id)
+                        .is_some_and(|u| modifiers::is_barbarian_player(&self.state, u.owner)),
+                    _ => false,
+                };
                 let outcome: CombatOutcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     combat::apply_unit_attack(&self.rules, &mut world, &self.runtime, atk_plan)
                 };
+                if outcome.defender_killed && target_was_barb {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    progression::boosts::on_barbarian_killed(
+                        &self.rules,
+                        self.stock_ids,
+                        &mut world,
+                        actor,
+                    );
+                }
                 events.push(GameEvent::CombatResolved {
                     attacker: atk_plan.attacker,
                     target_plot: atk_plan.target_plot,
@@ -470,7 +553,7 @@ impl Simulator {
             } => {
                 let city_id = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    lifecycle::apply_found_city(
+                    let cid = lifecycle::apply_found_city(
                         &self.rules,
                         self.stock_ids,
                         &mut world,
@@ -478,7 +561,15 @@ impl Simulator {
                         settler,
                         plot,
                         name,
-                    )
+                    );
+                    progression::boosts::on_city_founded(
+                        &self.rules,
+                        self.stock_ids,
+                        &mut world,
+                        actor,
+                        plot,
+                    );
+                    cid
                 };
                 events.push(GameEvent::CityFounded {
                     city: city_id,
@@ -493,6 +584,13 @@ impl Simulator {
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::apply_build_improvement(&mut world, builder, plot, improvement);
+                progression::boosts::on_improvement_built(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
+                    improvement,
+                );
             }
             Plan::Fortify(unit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -518,6 +616,81 @@ impl Simulator {
                     u.movement = MovementPoints::ZERO;
                     u.acted_this_turn = true;
                 });
+            }
+            Plan::Upgrade(up) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::actions::apply_upgrade(&self.rules, &mut world, actor, up);
+            }
+            Plan::Pillage(pp) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::actions::apply_pillage(&self.rules, &mut world, actor, pp);
+            }
+            Plan::EstablishTradeRoute {
+                trader,
+                origin,
+                destination,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::trade::apply_establish_route(
+                    &self.rules,
+                    &mut world,
+                    &mut self.runtime,
+                    actor,
+                    trader,
+                    origin,
+                    destination,
+                );
+            }
+            Plan::FoundPantheon(belief) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::apply_found_pantheon(&mut world, actor, belief);
+            }
+            Plan::FoundReligion {
+                prophet,
+                holy_city,
+                founder_belief,
+                follower_belief,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::apply_found_religion(
+                    &mut world,
+                    actor,
+                    prophet,
+                    holy_city,
+                    founder_belief,
+                    follower_belief,
+                );
+            }
+            Plan::PurchaseFaith { city, unit, cost } => {
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    if let Some(p) = world.player_mut(actor) {
+                        p.faith -= cost;
+                    }
+                    economy::complete_item(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        city,
+                        ProductionItem::Unit(unit),
+                    );
+                }
+                events.push(GameEvent::ProductionCompleted {
+                    city,
+                    item: ProductionItem::Unit(unit),
+                });
+            }
+            Plan::SpreadReligion {
+                unit,
+                city,
+                religion,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::apply_spread_religion(&mut world, unit, city, religion);
+            }
+            Plan::AssignGovernor { governor, city } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
             }
             Plan::SetProduction { city, order } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -758,6 +931,103 @@ impl Simulator {
                     promotion: *promotion,
                 })
             }
+            Command::UpgradeUnit { unit } => {
+                let up = economy::actions::prepare_upgrade(&self.rules, &self.state, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Upgrade(up))
+            }
+            Command::Pillage { unit } => {
+                let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Pillage(pp))
+            }
+            Command::EstablishTradeRoute {
+                trader,
+                destination,
+            } => {
+                let origin = economy::trade::can_establish_route(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *trader,
+                    *destination,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::EstablishTradeRoute {
+                    trader: *trader,
+                    origin,
+                    destination: *destination,
+                })
+            }
+            Command::FoundPantheon { belief } => {
+                progression::religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundPantheon(*belief))
+            }
+            Command::FoundReligion {
+                prophet,
+                founder_belief,
+                follower_belief,
+            } => {
+                let holy_city = progression::religion::can_found_religion(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *prophet,
+                    *founder_belief,
+                    *follower_belief,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundReligion {
+                    prophet: *prophet,
+                    holy_city,
+                    founder_belief: *founder_belief,
+                    follower_belief: *follower_belief,
+                })
+            }
+            Command::PurchaseFaith { city, unit } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                let cost = economy::faith_purchase_cost_hundredths(
+                    &self.rules,
+                    &self.state,
+                    *city,
+                    *unit,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                if player.faith < cost {
+                    return Err(CommandError::Rule("insufficient faith".into()));
+                }
+                Ok(Plan::PurchaseFaith {
+                    city: *city,
+                    unit: *unit,
+                    cost,
+                })
+            }
+            Command::SpreadReligion { unit } => {
+                let (city, religion) =
+                    progression::religion::can_spread_religion(&self.rules, &self.state, actor, *unit)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SpreadReligion {
+                    unit: *unit,
+                    city,
+                    religion,
+                })
+            }
+            Command::AssignGovernor { governor, city } => {
+                diplomacy::loyalty::can_assign_governor(&self.state, actor, *governor, *city)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::AssignGovernor {
+                    governor: *governor,
+                    city: *city,
+                })
+            }
             Command::SetProduction { city, item } => {
                 let c = self
                     .state
@@ -959,10 +1229,10 @@ impl Simulator {
         // 5. Refresh visibility only for players touched by deltas.
         let dirty_vis = self
             .runtime
-            .dirty_visibility_players(&self.state, &self.deltas);
+            .dirty_visibility_mask(&self.state, &self.deltas);
         if !dirty_vis.is_empty() {
             let mut world = self.state.world_mut(&mut self.deltas);
-            visibility::refresh_players(&self.rules, &mut world, &mut self.runtime, &dirty_vis);
+            visibility::refresh_player_mask(&self.rules, &mut world, &mut self.runtime, dirty_vis);
         }
 
         // 6. Victory check.
@@ -986,7 +1256,11 @@ impl Simulator {
 
     /// End current player's activation (healing, round wrap, advance to next living player).
     fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        // End-of-turn unit & city healing (verified Civ VI order: runs at deactivation).
+        // End-of-turn Tourism + unit & city healing (verified Civ VI order: runs at deactivation).
+        {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            progression::culture::settle_tourism(&self.rules, &mut world, actor);
+        }
         self.settle_deactivation_healing(actor);
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
@@ -1169,6 +1443,7 @@ impl Simulator {
                             embarked: false,
                             standing_order: StandingOrder::None,
                             acted_this_turn: false,
+                            religion: None,
                         });
                     }
                 }
@@ -1268,18 +1543,57 @@ impl Simulator {
                 });
             }
 
-            // 4. Influence & Strategic Resources.
+            // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::settle_influence(&mut world, actor);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
+                progression::religion::settle_passive_pressure(&mut world, actor);
+                progression::great_people::settle_great_people(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
+                );
+                economy::trade::settle_routes(&mut world, actor);
             }
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-            // 5. Per-city settlement (Production -> Growth -> Borders -> Citizens -> Combat Restore).
+            // 5. Per-city settlement (Production -> Growth -> Borders -> Loyalty -> Citizens -> Combat Restore).
             for cid in cities {
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    economy::settle_city_activation(&self.rules, &mut world, &self.runtime, cid)
+                    let item = economy::settle_city_activation(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        cid,
+                    );
+                    if let Some(it) = item {
+                        progression::boosts::on_production_completed(
+                            &self.rules,
+                            self.stock_ids,
+                            &mut world,
+                            actor,
+                            it,
+                        );
+                    }
+                    if let Some(pop) = world.state().cities().get(cid).map(|c| c.population) {
+                        progression::boosts::on_city_grew(
+                            &self.rules,
+                            self.stock_ids,
+                            &mut world,
+                            actor,
+                            pop,
+                        );
+                    }
+                    let _ = diplomacy::loyalty::settle_city_loyalty(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        cid,
+                    );
+                    item
                 };
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 if let Some(item) = completed {
@@ -1486,6 +1800,7 @@ mod tests {
                 embarked: false,
                 standing_order: StandingOrder::None,
                 acted_this_turn: false,
+                religion: None,
             };
             let u0 = w.spawn_unit(mk(p0, p_atk));
             let u1 = w.spawn_unit(mk(p1, p_def));

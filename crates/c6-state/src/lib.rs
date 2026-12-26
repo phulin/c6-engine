@@ -16,7 +16,7 @@ pub use delta::{Delta, DeltaLog, DirtyMask};
 pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
     BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind, ProductionItem,
-    ProductionOrder, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
+    ProductionOrder, Religion, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
 };
 pub use game::GameState;
 pub use world_mut::WorldMut;

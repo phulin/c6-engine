@@ -1,5 +1,10 @@
 //! Research (Technologies & Civics), Eurekas/Inspirations (40% GS boosts),
-//! Governments, and Policy Slot loadouts.
+//! Governments, Policy Slot loadouts, Religion, Culture/Tourism, and Great People.
+
+pub mod boosts;
+pub mod culture;
+pub mod great_people;
+pub mod religion;
 
 use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
@@ -70,6 +75,42 @@ pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     true
 }
 
+/// Grant a 40% Inspiration boost to `civic` if not yet boosted or completed.
+pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) -> bool {
+    let world_era = world.state().world_era();
+    let def = rules.civic(civic);
+    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let boost = (cost * rules.boost_percent) / 100;
+    let Some(p) = world.player_mut(actor) else {
+        return false;
+    };
+    if p.has_civic(civic) || p.civic_boosts.contains(civic.index()) {
+        return false;
+    }
+    p.civic_boosts.insert(civic.index());
+    let slot = &mut p.civic_progress[civic.index()];
+    *slot = (*slot + boost).min(cost);
+    if *slot >= cost {
+        p.civics.insert(civic.index());
+        if p.current_civic == Some(civic) {
+            p.current_civic = None;
+        }
+        p.policy_unlocked_this_turn = true;
+        p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
+        if def.key == "foreign_trade" {
+            p.trade_capacity = p.trade_capacity.saturating_add(1);
+        }
+        if def.key == "state_workforce" || def.key == "early_empire" {
+            p.governor_titles = p.governor_titles.saturating_add(1);
+        }
+        if def.era > p.era {
+            p.era = def.era;
+        }
+        world.mark_research_changed(actor);
+    }
+    true
+}
+
 /// Credit turn science to `actor`'s active tech. Returns `Some(completed_tech)`.
 pub fn credit_science(
     rules: &CompiledRules,
@@ -124,6 +165,9 @@ pub fn credit_culture(
     if culture_hundredths <= 0 {
         return None;
     }
+    if let Some(p) = world.player_mut(actor) {
+        p.lifetime_culture = p.lifetime_culture.saturating_add(culture_hundredths as i64);
+    }
     let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_civic;
     let Some(civic) = current else {
@@ -146,6 +190,12 @@ pub fn credit_culture(
             p.current_civic = None;
             p.policy_unlocked_this_turn = true;
             p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
+            if def.key == "foreign_trade" {
+                p.trade_capacity = p.trade_capacity.saturating_add(1);
+            }
+            if def.key == "state_workforce" || def.key == "early_empire" {
+                p.governor_titles = p.governor_titles.saturating_add(1);
+            }
             if def.era > p.era {
                 p.era = def.era;
             }

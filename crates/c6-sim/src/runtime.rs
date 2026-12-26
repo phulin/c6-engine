@@ -18,6 +18,7 @@ pub struct SearchScratch {
     pub parent: Vec<PlotId>,
     pub heap: BinaryHeap<Reverse<(u32, u32, PlotId)>>,
     pub sight_buf: BitSet,
+    pub contacts: Vec<(PlayerId, PlayerId)>,
 }
 
 impl SearchScratch {
@@ -29,6 +30,7 @@ impl SearchScratch {
             parent: vec![PlotId::NONE; plot_count],
             heap: BinaryHeap::with_capacity(256),
             sight_buf: BitSet::new(plot_count),
+            contacts: Vec::with_capacity(8),
         }
     }
 
@@ -179,10 +181,11 @@ impl SimRuntime {
         Ok(())
     }
 
-    /// Collect players whose visibility needs refresh from a batch of deltas.
-    pub fn dirty_visibility_players(&self, state: &GameState, deltas: &DeltaLog) -> Vec<PlayerId> {
+    /// Collect a 64-bit mask of players whose visibility needs refresh from a batch of deltas.
+    /// Zero heap allocations.
+    pub fn dirty_visibility_mask(&self, state: &GameState, deltas: &DeltaLog) -> c6_core::BitMask64 {
         if !deltas.dirty().has(DirtyMask::VISIBILITY) {
-            return Vec::new();
+            return c6_core::BitMask64::EMPTY;
         }
         let mut all = false;
         let mut mask = c6_core::BitMask64::EMPTY;
@@ -220,17 +223,13 @@ impl SimRuntime {
             }
         }
         if all {
-            state
-                .players()
-                .iter()
-                .filter(|(_, p)| p.alive)
-                .map(|(id, _)| id)
-                .collect()
-        } else {
-            mask.iter_ones()
-                .map(|i| PlayerId::from_index(i))
-                .filter(|&id| state.players().get(id).is_some_and(|p| p.alive))
-                .collect()
+            mask = c6_core::BitMask64::EMPTY;
+            for (id, p) in state.players().iter() {
+                if p.alive {
+                    mask.insert(id.index());
+                }
+            }
         }
+        mask
     }
 }
