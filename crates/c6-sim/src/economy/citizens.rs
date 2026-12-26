@@ -1,0 +1,317 @@
+//! City workers and specialists. Each occupied job contributes the plot
+//! yield once. The city center contributes separately without using population.
+use crate::modifiers::YieldBatch;
+use c6_core::{CityId, PlayerId, PlotId, Yields};
+use c6_rules::{CompiledRules, DistrictRole};
+use c6_state::{City, GameState, WorldMut, YieldMask};
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Jobs {
+    capacity: u8,
+    pub(super) yields: Yields,
+}
+
+// The capacity and per-worker yield use distinct XP2 rules. Pillaging a
+// building removes its slot. Its per-specialist yield row still applies
+// to remaining workers in the district.
+pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option<Jobs> {
+    let d = s.districts().get(s.board().district(p)?)?;
+    let def = r.district(d.kind);
+    if def.role == DistrictRole::Center {
+        return None;
+    }
+    if !d.completed {
+        return Some(Jobs::default());
+    }
+    let city = s.cities().get(d.city)?;
+    let mut jobs = Jobs {
+        capacity: def.citizen_slots,
+        yields: def.citizen_yields,
+    };
+    for i in city.buildings.iter_ones() {
+        let building = &r.buildings[i];
+        if building.district != d.kind && Some(building.district) != def.replaces {
+            continue;
+        }
+        jobs.yields += building.citizen_yields;
+        if !city.pillaged_buildings.contains(i) {
+            jobs.capacity += building.citizen_slots;
+        }
+    }
+    if d.pillaged {
+        jobs.capacity = 0;
+    }
+    Some(jobs)
+}
+
+fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
+    let b = s.board();
+    if b.city_owner(p) != Some(c.id)
+        || p == c.plot
+        || b.wonder(p).is_some()
+        || b.wonder_site(p).is_some()
+        || (!b.is_passable_land(p) && !b.is_navigable_water(p))
+        || s.fallout(p) > 0
+    {
+        return None;
+    }
+    let jobs = specialists(r, s, p).unwrap_or_else(|| Jobs {
+        capacity: 1,
+        yields: super::plot_yields(r, s, p, Some(c.owner)),
+    });
+    let y = jobs.yields;
+    (jobs.capacity > 0
+        && [y.food, y.production, y.gold, y.science, y.culture, y.faith]
+            .into_iter()
+            .any(|n| n > 0))
+    .then_some(jobs)
+}
+
+fn count(plots: &[PlotId], p: PlotId) -> u8 {
+    plots.iter().filter(|&&plot| plot == p).count() as u8
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ManagedPlot {
+    pub plot: PlotId,
+    pub capacity: u8,
+    pub workers: u8,
+    pub locked: u8,
+    pub yields: Yields,
+}
+
+pub fn managed_plots(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: CityId,
+) -> Option<Vec<ManagedPlot>> {
+    let city = s.cities().get(id).filter(|c| c.owner == actor)?;
+    Some(
+        s.board()
+            .geometry()
+            .city_plots(city.plot)
+            .filter_map(|plot| {
+                if plot == city.plot {
+                    return Some(ManagedPlot {
+                        plot,
+                        capacity: 0,
+                        workers: 1,
+                        locked: 0,
+                        yields: super::city_center_yields(r, s, plot, actor),
+                    });
+                }
+                let slot = jobs(r, s, city, plot)?;
+                Some(ManagedPlot {
+                    plot,
+                    capacity: slot.capacity,
+                    workers: count(&city.worked_plots, plot),
+                    locked: count(&city.locked_plots, plot),
+                    yields: slot.yields,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// A click adds one lock, then cycles to zero once all local jobs or
+/// all citizens available to this plot have been committed.
+pub fn next_lock(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: CityId,
+    plot: PlotId,
+) -> Option<u8> {
+    let c = s.cities().get(id).filter(|c| c.owner == actor)?;
+    let b = s.board();
+    if plot.index() >= b.plot_count()
+        || b.geometry().distance(c.plot, plot) > super::CITY_WORK_RADIUS
+    {
+        return None;
+    }
+    let capacity = jobs(r, s, c, plot)?.capacity;
+    let here = count(&c.locked_plots, plot);
+    let other = c.locked_plots.len() - here as usize;
+    let available = (c.population as usize).saturating_sub(other);
+    (available > 0).then_some(if here >= capacity || here as usize >= available {
+        0
+    } else {
+        here + 1
+    })
+}
+
+pub(crate) fn lock(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
+    w.edit_city(id, |c| {
+        c.locked_plots.retain(|&p| p != plot);
+        c.locked_plots.extend(std::iter::repeat_n(plot, n as usize));
+    });
+    reassign_citizens(r, w, id);
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Score {
+    food: i32,
+    favored: i32,
+    other: i32,
+}
+impl Score {
+    fn new(y: Yields, (favor, avoid): (YieldMask, YieldMask)) -> Self {
+        let mut score = Self {
+            food: y.food / 100,
+            ..Self::default()
+        };
+        for (n, desired, ignored, weight) in [
+            (y.food, favor.food, avoid.food, 2),
+            (y.production, favor.production, avoid.production, 2),
+            (y.gold, favor.gold, avoid.gold, 1),
+            (y.science, favor.science, avoid.science, 2),
+            (y.culture, favor.culture, avoid.culture, 2),
+            (y.faith, favor.faith, avoid.faith, 2),
+        ] {
+            if !ignored {
+                let target = if desired {
+                    &mut score.favored
+                } else {
+                    &mut score.other
+                };
+                *target += n / 100 * weight;
+            }
+        }
+        score
+    }
+    fn plus(self, rhs: Self) -> Self {
+        Self {
+            food: self.food + rhs.food,
+            favored: self.favored + rhs.favored,
+            other: self.other + rhs.other,
+        }
+    }
+    fn beats(self, other: Self, needed: i32) -> bool {
+        (other.food < needed && self.food >= needed)
+            || (self.favored, self.other) > (other.favored, other.other)
+    }
+}
+
+// XP2 compares whole bundles of jobs. A candidate that first reaches
+// subsistence wins, and other comparisons use favored then ordinary
+// yields. A strict comparison preserves the earlier plot on a tie.
+fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usize, needed: i32) {
+    let n = available.min(slots.len());
+    if n == 0 {
+        return;
+    }
+    let mut best = vec![Score::default(); n + 1];
+    let mut taken = vec![false; slots.len() * n];
+    for (i, &(_, score)) in slots.iter().enumerate() {
+        for j in (1..=n).rev() {
+            let candidate = best[j - 1].plus(score);
+            if candidate.beats(best[j], needed) {
+                best[j] = candidate;
+                taken[i * n + j - 1] = true;
+            }
+        }
+    }
+    let mut j = n;
+    for i in (0..slots.len()).rev() {
+        if taken[i * n + j - 1] {
+            worked.push(slots[i].0);
+            j -= 1;
+            if j == 0 {
+                break;
+            }
+        }
+    }
+}
+
+pub fn reassign_citizens(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
+    assign(r, w, id, false);
+}
+
+pub(crate) fn population_changed(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, old: u16) {
+    if let Some(c) = w.state().cities().get(id) {
+        assign(r, w, id, c.population > old);
+    }
+}
+
+fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
+    let s = w.state();
+    let Some(c) = s.cities().get(id) else {
+        return;
+    };
+    let pop = c.population as usize;
+    let focus = c.citizen_focus.masks();
+    let mut locked = Vec::with_capacity(c.locked_plots.len().min(pop));
+    let mut worked = Vec::with_capacity(pop.min(36));
+    let mut slots = Vec::with_capacity(c.territory.len().min(36));
+    for plot in s.board().geometry().city_plots(c.plot) {
+        let Some(job) = jobs(r, s, c, plot) else {
+            continue;
+        };
+        let forced = count(&c.locked_plots, plot).min(job.capacity);
+        locked.extend(std::iter::repeat_n(plot, forced as usize));
+        let existing = if keep {
+            count(&c.worked_plots, plot).min(job.capacity).max(forced)
+        } else {
+            forced
+        };
+        worked.extend(std::iter::repeat_n(plot, existing as usize));
+        // TryAssignAllWorkers deducts both GetPlotWorkers (which includes
+        // locks) and GetPlotForcedWorkers from the specialist capacity.
+        let open = job.capacity.saturating_sub(existing).saturating_sub(forced);
+        if open > 0 {
+            let score = Score::new(job.yields, focus);
+            slots.extend(std::iter::repeat_n((plot, score), open as usize));
+        }
+    }
+    if locked.len() > pop {
+        // Lost population lifts locks in city plot order.
+        locked.drain(..locked.len() - pop);
+        worked.clone_from(&locked);
+    }
+    if worked.len() < pop && !slots.is_empty() {
+        let available = pop - worked.len();
+        let food =
+            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), id, Some(&worked))
+                .yields
+                .food;
+        let needed = ((i32::from(c.population) * 200 - food) / 100).max(0);
+        allocate(&mut worked, &slots, available, needed);
+    }
+    if c.worked_plots != worked || c.locked_plots != locked {
+        w.edit_city(id, |c| {
+            c.worked_plots = worked;
+            c.locked_plots = locked;
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_state::CitizenFocus;
+
+    #[test]
+    fn assignment_prefers_the_first_bundle_that_meets_food_then_compares_yield_scores() {
+        let mask = CitizenFocus::Balanced.masks();
+        let score = |food, production, gold| {
+            Score::new(Yields::whole(food, production, gold, 0, 0, 0), mask)
+        };
+        let slots = [
+            (PlotId::new(1), score(0, 4, 0)),
+            (PlotId::new(2), score(0, 0, 8)),
+            (PlotId::new(3), score(1, 0, 0)),
+            (PlotId::new(4), score(2, 0, 0)),
+        ];
+        // The best individual job at capacity one produces no food.
+        // Its pair with the final job meets two food, but misses three.
+        for (needed, expected) in [(0, [2, 1]), (2, [4, 1]), (3, [2, 1])] {
+            let mut worked = Vec::new();
+            allocate(&mut worked, &slots, 2, needed);
+            assert_eq!(worked, expected.map(PlotId::new));
+        }
+        let mut tie = Vec::new();
+        allocate(&mut tie, &slots, 1, 0);
+        assert_eq!(tie, [PlotId::new(1)]);
+    }
+}

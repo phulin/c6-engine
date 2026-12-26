@@ -231,11 +231,48 @@ impl HexGeometry {
             ((1, 0), (-1, 1)),
             ((-1, 1), (0, -1)),
         ];
+        self.rings(center, radius, EDGES)
+    }
+
+    /// City plots are indexed from northeast clockwise, independently
+    /// of neighbor enumeration. This order breaks ties between workers.
+    pub fn city_plots(&self, center: PlotId) -> impl Iterator<Item = PlotId> + '_ {
+        let mut narrow = (self.wrap_x && self.width < 7).then(Vec::new);
+        self.rings(
+            center,
+            3,
+            [
+                ((0, 1), (1, -1)),
+                ((1, 0), (0, -1)),
+                ((1, -1), (-1, 0)),
+                ((0, -1), (-1, 1)),
+                ((-1, 0), (0, 1)),
+                ((-1, 1), (1, 0)),
+            ],
+        )
+        .filter(move |&p| {
+            let Some(seen) = &mut narrow else {
+                return true;
+            };
+            if seen.contains(&p) {
+                return false;
+            }
+            seen.push(p);
+            true
+        })
+    }
+
+    fn rings(
+        &self,
+        center: PlotId,
+        radius: u16,
+        edges: [((i32, i32), (i32, i32)); 6],
+    ) -> impl Iterator<Item = PlotId> + '_ {
         let c = self.coord(center);
         let row = i32::from(c.y);
         let q = i32::from(c.x) - row / 2;
         std::iter::once(center).chain((1..=i32::from(radius)).flat_map(move |r| {
-            EDGES.into_iter().flat_map(move |((a, b), (da, db))| {
+            edges.into_iter().flat_map(move |((a, b), (da, db))| {
                 (0..r).filter_map(move |step| {
                     let y = row + b * r + db * step;
                     if !(0..i32::from(self.height)).contains(&y) {
@@ -313,6 +350,29 @@ impl HexGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn city_plots_start_northeast_and_follow_clockwise_rings_across_the_seam() {
+        let map = HexGeometry::new(10, 8, true);
+        let center = map.plot_at(0, 3).unwrap();
+        let plots = map.city_plots(center).collect::<Vec<_>>();
+        assert_eq!(plots.len(), 37);
+        assert_eq!(&plots[1..7], map.neighbors_raw(center).as_slice());
+        for (i, p) in plots.iter().enumerate() {
+            assert!(!plots[..i].contains(p));
+            assert_eq!(
+                map.distance(center, *p),
+                match i {
+                    0 => 0,
+                    1..=6 => 1,
+                    7..=18 => 2,
+                    _ => 3,
+                }
+            );
+        }
+        assert_eq!(plots[7], map.plot_at(1, 5).unwrap());
+        assert_eq!(plots[8], map.plot_at(2, 4).unwrap());
+    }
 
     #[test]
     fn neighborhood_order_is_stable_on_the_seam_and_clipped_rings() {

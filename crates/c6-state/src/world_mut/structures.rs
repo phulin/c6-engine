@@ -203,6 +203,7 @@ impl WorldMut<'_> {
             if let Some(c) = self.state.cities.get_mut(old) {
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
+                c.locked_plots.retain(|&p| p != plot);
                 self.deltas.push(Delta::CityTerritoryChanged {
                     id: old,
                     owner: c.owner,

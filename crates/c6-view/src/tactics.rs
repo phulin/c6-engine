@@ -25,6 +25,14 @@ impl<'a> PlayerView<'a> {
         .is_ok()
     }
 
+    /// City center and workable plots in city index order.
+    pub fn managed_plots(&self, city: CityId) -> Option<Vec<economy::citizens::ManagedPlot>> {
+        economy::citizens::managed_plots(self.rules, self.state, self.actor, city)
+    }
+    /// Number of citizens locked after the next assignment, zero for unlock.
+    pub fn next_citizen_lock(&self, city: CityId, plot: PlotId) -> Option<u8> {
+        economy::citizens::next_lock(self.rules, self.state, self.actor, city, plot)
+    }
     pub fn can_contribute_district_production(&self, unit: UnitId) -> bool {
         economy::district_charge::prepare(self.rules, self.state, self.actor, unit).is_some()
     }

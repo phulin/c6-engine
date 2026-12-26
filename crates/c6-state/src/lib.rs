@@ -34,7 +34,7 @@ pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
     AgeProgress, Arsenal, BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind,
     ProductionItem, ProductionOrder, Religion, SpaceProgress, StandingOrder, TradeRoute, Unit,
-    Victory, VictoryKind,
+    Victory, VictoryKind, YieldMask,
 };
 pub use game::{GameState, MomentKey, PendingCapture};
 pub use world_mut::{TeamSetupError, WorldMut};

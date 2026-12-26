@@ -41,7 +41,9 @@ pub fn settle_city_activation(
         &mut modifiers::YieldBatch::new(rules, world.state()),
         city_id,
     );
-    settle_opening(rules, world, runtime, city_id, opening)
+    let completed = settle_opening(rules, world, runtime, city_id, opening);
+    reassign_citizens(rules, world, city_id);
+    completed
 }
 
 /// Use the same pre-research yields that were credited to the empire.
@@ -117,7 +119,7 @@ pub(crate) fn settle_opening(
     } else {
         surplus
     };
-    let mut pop_changed = credit_food_with_rules(rules, world, city_id, delta_food);
+    credit_food_with_rules(rules, world, city_id, delta_food);
 
     // (c) Border expansion.
     let border_pct = modifiers::sum_i32(
@@ -152,21 +154,11 @@ pub(crate) fn settle_opening(
             world.edit_city(city_id, |c| {
                 c.culture_border_count = c.culture_border_count.saturating_add(1);
             });
-            pop_changed = true;
+            reassign_citizens(rules, world, city_id);
         }
     }
 
-    // (d) Citizen reassignment if pop or borders changed.
-    if pop_changed
-        || world
-            .state()
-            .cities()
-            .get(city_id)
-            .is_some_and(|c| c.worked_plots.is_empty())
-    {
-        reassign_citizens(rules, world, city_id);
-    }
-
+    // (d) The engine reallocates after loyalty, even on turns with no growth.
     // (e) Combat readiness restore.
     world.edit_city(city_id, |c| {
         c.ranged_attack_used = false;

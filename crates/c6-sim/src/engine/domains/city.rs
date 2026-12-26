@@ -47,6 +47,10 @@ pub enum CityOrder {
         city: CityId,
         focus: CitizenFocus,
     },
+    ManageCitizen {
+        city: CityId,
+        plot: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -84,6 +88,11 @@ pub(in crate::engine) enum Plan {
     SetCitizenFocus {
         city: CityId,
         focus: CitizenFocus,
+    },
+    ManageCitizen {
+        city: CityId,
+        plot: PlotId,
+        locked: u8,
     },
 }
 
@@ -244,6 +253,15 @@ impl Simulator {
                     cost,
                 })
             }
+            CityOrder::ManageCitizen { city, plot } => {
+                economy::citizens::next_lock(&self.rules, &self.state, actor, *city, *plot)
+                    .map(|locked| Plan::ManageCitizen {
+                        city: *city,
+                        plot: *plot,
+                        locked,
+                    })
+                    .ok_or_else(|| CommandError::Rule("cannot assign citizen to plot".into()))
+            }
             CityOrder::SetCitizenFocus { city, focus } => {
                 let c = self
                     .state
@@ -350,6 +368,7 @@ impl Simulator {
                 }
                 crate::climate::coast::claim(&self.rules, &mut world, city, plot);
                 crate::world::activate_annexed_plot(&self.rules, &mut world, plot);
+                economy::reassign_citizens(&self.rules, &mut world, city);
                 progression::boosts::improvement(&self.rules, &mut world, plot, false);
             }
             Plan::PurchaseGold { city, item, cost } => {
@@ -362,6 +381,13 @@ impl Simulator {
                 }
                 events.push(GameEvent::ProductionCompleted { city, item });
             }
+            Plan::ManageCitizen { city, plot, locked } => economy::citizens::lock(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                city,
+                plot,
+                locked,
+            ),
             Plan::SetCitizenFocus { city, focus } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_city(city, |c| c.citizen_focus = focus);

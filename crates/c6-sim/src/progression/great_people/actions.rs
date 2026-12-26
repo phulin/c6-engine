@@ -368,6 +368,7 @@ impl Activation {
                     if let Some(id) = closest {
                         crate::climate::coast::claim(r, w, id, plot);
                         crate::world::activate_annexed_plot(r, w, plot);
+                        crate::economy::reassign_citizens(r, w, id);
                     }
                 }
                 Gold(n) => *w.player_mut(actor).unwrap().gold_mut() += i64::from(n) * 100,

@@ -57,6 +57,41 @@ pub enum CitizenFocus {
     Science = 4,
     Culture = 5,
     Faith = 6,
+    /// Independent masks correspond to the city's two SetFocus directives.
+    Custom {
+        favored: YieldMask,
+        disfavored: YieldMask,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct YieldMask {
+    pub food: bool,
+    pub production: bool,
+    pub gold: bool,
+    pub science: bool,
+    pub culture: bool,
+    pub faith: bool,
+}
+
+impl CitizenFocus {
+    pub fn masks(self) -> (YieldMask, YieldMask) {
+        let mut favored = YieldMask::default();
+        match self {
+            Self::Balanced => (),
+            Self::Food => favored.food = true,
+            Self::Production => favored.production = true,
+            Self::Gold => favored.gold = true,
+            Self::Science => favored.science = true,
+            Self::Culture => favored.culture = true,
+            Self::Faith => favored.faith = true,
+            Self::Custom {
+                favored,
+                disfavored,
+            } => return (favored, disfavored),
+        }
+        (favored, YieldMask::default())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -540,7 +575,10 @@ pub struct City {
     pub ranged_attack_used: bool,
     pub founded_turn: u32,
     pub territory: Vec<PlotId>,
+    /// One plot per worker, including locked workers. The center is free
+    /// and implicit. A district may appear once per occupied specialist slot.
     pub worked_plots: Vec<PlotId>,
+    pub locked_plots: Vec<PlotId>,
     pub districts: Vec<DistrictId>,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,

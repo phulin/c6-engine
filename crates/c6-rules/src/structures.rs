@@ -2,6 +2,48 @@
 use crate::*;
 use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 
+fn specialist(key: &str, worship: bool) -> (u8, Yields) {
+    // Stock XP2 slots are provided by buildings, not specialty districts.
+    let bonus = match key {
+        "military_academy" | "coal_power_plant" | "oil_power_plant" | "nuclear_power_plant" => {
+            Yields::whole(0, 1, 0, 0, 0, 0)
+        }
+        "stock_exchange" => Yields::whole(0, 0, 2, 0, 0, 0),
+        "seaport" => Yields::whole(1, 0, 0, 0, 0, 0),
+        "broadcast_center" | "film_studio" => Yields::whole(0, 0, 0, 0, 1, 0),
+        "research_lab" => Yields::whole(0, 0, 0, 1, 0, 0),
+        _ if worship => Yields::whole(0, 0, 0, 0, 0, 1),
+        "barracks"
+        | "basilikoi_paides"
+        | "stable"
+        | "ordu"
+        | "armory"
+        | "library"
+        | "university"
+        | "madrasa"
+        | "navigation_school"
+        | "shrine"
+        | "temple"
+        | "stave_church"
+        | "prasat"
+        | "lighthouse"
+        | "shipyard"
+        | "market"
+        | "sukiennice"
+        | "bank"
+        | "grand_bazaar"
+        | "amphitheater"
+        | "marae"
+        | "museum_art"
+        | "museum_artifact"
+        | "workshop"
+        | "factory"
+        | "electronics_factory" => Yields::ZERO,
+        _ => return (0, Yields::ZERO),
+    };
+    (1, bonus)
+}
+
 fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
     use GreatPersonClass::*;
     match key {
@@ -117,7 +159,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             // The Dam specifies healing but leaves PlunderAmount at the schema default.
             plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
-            citizen_slots:u8::from(specialty && role != DistrictRole::DiplomaticQuarter), citizen_yields,trade_domestic_yields,trade_intl_yields,
+            citizen_slots:0, citizen_yields,trade_domestic_yields,trade_intl_yields,
             person_points,prereq_tech,prereq_civic,modifiers:Vec::new(),
         });
     };
@@ -199,8 +241,10 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "queens_bibliotheque" => (6, Bibliotheque),
                 _ => (0,Open),
             };
+            let (citizen_slots,citizen_yields)=specialist($key,$worship);
             r.buildings.push(BuildingDef {
                 training: ($key=="basilikoi_paides").then_some(crate::training::Training::Basilikoi),
+                citizen_slots,citizen_yields,
                 envoy:crate::EnvoyBuilding::stock($key,$worship),
                 encampment_building: match $key {
                     "barracks" | "basilikoi_paides" => Some(crate::EncampmentBuilding::Barracks),

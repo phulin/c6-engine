@@ -4,8 +4,8 @@ use super::trade;
 use crate::modifiers::{self, EvalContext};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
-use c6_rules::{Channel, CompiledRules, TargetKind, Terrain};
-use c6_state::{CitizenFocus, GameState, WorldMut};
+use c6_rules::{Channel, CompiledRules, TargetKind};
+use c6_state::GameState;
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
@@ -20,6 +20,9 @@ pub fn plot_yields(
         return Yields::ZERO;
     }
     let b = state.board();
+    if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
+        return specialists.yields;
+    }
     let mut y = b.terrain(plot).base_yields();
     if b.is_hills(plot) {
         y.production += 100;
@@ -346,6 +349,14 @@ pub(crate) fn opening_yields(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
 ) -> OpeningYields {
+    opening_for_workers(batch, city_id, None)
+}
+
+pub(super) fn opening_for_workers(
+    batch: &mut modifiers::YieldBatch<'_>,
+    city_id: CityId,
+    workers: Option<&[PlotId]>,
+) -> OpeningYields {
     let (rules, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
@@ -358,7 +369,7 @@ pub(crate) fn opening_yields(
         }
     }
     // Worked plots.
-    for &p in &city.worked_plots {
+    for &p in workers.unwrap_or(&city.worked_plots) {
         if p != city.plot {
             y += plot_yields(rules, state, p, Some(city.owner));
         }
@@ -558,61 +569,6 @@ pub(crate) fn opening_yields(
         yields: y,
         amenities,
         overflow_cap,
-    }
-}
-
-/// Assign up to `city.population` best workable plots within radius 3.
-pub fn reassign_citizens(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
-    let Some(city) = world.state().cities().get(city_id) else {
-        return;
-    };
-    let pop = city.population as usize;
-    let center = city.plot;
-    let owner = city.owner;
-    let focus = city.citizen_focus;
-    let geom = world.state().board().geometry();
-
-    let mut candidates: Vec<(i32, PlotId)> = city
-        .territory
-        .iter()
-        .copied()
-        .filter(|&p| {
-            p != center
-                && world.state().fallout(p) == 0
-                && geom.distance(center, p) <= CITY_WORK_RADIUS
-                && world.state().board().terrain(p) != Terrain::Mountain
-                && !world
-                    .state()
-                    .board()
-                    .landmark(p)
-                    .is_some_and(|s| s.impassable)
-                && !world.state().board().has_structure(p)
-        })
-        .map(|p| {
-            let y = plot_yields(rules, world.state(), p, Some(owner));
-            let score = score_plot_for_focus(y, focus);
-            (score, p)
-        })
-        .collect();
-
-    // Deterministic sort: highest score first, lowest PlotId tie-break.
-    candidates.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    let worked: Vec<PlotId> = candidates.into_iter().take(pop).map(|(_, p)| p).collect();
-    world.edit_city(city_id, |c| c.worked_plots = worked);
-}
-
-#[inline]
-fn score_plot_for_focus(y: Yields, focus: CitizenFocus) -> i32 {
-    match focus {
-        CitizenFocus::Balanced => {
-            y.food * 3 + y.production * 3 + y.science * 2 + y.culture * 2 + y.gold + y.faith
-        }
-        CitizenFocus::Food => y.food * 6 + y.production * 2 + y.total(),
-        CitizenFocus::Production => y.production * 6 + y.food * 2 + y.total(),
-        CitizenFocus::Gold => y.gold * 6 + y.total(),
-        CitizenFocus::Science => y.science * 6 + y.total(),
-        CitizenFocus::Culture => y.culture * 6 + y.total(),
-        CitizenFocus::Faith => y.faith * 6 + y.total(),
     }
 }
 

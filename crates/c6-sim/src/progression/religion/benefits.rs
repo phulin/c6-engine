@@ -74,6 +74,7 @@ pub(crate) fn change(
         .map(|id| previous.followers(id));
     w.edit_city(city, edit);
     if w.state().cities().get(city)?.population != old_population {
+        crate::economy::citizens::population_changed(rules, w, city, old_population);
         crate::progression::ages::settlement::growth(rules, w, city, old_population);
         crate::progression::boosts::population(rules, w, city);
     }

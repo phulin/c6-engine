@@ -2,6 +2,8 @@
 //! growth, border expansion, production queues, purchasing, trade routes, upgrades, and pillaging.
 
 pub mod actions;
+pub mod citizens;
+pub use citizens::reassign_citizens;
 mod adjacency;
 pub use adjacency::district_adjacency_yields;
 pub mod coastal_raid;

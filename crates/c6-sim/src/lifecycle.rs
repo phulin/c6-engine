@@ -157,6 +157,7 @@ pub fn apply_found_city(
         founded_turn: world.state().turn(),
         territory,
         worked_plots: Vec::new(),
+        locked_plots: Vec::new(),
         districts: Vec::new(),
         buildings: c6_core::BitMask128::EMPTY,
         pillaged_buildings: c6_core::BitMask128::EMPTY,

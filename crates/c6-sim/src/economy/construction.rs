@@ -863,6 +863,7 @@ pub fn apply_build_improvement(
     }
     if let Some(city) = world.state().board().city_owner(plot) {
         super::culture_bomb::trigger(rules, world, city, plot);
+        reassign_citizens(rules, world, city);
     }
     consume_builder_charge(world, builder_id);
 }

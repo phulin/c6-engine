@@ -748,6 +748,7 @@ impl Simulator {
                 {
                     rebellions.push((cid, target));
                 }
+                economy::reassign_citizens(&self.rules, &mut world, cid);
             }
             // Finish every city's pressure calculation before moving any borders.
             for (cid, target) in rebellions {

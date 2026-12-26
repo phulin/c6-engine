@@ -172,6 +172,9 @@ pub struct BuildingDef {
     pub cost: i32,
     pub maintenance: i32,
     pub yields: Yields,
+    pub citizen_slots: u8,
+    /// Added to the district's output for each specialist.
+    pub citizen_yields: Yields,
     pub housing: i32,
     pub amenities: i32,
     pub defense: i32,
