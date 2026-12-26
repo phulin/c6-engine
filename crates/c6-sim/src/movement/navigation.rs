@@ -318,7 +318,7 @@ impl Navigation {
             }
         }
         if tunnels {
-            self.connect_tunnels(g, &s.players().get(actor)?.discovered);
+            self.connect_tunnels(g, &observer.unwrap_or(s.players().get(actor)?).discovered);
         } else {
             self.portals.clear();
         }

@@ -6,6 +6,8 @@ pub(crate) mod navigation;
 mod profile;
 mod queue;
 pub mod search;
+mod tactics;
+pub use tactics::SpatialQueries;
 pub use navigation::NavView;
 
 use crate::modifiers::{self, EvalContext};

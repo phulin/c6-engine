@@ -468,9 +468,16 @@ pub fn prepare_unit_attack(
     target_plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
     let unit = state.units().get(attacker_id).ok_or(CombatError::UnknownUnit)?;
-    if unit.owner != actor {
-        return Err(CombatError::NotOwned);
-    }
+    prepare_attack_from(rules,state,runtime,actor,unit,mode,target_plot)
+}
+
+pub(crate) fn check_attack_readiness(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &Unit,
+    mode: AttackMode,
+) -> Result<(), CombatError> {
+    let attacker_id = unit.id;
     if unit.hp <= 0 || unit.attacks_remaining == 0 || unit.movement.is_zero() {
         return Err(CombatError::CannotAttack);
     }
@@ -485,6 +492,24 @@ pub fn prepare_unit_attack(
         && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::AttackAfterMoving) {
         return Err(CombatError::CannotAttack);
     }
+    Ok(())
+}
+
+pub(crate) fn prepare_attack_from(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    unit: &Unit,
+    mode: AttackMode,
+    target_plot: PlotId,
+) -> Result<AttackPlan, CombatError> {
+    let attacker_id = unit.id;
+    if unit.owner != actor {
+        return Err(CombatError::NotOwned);
+    }
+    check_attack_readiness(rules,state,unit,mode)?;
+    let def=rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
     if !player.visible.contains(target_plot.index()) {
         return Err(CombatError::NotVisible);

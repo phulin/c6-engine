@@ -431,6 +431,11 @@ impl<'a> PlayerView<'a> {
         movement::can_escort(self.rules, self.state, self.actor, guard, charge)
     }
 
+    /// A batch of observed queries with independent reusable search storage.
+    pub fn spatial_queries(&self) -> movement::SpatialQueries<'a> {
+        movement::SpatialQueries::new(self.rules, self.state, self.runtime, self.actor)
+    }
+
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
         self.iter_legal_step_moves(unit).collect()
     }

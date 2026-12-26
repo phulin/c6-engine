@@ -346,3 +346,50 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     assert_eq!(u.plot, plot(7));
     assert_eq!(u.standing_order, StandingOrder::None);
 }
+
+#[test]
+fn observed_queries_intersect_reach_and_count_each_visible_attacker_once() {
+    let ids = stock_rules().1;
+    let (sim, (unit, enemy, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_war(A, B, true);
+        (
+            spawn(w, A, ids.archer, 4),
+            spawn(w, B, ids.archer, 6),
+            spawn(w, B, ids.archer, 7),
+        )
+    });
+    let before = sim.snapshot();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.is_visible(plot(6)));
+    assert!(!view.is_visible(plot(7)));
+    let mut spatial = view.spatial_queries();
+    assert!(spatial.reach(enemy, 1).is_empty());
+    assert!(spatial.route(hidden, plot(4)).is_none());
+    assert!(spatial.route(unit, plot(7)).is_none());
+    let frontier = spatial.frontier(unit).unwrap();
+    let p = frontier.last().unwrap().plot;
+    assert!(view.is_discovered(p));
+    assert!(
+        view.neighbors(p)
+            .into_iter()
+            .any(|n| n.is_some() && !view.is_discovered(n))
+    );
+    let origins = spatial.attack_origins(unit, AttackMode::Ranged, plot(6), 1);
+    assert!(origins.contains(&plot(4)));
+    assert!(origins.contains(&plot(5)));
+    assert!(!origins.contains(&plot(3)));
+    assert!(!origins.contains(&plot(6)));
+    assert!(
+        spatial
+            .attack_origins(unit, AttackMode::Ranged, plot(7), 1)
+            .is_empty()
+    );
+    assert_eq!(spatial.danger()[plot(5).index()], 1);
+    assert_eq!(spatial.danger()[plot(7).index()], 0);
+    assert!(
+        spatial
+            .attack_origins(unit, AttackMode::Ranged, plot(6), 1)
+            .contains(&plot(4))
+    );
+    assert_eq!(sim.state(), &before);
+}

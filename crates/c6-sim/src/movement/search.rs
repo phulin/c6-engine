@@ -8,7 +8,7 @@ use super::{
 use crate::SimRuntime;
 use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::GameState;
+use c6_state::{GameState, Unit};
 
 const NONE: u32 = u32::MAX;
 
@@ -40,7 +40,8 @@ pub(crate) struct PathScratch {
     heap: Heap,
     dial: Dial,
     stride: usize,
-    results: Vec<Arrival>,
+    pub(super) results: Vec<Arrival>,
+    positions: Vec<u32>,
 }
 impl PathScratch {
     fn reset(&mut self, n: usize, bound: Option<u32>, maximum: Mp) {
@@ -52,6 +53,7 @@ impl PathScratch {
         }
         self.heads.resize(n * 2, (0, 0));
         self.emitted.resize(n, 0);
+        self.positions.resize(n, 0);
         self.labels.clear();
         self.results.clear();
         self.heap.clear();
@@ -63,6 +65,10 @@ impl PathScratch {
             self.stride = maximum.q8() as usize + 1;
             self.dial.reset(self.stride * turns as usize);
         }
+    }
+    pub(super) fn arrival(&self, p: PlotId) -> Option<Arrival> {
+        let i = p.index();
+        (self.emitted[i] == self.generation).then(|| self.results[self.positions[i] as usize])
     }
     fn pop(&mut self) -> Option<u32> {
         if self.stride != 0 {
@@ -278,19 +284,17 @@ impl Query<'_> {
     }
 }
 
-fn run<const SINGLE: bool>(
+pub(super) fn run<const SINGLE: bool>(
     r: &CompiledRules,
     state: &GameState,
-    rt: &mut SimRuntime,
-    unit: UnitId,
+    nav: &mut Navigation,
+    s: &mut PathScratch,
+    u: &Unit,
     view: NavView,
     goal: Option<PlotId>,
     bound: Option<u32>,
     limit: usize,
 ) -> bool {
-    let Some(u) = state.units().get(unit) else {
-        return false;
-    };
     let start = u.plot;
     let geom = state.board().geometry();
     if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
@@ -299,7 +303,6 @@ fn run<const SINGLE: bool>(
     let Some(profile) = UnitMoveProfile::new(r, state, u) else {
         return false;
     };
-    let nav = &mut rt.nav;
     if nav.prepare(r, state, u.owner, view).is_none() {
         return false;
     }
@@ -331,7 +334,13 @@ fn run<const SINGLE: bool>(
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
     };
-    let s = &mut rt.scratch.paths;
+    // An unbounded search without a fixed target stops at the first
+    // legal fog-revealing location in turn/MP order.
+    let frontier = if goal.is_none() && bound.is_none() {
+        state.players().get(u.owner).map(|p| &p.discovered)
+    } else {
+        None
+    };
     s.reset(geom.plot_count(), bound, maximum.max(remaining));
     s.insert(
         &q,
@@ -353,7 +362,14 @@ fn run<const SINGLE: bool>(
             continue;
         }
         let a = label.at;
-        if goal == Some(a.plot) {
+        if goal == Some(a.plot)
+            || a.can_stop
+                && frontier.is_some_and(|seen| {
+                    geom.neighbors_raw(a.plot)
+                        .into_iter()
+                        .any(|p| p.is_some() && !seen.contains(p.index()))
+                })
+        {
             s.path(id);
             return true;
         }
@@ -362,6 +378,7 @@ fn run<const SINGLE: bool>(
             && a.plot != start
             && s.emitted[a.plot.index()] != s.generation
         {
+            s.positions[a.plot.index()] = s.results.len() as u32;
             s.results.push(a);
             s.emitted[a.plot.index()] = s.generation;
         }
@@ -383,7 +400,7 @@ fn run<const SINGLE: bool>(
             }
         }
     }
-    goal.is_none()
+    bound.is_some()
 }
 
 /// Earliest legal stops within one or two activations, excluding the origin.
@@ -396,9 +413,32 @@ pub fn tactical_reach<'a>(
     view: NavView,
     turns: u8,
 ) -> &'a [Arrival] {
+    let Some(u) = state.units().get(unit) else {
+        return &[];
+    };
     let success = match turns {
-        1 => run::<true>(r, state, rt, unit, view, None, Some(1), usize::MAX),
-        2 => run::<false>(r, state, rt, unit, view, None, Some(2), usize::MAX),
+        1 => run::<true>(
+            r,
+            state,
+            &mut rt.nav,
+            &mut rt.scratch.paths,
+            u,
+            view,
+            None,
+            Some(1),
+            usize::MAX,
+        ),
+        2 => run::<false>(
+            r,
+            state,
+            &mut rt.nav,
+            &mut rt.scratch.paths,
+            u,
+            view,
+            None,
+            Some(2),
+            usize::MAX,
+        ),
         _ => false,
     };
     if !success {
@@ -429,8 +469,18 @@ pub fn route<'a>(
     view: NavView,
     max_expansions: usize,
 ) -> Option<&'a [Arrival]> {
-    run::<false>(r, state, rt, unit, view, Some(goal), None, max_expansions)
-        .then_some(&rt.scratch.paths.results)
+    run::<false>(
+        r,
+        state,
+        &mut rt.nav,
+        &mut rt.scratch.paths,
+        state.units().get(unit)?,
+        view,
+        Some(goal),
+        None,
+        max_expansions,
+    )
+    .then_some(&rt.scratch.paths.results)
 }
 
 pub fn find_path(
