@@ -339,6 +339,7 @@ pub enum DistrictRole {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
     pub role: DistrictRole,
+    pub plunder: PlunderKind,
     pub kind: DistrictKind,
     pub key: String,
     pub name: String,

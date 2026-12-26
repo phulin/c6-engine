@@ -329,6 +329,18 @@ impl<'a> PlayerView<'a> {
             return Vec::new();
         }
         let mut items = Vec::new();
+        for &id in &c.districts {
+            let item = ProductionItem::RepairDistrict(id);
+            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
+                items.push(item);
+            }
+        }
+        for i in c.pillaged_buildings.iter_ones() {
+            let item = ProductionItem::RepairBuilding(self.rules.buildings[i].kind);
+            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
+                items.push(item);
+            }
+        }
         for u in &self.rules.units {
             let item = ProductionItem::Unit(u.kind);
             if economy::can_produce(self.rules, self.state, city, item).is_ok() {

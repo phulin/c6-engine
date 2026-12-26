@@ -2,6 +2,7 @@
 //! growth, border expansion, production queues, purchasing, trade routes, upgrades, and pillaging.
 
 pub mod actions;
+pub mod queue;
 pub mod trade;
 
 use crate::modifiers::{self, EvalContext};
@@ -13,7 +14,7 @@ use c6_core::{
 };
 use c6_rules::{Channel, CompiledRules, Domain, ResourceClass, StockIds, TargetKind, Terrain};
 use c6_state::{
-    CitizenFocus, District, GameState, ProductionItem, ProductionOrder, StandingOrder, Unit,
+    CitizenFocus, GameState, ProductionItem, ProductionOrder, StandingOrder, Unit,
     WorldMut,
 };
 
@@ -384,6 +385,11 @@ pub fn production_cost_hundredths(
 ) -> i32 {
     let player = state.players().get(player_id);
     match item {
+        ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
+            production_cost_hundredths(rules, state, player_id,
+                ProductionItem::District {kind: d.kind, plot: d.plot}) / 4
+        }),
+        ProductionItem::RepairBuilding(kind) => rules.building(kind).cost.max(1) * 25,
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
@@ -443,6 +449,30 @@ pub fn can_produce(
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
     match item {
+        ProductionItem::Unit(kind) if kind.index() >= rules.units.len() => Err("unknown unit"),
+        ProductionItem::Building(kind) if kind.index() >= rules.buildings.len() => Err("unknown building"),
+        ProductionItem::District {kind, ..} if kind.index() >= rules.districts.len() => Err("unknown district"),
+        ProductionItem::Wonder {kind, ..} if kind.index() >= rules.wonders.len() => Err("unknown wonder"),
+        ProductionItem::Project(kind) if kind.index() >= rules.projects.len() => Err("unknown project"),
+        ProductionItem::RepairDistrict(id) => {
+            if state.districts().get(id).is_some_and(|d| d.city == city_id && d.pillaged) {
+                Ok(())
+            } else { Err("no pillaged district in this city") }
+        }
+        ProductionItem::RepairBuilding(kind) => {
+            let def = rules.buildings.get(kind.index()).ok_or("unknown building")?;
+            if !city.pillaged_buildings.contains(kind.index()) {
+                return Err("building is not pillaged");
+            }
+            if !city.districts.iter().any(|&id| state.districts().get(id)
+                .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)) {
+                return Err("repair district first");
+            }
+            if def.prereq_building.is_some_and(|b| !city.has_operating_building(b)) {
+                return Err("repair prerequisite first");
+            }
+            Ok(())
+        }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             if def.cost <= 0 {
@@ -487,6 +517,9 @@ pub fn can_produce(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.palace || def.cost <= 0 {
+                return Err("building cannot be constructed");
+            }
             if city.has_building(kind) {
                 return Err("building already constructed");
             }
@@ -501,7 +534,7 @@ pub fn can_produce(
                 return Err("missing prerequisite civic");
             }
             if let Some(pb) = def.prereq_building
-                && !city.has_building(pb)
+                && !city.has_operating_building(pb)
             {
                 return Err("missing prerequisite building");
             }
@@ -530,6 +563,12 @@ pub fn can_produce(
                 && !player.has_civic(c)
             {
                 return Err("missing prerequisite civic");
+            }
+            if plot.index() < state.board().plot_count()
+                && let Some(id) = state.board().district(plot)
+                && let Some(d) = state.districts().get(id)
+                && d.city == city_id && d.kind == kind && !d.completed && !d.pillaged {
+                return Ok(());
             }
             if city
                 .districts
@@ -667,6 +706,8 @@ pub fn complete_item(
     let city_plot = city.plot;
 
     match item {
+        ProductionItem::RepairDistrict(id) => world.edit_district(id, |d| d.pillaged = false),
+        ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             if def.population_cost > 0 {
@@ -736,19 +777,8 @@ pub fn complete_item(
             }
         }
         ProductionItem::District { kind, plot } => {
-            let def = rules.district(kind);
-            world.insert_district(District {
-                id: c6_core::DistrictId::NONE,
-                city: city_id,
-                kind,
-                plot,
-                completed: true,
-                pillaged: false,
-                hp: if def.defensible { 100 } else { 0 },
-                max_hp: if def.defensible { 100 } else { 0 },
-                outer_hp: 0,
-                outer_max_hp: 0,
-            });
+            let id = queue::reserve_district(rules, world, city_id, kind, plot);
+            world.edit_district(id, |d| d.completed = true);
         }
         ProductionItem::Wonder { kind, plot } => {
             world.complete_wonder(kind, city_id, plot);
@@ -817,6 +847,7 @@ pub fn settle_city_activation(
     let mut completed_item = None;
 
     // (a) Production.
+    discard_invalid_orders(rules, world, city_id);
     if let Some(active) = world.state().cities().get(city_id).and_then(|c| c.active_order().copied()) {
         let mut item_pct = 0i32;
         let mut ctx = EvalContext::for_city(owner, city_id);
@@ -828,13 +859,14 @@ pub fn settle_city_activation(
             ProductionItem::Building(_) => Some(Channel::BuildingProductionPercent),
             ProductionItem::District { .. } => Some(Channel::DistrictProductionPercent),
             ProductionItem::Wonder { .. } => Some(Channel::WonderProductionPercent),
-            ProductionItem::Project(_) => None,
+            ProductionItem::Project(_) | ProductionItem::RepairDistrict(_)
+            | ProductionItem::RepairBuilding(_) => None,
         };
         if let Some(ch) = channel {
             item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, ch, &ctx);
         }
         let prod_gain = ((yields.production as i64 * (100 + item_pct as i64)) / 100).max(0) as i32;
-        completed_item = credit_production(rules, world, runtime, city_id, prod_gain);
+        completed_item = apply_production(rules, world, runtime, city_id, prod_gain);
     }
 
     // (b) Growth (re-read housing/amenities after any building completion).
@@ -1120,6 +1152,23 @@ pub fn default_opening_order(rules: &CompiledRules, state: &GameState, city_id: 
 pub fn credit_production(
     rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &SimRuntime,
     city_id: CityId, gain: i32,
+) -> Option<ProductionItem> {
+    discard_invalid_orders(rules, world, city_id);
+    apply_production(rules, world, runtime, city_id, gain)
+}
+
+fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+    // Queued orders may become illegal after pillage, capture, obsolescence or a rival wonder.
+    while let Some(order) = world.state().cities().get(city_id).and_then(|c| c.active_order()) {
+        if can_produce(rules, world.state(), city_id, order.item).is_ok() {
+            break;
+        }
+        world.edit_city(city_id, |c| { c.queue.remove(0); });
+    }
+}
+
+fn apply_production(
+    rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &SimRuntime, city_id: CityId, gain: i32,
 ) -> Option<ProductionItem> {
     let mut finished = None;
     world.edit_city(city_id, |c| {

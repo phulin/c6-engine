@@ -95,7 +95,15 @@ pub fn apply_upgrade(
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum PillageTarget {
+    Improvement,
+    District(c6_core::DistrictId),
+    Building(c6_core::CityId, c6_core::BuildingKind),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct PillagePlan {
+    pub target: PillageTarget,
     pub unit: UnitId,
     pub plot: PlotId,
     pub plunder: PlunderKind,
@@ -130,12 +138,38 @@ pub fn prepare_pillage(
     if !state.is_at_war(actor, plot_owner) {
         return Err("must be at war with plot owner to pillage");
     }
+    if let Some(id) = b.district(unit.plot) {
+        let d = state.districts().get(id).ok_or("unknown district")?;
+        let plunder = rules.district(d.kind).plunder;
+        if d.pillaged || plunder == PlunderKind::None {
+            return Err("district cannot be pillaged");
+        }
+        let city = state.cities().get(d.city).ok_or("unknown city")?;
+        // Raid the most expensive operating building first, then disable the district.
+        let target = city
+            .buildings
+            .iter_ones()
+            .filter(|&i| {
+                !city.pillaged_buildings.contains(i) && rules.buildings[i].district == d.kind
+            })
+            .max_by_key(|&i| rules.buildings[i].cost)
+            .map_or(PillageTarget::District(id), |i| {
+                PillageTarget::Building(d.city, rules.buildings[i].kind)
+            });
+        return Ok(PillagePlan {
+            unit: unit_id,
+            plot: unit.plot,
+            plunder,
+            target,
+        });
+    }
     if let Some(imp) = b.improvement(unit.plot)
         && !b.is_improvement_pillaged(unit.plot)
     {
         let plunder = rules.improvement(imp).plunder;
         if plunder != PlunderKind::None {
             return Ok(PillagePlan {
+                target: PillageTarget::Improvement,
                 unit: unit_id,
                 plot: unit.plot,
                 plunder,
@@ -155,7 +189,16 @@ pub fn apply_pillage(
     let progress_pct = progress_percent(rules, world.state(), actor);
     let scale = |base: i64| -> i64 { (base + (9 * base * progress_pct) / 100) * 100 };
 
-    world.set_improvement_pillaged(plan.plot, true);
+    match plan.target {
+        PillageTarget::Improvement => world.set_improvement_pillaged(plan.plot, true),
+        PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
+        PillageTarget::District(id) => {
+            world.edit_district(id, |d| d.pillaged = true);
+            let city = world.state().districts().get(id).unwrap().city;
+            // Keep invested construction progress. Repairs have to finish first.
+            super::queue::prioritize_repair(rules, world, city, id);
+        }
+    }
     world.edit_unit(plan.unit, |u| {
         u.movement = u.movement.spend(MovementPoints::from_whole(3));
         u.acted_this_turn = true;

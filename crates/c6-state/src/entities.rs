@@ -61,6 +61,8 @@ pub enum CitizenFocus {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProductionItem {
+    RepairDistrict(DistrictId),
+    RepairBuilding(BuildingKind),
     Unit(UnitKind),
     Building(BuildingKind),
     District { kind: DistrictKind, plot: PlotId },

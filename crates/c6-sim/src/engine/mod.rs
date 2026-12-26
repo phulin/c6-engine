@@ -28,6 +28,9 @@ use std::sync::Arc;
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    QueueProduction { city: CityId, item: ProductionItem },
+    MoveProduction { city: CityId, from: usize, to: usize },
+    CancelProduction { city: CityId, index: usize },
     SwapUnits { first: UnitId, second: UnitId },
     BuilderAction { builder: UnitId, action: crate::BuilderAction },
     ResolveCapture {
@@ -245,6 +248,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 enum Plan {
+    EditQueue { city: CityId, from: usize, to: Option<usize> },
     Swap([movement::StepPlan; 2]),
     BuilderAction(economy::actions::BuilderPlan),
     ResolveCapture(CityId, CaptureDisposition),
@@ -305,6 +309,7 @@ enum Plan {
     SetProduction {
         city: CityId,
         order: ProductionOrder,
+        append: bool,
     },
     PurchaseGold {
         city: CityId,
@@ -751,14 +756,15 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
             }
-            Plan::SetProduction { city, order } => {
+            Plan::SetProduction { city, order, append } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::queue::place_order(&self.rules, &mut world, city, order, append);
+            }
+            Plan::EditQueue { city, from, to } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_city(city, |c| {
-                    if c.queue.is_empty() {
-                        c.queue.push(order);
-                    } else {
-                        c.queue[0] = order;
-                    }
+                    let order = c.queue.remove(from);
+                    if let Some(index) = to { c.queue.insert(index, order); }
                 });
             }
             Plan::PurchaseGold { city, item, cost } => {
@@ -1104,7 +1110,19 @@ impl Simulator {
                     city: *city,
                 })
             }
-            Command::SetProduction { city, item } => {
+            Command::MoveProduction { city, from, .. } | Command::CancelProduction { city, index: from } => {
+                let to = if let Command::MoveProduction {to, ..} = command {Some(*to)} else {None};
+                let c = self.state.cities().get(*city).ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor || *from >= c.queue.len() || to.is_some_and(|i| i >= c.queue.len()) {
+                    return Err(CommandError::Rule("invalid production queue edit".into()));
+                }
+                if let Some(0) = to {
+                    economy::can_produce(&self.rules, &self.state, *city, c.queue[*from].item)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
+                }
+                Ok(Plan::EditQueue {city:*city, from:*from, to})
+            }
+            Command::QueueProduction { city, item } | Command::SetProduction { city, item } => {
                 let c = self
                     .state
                     .cities()
@@ -1116,8 +1134,13 @@ impl Simulator {
                 economy::can_produce(&self.rules, &self.state, *city, *item)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 let cost = economy::production_cost_hundredths(&self.rules, &self.state, actor, *item);
+                let append = matches!(command, Command::QueueProduction { .. });
+                if !matches!(item, ProductionItem::Unit(_) | ProductionItem::Project(_))
+                    && c.queue.iter().skip(usize::from(!append)).any(|o| o.item == *item) {
+                    return Err(CommandError::Rule("already queued".into()));
+                }
                 Ok(Plan::SetProduction {
-                    city: *city,
+                    city: *city, append,
                     order: ProductionOrder {
                         item: *item,
                         progress: 0,

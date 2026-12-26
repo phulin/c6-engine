@@ -601,6 +601,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> DistrictKind {
         let kind = DistrictKind::new(r.districts.len() as u16);
         r.districts.push(DistrictDef {
+            plunder: match key {
+                "city_center" | "encampment" => PlunderKind::None,
+                "campus" | "spaceport" => PlunderKind::Science,
+                "holy_site" => PlunderKind::Faith,
+                "theater_square" => PlunderKind::Culture,
+                _ => PlunderKind::Gold,
+            },
             role: match key {
                 "city_center" => DistrictRole::Center,
                 "campus" => DistrictRole::Campus,

@@ -270,6 +270,14 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
+    pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
+        let city = self.state.cities.get_mut(city_id).expect("live city");
+        if city.has_operating_building(kind) {
+            city.pillaged_buildings.insert(kind.index());
+            self.deltas.push(Delta::CityBuildingsChanged { id: city_id, owner: city.owner });
+        }
+    }
+
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         let owner = city.owner;
