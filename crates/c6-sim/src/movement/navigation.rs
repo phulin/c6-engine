@@ -560,6 +560,15 @@ impl Navigation {
         }
     }
 
+    /// Before switching threat owners a tunnel may have different access
+    /// for each side. Only use a geometric cutoff in a portal-free view.
+    pub(super) fn direct_minimum(&self, observer: PlayerId) -> Option<u32> {
+        (self.view == Some(NavView::Observed(observer))
+            && self.terrain_min > 0
+            && self.sources.iter().all(|p| !self.sites[p.index()].tunnel))
+        .then_some(self.terrain_min)
+    }
+
     pub(super) fn has_portals(&self) -> bool {
         self.max_span != 0
     }

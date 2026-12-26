@@ -22,6 +22,7 @@ pub struct SpatialScratch {
     danger: Vec<u16>,
     attackers: Vec<u32>,
     threats: Vec<(PlayerId, UnitId)>,
+    interests: Vec<(PlotId, u32)>,
 }
 
 impl std::fmt::Debug for SpatialScratch {
@@ -357,18 +358,26 @@ impl<'a> SpatialQueries<'a> {
     /// weapons cover each discovered plot. Counts potential firing positions,
     /// independent of whether an attackable target occupies that plot.
     pub fn danger(&mut self) -> &[u16] {
-        self.coverage(false)
+        self.coverage(false, false)
     }
 
     /// Defensive planning must include enemies who exhausted their movement
     /// during the last activation. Project a fresh allowance on observed tiles.
     pub fn next_turn_danger(&mut self) -> &[u16] {
-        self.coverage(true)
+        self.coverage(true, false)
     }
 
     /// Transfer the map to a planner that continues to use this batch for routes.
     pub fn take_next_turn_danger(&mut self) -> Vec<u16> {
-        self.coverage(true);
+        self.coverage(true, false);
+        std::mem::take(&mut self.scratch.danger)
+    }
+
+    /// Exact danger on the origin and current-turn stops of each own unit
+    /// with movement left. Other cells are unspecified. Detaching the map
+    /// keeps a restricted query from satisfying a later global request.
+    pub fn take_movement_danger(&mut self) -> Vec<u16> {
+        self.coverage(true, true);
         std::mem::take(&mut self.scratch.danger)
     }
 
@@ -388,7 +397,7 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
-    fn coverage(&mut self, next: bool) -> &[u16] {
+    fn coverage(&mut self, next: bool, local: bool) -> &[u16] {
         if !self.scratch.danger.is_empty() && self.next_activation == next {
             return &self.scratch.danger;
         }
@@ -416,6 +425,31 @@ impl<'a> SpatialQueries<'a> {
             }
             self.scratch.threats.push((u.owner, id));
         }
+        let minimum = if local {
+            self.observe();
+            self.scratch.nav.direct_minimum(self.actor)
+        } else {
+            None
+        };
+        if let Some(minimum) = minimum {
+            self.scratch.interests.clear();
+            self.scratch
+                .interests
+                .extend(player.units.iter().filter_map(|&id| {
+                    let u = self.state.units().get(id)?;
+                    // A fresh pool can always buy its first ordinary step.
+                    (!u.movement.is_zero()).then(|| (u.plot, (u.movement.q8() / minimum).max(1)))
+                }));
+        }
+        let relevant = |interests: &[(PlotId, u32)], origin: PlotId, range: u32, movement: u32| {
+            minimum.is_none_or(|cost| {
+                // A threat must have strictly positive MP after moving.
+                let radius = range.saturating_add(movement.saturating_sub(1) / cost);
+                interests
+                    .iter()
+                    .any(|&(p, steps)| g.distance(origin, p) <= radius.saturating_add(steps))
+            })
+        };
         self.scratch
             .threats
             .sort_unstable_by_key(|&(owner, _)| owner);
@@ -444,9 +478,17 @@ impl<'a> SpatialQueries<'a> {
             let range = combat::attack_range(self.rules, self.state, u, mode);
             let mut moved = *u;
             moved.has_moved = true;
-            let mobile = self.rules.unit(u.kind).domain != Domain::Air
-                && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok()
-                && self.threat_origins(u);
+            let can_move = self.rules.unit(u.kind).domain != Domain::Air
+                && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok();
+            if !relevant(
+                &self.scratch.interests,
+                u.plot,
+                range,
+                if can_move { u.movement.q8() } else { 0 },
+            ) {
+                continue;
+            }
+            let mobile = can_move && self.threat_origins(u);
             source += 1;
             let through = crate::visibility::through_features(self.rules, self.state, u);
             let melee = if mode == AttackMode::Melee {
@@ -514,7 +556,9 @@ impl<'a> SpatialQueries<'a> {
                 else {
                     continue;
                 };
-                if !player.visible.contains(plot.index()) {
+                if !player.visible.contains(plot.index())
+                    || !relevant(&self.scratch.interests, plot, 2, 0)
+                {
                     continue;
                 }
                 source += 1;

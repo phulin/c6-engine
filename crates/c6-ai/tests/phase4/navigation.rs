@@ -715,6 +715,14 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
             let mut fresh = view.spatial_queries();
             let mut reuse = view.spatial_queries_with_scratch(scratch);
             assert!(reuse.take_path_to(unit, plot(5)).is_none());
+            let local = reuse.take_movement_danger();
+            for (id, u) in view.owned_units().filter(|(_, u)| !u.movement.is_zero()) {
+                let expected = fresh.next_turn_danger();
+                assert_eq!(local[u.plot.index()], expected[u.plot.index()]);
+                for a in reuse.reach(id, 1) {
+                    assert_eq!(local[a.plot.index()], expected[a.plot.index()]);
+                }
+            }
             let danger = reuse.take_next_turn_danger();
             assert_eq!(danger, fresh.next_turn_danger());
             assert_eq!(reuse.frontier(unit), fresh.frontier(unit));

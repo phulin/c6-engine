@@ -405,7 +405,7 @@ impl NpcAiState {
                     }
                     continue;
                 }
-                let risk = danger.get_or_insert_with(|| q.take_next_turn_danger());
+                let risk = danger.get_or_insert_with(|| q.take_movement_danger());
                 let safe = |p: PlotId| risk[p.index()] == 0;
                 let free = |p: &PlotId| !reserved.contains(p);
                 let mut goal = None;
