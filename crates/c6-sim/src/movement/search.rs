@@ -185,7 +185,7 @@ struct Query<'a> {
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
-    commanders: Vec<Option<PlotId>>,
+    commanders: Vec<(usize, Option<PlotId>)>,
     profile: UnitMoveProfile,
     goal: Option<PlotId>,
     bound: Option<u32>,
@@ -198,21 +198,18 @@ struct Query<'a> {
 
 impl Query<'_> {
     #[inline]
-    fn refill(&self, a: Arrival) -> Mp {
-        self.allowance(a.plot, a.embarked)
+    fn water(&self, p: PlotId, embarked: bool) -> bool {
+        embarked || self.profile.naval_lead() && self.nav.embarked(p)
     }
-
-    fn allowance(&self, plot: PlotId, embarked: bool) -> Mp {
-        let territory = self.nav.territory(plot);
-        if self
-            .commanders
-            .iter()
-            .any(|p| p.is_none_or(|p| self.geom.distance(p, plot) <= 2))
-        {
-            self.profile.commanded(territory, embarked)
-        } else {
-            self.profile.allowance(territory, embarked)
+    fn refill(&self, a: Arrival) -> Mp {
+        self.allowance(a.plot, self.water(a.plot, a.embarked))
+    }
+    fn allowance(&self, plot: PlotId, water: bool) -> Mp {
+        let mut led = [false; 2];
+        for &(index, source) in &self.commanders {
+            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= 2);
         }
+        self.profile.commanded(self.nav.territory(plot), water, led)
     }
 
     #[inline]
@@ -308,14 +305,16 @@ impl Query<'_> {
         let full = label.parent == NONE && self.fresh;
         let cost = step.cost + a.exit_cost;
         let now = !a.remaining.is_zero() && (a.remaining >= cost || full && !tunnel);
-        let allowance = self.allowance(a.plot, step.next_embarked);
+        let allowance = self.allowance(a.plot, self.water(to, step.next_embarked));
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
             } else {
                 mp - cost
             };
-            let exit_cost = if !remaining.is_zero() && a.embarked != step.next_embarked {
+            let exit_cost = if !remaining.is_zero()
+                && self.water(a.plot, a.embarked) != self.water(to, step.next_embarked)
+            {
                 mp - allowance
             } else {
                 Mp::ZERO
@@ -349,7 +348,10 @@ impl Query<'_> {
         }
         // A voluntary wait can be essential before a friendly stack, or if
         // crossing to a slower domain would otherwise waste a larger refill.
-        if now && can_stop && refill - step.cost <= self.allowance(to, step.next_embarked) {
+        if now
+            && can_stop
+            && refill - step.cost <= self.allowance(to, self.water(to, step.next_embarked))
+        {
             return;
         }
         let next = arrive(a.turn + 1, refill, step.cost);
@@ -400,14 +402,18 @@ pub(super) fn run<const SINGLE: bool>(
     {
         return false;
     }
-    let Ok(cursor) = super::formation_cursor(state, *u) else {
+    let Ok(cursor) = super::formation_cursor(r, state, *u) else {
         return false;
     };
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
     let commanders: Vec<_> = std::iter::once(u)
         .chain(u.escort.and_then(|id| state.units().get(id)))
-        .flat_map(|m| crate::progression::great_people::military::commanders(r, state, m))
+        .enumerate()
+        .flat_map(|(index, m)| {
+            crate::progression::great_people::military::commanders(r, state, m)
+                .map(move |source| (index, source))
+        })
         .collect();
     let maximum = profile
         .maximum()
@@ -433,7 +439,7 @@ pub(super) fn run<const SINGLE: bool>(
             let mut cap = profile
                 .allowance(0, false)
                 .min(profile.allowance(1, false).min(profile.allowance(2, false)));
-            if profile.lead.can_embark {
+            if profile.lead.can_embark || profile.naval_lead() {
                 cap = cap
                     .min(profile.allowance(0, true))
                     .min(profile.allowance(1, true).min(profile.allowance(2, true)));

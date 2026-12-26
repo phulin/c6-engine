@@ -31,6 +31,30 @@ pub(super) fn predicate_matches(
         Predicate::AppealAtLeast(n) => ctx
             .plot
             .is_some_and(|p| crate::progression::parks::appeal(rules, state, p) >= *n),
+        Predicate::InEscort => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| u.escort.is_some()),
+        Predicate::DistrictNearShallowWater(kind) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|city| {
+                city.districts
+                    .iter()
+                    .filter_map(|&id| state.districts().get(id))
+                    .any(|d| {
+                        d.completed
+                            && !d.pillaged
+                            && (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
+                            && state
+                                .board()
+                                .geometry()
+                                .neighbors_raw(d.plot)
+                                .into_iter()
+                                .filter_map(|p| p.into_option())
+                                .any(|p| state.board().terrain(p) == c6_rules::Terrain::Coast)
+                    })
+            }),
         Predicate::ReligiousUnit => ctx
             .unit
             .and_then(|id| state.units().get(id))

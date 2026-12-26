@@ -746,7 +746,13 @@ impl Simulator {
             .map(|p| p.units.clone())
             .unwrap_or_default();
         for uid in &units {
-            let max_mp = movement::max_movement(&self.rules, &self.state, *uid);
+            let max_mp = self
+                .state
+                .units()
+                .get(*uid)
+                .map_or(MovementPoints::ZERO, |u| {
+                    movement::allowance(&self.rules, &self.state, u, u.plot, u.embarked)
+                });
             let attacks = self.state.units().get(*uid).map_or(0, |u| {
                 crate::combat::attacks_per_turn(&self.rules, &self.state, u)
             });

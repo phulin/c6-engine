@@ -91,12 +91,16 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         };
         let (_, mut regular, mut religious) = super::works::split_output(r, s, city);
         for &plot in &city.territory {
-            if s.board()
-                .improvement(plot)
-                .is_some_and(|k| r.improvement(k).seaside_resort)
+            if let Some(kind) = s.board().improvement(plot)
                 && !s.board().is_improvement_pillaged(plot)
             {
-                regular += super::parks::appeal(r, s, plot).max(0);
+                let def = r.improvement(kind);
+                if def.seaside_resort {
+                    regular += super::parks::appeal(r, s, plot).max(0);
+                }
+                if def.food_tourism_tech.is_some_and(|t| player.has_tech(t)) {
+                    regular += crate::economy::yields::improvement_food(s, plot, def);
+                }
             }
         }
         if holy_city == Some(id) {

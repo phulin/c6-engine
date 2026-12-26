@@ -85,7 +85,16 @@ pub fn plot_yields(
     if let Some(imp) = b.improvement(plot)
         && !b.is_improvement_pillaged(plot)
     {
-        y += rules.improvement(imp).yields;
+        let def = rules.improvement(imp);
+        y += def.yields;
+        y.food += improvement_food(state, plot, def) * 100;
+        if def.production_civic.is_some_and(|civic| {
+            owner
+                .and_then(|o| state.players().get(o))
+                .is_some_and(|p| p.has_civic(civic))
+        }) {
+            y.production += 100;
+        }
         if rules.improvement(imp).seaside_resort {
             y.gold += 100 * crate::progression::parks::appeal(rules, state, plot).max(0);
         }
@@ -159,7 +168,16 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
         if let Some(imp) = b.improvement(p)
             && !b.is_improvement_pillaged(p)
         {
-            hundredths += rules.improvement(imp).housing_hundredths;
+            let def = rules.improvement(imp);
+            hundredths += def.housing_hundredths;
+            if def.housing_tech.is_some_and(|tech| {
+                state
+                    .players()
+                    .get(city.owner)
+                    .is_some_and(|p| p.has_tech(tech))
+            }) {
+                hundredths += 100;
+            }
         }
     }
     // Declarative modifiers (governments, policies, wonders).
@@ -672,4 +690,23 @@ fn score_plot_for_focus(y: Yields, focus: CitizenFocus) -> i32 {
         CitizenFocus::Culture => y.culture * 6 + y.total(),
         CitizenFocus::Faith => y.faith * 6 + y.total(),
     }
+}
+
+/// Food contributed by the improvement alone, in whole units. Flight
+/// converts only that difference to tourism, excluding the tile's base yield.
+pub(crate) fn improvement_food(
+    state: &GameState,
+    plot: PlotId,
+    def: &c6_rules::ImprovementDef,
+) -> i32 {
+    let Some(adjacent) = def.food_per_adjacent else {
+        return 0;
+    };
+    let b = state.board();
+    b.geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .filter(|&p| b.improvement(p) == Some(adjacent) && !b.is_improvement_pillaged(p))
+        .count() as i32
 }

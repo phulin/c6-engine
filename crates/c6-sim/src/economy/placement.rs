@@ -233,3 +233,138 @@ pub(super) fn valid(
         _ => Ok(()),
     }
 }
+
+/// Requires a revealed maritime resource on a neighboring tile. A
+/// shipwreck is an artifact and cannot satisfy this adjacency.
+pub(super) fn sea_resource_site(
+    r: &c6_rules::CompiledRules,
+    s: &c6_state::GameState,
+    player: &c6_state::Player,
+    p: c6_core::PlotId,
+) -> Result<(), &'static str> {
+    let board = s.board();
+    if board.natural_wonder(p).is_some()
+        || !matches!(
+            board.feature(p),
+            c6_rules::Feature::None | c6_rules::Feature::Lake
+        )
+        || board
+            .resource(p)
+            .is_some_and(|k| player.sees_resource(r.resource(k)))
+    {
+        return Err("requires clear shallow water");
+    }
+    if board
+        .geometry()
+        .neighbors_raw(p)
+        .into_iter()
+        .filter_map(|p| p.into_option())
+        .any(|n| {
+            let (terrain, resource) = if player.visible.contains(n.index()) {
+                (board.terrain(n), board.resource(n))
+            } else if player.discovered.contains(n.index()) {
+                let seen = player.remembered[n.index()];
+                (
+                    seen.terrain,
+                    seen.resource.is_some().then_some(seen.resource),
+                )
+            } else {
+                return false;
+            };
+            terrain.is_water()
+                && resource.is_some_and(|k| {
+                    r.resource(k).class != c6_rules::ResourceClass::Artifact
+                        && player.sees_resource(r.resource(k))
+                })
+        })
+    {
+        Ok(())
+    } else {
+        Err("requires an adjacent sea resource")
+    }
+}
+
+/// CityPlots checks a water body of size one, so even a lake permits
+/// production. A complete naval district also qualifies an inland city.
+pub(super) fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> bool {
+    let b = s.board();
+    b.geometry()
+        .neighbors_raw(c.plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .any(|p| b.is_navigable_water(p))
+        || c.districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+            .any(|d| d.completed && r.district(d.kind).role == DistrictRole::Harbor)
+}
+
+pub(super) fn naval_origin(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> PlotId {
+    let occupied = |p| {
+        s.units().iter().any(|(_, u)| {
+            u.plot == p && r.unit(u.kind).formation == c6_rules::FormationClass::Naval
+        })
+    };
+    let harbor = c
+        .districts
+        .iter()
+        .filter_map(|&id| s.districts().get(id))
+        .find(|d| {
+            d.completed
+                && !d.pillaged
+                && r.district(d.kind).role == DistrictRole::Harbor
+                && s.fallout(d.plot) == 0
+                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+        });
+    match harbor {
+        Some(d)
+            if !(occupied(d.plot) && s.board().is_coastal_land(c.plot) && !occupied(c.plot)) =>
+        {
+            d.plot
+        }
+        _ => c.plot,
+    }
+}
+
+pub(super) fn choose_spawn_plot(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: Option<&crate::SimRuntime>,
+    owner: PlayerId,
+    kind: c6_core::UnitKind,
+    city_plot: PlotId,
+) -> PlotId {
+    let def = rules.unit(kind);
+    let can_stand = |p: PlotId| -> bool {
+        let terrain_ok = match def.domain {
+            c6_rules::Domain::Land => state.board().is_passable_land(p),
+            c6_rules::Domain::Sea => state.board().is_navigable_water(p) || p == city_plot,
+            c6_rules::Domain::Air => true,
+        };
+        terrain_ok
+            && !match runtime {
+                Some(index) => crate::movement::has_friendly_formation_conflict(
+                    rules, state, index, owner, def, p, None,
+                ),
+                // A chain of rewards can spawn several units before the spatial sync.
+                None => state.players().get(owner).is_some_and(|player| {
+                    player
+                        .units
+                        .iter()
+                        .filter_map(|&id| state.units().get(id))
+                        .any(|u| u.plot == p && rules.unit(u.kind).stack_bit() == def.stack_bit())
+                }),
+            }
+    };
+    if can_stand(city_plot) {
+        return city_plot;
+    }
+    for n in state.board().geometry().neighbors_raw(city_plot) {
+        if let Some(p) = n.into_option()
+            && can_stand(p)
+        {
+            return p;
+        }
+    }
+    city_plot
+}

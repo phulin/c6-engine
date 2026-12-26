@@ -41,12 +41,50 @@ fn formation_allowance(
     u: &c6_state::Unit,
     embarked: bool,
 ) -> MovementPoints {
-    let own = allowance(rules, state, u, u.plot, embarked);
-    u.escort
-        .and_then(|id| state.units().get(id))
-        .map_or(own, |other| {
-            own.min(allowance(rules, state, other, u.plot, embarked))
-        })
+    let water = if naval_lead(rules, u) {
+        !profile::TileNav::live(rules, state, u.plot).land()
+    } else {
+        embarked
+    };
+    formation_moves(rules, state, u, water)
+}
+
+fn naval_lead(r: &CompiledRules, u: &c6_state::Unit) -> bool {
+    u.escort.is_some() && r.unit(u.kind).domain == Domain::Sea
+}
+fn shares_mobility(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> bool {
+    modifiers::has_ability(r, s, u, c6_rules::RuleFlag::EscortMobility)
+}
+/// Apply the same surface to each member. A ship remains a naval unit
+/// while its land partner embarks or disembarks at the shore.
+fn formation_moves(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &c6_state::Unit,
+    water: bool,
+) -> MovementPoints {
+    let moves = |v: &c6_state::Unit| {
+        allowance(
+            r,
+            s,
+            v,
+            u.plot,
+            water && r.unit(v.kind).domain == Domain::Land,
+        )
+    };
+    let own = moves(u);
+    let Some(partner) = u.escort.and_then(|id| s.units().get(id)) else {
+        return own;
+    };
+    let other = moves(partner);
+    let mut limit = own.min(other);
+    if shares_mobility(r, s, u) {
+        limit = own;
+    }
+    if shares_mobility(r, s, partner) {
+        limit = limit.max(other);
+    }
+    limit
 }
 
 pub fn can_escort(
@@ -62,16 +100,19 @@ pub fn can_escort(
     a.owner == actor
         && b.owner == actor
         && a.plot == b.plot
-        && a.embarked == b.embarked
         && a.escort.is_none()
         && b.escort.is_none()
-        && rules.unit(a.kind).formation == FormationClass::LandCombat
         && rules.unit(b.kind).on_primary_layer()
-        && matches!(
-            rules.unit(b.kind).formation,
-            FormationClass::Civilian | FormationClass::Support
-        )
-        && !crate::economy::trade::is_active_trader(state, charge)
+        && match (rules.unit(a.kind).formation, rules.unit(b.kind).formation) {
+            (
+                FormationClass::Naval,
+                FormationClass::LandCombat | FormationClass::Civilian | FormationClass::Support,
+            ) => true,
+            (FormationClass::LandCombat, FormationClass::Civilian | FormationClass::Support) => {
+                a.embarked == b.embarked
+            }
+            _ => false,
+        }
 }
 
 fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
@@ -217,16 +258,18 @@ pub fn evaluate_step(
     };
     let member = |u: &c6_state::Unit| {
         let profile = Member::resolve(rules, state, u)?;
-        let mut step = profile.step(edge, embarked, allow_pass_through_friendly)?;
+        let start = if u.id == unit_id {
+            embarked
+        } else {
+            profile.embarked_at(edge.from)
+        };
+        let mut step = profile.step(edge, start, allow_pass_through_friendly)?;
         step.triggers_zoc = is_in_enemy_zoc(rules, state, runtime, u.id, to, step.next_embarked);
         Ok::<_, MoveError>(step)
     };
     let mut step = member(unit)?;
     if let Some(id) = unit.escort {
         let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
-        if partner.next_embarked != step.next_embarked {
-            return Err(MoveError::InvalidEscort);
-        }
         step.cost = step.cost.max(partner.cost);
         step.triggers_zoc |= partner.triggers_zoc;
     }
@@ -250,12 +293,20 @@ fn transition_exit(
     rules: &CompiledRules,
     state: &GameState,
     unit: &c6_state::Unit,
-    embarked: bool,
+    to: PlotId,
     step: StepCost,
     available: MovementPoints,
 ) -> MovementPoints {
-    if step.next_embarked != embarked && !step.triggers_zoc && step.cost < available {
-        available - formation_allowance(rules, state, unit, step.next_embarked)
+    let (from_water, to_water) = if naval_lead(rules, unit) {
+        (
+            !profile::TileNav::live(rules, state, unit.plot).land(),
+            !profile::TileNav::live(rules, state, to).land(),
+        )
+    } else {
+        (unit.embarked, step.next_embarked)
+    };
+    if to_water != from_water && !step.triggers_zoc && step.cost < available {
+        available - formation_moves(rules, state, unit, to_water)
     } else {
         MovementPoints::ZERO
     }
@@ -324,13 +375,14 @@ fn prepare_directed_step(
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let cursor = formation_cursor(state, *unit)?;
+    let cursor = formation_cursor(rules, state, *unit)?;
     prepare_from(rules, state, runtime, &cursor, to, swapping)
 }
 
-/// The entire formation spends the same cost on each edge. The least
-/// remaining movement therefore stays the limiting budget through a stack.
+/// Movement orders use the group's budget. Unit actions and detaching use
+/// the individual budgets, even if a member has already reached zero.
 pub(crate) fn formation_cursor(
+    rules: &CompiledRules,
     state: &GameState,
     mut unit: c6_state::Unit,
 ) -> Result<c6_state::Unit, MoveError> {
@@ -342,8 +394,18 @@ pub(crate) fn formation_cursor(
         unit.has_moved |= other.has_moved
             || other.movement != other.movement_start
             || unit.movement != unit.movement_start;
-        unit.movement = unit.movement.min(other.movement);
-        unit.movement_start = unit.movement_start.min(other.movement_start);
+        let shares = [
+            shares_mobility(rules, state, &unit),
+            shares_mobility(rules, state, other),
+        ];
+        let budget = |a: MovementPoints, b: MovementPoints| match shares {
+            [false, false] => a.min(b),
+            [true, false] => a,
+            [false, true] => b,
+            [true, true] => a.max(b),
+        };
+        unit.movement = budget(unit.movement, other.movement);
+        unit.movement_start = budget(unit.movement_start, other.movement_start);
         unit.exit_cost = unit.exit_cost.max(other.exit_cost);
     }
     Ok(unit)
@@ -372,7 +434,7 @@ pub(crate) fn prepare_from(
         pass,
     )?;
     step.cost = step.cost + unit.exit_cost;
-    let exit_cost = transition_exit(rules, state, unit, unit.embarked, step, unit.movement);
+    let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement);
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
         unit.movement_start
@@ -456,6 +518,7 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
     let partner = world.state().units().get(plan.unit).unwrap().escort;
     world.move_formation(plan.unit, plan.to);
     crate::visibility::scout_discoveries(rules, world, plan.unit);
+    let arrival = partner.map(|_| profile::TileNav::live(rules, world.state(), plan.to));
     let spend = |u: &mut c6_state::Unit| {
         if plan.triggers_zoc || plan.cost >= u.movement {
             u.movement = MovementPoints::ZERO;
@@ -465,7 +528,9 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
         u.has_moved = true;
         u.acted_this_turn = true;
         u.fortified_turns = 0;
-        u.embarked = plan.next_embarked;
+        u.embarked = arrival.map_or(plan.next_embarked, |tile| {
+            rules.unit(u.kind).domain == Domain::Land && !tile.land()
+        });
         u.exit_cost = plan.exit_cost;
     };
     world.edit_unit(plan.unit, spend);

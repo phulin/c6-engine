@@ -608,6 +608,12 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub civilization: Option<crate::Civilization>,
+    pub adjacent_sea_resource: bool,
+    pub food_per_adjacent: Option<ImprovementKind>,
+    pub production_civic: Option<CivicKind>,
+    pub housing_tech: Option<TechKind>,
+    pub food_tourism_tech: Option<TechKind>,
     pub disaster_resistant: bool,
     pub drought_vulnerable: bool,
     pub prevents_drought: bool,

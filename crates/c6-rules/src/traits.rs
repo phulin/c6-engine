@@ -72,6 +72,20 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Indonesia => vec![
+            adjacent(D::HolySite, PerAdjacentTerrainPair(T::Coast, faith)),
+            adjacent(D::Campus, PerAdjacentTerrainPair(T::Coast, science)),
+            adjacent(D::TheaterSquare, PerAdjacentTerrainPair(T::Coast, culture)),
+            adjacent(
+                D::IndustrialZone,
+                PerAdjacentTerrainPair(T::Coast, production),
+            ),
+            city(
+                Amenities,
+                DistrictNearShallowWater(ids.entertainment_complex),
+                1,
+            ),
+        ],
         C::Khmer => {
             let tourism = |n| {
                 city(
@@ -264,6 +278,24 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Gitarja => vec![
+            effect(
+                City,
+                YieldFlat,
+                DistrictNearShallowWater(ids.city_center),
+                AddYields(faith + faith),
+            ),
+            ModifierDef::flag(crate::RuleFlag::IgnoreShores, ReligiousUnit),
+            ModifierDef::flag(
+                crate::RuleFlag::FaithUnit,
+                Any(vec![
+                    UnitClass(U::NavalMelee),
+                    UnitClass(U::NavalRanged),
+                    UnitClass(U::NavalRaider),
+                    UnitClass(U::NavalCarrier),
+                ]),
+            ),
+        ],
         Leader::Jayavarman => vec![
             ModifierDef::flag(crate::RuleFlag::HolySiteBomb, Always),
             river(D::HolySite, faith + faith),

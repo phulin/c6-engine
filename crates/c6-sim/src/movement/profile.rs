@@ -235,7 +235,8 @@ impl Member {
             woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
             terrain: def.religious_strength > 0
                 && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
-            free_disembark: f.free_disembark,
+            free_disembark: f.free_disembark
+                || (def.religious_strength > 0 && ability(RuleFlag::IgnoreShores)),
             open: super::borders::exempt(def),
             district_access: f.is_trader || f.spy,
             blocked_by: {
@@ -308,6 +309,9 @@ impl Member {
     }
 
     #[inline(always)]
+    pub fn embarked_at(&self, tile: TileNav) -> bool {
+        self.domain == Domain::Land && !tile.land()
+    }
     pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
         let next_embarked = self.entry(edge, embarked, pass)?;
         let Edge { from, to, dir, .. } = edge;
@@ -369,8 +373,8 @@ pub(super) struct UnitMoveProfile {
     pub formations: u8,
     pub zoc: bool,
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
-    allowances: [[Mp; 2]; 3],
-    led: [[Mp; 2]; 3],
+    allowances: [[[Mp; 2]; 3]; 2],
+    shares: [bool; 2],
 }
 
 impl UnitMoveProfile {
@@ -378,11 +382,11 @@ impl UnitMoveProfile {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
-        let mut allowances = [[Mp::MAX; 2]; 3];
-        let mut led = allowances;
+        let mut allowances = [[[Mp::MAX; 2]; 3]; 2];
         let mut escort = None;
+        let mut shares = [false; 2];
         let embarked_base = super::embarked_base(r, s, u.owner);
-        for id in [Some(u.id), u.escort].into_iter().flatten() {
+        for (index, id) in [Some(u.id), u.escort].into_iter().flatten().enumerate() {
             let member = s.units().get(id)?;
             if id != u.id {
                 let other = Member::resolve(r, s, member).ok()?;
@@ -392,17 +396,16 @@ impl UnitMoveProfile {
             }
             let base = r.unit(member.kind).base_movement as u32;
             let bonuses = modifiers::movement_bonuses(r, s, member);
-            for (bonus, row) in bonuses.into_iter().zip(&mut led) {
-                for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
-                    *allowance = (*allowance).min(
-                        Mp::from_whole(whole)
-                            .add_signed_whole(bonus + i32::from(r.unit(member.kind).is_combat())),
-                    );
-                }
-            }
-            for (bonus, row) in bonuses.into_iter().zip(&mut allowances) {
-                for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
-                    *allowance = (*allowance).min(Mp::from_whole(whole).add_signed_whole(bonus));
+            let water = if r.unit(member.kind).domain == Domain::Land {
+                embarked_base
+            } else {
+                base
+            };
+            shares[index] = u.escort.is_some() && super::shares_mobility(r, s, member);
+            for (i, bonus) in bonuses.into_iter().enumerate() {
+                for (j, whole) in [base, water].into_iter().enumerate() {
+                    let moves = Mp::from_whole(whole).add_signed_whole(bonus);
+                    allowances[index][i][j] = moves;
                 }
             }
         }
@@ -412,21 +415,34 @@ impl UnitMoveProfile {
             formations,
             zoc,
             allowances,
-            led,
+            shares,
         })
     }
-
-    pub fn allowance(&self, territory: usize, embarked: bool) -> Mp {
-        self.allowances[territory][embarked as usize]
+    pub fn allowance(&self, territory: usize, water: bool) -> Mp {
+        self.commanded(territory, water, [false; 2])
     }
-    pub fn commanded(&self, territory: usize, embarked: bool) -> Mp {
-        self.led[territory][embarked as usize]
+    pub fn commanded(&self, territory: usize, water: bool, led: [bool; 2]) -> Mp {
+        let mp = |index: usize| {
+            self.allowances[index][territory][water as usize]
+                .add_signed_whole(i32::from(led[index]))
+        };
+        let a = mp(0);
+        if self.escort.is_none() {
+            return a;
+        }
+        let b = mp(1);
+        match self.shares {
+            [false, false] => a.min(b),
+            [true, false] => a,
+            [false, true] => b,
+            [true, true] => a.max(b),
+        }
     }
     pub fn maximum(self) -> Mp {
         let land = self
             .allowance(0, false)
             .max(self.allowance(1, false).max(self.allowance(2, false)));
-        if self.lead.domain == Domain::Land && self.lead.can_embark {
+        if (self.lead.domain == Domain::Land && self.lead.can_embark) || self.naval_lead() {
             land.max(self.allowance(0, true))
                 .max(self.allowance(1, true).max(self.allowance(2, true)))
         } else {
@@ -435,21 +451,27 @@ impl UnitMoveProfile {
     }
     #[inline]
     pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
-        let Ok(next) = self.lead.entry(edge, embarked, true) else {
+        let Ok(_) = self.lead.entry(edge, embarked, true) else {
             return false;
         };
-        self.escort
-            .is_none_or(|partner| partner.entry(edge, embarked, true) == Ok(next))
+        self.escort.is_none_or(|partner| {
+            partner
+                .entry(edge, partner.embarked_at(edge.from), true)
+                .is_ok()
+        })
+    }
+
+    pub fn naval_lead(&self) -> bool {
+        self.lead.domain == Domain::Sea && self.escort.is_some()
     }
 
     #[inline]
     pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
         let mut step = self.lead.step(edge, embarked, true).ok()?;
         if let Some(partner) = self.escort {
-            let other = partner.step(edge, embarked, true).ok()?;
-            if step.next_embarked != other.next_embarked {
-                return None;
-            }
+            let other = partner
+                .step(edge, partner.embarked_at(edge.from), true)
+                .ok()?;
             step.cost = step.cost.max(other.cost);
         }
         Some(step)

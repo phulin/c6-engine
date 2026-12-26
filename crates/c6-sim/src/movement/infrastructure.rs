@@ -130,7 +130,13 @@ pub fn crossing(
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    crossing_from(rules, state, rt, u, to)
+    crossing_from(
+        rules,
+        state,
+        rt,
+        &super::formation_cursor(rules, state, *u)?,
+        to,
+    )
 }
 
 pub(crate) fn crossing_from(
@@ -165,7 +171,7 @@ pub(crate) fn crossing_from(
         if def.domain != Domain::Land || u.embarked {
             return Err(MoveError::Impassable);
         }
-        if u.movement < cost || member.movement < cost {
+        if u.movement < cost {
             return Err(MoveError::InsufficientMovement);
         }
         if super::profile::Member::resolve(rules, state, member)?.tunnel_blocked(

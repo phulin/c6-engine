@@ -83,7 +83,11 @@ fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
     for id in [guard, charge] {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(u.plot, plot(4));
-        assert_eq!(u.movement, MovementPoints::ONE);
+        // The horseman still has its own points if the formation disbands.
+        assert_eq!(
+            u.movement,
+            MovementPoints::from_whole(if id == guard { 3 } else { 1 })
+        );
     }
     let mut restored = sim.snapshot();
     restored.world_mut(&mut DeltaLog::new()).remove_unit(guard);

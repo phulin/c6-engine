@@ -257,7 +257,17 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(122, "suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(123, "sweden_carolean", "Sweden Carolean", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 3, 2, 3, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
     unit!(124, "khmer_domrey", "Domrey", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 40, 0, 50, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "guidance_systems", "bombard", [exerts_zoc, can_attack_after_moving, unique], Ranged);
+    unit!(125, "indonesian_jong", "Jong", Sea, Naval, NavalRanged, Civic("mercenaries"), 300, 5, 2, 5, 45, 55, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
     for unit in &mut r.units {
+        if matches!(unit.key.as_str(),"indonesian_jong"|"mongolian_keshig") {
+            unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::EscortMobility,crate::Predicate::Always));
+        }
+        if unit.key=="indonesian_jong" {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:crate::Predicate::InEscort,op:crate::ModifierOp::Add(5)
+            });
+        }
         if unit.class == UnitClass::NavalRaider {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::ConductCoastalRaid,crate::Predicate::Always));
         }
@@ -279,7 +289,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 125);
+        assert_eq!(r.units.len(), 126);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

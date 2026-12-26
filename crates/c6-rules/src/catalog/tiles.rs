@@ -13,6 +13,7 @@ pub(super) struct TileIds {
     pub mountain_tunnel: ImprovementKind,
     pub missile_silo: ImprovementKind,
     pub airstrip: ImprovementKind,
+    pub kampung: ImprovementKind,
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
     pub stone: ResourceKind,
@@ -75,6 +76,12 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            civilization: None,
+            adjacent_sea_resource: false,
+            food_per_adjacent: None,
+            production_civic: None,
+            housing_tech: None,
+            food_tourism_tech: None,
             seaside_resort: key == "beach_resort",
             drought_vulnerable: matches!(
                 key,
@@ -289,6 +296,31 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
+    let kampung = add_imp(
+        "kampung",
+        "Kampung",
+        Some(tech("shipbuilding")),
+        Yields::whole(0, 1, 0, 0, 0, 0),
+        100,
+        0,
+        PlunderKind::Heal,
+        false,
+        true,
+        terrain_mask(&[Terrain::Coast]),
+    );
+    let def = &mut r.improvements[kampung.index()];
+    def.civilization = Some(crate::Civilization::Indonesia);
+    def.adjacent_sea_resource = true;
+    def.food_per_adjacent = Some(fishing_boats);
+    def.production_civic = Some(
+        r.civics
+            .iter()
+            .find(|c| c.key == "civil_engineering")
+            .unwrap()
+            .kind,
+    );
+    def.housing_tech = Some(tech("mass_production"));
+    def.food_tourism_tech = Some(tech("flight"));
     let harvest = |tech, food, production, gold| HarvestDef {
         tech,
         yields: Yields::whole(food, production, gold, 0, 0, 0),
@@ -514,6 +546,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         mountain_tunnel,
         missile_silo,
         airstrip,
+        kampung,
         wheat,
         cattle,
         stone,

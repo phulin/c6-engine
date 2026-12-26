@@ -320,6 +320,8 @@ pub enum RuleFlag {
     LastProphet,
     DisablePersonPoints,
     IgnoreRangedDistrictPenalty,
+    EscortMobility,
+    IgnoreShores,
 }
 }
 
@@ -382,6 +384,7 @@ pub enum ModifierOp {
     PerSpecialtyDistrict(Yields),
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
+    PerAdjacentTerrainPair(Terrain, Yields),
     PerSuzerainty(Yields),
     PerEnvoy(Yields),
     PerPopulation(Yields),
@@ -419,6 +422,8 @@ pub enum Predicate {
     NearHolySite(u32),
     AdjacentDistrict(DistrictKind),
     ReligiousUnit,
+    InEscort,
+    DistrictNearShallowWater(DistrictKind),
     HasWorshipBuilding,
     CityOnCoast,
     OnRiver,

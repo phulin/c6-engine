@@ -576,6 +576,22 @@ impl<'a> YieldBatch<'a> {
                         }
                     }
                 }
+                ModifierOp::PerAdjacentTerrainPair(t, y) => {
+                    if let Some(plot) = ctx.plot {
+                        let pairs = state
+                            .board()
+                            .geometry()
+                            .neighbors_raw(plot)
+                            .into_iter()
+                            .filter_map(|p| p.into_option())
+                            .filter(|&p| state.board().terrain(p) == t)
+                            .count()
+                            / 2;
+                        for _ in 0..pairs {
+                            total += y;
+                        }
+                    }
+                }
                 ModifierOp::PerAdjacentFeature(_, y) | ModifierOp::PerAdjacentTerrain(_, y) => {
                     if let Some(plot) = ctx
                         .plot

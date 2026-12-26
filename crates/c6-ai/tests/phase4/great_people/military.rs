@@ -576,3 +576,83 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         );
     }
 }
+
+#[test]
+fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() {
+    let (r, ids) = stock_rules();
+    let (mut sim, _, _) = recruit("sun_tzu", |w, _| {
+        for x in 4..=10 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        spawn(w, A, kind("indonesian_jong"), 4);
+        let knight = spawn(w, A, ids.knight, 4);
+        w.edit_unit(knight, |u| u.embarked = true);
+    });
+    let troops = sim.state().players().get(A).unwrap().units[..2].to_vec();
+    let (guard, charge) = (troops[0], troops[1]);
+    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    let mut state = sim.snapshot();
+    for id in [guard, charge] {
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+    }
+    let mut sim = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    for id in [guard, charge] {
+        assert_eq!(
+            movement::max_movement(r, sim.state(), id),
+            MovementPoints::from_whole(5)
+        );
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let route = movement::route(
+            r,
+            sim.state(),
+            &mut rt,
+            id,
+            plot(5),
+            movement::NavView::Actual,
+            1000,
+        )
+        .unwrap();
+        assert_eq!(route[0].remaining, MovementPoints::from_whole(4));
+    }
+    for actor in [A, B] {
+        let city = sim.state().players().get(actor).unwrap().capital;
+        for command in [
+            Command::ChooseTech { tech: ids.mining },
+            Command::ChooseCivic {
+                civic: ids.c_code_of_laws,
+            },
+            Command::SetProduction {
+                city,
+                item: ProductionItem::Unit(ids.warrior),
+            },
+            Command::EndTurn,
+        ] {
+            sim.execute(actor, command).unwrap();
+        }
+    }
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: charge,
+            to: plot(5),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        sim.state().units().get(guard).unwrap().movement,
+        MovementPoints::from_whole(4)
+    );
+    assert_eq!(
+        sim.state().units().get(charge).unwrap().movement,
+        MovementPoints::from_whole(2)
+    );
+}

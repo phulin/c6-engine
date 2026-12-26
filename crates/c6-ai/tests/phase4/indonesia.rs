@@ -1,0 +1,426 @@
+use super::*;
+use c6_core::{DistrictKind, Yields};
+use c6_rules::{Channel, Feature, Leader, TargetKind};
+use c6_sim::{
+    combat,
+    modifiers::{EvalContext, sum_yields},
+    movement::{NavView, prepare_step, route},
+};
+fn unit(key: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|u| u.key == key)
+        .unwrap()
+        .kind
+}
+fn indonesia(w: &mut WorldMut<'_>) {
+    let mut p = w.player_mut(A).unwrap();
+    p.leader = Some(Leader::Gitarja);
+    p.unique_units.insert(unit("indonesian_jong").index());
+}
+fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        stock_rules().0,
+        w,
+        &rt,
+        city,
+        c6_state::ProductionItem::District {
+            kind,
+            plot: plot(x),
+        },
+    );
+}
+
+#[test]
+fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_entertainment() {
+    let (r, ids) = stock_rules();
+    for (kind, y) in [
+        (ids.campus, Yields::whole(0, 0, 0, 1, 0, 0)),
+        (ids.holy_site, Yields::whole(0, 0, 0, 0, 0, 1)),
+        (ids.industrial_zone, Yields::whole(0, 1, 0, 0, 0, 0)),
+        (ids.theater_square, Yields::whole(0, 0, 0, 0, 1, 0)),
+        (ids.entertainment_complex, Yields::ZERO),
+    ] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            indonesia(w);
+            let home = found(w, A, 3);
+            found(w, B, 19);
+            district(w, home, kind, 4);
+            let a = w.state().board().geometry().neighbors_raw(plot(4));
+            let shared = *a
+                .iter()
+                .find(|&&p| w.state().board().geometry().distance(plot(3), p) == 1)
+                .unwrap();
+            w.set_terrain(shared, Terrain::Coast, false);
+            w.set_feature(shared, Feature::Lake);
+            w.set_terrain(plot(5), Terrain::Coast, false);
+            home
+        });
+        let mut ctx = EvalContext::for_city(A, city);
+        assert_eq!(
+            sum_yields(r, sim.state(), TargetKind::City, Channel::YieldFlat, &ctx).faith,
+            200
+        );
+        ctx.plot = Some(plot(4));
+        assert_eq!(
+            sum_yields(
+                r,
+                sim.state(),
+                TargetKind::City,
+                Channel::DistrictAdjacencyFlat,
+                &ctx
+            ),
+            y
+        );
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .leader = None;
+        assert_eq!(
+            economy::city_net_amenities(r, sim.state(), city)
+                - economy::city_net_amenities(r, &state, city),
+            i32::from(kind == ids.entertainment_complex)
+        );
+    }
+}
+
+#[test]
+fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tourism() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        let home = found(w, A, 3);
+        found(w, B, 18);
+        for x in [4, 5] {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        let builder = spawn(w, A, ids.builder, 4);
+        w.edit_unit(builder, |u| u.embarked = true);
+        let legal = |w: &WorldMut<'_>| {
+            economy::can_build_improvement(r, w.state(), A, builder, ids.kampung).is_ok()
+        };
+        w.set_resource(plot(5), ids.fish);
+        let mut rt = SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(r, w, &mut rt);
+        assert!(!legal(w));
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        assert!(legal(w));
+        w.player_mut(A).unwrap().leader = None;
+        assert!(!legal(w));
+        w.player_mut(A).unwrap().leader = Some(Leader::Gitarja);
+        let archaeology = r.archaeology.unwrap();
+        w.player_mut(A)
+            .unwrap()
+            .civics
+            .insert(archaeology.heritage.index());
+        w.set_resource(plot(5), archaeology.shipwreck);
+        assert!(!legal(w));
+        w.set_resource(plot(5), ids.oil);
+        assert!(!legal(w));
+        w.set_resource(plot(5), ids.fish);
+        w.set_resource(plot(4), ids.fish);
+        assert!(!legal(w));
+        w.set_resource(plot(4), c6_core::ResourceKind::NONE);
+        w.set_improvement(plot(5), ids.fishing_boats);
+        (home, builder)
+    });
+    let tile = |s: &GameState| economy::plot_yields(r, s, plot(4), Some(A));
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let base = tile(sim.state());
+    let housing = economy::city_housing(r, sim.state(), city);
+    let original = tourism(sim.state());
+    sim.execute(
+        A,
+        Command::ImproveTile {
+            builder,
+            improvement: ids.kampung,
+        },
+    )
+    .unwrap();
+    assert_eq!(tile(sim.state()) - base, Yields::whole(1, 1, 0, 0, 0, 0));
+    assert_eq!(tourism(sim.state()), original);
+    assert_eq!(economy::city_housing(r, sim.state(), city), housing + 1);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut p = w.player_mut(A).unwrap();
+    p.techs.insert(ids.flight.index());
+    p.techs.insert(
+        r.techs
+            .iter()
+            .find(|d| d.key == "mass_production")
+            .unwrap()
+            .kind
+            .index(),
+    );
+    p.civics.insert(
+        r.civics
+            .iter()
+            .find(|d| d.key == "civil_engineering")
+            .unwrap()
+            .kind
+            .index(),
+    );
+    drop(p);
+    assert_eq!(tile(w.state()) - base, Yields::whole(1, 2, 0, 0, 0, 0));
+    assert_eq!(economy::city_housing(r, w.state(), city), housing + 2);
+    assert_eq!(tourism(w.state()), original + 1);
+    w.set_improvement_pillaged(plot(5), true);
+    assert_eq!(tourism(w.state()), original);
+    w.set_improvement_pillaged(plot(4), true);
+    assert_eq!(tile(w.state()), base);
+    assert_eq!(economy::city_housing(r, w.state(), city), housing);
+}
+
+#[test]
+fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_frigate() {
+    let (r, ids) = stock_rules();
+    let jong = unit("indonesian_jong");
+    let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        let home = found(w, A, 3);
+        let foreign = found(w, B, 18);
+        w.claim_plot_for_city(home, plot(5));
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        w.set_terrain(plot(17), Terrain::Coast, false);
+        let mut p = w.player_mut(A).unwrap();
+        p.faith = 60000;
+        p.civics.insert(r.unit(jong).prereq_civic.unwrap().index());
+        p.techs.insert(ids.sailing.index());
+        drop(p);
+        w.player_mut(B).unwrap().techs.insert(ids.sailing.index());
+        assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, jong).is_err());
+        district(w, home, ids.harbor, 5);
+        (home, foreign)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.faith_unit_cost(home, jong), Some(60000));
+    assert!(view.faith_unit_cost(home, ids.galley).is_some());
+    assert!(view.faith_unit_cost(home, ids.warrior).is_none());
+    assert!(view.faith_unit_cost(home, unit("frigate")).is_none());
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .faith_unit_cost(foreign, ids.galley)
+            .is_none()
+    );
+    sim.execute(
+        A,
+        Command::PurchaseFaith {
+            city: home,
+            unit: jong,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
+    let ship = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == jong)
+        .unwrap()
+        .1;
+    assert_eq!(ship.plot, plot(5));
+}
+
+#[test]
+fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (apostle, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        found(w, A, 2);
+        found(w, B, 18);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        w.set_terrain(plot(7), Terrain::Coast, false);
+        (spawn(w, A, ids.apostle, 6), spawn(w, A, ids.builder, 6))
+    });
+    assert_eq!(
+        prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(7))
+            .unwrap()
+            .cost,
+        MovementPoints::from_whole(3)
+    );
+    for x in [7, 8] {
+        let plan = prepare_step(r, sim.state(), sim.runtime(), A, apostle, plot(x)).unwrap();
+        let path = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .spatial_queries()
+            .route(apostle, plot(x))
+            .unwrap()[0];
+        if x == 7 {
+            assert_eq!(plan.cost, MovementPoints::ONE);
+        }
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: apostle,
+                to: plot(x),
+            },
+        )
+        .unwrap();
+        let u = sim.state().units().get(apostle).unwrap();
+        assert_eq!((u.movement, u.embarked), (path.remaining, x == 7));
+    }
+}
+
+#[test]
+fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_domains() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        found(w, A, 3);
+        found(w, B, 19);
+        for x in 4..=9 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        (
+            spawn(w, A, unit("indonesian_jong"), 3),
+            spawn(w, A, ids.builder, 3),
+        )
+    });
+    let strength = |s: &Simulator| {
+        combat::evaluate_unit_strength(
+            r,
+            s.state(),
+            s.runtime(),
+            guard,
+            true,
+            AttackMode::Ranged,
+            None,
+            plot(3),
+            plot(4),
+        )
+    };
+    let base = strength(&sim);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_escort(guard, charge)
+    );
+    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    assert_eq!(strength(&sim), base + 5);
+    let mut rt = SimRuntime::rebuild(sim.state());
+    for id in [guard, charge] {
+        assert_eq!(
+            c6_sim::movement::max_movement(r, sim.state(), id),
+            MovementPoints::from_whole(5)
+        );
+        let path = route(r, sim.state(), &mut rt, id, plot(9), NavView::Actual, 1000).unwrap();
+        assert_eq!(path.len(), 6);
+        assert_eq!(path[4].remaining, MovementPoints::ZERO);
+        assert_eq!(path[5].remaining, MovementPoints::from_whole(4));
+        assert!(path.iter().all(|a| a.embarked == (id == charge)));
+    }
+    for (id, x) in [(guard, 4), (charge, 5), (charge, 6)] {
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .legal_step_moves(id)
+                .contains(&plot(x))
+        );
+        let predicted = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .spatial_queries()
+            .route(id, plot(x))
+            .unwrap()[0];
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: id,
+                to: plot(x),
+            },
+        )
+        .unwrap();
+        for member in [guard, charge] {
+            let u = sim.state().units().get(member).unwrap();
+            assert_eq!(
+                (u.plot, u.embarked, u.movement),
+                (
+                    plot(x),
+                    member == charge,
+                    if member == guard {
+                        predicted.remaining
+                    } else {
+                        MovementPoints::from_whole(5u32.saturating_sub(x))
+                    }
+                )
+            );
+        }
+    }
+    let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    assert!(sim.state().units().get(charge).unwrap().movement.is_zero());
+    sim.execute(A, Command::BreakEscort { unit: charge })
+        .unwrap();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!view.can_step(charge, plot(7)));
+    assert!(view.can_step(guard, plot(7)));
+    assert!(view.can_escort(guard, charge));
+}
+
+#[test]
+fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_balance() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 19);
+        for x in 4..=8 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        (spawn(w, A, ids.galley, 3), spawn(w, A, ids.warrior, 3))
+    });
+    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    let mut rt = SimRuntime::rebuild(sim.state());
+    for id in [guard, charge] {
+        let path = route(r, sim.state(), &mut rt, id, plot(7), NavView::Actual, 1000).unwrap();
+        assert_eq!(path[0].remaining, MovementPoints::ONE);
+        assert_eq!(path[1].remaining, MovementPoints::ZERO);
+        assert_eq!(path[2].remaining, MovementPoints::ONE);
+        assert!(path.iter().all(|x| x.embarked == (id == charge)));
+    }
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: charge,
+            to: plot(4),
+        },
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: guard,
+            to: plot(5),
+        },
+    )
+    .unwrap();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!view.can_step(guard, plot(6)));
+    assert!(!view.can_step(charge, plot(6)));
+    sim.execute(A, Command::BreakEscort { unit: guard })
+        .unwrap();
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_step(guard, plot(6))
+    );
+}

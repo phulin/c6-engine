@@ -350,6 +350,8 @@ fn effects(key: &str) -> Vec<ModifierDef> {
     let land = || CombatVsDomain(Domain::Land);
     let sea = || CombatVsDomain(Domain::Sea);
     match key {
+        "escort_mobility" => vec![flag(EscortMobility)],
+        "convoy" => vec![bonus(InEscort, 10)],
         "battlecry" => vec![bonus(versus(&[Class::Melee, Class::Ranged]), 7)],
         "tortoise" | "barding" => vec![bonus(defending(AttackMode::Ranged), 10)],
         "volley" => vec![bonus(All(vec![CombatAttacking, land()]), 5)],

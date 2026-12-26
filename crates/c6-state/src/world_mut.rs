@@ -241,17 +241,10 @@ impl<'a> WorldMut<'a> {
         {
             return;
         }
-        let remaining = a.movement.min(b.movement);
-        let start = a.movement_start.min(b.movement_start);
-        let exit = a.exit_cost.max(b.exit_cost);
-        let moved = a.has_moved || b.has_moved;
+        // The formation spends movement from each member independently.
         for (id, other) in [(first, second), (second, first)] {
             self.edit_unit(id, |u| {
                 u.escort = Some(other);
-                u.movement = remaining;
-                u.movement_start = start;
-                u.has_moved = moved;
-                u.exit_cost = exit;
                 u.standing_order = crate::StandingOrder::None;
             });
         }

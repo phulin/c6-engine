@@ -3,9 +3,7 @@
 mod projects;
 use super::{queue, reassign_citizens, stockpile};
 use crate::modifiers::{self, EvalContext};
-use crate::movement;
 use crate::runtime::SimRuntime;
-use c6_core::EntityId;
 use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
 use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
@@ -258,17 +256,8 @@ pub(super) fn check_item(
             {
                 return Err("no available aircraft base");
             }
-            if def.domain == Domain::Sea {
-                let has_coast_or_harbor = state.board().is_coastal_land(city.plot)
-                    || city.districts.iter().any(|&did| {
-                        state
-                            .districts()
-                            .get(did)
-                            .is_some_and(|d| d.completed && rules.district(d.kind).coastal_only)
-                    });
-                if !has_coast_or_harbor {
-                    return Err("naval unit requires coastal city or harbor");
-                }
+            if def.domain == Domain::Sea && !super::placement::can_train_naval(rules, state, city) {
+                return Err("naval unit requires coastal city or harbor");
             }
             Ok(())
         }
@@ -699,8 +688,22 @@ pub(crate) fn grant_unit(
     } else {
         None
     };
+    let city_plot = if def.domain == Domain::Sea {
+        super::placement::naval_origin(rules, world.state(), city)
+    } else {
+        city_plot
+    };
     let spawn_plot = base.map_or_else(
-        || choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot),
+        || {
+            super::placement::choose_spawn_plot(
+                rules,
+                world.state(),
+                runtime,
+                owner,
+                kind,
+                city_plot,
+            )
+        },
         |(_, plot)| plot,
     );
     let extra_charges = if def.flags.can_improve {
@@ -783,49 +786,6 @@ pub(crate) fn grant_unit(
     }
 }
 
-fn choose_spawn_plot(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: Option<&SimRuntime>,
-    owner: PlayerId,
-    kind: UnitKind,
-    city_plot: PlotId,
-) -> PlotId {
-    let def = rules.unit(kind);
-    let can_stand = |p: PlotId| -> bool {
-        let terrain_ok = match def.domain {
-            Domain::Land => state.board().is_passable_land(p),
-            Domain::Sea => state.board().is_navigable_water(p) || p == city_plot,
-            Domain::Air => true,
-        };
-        terrain_ok
-            && !match runtime {
-                Some(index) => movement::has_friendly_formation_conflict(
-                    rules, state, index, owner, def, p, None,
-                ),
-                // A chain of rewards can spawn several units before the spatial sync.
-                None => state.players().get(owner).is_some_and(|player| {
-                    player
-                        .units
-                        .iter()
-                        .filter_map(|&id| state.units().get(id))
-                        .any(|u| u.plot == p && rules.unit(u.kind).stack_bit() == def.stack_bit())
-                }),
-            }
-    };
-    if can_stand(city_plot) {
-        return city_plot;
-    }
-    for n in state.board().geometry().neighbors_raw(city_plot) {
-        if let Some(p) = n.into_option()
-            && can_stand(p)
-        {
-            return p;
-        }
-    }
-    city_plot
-}
-
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(
     rules: &CompiledRules,
@@ -862,6 +822,16 @@ pub(super) fn improvement_site(
 ) -> Result<PlotId, &'static str> {
     let idef = rules.improvement(kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
+    if idef.civilization.is_some_and(|civ| {
+        rules
+            .leader(player.leader)
+            .is_none_or(|l| l.civilization != civ)
+    }) {
+        return Err("improvement unavailable to this civilization");
+    }
+    if idef.adjacent_sea_resource {
+        super::placement::sea_resource_site(rules, state, player, plot)?;
+    }
     if let Some(t) = idef.prereq_tech
         && !player.has_tech(t)
     {

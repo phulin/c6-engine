@@ -8,7 +8,7 @@ use c6_state::{StandingOrder, Unit, game::Waypoint};
 impl Simulator {
     fn prepare_segment(&self, unit: Unit, steps: &[Waypoint], segment: &mut Vec<StepPlan>) -> bool {
         segment.clear();
-        let Ok(mut cursor) = movement::formation_cursor(&self.state, unit) else {
+        let Ok(mut cursor) = movement::formation_cursor(&self.rules, &self.state, unit) else {
             return false;
         };
         for &waypoint in steps.iter().rev() {
@@ -108,7 +108,9 @@ impl Simulator {
                 complete = true;
                 break;
             }
-            if cursor.movement == MovementPoints::ZERO {
+            if movement::formation_cursor(&self.rules, &self.state, cursor)
+                .map_or(true, |v| v.movement == MovementPoints::ZERO)
+            {
                 break;
             }
             if steps.is_empty() {
