@@ -223,6 +223,7 @@ pub enum Channel {
     GreenEnergyTourismPercent,
     DeferredSpreadCharges,
     HealingAura,
+    FormationDiscount,
 }
 }
 
@@ -236,6 +237,7 @@ impl Channel {
             | BuildingProductionPercent
             | DistrictProductionPercent
             | WonderProductionPercent
+            | FormationDiscount
             | UnitPurchaseDiscount
             | PeaceConcertPercent
             | NavalKillGoldPercent
@@ -360,6 +362,7 @@ pub enum RuleFlag {
     OceanAccess,
     CultureBombConversion,
     ConvertBarbarians,
+    FaithMilitaryUnit,
 }
 }
 
@@ -368,6 +371,7 @@ impl RuleFlag {
         use RuleFlag::*;
         match self {
             SettlementDisabled
+            | FaithMilitaryUnit
             | CultureBombConversion
             | AutomaticTheme
             | ConvertNewCities

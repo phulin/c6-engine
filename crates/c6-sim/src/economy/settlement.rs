@@ -350,12 +350,12 @@ pub(super) fn apply_production(
 ) -> Option<ProductionItem> {
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
-        if let ProductionItem::Unit(kind) = item {
+        if let Some(kind) = item.unit() {
             trained_yields(rules, world, city_id, kind);
         }
         super::construction::finish_funded(rules, world, runtime, city_id, item);
         super::queue::activate_front(rules, world, city_id);
-        if let ProductionItem::Unit(kind) = item
+        if let Some(kind) = item.unit()
             && rules.unit(kind).domain == c6_rules::Domain::Sea
             && let Some(city) = world.state().cities().get(city_id)
             && modifiers::has_flag(
@@ -366,7 +366,7 @@ pub(super) fn apply_production(
             )
         {
             trained_yields(rules, world, city_id, kind);
-            super::construction::grant_unit(rules, world, None, city_id, kind);
+            super::construction::grant_formation(rules, world, None, city_id, kind, item.rank());
         }
     }
     finished

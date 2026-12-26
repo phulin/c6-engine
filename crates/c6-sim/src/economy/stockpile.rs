@@ -10,15 +10,22 @@ use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
 
 fn cost(
     rules: &CompiledRules,
+    state: &GameState,
     player: &Player,
     city: CityId,
     item: ProductionItem,
 ) -> Option<(ResourceKind, i32)> {
     match item {
-        ProductionItem::Unit(k) => {
+        ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
             let unit = rules.units.get(k.index())?;
             let resource = unit.prereq_resource?;
-            let mut amount = i32::from(unit.resource_cost);
+            let mut amount = super::construction::formation_price(
+                rules,
+                state,
+                state.cities().get(city)?,
+                item,
+                i32::from(unit.resource_cost),
+            );
             // BuildQueue::GetUnitResourceCost rounds the Q8 discount
             // before subtracting it, then clamps the charge to one.
             if player.has_established_promotion(city, c6_rules::GovernorPromotion::BlackMarketeer) {
@@ -47,12 +54,11 @@ fn holds<'a>(
 ) -> impl Iterator<Item = (ResourceKind, i32)> + 'a {
     player.cities.iter().filter_map(move |&id| {
         let order = state.cities().get(id)?.active_order()?;
-        if order.has_progress()
-            || (player.kind != PlayerKind::Major && matches!(order.item, ProductionItem::Unit(_)))
+        if order.has_progress() || (player.kind != PlayerKind::Major && order.item.unit().is_some())
         {
             return None;
         }
-        cost(rules, player, id, order.item)
+        cost(rules, state, player, id, order.item)
     })
 }
 
@@ -88,18 +94,18 @@ pub(super) fn can_start(
     if check == OrderCheck::Continuing {
         return true;
     }
-    let Some((resource, amount)) = cost(rules, player, city.id, item) else {
+    let Some((resource, amount)) = cost(rules, state, player, city.id, item) else {
         return true;
     };
     // CanTrain exempts invested units. CanAdvance rechecks a project when
     // it returns to the front, even if production has already been paid.
-    if matches!(item, ProductionItem::Unit(_))
+    if item.unit().is_some()
         && (player.kind != PlayerKind::Major
             || city
                 .queue
                 .iter()
                 .chain(&city.suspended)
-                .any(|o| o.item == item && o.has_progress()))
+                .any(|o| o.item.shares_progress(item) && o.has_progress()))
     {
         return true;
     }
@@ -117,7 +123,7 @@ pub(super) fn can_purchase(
     item: ProductionItem,
 ) -> bool {
     player.kind != PlayerKind::Major
-        || cost(rules, player, city, item)
+        || cost(rules, state, player, city, item)
             .is_none_or(|(r, n)| available(rules, state, player, r) >= n)
 }
 
@@ -131,15 +137,15 @@ pub(super) fn spend(
     let Some(player) = world.state().players().get(owner) else {
         return;
     };
-    if let Some((resource, amount)) = cost(rules, player, city, item) {
+    if let Some((resource, amount)) = cost(rules, world.state(), player, city, item) {
         let Some(mut player) = world.player_mut(owner) else {
             return;
         };
-        if player.kind != PlayerKind::Major && matches!(item, ProductionItem::Unit(_)) {
+        if player.kind != PlayerKind::Major && item.unit().is_some() {
             return;
         }
         player.strategic_stock_mut()[resource.index()] -= amount;
-        let usage = if matches!(item, ProductionItem::Unit(_)) {
+        let usage = if item.unit().is_some() {
             Usage::Unit
         } else {
             Usage::Project

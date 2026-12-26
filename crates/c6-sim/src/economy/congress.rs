@@ -80,8 +80,8 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
         let front = city.queue[0];
         let mut prices = Vec::new();
         for (index, o) in city.queue.iter().enumerate() {
-            if matches!(o.item, ProductionItem::Unit(_)) {
-                let cost = super::production_cost_hundredths(r, w.state(), owner, o.item);
+            if o.item.unit().is_some() {
+                let cost = super::city_production_cost_hundredths(r, w.state(), city, o.item);
                 if cost != o.cost {
                     prices.push((index, cost))
                 }

@@ -58,7 +58,7 @@ impl Schedule {
             return (Yields::ZERO, Yields::ZERO);
         };
         let production = match c.active_order().map(|o| o.item) {
-            Some(ProductionItem::Unit(_)) => Some(Militaristic),
+            Some(ProductionItem::Unit(_) | ProductionItem::Formation { .. }) => Some(Militaristic),
             Some(
                 ProductionItem::District { .. }
                 | ProductionItem::Building(_)

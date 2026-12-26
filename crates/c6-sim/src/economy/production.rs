@@ -44,7 +44,7 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     let mut scale = ONE;
     let channel = match item {
-        ProductionItem::Unit(k) => {
+        ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
             ctx.target_unit_kind = Some(k);
             Channel::UnitProductionPercent
         }
@@ -149,6 +149,7 @@ pub(super) fn invest(
             ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
             ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
             ProductionItem::Unit(k) => rules.unit(k).cost_progression != 0,
+            ProductionItem::Formation { .. } => true,
             _ => false,
         };
     let cost = if variable {

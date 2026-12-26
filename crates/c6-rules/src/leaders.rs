@@ -131,6 +131,9 @@ pub struct LeaderDef {
     pub full_holy_site_adjacency: bool,
     #[serde(default)]
     pub replaces_rainforest_science: bool,
+    /// Replacement civic for corps and army formation in one domain.
+    #[serde(default)]
+    pub formation_unlocks: Option<(crate::Domain, [c6_core::CivicKind; 2])>,
     pub citizen_names: u8,
     pub bias: StartBias,
     #[serde(default)]
@@ -552,7 +555,24 @@ impl Leader {
                 )],
             ),
         };
+        let civic = |key| {
+            r.civics
+                .iter()
+                .find(|c| c.key == key)
+                .expect("formation civic")
+                .kind
+        };
         let mut def = LeaderDef {
+            formation_unlocks: if self == Leader::Shaka {
+                Some((
+                    crate::Domain::Land,
+                    [civic("mercenaries"), civic("nationalism")],
+                ))
+            } else if civilization == Civilization::Spain {
+                Some((crate::Domain::Sea, [civic("mercantilism"); 2]))
+            } else {
+                None
+            },
             leader: self,
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,

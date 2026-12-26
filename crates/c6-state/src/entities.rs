@@ -100,9 +100,38 @@ pub enum ProductionItem {
     RepairBuilding(BuildingKind),
     Unit(UnitKind),
     Building(BuildingKind),
-    District { kind: DistrictKind, plot: PlotId },
-    Wonder { kind: WonderKind, plot: PlotId },
+    District {
+        kind: DistrictKind,
+        plot: PlotId,
+    },
+    Wonder {
+        kind: WonderKind,
+        plot: PlotId,
+    },
     Project(ProjectKind),
+    Formation {
+        kind: UnitKind,
+        rank: c6_rules::MilitaryFormation,
+    },
+}
+
+impl ProductionItem {
+    pub fn unit(self) -> Option<UnitKind> {
+        match self {
+            Self::Unit(k) | Self::Formation { kind: k, .. } => Some(k),
+            _ => None,
+        }
+    }
+    pub fn rank(self) -> c6_rules::MilitaryFormation {
+        match self {
+            Self::Formation { rank, .. } => rank,
+            _ => c6_rules::MilitaryFormation::Single,
+        }
+    }
+    /// All ranks of the same unit draw from one production account.
+    pub fn shares_progress(self, other: Self) -> bool {
+        self == other || self.unit().is_some_and(|k| other.unit() == Some(k))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

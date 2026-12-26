@@ -69,7 +69,11 @@ pub(super) fn check_item(
         })
     };
     match item {
-        ProductionItem::Unit(kind) if kind.index() >= rules.units.len() => Err("unknown unit"),
+        ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. }
+            if kind.index() >= rules.units.len() =>
+        {
+            Err("unknown unit")
+        }
         ProductionItem::Building(kind) if kind.index() >= rules.buildings.len() => {
             Err("unknown building")
         }
@@ -115,8 +119,13 @@ pub(super) fn check_item(
             }
             Ok(())
         }
-        ProductionItem::Unit(kind) => {
+        ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
+            if let ProductionItem::Formation { rank, .. } = item
+                && !can_train_formation(rules, state, city, kind, rank)
+            {
+                return Err("formation training unavailable");
+            }
             if leader.is_some_and(|l| l.unit(kind) != kind)
                 || !def.trainable()
                 || def.prereq_building.is_some_and(|b| !has_building(b))
@@ -380,7 +389,7 @@ pub(super) fn finish_funded(
     match item {
         ProductionItem::RepairDistrict(id) => world.edit_district(id, |d| d.pillaged = false),
         ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
-        ProductionItem::Unit(kind) => {
+        ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
             if def.population_cost > 0 {
                 crate::progression::religion::benefits::change(rules, world, city_id, |c| {
@@ -390,7 +399,7 @@ pub(super) fn finish_funded(
                         .max(1);
                 });
             }
-            grant_unit(rules, world, Some(runtime), city_id, kind);
+            grant_formation(rules, world, Some(runtime), city_id, kind, item.rank());
             record_training(rules, world, owner, kind);
         }
         ProductionItem::Building(kind) => {
@@ -485,233 +494,8 @@ pub(super) fn finish_funded(
     }
 }
 
-/// Spawn a unit without charging population, resources or production.
-pub(crate) fn grant_unit(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: Option<&SimRuntime>,
-    city_id: CityId,
-    kind: UnitKind,
-) {
-    grant_at_origin(rules, world, runtime, city_id, kind, None);
-}
-
-/// GrantFreeUnitInCity uses the player replacement and a freshly evaluated
-/// military spawn point for each unit in a batch.
-pub(super) fn grant_in_city(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    city_id: CityId,
-    kind: UnitKind,
-) -> bool {
-    let Some(city) = world.state().cities().get(city_id) else {
-        return false;
-    };
-    let owner = city.owner;
-    let leader = world
-        .state()
-        .players()
-        .get(owner)
-        .and_then(|p| rules.leader(p.leader));
-    let kind = leader.map_or(kind, |l| l.unit(kind));
-    let def = rules.unit(kind);
-    let origin = (def.domain == Domain::Land
-        && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
-        .then(|| super::placement::military_origin(rules, world.state(), city, def));
-    if grant_at_origin(rules, world, None, city_id, kind, origin).is_none() {
-        return false;
-    }
-    record_training(rules, world, owner, kind);
-    true
-}
-
-fn grant_at_origin(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: Option<&SimRuntime>,
-    city_id: CityId,
-    kind: UnitKind,
-    origin: Option<PlotId>,
-) -> Option<UnitId> {
-    let Some(city) = world.state().cities().get(city_id) else {
-        return None;
-    };
-    let (owner, city_plot) = (city.owner, city.plot);
-    let def = rules.unit(kind);
-    let promotion = world
-        .state()
-        .diplomacy()
-        .ally_at_level(owner, c6_rules::Alliance::Military, 3)
-        .is_some();
-    if def.flags.spy {
-        let mut agent = c6_state::espionage::Spy::default();
-        agent.citizen = Some(crate::diplomacy::intelligence::citizen(
-            rules, world, owner, false,
-        ));
-        let mut ctx = EvalContext::for_player(owner);
-        ctx.target_unit_kind = Some(kind);
-        if promotion
-            || modifiers::has_flag(
-                rules,
-                world.state(),
-                c6_rules::RuleFlag::FreePromotion,
-                &ctx,
-            )
-        {
-            agent.choices = crate::progression::choices::spy(rules, world, owner, kind);
-        }
-        world.edit_spies(owner, |spies| {
-            if let Some(slot) = spies.iter_mut().find(|slot| slot.is_none()) {
-                *slot = Some(agent);
-            } else {
-                spies.push(Some(agent));
-            }
-        });
-        return None;
-    }
-    let base = if def.domain == Domain::Air {
-        let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else {
-            return None;
-        };
-        Some(base)
-    } else {
-        None
-    };
-    let city_plot = if def.domain == Domain::Sea {
-        super::placement::naval_origin(rules, world.state(), city)
-    } else {
-        city_plot
-    };
-    let spawn_plot = origin.unwrap_or_else(|| {
-        base.map_or_else(
-            || {
-                super::placement::choose_spawn_plot(
-                    rules,
-                    world.state(),
-                    runtime,
-                    owner,
-                    kind,
-                    city_plot,
-                )
-            },
-            |(_, plot)| plot,
-        )
-    });
-    let extra_charges = if def.flags.can_improve {
-        let ctx = EvalContext::for_city(owner, city_id);
-        modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::Player,
-            Channel::BuilderCharges,
-            &ctx,
-        )
-        .max(0) as u8
-    } else if def.flags.can_spread_religion || def.flags.requires_inquisition {
-        let mut ctx = EvalContext::for_city(owner, city_id);
-        ctx.target_unit_kind = Some(kind);
-        modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::Player,
-            Channel::SpreadCharges,
-            &ctx,
-        )
-        .max(0) as u8
-    } else {
-        0
-    };
-    let max_mp = MovementPoints::from_whole(def.base_movement as u32);
-    let unit_religion = if def.religious_strength > 0 {
-        world
-            .state()
-            .cities()
-            .get(city_id)
-            .and_then(|c| c.majority_religion())
-    } else {
-        None
-    };
-    let mut recruit = Unit {
-        id: UnitId::NONE,
-        tribe: None,
-        owner,
-        kind,
-        plot: spawn_plot,
-        hp: Unit::MAX_HP,
-        movement: max_mp,
-        movement_start: max_mp,
-        has_moved: false,
-        attacks_remaining: u8::from(def.is_combat() || def.flags.theological_attack),
-        charges: def.charges.saturating_add(extra_charges),
-        xp: 0,
-        level: 0,
-        promotions: Default::default(),
-        promotion_choices: None,
-        formation: Default::default(),
-        exit_cost: Default::default(),
-        escort: None,
-        fortified_turns: 0,
-        embarked: false,
-        fuel_penalty: 0,
-        standing_order: StandingOrder::None,
-        acted_this_turn: false,
-        religion: unit_religion,
-    };
-    if origin.is_some() && !crate::movement::placement::legal_here(rules, world.state(), &recruit) {
-        let Some(free) =
-            crate::movement::placement::alternate(rules, world.state(), &recruit, |_| false)
-        else {
-            return None;
-        };
-        recruit.plot = free;
-        recruit.embarked = world.state().board().terrain(free).is_water()
-            && !crate::movement::infrastructure::bridge(rules, world.state(), free);
-    }
-    let spawn_plot = recruit.plot;
-    let unit = world.spawn_unit(recruit);
-    let mut training = c6_rules::training::TrainingFlags::default();
-    if let Some(c) = world.state().cities().get(city_id) {
-        for i in c.buildings.iter_ones() {
-            let b = &rules.buildings[i];
-            if let Some(t) = b.training
-                && c.has_operating_building(b.kind)
-            {
-                training.train(t, def);
-            }
-        }
-    }
-    if training != Default::default() {
-        world.edit_unit_grants(unit, |g| g.training.merge(training));
-    }
-    crate::progression::unit_created(rules, world, unit);
-    crate::traits::grant_researched_promotions(rules, world, unit);
-    crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
-    crate::world::activate_site(rules, world, spawn_plot, Some(unit));
-    if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {
-        world.edit_unit(unit, |u| u.xp = u.xp_for_next_level());
-    }
-    if def.melee > 0 {
-        world.observe_armies(owner, &[unit], false);
-    }
-    if matches!(
-        def.promotion_class,
-        c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
-    ) {
-        if def.promotion_class == c6_rules::UnitClass::Apostle {
-            if world.state().players().get(owner).is_some_and(|p| {
-                p.has_established_promotion(city_id, c6_rules::GovernorPromotion::PatronSaint)
-            }) {
-                world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
-            }
-            crate::progression::choices::new_unit(rules, world, unit);
-        }
-        crate::progression::choices::offer(rules, world, unit);
-    }
-    if let Some((base, _)) = base {
-        world.base_aircraft(unit, base);
-    }
-    Some(unit)
-}
+mod grants;
+pub(crate) use grants::{grant_formation, grant_in_city, grant_unit};
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(

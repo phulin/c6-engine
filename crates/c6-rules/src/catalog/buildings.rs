@@ -30,6 +30,38 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             predicate: Predicate::Any(grain),
             op: ModifierOp::AddYields(Yields::whole(1, 0, 0, 0, 0, 0)),
         });
+    r.buildings
+        .iter_mut()
+        .find(|b| b.key == "gov_faith")
+        .unwrap()
+        .modifiers
+        .push(ModifierDef::flag(
+            crate::RuleFlag::FaithMilitaryUnit,
+            Predicate::All(vec![
+                Predicate::MilitaryAbilityClass,
+                Predicate::UnitDomain(Domain::Land),
+            ]),
+        ));
+    let discount = |domain| ModifierDef {
+        target: TargetKind::City,
+        channel: Channel::FormationDiscount,
+        predicate: Predicate::UnitDomain(domain),
+        op: ModifierOp::AddPercent(25),
+    };
+    for (key, domain) in [("military_academy", Domain::Land), ("seaport", Domain::Sea)] {
+        r.buildings
+            .iter_mut()
+            .find(|b| b.key == key)
+            .unwrap()
+            .modifiers
+            .push(discount(domain));
+    }
+    r.districts
+        .iter_mut()
+        .find(|d| d.key == "ikanda")
+        .unwrap()
+        .modifiers
+        .push(discount(Domain::Land));
     let lighthouse = &mut r.buildings[ids.lighthouse.index()];
     lighthouse.trade_route_blocker = Some(ids.market);
     lighthouse.modifiers.push(ModifierDef {

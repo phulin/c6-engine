@@ -1,11 +1,94 @@
 //! Production, purchase eligibility and currency-specific costs.
 use super::*;
+use c6_rules::MilitaryFormation;
 use c6_state::congress::UnitCost;
-/// Production cost in hundredths for `item` for `player_id`.
+fn discount(r: &CompiledRules, s: &GameState, city: &c6_state::City, k: UnitKind) -> i32 {
+    let mut ctx = EvalContext::for_city(city.owner, city.id);
+    ctx.target_unit_kind = Some(k);
+    modifiers::sum_i32(r, s, TargetKind::City, Channel::FormationDiscount, &ctx)
+}
+/// Pre-filter the construction menu before expanding units into ranks.
+/// Unit-specific eligibility and domain discounts remain in check_item.
+pub fn training_ranks(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+) -> [Option<MilitaryFormation>; 2] {
+    let Some(p) = s.players().get(city.owner) else {
+        return [None; 2];
+    };
+    let offers = |mods: &[c6_rules::ModifierDef]| {
+        mods.iter().any(|m| m.channel == Channel::FormationDiscount)
+    };
+    if !city
+        .buildings
+        .iter_ones()
+        .any(|i| !city.pillaged_buildings.contains(i) && offers(&r.buildings[i].modifiers))
+        && !city.districts.iter().any(|&id| {
+            s.districts().get(id).is_some_and(|d| {
+                d.completed && !d.pillaged && offers(&r.district(d.kind).modifiers)
+            })
+        })
+    {
+        return [None; 2];
+    }
+    [MilitaryFormation::Corps, MilitaryFormation::Army].map(|rank| {
+        [Domain::Land, Domain::Sea]
+            .into_iter()
+            .any(|dom| crate::combat::formations::unlocked(r, p, dom, rank))
+            .then_some(rank)
+    })
+}
+
+pub(super) fn can_train_formation(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    k: UnitKind,
+    rank: MilitaryFormation,
+) -> bool {
+    let Some(unit) = r.units.get(k.index()) else {
+        return false;
+    };
+    unit.melee > 0
+        && unit.can_form_military_formation()
+        && (unit.domain != Domain::Sea || super::super::placement::can_train_naval(r, s, city))
+        && s.players()
+            .get(city.owner)
+            .is_some_and(|player| crate::combat::formations::unlocked(r, player, unit.domain, rank))
+        && discount(r, s, city, k) > 0
+}
+
+/// Both production and strategic costs subtract the truncated Q8 discount.
+pub(crate) fn formation_price(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    item: ProductionItem,
+    base: i32,
+) -> i32 {
+    if let ProductionItem::Formation { kind, rank } = item {
+        let full = base * rank.resource_multiplier();
+        return full - full * (discount(r, s, city, kind) * 256 / 100) / 256;
+    }
+    base
+}
+
+/// Production cost before city-specific discounts. Use
+/// `city_production_cost_hundredths` for a queue or a purchase.
 pub fn production_cost_hundredths(
     rules: &CompiledRules,
     state: &GameState,
     player_id: PlayerId,
+    item: ProductionItem,
+) -> i32 {
+    production_cost(rules, state, player_id, None, item)
+}
+fn production_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    player_id: PlayerId,
+    city: Option<&c6_state::City>,
     item: ProductionItem,
 ) -> i32 {
     let player = state.players().get(player_id);
@@ -17,7 +100,7 @@ pub fn production_cost_hundredths(
         ProductionItem::RepairBuilding(kind) => {
             super::super::district_cost::repair(rules.building(kind).cost.max(1))
         }
-        ProductionItem::Unit(kind) => {
+        ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
             let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
             let cost = if let Some(percent) = def.progress_target_percent {
@@ -27,6 +110,10 @@ pub fn production_cost_hundredths(
             } else {
                 def.cost + def.cost_progression * built
             };
+            let cost = city.map_or_else(
+                || cost * item.rank().resource_multiplier(),
+                |city| formation_price(rules, state, city, item, cost),
+            );
             super::super::congress::price(state, def, UnitCost::Production, i64::from(cost.max(1)))
                 as i32
                 * 100
@@ -63,7 +150,7 @@ pub fn city_production_cost_hundredths(
     {
         return super::super::defenses::cost(state, city);
     }
-    let base = production_cost_hundredths(rules, state, city.owner, item);
+    let base = production_cost(rules, state, city.owner, Some(city), item);
     if let ProductionItem::Building(k) = item
         && rules.building(k).blocks_coastal_flooding
     {
@@ -110,7 +197,7 @@ pub fn gold_purchase_cost_hundredths(
     item: ProductionItem,
 ) -> Option<i64> {
     match item {
-        ProductionItem::Unit(k)
+        ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. }
             if rules
                 .units
                 .get(k.index())
@@ -124,7 +211,14 @@ pub fn gold_purchase_cost_hundredths(
         {
             None
         }
-        ProductionItem::Unit(_) | ProductionItem::Building(_) => {
+        ProductionItem::Formation { kind, rank }
+            if !can_train_formation(rules, state, state.cities().get(city_id)?, kind, rank) =>
+        {
+            None
+        }
+        ProductionItem::Unit(_)
+        | ProductionItem::Formation { .. }
+        | ProductionItem::Building(_) => {
             let city = state.cities().get(city_id)?;
             let owner = city.owner;
             if !stockpile::can_purchase(rules, state, state.players().get(owner)?, city_id, item) {
@@ -135,9 +229,9 @@ pub fn gold_purchase_cost_hundredths(
             {
                 return None;
             }
-            let prod = i64::from(production_cost_hundredths(rules, state, owner, item));
+            let prod = i64::from(city_production_cost_hundredths(rules, state, city, item));
             let mut ctx = EvalContext::for_city(owner, city_id);
-            let unit_discount = if let ProductionItem::Unit(k) = item {
+            let unit_discount = if let Some(k) = item.unit() {
                 ctx.target_unit_kind = Some(k);
                 modifiers::sum_i32(
                     rules,
@@ -158,7 +252,7 @@ pub fn gold_purchase_cost_hundredths(
             )
             .saturating_add(unit_discount) as i64;
             let gold = (prod * 4 * (100 - disc) / 10000).max(1);
-            let gold = if let ProductionItem::Unit(k) = item {
+            let gold = if let Some(k) = item.unit() {
                 super::super::congress::price(state, rules.unit(k), UnitCost::Gold, gold)
             } else {
                 gold
@@ -176,7 +270,22 @@ pub fn faith_purchase_cost_hundredths(
     city_id: CityId,
     unit_kind: UnitKind,
 ) -> Result<i64, &'static str> {
+    faith_order_cost(rules, state, city_id, ProductionItem::Unit(unit_kind))
+}
+
+pub fn faith_order_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    item: ProductionItem,
+) -> Result<i64, &'static str> {
+    let unit_kind = item.unit().ok_or("not a unit")?;
     let city = state.cities().get(city_id).ok_or("unknown city")?;
+    if let ProductionItem::Formation { rank, .. } = item
+        && !can_train_formation(rules, state, city, unit_kind, rank)
+    {
+        return Err("formation training unavailable");
+    }
     let def = rules
         .units
         .get(unit_kind.index())
@@ -210,16 +319,18 @@ pub fn faith_purchase_cost_hundredths(
             return Err("monastery requires Warrior Monks and a Temple");
         }
     }
-    if !stockpile::can_purchase(rules, state, p, city_id, ProductionItem::Unit(unit_kind)) {
+    if !stockpile::can_purchase(rules, state, p, city_id, item) {
         return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
         let mut ctx = EvalContext::for_city(city.owner, city_id);
         ctx.target_unit_kind = Some(unit_kind);
-        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
+        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx)
+            && !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithMilitaryUnit, &ctx)
+        {
             return Err("unit cannot be purchased with faith");
         }
-        can_produce(rules, state, city_id, ProductionItem::Unit(unit_kind))?;
+        can_produce(rules, state, city_id, item)?;
     }
     if def.religious_strength > 0 {
         let has_holy_site = city.districts.iter().any(|&did| {
@@ -265,12 +376,7 @@ pub fn faith_purchase_cost_hundredths(
             Channel::UnitPurchaseDiscount,
             &ctx,
         );
-    let production = i64::from(production_cost_hundredths(
-        rules,
-        state,
-        city.owner,
-        ProductionItem::Unit(unit_kind),
-    )) / 100;
+    let production = i64::from(city_production_cost_hundredths(rules, state, city, item)) / 100;
     let faith = (2 * production * i64::from(100 - discount) / 100).max(1);
     let faith = super::super::congress::price(state, def, UnitCost::Faith, faith);
     Ok((faith - faith % 5) * 100)

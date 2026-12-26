@@ -55,6 +55,11 @@ pub enum CityOrder {
         city: CityId,
         plot: PlotId,
     },
+    PurchaseFormationFaith {
+        city: CityId,
+        unit: UnitKind,
+        rank: c6_rules::MilitaryFormation,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -71,7 +76,7 @@ pub(in crate::engine) enum Plan {
     },
     PurchaseFaith {
         city: CityId,
-        unit: UnitKind,
+        item: ProductionItem,
         cost: i64,
     },
     SetProduction {
@@ -132,7 +137,16 @@ impl Simulator {
                     cost,
                 })
             }
-            CityOrder::PurchaseFaith { city, unit } => {
+            CityOrder::PurchaseFaith { city, unit }
+            | CityOrder::PurchaseFormationFaith { city, unit, .. } => {
+                let item = if let CityOrder::PurchaseFormationFaith { rank, .. } = command {
+                    ProductionItem::Formation {
+                        kind: *unit,
+                        rank: *rank,
+                    }
+                } else {
+                    ProductionItem::Unit(*unit)
+                };
                 let c = self
                     .state
                     .cities()
@@ -141,15 +155,14 @@ impl Simulator {
                 if c.owner != actor {
                     return Err(CommandError::Rule("city not owned".into()));
                 }
-                let cost =
-                    economy::faith_purchase_cost_hundredths(&self.rules, &self.state, *city, *unit)
-                        .map_err(|m| CommandError::Rule(m.into()))?;
+                let cost = economy::faith_order_cost(&self.rules, &self.state, *city, item)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
                 if player.faith < cost {
                     return Err(CommandError::Rule("insufficient faith".into()));
                 }
                 Ok(Plan::PurchaseFaith {
                     city: *city,
-                    unit: *unit,
+                    item,
                     cost,
                 })
             }
@@ -195,17 +208,22 @@ impl Simulator {
                 let cost =
                     economy::city_production_cost_hundredths(&self.rules, &self.state, c, *item);
                 let append = matches!(command, CityOrder::QueueProduction { .. });
-                if !matches!(item, ProductionItem::Unit(_) | ProductionItem::Project(_))
-                    && c.queue
-                        .iter()
-                        .skip(usize::from(!append))
-                        .any(|o| match (o.item, *item) {
-                            (
-                                ProductionItem::Wonder { kind: a, .. },
-                                ProductionItem::Wonder { kind: b, .. },
-                            ) => a == b,
-                            _ => o.item == *item,
-                        })
+                if !matches!(
+                    item,
+                    ProductionItem::Unit(_)
+                        | ProductionItem::Formation { .. }
+                        | ProductionItem::Project(_)
+                ) && c
+                    .queue
+                    .iter()
+                    .skip(usize::from(!append))
+                    .any(|o| match (o.item, *item) {
+                        (
+                            ProductionItem::Wonder { kind: a, .. },
+                            ProductionItem::Wonder { kind: b, .. },
+                        ) => a == b,
+                        _ => o.item == *item,
+                    })
                 {
                     return Err(CommandError::Rule("already queued".into()));
                 }
@@ -322,24 +340,11 @@ impl Simulator {
                 economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
                 events.push(GameEvent::ProductionCompleted { city, item });
             }
-            Plan::PurchaseFaith { city, unit, cost } => {
-                {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    if let Some(mut p) = world.player_mut(actor) {
-                        *p.faith_mut() -= cost;
-                    }
-                    economy::complete_item(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        city,
-                        ProductionItem::Unit(unit),
-                    );
-                }
-                events.push(GameEvent::ProductionCompleted {
-                    city,
-                    item: ProductionItem::Unit(unit),
-                });
+            Plan::PurchaseFaith { city, item, cost } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                *world.player_mut(actor).unwrap().faith_mut() -= cost;
+                economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
+                events.push(GameEvent::ProductionCompleted { city, item });
             }
             Plan::SetProduction {
                 city,

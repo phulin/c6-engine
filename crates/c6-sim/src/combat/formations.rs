@@ -11,6 +11,29 @@ pub struct Merge {
     pub formation: MilitaryFormation,
 }
 
+pub(crate) fn unlocked(
+    rules: &CompiledRules,
+    player: &c6_state::Player,
+    domain: c6_rules::Domain,
+    rank: MilitaryFormation,
+) -> bool {
+    use MilitaryFormation::*;
+    if rank == Single || domain == c6_rules::Domain::Air {
+        return false;
+    }
+    if let Some((special, unlock)) = rules
+        .leader(player.leader)
+        .and_then(|l| l.formation_unlocks)
+        && special == domain
+    {
+        return player.has_civic(unlock[usize::from(rank == Army)]);
+    }
+    rules
+        .civics
+        .iter()
+        .any(|c| c.unlocks_formation == Some(rank) && player.has_civic(c.kind))
+}
+
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
@@ -48,11 +71,7 @@ pub fn prepare(
         _ => return Err("formation too large"),
     };
     let player = state.players().get(actor).ok_or("unknown actor")?;
-    if !rules
-        .civics
-        .iter()
-        .any(|c| c.unlocks_formation == Some(formation) && player.has_civic(c.kind))
-    {
+    if !unlocked(rules, player, def.domain, formation) {
         return Err("formation civic not unlocked");
     }
     Ok(Merge {

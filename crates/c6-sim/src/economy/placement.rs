@@ -296,7 +296,13 @@ pub(super) fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::Ci
         || c.districts
             .iter()
             .filter_map(|&id| s.districts().get(id))
-            .any(|d| d.completed && r.district(d.kind).role == DistrictRole::Harbor)
+            .any(|d| {
+                d.completed
+                    && !d.pillaged
+                    && r.district(d.kind).role == DistrictRole::Harbor
+                    && s.fallout(d.plot) == 0
+                    && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+            })
 }
 
 pub(super) fn naval_origin(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> PlotId {

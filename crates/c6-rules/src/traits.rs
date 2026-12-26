@@ -537,9 +537,12 @@ pub(crate) fn populate(
             Always,
         )],
         Leader::Shaka => vec![combat(
-            Any(vec![
-                Formation(crate::MilitaryFormation::Corps),
-                Formation(crate::MilitaryFormation::Army),
+            All(vec![
+                UnitDomain(crate::Domain::Land),
+                Any(vec![
+                    Formation(crate::MilitaryFormation::Corps),
+                    Formation(crate::MilitaryFormation::Army),
+                ]),
             ]),
             5,
         )],

@@ -85,7 +85,11 @@ pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionO
         });
     } else {
         world.edit_city(city, |c| {
-            debug_assert!(!c.suspended.iter().any(|o| o.item == order.item));
+            debug_assert!(
+                !c.suspended
+                    .iter()
+                    .any(|o| o.item.shares_progress(order.item))
+            );
             c.suspended.push(order);
         });
     }
@@ -100,13 +104,14 @@ fn resume_front(w: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
-    let saved = c.suspended.iter().position(|o| o.item == order.item);
-    let queued = c
-        .queue
+    let saved = c
+        .suspended
         .iter()
-        .enumerate()
-        .skip(1)
-        .find_map(|(i, o)| (o.item == order.item && o.has_progress()).then_some(i));
+        .position(|o| o.item.shares_progress(order.item));
+    let queued =
+        c.queue.iter().enumerate().skip(1).find_map(|(i, o)| {
+            (o.item.shares_progress(order.item) && o.has_progress()).then_some(i)
+        });
     if saved.is_none() && queued.is_none() {
         return;
     }
@@ -162,7 +167,11 @@ pub(crate) fn place_order(
         });
     }
     world.edit_city(city, |c| {
-        if let Some(i) = c.suspended.iter().position(|o| o.item == order.item) {
+        if let Some(i) = c
+            .suspended
+            .iter()
+            .position(|o| o.item.shares_progress(order.item))
+        {
             let saved = c.suspended.swap_remove(i);
             order.progress = saved.progress;
             order.fraction = saved.fraction;
@@ -197,7 +206,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         resume_front(w, city, order);
         if matches!(
             order.item,
-            ProductionItem::Unit(_) | ProductionItem::Project(_)
+            ProductionItem::Unit(_) | ProductionItem::Formation { .. } | ProductionItem::Project(_)
         ) {
             if super::construction::check_item(
                 rules,
