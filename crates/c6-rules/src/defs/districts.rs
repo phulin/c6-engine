@@ -23,6 +23,7 @@ pub enum DistrictRole {
     Spaceport,
     Neighborhood,
     DiplomaticQuarter,
+    Preserve,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,7 +36,24 @@ pub enum DistrictCost {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdjacentAppealYield {
+    pub building: BuildingKind,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub yields: Yields,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    /// Appeal contributed to each neighboring plot by a completed district.
+    #[serde(default)]
+    pub appeal: i8,
+    /// Descending minimum appeal and adjustment to the district's housing.
+    #[serde(default)]
+    pub appeal_housing: Vec<(i32, i32)>,
+    /// Plot bonuses from buildings on this district, for unimproved neighbors.
+    #[serde(default)]
+    pub adjacent_appeal_yields: Vec<AdjacentAppealYield>,
     #[serde(default)]
     pub engineer_charge_percent: u8,
     /// XP2 definition order for target selection.

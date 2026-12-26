@@ -202,6 +202,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         };
         let (prereq_tech,prereq_civic,_) = unlock(req);
         let pricing = match role {
+            DistrictRole::Preserve => crate::DistrictCost::Progress,
             DistrictRole::Spaceport | DistrictRole::Center => crate::DistrictCost::Fixed,
             DistrictRole::Government | DistrictRole::DiplomaticQuarter => crate::DistrictCost::UnderAverage(25),
             _ if specialty => crate::DistrictCost::UnderAverage(40),
@@ -209,6 +210,18 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            appeal: match key{
+                "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
+                "water_entertainment_complex"|"water_street_carnival"|"canal"|"dam"|"preserve"=>1,
+                "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"=>-1,
+                _=>0,
+            },
+            appeal_housing:match key{
+                "neighborhood"=>vec![(4,2),(2,1),(-1,0),(-3,-1),(-100,-2)],
+                "preserve"=>vec![(4,2),(2,1),(-1,0),(-3,-1),(-100,-1)],
+                _=>Vec::new(),
+            },
+            adjacent_appeal_yields:Vec::new(),
             collection_index: match key {
                 "city_center"=>1,"holy_site"=>2,"campus"=>3,"encampment"=>4,"harbor"=>5,
                 "aerodrome"=>6,"commercial_hub"=>7,"entertainment_complex"=>8,"theater_square"=>9,
@@ -216,13 +229,13 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"diplomatic_quarter"=>36,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             },
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
             entertainment_complex:key=="entertainment_complex",
             city_strength: match key {
-                "city_center"|"aqueduct"|"bath"|"dam"|"canal" => 0,
+                "city_center"|"aqueduct"|"bath"|"dam"|"canal"|"preserve" => 0,
                 _ => 2,
             },
             spy_travel_turns: match role {
@@ -285,6 +298,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     if r.content.ethiopia {
         district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
     }
+    district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
     let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;
     let conservation = r.civics.iter().find(|c| c.key == "conservation").expect("Conservation").kind;
     let mut buildings: Vec<&str> = Vec::new();
@@ -511,6 +525,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("sukiennice", "Sukiennice", "commercial_hub", Tech("currency"), 120, 0, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 2, 0, 0, 0), 0, Yields::ZERO);
 
     building!("basilikoi_paides", "Basilikoi Paides", "encampment", Tech("bronze_working"), 90, 1, 1, 0, 0, 0, true, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("grove","Grove","preserve",Civic("mysticism"),150,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+    building!("sanctuary","Sanctuary","preserve",Civic("conservation"),440,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     if r.content.ethiopia {
         links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);
@@ -660,10 +676,22 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("statue_of_zeus", "Statue of Zeus", Civic("military_training"), 400, 0, 0, Yields::whole(0,0,3,0,0,0), false, false, false, "encampment", "", "", &[id("barracks")]);
     wonder!("torre_de_belem", "Torre de Belém", Civic("mercantilism"), 920, 0, 0, Yields::whole(0,0,5,0,0,0), false, false, false, "harbor", "", "", &[]);
     wonder!("biosphere", "Biosphère", Tech("synthetic_materials"), 1740, 0, 0, Yields::ZERO, false, true, false, "neighborhood", "", "", &[]);
+    // Old-growth woods gain appeal when the owner unlocks planting.
+    r.global_modifiers.push(ModifierDef{
+        target:TargetKind::Plot, channel:Channel::Appeal, op:ModifierOp::Add(1),
+        predicate:Predicate::All(vec![Predicate::Feature(Feature::Woods),Predicate::HasCivic(conservation)]),
+    });
+    let preserve=district_id("preserve");
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
     ].map(|(land, water)| (district_id(land), district_id(water)));
+    r.districts[preserve.index()].adjacent_appeal_yields=[
+        ("grove",2,3,Yields::whole(1,0,0,0,0,1)),
+        ("grove",4,100,Yields::whole(2,0,0,0,2,2)),
+        ("sanctuary",2,3,Yields::whole(0,0,1,1,0,0)),
+        ("sanctuary",4,100,Yields::whole(0,2,2,2,0,0)),
+    ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:id(key),minimum,maximum,yields}).collect();
     for (land, water) in exclusions {
         r.districts[land.index()].exclusive_with = Some(water);
         r.districts[water.index()].exclusive_with = Some(land);

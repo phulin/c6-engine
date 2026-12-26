@@ -110,7 +110,7 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts and minor homeland defense |
 | Barbarians | Regional camp placement, land and naval tribe recruitment, scout reports, pillage scores, regrouping and city assault recruitment |
 
-The catalog has 77 technologies, 61 civics, 133 units, 30 district entries, 78 buildings, 53 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 145 promotions and 63 beliefs. [Lahore’s Nihang](crates/c6-ai/tests/phase4/combat/nihang.rs) has its own promotion tree, Faith cost that scales with research and empire-wide strength bonuses from military buildings. The leader roster has 45 choices across 41 civilizations. Counts include special and internal records.
+The catalog has 77 technologies, 61 civics, 133 units, 31 district entries, 80 buildings, 53 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 145 promotions and 63 beliefs. [Lahore’s Nihang](crates/c6-ai/tests/phase4/combat/nihang.rs) has its own promotion tree, Faith cost that scales with research and empire-wide strength bonuses from military buildings. The leader roster has 45 choices across 41 civilizations. Counts include special and internal records.
 
 ### Checking Gathering Storm rules
 
@@ -134,6 +134,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Regional power | XP2 fuel priority, stock reservations, host and nearby city order, and Industrialist at the receiving city | [Dispatch, surplus, emissions and save recovery](crates/c6-ai/tests/phase4/production/dispatch.rs) |
 | Building effects | River access, operating prerequisites, replacement exclusions, local and regional yields, training, amenities and tourism | [Construction, repair and local bonuses](crates/c6-ai/tests/phase4/buildings.rs) |
 | World wonder construction | Clockwise legal plots via `PlayerView::iter_wonder_plots`, district condition and occupation, site clearing, water crossings and production salvage | [Reservation, rival construction and Panama connections](crates/c6-ai/tests/phase4/wonder_sites.rs) |
+| Preserve | Culture bombs on vacant land, appeal-based housing, and Grove and Sanctuary yields for unimproved neighboring plots | [Placement, worker assignment, Forestry Management and park tourism](crates/c6-ai/tests/phase4/preserve.rs) |
 | District placement | City build queue, terrain and improvement builders, canal connections and river floodplains | [Clearing, water access, dams and repairs](crates/c6-ai/tests/phase4/placement.rs) |
 | District costs | Player district pricing, specialty counts, cost escalation and build queue repair progress | [Discount refresh, cost locks and repair rounding](crates/c6-ai/tests/phase4/district_cost.rs) |
 | Citizens | District specialists use building slots. Workers can be locked to a plot, and automation considers food needs and favored or disfavored yields. | [Worker assignments and yields](crates/c6-ai/tests/phase4/citizens.rs) |

@@ -210,8 +210,10 @@ pub(super) fn valid(
     }
     clearing(rules, state, player, feature_mask(def), plot)?;
     match def.role {
-        DistrictRole::Encampment if neighbors().any(|n| state.city_at_plot(n).is_some()) => {
-            Err("encampment adjacent to city center")
+        DistrictRole::Encampment | DistrictRole::Preserve
+            if neighbors().any(|n| state.city_at_plot(n).is_some()) =>
+        {
+            Err("district cannot be adjacent to city center")
         }
         DistrictRole::Aqueduct
             if !b.geometry().is_adjacent(city.plot, plot)

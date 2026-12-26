@@ -28,7 +28,16 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
                 .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::HolySite)
                 && modifiers::has_flag(r, w.state(), RuleFlag::HolySiteBomb, &ctx))
     };
-    if !capture {
+    // Preserve claims only vacant territory unless a separate trigger
+    // (for example Border Control Treaty) also permits owned land.
+    if !capture
+        && !w
+            .state()
+            .board()
+            .district(plot)
+            .and_then(|id| w.state().districts().get(id))
+            .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::Preserve)
+    {
         return;
     }
     let converts = modifiers::has_flag(r, w.state(), RuleFlag::CultureBombConversion, &ctx);
@@ -54,6 +63,9 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             crate::world::activate_annexed_plot(r, w, p);
             continue;
         };
+        if !capture {
+            continue;
+        }
         let Some(loser) = b.city_owner(p) else {
             continue;
         };

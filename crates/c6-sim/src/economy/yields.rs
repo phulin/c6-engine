@@ -41,6 +41,8 @@ pub fn plot_yields(
     } else {
         y += b.feature(plot).yields_on(b.terrain(plot));
     }
+    let mut appeal = None;
+    let unimproved = b.improvement(plot).is_none() && !b.has_camp(plot) && !b.has_village(plot);
     let disasters = &state.climate().disasters;
     y += disasters.fertility(plot);
     // Great Bath counts all historical floods of the plot's river, including
@@ -72,6 +74,27 @@ pub fn plot_yields(
             }
             y += w.adjacent;
         }
+        // XP2 evaluates each adjacent district independently. The receiving
+        // tile can belong to a different city of the same player. Only
+        // pillaging the source building itself suppresses this bonus.
+        if unimproved && let Some(d) = b.district(n).and_then(|id| state.districts().get(id)) {
+            let rows = &rules.district(d.kind).adjacent_appeal_yields;
+            if !rows.is_empty()
+                && let Some(source) = state.cities().get(d.city)
+                && Some(source.owner) == b.owner(plot)
+            {
+                for row in rows {
+                    if source.has_operating_building(row.building) {
+                        let value = *appeal.get_or_insert_with(|| {
+                            crate::progression::parks::appeal(rules, state, plot)
+                        });
+                        if (row.minimum..=row.maximum).contains(&value) {
+                            y += row.yields;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if let Some(res_kind) = b.resource(plot) {
@@ -101,6 +124,9 @@ pub fn plot_yields(
         if def.seaside_resort {
             y.gold += 100 * crate::progression::parks::appeal(rules, state, plot).max(0);
         }
+    }
+    if crate::progression::parks::forestry(state, plot) {
+        y.gold += 200;
     }
     if let Some(player) = owner {
         let mut ctx = EvalContext::for_player(player);
@@ -183,7 +209,18 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
             && d.completed
             && !d.pillaged
         {
-            hundredths += rules.district(d.kind).housing * 100;
+            let def = rules.district(d.kind);
+            hundredths += def.housing * 100;
+            if !def.appeal_housing.is_empty() {
+                let appeal = crate::progression::parks::appeal(rules, state, d.plot);
+                if let Some((_, bonus)) = def
+                    .appeal_housing
+                    .iter()
+                    .find(|(minimum, _)| appeal >= *minimum)
+                {
+                    hundredths += bonus * 100;
+                }
+            }
         }
     }
     // Unpillaged improvements inside territory.

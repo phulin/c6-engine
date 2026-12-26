@@ -1,14 +1,45 @@
 //! Appeal, legal four-tile sites, visitor output and nearby amenities.
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, DistrictRole, Feature, Terrain};
+use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{GameState, WorldMut, works::Park};
+
+/// Forestry Management rewards the featured tile and supplies appeal
+/// to all its neighbors. A lake is a water-body tag, not an XP2 feature.
+pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
+    let b = state.board();
+    (!matches!(b.feature(plot), Feature::None | Feature::Lake) || b.natural_wonder(plot).is_some())
+        && b.improvement(plot).is_none()
+        && !b.has_camp(plot)
+        && !b.has_village(plot)
+        && b.city_owner(plot)
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                state.players().get(c.owner).is_some_and(|p| {
+                    p.has_established_promotion(
+                        c.id,
+                        c6_rules::GovernorPromotion::ForestryManagement,
+                    )
+                })
+            })
+}
 
 pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     let b = state.board();
-    let extra = b
+    let mut extra = b
         .city_owner(plot)
         .and_then(|id| state.cities().get(id))
         .map_or(0, |c| i32::from(c.engineers.appeal));
+    if let Some(owner) = b.owner(plot) {
+        let mut ctx = crate::modifiers::EvalContext::for_player(owner);
+        ctx.plot = Some(plot);
+        extra += crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Plot,
+            c6_rules::Channel::Appeal,
+            &ctx,
+        );
+    }
     if b.natural_wonder(plot).is_some() {
         return extra + 5;
     }
@@ -20,6 +51,12 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     }
     let mut total =
         extra + i32::from(b.has_any_river(plot)) - i32::from(b.is_improvement_pillaged(plot));
+    if b.district(plot)
+        .and_then(|id| state.districts().get(id))
+        .is_some_and(|d| d.completed && d.pillaged)
+    {
+        total -= 1;
+    }
     for n in b
         .geometry()
         .neighbors_raw(plot)
@@ -41,10 +78,14 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
                 &ctx,
             );
         }
-        if b.natural_wonder(n).is_some() || b.wonder(n).is_some() {
-            total += b.landmark(n).map_or(2, |site| i32::from(site.appeal));
-            continue;
+        total += i32::from(forestry(state, n));
+        // DISTRICT_WONDER contributes one independently of terrain
+        // and features preserved beneath the completed wonder.
+        total += i32::from(b.wonder(n).is_some());
+        if let Some(site) = b.landmark(n) {
+            total += i32::from(site.appeal);
         }
+        total -= i32::from(b.has_camp(n));
         if matches!(b.terrain(n), Terrain::Mountain | Terrain::Coast) {
             total += 1
         }
@@ -62,25 +103,8 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
             .and_then(|id| state.districts().get(id))
             .filter(|d| d.completed)
         {
-            total += match rules.district(d.kind).role {
-                DistrictRole::TheaterSquare | DistrictRole::HolySite => 1,
-                DistrictRole::IndustrialZone
-                | DistrictRole::Encampment
-                | DistrictRole::Aerodrome => -1,
-                _ => 0,
-            };
+            total += i32::from(rules.district(d.kind).appeal) - i32::from(d.pillaged);
         }
-    }
-    if let Some(owner) = b.owner(plot) {
-        let mut ctx = crate::modifiers::EvalContext::for_player(owner);
-        ctx.plot = Some(plot);
-        total += crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Plot,
-            c6_rules::Channel::Appeal,
-            &ctx,
-        );
     }
     total
 }
