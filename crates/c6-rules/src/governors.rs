@@ -172,7 +172,7 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         }),
     );
     add(
-        Player,
+        City,
         GreatPersonPointsPercent,
         EstablishedPromotion(Grants),
         AddPercent(100),

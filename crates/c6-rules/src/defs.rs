@@ -514,7 +514,7 @@ pub struct DistrictDef {
     /// Yields granted to an incoming international Trade Route.
     pub trade_intl_yields: Yields,
     /// Great Person class points generated per turn (`None` for non-GP districts).
-    pub gp_class: Option<GreatPersonClass>,
+    pub person_points: Vec<(GreatPersonClass, u8)>,
     pub prereq_tech: Option<TechKind>,
     pub prereq_civic: Option<CivicKind>,
     pub modifiers: Vec<ModifierDef>,

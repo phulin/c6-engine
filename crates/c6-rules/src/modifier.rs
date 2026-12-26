@@ -186,6 +186,8 @@ pub enum Channel {
     WonderTourismPercent,
     GoldAdjacencySciencePercent,
     ScienceAdjacencyProductionPercent,
+    GreatPersonRefundPercent,
+    FaithPatronageDiscount,
     Triggered,
     RaidGold,
     PlunderScience,
@@ -224,6 +226,8 @@ impl Channel {
             | ScienceAdjacencyProductionPercent
             | HolySiteProductionPercent
             | SpreadStrength
+            | GreatPersonRefundPercent
+            | FaithPatronageDiscount
             | GreatPersonPointsPercent
             | SpyTimePercent
             | LevyDiscount
@@ -300,6 +304,9 @@ pub enum RuleFlag {
     NoSurpriseWar,
     EarlyLiberationWar,
     EarlyTerritorialWar,
+    ExcludeGreatPerson,
+    LastProphet,
+    DisablePersonPoints,
 }
 }
 
@@ -320,6 +327,9 @@ impl RuleFlag {
             | NoSurpriseWar
             | EarlyLiberationWar
             | EarlyTerritorialWar
+            | ExcludeGreatPerson
+            | LastProphet
+            | DisablePersonPoints
             | ShareAllianceSight
             | GoldenAgeQuests
             | ProtectReligiousTourism => TargetKind::Player,
@@ -829,6 +839,7 @@ pub struct CompiledRules {
     pub trader_embark_tech: Option<TechKind>,
     pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
+    pub great_people_units: [Option<UnitKind>; crate::GreatPersonClass::COUNT],
     pub flanking_civic: Option<CivicKind>,
 }
 
@@ -879,6 +890,7 @@ impl CompiledRules {
             )
         });
         Ok(Self {
+            great_people_units: crate::GreatPersonClass::ALL.map(|c| c.unit(&rules)),
             spy_routes,
             trainable_units,
             trader_embark_tech: rules

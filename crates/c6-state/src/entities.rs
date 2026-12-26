@@ -177,6 +177,7 @@ pub struct Player {
     pub human_difficulty: Option<c6_rules::Difficulty>,
     pub alive: bool,
     pub capital: CityId,
+    pub start_plot: Option<PlotId>,
     pub original_capital: CityId,
     #[serde(default)]
     pub home_continent: Option<u8>,
@@ -251,6 +252,8 @@ pub struct Player {
     /// Great Person points accrued per class (hundredths).
     #[serde(deserialize_with = "crate::works::points")]
     pub gp_points: [i32; GreatPersonClass::COUNT],
+    /// Per-turn and project earnings since the last religion settlement.
+    pub gp_earned: [i32; GreatPersonClass::COUNT],
     /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
     pub governor_titles: u8,
     #[serde(default)]
@@ -294,6 +297,7 @@ impl Player {
             human_difficulty: None,
             alive: true,
             capital: CityId::NONE,
+            start_plot: None,
             original_capital: CityId::NONE,
             home_continent: None,
             gold: 0,
@@ -347,6 +351,7 @@ impl Player {
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
             gp_points: [0; GreatPersonClass::COUNT],
+            gp_earned: [0; GreatPersonClass::COUNT],
             governor_titles: 0,
             governors: Default::default(),
             launched_inquisition: false,

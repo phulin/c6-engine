@@ -542,6 +542,23 @@ impl<'a> PlayerView<'a> {
         progression::space::speed(self.rules, self.state, self.actor)
     }
 
+    pub fn great_person_identity(
+        &self,
+        unit: UnitId,
+    ) -> Option<c6_rules::great_people::IndividualId> {
+        self.own_unit(unit)?;
+        self.state.great_people().individual(unit)
+    }
+
+    /// All public offers, with this player's recruitment, pass and patronage terms.
+    pub fn great_people(&self) -> impl Iterator<Item = progression::great_people::Choice> + '_ {
+        progression::great_people::choices(self.rules, self.state, self.actor)
+    }
+
+    pub fn can_choose_great_person(&self, order: progression::great_people::Order) -> bool {
+        progression::great_people::validate(self.rules, self.state, self.actor, order).is_ok()
+    }
+
     pub fn available_dedications(&self) -> impl Iterator<Item = c6_rules::Dedication> + '_ {
         progression::ages::available(self.player, self.state.world_era())
     }

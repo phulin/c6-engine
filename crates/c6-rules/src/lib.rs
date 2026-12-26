@@ -11,6 +11,7 @@ pub use concerts::{ConcertEffect, Venue};
 mod espionage;
 pub use espionage::{Mission, SpyEffect};
 mod governors;
+pub mod great_people;
 pub use governors::GovernorPromotion;
 mod governance;
 mod leaders;

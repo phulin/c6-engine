@@ -24,7 +24,7 @@ use c6_core::{
     BeliefId, CityId, Direction, DistrictId, EntityId, ImprovementKind, NaturalWonderKind,
     PlayerId, PlotId, ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
 };
-use c6_rules::{Era, Feature, GreatPersonClass, Terrain};
+use c6_rules::{Era, Feature, Terrain};
 
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
@@ -841,12 +841,6 @@ impl<'a> WorldMut<'a> {
                 player: religion.founder,
             });
         }
-    }
-
-    pub fn bump_gp_threshold(&mut self, class: GreatPersonClass, delta: i32) {
-        self.deltas.push(Delta::GreatPersonThresholdChanged);
-        self.state.gp_thresholds[class as usize] =
-            self.state.gp_thresholds[class as usize].saturating_add(delta);
     }
 
     // --- Diplomacy ---

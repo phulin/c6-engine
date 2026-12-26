@@ -106,6 +106,11 @@ impl Simulator {
             )
             .map(Plan::Merge)
             .map_err(|e| CommandError::Rule(e.into())),
+            Command::GreatPerson(order) => {
+                progression::great_people::validate(&self.rules, &self.state, actor, *order)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::GreatPerson(*order))
+            }
             Command::ChooseDedication { dedication } => {
                 if !progression::ages::available(player, self.state.world_era())
                     .any(|d| d == *dedication)

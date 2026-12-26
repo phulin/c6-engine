@@ -34,12 +34,9 @@ pub(super) fn award_points(
     activity: &c6_rules::DistrictActivity,
 ) {
     let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
-    if let Some(mut p) = w.player_mut(owner) {
-        for &(class, base) in &activity.points {
-            let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
-            let total = &mut p.gp_points[class as usize];
-            *total = total.saturating_add(points * 100);
-        }
+    for &(class, base) in &activity.points {
+        let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
+        crate::progression::great_people::project_points(rules, w, owner, class, points * 100);
     }
 }
 

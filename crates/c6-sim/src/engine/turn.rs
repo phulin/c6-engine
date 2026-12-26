@@ -400,6 +400,7 @@ impl Simulator {
             });
         }
 
+        progression::great_people::begin_round(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
             diplomacy::congress::advance_with_rules(&self.rules, &mut world, events);

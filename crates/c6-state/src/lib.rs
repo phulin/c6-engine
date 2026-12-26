@@ -15,6 +15,7 @@ pub mod entities;
 pub mod espionage;
 pub mod game;
 pub mod governors;
+pub mod great_people;
 mod religion;
 pub use religion::CityFaith;
 mod sparse;

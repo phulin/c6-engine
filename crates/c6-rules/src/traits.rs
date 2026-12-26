@@ -82,12 +82,15 @@ pub(crate) fn populate(
             effect(Player, DiplomaticVisibility, TradingPostInTarget, Add(1)),
             player(StrengthPerVisibilityLevel, 3),
         ],
-        C::Arabia => vec![effect(
-            City,
-            YieldFlat,
-            IsCapital,
-            PerReligion(crate::ReligionMetric::ForeignCities, science),
-        )],
+        C::Arabia => vec![
+            ModifierDef::flag(crate::RuleFlag::LastProphet, Always),
+            effect(
+                City,
+                YieldFlat,
+                IsCapital,
+                PerReligion(crate::ReligionMetric::ForeignCities, science),
+            ),
+        ],
         C::England => vec![
             effect(City, YieldFlat, CityPowered, PoweredBuildingBonus(4)),
             effect(
@@ -184,6 +187,7 @@ pub(crate) fn populate(
             ),
         ],
         C::Maori => vec![
+            ModifierDef::flag(crate::RuleFlag::ExcludeGreatPerson, GpClass(G::Writer)),
             crate::ModifierDef::flag(crate::RuleFlag::PreventResourceHarvest, Always),
             plot(
                 All(vec![
@@ -226,6 +230,11 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Pedro => vec![player(GreatPersonRefundPercent, 20)],
+        Leader::Mvemba => vec![ModifierDef::flag(
+            crate::RuleFlag::ExcludeGreatPerson,
+            GpClass(G::Prophet),
+        )],
         Leader::Gilgamesh => vec![player(AllianceWarPoints, 2)],
         Leader::Poundmaker => [ids.camp, ids.pasture]
             .into_iter()

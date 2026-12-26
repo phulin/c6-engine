@@ -1,0 +1,450 @@
+use super::*;
+use c6_rules::{
+    Difficulty, Era, GreatPersonClass as G, Leader,
+    great_people::{IndividualId, individuals},
+};
+use c6_sim::progression::great_people::{
+    Choice,
+    Currency::*,
+    Order::{self, *},
+    settle_great_people,
+};
+use c6_state::{ProductionItem, climate::MapSize};
+
+fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
+    PlayerView::from_simulator(sim, id)
+        .unwrap()
+        .great_people()
+        .find(|o| o.person.definition().unwrap().class == class)
+}
+
+fn perform(sim: &mut Simulator, id: PlayerId, order: Order) {
+    assert!(
+        PlayerView::from_simulator(sim, id)
+            .unwrap()
+            .can_choose_great_person(order)
+    );
+    sim.execute(id, Command::GreatPerson(order)).unwrap();
+}
+
+fn restore(sim: &Simulator, id: PlayerId) -> Simulator {
+    let mut state: GameState =
+        serde_json::from_value(serde_json::to_value(sim.state()).unwrap()).unwrap();
+    state.world_mut(&mut DeltaLog::new()).set_active_player(id);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+fn claims(b_balance: i32) -> Simulator {
+    let (r, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 15);
+        w.add_city_building(city, ids.amphitheater);
+        for (actor, balance) in [(A, 5900), (B, b_balance)] {
+            let mut p = w.player_mut(actor).unwrap();
+            p.human_difficulty = Some(Difficulty::Prince);
+            p.gp_points[G::Writer as usize] = balance;
+            p.gold = 150000;
+        }
+        settle_great_people(r, ids, w, A);
+    })
+    .0
+}
+
+#[test]
+fn pool_draws_from_each_first_era_and_reserves_the_highest_balance() {
+    let sim = claims(6000);
+    assert_eq!(individuals().count(), 179);
+    for (id, def) in individuals() {
+        assert_eq!(id.definition(), Some(def));
+        assert_eq!(individuals().filter(|(_, d)| d.key == def.key).count(), 1);
+    }
+    for class in G::ALL {
+        let c = choice(&sim, A, class).unwrap();
+        let expected = match class {
+            G::Engineer => (Era::Medieval, 120),
+            G::Artist => (Era::Renaissance, 240),
+            G::Musician => (Era::Industrial, 420),
+            _ => (Era::Classical, 60),
+        };
+        assert_eq!(
+            (c.person.definition().unwrap().era, c.points_cost),
+            expected
+        );
+    }
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    assert!(
+        sim.obligations(A)
+            .contains(&Obligation::ClaimGreatPerson(writer))
+    );
+    assert!(
+        sim.validate(A, &Command::GreatPerson(Patronize(writer, Gold)))
+            .is_err()
+    );
+    assert!(!choice(&sim, B, G::Writer).unwrap().can_recruit);
+    assert_eq!(choice(&sim, B, G::Writer).unwrap().gold_cost, None);
+    let higher = claims(6001);
+    assert_eq!(
+        higher
+            .state()
+            .great_people()
+            .offer(G::Writer)
+            .unwrap()
+            .claimant,
+        None
+    );
+    assert!(choice(&higher, B, G::Writer).unwrap().can_recruit);
+}
+
+#[test]
+fn passing_reduces_global_price_and_reoffers_then_retires_when_everyone_passes() {
+    let mut sim = claims(4800);
+    let c = choice(&sim, A, G::Writer).unwrap();
+    assert_eq!(c.pass_cost, Some(12));
+    perform(&mut sim, A, Pass(c.person));
+    let current = sim.state().great_people().offer(G::Writer).unwrap();
+    assert!(current.passed.contains(A.index()));
+    assert_eq!((current.cost, current.claimant), (48, Some(B)));
+    assert_eq!(
+        sim.state().players().get(A).unwrap().gp_points[G::Writer as usize],
+        4800
+    );
+    assert!(
+        sim.validate(A, &Command::GreatPerson(Recruit(c.person)))
+            .is_err()
+    );
+    let mut sim = restore(&sim, B);
+    assert_eq!(choice(&sim, B, G::Writer).unwrap().pass_cost, Some(9));
+    perform(&mut sim, B, Pass(c.person));
+    assert_eq!(
+        sim.state().players().get(B).unwrap().gp_points[G::Writer as usize],
+        3900
+    );
+    assert_eq!(sim.state().great_people().past[0].recipient, None);
+    let next = choice(&sim, B, G::Writer).unwrap();
+    assert_ne!(next.person, c.person);
+    assert_eq!(next.points_cost, 60);
+    assert!(
+        sim.validate(B, &Command::GreatPerson(Patronize(c.person, Gold)))
+            .is_err()
+    );
+}
+
+#[test]
+fn passes_are_per_player_and_an_unclaimed_offer_keeps_its_discount() {
+    let mut sim = claims(4700);
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    perform(&mut sim, A, Pass(writer));
+    let a = choice(&sim, A, G::Writer).unwrap();
+    assert_eq!(
+        (a.gold_cost, a.faith_cost, a.can_recruit),
+        (None, None, false)
+    );
+    let mut sim = restore(&sim, B);
+    assert_eq!(choice(&sim, B, G::Writer).unwrap().gold_cost, Some(215));
+    perform(&mut sim, B, Patronize(writer, Gold));
+    let p = sim.state().players().get(B).unwrap();
+    assert_eq!(
+        (p.gold, p.ages.era_score, p.gp_points[G::Writer as usize]),
+        (128500, 1, 0)
+    );
+    assert_eq!(
+        sim.state().great_people().individual(p.units[0]),
+        Some(writer)
+    );
+}
+#[test]
+fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
+    let sim = claims(0);
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .set_world_era(Era::Modern);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    perform(&mut sim, A, Recruit(writer));
+    let sim = restore(&sim, A);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.gp_points[G::Writer as usize], 0);
+    let u = sim.state().units().get(p.units[0]).unwrap();
+    assert!(!u.movement.is_zero());
+    assert_eq!(sim.state().great_people().individual(u.id), Some(writer));
+    let next = choice(&sim, A, G::Writer).unwrap();
+    assert_eq!(
+        (next.person.definition().unwrap().era, next.points_cost),
+        (Era::Modern, 660)
+    );
+    assert!(
+        sim.validate(A, &Command::GreatPerson(Recruit(writer)))
+            .is_err()
+    );
+}
+
+#[test]
+fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
+    let ids = stock_rules().1;
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.complete_wonder(ids.oracle, city, plot(3));
+        let mut p = w.player_mut(A).unwrap();
+        p.leader = Some(Leader::Pedro);
+        p.gp_points[G::Scientist as usize] = 3099;
+        p.faith = 33800;
+        p.gold = 64999;
+    });
+    let c = choice(&sim, A, G::Scientist).unwrap();
+    assert_eq!((c.gold_cost, c.faith_cost), (Some(650), Some(338)));
+    let snap = sim.snapshot();
+    for bad in [
+        Recruit(c.person),
+        Pass(c.person),
+        Patronize(c.person, Gold),
+        Recruit(IndividualId(u16::MAX)),
+    ] {
+        assert!(sim.execute(A, Command::GreatPerson(bad)).is_err());
+        assert_eq!(sim.state(), &snap);
+    }
+    perform(&mut sim, A, Patronize(c.person, Faith));
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(
+        (p.faith, p.gold, p.gp_points[G::Scientist as usize]),
+        (0, 64999, 1299)
+    );
+    assert_eq!(p.ages.era_score, 3);
+    assert_eq!(p.science_overflow, 0);
+    let unit = sim.state().units().get(p.units[0]).unwrap();
+    assert!(unit.movement.is_zero());
+    assert_eq!(unit.charges, c.person.definition().unwrap().action_charges);
+}
+
+#[test]
+fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_water() {
+    let (r, ids) = stock_rules();
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 16);
+        w.add_city_building(city, ids.amphitheater);
+        w.player_mut(A).unwrap().leader = Some(Leader::Kupe);
+        w.player_mut(B).unwrap().leader = Some(Leader::Mvemba);
+        settle_great_people(r, ids, w, A);
+        assert_eq!(w.state().players().get(A).unwrap().faith, 0);
+        settle_great_people(r, ids, w, A);
+    });
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 100);
+    assert_eq!(choice(&sim, A, G::Writer).unwrap().gold_cost, None);
+    assert_eq!(choice(&sim, B, G::Prophet).unwrap().faith_cost, None);
+    assert_eq!(choice(&sim, A, G::Admiral).unwrap().faith_cost, None);
+    assert_eq!(choice(&sim, A, G::Artist).unwrap().gold_cost, Some(3800));
+}
+
+#[test]
+fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 16);
+        w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
+        w.player_mut(B).unwrap().leader = Some(Leader::Saladin);
+        w.player_mut(A).unwrap().gold = 110000;
+    });
+    let first = choice(&sim, A, G::Prophet).unwrap().person;
+    perform(&mut sim, A, Patronize(first, Gold));
+    assert!(choice(&sim, A, G::Prophet).is_none());
+    for id in [A, B] {
+        let p = sim.state().players().get(id).unwrap();
+        assert_eq!(
+            sim.state().units().get(p.units[0]).unwrap().kind,
+            sim.stock_ids().great_prophet
+        );
+        assert!(sim.state().great_people().received(id, G::Prophet));
+    }
+    assert_eq!(sim.state().players().get(B).unwrap().ages.era_score, 1);
+    assert_eq!(sim.state().great_people().past.len(), 2);
+}
+#[test]
+fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor() {
+    let (r, ids) = stock_rules();
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let large = found(w, A, 10);
+        found(w, B, 19);
+        w.set_terrain(plot(1), Terrain::Coast, false);
+        w.set_terrain(plot(11), Terrain::Coast, false);
+        w.edit_city(large, |c| c.population = 4);
+        for (city, kind, x) in [
+            (home, ids.campus, 3),
+            (large, ids.campus, 9),
+            (large, ids.harbor, 11),
+        ] {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind,
+                    plot: plot(x),
+                },
+            );
+        }
+        w.player_mut(A).unwrap().gp_points[G::Scientist as usize] = 5000;
+        let k = r
+            .projects
+            .iter()
+            .find(|d| d.key == "campus_research_grants")
+            .unwrap()
+            .kind;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, home, ProductionItem::Project(k));
+        w.player_mut(A).unwrap().gold = 110000;
+    });
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.gp_points[G::Scientist as usize], 0);
+    let scientist = sim.state().units().get(p.units[0]).unwrap();
+    assert_eq!(scientist.plot, plot(10));
+    let person = choice(&sim, A, G::Admiral).unwrap().person;
+    perform(&mut sim, A, Patronize(person, Gold));
+    let unit = sim.state().players().get(A).unwrap().units[1];
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(11));
+}
+
+#[test]
+fn theater_earns_three_classes_and_congress_blocks_all_sources_including_projects() {
+    use c6_state::congress::{Resolution, Target};
+    let (r, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            ProductionItem::District {
+                kind: ids.theater_square,
+                plot: plot(3),
+            },
+        );
+        w.player_mut(A).unwrap().leader = Some(Leader::Mvemba);
+        w.edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::GreatPeople(G::Artist),
+                support: false,
+            })
+        });
+        settle_great_people(r, ids, w, A);
+        let points = w.state().players().get(A).unwrap().gp_points;
+        assert_eq!(
+            [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
+            [150, 0, 150]
+        );
+        let k = r
+            .projects
+            .iter()
+            .find(|d| d.key == "theater_square_festival")
+            .unwrap()
+            .kind;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, ProductionItem::Project(k));
+        let points = w.state().players().get(A).unwrap().gp_points;
+        assert_eq!(
+            [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
+            [650, 0, 650]
+        );
+    });
+}
+
+#[test]
+fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players() {
+    let (r, ids) = stock_rules();
+    let stone = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "stonehenge")
+        .unwrap()
+        .kind;
+    for leader in [None, Some(Leader::Mvemba)] {
+        scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 17);
+            w.player_mut(A).unwrap().leader = leader;
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                ProductionItem::Wonder {
+                    kind: stone,
+                    plot: plot(3),
+                },
+            );
+            let p = w.state().players().get(A).unwrap();
+            assert_eq!(p.units.len(), 1);
+            let unit = w.state().units().get(p.units[0]).unwrap();
+            assert_eq!(
+                unit.kind,
+                if leader.is_none() {
+                    ids.great_prophet
+                } else {
+                    ids.apostle
+                }
+            );
+            assert_eq!(
+                w.state().great_people().received(A, G::Prophet),
+                leader.is_none()
+            );
+        });
+    }
+}
+
+#[test]
+fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
+    let mut sim = restore(&claims(0), B);
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    let ids = sim.stock_ids();
+    let city = sim.state().players().get(B).unwrap().capital;
+    for command in [
+        Command::ChooseTech { tech: ids.mining },
+        Command::ChooseCivic {
+            civic: ids.c_code_of_laws,
+        },
+        Command::SetProduction {
+            city,
+            item: ProductionItem::Unit(ids.warrior),
+        },
+        Command::EndTurn,
+    ] {
+        sim.execute(B, command).unwrap();
+    }
+    assert_eq!(sim.state().active_player(), A);
+    assert!(
+        !sim.obligations(A)
+            .contains(&Obligation::ClaimGreatPerson(writer))
+    );
+    let unit = sim.state().players().get(A).unwrap().units[0];
+    let identity = |id| {
+        PlayerView::from_simulator(&sim, id)
+            .unwrap()
+            .great_person_identity(unit)
+    };
+    assert_eq!(identity(A), Some(writer));
+    assert_eq!(identity(B), None);
+}
+
+#[test]
+fn a_future_era_recruit_exhausts_the_class_and_the_snapshot_keeps_the_slot_empty() {
+    let mut state = claims(0).snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .set_world_era(Era::Future);
+    let mut sim = Simulator::from_snapshot(state);
+    let writer = choice(&sim, A, G::Writer).unwrap().person;
+    perform(&mut sim, A, Recruit(writer));
+    let sim = restore(&sim, A);
+    assert_eq!(choice(&sim, A, G::Writer), None);
+    assert_eq!(sim.state().great_people().past.len(), 1);
+    assert_eq!(sim.state().great_people().past[0].person, writer);
+}

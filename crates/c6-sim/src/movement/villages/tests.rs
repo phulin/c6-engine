@@ -115,6 +115,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
         .map(Rng::from_seed)
         .find(|rng| (350..700).contains(&rng.clone().below(3150)))
         .unwrap();
+    crate::progression::great_people::initialize(stock_rules().0, &mut w);
     *w.gameplay_rng() = rng;
     rng.below(3150);
     rng.below(55);

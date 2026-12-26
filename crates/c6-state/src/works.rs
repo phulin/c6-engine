@@ -39,9 +39,6 @@ fn read<'de, D: serde::Deserializer<'de>>(de: D, default: i32) -> Result<Points,
 pub(crate) fn points<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, D::Error> {
     read(de, 0)
 }
-pub(crate) fn thresholds<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, D::Error> {
-    read(de, 6000)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Park {

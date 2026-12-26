@@ -52,7 +52,19 @@ pub(crate) fn install(r: &mut Ruleset) {
         }
     };
     let mut district = |key:&str,name:&str,req,role,plunder: PlunderKind,specialty,defensible,coastal_only,unique,
-                        cost,maintenance,housing,citizen_yields,trade_domestic_yields,trade_intl_yields,gp_class| {
+                        cost,maintenance,housing,citizen_yields,trade_domestic_yields,trade_intl_yields,gp_class:Option<GreatPersonClass>| {
+        use GreatPersonClass as G;
+        let person_points=match key {
+            "theater_square"|"acropolis"=>vec![(G::Writer,1),(G::Artist,1),(G::Musician,1)],
+            "lavra"=>vec![(G::Prophet,2)],
+            "royal_navy_dockyard"=>vec![(G::Admiral,2)],
+            "hansa"=>vec![(G::Engineer,1)],
+            "ikanda"=>vec![(G::General,1)],
+            "seowon"=>vec![(G::Scientist,1)],
+            "cothon"=>vec![(G::Admiral,1)],
+            "suguba"=>vec![(G::Merchant,1)],
+            _=>gp_class.into_iter().map(|g|(g,1)).collect(),
+        };
         let (prereq_tech,prereq_civic,_) = unlock(req);
         let pricing = match role {
             DistrictRole::Spaceport | DistrictRole::Center => crate::DistrictCost::Fixed,
@@ -91,7 +103,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
             citizen_slots:u8::from(specialty), citizen_yields,trade_domestic_yields,trade_intl_yields,
-            gp_class,prereq_tech,prereq_civic,modifiers:Vec::new(),
+            person_points,prereq_tech,prereq_civic,modifiers:Vec::new(),
         });
     };
     district("city_center", "City Center", Start, DistrictRole::Center, PlunderKind::None, false, true, false, false, 0, 0, 0, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);

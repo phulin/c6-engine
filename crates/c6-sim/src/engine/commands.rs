@@ -35,6 +35,7 @@ pub enum Command {
         primary: UnitId,
         reinforcement: UnitId,
     },
+    GreatPerson(crate::progression::great_people::Order),
     ChooseDedication {
         dedication: c6_rules::Dedication,
     },
@@ -264,6 +265,7 @@ pub enum Command {
 pub enum Obligation {
     EscapeSpy(u16),
     Vote(c6_state::congress::Issue),
+    ClaimGreatPerson(c6_rules::great_people::IndividualId),
     ChooseDedication,
     ResolveCapture(CityId),
     ChooseTech,
@@ -471,6 +473,7 @@ pub(super) enum Plan {
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Plan),
     Merge(combat::formations::Merge),
+    GreatPerson(crate::progression::great_people::Order),
     ChooseDedication(c6_rules::Dedication),
     EditQueue {
         city: CityId,

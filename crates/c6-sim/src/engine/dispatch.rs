@@ -65,6 +65,12 @@ impl Simulator {
                     formation: merge.formation,
                 });
             }
+            Plan::GreatPerson(order) => progression::great_people::apply(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                order,
+            ),
             Plan::ChooseDedication(d) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_age(actor, |p| {

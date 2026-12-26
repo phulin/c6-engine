@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WonderReward {
     Units(UnitKind, u8),
+    ProphetOrApostle(UnitKind),
     GoldPercent(i64),
     VictoryPoints(u16),
     GovernorTitles(u8),
@@ -61,7 +62,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         let here = || InWonderCity(w.kind);
         let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
         w.rewards = match w.key.as_str() {
-            "stonehenge" => vec![Units(ids.great_prophet, 1)],
+            "stonehenge" => vec![ProphetOrApostle(ids.apostle)],
             "pyramids" => vec![Units(ids.builder, 1)],
             "colossus" => vec![Units(ids.trader, 1)],
             "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
@@ -103,7 +104,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 Always,
                 ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
             )],
-            "oracle" => vec![effect(Player, GreatPersonPointsFlat, here(), Add(2))],
+            "oracle" => vec![
+                player(FaithPatronageDiscount, 25),
+                effect(Player, GreatPersonPointsFlat, here(), Add(2)),
+            ],
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
                 effect(Unit, MovementAllowance, UnitDomain(Domain::Sea), Add(1)),

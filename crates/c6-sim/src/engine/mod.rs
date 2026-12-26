@@ -48,7 +48,12 @@ impl Simulator {
         sim
     }
 
-    pub fn from_parts(rules: Arc<CompiledRules>, stock_ids: StockIds, state: GameState) -> Self {
+    pub fn from_parts(
+        rules: Arc<CompiledRules>,
+        stock_ids: StockIds,
+        mut state: GameState,
+    ) -> Self {
+        progression::great_people::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
         let runtime = SimRuntime::rebuild(&state);
         Self {
             rules,
@@ -127,6 +132,22 @@ pub fn iter_obligations<'a>(
     let dedication = major
         .filter(|p| p.ages.dedication_choices > 0)
         .map(|_| Obligation::ChooseDedication);
+    let claims = major.into_iter().flat_map(move |_| {
+        c6_rules::GreatPersonClass::TIMELINE
+            .into_iter()
+            .filter_map(move |class| {
+                let offer = state.great_people().offer(class)?;
+                (offer.claimant == Some(actor)
+                    && progression::great_people::validate(
+                        rules,
+                        state,
+                        actor,
+                        progression::great_people::Order::Recruit(offer.person),
+                    )
+                    .is_ok())
+                .then_some(Obligation::ClaimGreatPerson(offer.person))
+            })
+    });
     let choices = major
         .filter(|p| !p.cities.is_empty())
         .into_iter()
@@ -168,5 +189,6 @@ pub fn iter_obligations<'a>(
         .chain(escapes)
         .chain(votes)
         .chain(dedication)
+        .chain(claims)
         .chain(choices)
 }

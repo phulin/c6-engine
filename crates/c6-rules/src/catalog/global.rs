@@ -25,13 +25,17 @@ pub(super) fn install(r: &mut Ruleset) {
             predicate: Predicate::MilitaryAdvisory(support),
             op: ModifierOp::Add(5 * sign),
         });
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Player,
-            channel: Channel::GreatPersonPointsPercent,
-            predicate: Predicate::Patronage(support),
-            op: ModifierOp::AddPercent(100 * sign),
-        });
     }
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Player,
+        channel: Channel::GreatPersonPointsPercent,
+        predicate: Predicate::Patronage(true),
+        op: ModifierOp::AddPercent(100),
+    });
+    r.global_modifiers.push(ModifierDef::flag(
+        crate::RuleFlag::DisablePersonPoints,
+        Predicate::Patronage(false),
+    ));
     for (target, channel, op) in [
         (
             TargetKind::City,

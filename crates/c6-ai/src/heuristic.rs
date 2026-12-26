@@ -77,6 +77,11 @@ impl Policy for HeuristicPolicy {
                     }
                     return Command::Vote(vote);
                 }
+                Obligation::ClaimGreatPerson(person) => {
+                    return Command::GreatPerson(
+                        c6_sim::progression::great_people::Order::Recruit(person),
+                    );
+                }
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
                         return Command::ChooseDedication { dedication };

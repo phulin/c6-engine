@@ -13,6 +13,11 @@ pub(super) fn reward(
     let owner = world.state().cities().get(city).unwrap().owner;
     for &reward in &rules.wonder(kind).rewards {
         match reward {
+            ProphetOrApostle(apostle) => {
+                if !progression::great_people::free_prophet(rules, world, owner) {
+                    super::construction::grant_unit(rules, world, None, city, apostle);
+                }
+            }
             Units(k, n) => {
                 for _ in 0..n {
                     // Previous rewards in this batch may have filled the city center.

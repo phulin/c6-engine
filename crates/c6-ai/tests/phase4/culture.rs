@@ -68,14 +68,18 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
 }
 
 #[test]
-fn legacy_person_points_extend_with_initial_thresholds() {
+fn legacy_person_points_extend_with_zeroes_and_the_timeline_round_trips() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         (found(w, A, 3), found(w, B, 16))
     });
     let mut old = serde_json::to_value(sim.state()).unwrap();
-    old["gp_thresholds"].as_array_mut().unwrap().truncate(5);
+    old["players"]["slots"][0]["gp_points"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(5);
     let restored: GameState = serde_json::from_value(old).unwrap();
-    assert_eq!(restored.gp_thresholds(), [6000; 9]);
+    assert_eq!(restored.players().get(A).unwrap().gp_points, [0; 9]);
+    assert_eq!(restored.great_people(), sim.state().great_people());
 }
 
 #[test]

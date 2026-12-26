@@ -1,29 +1,38 @@
-//! Great People point accrual (from districts & buildings) and recruitment.
-
-use c6_core::{MovementPoints, PlayerId, UnitId};
-use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
-use c6_state::{PlayerKind, StandingOrder, Unit, WorldMut};
+//! XP2 Great People. Point totals are hundredths. Offer and patronage prices
+//! are whole points or whole units of currency.
+mod pool;
+use super::ages::Recruitment;
+use crate::modifiers::{self, EvalContext};
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_rules::{
+    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
+    great_people::IndividualId,
+};
+use c6_state::{GameState, PlayerKind, StandingOrder, Unit, WorldMut, great_people::Offer};
+pub use pool::initialize;
+use serde::{Deserialize, Serialize};
 
 /// Accrue Great Person points for `actor` from completed specialty districts,
-/// and recruit any Great Person whose threshold is met.
+/// and reserve or recruit the highest eligible claimant on each change.
 pub fn settle_great_people(
     rules: &CompiledRules,
-    ids: StockIds,
+    _ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
+    initialize(rules, world);
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
-    if p.kind != PlayerKind::Major || p.cities.is_empty() {
+    if !p.alive || p.kind != PlayerKind::Major || p.cities.is_empty() {
         return;
     }
-    let mut gains = [0i32; GreatPersonClass::COUNT];
+    let mut gains = [0i32; Class::COUNT];
     for &cid in &p.cities {
         let Some(c) = world.state().cities().get(cid) else {
             continue;
         };
-        let mut local = [0; GreatPersonClass::COUNT];
+        let mut local = [0; Class::COUNT];
         let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
         for m in crate::modifiers::matching_modifiers(
             rules,
@@ -49,27 +58,28 @@ pub fn settle_great_people(
             if let Some(d) = world.state().districts().get(did)
                 && d.completed
                 && !d.pillaged
-                && let Some(class) = rules.district(d.kind).gp_class
             {
-                ctx.great_person = Some(class);
-                let bonus = crate::modifiers::sum_i32(
-                    rules,
-                    world.state(),
-                    c6_rules::TargetKind::Player,
-                    c6_rules::Channel::GreatPersonPointsFlat,
-                    &ctx,
-                );
-                local[class as usize] += 1 + bonus;
+                for &(class, points) in &rules.district(d.kind).person_points {
+                    ctx.great_person = Some(class);
+                    let bonus = crate::modifiers::sum_i32(
+                        rules,
+                        world.state(),
+                        c6_rules::TargetKind::Player,
+                        c6_rules::Channel::GreatPersonPointsFlat,
+                        &ctx,
+                    );
+                    local[class as usize] += i32::from(points) + bonus;
+                }
             }
         }
-        for class in GreatPersonClass::ALL {
+        for class in Class::ALL {
             let base = local[class as usize];
             if base > 0 {
                 ctx.great_person = Some(class);
                 let pct = crate::modifiers::sum_i32(
                     rules,
                     world.state(),
-                    c6_rules::TargetKind::Player,
+                    c6_rules::TargetKind::City,
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
@@ -77,7 +87,7 @@ pub fn settle_great_people(
             }
         }
     }
-    for class in GreatPersonClass::ALL {
+    for class in Class::ALL {
         let mut ctx = crate::modifiers::EvalContext::for_player(actor);
         ctx.great_person = Some(class);
         gains[class as usize] += 100
@@ -88,105 +98,467 @@ pub fn settle_great_people(
                 c6_rules::Channel::GreatPersonFlat,
                 &ctx,
             );
+        let base = &mut gains[class as usize];
+        if *base > 0 {
+            if modifiers::has_flag(rules, world.state(), RuleFlag::DisablePersonPoints, &ctx) {
+                *base = 0;
+            } else {
+                let pct = modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    TargetKind::Player,
+                    Channel::GreatPersonPointsPercent,
+                    &ctx,
+                );
+                *base = *base * (100 + pct).max(0) / 100;
+            }
+        }
     }
-    if gains.iter().all(|&g| g == 0) {
+    // DoReligion runs before the new per-turn points overwrite the previous
+    // earnings. Project earnings join that balance and refunds do not.
+    let faith: i64 = Class::ALL
+        .into_iter()
+        .filter(|&class| {
+            p.gp_earned[class as usize] > 0 && !can_earn_class(rules, world.state(), actor, class)
+        })
+        .map(|class| i64::from(p.gp_earned[class as usize]))
+        .sum();
+    if p.gp_earned != gains || faith > 0 {
+        let mut p = world.player_mut(actor).unwrap();
+        p.gp_earned = gains;
+        p.faith = p.faith.saturating_add(faith);
+    }
+    for class in Class::TIMELINE {
+        let amount = gains[class as usize];
+        if amount > 0 {
+            change_points(rules, world, actor, class, amount);
+        }
+    }
+}
+
+pub(crate) fn project_points(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    class: Class,
+    points: i32,
+) {
+    let mut ctx = EvalContext::for_player(actor);
+    ctx.great_person = Some(class);
+    if modifiers::has_flag(rules, w.state(), RuleFlag::DisablePersonPoints, &ctx) {
         return;
     }
+    if let Some(mut p) = w.player_mut(actor) {
+        let amount = &mut p.gp_earned[class as usize];
+        *amount = amount.saturating_add(points);
+    }
+    change_points(rules, w, actor, class, points);
+}
 
-    let thresholds = world.state().gp_thresholds();
-    let mut recruited = Vec::new();
-    let has_religion = world
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Currency {
+    Gold,
+    Faith,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Order {
+    Recruit(IndividualId),
+    Pass(IndividualId),
+    Patronize(IndividualId, Currency),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub person: IndividualId,
+    pub points_cost: i32,
+    pub claimed_by_you: bool,
+    pub can_recruit: bool,
+    pub pass_cost: Option<i32>,
+    pub gold_cost: Option<i32>,
+    pub faith_cost: Option<i32>,
+}
+
+fn spawn_plot(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    class: Class,
+) -> Option<PlotId> {
+    let player = s.players().get(actor)?;
+    let sea = class == Class::Admiral;
+    let mut best = None;
+    let mut fallback = None;
+    for &id in &player.cities {
+        let Some(city) = s.cities().get(id) else {
+            continue;
+        };
+        if sea && crate::movement::infrastructure::dual_domain(rules, s, city.plot) {
+            fallback = Some(city.plot);
+        }
+        for district in city
+            .districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+        {
+            let d = rules.district(district.kind);
+            if sea {
+                if !s.board().is_navigable_water(district.plot)
+                    && !crate::movement::infrastructure::dual_domain(rules, s, district.plot)
+                {
+                    continue;
+                }
+                if d.role != class.district_role() {
+                    fallback = Some(district.plot);
+                    continue;
+                }
+            } else if !district.completed || d.role != class.district_role() || d.replaces.is_some()
+            {
+                continue;
+            }
+            if best.is_none_or(|(pop, _)| city.population > pop) {
+                best = Some((city.population, if sea { district.plot } else { city.plot }));
+            }
+        }
+    }
+    if !sea {
+        fallback = s
+            .cities()
+            .get(player.capital)
+            .map(|c| c.plot)
+            .or(player.start_plot);
+    }
+    best.map(|(_, plot)| plot).or(fallback)
+}
+
+fn can_earn_class(rules: &CompiledRules, s: &GameState, actor: PlayerId, class: Class) -> bool {
+    let Some(p) = s.players().get(actor) else {
+        return false;
+    };
+    if !p.alive
+        || p.kind != PlayerKind::Major
+        || s.great_people().offer(class).is_none()
+        || rules.great_people_units[class as usize].is_none()
+        || class == Class::Prophet
+            && (p.religion.is_some() || s.great_people().received(actor, class))
+    {
+        return false;
+    }
+    let mut ctx = EvalContext::for_player(actor);
+    ctx.great_person = Some(class);
+    !modifiers::has_flag(rules, s, RuleFlag::ExcludeGreatPerson, &ctx)
+}
+
+fn eligible(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    class: Class,
+    offer: Offer,
+) -> bool {
+    offer.claimant.is_none_or(|id| id == actor)
+        && !offer.passed.contains(actor.index())
+        && can_earn_class(rules, s, actor, class)
+        && spawn_plot(rules, s, actor, class).is_some()
+}
+
+fn price(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    currency: Currency,
+    missing: i32,
+) -> i32 {
+    match currency {
+        Currency::Gold => 200 + 15 * missing.max(0),
+        Currency::Faith => {
+            let base = 150 + 10 * missing.max(0);
+            let discount = modifiers::sum_i32(
+                rules,
+                s,
+                TargetKind::Player,
+                Channel::FaithPatronageDiscount,
+                &EvalContext::for_player(actor),
+            )
+            .max(0);
+            (base - base * (discount * 256 / 100) / 256).max(1)
+        }
+    }
+}
+
+pub fn choices<'a>(
+    rules: &'a CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+) -> impl Iterator<Item = Choice> + 'a {
+    Class::TIMELINE.into_iter().filter_map(move |class| {
+        let offer = s.great_people().offer(class)?;
+        let allowed = eligible(rules, s, actor, class, offer);
+        let points = s.players().get(actor)?.gp_points[class as usize] / 100;
+        let claimed_by_you = offer.claimant == Some(actor);
+        let patronage = |currency| {
+            (allowed && !claimed_by_you)
+                .then(|| price(rules, s, actor, currency, offer.cost - points))
+        };
+        Some(Choice {
+            person: offer.person,
+            points_cost: offer.cost,
+            claimed_by_you,
+            can_recruit: allowed && points >= offer.cost,
+            pass_cost: (allowed && claimed_by_you && offer.cost > 0 && points >= offer.cost / 5)
+                .then_some(offer.cost / 5),
+            gold_cost: patronage(Currency::Gold),
+            faith_cost: patronage(Currency::Faith),
+        })
+    })
+}
+
+pub fn validate(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> Result<(), &'static str> {
+    let person = match order {
+        Order::Recruit(id) | Order::Pass(id) | Order::Patronize(id, _) => id,
+    };
+    let choice = choices(rules, s, actor)
+        .find(|c| c.person == person)
+        .ok_or("individual no longer available")?;
+    let p = s.players().get(actor).ok_or("unknown player")?;
+    match order {
+        Order::Recruit(_) if choice.can_recruit => Ok(()),
+        Order::Pass(_) if choice.pass_cost.is_some() => Ok(()),
+        Order::Patronize(_, Currency::Gold)
+            if choice
+                .gold_cost
+                .is_some_and(|cost| p.gold >= i64::from(cost) * 100) =>
+        {
+            Ok(())
+        }
+        Order::Patronize(_, Currency::Faith)
+            if choice
+                .faith_cost
+                .is_some_and(|cost| p.faith >= i64::from(cost) * 100) =>
+        {
+            Ok(())
+        }
+        _ => Err("Great Person unavailable or insufficient balance"),
+    }
+}
+
+fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> Option<PlayerId> {
+    s.players()
+        .iter()
+        .filter(|(id, p)| {
+            p.gp_points[class as usize] / 100 >= offer.cost && eligible(rules, s, *id, class, offer)
+        })
+        .max_by_key(|(id, p)| (p.gp_points[class as usize], std::cmp::Reverse(id.index())))
+        .map(|(id, _)| id)
+}
+
+fn claim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
+    w.edit_great_people(|g| g.current[class as usize].as_mut().unwrap().claimant = Some(actor));
+    if w.state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .human_difficulty
+        .is_none()
+    {
+        apply(rules, w, actor, Order::Recruit(offer.person));
+    }
+}
+
+pub(crate) fn change_points(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    class: Class,
+    delta: i32,
+) {
+    initialize(rules, w);
+    if !w
         .state()
         .players()
         .get(actor)
-        .is_some_and(|p| p.religion.is_some());
+        .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        || !w.change_person_points(actor, class, delta)
+    {
+        return;
+    }
+    let Some(offer) = w.state().great_people().offer(class) else {
+        return;
+    };
+    if offer.claimant.is_none()
+        && w.state().players().get(actor).unwrap().gp_points[class as usize] / 100 >= offer.cost
+        && highest(rules, w.state(), class, offer) == Some(actor)
+    {
+        claim(rules, w, actor, class, offer);
+    }
+}
 
-    if let Some(mut pm) = world.player_mut(actor) {
-        for class_idx in 0..GreatPersonClass::COUNT {
-            if gains[class_idx] == 0 {
-                continue;
+fn pass(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    class: Class,
+    mut offer: Offer,
+) {
+    let fee = offer.cost / 5;
+    offer.claimant = None;
+    offer.passed.insert(actor.index());
+    offer.cost -= fee;
+    w.edit_great_people(|g| g.current[class as usize] = Some(offer));
+    w.change_person_points(actor, class, -100 * fee);
+    if let Some(other) = highest(rules, w.state(), class, offer) {
+        claim(rules, w, other, class, offer);
+    } else if !w
+        .state()
+        .players()
+        .iter()
+        .any(|(id, _)| eligible(rules, w.state(), id, class, offer))
+    {
+        pool::replace(rules, w, offer.person, None);
+    }
+}
+
+pub(crate) fn begin_round(rules: &CompiledRules, w: &mut WorldMut<'_>) {
+    initialize(rules, w);
+    pool::check_guarantee(rules, w);
+    for class in Class::TIMELINE {
+        if let Some(offer) = w.state().great_people().offer(class)
+            && let Some(actor) = offer.claimant
+            && validate(rules, w.state(), actor, Order::Recruit(offer.person)).is_ok()
+        {
+            apply(rules, w, actor, Order::Recruit(offer.person));
+        }
+    }
+}
+
+pub(crate) fn free_prophet(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    initialize(rules, w);
+    if !can_earn_class(rules, w.state(), actor, Class::Prophet) {
+        return false;
+    }
+    let offer = w.state().great_people().offer(Class::Prophet).unwrap();
+    grant(rules, w, actor, offer.person, Recruitment::Points)
+}
+
+pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
+    let person = match order {
+        Order::Recruit(id) | Order::Pass(id) | Order::Patronize(id, _) => id,
+    };
+    let class = person.definition().unwrap().class;
+    let offer = w.state().great_people().offer(class).unwrap();
+    let balance = w.state().players().get(actor).unwrap().gp_points[class as usize] / 100;
+    let refund = modifiers::sum_i32(
+        rules,
+        w.state(),
+        TargetKind::Player,
+        Channel::GreatPersonRefundPercent,
+        &EvalContext::for_player(actor),
+    )
+    .max(0)
+        * offer.cost;
+    match order {
+        Order::Pass(_) => pass(rules, w, actor, class, offer),
+        Order::Recruit(_) => {
+            if grant(rules, w, actor, person, Recruitment::Points) {
+                change_points(rules, w, actor, class, refund - offer.cost * 100);
             }
-            if class_idx == GreatPersonClass::Prophet as usize && has_religion {
-                continue;
-            }
-            pm.gp_points[class_idx] = pm.gp_points[class_idx].saturating_add(gains[class_idx]);
-            if pm.gp_points[class_idx] >= thresholds[class_idx] {
-                pm.gp_points[class_idx] -= thresholds[class_idx];
-                recruited.push(class_idx);
+        }
+        Order::Patronize(_, currency) => {
+            let missing = offer.cost - balance;
+            let payment = i64::from(price(rules, w.state(), actor, currency, missing)) * 100;
+            let percent = if offer.cost > 0 {
+                (missing.max(0) * 256 / offer.cost * 100 / 256) as u8
+            } else {
+                0
+            };
+            let method = match currency {
+                Currency::Gold => Recruitment::Gold { percent },
+                Currency::Faith => Recruitment::Faith { percent },
+            };
+            if grant(rules, w, actor, person, method) {
+                change_points(rules, w, actor, class, refund - balance * 100);
+                let mut p = w.player_mut(actor).unwrap();
+                match currency {
+                    Currency::Gold => p.gold -= payment,
+                    Currency::Faith => p.faith -= payment,
+                }
             }
         }
     }
+}
 
-    let capital = world.state().players().get(actor).unwrap().capital;
-    for class_idx in recruited {
-        use GreatPersonClass::*;
-        let class = GreatPersonClass::ALL[class_idx];
-        super::ages::record_with_rules(
-            rules,
-            world,
-            actor,
-            super::ages::Moment::GreatPerson(super::ages::Recruitment::Points),
-        );
-        world.bump_gp_threshold(class, 4000);
-        let bonus = crate::modifiers::sum_i32(
-            rules,
-            world.state(),
-            c6_rules::TargetKind::Player,
-            c6_rules::Channel::GpFavor,
-            &crate::modifiers::EvalContext::for_player(actor),
-        );
-        if bonus != 0 {
-            let mut p = world.player_mut(actor).unwrap();
-            p.diplomatic_favor = p.diplomatic_favor.saturating_add(bonus);
-        }
-        let kind = match class {
-            General => ids.great_general,
-            Prophet => ids.great_prophet,
-            Writer => ids.great_writer,
-            Artist => ids.great_artist,
-            Musician => ids.great_musician,
-            Engineer => ids.great_engineer,
-            Admiral => ids.great_admiral,
-            Scientist => {
-                world.player_mut(actor).unwrap().science_overflow += 15_000;
-                continue;
-            }
-            Merchant => {
-                let mut p = world.player_mut(actor).unwrap();
-                p.gold += 20_000;
-                p.trade_capacity = p.trade_capacity.saturating_add(1);
-                continue;
-            }
-        };
-        if let Some(plot) = world.state().cities().get(capital).map(|c| c.plot) {
-            let def = rules.unit(kind);
-            let mp = MovementPoints::from_whole(def.base_movement as u32);
-            world.spawn_unit(Unit {
-                id: UnitId::NONE,
-                tribe: None,
-                owner: actor,
-                kind,
-                plot,
-                hp: Unit::MAX_HP,
-                movement: mp,
-                movement_start: mp,
-                has_moved: false,
-                attacks_remaining: 0,
-                charges: def.charges,
-                xp: 0,
-                level: 0,
-                promotions: Default::default(),
-                promotion_choices: None,
-                formation: Default::default(),
-                exit_cost: Default::default(),
-                escort: None,
-                fortified_turns: 0,
-                embarked: false,
-                fuel_penalty: 0,
-                standing_order: StandingOrder::None,
-                acted_this_turn: false,
-                religion: None,
-            });
-        }
+fn grant(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    person: IndividualId,
+    method: Recruitment,
+) -> bool {
+    let individual = person.definition().unwrap();
+    let class = individual.class;
+    let Some(kind) = rules.great_people_units[class as usize] else {
+        return false;
+    };
+    let Some(plot) = spawn_plot(rules, world.state(), actor, class) else {
+        return false;
+    };
+    let def = rules.unit(kind);
+    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    let depleted = !matches!(method, Recruitment::Points);
+    let charges = if matches!(class, Class::Artist | Class::Writer | Class::Musician) {
+        def.charges
+    } else {
+        individual.action_charges
+    };
+    let unit = world.spawn_unit(Unit {
+        id: UnitId::NONE,
+        tribe: None,
+        owner: actor,
+        kind,
+        plot,
+        hp: Unit::MAX_HP,
+        movement: if depleted { MovementPoints::ZERO } else { mp },
+        movement_start: mp,
+        has_moved: false,
+        attacks_remaining: 0,
+        charges,
+        xp: 0,
+        level: 0,
+        promotions: Default::default(),
+        promotion_choices: None,
+        formation: Default::default(),
+        exit_cost: Default::default(),
+        escort: None,
+        fortified_turns: 0,
+        embarked: false,
+        fuel_penalty: 0,
+        standing_order: StandingOrder::None,
+        acted_this_turn: false,
+        religion: None,
+    });
+    pool::replace(rules, world, person, Some((actor, unit)));
+    super::ages::record_with_rules(
+        rules,
+        world,
+        actor,
+        super::ages::Moment::GreatPerson(method),
+    );
+    let bonus = modifiers::sum_i32(
+        rules,
+        world.state(),
+        TargetKind::Player,
+        Channel::GpFavor,
+        &EvalContext::for_player(actor),
+    );
+    if bonus != 0 {
+        let mut p = world.player_mut(actor).unwrap();
+        p.diplomatic_favor = p.diplomatic_favor.saturating_add(bonus);
     }
+    pool::check_guarantee(rules, world);
+    true
 }

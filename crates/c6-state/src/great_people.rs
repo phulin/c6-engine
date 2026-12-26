@@ -1,0 +1,45 @@
+//! Current offers and past individuals, including universally passed offers.
+use c6_core::{BitMask64, PlayerId, UnitId};
+use c6_rules::{GreatPersonClass, great_people::IndividualId};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    pub person: IndividualId,
+    /// Whole points, fixed on draw and reduced by each pass.
+    pub cost: i32,
+    pub claimant: Option<PlayerId>,
+    pub passed: BitMask64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    pub person: IndividualId,
+    pub turn: u32,
+    pub recipient: Option<(PlayerId, UnitId)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GreatPeople {
+    pub initialized: bool,
+    pub current: [Option<Offer>; GreatPersonClass::COUNT],
+    pub past: Vec<Past>,
+}
+
+impl GreatPeople {
+    pub fn offer(&self, class: GreatPersonClass) -> Option<Offer> {
+        self.current[class as usize]
+    }
+    pub fn individual(&self, unit: UnitId) -> Option<IndividualId> {
+        self.past
+            .iter()
+            .find(|p| p.recipient.is_some_and(|(_, u)| u == unit))
+            .map(|p| p.person)
+    }
+    pub fn received(&self, actor: PlayerId, class: GreatPersonClass) -> bool {
+        self.past.iter().any(|p| {
+            p.recipient.is_some_and(|(id, _)| id == actor)
+                && p.person.definition().is_some_and(|d| d.class == class)
+        })
+    }
+}

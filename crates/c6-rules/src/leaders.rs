@@ -494,13 +494,11 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             match u {
                 Unlock::District(k, Some(base)) => {
                     let generic = &r.districts[base.index()];
-                    let (role, gp, travel) =
-                        (generic.role, generic.gp_class, generic.spy_travel_turns);
+                    let (role, travel) = (generic.role, generic.spy_travel_turns);
                     let d = &mut r.districts[k.index()];
                     d.replaces = Some(base);
                     d.role = role;
                     d.spy_travel_turns = travel;
-                    d.gp_class = gp;
                 }
                 Unlock::Building(k, Some(base)) => {
                     let prereq = r.buildings[base.index()].prereq_building;

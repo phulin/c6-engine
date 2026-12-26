@@ -36,6 +36,33 @@ fn policies(p: &Player) -> BitMask192 {
 }
 
 impl WorldMut<'_> {
+    pub fn edit_great_people(
+        &mut self,
+        change: impl FnOnce(&mut crate::great_people::GreatPeople),
+    ) {
+        change(&mut self.state.great_people);
+        self.deltas.push(Delta::GreatPeopleChanged);
+    }
+
+    pub fn change_person_points(
+        &mut self,
+        player: PlayerId,
+        class: c6_rules::GreatPersonClass,
+        delta: i32,
+    ) -> bool {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return false;
+        };
+        let balance = &mut p.gp_points[class as usize];
+        let next = balance.saturating_add(delta).max(0);
+        if *balance == next {
+            return false;
+        }
+        *balance = next;
+        self.deltas.push(Delta::GreatPeopleChanged);
+        true
+    }
+
     pub fn player_mut(&mut self, id: PlayerId) -> Option<PlayerEdit<'_>> {
         let player = self.state.players.get_mut(id)?;
         self.deltas.push(Delta::PlayerChanged { player: id });
