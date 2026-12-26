@@ -1,0 +1,203 @@
+use super::*;
+use c6_ai::npc::{NpcAiState, NpcOperation, RaidPhase};
+
+fn assault(city: CityId, units: Vec<UnitId>) -> NpcDriver {
+    let mut state = NpcAiState::default();
+    state.operations.push(NpcOperation::RaidCity {
+        owner: C,
+        target_city: city,
+        target_plot: plot(8),
+        phase: RaidPhase::Siege,
+        units,
+    });
+    NpcDriver::from_state(state)
+}
+
+fn walled(w: &mut WorldMut<'_>) -> CityId {
+    let city = found(w, A, 8);
+    found(w, B, 21);
+    w.edit_city(city, |c| {
+        c.outer_max_hp = 100;
+        c.outer_hp = 100;
+        c.ranged_attack_used = true;
+    });
+    w.player_mut(A).unwrap().set_highest_ranged_strength(35);
+    w.set_active_player(C);
+    city
+}
+
+#[test]
+fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sites() {
+    let ids = stock_rules().1;
+    for (range, armed) in [(3, true), (4, true), (3, false)] {
+        let site = plot(8 + range);
+        let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
+            let city = walled(w);
+            let center = w.state().board().district(plot(8)).unwrap();
+            let template = *w.state().districts().get(center).unwrap();
+            w.claim_plot_for_city(city, site);
+            w.insert_district(District {
+                city,
+                plot: site,
+                kind: ids.encampment,
+                hp: 100,
+                max_hp: 100,
+                outer_max_hp: 100,
+                outer_hp: if armed { 100 } else { 0 },
+                ..template
+            });
+            (city, spawn(w, C, ids.catapult, 10 + range))
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(v.assault_site(site).is_some(), armed);
+        assert!(v.assault_site(plot(8)).is_none());
+        assert!(v.projected_site_return(attacker, plot(8)).is_none());
+        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        assert_eq!(
+            matches!(cmd,Command::Combat(CombatOrder::Attack{mode:AttackMode::Bombard,plot,..}) if plot==site),
+            range == 3 && armed,
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_siege_volley() {
+    let ids = stock_rules().1;
+    for closed in [false, true] {
+        let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
+            let city = walled(w);
+            if closed {
+                spawn(w, C, ids.warrior, 7);
+                spawn(w, C, ids.warrior, 9);
+            }
+            let attacker = spawn(w, C, ids.catapult, 10);
+            w.edit_unit(attacker, |u| u.hp = 1);
+            (city, attacker)
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(
+            v.projected_site_return(attacker, plot(8))
+                .unwrap()
+                .defender_damage
+                > 1
+        );
+        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        assert_eq!(
+            matches!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    mode: AttackMode::Bombard,
+                    ..
+                })
+            ),
+            closed,
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
+    let ids = stock_rules().1;
+    for urban in [false, true] {
+        let (mut sim, (city, ram, attacker)) = scenario(BARBS, |w| {
+            let city = walled(w);
+            spawn(w, C, ids.warrior, 7);
+            spawn(w, C, ids.warrior, 9);
+            if urban {
+                w.player_mut(A)
+                    .unwrap()
+                    .insert_tech(stock_rules().0.urban_defenses.unwrap().0);
+            }
+            (
+                city,
+                spawn(w, C, ids.battering_ram, 10),
+                spawn(w, C, ids.catapult, 10),
+            )
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(v.assault_site(plot(8)).unwrap().allows_support, !urban);
+        let mut ai = assault(city, vec![attacker, ram]);
+        let cmd = npc_order(&sim, &mut ai);
+        if urban {
+            assert!(
+                matches!(cmd, Command::Combat(CombatOrder::Attack { .. })),
+                "{cmd:?}"
+            );
+        } else {
+            assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==ram),
+                "{cmd:?}"
+            );
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn two_mounted_approaches_reserve_distinct_sides_and_resume_the_remaining_orders() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, left, right)) = scenario(BARBS, |w| {
+        let city = walled(w);
+        (
+            city,
+            spawn(w, C, ids.horseman, 6),
+            spawn(w, C, ids.horseman, 10),
+        )
+    });
+    let mut ai = assault(city, vec![left, right]);
+    for _ in 0..2 {
+        let mut restored = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+        );
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(cmd, npc_order(&sim, &mut restored));
+        assert!(
+            matches!(
+                cmd,
+                Command::Movement(MovementOrder::MoveUnit { .. } | MovementOrder::MoveVia { .. })
+            ),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let sides = [left, right].map(|id| v.own_unit(id).unwrap().plot);
+    assert_ne!(sides[0], sides[1]);
+    assert!(sides.into_iter().all(|p| v.distance(plot(8), p) == 1));
+}
+
+#[test]
+fn river_or_water_breaks_exposed_flank_coverage() {
+    use c6_core::Direction;
+    let ids = stock_rules().1;
+    for water in [false, true] {
+        let (sim, (city, attacker)) = scenario(BARBS, |w| {
+            let city = walled(w);
+            spawn(w, C, ids.warrior, 7);
+            spawn(w, C, ids.warrior, 9);
+            if water {
+                let side = w
+                    .state()
+                    .board()
+                    .geometry()
+                    .neighbor(plot(8), Direction::NorthEast)
+                    .unwrap();
+                w.set_terrain(side, Terrain::Coast, false);
+            } else {
+                w.set_river(plot(9), Direction::NorthWest);
+            }
+            let attacker = spawn(w, C, ids.catapult, 10);
+            w.edit_unit(attacker, |u| u.hp = 1);
+            (city, attacker)
+        });
+        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        assert!(
+            !matches!(cmd, Command::Combat(CombatOrder::Attack { .. })),
+            "water {water}, {cmd:?}"
+        );
+    }
+}

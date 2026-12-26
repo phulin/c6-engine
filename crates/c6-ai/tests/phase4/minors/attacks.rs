@@ -197,3 +197,6 @@ fn ordinary_targets_require_favorable_return_exchange_and_capture_uses_live_unit
 
 #[path = "volley.rs"]
 mod volley;
+
+#[path = "assault.rs"]
+mod assault;

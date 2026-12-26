@@ -250,3 +250,83 @@ pub fn apply_city_strike(
     )?;
     Ok(apply(rules, world, runtime, plan))
 }
+
+/// Query the current defenses for a visible enemy site. District combat
+/// eligibility depends on outer defenses, independently of spent shots.
+#[derive(Clone, Copy, Debug)]
+pub struct AssaultSite {
+    pub target: CombatTarget,
+    pub max_hp: i16,
+    pub armed: bool,
+    pub allows_support: bool,
+}
+
+pub fn assault_site(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+) -> Option<AssaultSite> {
+    if plot.index() >= s.board().plot_count()
+        || !s.players().get(actor)?.visible.contains(plot.index())
+    {
+        return None;
+    }
+    let target = district::target(r, s, actor, plot)?;
+    let (site, city, max_hp) = match target {
+        CombatTarget::City(id) => (Site::City(id), id, s.cities().get(id)?.max_hp),
+        CombatTarget::District(id) => {
+            let d = s.districts().get(id)?;
+            (Site::District(id), d.city, d.max_hp)
+        }
+        _ => return None,
+    };
+    let c = s.cities().get(city)?;
+    let armed =
+        origin_for(r, s, c.owner, site, true).is_some() && city_strike_strength(r, s, city) > 0;
+    if matches!(target, CombatTarget::District(_)) && !armed {
+        return None;
+    }
+    let allows_support = crate::economy::defenses::urban(r, s, c) == 0
+        && !c.buildings.iter_ones().any(|i| {
+            let b = &r.buildings[i];
+            (b.prevents_ram || b.prevents_tower) && c.has_operating_building(b.kind)
+        });
+    Some(AssaultSite {
+        target,
+        max_hp,
+        armed,
+        allows_support,
+    })
+}
+
+/// Reverse exchange in tactical planning, without a reach or cooldown
+/// check. This does not grant the site an actual ranged attack.
+pub fn projected_return(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    unit: UnitId,
+    plot: PlotId,
+) -> Option<CombatForecast> {
+    let info = assault_site(r, s, s.units().get(unit)?.owner, plot)?;
+    if !info.armed {
+        return None;
+    }
+    let (site, city) = match info.target {
+        CombatTarget::City(id) => (Site::City(id), id),
+        CombatTarget::District(id) => (Site::District(id), s.districts().get(id)?.city),
+        _ => return None,
+    };
+    Some(forecast(
+        r,
+        s,
+        rt,
+        StrikePlan {
+            site,
+            city,
+            plot,
+            target: unit,
+        },
+    ))
+}

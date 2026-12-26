@@ -518,6 +518,7 @@ impl PlayerView<'_> {
         let target_hp = match target {
             combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
             combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+            combat::CombatTarget::District(id) => self.state.districts().get(id)?.hp,
             _ => return None,
         };
         let plan = combat::AttackPlan {
@@ -534,5 +535,21 @@ impl PlayerView<'_> {
             target_plot: plot,
             forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
         })
+    }
+}
+
+impl PlayerView<'_> {
+    pub fn assault_site(&self, plot: PlotId) -> Option<combat::strikes::AssaultSite> {
+        combat::strikes::assault_site(self.rules, self.state, self.actor, plot)
+    }
+
+    pub fn projected_site_return(&self, unit: UnitId, plot: PlotId) -> Option<CombatForecast> {
+        self.own_unit(unit)?;
+        combat::strikes::projected_return(self.rules, self.state, self.runtime, unit, plot)
+    }
+
+    pub fn exerts_control(&self, unit: UnitId) -> bool {
+        self.own_unit(unit)
+            .is_some_and(|u| movement::exerts_control(self.rules, self.state, u))
     }
 }

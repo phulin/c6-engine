@@ -65,7 +65,7 @@ impl Site {
 }
 
 #[inline]
-pub(super) fn projects(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+pub fn projects(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     u.hp > 0
         && !u.embarked
         && (r.unit(u.kind).flags.exerts_zoc

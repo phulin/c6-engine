@@ -30,7 +30,7 @@ pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
 /// XP2 assigns the global float to a FixedPointT<8> damage parameter.
 pub const COMBAT_POWER_SCALING: f64 = ((0.04_f32 * 256.0) as i32) as f64 / 256.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CombatTarget {
     Unit(UnitId),
     City(CityId),

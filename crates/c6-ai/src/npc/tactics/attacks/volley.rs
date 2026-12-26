@@ -10,7 +10,7 @@ struct Aim {
     start: PlotId,
     origin: PlotId,
     target: PlotId,
-    defender: Option<UnitId>,
+    defender: CombatTarget,
     mode: AttackMode,
 }
 
@@ -21,11 +21,7 @@ impl From<&Shot> for Aim {
             start: s.start,
             origin: s.origin,
             target: s.attack.target_plot,
-            defender: if let CombatTarget::Unit(id) = s.attack.target {
-                Some(id)
-            } else {
-                None
-            },
+            defender: s.attack.target,
             mode: s.attack.mode,
         }
     }
@@ -33,6 +29,8 @@ impl From<&Shot> for Aim {
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct Volley {
+    #[serde(default)]
+    pub(super) siege: assault::Deployment,
     moves: Vec<Aim>,
     fire: Vec<Aim>,
 }
@@ -46,9 +44,8 @@ pub(super) fn collect(
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
 ) {
-    if targets.enemies.is_empty()
-        && !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
-    {
+    let objective = assault::objective(order, u, v);
+    if targets.enemies.is_empty() && objective.is_none() {
         return;
     }
     let def = v.rules().unit(u.kind);
@@ -64,14 +61,11 @@ pub(super) fn collect(
         };
         // Planner target list uses two maximum moves plus weapon range.
         let radius = 2 * (moves.q8() / 256) + range;
-        let city = match order {
-            Some(FreeCityAssault { target_plot, .. }) => Some(*target_plot),
-            Some(RaidCity {
-                target_plot, phase, ..
-            }) if phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i))) => Some(*target_plot),
-            _ => None,
-        };
-        for p in targets.enemies.iter().map(|e| e.plot).chain(city) {
+        let sites = objective
+            .into_iter()
+            .flat_map(|p| (0..=3).flat_map(move |r| v.ring(p, r)))
+            .filter(|&p| v.assault_site(p).is_some());
+        for p in targets.enemies.iter().map(|e| e.plot).chain(sites) {
             if v.distance(u.plot, p) > radius {
                 continue;
             }
@@ -117,7 +111,7 @@ fn amount(shot: &Shot, selected: &[Shot]) -> i32 {
 
 fn threshold(s: &Shot) -> i32 {
     // 1.1 in Q8 multiplied by maximum HP, less existing wounds.
-    i32::from(s.attack.target_hp) + i32::from(Unit::MAX_HP) * 25 / 256
+    i32::from(s.attack.target_hp) + i32::from(s.max_hp) * 25 / 256
 }
 
 fn value(s: &Shot, selected: &[Shot]) -> i32 {
@@ -263,13 +257,7 @@ impl Aim {
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };
-        if !eligible(v, u, order, target, self.target)
-            || match target {
-                CombatTarget::Unit(id) => self.defender != Some(id),
-                CombatTarget::City(_) => self.defender.is_some(),
-                _ => true,
-            }
-        {
+        if !eligible(v, u, order, target, self.target) || target != self.defender {
             return false;
         }
         if v.rules().unit(u.kind).domain == Domain::Air {

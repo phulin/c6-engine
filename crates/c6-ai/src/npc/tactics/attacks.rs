@@ -1,5 +1,6 @@
 //! Coordinate visible targets and occupied or reachable firing positions.
 //! Each order is checked again against the observer's current view.
+mod assault;
 mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
@@ -69,6 +70,7 @@ fn strike_target(
 // Barbarians capture civilians before medium priority, minors afterwards.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Priority {
+    Assault,
     High,
     BarbarianCapture,
     Medium,
@@ -119,6 +121,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 
 #[derive(Clone, Copy)]
 struct Shot {
+    max_hp: i16,
     start: PlotId,
     origin: PlotId,
     unit: UnitId,
@@ -140,6 +143,7 @@ fn evaluate(
     let melee = attack.mode == AttackMode::Melee;
     let mut damage = f.defender_damage.max(f.wall_damage);
     let mut barbarian = false;
+    let mut max_hp = Unit::MAX_HP;
     let priority = if let CombatTarget::Unit(id) = attack.target {
         let t = v.visible_threat(id)?;
         if let Some(
@@ -187,10 +191,25 @@ fn evaluate(
         }
         priority
     } else {
-        if f.attacker_damage >= i32::from(u.hp) {
+        let site = v.assault_site(attack.target_plot)?;
+        max_hp = site.max_hp;
+        let reply = v
+            .projected_site_return(u.id, attack.target_plot)
+            .map_or(0, |r| r.defender_damage);
+        if f.attacker_damage + reply > i32::from(u.hp) {
             return None;
         }
-        Priority::Siege
+        if matches!(
+            order,
+            Some(RaidCity {
+                phase: RaidPhase::Siege,
+                ..
+            })
+        ) {
+            Priority::Assault
+        } else {
+            Priority::Siege
+        }
     };
     if let Some(
         DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
@@ -212,6 +231,7 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
+        max_hp,
         start: u.plot,
         origin: u.plot,
         unit: u.id,
@@ -241,13 +261,9 @@ fn eligible(
         Some(
             DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
         ) => matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4,
-        Some(FreeCityAssault { target_plot, .. }) if matches!(target, CombatTarget::City(_)) => {
-            *target_plot == plot
-        }
-        Some(RaidCity {
-            target_plot, phase, ..
-        }) if matches!(target, CombatTarget::City(_)) => {
-            *target_plot == plot && phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i)))
+        _ if matches!(target, CombatTarget::City(_) | CombatTarget::District(_)) => {
+            assault::objective(order, u, v).is_some_and(|p| v.distance(p, plot) <= 3)
+                && v.assault_site(plot).is_some()
         }
         _ => matches!(target, CombatTarget::Unit(_)),
     }
@@ -273,6 +289,14 @@ impl NpcAiState {
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
+            return Some(cmd);
+        }
+        if let Some(cmd) = self
+            .activation
+            .volley
+            .siege
+            .next(v, &self.operations, targets, q)
+        {
             return Some(cmd);
         }
         let mut shots = Vec::new();
@@ -328,8 +352,18 @@ impl NpcAiState {
                 && v.visible_owning_city(u.plot) == Some(*target_city)
                 && v.can_pillage(id)
             {
-                self.activation.done.push(id);
-                return Some(Command::Combat(CombatOrder::Pillage { unit: id }));
+                if matches!(
+                    order,
+                    Some(RaidCity {
+                        phase: RaidPhase::Siege,
+                        ..
+                    })
+                ) {
+                    alternative = Some((id, Command::Combat(CombatOrder::Pillage { unit: id })));
+                } else {
+                    self.activation.done.push(id);
+                    return Some(Command::Combat(CombatOrder::Pillage { unit: id }));
+                }
             }
             if v.player().kind != PlayerKind::Barbarian
                 && tier > Priority::Promotion
@@ -355,7 +389,7 @@ impl NpcAiState {
                 && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
             {
                 volley::collect(v, targets, q, u, order, &mut shots, &mut tier);
-            } else if targets.in_range(v, u) {
+            } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
                 for attack in
                     v.iter_attacks_matching(id, |p| eligible(v, u, order, p.target, p.target_plot))
                 {
