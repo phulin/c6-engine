@@ -357,6 +357,13 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
             {
                 world.place_camp(cand, 1);
                 spawn_unit(&mut world, barb_id, ids.warrior, cand);
+                // Each outpost starts with a garrison and a separate recon unit.
+                let scout = world.state().board().geometry().neighbors_raw(cand)
+                    .into_iter().filter_map(PlotId::into_option)
+                    .find(|&p| world.state().board().is_passable_land(p));
+                if let Some(p) = scout {
+                    spawn_unit(&mut world, barb_id, ids.scout, p);
+                }
                 camp_plots.push(cand);
             }
         }

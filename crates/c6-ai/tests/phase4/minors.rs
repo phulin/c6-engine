@@ -59,3 +59,71 @@ fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzeraint
         assert!(state.diplomacy().levies().is_empty());
     }
 }
+
+#[test]
+fn barbarian_report_must_reach_home_before_guard_raids() {
+    use c6_ai::{NpcDriver, npc::NpcOperation::*};
+    use c6_core::Rng;
+    let ids = stock_rules().1;
+    let (sim, (guard, scout, city)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            let city = found(w, A, 3);
+            found(w, B, 21);
+            w.place_camp(plot(11), 1);
+            (
+                spawn(w, C, ids.warrior, 11),
+                spawn(w, C, ids.scout, 5),
+                city,
+            )
+        },
+    );
+    let mut ai = NpcDriver::new();
+    let mut rng = Rng::from_seed(42);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .own_camps()
+            .count(),
+        0
+    );
+    ai.choose_command(&PlayerView::from_simulator(&sim, C).unwrap(), &mut rng);
+    assert!(
+        ai.state()
+            .operations
+            .iter()
+            .any(|o| matches!(o,Scout{report:Some((id,_)),..} if *id==city))
+    );
+    assert!(
+        !ai.state()
+            .operations
+            .iter()
+            .any(|o| matches!(o, RaidCity { .. }))
+    );
+    for survive in [false, true] {
+        let mut ai = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+        );
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_turn(2);
+        w.set_active_player(C);
+        if survive {
+            w.move_unit(scout, plot(10));
+        } else {
+            w.remove_unit(scout);
+        }
+        let mut rt = SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(!view.is_visible(plot(3)));
+        let cmd = ai.choose_command(&view, &mut rng);
+        assert_eq!(ai.state().operations.iter().any(|o|matches!(o,RaidCity{target_city,units,..} if *target_city==city && units.contains(&guard))),survive);
+        if survive {
+            assert!(matches!(cmd,Command::MoveUnit{unit,..} if unit==guard));
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+}

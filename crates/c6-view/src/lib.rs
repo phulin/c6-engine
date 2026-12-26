@@ -147,6 +147,13 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {
+        self.state.camps().iter()
+            .filter(|_| self.player.kind == PlayerKind::Barbarian)
+            .map(|camp| camp.plot)
+    }
+
+    #[inline]
     pub fn is_visible_camp(&self, plot: PlotId) -> bool {
         self.is_visible(plot) && self.state.board().has_camp(plot)
     }
