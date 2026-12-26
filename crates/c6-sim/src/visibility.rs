@@ -378,6 +378,33 @@ fn allied_sight(rules: &CompiledRules, state: &GameState, a: PlayerId, b: Player
             }))
 }
 
+/// A patrol's base may be in fog while its deployed tile is visible, or vice versa.
+pub fn observed_units<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    runtime: &'a SimRuntime,
+    player: &'a Player,
+) -> impl Iterator<Item = (&'a c6_state::Unit, PlotId)> + 'a {
+    let stationed = runtime
+        .visible_units(&player.visible)
+        .filter_map(move |id| {
+            let u = state.units().get(id)?;
+            if rules.unit(u.kind).domain == c6_rules::Domain::Air
+                && state.flight(id).is_some_and(|f| f.patrol.is_some())
+            {
+                return None;
+            }
+            sees_unit(rules, state, player, u).then_some((u, u.plot))
+        });
+    stationed.chain(state.flights().iter().filter_map(move |f| {
+        let plot = f.patrol?;
+        if !player.visible.contains(plot.index()) {
+            return None;
+        }
+        Some((state.units().get(f.unit)?, plot))
+    }))
+}
+
 fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> BitMask64 {
     let mut recipients = BitMask64::EMPTY;
     for (ally, _) in state.diplomacy().allies(owner) {

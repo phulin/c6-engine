@@ -75,6 +75,62 @@ pub fn evaluate_unit_strength(
     attacker_plot: PlotId,
     defender_plot: PlotId,
 ) -> i32 {
+    (unit_strength_q8(
+        rules,
+        state,
+        runtime,
+        unit_id,
+        attacking,
+        method,
+        opponent,
+        attacker_plot,
+        defender_plot,
+        StrengthRole::Primary,
+    ) + 128)
+        / 256
+}
+
+pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
+    let era = state
+        .players()
+        .get(unit.owner)
+        .map_or(state.world_era(), |p| p.era);
+    [10, 15, 15, 30, 35, 50, 55, 55, 55][era as usize]
+}
+
+pub(super) fn damage_fraction_q8(damage: i32) -> i32 {
+    (damage as f32 * 0.01 * 256.0) as i32
+}
+
+pub(super) fn wound_q8(rules: &CompiledRules, state: &GameState, u: &Unit, damage: i32) -> i32 {
+    if damage <= 0 {
+        return 0;
+    }
+    let discount = modifiers::unit_bonus(rules, state, u, Channel::WoundPenaltyDiscount);
+    damage_fraction_q8(damage) * 10 * (256 - damage_fraction_q8(discount)) / 256
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum StrengthRole {
+    Primary,
+    SupportComparison,
+    AgainstBattery,
+}
+
+// A support comparison has no target plot in XP2. Positional support and
+// local city air defense only enter the subsequent damage calculation.
+pub(super) fn unit_strength_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit_id: UnitId,
+    attacking: bool,
+    method: AttackMode,
+    opponent: Option<CombatTarget>,
+    attacker_plot: PlotId,
+    defender_plot: PlotId,
+    role: StrengthRole,
+) -> i32 {
     let Some(unit) = state.units().get(unit_id) else {
         return 0;
     };
@@ -88,9 +144,16 @@ pub fn evaluate_unit_strength(
         Some(CombatTarget::City(cid)) => (None, state.cities().get(cid).map(|c| c.owner), true),
         None => (None, None, false),
     };
-    let intelligence = opp_owner.map_or(0, |target| {
-        crate::diplomacy::intelligence::combat_bonus(rules, state, unit.owner, target)
-    });
+    let vs_air = opp_unit.is_some_and(|o| rules.unit(o.kind).domain == Domain::Air);
+    let anti_air = !attacking && def.anti_air > 0 && vs_air;
+    let air_defense = !attacking && (def.domain == Domain::Air || anti_air);
+    let intelligence = if air_defense {
+        0
+    } else {
+        opp_owner.map_or(0, |target| {
+            crate::diplomacy::intelligence::combat_bonus(rules, state, unit.owner, target)
+        })
+    };
 
     if method == AttackMode::Theological {
         let alliance = state
@@ -106,28 +169,26 @@ pub fn evaluate_unit_strength(
                             .is_some_and(|p| p.religion != other.religion)
                     })
             });
-        return theology::strength(rules, state, unit) + intelligence + 10 * i32::from(alliance);
+        return 256
+            * (theology::strength(rules, state, unit) + intelligence + 10 * i32::from(alliance));
     }
 
     // 1. Base strength for this role.
     let base = if attacking {
         match method {
             AttackMode::Melee => def.melee as i32,
+            AttackMode::Ranged if role == StrengthRole::AgainstBattery => def.melee as i32,
             AttackMode::Ranged => def.ranged as i32,
             AttackMode::Bombard => def.bombard as i32,
             AttackMode::Theological => unreachable!(),
         }
-    } else if def.anti_air > 0
-        && matches!(opponent, Some(CombatTarget::Unit(id))
-        if state.units().get(id).is_some_and(|u| rules.unit(u.kind).domain == Domain::Air))
+    } else if anti_air {
+        air::anti_air_strength(rules, state, unit)
+    } else if unit.embarked
+        && !def.flags.fights_embarked
+        && def.formation != c6_rules::FormationClass::Support
     {
-        def.anti_air.max(def.melee) as i32
-    } else if unit.embarked {
-        let era = state
-            .players()
-            .get(unit.owner)
-            .map_or(state.world_era(), |p| p.era);
-        [10, 15, 15, 30, 35, 50, 55, 55, 55][era as usize]
+        embarked_strength(state, unit)
     } else {
         def.melee as i32
     };
@@ -144,7 +205,10 @@ pub fn evaluate_unit_strength(
     {
         total -= i32::from(unit.fuel_penalty);
     }
-    if unit.hp < Unit::MAX_HP {
+    let mut fractional = 0;
+    if def.domain == Domain::Air || vs_air {
+        fractional -= wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
+    } else if unit.hp < Unit::MAX_HP {
         let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
         total += health_penalty(unit.hp, Unit::MAX_HP) * (100 - discount) / 100;
     }
@@ -153,6 +217,7 @@ pub fn evaluate_unit_strength(
     let opp_class = opp_def.map(|d| d.class);
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
+    let unit_plot = air::position(rules, state, unit);
     let eval_ctx = EvalContext {
         friendly_territory: None,
         enemy_territory: None,
@@ -160,18 +225,19 @@ pub fn evaluate_unit_strength(
         work: None,
         player: unit.owner,
         foreign_player: opp_owner,
-        city: state.board().city_owner(unit.plot),
+        city: state.board().city_owner(unit_plot),
         unit: Some(unit_id),
-        plot: Some(unit.plot),
+        plot: Some(unit_plot),
         target_unit_kind: Some(unit.kind),
         great_person: None,
         combat: Some(CombatEvalFacts {
             attacking,
-            method,
+            method: (role != StrengthRole::SupportComparison).then_some(method),
             opponent_owner: opp_owner,
             opponent_class: opp_class,
             opponent_era: opp_def.map(|d| d.era),
             opponent_domain: opp_def.map(|d| d.domain),
+            opponent_anti_air: opp_def.is_some_and(|d| d.flags.anti_air_class),
             opponent_fortified: opp_unit.is_some_and(|u| u.fortified_turns > 0),
             opponent_is_barbarian: opp_owner
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
@@ -188,6 +254,15 @@ pub fn evaluate_unit_strength(
         &eval_ctx,
     );
 
+    // Formation bonuses in the global modifier table describe normal combat.
+    // Both AA formation levels instead contribute +7 via GetAntiAirCombat.
+    if anti_air {
+        total -= match unit.formation {
+            c6_rules::MilitaryFormation::Single => 0,
+            c6_rules::MilitaryFormation::Corps => 10,
+            c6_rules::MilitaryFormation::Army => 17,
+        };
+    }
     total += matchup(def, opp_def, opp_is_site, attacking, method);
     if attacking {
         if method == AttackMode::Melee
@@ -197,6 +272,12 @@ pub fn evaluate_unit_strength(
             total -= 10;
         }
     } else {
+        if air_defense {
+            if role != StrengthRole::SupportComparison {
+                fractional += air::support_bonus(rules, state, runtime, unit, defender_plot);
+            }
+            return (total * 256 + fractional).max(256);
+        }
         // Defending terrain, feature, fort, fortification, and river crossing.
         if !unit.embarked && def.domain == Domain::Land {
             total += terrain_defense_bonus(rules, state, defender_plot);
@@ -239,6 +320,7 @@ pub fn evaluate_unit_strength(
 
     // 5. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
     if method == AttackMode::Melee
+        && def.domain != Domain::Air
         && !opp_is_site
         && rules.flanking_civic.is_some_and(|c| {
             state
@@ -259,7 +341,7 @@ pub fn evaluate_unit_strength(
         total += allies * 2;
     }
 
-    total.max(1)
+    (total * 256 + fractional).max(256)
 }
 
 /// Authoritative city defensive strength (Civ VI formula).
@@ -398,7 +480,9 @@ pub(super) fn matchup(
         }
     }
     if attacking {
-        if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
+        if method == AttackMode::Ranged
+            && (def.class == UnitClass::Ranged || def.domain == Domain::Air)
+        {
             if opp_is_site
                 || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea))
             {
@@ -406,7 +490,7 @@ pub(super) fn matchup(
             }
         }
         if method == AttackMode::Bombard
-            && def.class == UnitClass::Siege
+            && (def.class == UnitClass::Siege || def.domain == Domain::Air)
             && opp_def.is_some_and(|d| d.domain == Domain::Land)
         {
             total -= 17;

@@ -521,7 +521,8 @@ pub(super) fn predicate_matches(
         }
         Predicate::CombatAttacking => ctx.combat.is_some_and(|c| c.attacking),
         Predicate::CombatDefending => ctx.combat.is_some_and(|c| !c.attacking),
-        Predicate::CombatMethod(m) => ctx.combat.is_some_and(|c| c.method == *m),
+        Predicate::CombatMethod(m) => ctx.combat.is_some_and(|c| c.method == Some(*m)),
+        Predicate::CombatVsAntiAir => ctx.combat.is_some_and(|c| c.opponent_anti_air),
         Predicate::CombatVsUnitClass(cls) => {
             ctx.combat.is_some_and(|c| c.opponent_class == Some(*cls))
         }

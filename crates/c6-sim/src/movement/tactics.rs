@@ -493,16 +493,12 @@ impl<'a> SpatialQueries<'a> {
         // Danger adds distinct attackers, so grouping by owner preserves the
         // result and materializes each hostile occupancy/ZoC layer once.
         self.scratch.threats.clear();
-        for id in self.runtime.visible_units(&player.visible) {
-            let Some(u) = self.state.units().get(id) else {
-                continue;
-            };
-            if !self.state.is_at_war(self.actor, u.owner)
-                || !crate::visibility::sees_unit(self.rules, self.state, player, u)
-            {
-                continue;
+        for (u, _) in
+            crate::visibility::observed_units(self.rules, self.state, self.runtime, player)
+        {
+            if self.state.is_at_war(self.actor, u.owner) {
+                self.scratch.threats.push((u.owner, u.id));
             }
-            self.scratch.threats.push((u.owner, id));
         }
         let minimum = if let Some(include) = local {
             self.observe();
@@ -550,6 +546,7 @@ impl<'a> SpatialQueries<'a> {
                 continue;
             };
             let mut preview = *u;
+            preview.plot = combat::air::position(self.rules, self.state, u);
             if next {
                 preview.has_moved = false;
                 preview.movement =

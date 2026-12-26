@@ -1,0 +1,225 @@
+//! XP2 chooses a primary defender first, then searches independently for
+//! interceptor and AA support. A deployed flight occupies its patrol hex for
+//! these searches, even though the spatial index keeps it at its home base.
+use super::*;
+use crate::{
+    SimRuntime,
+    combat::{CombatTarget, strength},
+    modifiers::EvalContext,
+};
+use c6_core::EntityId;
+use c6_rules::{AttackMode, FormationClass, MilitaryFormation, TargetKind};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Defense {
+    pub interceptor: Option<UnitId>,
+    pub anti_air: Option<UnitId>,
+}
+
+fn patrols(state: &GameState, plot: PlotId) -> impl Iterator<Item = &Unit> {
+    state
+        .flights()
+        .iter()
+        .filter(move |f| f.patrol == Some(plot))
+        .filter_map(|f| state.units().get(f.unit))
+}
+
+pub(super) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
+    let d = rules.unit(u.kind);
+    let base = if u.embarked
+        && !d.flags.fights_embarked
+        && !matches!(
+            d.formation,
+            FormationClass::Civilian | FormationClass::Support
+        ) {
+        strength::embarked_strength(state, u)
+    } else {
+        i32::from(d.melee)
+    };
+    if base == 0 {
+        return 0;
+    }
+    base + match u.formation {
+        MilitaryFormation::Single => 0,
+        MilitaryFormation::Corps => 10,
+        MilitaryFormation::Army => 17,
+    }
+}
+
+pub(in crate::combat) fn target(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    attacker: &Unit,
+    plot: PlotId,
+) -> Option<CombatTarget> {
+    if let Some((id, city)) = state.city_at_plot(plot)
+        && state.is_at_war(attacker.owner, city.owner)
+    {
+        return Some(CombatTarget::City(id));
+    }
+    let observer = state.players().get(attacker.owner)?;
+    let plane = rules.unit(attacker.kind);
+    let on_plot = runtime
+        .units_at(plot)
+        .filter_map(|id| state.units().get(id))
+        .filter(|u| {
+            (rules.unit(u.kind).domain != Domain::Air
+                || state.flight(u.id).is_none_or(|f| f.patrol.is_none()))
+                && crate::visibility::sees_unit(rules, state, observer, u)
+        });
+    // AirAttackInto permits non-combat targets. Ties retain container order.
+    on_plot
+        .chain(patrols(state, plot))
+        .filter(|u| {
+            u.hp > 0
+                && rules.unit(u.kind).formation != FormationClass::Civilian
+                && state.is_at_war(attacker.owner, u.owner)
+                && (plane.bombard <= plane.ranged || rules.unit(u.kind).domain != Domain::Air)
+        })
+        .min_by_key(|u| std::cmp::Reverse(combat_base(rules, state, u)))
+        .map(|u| CombatTarget::Unit(u.id))
+}
+
+pub(in crate::combat) fn choose_defense(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    attacker: &Unit,
+    plot: PlotId,
+    primary: CombatTarget,
+) -> Defense {
+    let mut result = Defense::default();
+    let mut best_air = i32::MIN;
+    let mut best_aa = i32::MIN;
+    // AirAttackInto uses NO_OPTIONS. Support excludes the attacker's owner
+    // and primary defender, without a war, sight, moves or once/turn test.
+    let eligible =
+        |u: &Unit| u.hp > 0 && u.owner != attacker.owner && primary != CombatTarget::Unit(u.id);
+    let score = |u: &Unit| {
+        strength::unit_strength_q8(
+            rules,
+            state,
+            runtime,
+            u.id,
+            false,
+            AttackMode::Ranged,
+            Some(CombatTarget::Unit(attacker.id)),
+            attacker.plot,
+            plot,
+            strength::StrengthRole::SupportComparison,
+        )
+    };
+    let neighbors = state.board().geometry().neighbors_raw(plot);
+    let (mut center_air, mut center_aa) = (false, false);
+    for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
+        if !center_air {
+            for u in patrols(state, tile) {
+                let d = rules.unit(u.kind);
+                if eligible(u) && d.domain == Domain::Air && d.is_combat() {
+                    let value = score(u);
+                    if value > best_air {
+                        best_air = value;
+                        result.interceptor = Some(u.id);
+                    }
+                }
+            }
+        }
+        if center_aa {
+            continue;
+        }
+        for u in runtime
+            .units_at(tile)
+            .filter_map(|id| state.units().get(id))
+        {
+            let d = rules.unit(u.kind);
+            if eligible(u) && d.anti_air > 0 && (!u.embarked || d.flags.fights_embarked) {
+                let value = score(u);
+                if value > best_aa {
+                    best_aa = value;
+                    result.anti_air = Some(u.id);
+                }
+            }
+        }
+        if tile == plot {
+            center_air = result.interceptor.is_some();
+            center_aa = result.anti_air.is_some();
+            if center_air && center_aa {
+                break;
+            }
+        }
+    }
+    result
+}
+
+pub(in crate::combat) fn anti_air_strength(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &Unit,
+) -> i32 {
+    i32::from(rules.unit(u.kind).anti_air)
+        + modifiers::unit_bonus(rules, state, u, Channel::AntiAirStrength)
+        + if u.formation == MilitaryFormation::Single {
+            0
+        } else {
+            7
+        }
+}
+
+pub(in crate::combat) fn support_bonus(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    defender: &Unit,
+    plot: PlotId,
+) -> i32 {
+    let air = rules.unit(defender.kind).domain == Domain::Air;
+    let mut bonus = 0;
+    if !air
+        && let Some(city) = state.board().city_owner(plot)
+        && state
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.owner == defender.owner)
+    {
+        bonus = 256
+            * modifiers::sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::AntiAirStrength,
+                &EvalContext::for_city(defender.owner, city),
+            );
+    }
+    let value = |u: &Unit| {
+        if u.owner != defender.owner || u.id == defender.id || u.hp <= 0 {
+            return 0;
+        }
+        5 * (256 - strength::damage_fraction_q8(i32::from(Unit::MAX_HP - u.hp)))
+    };
+    for tile in state
+        .board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        if air {
+            bonus += patrols(state, tile)
+                .filter(|u| {
+                    let d = rules.unit(u.kind);
+                    d.domain == Domain::Air && d.is_combat()
+                })
+                .map(value)
+                .sum::<i32>();
+        } else {
+            bonus += runtime
+                .units_at(tile)
+                .filter_map(|id| state.units().get(id))
+                .filter(|u| rules.unit(u.kind).anti_air > 0)
+                .map(value)
+                .sum::<i32>();
+        }
+    }
+    bonus
+}

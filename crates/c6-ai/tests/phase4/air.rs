@@ -70,7 +70,7 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
 }
 
 #[test]
-fn lethal_interception_prevents_bomb_damage_in_forecast_and_execution() {
+fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
     let (r, ids) = stock_rules();
     let (mut sim, (plane, defender, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
@@ -85,10 +85,10 @@ fn lethal_interception_prevents_bomb_damage_in_forecast_and_execution() {
     let mode = AttackMode::Bombard;
     let plan = combat::prepare_unit_attack(r, sim.state(), sim.runtime(), A, plane, mode, plot(6))
         .unwrap();
-    assert_eq!(plan.interception.unwrap().unit, aa);
+    assert_eq!(plan.defense.anti_air.unwrap(), aa);
     let preview = combat::forecast_attack(r, sim.state(), sim.runtime(), plan);
     assert!(preview.attacker_damage >= 1);
-    assert_eq!(preview.defender_damage, 0);
+    assert!(preview.defender_damage > 0);
     sim.execute(
         A,
         Command::Attack {
@@ -99,12 +99,12 @@ fn lethal_interception_prevents_bomb_damage_in_forecast_and_execution() {
     )
     .unwrap();
     assert!(sim.state().units().get(plane).is_none());
-    assert_eq!(sim.state().units().get(defender).unwrap().hp, 100);
+    assert!(sim.state().units().get(defender).unwrap().hp < 100);
     assert!(sim.state().flights().is_empty());
 }
 
 #[test]
-fn patrol_intercepts_once_and_uses_the_deployed_plot() {
+fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
     let (r, ids) = stock_rules();
     let (mut sim, (fighter, bombers)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
@@ -156,10 +156,7 @@ fn patrol_intercepts_once_and_uses_the_deployed_plot() {
             plot(7 - i as u32),
         )
         .unwrap();
-        assert_eq!(
-            plan.interception.map(|s| s.unit),
-            (i == 0).then_some(fighter)
-        );
+        assert_eq!(plan.defense.interceptor, Some(fighter));
         if i == 0 {
             sim.execute(
                 B,
@@ -173,3 +170,5 @@ fn patrol_intercepts_once_and_uses_the_deployed_plot() {
         }
     }
 }
+#[path = "air/defense.rs"]
+mod defense;

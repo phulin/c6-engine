@@ -72,6 +72,15 @@ pub fn production_base(
         .find_map(|b| available_base(rules, state, c.owner, b).map(|p| (b, p)))
 }
 
+/// Patrols keep their base link but attack and defend at the deployed plot.
+pub fn position(rules: &CompiledRules, state: &GameState, u: &Unit) -> PlotId {
+    if rules.unit(u.kind).domain == Domain::Air {
+        state.flight(u.id).and_then(|f| f.patrol).unwrap_or(u.plot)
+    } else {
+        u.plot
+    }
+}
+
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
@@ -108,10 +117,29 @@ pub fn prepare(
             {
                 return Err("invalid patrol");
             }
-            if !crate::movement::can_enter_territory(state, actor, state.board().owner(plot)) {
-                return Err("closed borders");
+            let board = state.board();
+            let moves = crate::movement::max_movement(rules, state, id).q8() / 256;
+            if !state
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(plot.index())
+                || !(board.is_passable_land(plot) || board.is_navigable_water(plot))
+                || board.geometry().distance(position(rules, state, u), plot) > moves
+                || board
+                    .owner(plot)
+                    .is_some_and(|p| p != actor && !state.diplomacy().get(actor, p).alliance)
+                || state.units().iter().any(|(other, v)| {
+                    other != id
+                        && (v.owner != actor || rules.unit(v.kind).formation == def.formation)
+                        && position(rules, state, v) == plot
+                })
+            {
+                return Err("invalid deployment site");
             }
-            (plot, range)
+            // A redeployment must also remain in reach of the parent base.
+            (plot, moves)
         }
         Order::Return { .. } => {
             state
@@ -151,49 +179,8 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
     });
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Interceptor {
-    pub unit: UnitId,
-    pub strength: i32,
-}
-
-pub(super) fn intercept(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
-    attacker: &Unit,
-    target: PlotId,
-) -> Option<Interceptor> {
-    let geom = state.board().geometry();
-    let hostile = |id| {
-        state
-            .units()
-            .get(id)
-            .filter(|u| state.is_at_war(attacker.owner, u.owner) && !u.embarked)
-    };
-    let batteries = geom
-        .in_radius(target, 1)
-        .flat_map(|(p, _)| runtime.units_at(p))
-        .filter_map(|id| {
-            let u = hostile(id)?;
-            let aa = rules.unit(u.kind).anti_air;
-            (aa > 0).then(|| Interceptor {
-                unit: id,
-                strength: i32::from(aa) + super::health_penalty(u.hp, Unit::MAX_HP),
-            })
-        });
-    let patrols = state.flights().iter().filter_map(|f| {
-        if f.last_intercept == Some(state.turn()) || geom.distance(f.patrol?, target) > 1 {
-            return None;
-        }
-        let u = hostile(f.unit)?;
-        Some(Interceptor {
-            unit: f.unit,
-            strength: i32::from(rules.unit(u.kind).melee)
-                + super::health_penalty(u.hp, Unit::MAX_HP),
-        })
-    });
-    batteries
-        .chain(patrols)
-        .max_by_key(|i| (i.strength, std::cmp::Reverse(i.unit)))
-}
+mod defense;
+pub use defense::Defense;
+pub(super) use defense::{anti_air_strength, choose_defense, support_bonus, target};
+mod strike;
+pub(super) use strike::simulate;

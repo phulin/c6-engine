@@ -80,6 +80,12 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
     add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));
     add(
         City,
+        AntiAirStrength,
+        EstablishedPromotion(AirDefenseInitiative),
+        Add(25),
+    );
+    add(
+        City,
         ProjectProductionPercent,
         All(vec![
             EstablishedPromotion(ArmsRaceProponent),

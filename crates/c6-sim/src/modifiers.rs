@@ -30,11 +30,13 @@ pub struct EvalContext {
 #[derive(Clone, Copy, Debug)]
 pub struct CombatEvalFacts {
     pub attacking: bool,
-    pub method: AttackMode,
+    /// Air support selection precedes the specific melee or ranged exchange.
+    pub method: Option<AttackMode>,
     pub opponent_owner: Option<PlayerId>,
     pub opponent_era: Option<c6_rules::Era>,
     pub opponent_class: Option<UnitClass>,
     pub opponent_domain: Option<c6_rules::Domain>,
+    pub opponent_anti_air: bool,
     pub opponent_fortified: bool,
     pub opponent_is_barbarian: bool,
     pub opponent_is_wounded: bool,

@@ -158,6 +158,7 @@ pub enum Channel {
     SpyCapacity,
     HarvestPercent,
     TradePressurePercent,
+    AntiAirStrength,
     Triggered,
 }
 
@@ -412,6 +413,7 @@ pub enum Predicate {
     CombatDefending,
     CombatMethod(AttackMode),
     CombatVsUnitClass(UnitClass),
+    CombatVsAntiAir,
     CombatVsCityOrDistrict,
     CombatVsWounded,
     CombatVsDomain(Domain),

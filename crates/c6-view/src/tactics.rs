@@ -166,10 +166,11 @@ impl<'a> PlayerView<'a> {
                     self.state
                         .board()
                         .geometry()
-                        .in_radius(u.plot, range)
-                        .skip(1)
+                        .in_radius(combat::air::position(self.rules, self.state, u), range)
+                        .skip(usize::from(def.domain != c6_rules::Domain::Air))
                         .filter_map(move |(plot, _)| {
-                            if !self.runtime.has_any_unit(plot)
+                            if def.domain != c6_rules::Domain::Air
+                                && !self.runtime.has_any_unit(plot)
                                 && self.state.city_at_plot(plot).is_none()
                             {
                                 return None;

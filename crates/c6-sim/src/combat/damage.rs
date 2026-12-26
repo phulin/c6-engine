@@ -4,16 +4,17 @@ use super::{COMBAT_BASE_DAMAGE, COMBAT_POWER_SCALING};
 
 // At this strength gap all legal rolls saturate even an i32 HP cap.
 const LIMIT: i32 = 540;
-static MULTIPLIER: [f32; (2 * LIMIT + 1) as usize] = {
-    // Sum exp(10/256) to f64 precision before building the two halves.
+const EXP_LIMIT: i32 = 10 * LIMIT;
+static MULTIPLIER: [f32; (2 * EXP_LIMIT + 1) as usize] = {
+    // Sum exp(1/256) to f64 precision before building the two halves.
     let mut factor = 1.0;
     let mut i = 12;
     while i > 0 {
-        factor = 1.0 + factor * COMBAT_POWER_SCALING / i as f64;
+        factor = 1.0 + factor * (COMBAT_POWER_SCALING / 10.0) / i as f64;
         i -= 1;
     }
-    let mut table = [1.0; (2 * LIMIT + 1) as usize];
-    let center = LIMIT as usize;
+    let mut table = [1.0; (2 * EXP_LIMIT + 1) as usize];
+    let center = EXP_LIMIT as usize;
     let mut power = 1.0;
     let mut gap = 1;
     while gap <= center {
@@ -36,8 +37,23 @@ pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i
     }
     let diff = (attacker_str - defender_str).clamp(-LIMIT, LIMIT);
     let base = COMBAT_BASE_DAMAGE.saturating_add(roll) as f32;
-    let damage = base * MULTIPLIER[(diff + LIMIT) as usize] + 0.5;
+    let damage = base * MULTIPLIER[(10 * diff + EXP_LIMIT) as usize] + 0.5;
     (damage as i32).clamp(1, max_hp.max(1))
+}
+
+/// Air combat retains fractional strength through the Q8 exponent product.
+/// The garrison's outer-defense mitigation is applied before the HP cap.
+pub(super) fn damage_q8(attack: i32, defense: i32, roll: i32, cap: i32, mitigation: i32) -> i32 {
+    if defense == 0 {
+        return cap;
+    }
+    if attack == 0 {
+        return 1;
+    }
+    let exponent = (((attack - defense) * 10) >> 8).clamp(-EXP_LIMIT, EXP_LIMIT);
+    let base = (COMBAT_BASE_DAMAGE + roll) as f32;
+    let raw = (base * MULTIPLIER[(exponent + EXP_LIMIT) as usize] + 0.5) as i32;
+    (raw - (i64::from(raw) * i64::from(mitigation) / 256) as i32).clamp(1, cap)
 }
 
 #[cfg(test)]

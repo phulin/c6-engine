@@ -430,17 +430,13 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        self.runtime
-            .visible_units(&self.player.visible)
-            .filter_map(|id| {
-                let u = self.state.units().get(id)?;
-                (u.owner != self.actor
-                    && c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u))
-                .then_some(VisibleUnit {
-                    id,
+        c6_sim::visibility::observed_units(self.rules, self.state, self.runtime, self.player)
+            .filter_map(|(u, plot)| {
+                (u.owner != self.actor).then_some(VisibleUnit {
+                    id: u.id,
                     owner: u.owner,
                     kind: u.kind,
-                    plot: u.plot,
+                    plot,
                     hp: u.hp,
                 })
             })

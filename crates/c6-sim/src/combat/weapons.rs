@@ -1,6 +1,6 @@
 //! Weapon projects produce a stockpile. Launchers consume it independently
 //! of their normal attack, and fallout expires on round boundaries.
-use super::{air, compute_damage, health_penalty};
+use super::{compute_damage, health_penalty};
 use crate::SimRuntime;
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Device, DistrictRole, Domain};
@@ -119,7 +119,7 @@ pub(crate) fn apply(
             let unit = *world.state().units().get(id).unwrap();
             let def = rules.unit(unit.kind);
             if def.domain == Domain::Air
-                && let Some(i) = air::intercept(rules, world.state(), rt, &unit, strike.target)
+                && let Some(i) = intercept(rules, world.state(), rt, &unit, strike.target)
             {
                 let defense = i32::from(def.melee) + health_penalty(unit.hp, Unit::MAX_HP);
                 let damage = compute_damage(
@@ -229,4 +229,52 @@ pub(crate) fn expose(world: &mut WorldMut<'_>, actor: PlayerId) {
             world.edit_unit(id, |u| u.hp -= 50);
         }
     }
+}
+
+// Nuclear delivery has its own combat procedure.
+#[derive(Clone, Copy, Debug)]
+struct Interceptor {
+    pub unit: UnitId,
+    pub strength: i32,
+}
+
+fn intercept(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &crate::SimRuntime,
+    attacker: &Unit,
+    target: PlotId,
+) -> Option<Interceptor> {
+    let geom = state.board().geometry();
+    let hostile = |id| {
+        state
+            .units()
+            .get(id)
+            .filter(|u| state.is_at_war(attacker.owner, u.owner) && !u.embarked)
+    };
+    let batteries = geom
+        .in_radius(target, 1)
+        .flat_map(|(p, _)| runtime.units_at(p))
+        .filter_map(|id| {
+            let u = hostile(id)?;
+            let aa = rules.unit(u.kind).anti_air;
+            (aa > 0).then(|| Interceptor {
+                unit: id,
+                strength: i32::from(aa) + super::health_penalty(u.hp, Unit::MAX_HP),
+            })
+        });
+    let patrols = state.flights().iter().filter_map(|f| {
+        if f.last_intercept == Some(state.turn()) || geom.distance(f.patrol?, target) > 1 {
+            return None;
+        }
+        let u = hostile(f.unit)?;
+        Some(Interceptor {
+            unit: f.unit,
+            strength: i32::from(rules.unit(u.kind).melee)
+                + super::health_penalty(u.hp, Unit::MAX_HP),
+        })
+    });
+    batteries
+        .chain(patrols)
+        .max_by_key(|i| (i.strength, std::cmp::Reverse(i.unit)))
 }

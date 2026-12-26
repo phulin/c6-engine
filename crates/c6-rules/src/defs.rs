@@ -410,6 +410,8 @@ pub struct UnitFlags {
     pub advanced_pillaging: bool,
     #[serde(default)]
     pub fights_embarked: bool,
+    #[serde(default)]
+    pub anti_air_class: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
     pub can_improve: bool,

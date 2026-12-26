@@ -394,6 +394,22 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "bombardment" => vec![bonus(CombatVsCityOrDistrict, 7)],
         "rolling_barrage" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
         "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
+        "dogfighting" | "box_formation" => vec![bonus(CombatVsUnitClass(Class::AirFighter), 7)],
+        "interceptor" => vec![bonus(CombatVsUnitClass(Class::AirBomber), 7)],
+        "cockpit_armor" | "evasive_maneuvers" => vec![bonus(CombatVsAntiAir, 7)],
+        "torpedo_bomber" => vec![bonus(All(vec![CombatAttacking, sea()]), 17)],
+        "close_air_support" => vec![bonus(All(vec![CombatAttacking, land()]), 12)],
+        "strafe" | "tank_buster" => {
+            let cavalry = versus(&[Class::LightCavalry, Class::HeavyCavalry]);
+            let opponent = if key == "strafe" {
+                All(vec![Any(vec![land(), sea()]), Not(Box::new(cavalry))])
+            } else {
+                cavalry
+            };
+            vec![bonus(All(vec![CombatAttacking, opponent]), 17)]
+        }
+        "long_range" | "drop_tanks" => vec![stat(AttackRange, 2)],
+        "gdr_aa_defense" => vec![stat(AntiAirStrength, 40)],
         "debater" => vec![stat(TheologicalStrength, 20)],
         "martyr" => vec![flag(Martyr)],
         "proselytizer" => vec![stat(PressureRemoval, 75)],
