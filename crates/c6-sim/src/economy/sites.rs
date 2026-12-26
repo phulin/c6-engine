@@ -1,5 +1,5 @@
 //! Production sites. Evaluate city-wide rules once before testing plots
-//! in territory order. An unfinished district can resume even at the cap.
+//! in district territory order or the wonder’s clockwise city rings.
 use super::CITY_WORK_RADIUS;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{DistrictKind, PlotId, WonderKind};
@@ -158,23 +158,22 @@ pub(super) fn district(
     })
 }
 
-pub(super) fn wonder(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    player: &Player,
+fn wonder_check<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    city: &'a City,
+    player: &'a Player,
     kind: WonderKind,
-    requested: Option<PlotId>,
-) -> SiteResult {
+) -> Result<impl Fn(PlotId) -> Result<(), &'static str> + 'a, &'static str> {
     let leader = rules.leader(player.leader);
     let has_building = |b| {
         city.has_operating_building(b)
             || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
     };
-    let def = rules.wonder(kind);
-    if requested.is_some_and(|p| state.in_park(p)) {
-        return Err("protected national park");
+    if city.owner != player.id {
+        return Err("wrong wonder owner");
     }
+    let def = rules.wonders.get(kind.index()).ok_or("unknown wonder")?;
     if state.wonder_city(kind).is_some() {
         return Err("wonder already built");
     }
@@ -189,8 +188,8 @@ pub(super) fn wonder(
         return Err("missing prerequisite civic");
     }
 
-    if let Some(site) = super::wonder_construction::started(state, player, kind) {
-        if site.city != city.id || requested.is_some_and(|p| p != site.plot) {
+    let placed = if let Some(site) = super::wonder_construction::started(state, player, kind) {
+        if site.city != city.id {
             return Err("wonder already placed elsewhere");
         }
         if state.board().is_flooded(site.plot)
@@ -205,17 +204,62 @@ pub(super) fn wonder(
         }) {
             return Err("prerequisite building pillaged");
         }
-        return Ok(site.plot);
-    }
-    if def.requires_religion && player.religion.is_none() {
-        return Err("must have founded a religion");
-    }
-    if !def.requires.is_empty() && !def.requires.iter().copied().any(has_building) {
-        return Err("missing prerequisite building");
-    }
-    select(city, requested, |plot| {
+        Some(site.plot)
+    } else {
+        if def.requires_religion && player.religion.is_none() {
+            return Err("must have founded a religion");
+        }
+        if !def.requires.is_empty() && !def.requires.iter().copied().any(has_building) {
+            return Err("missing prerequisite building");
+        }
+        if let Some(required) = def.adjacent_district {
+            super::wonder_sites::district_ready(rules, state, city, player, required)?;
+        }
+        None
+    };
+    Ok(move |plot| {
+        if state.in_park(plot) {
+            return Err("protected national park");
+        }
+        if let Some(reserved) = placed {
+            if plot != reserved {
+                return Err("wonder already placed elsewhere");
+            }
+            return Ok(());
+        }
         super::wonder_sites::valid(rules, state, city, player, def, plot)
     })
+}
+
+pub(super) fn wonder(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    kind: WonderKind,
+    plot: PlotId,
+) -> Result<(), &'static str> {
+    wonder_check(rules, state, city, player, kind)?(plot)
+}
+
+/// The XP2 placement list starts northeast and follows each ring clockwise.
+/// A suspended order has only its already reserved construction plot.
+pub fn wonder_plots<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    city: &'a City,
+    player: &'a Player,
+    kind: WonderKind,
+) -> impl Iterator<Item = PlotId> + 'a {
+    wonder_check(rules, state, city, player, kind)
+        .into_iter()
+        .flat_map(move |check| {
+            state
+                .board()
+                .geometry()
+                .city_plots(city.plot)
+                .filter(move |&p| p != city.plot && check(p).is_ok())
+        })
 }
 
 /// First legal site per district, preserving territory and catalog order.
@@ -244,7 +288,7 @@ pub fn wonder_sites<'a>(
 ) -> impl Iterator<Item = ProductionItem> + 'a {
     rules.wonders.iter().filter_map(move |w| {
         let kind = w.kind;
-        let plot = wonder(rules, state, city, player, kind, None).ok()?;
+        let plot = wonder_plots(rules, state, city, player, kind).next()?;
         Some(ProductionItem::Wonder { kind, plot })
     })
 }

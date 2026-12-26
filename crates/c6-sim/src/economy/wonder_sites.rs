@@ -19,6 +19,44 @@ pub(super) fn occupied(
         })
 }
 
+/// BuildQueue tests the district type across the host city. This is
+/// separate from the specific touching plot and only runs on new sites.
+pub(super) fn district_ready(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    required: DistrictKind,
+) -> Result<(), &'static str> {
+    let districts = || {
+        city.districts
+            .iter()
+            .filter_map(|&id| state.districts().get(id))
+    };
+    let buildable = rules
+        .leader(player.leader)
+        .map_or(required, |l| l.district(required));
+    let Some(first) = districts()
+        .find(|d| d.kind == required)
+        .or_else(|| districts().find(|d| d.kind == buildable))
+    else {
+        return Ok(());
+    };
+    if first.completed && first.kind == buildable {
+        let matching = || districts().filter(|d| d.kind == first.kind);
+        if matching().all(|d| d.pillaged) {
+            return Err("required district pillaged");
+        }
+        if matching().any(|d| state.fallout(d.plot) > 0) {
+            return Err("required district contaminated");
+        }
+        if occupied(rules, state, player.id, first.plot) {
+            return Err("required district occupied");
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn valid(
     rules: &CompiledRules,
     state: &GameState,
@@ -37,7 +75,6 @@ pub(super) fn valid(
         || b.feature(plot) == c6_rules::Feature::Ice
         || b.natural_wonder(plot).is_some()
         || b.has_structure(plot)
-        || state.in_park(plot)
         || state.fallout(plot) > 0
     {
         return Err("invalid wonder plot");
@@ -86,13 +123,15 @@ pub(super) fn valid(
         })
         || def.adjacent_district.is_some_and(|k| {
             !neighbors().any(|p| {
-                b.district(p)
-                    .and_then(|id| state.districts().get(id))
-                    .is_some_and(|d| {
-                        d.city == city.id
-                            && d.completed
-                            && (d.kind == k || rules.district(d.kind).replaces == Some(k))
-                    })
+                b.owner(p) == Some(player.id)
+                    && b.city_owner(p) == Some(city.id)
+                    && b.district(p)
+                        .and_then(|id| state.districts().get(id))
+                        .is_some_and(|d| {
+                            d.city == city.id
+                                && d.completed
+                                && (d.kind == k || rules.district(d.kind).replaces == Some(k))
+                        })
             })
         })
     {

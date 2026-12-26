@@ -565,3 +565,106 @@ fn apadana_requires_capital_adjacency_and_pays_current_owner_for_local_completio
     assert_eq!(envoys(w.state(), A), a + 4);
     assert_eq!(envoys(w.state(), B), b + 2);
 }
+
+#[test]
+fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
+    let k = kind("oracle");
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        for x in [1, 3, 4] {
+            w.claim_plot_for_city(city, plot(x));
+            w.set_terrain(plot(x), Terrain::Grassland, true);
+        }
+        city
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(
+        view.iter_wonder_plots(city, k)
+            .eq([plot(3), plot(1), plot(4)])
+    );
+    let other = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(other.iter_wonder_plots(city, k).next().is_none());
+    set(&mut sim, city, site(k, 1));
+    set(&mut sim, city, ProductionItem::Unit(stock_rules().1.scout));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_wonder_plots(city, k)
+            .eq([plot(1)])
+    );
+}
+
+#[test]
+fn required_district_must_operate_for_placement_but_site_itself_controls_resumption() {
+    let ids = stock_rules().1;
+    let k = kind("terracotta_army");
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.claim_plot_for_city(city, plot(4));
+        build(
+            w,
+            city,
+            District {
+                kind: ids.encampment,
+                plot: plot(4),
+            },
+        );
+        w.add_city_building(city, ids.barracks);
+        let d = w.state().board().district(plot(4)).unwrap();
+        assert!(legal(w.state(), city, k, 3));
+        w.edit_district(d, |d| d.pillaged = true);
+        assert!(!legal(w.state(), city, k, 3));
+        w.edit_district(d, |d| d.pillaged = false);
+        w.set_fallout(plot(4), 2);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_fallout(plot(4), 0);
+        w.set_war(A, B, true);
+        spawn(w, B, ids.builder, 4);
+        assert!(legal(w.state(), city, k, 3));
+        spawn(w, B, ids.warrior, 4);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_war(A, B, false);
+        assert!(legal(w.state(), city, k, 3));
+        city
+    });
+    set(&mut sim, city, site(k, 3));
+    let mut state = credit(&sim, city, 1234);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_war(A, B, true);
+    w.set_fallout(plot(4), 2);
+    assert!(legal(w.state(), city, k, 3));
+    w.set_fallout(plot(3), 2);
+    assert!(!legal(w.state(), city, k, 3));
+    w.set_fallout(plot(3), 0);
+    spawn(&mut w, B, ids.warrior, 3);
+    assert!(!legal(w.state(), city, k, 3));
+}
+
+#[test]
+fn coastal_wonders_require_access_to_passable_nonlake_water() {
+    let k = kind("kilwa_kisiwani");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        for (feature, ok) in [
+            (Feature::Lake, false),
+            (Feature::Ice, false),
+            (Feature::None, true),
+        ] {
+            w.set_feature(plot(4), feature);
+            assert_eq!(legal(w.state(), city, k, 3), ok);
+        }
+        w.set_terrain(plot(4), Terrain::Ocean, false);
+        assert!(legal(w.state(), city, k, 3));
+        w.set_terrain(plot(3), Terrain::Grassland, true);
+        assert!(!legal(w.state(), city, k, 3));
+    });
+}

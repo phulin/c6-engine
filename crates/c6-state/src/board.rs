@@ -395,7 +395,7 @@ impl Board {
             .neighbors_raw(plot)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .any(|n| self.terrain(n) == Terrain::Coast && self.feature(n) != Feature::Lake)
+            .any(|n| self.is_navigable_water(n) && self.feature(n) != Feature::Lake)
     }
 
     #[inline]

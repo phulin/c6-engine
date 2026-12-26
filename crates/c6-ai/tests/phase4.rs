@@ -881,7 +881,7 @@ mod weapons;
 mod wonders;
 
 #[test]
-fn production_enumeration_matches_exhaustive_site_validation_in_territory_order() {
+fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_order() {
     use c6_state::ProductionItem::{District, Wonder};
     let (rules, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -928,11 +928,18 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
                 .any(|item| matches!(item,District{kind,..} if *kind==ids.campus))
         );
         for w in &rules.wonders {
+            let kind = w.kind;
+            let legal = sim
+                .state()
+                .board()
+                .geometry()
+                .city_plots(c.plot)
+                .filter(|&plot| valid(&Wonder { kind, plot }));
+            assert!(v.iter_wonder_plots(city, kind).eq(legal));
             expected.extend(
-                c.territory
-                    .iter()
-                    .map(|&plot| Wonder { kind: w.kind, plot })
-                    .find(valid),
+                v.iter_wonder_plots(city, kind)
+                    .next()
+                    .map(|plot| Wonder { kind, plot }),
             );
         }
         let actual = v

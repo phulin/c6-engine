@@ -775,6 +775,20 @@ impl<'a> PlayerView<'a> {
             .flat_map(move |c| economy::district_sites(self.rules, self.state, c, self.player))
     }
 
+    /// Every legal site of this wonder in clockwise city-ring order.
+    pub fn iter_wonder_plots(
+        &self,
+        city: CityId,
+        kind: c6_core::WonderKind,
+    ) -> impl Iterator<Item = PlotId> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(move |c| economy::wonder_plots(self.rules, self.state, c, self.player, kind))
+    }
+
     /// One representative legal site per district and wonder.
     pub fn iter_producible_items(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
         self.state
