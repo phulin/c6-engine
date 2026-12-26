@@ -950,6 +950,8 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
 mod archaeology;
 #[path = "phase4/boosts.rs"]
 mod boosts;
+#[path = "phase4/buildings.rs"]
+mod buildings;
 #[path = "phase4/citizens.rs"]
 mod citizens;
 #[path = "phase4/city_transfer.rs"]

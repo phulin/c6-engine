@@ -194,14 +194,14 @@ pub fn faith_purchase_cost_hundredths(
     if def.flags.requires_inquisition && !p.launched_inquisition {
         return Err("requires an inquisition");
     }
-    if let Some(required) = def.faith_building
+    if let Some(required) = def.prereq_building
         && !city.buildings.iter_ones().any(|i| {
             !city.pillaged_buildings.contains(i)
                 && (rules.buildings[i].kind == required
                     || rules.buildings[i].replaces == Some(required))
         })
     {
-        return Err("missing religious building");
+        return Err("missing unit prerequisite building");
     }
     if def.promotion_class == c6_rules::UnitClass::Monk {
         let mut ctx = EvalContext::for_city(city.owner, city_id);

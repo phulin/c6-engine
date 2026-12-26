@@ -2,6 +2,7 @@
 //! Exposes `StockIds` with exact typed indices for fast lookups in tests,
 //! map generation, and policies without ever comparing strings.
 
+mod buildings;
 mod dedications;
 mod global;
 mod projects;
@@ -933,6 +934,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         (ids.theater_square, culture),
     ];
     crate::resources::install(&mut r, ids);
+    buildings::install(&mut r, ids);
     crate::boosts::install(&mut r, ids);
     r.villages = Some(crate::villages::Villages::stock(ids));
     r.camp_inspiration = Some(ids.c_military_tradition);

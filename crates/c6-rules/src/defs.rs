@@ -384,7 +384,8 @@ pub struct UnitDef {
     /// Build/spread charges (`0` for normal combat units).
     pub charges: u8,
     pub religion_evict_percent: u8,
-    pub faith_building: Option<BuildingKind>,
+    #[serde(alias = "faith_building")]
+    pub prereq_building: Option<BuildingKind>,
     pub prereq_tech: Option<TechKind>,
     pub prereq_civic: Option<CivicKind>,
     pub prereq_resource: Option<ResourceKind>,

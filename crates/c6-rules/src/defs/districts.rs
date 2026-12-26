@@ -129,6 +129,8 @@ pub enum EncampmentBuilding {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
     #[serde(default)]
+    pub requires_adjacent_river: bool,
+    #[serde(default)]
     pub completes_district: bool,
     #[serde(default)]
     pub training: Option<crate::training::Training>,

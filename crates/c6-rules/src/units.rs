@@ -116,7 +116,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 melee: $melee, ranged: $ranged, bombard: $bombard, range: $range, anti_air: $aa,
                 air_slots: $slots, religious_strength: $religion,
                 religion_evict_percent: match $key {"missionary"=>10,"apostle"=>25,"inquisitor"=>75,_=>0},
-                faith_building:match $key {"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("faith prerequisite").kind),
+                prereq_building:match $key {"military_engineer"=>Some("armory"),"archaeologist"=>Some("museum_artifact"),"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("unit building prerequisite").kind),
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
                 fallout_resistance: if $key=="giant_death_robot" {100} else {0},
                 build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"),

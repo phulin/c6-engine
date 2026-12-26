@@ -50,6 +50,19 @@ pub(super) fn check_item(
         city.has_operating_building(b)
             || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
     };
+    let district_available = |def: &c6_rules::BuildingDef| {
+        city.districts.iter().any(|&id| {
+            state.districts().get(id).is_some_and(|d| {
+                (d.kind == def.district
+                    || leader.is_some_and(|l| l.district(def.district) == d.kind))
+                    && d.completed
+                    && !d.pillaged
+                    && state.fallout(d.plot) == 0
+                    && !state.board().is_flooded(d.plot)
+                    && !super::wonder_sites::occupied(rules, state, city.owner, d.plot)
+            })
+        })
+    };
     let prerequisites_met = |def: &c6_rules::BuildingDef| {
         def.prereq_building.is_none_or(|b| {
             has_building(b) || def.alternative_prereqs.iter().any(|&k| has_building(k))
@@ -81,11 +94,7 @@ pub(super) fn check_item(
             if state.fallout(d.plot) > 0 {
                 return Err("contaminated district");
             }
-            if state
-                .units()
-                .iter()
-                .any(|(_, u)| u.plot == d.plot && state.is_at_war(player.id, u.owner))
-            {
+            if super::wonder_sites::occupied(rules, state, city.owner, d.plot) {
                 return Err("district occupied by enemy");
             }
             Ok(())
@@ -98,16 +107,7 @@ pub(super) fn check_item(
             if !city.pillaged_buildings.contains(kind.index()) {
                 return Err("building is not pillaged");
             }
-            if !city.districts.iter().any(|&id| {
-                state.districts().get(id).is_some_and(|d| {
-                    (d.kind == def.district
-                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
-                        && d.completed
-                        && !d.pillaged
-                        && state.fallout(d.plot) == 0
-                        && !state.board().is_flooded(d.plot)
-                })
-            }) {
+            if !district_available(def) {
                 return Err("repair district first");
             }
             if !prerequisites_met(def) {
@@ -119,6 +119,7 @@ pub(super) fn check_item(
             let def = rules.unit(kind);
             if leader.is_some_and(|l| l.unit(kind) != kind)
                 || !def.trainable()
+                || def.prereq_building.is_some_and(|b| !has_building(b))
                 || (def.flags.major_civ_only && player.kind != c6_state::PlayerKind::Major)
                 || !crate::progression::archaeology::can_train(rules, state, city, kind)
                 || (def.flags.can_found_city
@@ -166,6 +167,9 @@ pub(super) fn check_item(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.requires_adjacent_river && !state.board().has_any_river(city.plot) {
+                return Err("city must be adjacent to a river");
+            }
             if def.defense > 0 && super::defenses::urban(rules, state, city) > 0 {
                 return Err("urban defenses replace walls");
             }
@@ -194,7 +198,10 @@ pub(super) fn check_item(
             if def.unique && !player.unique_buildings.contains(kind.index()) {
                 return Err("unique building unavailable");
             }
-            if def.excludes.iter().any(|&other| city.has_building(other)) {
+            if def.excludes.iter().any(|&other| {
+                city.has_building(other)
+                    || leader.is_some_and(|l| city.has_building(l.building(other)))
+            }) {
                 return Err("mutually exclusive building");
             }
             if def.worship {
@@ -239,17 +246,7 @@ pub(super) fn check_item(
             if !prerequisites_met(def) {
                 return Err("missing prerequisite building");
             }
-            let has_dist = city.districts.iter().any(|&did| {
-                state.districts().get(did).is_some_and(|d| {
-                    (d.kind == def.district
-                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
-                        && d.completed
-                        && !d.pillaged
-                        && state.fallout(d.plot) == 0
-                        && !state.board().is_flooded(d.plot)
-                })
-            });
-            if !has_dist {
+            if !district_available(def) {
                 return Err("missing required district");
             }
             Ok(())

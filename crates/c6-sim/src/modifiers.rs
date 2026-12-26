@@ -251,6 +251,11 @@ pub(crate) fn active(
     m: &CompiledModifier,
 ) -> bool {
     let active = match m.source {
+        ModifierSource::Building(kind) if m.def.target == TargetKind::Plot => ctx
+            .plot
+            .and_then(|p| state.board().city_owner(p))
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
         ModifierSource::Building(kind) if m.def.target == TargetKind::Player => {
             state.players().get(ctx.player).is_some_and(|p| {
                 p.cities.iter().any(|&id| {
