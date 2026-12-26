@@ -21,7 +21,7 @@ impl Governors {
 
 impl Player {
     /// Established posting and the Puppeteer multiplier, independent of sent envoys.
-    pub(crate) fn ambassador(&self) -> Option<(CityId, i32)> {
+    pub fn ambassador(&self) -> Option<(CityId, i32)> {
         if !self.is_established(G::Amani) {
             return None;
         }

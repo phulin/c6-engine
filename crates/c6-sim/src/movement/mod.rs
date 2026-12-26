@@ -1,6 +1,7 @@
 //! Unified movement domain: step cost rules, Zone of Control, embarkation,
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
+pub(crate) mod borders;
 mod frontier;
 pub mod infrastructure;
 pub(crate) mod navigation;
@@ -143,12 +144,7 @@ pub fn can_enter_territory(
     actor: PlayerId,
     plot_owner: Option<PlayerId>,
 ) -> bool {
-    let Some(owner) = plot_owner else {
-        return true;
-    };
-    owner == actor
-        || state.is_at_war(actor, owner)
-        || state.diplomacy().has_open_borders(owner, actor)
+    borders::can_enter(c6_rules::stock_rules().0, state, actor, plot_owner)
 }
 
 /// Checks whether `dest` is in enemy Zone of Control for `unit_id`.
@@ -211,11 +207,9 @@ pub fn evaluate_step(
         to: TileNav::live(rules, state, to),
         dir: dir as usize,
         owner: b.owner(to),
-        closed: !can_enter_territory(state, unit.owner, b.owner(to)),
-        enemy_city: b
-            .owner(to)
-            .is_some_and(|owner| state.is_at_war(unit.owner, owner))
-            && zoc::Site::live(rules, state, to).defensible,
+        closed: !borders::can_enter(rules, state, unit.owner, b.owner(to)),
+        guarded: zoc::Site::live(rules, state, to)
+            .guarded(unit.owner, |host| state.is_at_war(unit.owner, host)),
         occupants,
     };
     let member = |u: &c6_state::Unit| {

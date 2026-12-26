@@ -1,6 +1,6 @@
 //! Forced alternate placement on submergence. Unlike a normal step, this
 //! searches revealed locations by distance, without charging movement.
-use super::{can_enter_territory, infrastructure, profile::Member};
+use super::{borders, infrastructure, profile::Member};
 use c6_core::EntityId;
 use c6_core::{BitSet, MovementPoints, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
@@ -26,18 +26,23 @@ pub(crate) fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         if def.domain == Domain::Air {
             continue;
         }
-        let partner = u.escort;
         if let Some(to) = alternate(r, s, u, |_| false) {
-            let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
-            w.move_formation(id, to);
-            for member in [Some(id), partner].into_iter().flatten() {
-                w.edit_unit(member, |u| {
-                    u.embarked = water && r.unit(u.kind).domain == Domain::Land;
-                    u.fortified_turns = 0;
-                    u.standing_order = StandingOrder::None;
-                });
-            }
+            relocate(r, w, id, to);
         }
+    }
+}
+
+pub(super) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+    let s = w.state();
+    let partner = s.units().get(id).unwrap().escort;
+    let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
+    w.move_formation(id, to);
+    for member in [Some(id), partner].into_iter().flatten() {
+        w.edit_unit(member, |u| {
+            u.embarked = water && r.unit(u.kind).domain == Domain::Land;
+            u.fortified_turns = 0;
+            u.standing_order = StandingOrder::None;
+        });
     }
 }
 
@@ -85,6 +90,10 @@ pub(crate) fn alternate(
     let owner = s.players().get(u.owner)?;
     let def = r.unit(u.kind);
     let member = Member::resolve(r, s, u).ok()?;
+    let escort = u
+        .escort
+        .and_then(|id| s.units().get(id))
+        .and_then(|other| Some((other, Member::resolve(r, s, other).ok()?)));
     let mut area = BitSet::new(b.plot_count());
     let mut seed = u.plot;
     if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
@@ -147,34 +156,11 @@ pub(crate) fn alternate(
             {
                 continue;
             }
-            if !def.flags.ignores_closed_borders && !can_enter_territory(s, u.owner, b.owner(p)) {
-                continue;
-            }
-            if b.owner(p).is_some_and(|a| a != u.owner)
-                && b.district(p)
-                    .and_then(|id| s.districts().get(id))
-                    .is_some_and(|d| r.district(d.kind).defensible)
+            if !admissible(r, s, u, &member, p)
+                || escort
+                    .as_ref()
+                    .is_some_and(|(other, m)| !admissible(r, s, other, m, p))
             {
-                continue;
-            }
-            if def.domain == Domain::Land && b.terrain(p).is_water() && !member.can_embark {
-                continue;
-            }
-            if def.domain == Domain::Sea
-                && !b.terrain(p).is_water()
-                && !infrastructure::dual_domain(r, s, p)
-            {
-                continue;
-            }
-            if s.units().iter().any(|(_, other)| {
-                if other.plot != p {
-                    return false;
-                }
-                let occupied = r.unit(other.kind);
-                occupied.layer_mask() == def.layer_mask()
-                    && (other.owner != u.owner
-                        || occupied.domain == def.domain && occupied.formation == def.formation)
-            }) {
                 continue;
             }
             score = rank;
@@ -182,4 +168,48 @@ pub(crate) fn alternate(
         }
     }
     best
+}
+
+fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+    let b = s.board();
+    let def = r.unit(u.kind);
+    if b.owner(p)
+        .is_some_and(|id| member.blocked_by.contains(id.index()))
+        || (!borders::exempt(def) && !borders::can_enter(r, s, u.owner, b.owner(p)))
+    {
+        return false;
+    }
+    if member.blocked_district(
+        super::zoc::Site::live(r, s, p).guarded(u.owner, |host| s.is_at_war(u.owner, host)),
+    ) {
+        return false;
+    }
+    if def.domain == Domain::Land && b.terrain(p).is_water() && !member.can_embark {
+        return false;
+    }
+    if def.domain == Domain::Sea
+        && !b.terrain(p).is_water()
+        && !infrastructure::dual_domain(r, s, p)
+    {
+        return false;
+    }
+    if s.units().iter().any(|(_, other)| {
+        if other.plot != p || other.id == u.id {
+            return false;
+        }
+        let occupied = r.unit(other.kind);
+        occupied.layer_mask() == def.layer_mask()
+            && (other.owner != u.owner
+                || occupied.domain == def.domain && occupied.formation == def.formation)
+    }) {
+        return false;
+    }
+
+    true
+}
+
+/// Owner changes still require a legal current plot even if no territory
+/// callback applies (culture flip, levy or recall).
+pub(super) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    Member::resolve(r, s, u).is_ok_and(|m| admissible(r, s, u, &m, u.plot))
 }

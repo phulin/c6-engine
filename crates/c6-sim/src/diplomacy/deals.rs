@@ -236,7 +236,7 @@ pub(crate) fn apply(
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
         if let Some(items) = d.terms.peace.take() {
-            super::war::peace(world, from, to, events);
+            super::war::peace(rules, world, from, to, events);
             super::conquest::settle(rules, world, from, to, &items, events);
         }
         let t = &d.terms;
@@ -299,6 +299,18 @@ pub(crate) fn settle_with_rules(
     for i in (0..world.state().diplomacy().deals().len()).rev() {
         let d = &world.state().diplomacy().deals()[i];
         let (from, to, expires) = (d.from, d.to, d.expires);
+        let access = [
+            (
+                from,
+                to,
+                d.active && (d.terms.alliance.is_some() || d.terms.give.open_borders),
+            ),
+            (
+                to,
+                from,
+                d.active && (d.terms.alliance.is_some() || d.terms.request.open_borders),
+            ),
+        ];
         let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
         let alive = [d.from, d.to]
             .into_iter()
@@ -321,6 +333,13 @@ pub(crate) fn settle_with_rules(
         if !alive || world.state().turn() > expires || (!treaty && world.state().turn() == expires)
         {
             world.remove_deal(i);
+            if alive {
+                for (host, guest, was_granted) in access {
+                    if was_granted {
+                        crate::movement::borders::closed(rules, world, host, guest);
+                    }
+                }
+            }
             events.push(GameEvent::DealChanged {
                 from,
                 to,

@@ -304,6 +304,7 @@ pub enum RuleFlag {
     NoSurpriseWar,
     EarlyLiberationWar,
     EarlyTerritorialWar,
+    CityStateOpenBorders,
     ExcludeGreatPerson,
     LastProphet,
     DisablePersonPoints,
@@ -326,6 +327,7 @@ impl RuleFlag {
             | DisableInfluence
             | NoSurpriseWar
             | EarlyLiberationWar
+            | CityStateOpenBorders
             | EarlyTerritorialWar
             | ExcludeGreatPerson
             | LastProphet
@@ -841,6 +843,7 @@ pub struct CompiledRules {
     pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
     pub great_people_units: [Option<UnitKind>; crate::GreatPersonClass::COUNT],
+    pub border_civic: Option<CivicKind>,
     pub flanking_civic: Option<CivicKind>,
 }
 
@@ -891,6 +894,11 @@ impl CompiledRules {
             )
         });
         Ok(Self {
+            border_civic: rules
+                .civics
+                .iter()
+                .find(|c| c.enforces_borders)
+                .map(|c| c.kind),
             great_people_units: crate::GreatPersonClass::ALL.map(|c| c.unit(&rules)),
             spy_routes,
             trainable_units,

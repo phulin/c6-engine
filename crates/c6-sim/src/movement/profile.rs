@@ -171,7 +171,8 @@ pub(super) struct Member {
     terrain: bool,
     free_disembark: bool,
     open: bool,
-    blocked_by: c6_core::BitMask64,
+    district_access: bool,
+    pub(super) blocked_by: c6_core::BitMask64,
 }
 
 impl Member {
@@ -182,12 +183,20 @@ impl Member {
             dir,
             closed: false,
             owner: None,
-            enemy_city: false,
+            guarded: None,
             occupants: Default::default(),
         };
         self.entry(edge, embarked, true).is_ok_and(|next| !next)
     }
 
+    #[inline]
+    pub fn blocked_district(&self, guarded: Option<bool>) -> bool {
+        !self.district_access && guarded.is_some_and(|hostile| !hostile || self.combat)
+    }
+    pub fn tunnel_blocked(&self, guarded: Option<bool>, owner: Option<c6_core::PlayerId>) -> bool {
+        self.blocked_district(guarded)
+            || owner.is_some_and(|host| self.blocked_by.contains(host.index()))
+    }
     #[inline]
     pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
         let def = r.unit(u.kind);
@@ -210,7 +219,8 @@ impl Member {
             terrain: def.religious_strength > 0
                 && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
             free_disembark: f.free_disembark,
-            open: f.ignores_closed_borders,
+            open: super::borders::exempt(def),
+            district_access: f.is_trader || f.spy,
             blocked_by: {
                 let mut mask = c6_core::BitMask64::EMPTY;
                 if def.promotion_class == c6_rules::UnitClass::RockBand {
@@ -241,7 +251,7 @@ impl Member {
             dir,
             closed,
             owner,
-            enemy_city,
+            guarded,
             occupants,
         } = edge;
         if to.blocked() {
@@ -267,7 +277,7 @@ impl Member {
             return Err(MoveError::CliffBlocked);
         }
         let mask = self.stack;
-        if enemy_city
+        if self.blocked_district(guarded)
             || occupants.hostile & mask != 0
             || occupants.capturable && !self.combat && mask & UnitDef::PRIMARY != 0
             || occupants.neutral & mask != 0
@@ -329,7 +339,8 @@ pub(super) struct Edge {
     pub dir: usize,
     pub closed: bool,
     pub owner: Option<c6_core::PlayerId>,
-    pub enemy_city: bool,
+    /// Foreign district with a defense strength, carrying its current war status.
+    pub guarded: Option<bool>,
     pub occupants: Occupants,
 }
 

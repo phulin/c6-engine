@@ -1,5 +1,5 @@
 //! Water crossings and engineer-built mountain passages.
-use super::{MoveError, StepPlan, can_enter_territory, is_in_enemy_zoc};
+use super::{MoveError, StepPlan, borders, is_in_enemy_zoc};
 use crate::SimRuntime;
 use c6_core::{BitSet, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Domain, Terrain};
@@ -89,7 +89,7 @@ fn connected(
         b.improvement(p)
             .is_some_and(|k| rules.improvement(k).tunnel)
             && !b.is_improvement_pillaged(p)
-            && can_enter_territory(state, actor, b.owner(p))
+            && borders::can_enter(rules, state, actor, b.owner(p))
     };
     let mut open: Vec<_> = g
         .neighbors_raw(from)
@@ -152,7 +152,7 @@ pub(crate) fn crossing_from(
             .unwrap()
             .discovered
             .contains(to.index())
-        || !can_enter_territory(state, actor, b.owner(to))
+        || !borders::can_enter(rules, state, actor, b.owner(to))
         || !connected(rules, state, actor, u.plot, to)
     {
         return Err(MoveError::Impassable);
@@ -168,18 +168,18 @@ pub(crate) fn crossing_from(
         if u.movement < cost || member.movement < cost {
             return Err(MoveError::InsufficientMovement);
         }
-        if state
-            .city_at_plot(to)
-            .is_some_and(|(_, c)| state.is_at_war(actor, c.owner))
-            || rt
-                .units_at(to)
-                .filter_map(|i| state.units().get(i))
-                .any(|other| {
-                    let occupant = rules.unit(other.kind);
-                    (state.is_at_war(actor, other.owner)
-                        && occupant.layer_mask() == def.layer_mask())
-                        || occupant.stack_bit() == def.stack_bit()
-                })
+        if super::profile::Member::resolve(rules, state, member)?.tunnel_blocked(
+            super::zoc::Site::live(rules, state, to)
+                .guarded(actor, |host| state.is_at_war(actor, host)),
+            b.owner(to),
+        ) || rt
+            .units_at(to)
+            .filter_map(|i| state.units().get(i))
+            .any(|other| {
+                let occupant = rules.unit(other.kind);
+                (state.is_at_war(actor, other.owner) && occupant.layer_mask() == def.layer_mask())
+                    || occupant.stack_bit() == def.stack_bit()
+            })
         {
             return Err(MoveError::BlockedByEnemy);
         }

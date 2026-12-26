@@ -126,7 +126,10 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
             effect(Player, BuilderCharges, Always, Add(2)),
         ],
         "charismatic_leader" => vec![effect(Player, InfluencePerTurn, Always, Add(2))],
-        "gunboat_diplomacy" => vec![effect(Player, InfluencePerTurn, Always, Add(4))],
+        "gunboat_diplomacy" => vec![
+            effect(Player, InfluencePerTurn, Always, Add(4)),
+            ModifierDef::flag(crate::RuleFlag::CityStateOpenBorders, Always),
+        ],
         "corvee" => vec![wonder(Era::Classical)],
         "gothic_architecture" => vec![wonder(Era::Renaissance)],
         "skyscrapers" => vec![wonder(Era::Future)],

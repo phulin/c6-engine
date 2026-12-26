@@ -86,10 +86,11 @@ pub fn apply_declare_war(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId
 }
 
 pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
-    peace(w, actor, target, &mut Vec::new());
+    peace(c6_rules::stock_rules().0, w, actor, target, &mut Vec::new());
 }
 
 fn begin(
+    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -97,6 +98,7 @@ fn begin(
     events: &mut Vec<GameEvent>,
 ) {
     w.begin_war(a, b, cause);
+    crate::movement::borders::war_change(rules, w, a, b);
     crate::economy::trade::cancel_routes_between(w, a, b);
     events.push(GameEvent::WarDeclared {
         aggressor: a,
@@ -105,6 +107,7 @@ fn begin(
 }
 
 fn finish(
+    rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
     b: PlayerId,
@@ -112,6 +115,7 @@ fn finish(
     events: &mut Vec<GameEvent>,
 ) {
     w.end_war(a, b, treaty);
+    crate::movement::borders::war_change(rules, w, a, b);
     for (owner, other) in [(a, b), (b, a)] {
         w.change_weariness(owner, other, -2000);
         crate::lifecycle::ownership::reset_occupation(w, owner, Some(other));
@@ -134,7 +138,7 @@ pub(crate) fn declare_with_cause(
         return;
     }
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
-    begin(w, a, b, cause, events);
+    begin(rules, w, a, b, cause, events);
     if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
         let turn = w.state().turn();
         match cause {
@@ -155,7 +159,7 @@ pub(crate) fn declare_with_cause(
                 continue;
             }
             let met = s.diplomacy().has_met(id, a);
-            begin(w, id, a, WarCause::DefensivePact, events);
+            begin(rules, w, id, a, WarCause::DefensivePact, events);
             if !met {
                 for player in [id, a] {
                     progression::boosts::on_major_met(rules, ids, w, player);
@@ -165,8 +169,8 @@ pub(crate) fn declare_with_cause(
         }
     }
     grievances(w, a, b, minor, cause.warmonger_percent());
-    align_minors(w, events);
-    super::levy::settle(w);
+    align_minors(rules, w, events);
+    super::levy::settle_with_rules(rules, w);
 }
 
 fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amount: i32) {
@@ -210,11 +214,17 @@ fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amoun
     }
 }
 
-pub(crate) fn peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, events: &mut Vec<GameEvent>) {
+pub(crate) fn peace(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
     if !w.state().diplomacy().at_war(a, b) {
         return;
     }
-    finish(w, a, b, true, events);
+    finish(rules, w, a, b, true, events);
     // A peace declaration also reaches a directly attacked city-state
     // whose suzerain just made peace with the aggressor.
     for i in 0..w.state().players().slot_count() {
@@ -231,11 +241,11 @@ pub(crate) fn peace(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, events: &mut
                 continue;
             };
             if w.state().diplomacy().at_war(id, other) {
-                finish(w, id, other, true, events);
+                finish(rules, w, id, other, true, events);
             }
         }
     }
-    align_minors(w, events);
+    align_minors(rules, w, events);
 }
 
 fn living_minor(s: &GameState, id: PlayerId) -> bool {
@@ -246,7 +256,11 @@ fn living_minor(s: &GameState, id: PlayerId) -> bool {
 
 /// Resolve major opponents before minor opponents. Only majors can be
 /// suzerains, so a second pass covers opposing city-states without recursion.
-pub(crate) fn align_minors(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn align_minors(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {
             let minor = PlayerId::from_index(i);
@@ -266,8 +280,11 @@ pub(crate) fn align_minors(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
                     s.diplomacy().get(minor, opponent).initiated_war
                     && (patron != Some(old) || !s.diplomacy().at_war(old, opponent))
                 {
-                    finish(w, minor, opponent, patron == Some(old), events);
+                    finish(rules, w, minor, opponent, patron == Some(old), events);
                 }
+            }
+            if kind == PlayerKind::Major {
+                crate::movement::borders::minor(rules, w, minor, patron);
             }
             let Some(patron) = patron else { continue };
             let inherited = w.state().diplomacy().war_mask(patron);
@@ -280,7 +297,14 @@ pub(crate) fn align_minors(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
                         .get(opponent)
                         .is_some_and(|p| p.alive && p.kind == kind)
                 {
-                    begin(w, minor, opponent, WarCause::Suzerain(patron), events);
+                    begin(
+                        rules,
+                        w,
+                        minor,
+                        opponent,
+                        WarCause::Suzerain(patron),
+                        events,
+                    );
                 }
             }
         }

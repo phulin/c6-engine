@@ -161,6 +161,9 @@ pub fn boost_civic(
         archaeology::reveal(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
+        if def.enforces_borders {
+            crate::movement::borders::enforce(rules, world, actor);
+        }
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
     true
@@ -284,6 +287,9 @@ pub fn credit_culture(
         archaeology::reveal(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
+        if def.enforces_borders {
+            crate::movement::borders::enforce(rules, world, actor);
+        }
         Some(civic)
     } else {
         None
@@ -340,6 +346,8 @@ pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     p.active_policies = cards;
     if p.active_policies.len() != before {
         p.policy_unlocked_this_turn = true;
+        drop(p);
+        crate::movement::borders::policies(rules, world, actor);
     }
 }
 

@@ -7,8 +7,9 @@ use c6_state::{GameState, Unit};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {
     pub owner: Option<PlayerId>,
-    pub defensible: bool,
     pub adjacent: bool,
+    pub fortified: bool,
+    pub defensible: bool,
     pub tile: bool,
     pub tunnel: bool,
 }
@@ -18,17 +19,30 @@ impl Site {
         owner: Option<PlayerId>,
         improvement: Option<&ImprovementDef>,
         district: Option<&DistrictDef>,
+        active: bool,
         garrison: bool,
     ) -> Self {
-        let defensible =
-            district.is_some_and(|d| d.role == DistrictRole::Center || d.defensible && garrison);
+        let fortified = district.is_some_and(|d| d.role == DistrictRole::Center || d.defensible);
+        let defensible = district
+            .is_some_and(|d| d.role == DistrictRole::Center || active && d.defensible && garrison);
         Self {
             owner,
+            fortified,
             defensible,
-            adjacent: defensible || improvement.is_some_and(|d| d.adjacent_zoc),
+            adjacent: improvement.is_some_and(|d| d.adjacent_zoc) || defensible,
             tile: improvement.is_some_and(|d| d.tile_zoc),
             tunnel: improvement.is_some_and(|d| d.tunnel),
         }
+    }
+    pub fn guarded(self, actor: PlayerId, war: impl Fn(PlayerId) -> bool) -> Option<bool> {
+        let owner = self.owner.filter(|&o| o != actor)?;
+        let hostile = war(owner);
+        (if hostile {
+            self.defensible
+        } else {
+            self.fortified
+        })
+        .then_some(hostile)
     }
     pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
         let b = s.board();
@@ -43,7 +57,8 @@ impl Site {
         Self::new(
             b.owner(p),
             imp,
-            active.map(|d| r.district(d.kind)),
+            district.map(|d| r.district(d.kind)),
+            active.is_some(),
             district.is_some_and(|d| d.max_hp > 0),
         )
     }

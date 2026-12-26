@@ -45,7 +45,8 @@ pub fn can_send_envoy(
 
 pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     send_envoy(c6_rules::stock_rules().0, world, actor, city_state);
-    war::align_minors(world, &mut Vec::new());
+    war::align_minors(c6_rules::stock_rules().0, world, &mut Vec::new());
+    levy::settle(world);
 }
 
 pub(crate) fn send_envoy(
@@ -79,7 +80,6 @@ pub(crate) fn send_envoy(
         p.envoys_available = p.envoys_available.saturating_sub(1);
     }
     world.add_envoys(actor, city_state, sent as u16);
-    crate::diplomacy::levy::settle(world);
 }
 
 /// Stock rules convenience entry point.

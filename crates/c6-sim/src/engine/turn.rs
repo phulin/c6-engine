@@ -72,7 +72,11 @@ impl Simulator {
             })
         };
         if !defeated.is_empty() || self.deltas.entries().iter().any(minor_diplomacy) {
-            diplomacy::war::align_minors(&mut self.state.world_mut(&mut self.deltas), events);
+            diplomacy::war::align_minors(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                events,
+            );
         }
         for pid in defeated {
             events.push(GameEvent::PlayerEliminated { player: pid });
@@ -80,7 +84,7 @@ impl Simulator {
 
         if !self.state.diplomacy().levies().is_empty() {
             let mut world = self.state.world_mut(&mut self.deltas);
-            crate::diplomacy::levy::settle(&mut world);
+            crate::diplomacy::levy::settle_with_rules(&self.rules, &mut world);
         }
 
         // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
@@ -455,11 +459,17 @@ impl Simulator {
                     .players()
                     .get(actor)
                     .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
-                    && let Some(mut p) = world.player_mut(actor)
                 {
+                    let mut p = world.player_mut(actor).unwrap();
+                    let before = p.ambassador();
                     p.advance_governors();
+                    let changed = p.ambassador() != before;
+                    drop(p);
+                    if changed {
+                        diplomacy::war::align_minors(&self.rules, &mut world, events);
+                    }
                 }
-                diplomacy::levy::settle(&mut world);
+                diplomacy::levy::settle_with_rules(&self.rules, &mut world);
                 diplomacy::statements::settle(&mut world, actor, events);
                 diplomacy::weariness::settle(&mut world, actor);
                 crate::climate::reset_consumption(&mut world, actor);

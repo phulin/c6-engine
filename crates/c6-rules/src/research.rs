@@ -254,6 +254,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 n.key,
                 "diplomatic_service" | "nationalism" | "ideology" | "cold_war"
             ),
+            enforces_borders: n.key == "early_empire",
             unlocks_flanking: n.key == "military_tradition",
             envoy_grant: match n.key {
                 "mysticism" | "military_tradition" | "theology" | "naval_tradition"

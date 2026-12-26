@@ -275,7 +275,7 @@ pub(super) fn settle(
                 let loyalty = city.loyalty_q8();
                 ownership::transfer(rules, w, id, former_owner, 100);
                 w.edit_city(id, |c| c.set_loyalty_q8(loyalty));
-                ownership::evacuate_center(rules, w, id);
+                crate::movement::borders::transferred(rules, w, id, false);
                 economy::reassign_citizens(rules, w, id);
                 for (observer, amount) in ledger {
                     if w.state().players().get(observer).is_some_and(|p| p.alive)

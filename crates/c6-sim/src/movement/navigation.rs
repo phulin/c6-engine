@@ -294,10 +294,12 @@ impl Navigation {
             if s.is_at_war(actor, id) {
                 self.war.insert(id.index());
             }
-            if id == actor
-                || self.war.contains(id.index())
-                || s.diplomacy().has_open_borders(id, actor)
-            {
+            // An observed threat estimate must not inspect the border
+            // enforcement of an unrelated, unmet third party.
+            let known = view
+                .observer()
+                .is_none_or(|o| o == id || s.diplomacy().has_met(o, id));
+            if !known || super::borders::can_enter(r, s, actor, Some(id)) {
                 self.open.insert(id.index());
             }
         }
@@ -644,11 +646,8 @@ impl Navigation {
     }
 
     #[inline]
-    fn enemy_city(&self, i: usize) -> bool {
-        self.sites[i].defensible
-            && self.sites[i]
-                .owner
-                .is_some_and(|id| self.war.contains(id.index()))
+    fn guarded(&self, i: usize) -> Option<bool> {
+        self.sites[i].guarded(self.actor?, |id| self.war.contains(id.index()))
     }
 
     #[inline]
@@ -660,7 +659,7 @@ impl Navigation {
             dir,
             closed: !self.allowed(to),
             owner: self.sites[i].owner,
-            enemy_city: self.enemy_city(i),
+            guarded: self.guarded(i),
             occupants: self.occupants[i],
         }
     }
@@ -694,7 +693,10 @@ impl Navigation {
         let mut step = if dir == 6 {
             if embarked
                 || profile.lead.domain != Domain::Land
-                || self.enemy_city(i)
+                || [Some(profile.lead), profile.escort]
+                    .into_iter()
+                    .flatten()
+                    .any(|m| m.tunnel_blocked(self.guarded(i), self.sites[i].owner))
                 || self.occupants[i].blocks_tunnel(profile.formations)
             {
                 return None;

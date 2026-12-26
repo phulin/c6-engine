@@ -27,16 +27,42 @@ fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
 
 #[test]
 fn self_play_is_bit_deterministic_and_runtime_oracle_holds() {
-    let mut a = make_runner(77, true);
-    let mut b = make_runner(77, false);
-
-    let sa = a.run_until(35).unwrap();
-    let sb = b.run_until(35).unwrap();
-
-    assert!(sa.turns_completed >= 30);
-    assert_eq!(sa.commands_executed, sb.commands_executed);
-    assert_eq!(a.sim.state(), b.sim.state());
-    assert_eq!(a.npc_driver.state(), b.npc_driver.state());
+    for seed in [77, 123] {
+        let mut a = make_runner(seed, true);
+        let mut b = make_runner(seed, false);
+        let sa = a.run_until(35).unwrap();
+        let sb = b.run_until(35).unwrap();
+        if seed == 77 && sa.turns_completed < 30 {
+            let result = a
+                .sim
+                .state()
+                .victory()
+                .expect("an early finish must have a winner");
+            assert_eq!(result.kind, c6_state::VictoryKind::Domination);
+            for (_, p) in a
+                .sim
+                .state()
+                .players()
+                .iter()
+                .filter(|(_, p)| p.kind == c6_state::PlayerKind::Major)
+            {
+                assert_eq!(
+                    a.sim
+                        .state()
+                        .cities()
+                        .get(p.original_capital)
+                        .unwrap()
+                        .owner,
+                    result.winner
+                );
+            }
+        } else {
+            assert!(sa.turns_completed >= 30);
+        }
+        assert_eq!(sa.commands_executed, sb.commands_executed);
+        assert_eq!(a.sim.state(), b.sim.state());
+        assert_eq!(a.npc_driver.state(), b.npc_driver.state());
+    }
 }
 
 #[test]

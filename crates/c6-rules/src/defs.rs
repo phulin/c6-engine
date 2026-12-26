@@ -669,6 +669,7 @@ pub struct CivicDef {
     pub barbarian_free: bool,
     pub grants_spy: bool,
     pub unlocks_flanking: bool,
+    pub enforces_borders: bool,
     pub unlocks_formation: Option<MilitaryFormation>,
     pub envoy_grant: u8,
     pub trade_routes: u8,

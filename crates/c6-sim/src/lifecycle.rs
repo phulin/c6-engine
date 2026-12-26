@@ -231,7 +231,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
         };
         if p.alive && !survives(rules, world.state(), p) {
             // Recall borrowed forces before destroying the defeated player's army.
-            crate::diplomacy::levy::recall_for(world, pid);
+            crate::diplomacy::levy::recall_for(rules, world, pid);
             let p = world.state().players().get(pid).unwrap();
             // Remove all remaining units of the defeated player.
             let units = p.units.clone();

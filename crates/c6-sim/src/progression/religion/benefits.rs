@@ -161,7 +161,6 @@ pub(crate) fn change(
         let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
         if n > 0 {
             w.add_envoys(actor, owner, n as u16);
-            crate::diplomacy::levy::settle(w);
         }
     }
     Some(religion)

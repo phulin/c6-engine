@@ -549,7 +549,6 @@ impl Simulator {
                     actor,
                     progression::ages::Moment::GovernorPromoted(promotion.governor()),
                 );
-                diplomacy::levy::settle(&mut world);
             }
             Plan::AssignGovernor { governor, city } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -568,7 +567,6 @@ impl Simulator {
                         progression::ages::Moment::GovernorAppointed,
                     );
                 }
-                diplomacy::levy::settle(&mut world);
             }
             Plan::SetProduction {
                 city,
@@ -642,6 +640,7 @@ impl Simulator {
                     p.policy_unlocked_this_turn = true;
                     p.active_policies.clear();
                 }
+                movement::borders::policies(&self.rules, &mut world, actor);
                 progression::ages::record_with_rules(
                     &self.rules,
                     &mut world,
@@ -655,6 +654,7 @@ impl Simulator {
                     p.active_policies = policies;
                     p.policy_unlocked_this_turn = false;
                 }
+                movement::borders::policies(&self.rules, &mut world, actor);
             }
             Plan::Launch(strike) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -737,7 +737,7 @@ impl Simulator {
             }
             Plan::MakePeace(target) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::war::peace(&mut world, actor, target, &mut events);
+                diplomacy::war::peace(&self.rules, &mut world, actor, target, &mut events);
             }
             Plan::Levy(cs, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

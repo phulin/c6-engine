@@ -1,0 +1,241 @@
+//! Directional territory access and XP2 forced relocations.
+use super::placement;
+use crate::modifiers::{EvalContext, has_flag};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
+use c6_rules::{CompiledRules, Domain, FormationClass, RuleFlag, UnitClass, UnitDef};
+use c6_state::{GameState, PlayerKind, WorldMut};
+
+fn enforces(r: &CompiledRules, s: &GameState, host: PlayerId) -> bool {
+    r.border_civic
+        .is_some_and(|civic| s.players().get(host).is_some_and(|p| p.has_civic(civic)))
+}
+
+fn influence_pass(
+    r: &CompiledRules,
+    s: &GameState,
+    guest: PlayerId,
+    patron: Option<PlayerId>,
+) -> bool {
+    patron == Some(guest)
+        || has_flag(
+            r,
+            s,
+            RuleFlag::CityStateOpenBorders,
+            &EvalContext::for_player(guest),
+        )
+}
+
+/// Enforcement is independent of diplomatic access. Before Early Empire a
+/// visitor does not need an agreement, but gets no treaty benefits either.
+#[inline]
+pub(super) fn can_enter(
+    r: &CompiledRules,
+    s: &GameState,
+    guest: PlayerId,
+    host: Option<PlayerId>,
+) -> bool {
+    let Some(host) = host else {
+        return true;
+    };
+    guest == host
+        || s.is_at_war(guest, host)
+        || s.diplomacy().has_open_borders(host, guest)
+        || !enforces(r, s, host)
+        || (s
+            .players()
+            .get(host)
+            .is_some_and(|p| p.kind == PlayerKind::CityState)
+            && influence_pass(r, s, guest, s.suzerain(host)))
+}
+
+pub(super) fn exempt(def: &UnitDef) -> bool {
+    def.flags.ignores_closed_borders || def.flags.is_trader || def.flags.spy
+}
+
+#[derive(Clone, Copy)]
+enum Exclusion {
+    Territory(PlayerId),
+    Transferred(CityId),
+    Flipped(CityId),
+    Tile(PlotId),
+}
+impl Exclusion {
+    fn contains(self, s: &GameState, p: PlotId) -> bool {
+        match self {
+            Self::Territory(owner) => s.board().owner(p) == Some(owner),
+            Self::Flipped(city) | Self::Transferred(city) => s.board().city_owner(p) == Some(city),
+            Self::Tile(center) => center == p,
+        }
+    }
+}
+
+/// Diplomacy leaves stranded formations where they are. Transfer of a city
+/// uses the placement manager's kill-on-failure rule instead.
+fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, zone: Exclusion) {
+    let s = w.state();
+    let Some(u) = s.units().get(id) else {
+        return;
+    };
+    if !zone.contains(s, u.plot) {
+        return;
+    }
+    let def = r.unit(u.kind);
+    if def.domain == Domain::Air
+        || def.flags.spy
+        || def.flags.is_trader
+        || (u.escort.is_some() && def.formation != FormationClass::LandCombat)
+    {
+        return;
+    }
+    let must_leave = !exempt(def) && !matches!(zone, Exclusion::Flipped(_) | Exclusion::Tile(_));
+    if !must_leave && placement::legal_here(r, s, u) {
+        return;
+    }
+    if let Some(dest) = placement::alternate(r, s, u, |p| must_leave && zone.contains(s, p)) {
+        placement::relocate(r, w, id, dest);
+    } else if matches!(zone, Exclusion::Transferred(_) | Exclusion::Flipped(_)) {
+        w.remove_unit(id);
+    }
+}
+
+fn visitor(r: &CompiledRules, w: &mut WorldMut<'_>, guest: PlayerId, zone: Exclusion) {
+    let Some(p) = w.state().players().get(guest).filter(|p| p.alive) else {
+        return;
+    };
+    // Territorial expulsion never removes units, so roster indices are stable.
+    for i in 0..p.units.len() {
+        let unit = w.state().players().get(guest).unwrap().units[i];
+        expel(r, w, unit, zone);
+    }
+}
+
+pub(crate) fn war_change(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    visitor(r, w, a, Exclusion::Territory(b));
+    visitor(r, w, b, Exclusion::Territory(a));
+}
+
+pub(crate) fn closed(r: &CompiledRules, w: &mut WorldMut<'_>, host: PlayerId, guest: PlayerId) {
+    if !w.state().is_at_war(host, guest) && !w.state().diplomacy().has_open_borders(host, guest) {
+        visitor(r, w, guest, Exclusion::Territory(host));
+    }
+}
+
+pub(crate) fn enforce(r: &CompiledRules, w: &mut WorldMut<'_>, host: PlayerId) {
+    if !enforces(r, w.state(), host) {
+        return;
+    }
+    for i in 0..w.state().players().slot_count() {
+        let guest = PlayerId::from_index(i);
+        if !can_enter(r, w.state(), guest, Some(host)) {
+            visitor(r, w, guest, Exclusion::Territory(host));
+        }
+    }
+}
+
+pub(crate) fn liberated(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
+    let c = w.state().cities().get(city).unwrap();
+    if w.state().players().get(c.owner).unwrap().kind == PlayerKind::Major {
+        closed(r, w, c.owner, actor);
+    } else {
+        visitor(r, w, actor, Exclusion::Tile(c.plot));
+    }
+}
+
+pub(crate) fn transferred(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    culture_flip: bool,
+) {
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let zone = if culture_flip {
+        Exclusion::Flipped(city)
+    } else {
+        Exclusion::Transferred(city)
+    };
+    let mut units: Vec<_> = s
+        .units()
+        .iter()
+        .filter(|(_, u)| u.owner != c.owner && zone.contains(s, u.plot))
+        .map(|(id, u)| (u.plot, s.arrival_order(id), id))
+        .collect();
+    units.sort_unstable_by_key(|&(p, order, _)| (p.index(), order));
+    for (_, _, id) in units {
+        expel(r, w, id, zone);
+    }
+}
+
+/// Maintain a single grant for a city-state even when suzerainty and
+/// Gunboat Diplomacy overlap. Only loss of the last grant closes the border.
+pub(crate) fn minor(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    host: PlayerId,
+    patron: Option<PlayerId>,
+) {
+    for i in 0..w.state().players().slot_count() {
+        let guest = PlayerId::from_index(i);
+        let s = w.state();
+        if !s
+            .players()
+            .get(guest)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        {
+            continue;
+        }
+        let grant = !s.is_at_war(guest, host)
+            && s.players().get(guest).unwrap().alive
+            && influence_pass(r, s, guest, patron);
+        if s.diplomacy().has_open_borders(host, guest) != grant {
+            w.set_open_borders(host, guest, grant);
+            if !grant {
+                closed(r, w, host, guest);
+            }
+        }
+    }
+}
+
+pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    for i in 0..w.state().players().slot_count() {
+        let host = PlayerId::from_index(i);
+        if w.state()
+            .players()
+            .get(host)
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
+        {
+            minor(r, w, host, w.state().suzerain(host));
+        }
+    }
+    if has_flag(
+        r,
+        w.state(),
+        RuleFlag::BlockRockBands,
+        &EvalContext::for_player(actor),
+    ) {
+        for i in 0..w.state().units().slot_count() {
+            let id = UnitId::from_index(i);
+            if w.state().units().get(id).is_some_and(|u| {
+                u.owner != actor
+                    && r.unit(u.kind).promotion_class == UnitClass::RockBand
+                    && w.state().board().owner(u.plot) == Some(actor)
+            }) && let Some(to) =
+                placement::alternate(r, w.state(), w.state().units().get(id).unwrap(), |_| false)
+            {
+                placement::relocate(r, w, id, to);
+            }
+        }
+    }
+}
+
+pub(crate) fn changed_command(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    let s = w.state();
+    let unit = s.units().get(id).unwrap();
+    if !placement::legal_here(r, s, unit) {
+        if let Some(to) = placement::alternate(r, s, unit, |_| false) {
+            placement::relocate(r, w, id, to);
+        } else {
+            w.remove_unit(id);
+        }
+    }
+}

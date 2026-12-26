@@ -69,5 +69,4 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
             w.remove_envoys(id, minor, lost);
         }
     }
-    crate::diplomacy::levy::settle(w);
 }

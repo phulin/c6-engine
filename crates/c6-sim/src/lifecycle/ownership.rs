@@ -3,9 +3,9 @@ use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
 };
-use c6_core::{CityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, Domain, StockIds};
-use c6_state::{GameState, Player, PlayerKind, StandingOrder, WorldMut};
+use c6_core::{CityId, PlayerId};
+use c6_rules::{CompiledRules, StockIds};
+use c6_state::{GameState, Player, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,66 +161,6 @@ fn transfer_with_identity(
     crate::traits::acquired(rules, world, recipient, city);
 }
 
-// Displace the former garrison to the nearest legal tile, breaking ties by plot ID.
-// Read authoritative positions since prior expulsions may not yet be spatially synced.
-pub(crate) fn evacuate_center(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
-    let c = world.state().cities().get(city).unwrap();
-    let center = c.plot;
-    let displaced: Vec<_> = world
-        .state()
-        .units()
-        .iter()
-        .filter(|(_, u)| u.plot == center && u.owner != c.owner)
-        .map(|(id, _)| id)
-        .collect();
-    for uid in displaced {
-        let state = world.state();
-        let unit = state.units().get(uid).unwrap();
-        let def = rules.unit(unit.kind);
-        let board = state.board();
-        let dest = (0..board.plot_count())
-            .map(|i| PlotId::new(i as u32))
-            .filter(|&plot| {
-                if plot == center
-                    || !movement::can_enter_territory(state, unit.owner, board.owner(plot))
-                    || state
-                        .city_at_plot(plot)
-                        .is_some_and(|(_, c)| c.owner != unit.owner)
-                {
-                    return false;
-                }
-                match def.domain {
-                    Domain::Land if !board.is_passable_land(plot) => return false,
-                    Domain::Sea
-                        if !board.terrain(plot).is_water()
-                            || board.feature(plot) == c6_rules::Feature::Ice =>
-                    {
-                        return false;
-                    }
-                    Domain::Air if state.city_at_plot(plot).is_none() => return false,
-                    _ => {}
-                }
-                !state.units().iter().any(|(_, other)| {
-                    other.plot == plot
-                        && (state.is_at_war(unit.owner, other.owner)
-                            || rules.unit(other.kind).formation == def.formation)
-                })
-            })
-            .min_by_key(|&plot| board.geometry().distance(center, plot));
-        if let Some(plot) = dest {
-            world.move_unit(uid, plot);
-            crate::world::activate_site(rules, world, plot, Some(uid));
-            world.edit_unit(uid, |u| {
-                u.embarked = false;
-                u.fortified_turns = 0;
-                u.standing_order = StandingOrder::None;
-            });
-        } else {
-            world.remove_unit(uid);
-        }
-    }
-}
-
 pub(crate) fn resolve(
     rules: &CompiledRules,
     ids: StockIds,
@@ -259,6 +199,7 @@ pub(crate) fn resolve(
                     c.owner_before_occupation = Some(previous);
                     c.occupied = occupied;
                 });
+                movement::borders::enforce(rules, world, actor);
             }
         }
         CaptureDisposition::Raze => {
@@ -279,8 +220,8 @@ pub(crate) fn resolve(
                 c.owner_before_occupation = Some(recipient);
             });
             world.set_met(actor, recipient);
+            movement::borders::liberated(rules, world, city, actor);
             conquest::liberate(world, city, actor);
-            evacuate_center(rules, world, city);
             economy::reassign_citizens(rules, world, city);
         }
     }
@@ -349,7 +290,7 @@ fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -
 
 fn change_allegiance(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId, to: PlayerId) {
     transfer_with_identity(rules, world, city, to, 100);
-    evacuate_center(rules, world, city);
+    movement::borders::transferred(rules, world, city, true);
     economy::reassign_citizens(rules, world, city);
 }
 

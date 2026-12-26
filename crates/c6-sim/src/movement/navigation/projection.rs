@@ -223,7 +223,10 @@ fn project(
                 Site::new(
                     m.owner(),
                     imp,
-                    active,
+                    m.district_kind
+                        .is_some()
+                        .then(|| r.district(m.district_kind)),
+                    active.is_some(),
                     m.navigation & RememberedPlot::NO_GARRISON == 0,
                 ),
             )

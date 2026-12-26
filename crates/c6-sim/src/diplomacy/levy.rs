@@ -64,9 +64,14 @@ pub fn cost(
     (cost > 0).then_some(cost * i64::from(100 - discount.clamp(0, 100)) / 100)
 }
 
-fn hand_over(world: &mut WorldMut<'_>, id: UnitId, recipient: PlayerId) {
+fn hand_over(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId, recipient: PlayerId) {
     world.transfer_unit(id, recipient);
-    world.edit_unit(id, |u| u.standing_order = StandingOrder::None);
+    world.edit_unit(id, |u| {
+        u.standing_order = StandingOrder::None;
+        u.movement = c6_core::MovementPoints::ZERO;
+        u.fortified_turns = 0;
+    });
+    crate::movement::borders::changed_command(rules, world, id);
 }
 
 pub(crate) fn apply(
@@ -81,8 +86,10 @@ pub(crate) fn apply(
         .collect();
     world.player_mut(commander).unwrap().gold -= cost;
     for &id in &units {
-        hand_over(world, id, commander);
+        hand_over(rules, world, id, commander);
     }
+    let mut units = units;
+    units.retain(|id| world.state().units().get(*id).is_some());
     world.add_levy(Levy {
         commander,
         city_state,
@@ -91,7 +98,7 @@ pub(crate) fn apply(
     });
 }
 
-fn recall(world: &mut WorldMut<'_>, index: usize) {
+fn recall(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
     let levy = world.remove_levy(index);
     let living = world
         .state()
@@ -106,7 +113,7 @@ fn recall(world: &mut WorldMut<'_>, index: usize) {
             .is_some_and(|u| u.owner == levy.commander)
         {
             if living {
-                hand_over(world, id, levy.city_state);
+                hand_over(rules, world, id, levy.city_state);
             } else {
                 world.remove_unit(id);
             }
@@ -114,16 +121,19 @@ fn recall(world: &mut WorldMut<'_>, index: usize) {
     }
 }
 
-pub(crate) fn recall_for(world: &mut WorldMut<'_>, defeated: PlayerId) {
+pub(crate) fn recall_for(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated: PlayerId) {
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let l = &world.state().diplomacy().levies()[i];
         if l.commander == defeated || l.city_state == defeated {
-            recall(world, i);
+            recall(rules, world, i);
         }
     }
 }
 
 pub fn settle(world: &mut WorldMut<'_>) {
+    settle_with_rules(c6_rules::stock_rules().0, world)
+}
+pub(crate) fn settle_with_rules(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let state = world.state();
         let l = &state.diplomacy().levies()[i];
@@ -132,7 +142,7 @@ pub fn settle(world: &mut WorldMut<'_>) {
             || state.suzerain(l.city_state) != Some(l.commander)
             || !state.players().get(l.city_state).is_some_and(|p| p.alive)
         {
-            recall(world, i);
+            recall(rules, world, i);
         }
     }
 }
