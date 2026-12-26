@@ -14,6 +14,7 @@ mod player;
 mod structures;
 pub use player::PlayerEdit;
 mod orders;
+mod terrain;
 mod trade;
 mod tribes;
 mod war;
@@ -25,10 +26,10 @@ use crate::{
     game::GameState,
 };
 use c6_core::{
-    BeliefId, CityId, Direction, DistrictId, EntityId, NaturalWonderKind, PlayerId, PlotId,
-    ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
+    BeliefId, CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng,
+    RouteTier, TradeRouteId, UnitId, WonderKind,
 };
-use c6_rules::{Era, Feature, Terrain};
+use c6_rules::Era;
 pub use war::TeamSetupError;
 
 /// The sight publisher can change fog and memory only.
@@ -699,56 +700,6 @@ impl<'a> WorldMut<'a> {
         };
         update(&mut p.arsenal);
         self.deltas.push(Delta::ArsenalChanged { player });
-    }
-
-    pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
-        let i = plot.index();
-        self.state.board.terrain[i] = terrain;
-        if hills {
-            self.state.board.hills.insert(i);
-        } else {
-            self.state.board.hills.remove(i);
-        }
-        self.deltas.push(Delta::SightGeometryChanged);
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn edit_climate(&mut self, update: impl FnOnce(&mut crate::climate::Climate)) {
-        update(&mut self.state.climate);
-        self.deltas.push(Delta::ClimateChanged);
-    }
-
-    pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
-        self.track_volcano(plot, feature);
-        if self.state.board.feature(plot) != feature
-            && let Some(owner) = self.state.board.owner(plot)
-            && self.state.players.iter().any(|(id, p)| {
-                p.alive
-                    && p.kind == crate::PlayerKind::Barbarian
-                    && id != owner
-                    && self.state.diplomacy.has_met(id, owner)
-            })
-        {
-            // XP2 dispatches FeatureRemoved for any feature change and
-            // records a separate forest placement on a woods change.
-            self.edit_climate(|c| {
-                c.removed_features += 1;
-                c.planted_woods += i32::from(feature == Feature::Woods);
-            });
-        }
-        self.state.board.feature[plot.index()] = feature;
-        self.deltas.push(Delta::SightGeometryChanged);
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn set_resource(&mut self, plot: PlotId, resource: ResourceKind) {
-        self.state.board.resource[plot.index()] = resource;
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
-        self.state.board.natural_wonder[plot.index()] = wonder;
-        self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {

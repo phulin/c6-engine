@@ -676,10 +676,11 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("statue_of_zeus", "Statue of Zeus", Civic("military_training"), 400, 0, 0, Yields::whole(0,0,3,0,0,0), false, false, false, "encampment", "", "", &[id("barracks")]);
     wonder!("torre_de_belem", "Torre de Belém", Civic("mercantilism"), 920, 0, 0, Yields::whole(0,0,5,0,0,0), false, false, false, "harbor", "", "", &[]);
     wonder!("biosphere", "Biosphère", Tech("synthetic_materials"), 1740, 0, 0, Yields::ZERO, false, true, false, "neighborhood", "", "", &[]);
+    r.forest_planting=Some(conservation);
     // Old-growth woods gain appeal when the owner unlocks planting.
     r.global_modifiers.push(ModifierDef{
         target:TargetKind::Plot, channel:Channel::Appeal, op:ModifierOp::Add(1),
-        predicate:Predicate::All(vec![Predicate::Feature(Feature::Woods),Predicate::HasCivic(conservation)]),
+        predicate:Predicate::All(vec![Predicate::OldGrowthWoods,Predicate::HasCivic(conservation)]),
     });
     let preserve=district_id("preserve");
     let exclusions = [

@@ -977,6 +977,8 @@ mod engineering;
 mod escorts;
 #[path = "phase4/exchanges.rs"]
 mod exchanges;
+#[path = "phase4/forestry.rs"]
+mod forestry;
 #[path = "phase4/future.rs"]
 mod future;
 #[path = "phase4/governors.rs"]

@@ -661,6 +661,10 @@ pub(super) fn predicate_matches(
             .get(ctx.player)
             .is_some_and(|p| p.has_civic(*civic)),
         Predicate::Terrain(t) => ctx.plot.is_some_and(|p| state.board().terrain(p) == *t),
+        Predicate::OldGrowthWoods => ctx.plot.is_some_and(|p| {
+            state.board().feature(p) == c6_rules::Feature::Woods
+                && !state.board().has_feature_been_added(p)
+        }),
         Predicate::Feature(f) => ctx.plot.is_some_and(|p| state.board().feature(p) == *f),
         Predicate::Hills => ctx.plot.is_some_and(|p| state.board().is_hills(p)),
         Predicate::UnitDomain(dom) => {

@@ -129,4 +129,5 @@ pub enum Predicate {
     Any(Vec<Predicate>),
     UnitFlanked,
     SuzerainOf(crate::CityState),
+    OldGrowthWoods,
 }

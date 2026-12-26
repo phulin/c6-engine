@@ -74,6 +74,8 @@ pub struct Board {
     pub(crate) hills: BitSet,
     #[serde(with = "crate::sparse")]
     pub(crate) feature: Vec<Feature>,
+    /// XP2 keeps the planting bit even after the forest is cleared.
+    pub(crate) feature_added: BitSet,
     #[serde(with = "crate::sparse")]
     pub(crate) resource: Vec<ResourceKind>,
     #[serde(with = "crate::sparse")]
@@ -131,6 +133,7 @@ impl Board {
             terrain: vec![default_terrain; n],
             hills: BitSet::new(n),
             feature: vec![Feature::None; n],
+            feature_added: BitSet::new(n),
             resource: vec![ResourceKind::NONE; n],
             natural_wonder: vec![NaturalWonderKind::NONE; n],
             owner: vec![PlayerId::NONE; n],
@@ -176,6 +179,11 @@ impl Board {
     #[inline]
     pub fn is_hills(&self, plot: PlotId) -> bool {
         self.hills.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn has_feature_been_added(&self, plot: PlotId) -> bool {
+        self.feature_added.contains(plot.index())
     }
 
     #[inline]

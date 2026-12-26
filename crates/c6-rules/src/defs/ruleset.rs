@@ -28,6 +28,8 @@ pub struct Ruleset {
     #[serde(default)]
     pub global_modifiers: Vec<ModifierDef>,
     pub feature_removal: Vec<(Feature, HarvestDef)>,
+    #[serde(default)]
+    pub forest_planting: Option<c6_core::CivicKind>,
     pub name: String,
     pub boost_percent: i32,
     pub units: Vec<UnitDef>,

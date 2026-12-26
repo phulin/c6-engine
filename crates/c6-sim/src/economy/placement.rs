@@ -27,6 +27,13 @@ pub(super) fn clearing(
         match feature {
             Feature::None | Feature::VolcanicSoil | Feature::Floodplains => false,
             Feature::Lake if b.terrain(plot).is_water() => false,
+            _ if state
+                .congress()
+                .outcome(c6_state::congress::Target::Feature(feature))
+                == Some(true) =>
+            {
+                return Err("feature removal prohibited by Congress");
+            }
             _ if rules
                 .feature_removal
                 .iter()

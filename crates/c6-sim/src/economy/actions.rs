@@ -427,6 +427,7 @@ pub enum BuilderAction {
     HarvestResource,
     RepairImprovement,
     RemoveImprovement,
+    PlantForest,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -515,19 +516,50 @@ pub fn prepare_builder_action(
         }
         return Ok(plan);
     }
-    if action == BuilderAction::HarvestResource
-        && rules.unit(u.kind).formation != c6_rules::FormationClass::Civilian
+    let def = rules.unit(u.kind);
+    if def.great_person || b.owner(plot) != Some(actor) {
+        return Err("requires a builder on an owned plot");
+    }
+    if action != BuilderAction::RemoveFeature && def.formation != c6_rules::FormationClass::Civilian
     {
         return Err("requires a civilian builder");
+    }
+    if b.improvement(plot).is_some() || b.has_village(plot) || b.has_camp(plot) {
+        return Err("remove improvement first");
+    }
+    if action == BuilderAction::PlantForest {
+        if b.is_flooded(plot)
+            || b.has_structure(plot)
+            || b.natural_wonder(plot).is_some()
+            || b.feature(plot) != c6_rules::Feature::None
+            || !matches!(
+                b.terrain(plot),
+                c6_rules::Terrain::Grassland
+                    | c6_rules::Terrain::Plains
+                    | c6_rules::Terrain::Tundra
+            )
+        {
+            return Err("cannot plant woods here");
+        }
+        let player = state.players().get(actor).ok_or("unknown owner")?;
+        if b.resource(plot)
+            .is_some_and(|k| player.sees_resource(rules.resource(k)))
+        {
+            return Err("visible resource");
+        }
+        if !rules.forest_planting.is_some_and(|c| player.has_civic(c)) {
+            return Err("missing planting civic");
+        }
+        return Ok(plan);
     }
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    if plan.city.is_none() || b.owner(plot) != Some(actor) || b.has_structure(plot) {
-        return Err("requires an owned plot without a district or wonder");
+    if plan.city.is_none() || state.city_at_plot(plot).is_some() {
+        return Err("requires a city-owned plot outside the city center");
     }
-    if b.improvement(plot).is_some() {
-        return Err("remove improvement first");
+    if action == BuilderAction::RemoveFeature && b.has_structure(plot) {
+        return Err("district or wonder blocks removal");
     }
     if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
         return Err("resource harvest prohibited");
@@ -554,6 +586,9 @@ pub fn prepare_builder_action(
         .is_some_and(|p| p.has_tech(harvest.tech))
     {
         return Err("missing harvest technology");
+    }
+    if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
+        return Ok(plan);
     }
     let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
     // Both removals and harvests truncate to whole yields before the local bonus.
@@ -615,6 +650,7 @@ pub fn apply_builder_action(
             world.set_improvement(plan.plot, c6_core::ImprovementKind::NONE);
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }
+        BuilderAction::PlantForest => world.plant_forest(plan.plot),
         BuilderAction::RemoveFeature => world.set_feature(plan.plot, c6_rules::Feature::None),
         BuilderAction::HarvestResource => {
             world.set_resource(plan.plot, c6_core::ResourceKind::NONE)

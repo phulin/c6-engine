@@ -330,6 +330,39 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 }
 
 #[test]
+fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
+    let (r, ids) = stock_rules();
+    let (sim, (city, builder)) = pair(|w, city, _| {
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(ids.mining);
+        p.insert_tech(ids.writing);
+        w.plant_forest(plot(3));
+        (city, spawn(w, A, ids.builder, 3))
+    });
+    let choice = Feature(c6_rules::Feature::Woods);
+    let item = ProductionItem::District {
+        kind: ids.campus,
+        plot: plot(3),
+    };
+    let blocked = enact(&sim, &[(choice, true)]);
+    assert!(economy::can_produce(r, blocked.state(), city, item).is_err());
+    let mut encouraged = enact(&sim, &[(choice, false)]);
+    economy::can_produce(r, encouraged.state(), city, item).unwrap();
+    let action = c6_sim::BuilderAction::RemoveFeature;
+    let plan = economy::actions::prepare_builder_action(r, encouraged.state(), A, builder, action)
+        .unwrap();
+    assert_eq!(plan.yields, c6_core::Yields::ZERO);
+    let gold = encouraged.state().players().get(A).unwrap().gold;
+    encouraged
+        .execute(
+            A,
+            Command::Unit(UnitOrder::BuilderAction { builder, action }),
+        )
+        .unwrap();
+    assert_eq!(encouraged.state().players().get(A).unwrap().gold, gold);
+}
+
+#[test]
 fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
     let (r, ids) = stock_rules();

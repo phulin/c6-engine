@@ -1,0 +1,61 @@
+//! Changes to terrain, features and resources.
+use super::{Delta, WorldMut};
+use c6_core::{NaturalWonderKind, PlotId, ResourceKind};
+use c6_rules::{Feature, Terrain};
+
+impl WorldMut<'_> {
+    pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
+        let i = plot.index();
+        self.state.board.terrain[i] = terrain;
+        if hills {
+            self.state.board.hills.insert(i);
+        } else {
+            self.state.board.hills.remove(i);
+        }
+        self.deltas.push(Delta::SightGeometryChanged);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn edit_climate(&mut self, update: impl FnOnce(&mut crate::climate::Climate)) {
+        update(&mut self.state.climate);
+        self.deltas.push(Delta::ClimateChanged);
+    }
+
+    pub fn plant_forest(&mut self, plot: PlotId) {
+        self.state.board.feature_added.insert(plot.index());
+        self.set_feature(plot, Feature::Woods);
+    }
+
+    pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
+        self.track_volcano(plot, feature);
+        if self.state.board.feature(plot) != feature
+            && let Some(owner) = self.state.board.owner(plot)
+            && self.state.players.iter().any(|(id, p)| {
+                p.alive
+                    && p.kind == crate::PlayerKind::Barbarian
+                    && id != owner
+                    && self.state.diplomacy.has_met(id, owner)
+            })
+        {
+            // XP2 dispatches FeatureRemoved for any feature change and
+            // records a separate forest placement on a woods change.
+            self.edit_climate(|c| {
+                c.removed_features += 1;
+                c.planted_woods += i32::from(feature == Feature::Woods);
+            });
+        }
+        self.state.board.feature[plot.index()] = feature;
+        self.deltas.push(Delta::SightGeometryChanged);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn set_resource(&mut self, plot: PlotId, resource: ResourceKind) {
+        self.state.board.resource[plot.index()] = resource;
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
+        self.state.board.natural_wonder[plot.index()] = wonder;
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+}
