@@ -195,6 +195,9 @@ pub(crate) fn check_attack_readiness(
     if matches!(mode, AttackMode::Bombard | AttackMode::Ranged)
         && unit.has_moved
         && !def.flags.can_attack_after_moving
+        // XP2 tests this unit's maximum moves at the firing hex,
+        // independently of how many movement points were already spent.
+        && crate::movement::allowance(rules,state,unit,unit.plot,unit.embarked) <= MovementPoints::from_whole(u32::from(def.base_movement))
         && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::AttackAfterMoving)
     {
         return Err(CombatError::CannotAttack);

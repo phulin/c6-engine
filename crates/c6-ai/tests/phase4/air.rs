@@ -174,3 +174,6 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
 mod defense;
 #[path = "air/sites.rs"]
 mod sites;
+
+#[path = "air/deployment.rs"]
+mod deployment;

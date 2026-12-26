@@ -408,3 +408,69 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
         );
     }
 }
+
+#[test]
+fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_expert() {
+    let (r, ids) = stock_rules();
+    for (origin, logistics, expert, can_fire) in [
+        (3, false, false, false),
+        (3, true, false, true),
+        (4, true, false, false),
+        (4, false, true, true),
+    ] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 3);
+            found(w, B, 15);
+            spawn(w, A, ids.scout, 7);
+            spawn(w, B, ids.archer, 6);
+            w.set_war(A, B, true);
+            let unit = spawn(w, A, ids.catapult, origin);
+            if logistics {
+                w.player_mut(A).unwrap().active_policies = vec![
+                    r.policies
+                        .iter()
+                        .find(|p| p.key == "logistics")
+                        .unwrap()
+                        .kind,
+                ];
+            }
+            if expert {
+                let promotion = r
+                    .promotions
+                    .iter()
+                    .find(|p| p.key == "expert_crew")
+                    .unwrap()
+                    .kind;
+                w.edit_unit(unit, |u| {
+                    u.promotions.insert(promotion.index());
+                });
+            }
+            unit
+        });
+        let firing = plot(origin + 1);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            v.spatial_queries()
+                .attack_origins(unit, AttackMode::Bombard, plot(6), 1)
+                .contains(&firing),
+            can_fire,
+            "from {origin}, logistics={logistics}, expert={expert}"
+        );
+        sim.execute(A, Command::MoveUnit { unit, to: firing })
+            .unwrap();
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.can_attack(unit, AttackMode::Bombard, plot(6)), can_fire);
+        assert_eq!(
+            sim.execute(
+                A,
+                Command::Attack {
+                    attacker: unit,
+                    mode: AttackMode::Bombard,
+                    plot: plot(6)
+                }
+            )
+            .is_ok(),
+            can_fire
+        );
+    }
+}

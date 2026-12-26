@@ -85,7 +85,7 @@ fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
             .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
 }
 
-fn allowance(
+pub(crate) fn allowance(
     rules: &CompiledRules,
     state: &GameState,
     u: &c6_state::Unit,

@@ -23,6 +23,16 @@ pub fn available_base(
     actor: PlayerId,
     base: Base,
 ) -> Option<PlotId> {
+    base_slot(rules, state, actor, base, None)
+}
+
+fn base_slot(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    base: Base,
+    returning: Option<UnitId>,
+) -> Option<PlotId> {
     let (plot, slots) = match base {
         Base::Center(id) => {
             let c = state.cities().get(id).filter(|c| c.owner == actor)?;
@@ -54,7 +64,25 @@ pub fn available_base(
             )
         }
     };
-    let used = state.flights().iter().filter(|f| f.base == base).count() as i32;
+    // The major-only occupation check refers to the owner of the
+    // district, not the enemy combatant. Carrier slots are independent.
+    if !matches!(base, Base::Carrier(_))
+        && state.players().get(actor)?.kind == c6_state::PlayerKind::Major
+        && state.units().iter().any(|(_, u)| {
+            u.hp > 0
+                && state.is_at_war(actor, u.owner)
+                && rules.unit(u.kind).on_primary_layer()
+                && rules.unit(u.kind).is_combat()
+                && position(rules, state, u) == plot
+        })
+    {
+        return None;
+    }
+    let used = state
+        .flights()
+        .iter()
+        .filter(|f| f.base == base && Some(f.unit) != returning)
+        .count() as i32;
     (used < slots).then_some(plot)
 }
 
@@ -99,26 +127,27 @@ pub fn prepare(
     if def.domain != Domain::Air || u.movement.is_zero() || u.acted_this_turn {
         return Err("aircraft unavailable");
     }
-    let range = u32::from(def.range);
-    let (destination, limit) = match order {
-        Order::Rebase { base, .. } => {
-            if state.flight(id).is_some_and(|f| f.base == base) {
-                return Err("already at base");
-            }
-            (
-                available_base(rules, state, actor, base).ok_or("no available slot")?,
-                range * 2,
-            )
+    let current = position(rules, state, u);
+    let moves = crate::movement::allowance(rules, state, u, current, false).q8() / 256;
+    let flight = state.flight(id).ok_or("aircraft has no base")?;
+    let rebase = |base| {
+        let destination =
+            base_slot(rules, state, actor, base, Some(id)).ok_or("no available slot")?;
+        if destination == current && flight.patrol.is_none() {
+            return Err("already at base");
         }
+        if state.board().geometry().distance(current, destination) > 2 * moves {
+            return Err("out of range");
+        }
+        Ok(destination)
+    };
+    let destination = match order {
+        Order::Rebase { base, .. } => rebase(base)?,
         Order::Patrol { plot, .. } => {
-            if def.class != UnitClass::AirFighter
-                || state.flight(id).is_none()
-                || plot.index() >= state.board().plot_count()
-            {
+            if def.class != UnitClass::AirFighter || plot.index() >= state.board().plot_count() {
                 return Err("invalid patrol");
             }
             let board = state.board();
-            let moves = crate::movement::max_movement(rules, state, id).q8() / 256;
             if !state
                 .players()
                 .get(actor)
@@ -126,32 +155,27 @@ pub fn prepare(
                 .visible
                 .contains(plot.index())
                 || !(board.is_passable_land(plot) || board.is_navigable_water(plot))
-                || board.geometry().distance(position(rules, state, u), plot) > moves
+                || board.geometry().distance(current, plot) > moves
+                || board.geometry().distance(u.plot, plot) > moves
                 || board
                     .owner(plot)
                     .is_some_and(|p| p != actor && !state.diplomacy().get(actor, p).alliance)
                 || state.units().iter().any(|(other, v)| {
                     other != id
+                        && rules.unit(v.kind).layer_mask() == def.layer_mask()
                         && (v.owner != actor || rules.unit(v.kind).formation == def.formation)
                         && position(rules, state, v) == plot
                 })
             {
                 return Err("invalid deployment site");
             }
-            // A redeployment must also remain in reach of the parent base.
-            (plot, moves)
+            plot
         }
         Order::Return { .. } => {
-            state
-                .flight(id)
-                .and_then(|f| f.patrol)
-                .ok_or("not on patrol")?;
-            (u.plot, 0)
+            flight.patrol.ok_or("not on patrol")?;
+            rebase(flight.base)?
         }
     };
-    if state.board().geometry().distance(u.plot, destination) > limit {
-        return Err("out of range");
-    }
     Ok(Plan { order, destination })
 }
 
