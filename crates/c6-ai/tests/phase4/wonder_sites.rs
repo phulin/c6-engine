@@ -27,10 +27,10 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: WonderKind) {
     let d = stock_rules().0.wonder(kind);
     let mut p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
-        p.techs.insert(t.index());
+        p.insert_tech(t);
     }
     if let Some(c) = d.prereq_civic {
-        p.civics.insert(c.index());
+        p.insert_civic(c);
     }
 }
 fn site(kind: WonderKind, x: u32) -> ProductionItem {
@@ -80,10 +80,9 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         w.set_resource(plot(3), ids.wheat);
         assert!(!legal(w.state(), city, k, 3));
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(ids.mining.index());
-        p.techs
-            .insert(rules.resource(ids.wheat).harvest.unwrap().tech.index());
-        p.techs.insert(ids.writing.index());
+        p.insert_tech(ids.mining);
+        p.insert_tech(rules.resource(ids.wheat).harvest.unwrap().tech);
+        p.insert_tech(ids.writing);
         (city, other)
     });
     let item = site(k, 3);
@@ -309,14 +308,13 @@ fn panama_claims_both_connections_and_completes_or_releases_them_together() {
         w.set_terrain(plot(6), Terrain::Grassland, false);
         w.set_resource(plot(6), stock_rules().1.wheat);
         assert!(!legal(w.state(), home, k, 5));
-        w.player_mut(A).unwrap().techs.insert(
+        w.player_mut(A).unwrap().insert_tech(
             stock_rules()
                 .0
                 .resource(stock_rules().1.wheat)
                 .harvest
                 .unwrap()
-                .tech
-                .index(),
+                .tech,
         );
         (home, neighbor, rival)
     });
@@ -461,9 +459,11 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
                 .kind,
         );
         w.set_feature(plot(3), Feature::Woods);
-        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        w.player_mut(A).unwrap().insert_tech(ids.mining);
         assert!(!legal(w.state(), city, k, 3));
-        w.player_mut(A).unwrap().religion = Some(ReligionId::new(0));
+        w.player_mut(A)
+            .unwrap()
+            .set_religion(Some(ReligionId::new(0)));
         assert!(legal(w.state(), city, k, 3));
         w.set_feature(plot(3), Feature::Rainforest);
         assert!(!legal(w.state(), city, k, 3));

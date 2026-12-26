@@ -60,7 +60,7 @@ pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
 }
 
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
-    world.player_mut(actor).unwrap().diplomatic_favor -= vote.cost();
+    *world.player_mut(actor).unwrap().diplomatic_favor_mut() -= vote.cost();
     world.edit_congress(|session| session.ballots.push((actor, vote)));
 }
 
@@ -113,15 +113,15 @@ pub(crate) fn resolve(
                 };
             let mut p = world.player_mut(id).unwrap();
             if v.choice == winner {
-                p.diplomatic_favor = p.diplomatic_favor.saturating_add(refund);
-                p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(1);
+                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
+                p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(1));
             } else {
                 let refund = if v.choice.support == winner.support {
                     v.cost() / 2
                 } else {
                     v.cost()
                 };
-                p.diplomatic_favor = p.diplomatic_favor.saturating_add(refund);
+                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
             }
         }
         events.push(GameEvent::ResolutionPassed(winner));

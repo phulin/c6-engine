@@ -25,7 +25,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             let city = found(w, A, 2);
             found(w, B, 18);
             w.edit_city(city, |c| c.population = 3);
-            w.player_mut(A).unwrap().faith = 5000;
+            w.player_mut(A).unwrap().set_faith(5000);
             city
         });
         sim.execute(
@@ -72,8 +72,10 @@ fn evangelization_controls_worship_and_faith_purchases() {
         w.set_terrain(plot(4), Terrain::Mountain, false);
         w.add_city_building(home, ids.shrine);
         w.add_city_building(home, ids.temple);
-        w.player_mut(A).unwrap().faith = 100_000;
-        w.player_mut(A).unwrap().pantheon = Some(ids.belief_god_of_craftsmen);
+        w.player_mut(A).unwrap().set_faith(100_000);
+        w.player_mut(A)
+            .unwrap()
+            .set_pantheon(Some(ids.belief_god_of_craftsmen));
         (home, spawn(w, A, ids.great_prophet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);
@@ -240,8 +242,8 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
                 plot: plot(4),
             },
         );
-        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
-        w.player_mut(A).unwrap().faith = 100_000;
+        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A).unwrap().set_faith(100_000);
         let prophet = spawn(w, A, ids.great_prophet, 3);
         c6_sim::progression::religion::apply_found_religion(
             w,

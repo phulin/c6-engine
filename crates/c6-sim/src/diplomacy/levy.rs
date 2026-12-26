@@ -87,7 +87,7 @@ pub(crate) fn apply(
     let units: Vec<_> = troops(rules, world.state(), city_state)
         .map(|(id, _)| id)
         .collect();
-    world.player_mut(commander).unwrap().gold -= cost;
+    *world.player_mut(commander).unwrap().gold_mut() -= cost;
     for &id in &units {
         hand_over(rules, world, id, commander);
     }

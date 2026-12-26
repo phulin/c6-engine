@@ -80,28 +80,30 @@ pub fn scaled_research_cost(
     ((base_cost * mult) / 100).max(1) * 100
 }
 
-fn record_tech(p: &mut c6_state::Player, def: &c6_rules::TechDef) {
+fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::TechDef) {
     if def.repeatable && p.has_tech(def.kind) {
-        p.repeated_techs += 1
+        p.repeat_tech()
     }
-    p.techs.insert(def.kind.index());
-    p.diplomatic_victory_points = p
-        .diplomatic_victory_points
-        .saturating_add(def.victory_points);
+    p.insert_tech(def.kind);
+    p.set_diplomatic_victory_points(
+        p.diplomatic_victory_points
+            .saturating_add(def.victory_points),
+    );
 }
-fn record_civic(p: &mut c6_state::Player, def: &c6_rules::CivicDef) {
+fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
     if def.repeatable && p.has_civic(def.kind) {
-        p.repeated_civics += 1
+        p.repeat_civic()
     }
-    p.civics.insert(def.kind.index());
-    p.policy_unlocked_this_turn = true;
-    p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
-    p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
-    p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
-    p.diplomatic_victory_points = p
-        .diplomatic_victory_points
-        .saturating_add(def.victory_points);
-    p.diplomatic_favor = p.diplomatic_favor.saturating_add(def.favor);
+    p.insert_civic(def.kind);
+    p.set_policy_unlocked_this_turn(true);
+    p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
+    p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
+    p.set_governor_titles(p.governor_titles.saturating_add(def.governor_titles));
+    p.set_diplomatic_victory_points(
+        p.diplomatic_victory_points
+            .saturating_add(def.victory_points),
+    );
+    p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(def.favor));
 }
 
 /// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.
@@ -133,19 +135,18 @@ pub fn boost_tech(
     );
     let boost = boosts::amount(cost, rules.boost_percent, extra);
     let mut p = world.player_mut(actor).unwrap();
-    p.tech_boosts.insert(tech.index());
-    let slot = &mut p.tech_progress[tech.index()];
+    p.tech_boosts_mut().insert(tech.index());
+    let slot = &mut p.tech_progress_mut()[tech.index()];
     *slot = (*slot + boost).min(cost);
     let completed = *slot >= cost;
     if completed {
         record_tech(&mut p, def);
-        p.district_discounts = None;
+        p.set_district_discounts(None);
         if p.current_tech == Some(tech) {
-            p.current_tech = None;
+            p.set_current_tech(None);
         }
-        p.era = p.era.max(def.era);
+        p.set_era(p.era.max(def.era));
     }
-    drop(p);
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     if completed {
         crate::economy::district_cost::refresh_all(rules, world, actor);
@@ -192,22 +193,21 @@ pub fn boost_civic(
         .map_or(rules.boost_percent, |(_, percent)| percent);
     let boost = boosts::amount(cost, percent, extra);
     let mut p = world.player_mut(actor).unwrap();
-    p.civic_boosts.insert(civic.index());
+    p.civic_boosts_mut().insert(civic.index());
     let before = p.civic_progress[civic.index()];
     let progress = before.saturating_add(boost).min(cost);
-    p.civic_progress[civic.index()] = progress;
-    p.lifetime_culture += i64::from((progress - before).max(0));
+    p.civic_progress_mut()[civic.index()] = progress;
+    *p.lifetime_culture_mut() += i64::from((progress - before).max(0));
     if progress >= cost {
         record_civic(&mut p, def);
-        p.district_discounts = None;
+        p.set_district_discounts(None);
         if p.current_civic == Some(civic) {
-            p.current_civic = None;
+            p.set_current_civic(None);
         }
 
-        p.era = p.era.max(def.era);
+        p.set_era(p.era.max(def.era));
     }
     let completed = p.civics.contains(civic.index());
-    drop(p);
     crate::diplomacy::quests::complete(
         rules,
         world,
@@ -244,13 +244,12 @@ pub(crate) fn grant_technology(
     let mut p = w.player_mut(owner).unwrap();
     let cost = total - p.tech_progress[t.kind.index()];
     let (old, overflow) = (p.current_tech, p.science_overflow);
-    p.current_tech = Some(t.kind);
-    p.science_overflow = 0;
-    drop(p);
+    p.set_current_tech(Some(t.kind));
+    p.set_science_overflow(0);
     credit_science(rules, w, owner, cost.max(1));
     let mut p = w.player_mut(owner).unwrap();
-    p.current_tech = old.filter(|&k| k != t.kind);
-    p.science_overflow = overflow;
+    p.set_current_tech(old.filter(|&k| k != t.kind));
+    p.set_science_overflow(overflow);
 }
 
 /// Credit turn science to `actor`'s active tech. Returns `Some(completed_tech)`.
@@ -267,7 +266,7 @@ pub fn credit_science(
     let current = world.state().players().get(actor)?.current_tech;
     let Some(tech) = current else {
         if let Some(mut p) = world.player_mut(actor) {
-            p.science_overflow = p.science_overflow.saturating_add(science_hundredths);
+            p.set_science_overflow(p.science_overflow.saturating_add(science_hundredths));
         }
         return None;
     };
@@ -275,17 +274,17 @@ pub fn credit_science(
     let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
-        let gain = science_hundredths + std::mem::take(&mut p.science_overflow);
-        let prog = &mut p.tech_progress[tech.index()];
+        let gain = science_hundredths + std::mem::take(p.science_overflow_mut());
+        let prog = &mut p.tech_progress_mut()[tech.index()];
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
             let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
-            p.science_overflow = overflow;
+            p.set_science_overflow(overflow);
             record_tech(&mut p, def);
-            p.district_discounts = None;
-            p.current_tech = None;
-            p.era = p.era.max(def.era);
+            p.set_district_discounts(None);
+            p.set_current_tech(None);
+            p.set_era(p.era.max(def.era));
             completed = true;
         }
     }
@@ -316,7 +315,7 @@ pub fn credit_culture(
     let current = world.state().players().get(actor)?.current_civic;
     let Some(civic) = current else {
         if let Some(mut p) = world.player_mut(actor) {
-            p.culture_overflow = p.culture_overflow.saturating_add(culture_hundredths);
+            p.set_culture_overflow(p.culture_overflow.saturating_add(culture_hundredths));
         }
         return None;
     };
@@ -324,21 +323,21 @@ pub fn credit_culture(
     let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
-        let gain = culture_hundredths.saturating_add(std::mem::take(&mut p.culture_overflow));
+        let gain = culture_hundredths.saturating_add(std::mem::take(p.culture_overflow_mut()));
         // Only the positive change to capped civic progress creates tourists.
         let remaining = (cost - p.civic_progress[civic.index()]).max(0);
-        p.lifetime_culture += i64::from(gain.min(remaining));
-        let prog = &mut p.civic_progress[civic.index()];
+        *p.lifetime_culture_mut() += i64::from(gain.min(remaining));
+        let prog = &mut p.civic_progress_mut()[civic.index()];
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
             let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
-            p.culture_overflow = overflow;
+            p.set_culture_overflow(overflow);
             record_civic(&mut p, def);
-            p.district_discounts = None;
-            p.current_civic = None;
+            p.set_district_discounts(None);
+            p.set_current_civic(None);
 
-            p.era = p.era.max(def.era);
+            p.set_era(p.era.max(def.era));
             completed = true;
         }
     }
@@ -402,13 +401,12 @@ pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     let Some(mut p) = world.player_mut(actor) else {
         return;
     };
-    let mut cards = std::mem::take(&mut p.active_policies);
+    let mut cards = std::mem::take(p.active_policies_mut());
     let before = cards.len();
     cards.retain(|k| policy_available(&p, era, rules.policy(*k)));
-    p.active_policies = cards;
+    *p.active_policies_mut() = cards;
     if p.active_policies.len() != before {
-        p.policy_unlocked_this_turn = true;
-        drop(p);
+        p.set_policy_unlocked_this_turn(true);
         crate::movement::borders::policies(rules, world, actor);
     }
 }

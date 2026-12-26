@@ -249,10 +249,10 @@ pub(crate) fn prepare(
 fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: &Payment) {
     for (id, sign) in [(from, -1i32), (to, 1)] {
         let mut p = world.player_mut(id).unwrap();
-        p.gold += i64::from(sign) * i64::from(payment.gold) * 100;
-        p.diplomatic_favor += sign * i32::from(payment.favor);
+        *p.gold_mut() += i64::from(sign) * i64::from(payment.gold) * 100;
+        *p.diplomatic_favor_mut() += sign * i32::from(payment.favor);
         if let Some((kind, amount)) = payment.strategic {
-            p.strategic_stock[kind.index()] += sign * i32::from(amount);
+            p.strategic_stock_mut()[kind.index()] += sign * i32::from(amount);
         }
     }
 }
@@ -373,8 +373,8 @@ pub(crate) fn settle_with_rules(
             let payment =
                 (net.abs() * 100).min(world.state().players().get(payer).unwrap().gold.max(0));
             if payment > 0 {
-                world.player_mut(payer).unwrap().gold -= payment;
-                world.player_mut(recipient).unwrap().gold += payment;
+                *world.player_mut(payer).unwrap().gold_mut() -= payment;
+                *world.player_mut(recipient).unwrap().gold_mut() += payment;
             }
         }
         if !valid || world.state().turn() > expires || (!treaty && world.state().turn() == expires)

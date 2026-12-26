@@ -257,7 +257,7 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
             w.add_envoys(B, minor, 3);
             w.add_envoys(C, minor, 2);
         }
-        w.player_mut(C).unwrap().envoys_available = 3;
+        w.player_mut(C).unwrap().set_envoys_available(3);
         w.set_war(C, E, true);
     });
     wars(&mut sim, F);

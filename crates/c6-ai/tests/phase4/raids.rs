@@ -41,7 +41,9 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
     ] {
         let (mut sim, (city, scout, other)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
-            w.player_mut(A).unwrap().human_difficulty = Some(difficulty);
+            w.player_mut(A)
+                .unwrap()
+                .set_human_difficulty(Some(difficulty));
             let city = found(w, A, 3);
             found(w, A, 15);
             found(w, B, 22);
@@ -623,7 +625,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
     let ids = stock_rules().1;
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
-        w.player_mut(C).unwrap().techs.insert(ids.sailing.index());
+        w.player_mut(C).unwrap().insert_tech(ids.sailing);
         let city = found(w, A, 3);
         found(w, B, 21);
         w.place_camp(plot(13), 1);

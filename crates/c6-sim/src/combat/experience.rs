@@ -178,7 +178,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let strength = air::combat_base(r, s, victim);
     let faith = strength * modifiers::unit_bonus(r, s, victor, Channel::KillFaithPercent) / 100;
     if faith > 0 {
-        w.player_mut(owner).unwrap().faith += i64::from(faith) * 100;
+        *w.player_mut(owner).unwrap().faith_mut() += i64::from(faith) * 100;
     }
     let s = w.state();
     if !s

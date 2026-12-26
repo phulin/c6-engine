@@ -64,7 +64,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let required = r.project(kind).prereq_tech.unwrap();
         assert_eq!(r.tech(required).key, tech);
-        w.player_mut(A).unwrap().techs.insert(required.index());
+        w.player_mut(A).unwrap().insert_tech(required);
         economy::can_produce(r, w.state(), city, item).unwrap();
         economy::complete_item(r, &mut w, rt, city, item);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -96,8 +96,7 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
         w.add_city_building(city, ids.coal_plant);
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(r.project(ids.lagrange_laser).prereq_tech.unwrap().index());
+            .insert_tech(r.project(ids.lagrange_laser).prereq_tech.unwrap());
         city
     });
     let mut s = sim.snapshot();
@@ -107,9 +106,9 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
     let ground = Project(ids.terrestrial_laser);
     let orbital = Project(ids.lagrange_laser);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
-    w.player_mut(A).unwrap().space.space_stage = 4;
+    w.player_mut(A).unwrap().space_mut().space_stage = 4;
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
-    w.player_mut(A).unwrap().strategic_stock[ids.aluminum.index()] = 50;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ids.aluminum.index()] = 50;
     economy::can_produce(r, w.state(), city, orbital).unwrap();
     economy::complete_item(r, &mut w, sim.runtime(), city, orbital);
     assert_eq!(
@@ -126,7 +125,7 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
         economy::complete_item(r, &mut w, sim.runtime(), city, ground);
     }
     assert_eq!(speed(&w), 2);
-    w.player_mut(A).unwrap().strategic_stock[ids.coal.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 3;
     economy::power::settle(r, &mut w, A);
     assert_eq!(speed(&w), 4);
     let d = w.state().board().district(plot(4)).unwrap();
@@ -146,9 +145,9 @@ fn science_victory_at_destination_survives_a_checkpoint_and_caps_overshoot() {
             spaceport(w, B, 10);
             found(w, C, 20);
             let mut p = w.player_mut(B).unwrap();
-            p.space.space_stage = 4;
-            p.space.expedition_distance = 49;
-            p.space.lagrange_lasers = 2;
+            p.space_mut().space_stage = 4;
+            p.space_mut().expedition_distance = 49;
+            p.space_mut().lagrange_lasers = 2;
         },
     );
     let saved = serde_json::to_vec(sim.state()).unwrap();
@@ -181,7 +180,7 @@ fn world_first_is_per_mission_and_counts_eliminated_rivals() {
         economy::complete_item(r, w, &rt, b, Project(ids.earth_satellite));
         assert_eq!((score(w, A), score(w, B)), (4, 2));
         economy::complete_item(r, w, &rt, b, Project(ids.moon_landing));
-        w.player_mut(B).unwrap().alive = false;
+        w.player_mut(B).unwrap().set_alive(false);
         economy::complete_item(r, w, &rt, a, Project(ids.moon_landing));
         assert_eq!((score(w, A), score(w, B)), (6, 6));
     });

@@ -10,10 +10,7 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
         let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 17);
-            w.player_mut(A)
-                .unwrap()
-                .techs
-                .insert(r.ocean_tech.unwrap().index());
+            w.player_mut(A).unwrap().insert_tech(r.ocean_tech.unwrap());
             w.set_terrain(plot(4), Terrain::Coast, false);
             w.set_terrain(plot(6), Terrain::Coast, false);
             w.set_terrain(plot(5), Terrain::Ocean, false);
@@ -149,7 +146,7 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
         found(w, A, 2);
         found(w, B, 17);
         for t in [ids.shipbuilding, r.ocean_tech.unwrap()] {
-            w.player_mut(A).unwrap().techs.insert(t.index());
+            w.player_mut(A).unwrap().insert_tech(t);
         }
         w.set_terrain(plot(4), Terrain::Coast, false);
         for x in [5, 13, 14] {

@@ -60,7 +60,7 @@ pub(crate) fn send_envoy(
     city_state: PlayerId,
 ) {
     if let Some(mut p) = world.player_mut(actor) {
-        p.envoys_available = p.envoys_available.saturating_sub(1);
+        p.set_envoys_available(p.envoys_available.saturating_sub(1));
     }
     give_free_envoy(rules, world, actor, city_state);
 }
@@ -152,11 +152,11 @@ pub(crate) fn influence_income(
     if disabled {
         return;
     }
-    p.influence_points += (gov.influence as i32 + bonus + ally_bonus) * 100;
+    *p.influence_points_mut() += (gov.influence as i32 + bonus + ally_bonus) * 100;
     let threshold = gov.influence_threshold as i32 * 100;
     while threshold > 0 && p.influence_points >= threshold {
-        p.influence_points -= threshold;
-        p.envoys_available = p.envoys_available.saturating_add(gov.envoys as u16);
+        *p.influence_points_mut() -= threshold;
+        p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
     }
 }
 
@@ -268,8 +268,9 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
         .map(|(id, _)| i32::from(state.diplomacy().get(actor, id).alliance_level()))
         .sum::<i32>();
     let mut p = world.player_mut(actor).unwrap();
-    p.diplomatic_favor = p
-        .diplomatic_favor
-        .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
-        .max(0);
+    p.set_diplomatic_favor(
+        p.diplomatic_favor
+            .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
+            .max(0),
+    );
 }

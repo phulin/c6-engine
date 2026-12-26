@@ -129,7 +129,7 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
     };
     if built && let Some(builder) = w.state().board().improvement_owner(plot) {
         if let Some(mut p) = w.player_mut(builder) {
-            p.improvements_built = p.improvements_built.saturating_add(1);
+            p.set_improvements_built(p.improvements_built.saturating_add(1));
         }
         if r.improvement(kind).air_slots > 0 {
             airbase(r, w, builder, plot, false);

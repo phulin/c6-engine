@@ -55,7 +55,7 @@ pub(crate) fn refresh_all(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: Pl
     if p.district_discounts != Some(mask)
         && let Some(mut player) = w.player_mut(owner)
     {
-        player.district_discounts = Some(mask);
+        player.set_district_discounts(Some(mask));
     }
 }
 
@@ -84,7 +84,7 @@ pub(super) fn refresh_type(
         previous.remove(kind.index());
     }
     if let Some(mut player) = w.player_mut(owner) {
-        player.district_discounts = Some(previous);
+        player.set_district_discounts(Some(previous));
     }
 }
 

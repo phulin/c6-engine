@@ -240,7 +240,9 @@ mod tests {
         assert_eq!(score(w.state(), PlotId::new(106), 4), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));
         assert_eq!(score(w.state(), PlotId::new(108), 7), Some(6));
-        w.player_mut(major).unwrap().human_difficulty = Some(Difficulty::Settler);
+        w.player_mut(major)
+            .unwrap()
+            .set_human_difficulty(Some(Difficulty::Settler));
         assert_eq!(score(w.state(), PlotId::new(108), 7), None);
         assert_eq!(score(w.state(), PlotId::new(107), 4), Some(7));
     }

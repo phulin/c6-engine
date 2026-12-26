@@ -73,8 +73,8 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 w.edit_unit(id, |u| u.hp = 10);
                 w.set_improvement(plot(7), kind);
                 let mut p = w.player_mut(A).unwrap();
-                p.techs.insert(ids.mining.index());
-                p.active_policies.push(policy);
+                p.insert_tech(ids.mining);
+                p.active_policies_mut().push(policy);
                 id
             });
             let plan = prepare_pillage(r, sim.state(), A, id).unwrap();
@@ -162,8 +162,8 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         w.set_war(A, B, true);
         let unit = spawn(w, A, ids.warrior, 9);
         let mut p = w.player_mut(A).unwrap();
-        p.active_policies.push(raid);
-        p.current_tech = Some(ids.writing);
+        p.active_policies_mut().push(raid);
+        p.set_current_tech(Some(ids.writing));
         (unit, city, district)
     });
     let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();

@@ -8,14 +8,15 @@ use c6_sim::{
 use c6_state::ProductionItem;
 
 fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
-    let mut p = w.player_mut(A).unwrap();
-    p.governor_assignments[g as usize] = city;
-    p.governors.earned[g as usize] = 1;
-    for &title in titles {
-        assert_eq!(title.governor(), g);
-        p.governors.earned[g as usize] |= title.bit();
-    }
-    p.governors.sites.push((g, city, turns));
+    w.edit_governors(A, |gov, posts| {
+        posts[g as usize] = city;
+        gov.earned[g as usize] = 1;
+        for &title in titles {
+            assert_eq!(title.governor(), g);
+            gov.earned[g as usize] |= title.bit();
+        }
+        gov.sites.push((g, city, turns));
+    });
 }
 
 #[test]
@@ -68,7 +69,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
     let before_other = economy::city_yields(rules, &state, other);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().advance_governors();
+    w.advance_governors(A);
     let after = flat(w.state(), city);
     assert_eq!(
         (
@@ -114,7 +115,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
             [c6_rules::GreatPersonClass::Scientist as usize],
         300
     );
-    w.player_mut(A).unwrap().unassign_governor(city);
+    w.unassign_governor(A, city);
     assert_eq!(flat(w.state(), city), before);
 }
 
@@ -126,8 +127,8 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         let city = found(w, A, 2);
         let home = found(w, A, 8);
         let rival = found(w, B, 14);
-        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
-        w.player_mut(A).unwrap().techs.insert(ids.pottery.index());
+        w.player_mut(A).unwrap().insert_tech(ids.mining);
+        w.player_mut(A).unwrap().insert_tech(ids.pottery);
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), ids.wheat);
         (
@@ -269,7 +270,7 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
         2,
     );
     assert_eq!(strength(w.state()), strength(sim.state()));
-    w.player_mut(A).unwrap().advance_governors();
+    w.advance_governors(A);
     assert_eq!(strength(w.state()), strength(sim.state()) + 5);
     for p in &rules.projects {
         w.edit_city(city, |c| {
@@ -350,9 +351,9 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
                     spawn(w, A, ids.warrior, 12);
                 }
                 let mut p = w.player_mut(A).unwrap();
-                p.governor_titles = 1;
-                p.envoys_available = 1;
-                p.active_policies.push(
+                p.set_governor_titles(1);
+                p.set_envoys_available(1);
+                p.active_policies_mut().push(
                     rules
                         .policies
                         .iter()
@@ -390,7 +391,7 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
         let mut w = state.world_mut(&mut log);
         for _ in 0..5 {
             assert_eq!(w.state().effective_envoys(A, C), 0);
-            w.player_mut(A).unwrap().advance_governors();
+            w.advance_governors(A);
         }
         assert_eq!(w.state().effective_envoys(A, C), 2);
         assert_eq!(w.state().suzerain(C), None);
@@ -416,8 +417,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             w.add_envoys(A, C, 1);
             w.add_envoys(B, C, 4);
             establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
-            w.player_mut(A).unwrap().governor_titles = 1;
-            w.player_mut(A).unwrap().gold = 20000;
+            w.player_mut(A).unwrap().set_governor_titles(1);
+            w.player_mut(A).unwrap().set_gold(20000);
             spawn(w, C, ids.builder, 10);
             (home, spawn(w, C, ids.warrior, 14))
         },
@@ -473,9 +474,10 @@ fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() 
             for id in [A, B] {
                 w.set_met(id, C);
                 w.add_envoys(id, C, 1);
-                let mut p = w.player_mut(id).unwrap();
-                p.governor_assignments[G::Amani as usize] = city;
-                p.governors.sites.push((G::Amani, city, 5));
+                w.edit_governors(id, |gov, assignments| {
+                    assignments[G::Amani as usize] = city;
+                    gov.sites.push((G::Amani, city, 5));
+                });
             }
             city
         },

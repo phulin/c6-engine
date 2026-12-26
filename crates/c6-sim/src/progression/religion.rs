@@ -48,7 +48,7 @@ pub(crate) fn found_pantheon(
     belief: BeliefId,
 ) {
     if let Some(mut p) = world.player_mut(actor) {
-        p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
+        p.set_faith(p.faith.saturating_sub(PANTHEON_FAITH_COST));
     }
     world.claim_pantheon(actor, belief);
     if let Some(b) = &rules.boosts {
@@ -439,7 +439,7 @@ pub fn apply_spread(
         && gold > 0
         && let Some(mut player) = world.player_mut(owner)
     {
-        player.gold += i64::from(gold) * 100;
+        *player.gold_mut() += i64::from(gold) * 100;
     }
     let mut remove = false;
     world.edit_unit(unit_id, |u| {

@@ -325,10 +325,7 @@ mod tests {
                     .map(|(p, _)| p)
                     .collect();
                 if seed > 12 && seed % 2 == 1 {
-                    w.player_mut(actor)
-                        .unwrap()
-                        .techs
-                        .insert(ids.shipbuilding.index());
+                    w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
                 }
                 for p in plots {
                     if seed > 12 {

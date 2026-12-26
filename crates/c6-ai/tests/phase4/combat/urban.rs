@@ -6,7 +6,7 @@ fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     let (r, _) = stock_rules();
     let (tech, hp) = r.urban_defenses.unwrap();
     assert_eq!(hp, 400);
-    w.player_mut(owner).unwrap().current_tech = Some(tech);
+    w.player_mut(owner).unwrap().set_current_tech(Some(tech));
     assert_eq!(
         c6_sim::progression::credit_science(r, w, owner, 1_000_000),
         Some(tech)
@@ -39,8 +39,7 @@ fn steel_replaces_walls_preserves_damage_and_prevents_further_construction() {
         for wall in [ids.ancient_walls, ids.medieval_walls] {
             w.player_mut(A)
                 .unwrap()
-                .techs
-                .insert(r.building(wall).prereq_tech.unwrap().index());
+                .insert_tech(r.building(wall).prereq_tech.unwrap());
         }
         steel(w, A);
         (city, found(w, A, 13))
@@ -172,8 +171,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         w.add_city_building(city, ids.ancient_walls);
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(r.building(ids.medieval_walls).prereq_tech.unwrap().index());
+            .insert_tech(r.building(ids.medieval_walls).prereq_tech.unwrap());
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
             c.outer_hp = 75;
@@ -241,7 +239,9 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
                 let city = found(w, B, 8);
                 steel(w, B);
                 w.set_war(A, B, true);
-                w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Akkad);
+                w.player_mut(C)
+                    .unwrap()
+                    .set_city_state(Some(c6_rules::CityState::Akkad));
                 w.add_envoys(A, C, 3);
                 (city, spawn(w, A, kind, 7))
             },

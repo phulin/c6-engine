@@ -136,7 +136,10 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
     let ids = stock_rules().1;
     for (stored, harvest, expected) in [(0, 3000, 0), (0, 4500, 500), (2000, 2000, 0)] {
         let (mut sim, city) = setup(|w, city| {
-            w.player_mut(A).unwrap().active_policies.push(ids.agoge);
+            w.player_mut(A)
+                .unwrap()
+                .active_policies_mut()
+                .push(ids.agoge);
             w.edit_city(city, |c| c.production_overflow = stored);
         });
         let item = Train(ids.warrior);
@@ -148,7 +151,10 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
         );
     }
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A).unwrap().active_policies.push(ids.agoge);
+        w.player_mut(A)
+            .unwrap()
+            .active_policies_mut()
+            .push(ids.agoge);
         w.edit_city(city, |c| c.production_overflow = 200);
     });
     set(&mut sim, city, Train(ids.warrior));
@@ -159,8 +165,11 @@ fn saved_work_and_new_chops_receive_the_active_multiplier_but_overflow_is_capped
 #[test]
 fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
     let ids = stock_rules().1;
-    let (mut sim, city) =
-        setup(|w, _| w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::MansaMusa));
+    let (mut sim, city) = setup(|w, _| {
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::MansaMusa))
+    });
     let item = Building(ids.monument);
     set(&mut sim, city, item);
     // -30% is -77/256. One hammer invests 179/256, or 69 + 59/64 hundredths.
@@ -198,7 +207,9 @@ fn unassigned_turn_production_rolls_forward_only_once() {
 fn repairing_a_holy_site_uses_hojos_district_multiplier() {
     let (rules, ids) = stock_rules();
     let (mut sim, city) = setup(|w, city| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Hojo);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Hojo));
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             rules,

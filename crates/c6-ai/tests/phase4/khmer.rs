@@ -8,10 +8,10 @@ fn khmer(w: &mut WorldMut<'_>) {
     let (r, ids) = stock_rules();
     let leader = r.leader(Some(Leader::Jayavarman)).unwrap();
     let mut p = w.player_mut(A).unwrap();
-    p.leader = Some(leader.leader);
-    p.unique_buildings
+    p.set_leader(Some(leader.leader));
+    p.unique_buildings_mut()
         .insert(leader.building(ids.temple).index());
-    p.unique_units.insert(unit("khmer_domrey").index());
+    p.unique_units_mut().insert(unit("khmer_domrey").index());
 }
 
 fn unit(key: &str) -> UnitKind {
@@ -38,9 +38,8 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
         let city = found(w, A, 3);
         found(w, B, 18);
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(r.unit(domrey).prereq_tech.unwrap().index());
-        p.gold = 100000;
-        drop(p);
+        p.insert_tech(r.unit(domrey).prereq_tech.unwrap());
+        p.set_gold(100000);
         w.set_war(A, B, true);
         (
             city,
@@ -114,7 +113,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .leader = None;
+        .set_leader(None);
     let diff =
         economy::city_yields(r, sim.state(), home) - economy::city_yields(r, &baseline, home);
     assert_eq!((diff.faith, diff.food), (200, 300));
@@ -129,7 +128,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .active_policies
+        .active_policies_mut()
         .push(scripture);
     let diff = economy::city_yields(r, &doubled, home) - economy::city_yields(r, sim.state(), home);
     assert_eq!((diff.faith, diff.food), (300, 300));
@@ -225,11 +224,9 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
             },
         );
         let mut p = w.player_mut(A).unwrap();
-        p.civics
-            .insert(r.building(prasat).prereq_civic.unwrap().index());
-        p.faith = 100000;
-        p.pantheon = Some(ids.belief_god_of_craftsmen);
-        drop(p);
+        p.insert_civic(r.building(prasat).prereq_civic.unwrap());
+        p.set_faith(100000);
+        p.set_pantheon(Some(ids.belief_god_of_craftsmen));
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
         w.add_city_building(city, ids.shrine);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
@@ -256,8 +253,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .techs
-        .insert(ids.flight.index());
+        .insert_tech(ids.flight);
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
             .world_mut(&mut DeltaLog::new())
@@ -321,8 +317,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         w.claim_plot_for_city(home, plot(5));
         w.player_mut(A)
             .unwrap()
-            .civics
-            .insert(wat.prereq_civic.unwrap().index());
+            .insert_civic(wat.prereq_civic.unwrap());
         assert!(economy::can_produce(r, w.state(), home, item).is_err());
         build(
             w,
@@ -379,8 +374,8 @@ fn unique_unit_mask_preserves_word_boundaries_and_sorted_iteration_in_snapshots(
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let mut p = w.player_mut(A).unwrap();
         for i in bits.into_iter().rev() {
-            assert!(p.unique_units.insert(i));
-            assert!(!p.unique_units.insert(i));
+            assert!(p.unique_units_mut().insert(i));
+            assert!(!p.unique_units_mut().insert(i));
         }
     });
     let json = serde_json::to_vec(sim.state()).unwrap();

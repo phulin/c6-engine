@@ -692,7 +692,7 @@ mod tests {
         let uid = state.players().get(owner).unwrap().units[0];
         let mut log = c6_state::DeltaLog::new();
         let mut w = state.world_mut(&mut log);
-        w.player_mut(owner).unwrap().active_policies =
+        *w.player_mut(owner).unwrap().active_policies_mut() =
             rules.rules.policies.iter().map(|p| p.kind).collect();
         for promotion in
             std::iter::once(None).chain(rules.rules.promotions.iter().map(|p| Some(p.kind)))

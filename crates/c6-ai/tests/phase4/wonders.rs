@@ -83,10 +83,9 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
         let city = found(w, A, 3);
         found(w, B, 15);
         let mut p = w.player_mut(A).unwrap();
-        p.science_overflow = 200;
-        p.culture_overflow = 300;
-        p.lifetime_culture = 123;
-        drop(p);
+        p.set_science_overflow(200);
+        p.set_culture_overflow(300);
+        p.set_lifetime_culture(123);
         build(w, city, "oxford_university", 2);
         build(w, city, "bolshoi_theatre", 4);
     });

@@ -138,8 +138,7 @@ pub(super) fn spend(
         if player.kind != PlayerKind::Major && matches!(item, ProductionItem::Unit(_)) {
             return;
         }
-        player.strategic_stock[resource.index()] -= amount;
-        drop(player);
+        player.strategic_stock_mut()[resource.index()] -= amount;
         let usage = if matches!(item, ProductionItem::Unit(_)) {
             Usage::Unit
         } else {
@@ -180,7 +179,7 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     let cap = capacity(rules, w.state(), p);
     let held = reserved(rules, w.state(), p);
     if let Some(mut player) = w.player_mut(actor) {
-        for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
+        for (amount, reserved) in player.strategic_stock_mut().iter_mut().zip(held) {
             *amount = (*amount).min(cap + reserved);
         }
     }
@@ -200,7 +199,7 @@ pub fn collect_strategic_resources(
     if gains.iter().any(|&n| n > 0)
         && let Some(mut player) = world.player_mut(actor)
     {
-        for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
+        for (amount, gain) in player.strategic_stock_mut().iter_mut().zip(gains) {
             *amount += gain;
         }
     }

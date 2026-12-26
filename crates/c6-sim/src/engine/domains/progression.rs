@@ -114,10 +114,7 @@ impl Simulator {
             }
             Plan::PromoteGovernor { promotion } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.governor_titles -= 1;
-                    p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
-                }
+                world.promote_governor(actor, promotion);
                 progression::ages::record_with_rules(
                     &self.rules,
                     &mut world,
@@ -146,21 +143,21 @@ impl Simulator {
             Plan::ChooseTech(tech) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.current_tech = Some(tech);
+                    p.set_current_tech(Some(tech));
                 }
             }
             Plan::ChooseCivic(civic) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.current_civic = Some(civic);
+                    p.set_current_civic(Some(civic));
                 }
             }
             Plan::SetGovernment(gov) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.government = gov;
-                    p.policy_unlocked_this_turn = true;
-                    p.active_policies.clear();
+                    p.set_government(gov);
+                    p.set_policy_unlocked_this_turn(true);
+                    p.active_policies_mut().clear();
                 }
                 movement::borders::policies(&self.rules, &mut world, actor);
                 progression::ages::record_with_rules(
@@ -179,8 +176,8 @@ impl Simulator {
             Plan::SetPolicies(policies) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.active_policies = policies;
-                    p.policy_unlocked_this_turn = false;
+                    *p.active_policies_mut() = policies;
+                    p.set_policy_unlocked_this_turn(false);
                 }
                 movement::borders::policies(&self.rules, &mut world, actor);
             }

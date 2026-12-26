@@ -74,7 +74,7 @@ fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     consume(r, &mut w, A, ids.uranium, 1, Usage::Project);
     consume(r, &mut w, A, ids.oil, 1, Usage::Power);
     consume(r, &mut w, B, ids.oil, 1, Usage::Power);
-    w.player_mut(B).unwrap().alive = false;
+    w.player_mut(B).unwrap().set_alive(false);
     w.set_turn(2);
     advance(r, &mut w, &mut Vec::new());
     let c = w.state().climate();

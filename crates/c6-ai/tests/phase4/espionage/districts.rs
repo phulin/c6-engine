@@ -43,12 +43,13 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     {
         let promo = GovernorPromotion::ReinforcedMaterials;
         let g = promo.governor();
-        let mut p = w.player_mut(B).unwrap();
-        p.governors.earned[g as usize] = 1 | promo.bit();
-        p.governor_assignments[g as usize] = city;
-        p.governors
-            .sites
-            .push((g, city, g.turns_to_establish() - u8::from(!established)));
+        w.edit_governors(B, |gov, assignments| {
+            gov.earned[g as usize] = 1 | promo.bit();
+            assignments[g as usize] = city;
+
+            gov.sites
+                .push((g, city, g.turns_to_establish() - u8::from(!established)));
+        });
     }
     *w.gameplay_rng() = roll_seed(196..216);
     let (mut sim, _) = advance(state, 8);
@@ -177,10 +178,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         },
     );
     let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
-    w.player_mut(B)
-        .unwrap()
-        .techs
-        .insert(tech("future_tech").index());
+    w.player_mut(B).unwrap().insert_tech(tech("future_tech"));
     let mut empty = Simulator::from_snapshot(state.clone());
     assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
     let normal = tech("robotics");
@@ -193,11 +191,11 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         let mut w = prepared.world_mut(&mut log);
         w.player_mut(B)
             .unwrap()
-            .tech_boosts
+            .tech_boosts_mut()
             .insert(expected.index());
         for k in available {
             if k != expected {
-                w.player_mut(B).unwrap().techs.insert(k.index());
+                w.player_mut(B).unwrap().insert_tech(k);
             }
         }
         *w.gameplay_rng() = roll_seed(196..216);
@@ -208,8 +206,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
             lost.world_mut(&mut log)
                 .player_mut(A)
                 .unwrap()
-                .techs
-                .insert(t.index());
+                .insert_tech(t);
         }
         let (after, events) = advance(lost, 9);
         assert!(matches!(
@@ -247,7 +244,7 @@ fn siphon_mission() -> (Simulator, CityId) {
             plot: plot(17),
         },
     );
-    w.player_mut(B).unwrap().gold = 0;
+    w.player_mut(B).unwrap().set_gold(0);
     *w.gameplay_rng() = roll_seed(196..216);
     let (mut sim, _) = advance(state, 8);
     sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
@@ -291,7 +288,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     );
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(B).unwrap().gold = 10000;
+    w.player_mut(B).unwrap().set_gold(10000);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
         c.queue.push(c6_state::ProductionOrder {
@@ -303,8 +300,8 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     });
     {
         let mut p = w.player_mut(A).unwrap();
-        p.current_tech = Some(ids.rocketry);
-        p.current_civic = Some(rules.civics.last().unwrap().kind);
+        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }
     let income = economy::city_yields(rules, &state, city).gold / 100;
     assert!(income > 1);

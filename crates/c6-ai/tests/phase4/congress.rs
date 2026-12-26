@@ -7,7 +7,7 @@ fn session(era: Era) -> (Simulator, UnitId) {
     scenario(&[PlayerKind::Major; 3], |w| {
         for (player, x) in [(A, 2), (B, 9), (C, 16)] {
             found(w, player, x);
-            w.player_mut(player).unwrap().diplomatic_favor = 100;
+            w.player_mut(player).unwrap().set_diplomatic_favor(100);
         }
         let unit = spawn(w, A, stock_rules().1.warrior, 4);
         w.set_world_era(era);
@@ -125,7 +125,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().diplomatic_victory_points = 17;
+    w.player_mut(A).unwrap().set_diplomatic_victory_points(17);
     let mut sim = Simulator::from_snapshot(state);
     for voter in [B, C] {
         sim.execute(

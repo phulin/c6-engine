@@ -71,7 +71,7 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     let (mut s, id) = setup(ids.warrior, &[61]);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
+    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
     for (turn, expected) in [
         (14, [70, 55, 0, 55, 55, 75, 0]),
         (15, [70, 55, 0, 55, 55, 100, 0]),
@@ -93,7 +93,7 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     assert_eq!(weights(w.state(), id)[3], 60);
     w.set_met(ACTOR, MINOR);
     assert_eq!(weights(w.state(), id)[6], 100);
-    w.player_mut(MINOR).unwrap().alive = false;
+    w.player_mut(MINOR).unwrap().set_alive(false);
     assert_eq!(weights(w.state(), id)[6], 60);
     let weights: Vec<_> = (0..12).map(|n| Category::Gold.weight(n)).collect();
     assert_eq!(weights, [700, 350, 175, 88, 44, 22, 11, 5, 3, 1, 1, 1]);
@@ -106,10 +106,9 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.human_difficulty = Some(Difficulty::Prince);
-    p.village_history.record(Category::Culture);
+    p.set_human_difficulty(Some(Difficulty::Prince));
+    p.village_history_mut().record(Category::Culture);
     let balance = p.gold;
-    drop(p);
     // At turn one Culture has 350 weight, followed by Gold, Military,
     // Science and Survivors at 700 each. Gold offers only the small grant.
     let mut rng = (0..)
@@ -196,15 +195,14 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     w.set_world_era(Era::Classical);
     w.set_met(ACTOR, MINOR);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.techs.insert(ids.animal_husbandry.index());
-    p.techs.insert(ids.bronze_working.index());
-    p.trade_capacity = 1;
-    p.current_tech = Some(ids.pottery);
-    p.science_overflow = 43;
+    p.insert_tech(ids.animal_husbandry);
+    p.insert_tech(ids.bronze_working);
+    p.set_trade_capacity(1);
+    p.set_current_tech(Some(ids.pottery));
+    p.set_science_overflow(43);
     let [capital, near] = p.cities[..] else {
         panic!()
     };
-    drop(p);
     w.edit_city(capital, |c| c.population = 4);
     let before = original.players().get(ACTOR).unwrap();
     assert_eq!(weights(&original, id), [100; 7]);
@@ -373,15 +371,14 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let mut w = s.world_mut(&mut log);
     w.set_world_era(Era::Classical);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.ages
+    p.ages_mut()
         .dedications
         .insert(c6_rules::Dedication::FreeInquiry as usize);
     for d in &r.techs {
         if d.era == Era::Ancient && d.has_boost && d.kind != ids.archery {
-            p.tech_boosts.insert(d.kind.index());
+            p.tech_boosts_mut().insert(d.kind.index());
         }
     }
-    drop(p);
     let u = *w.state().units().get(id).unwrap();
     let mut expected = w.state().rng().gameplay;
     expected.draw_index(1);
@@ -405,12 +402,11 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     assert_eq!(pick(w.state()), None);
     let cap = stockpile::capacity(r, w.state(), w.state().players().get(ACTOR).unwrap());
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.techs.insert(ids.machinery.index());
-    p.techs.insert(ids.bronze_working.index());
-    p.techs.insert(ids.animal_husbandry.index());
-    p.strategic_stock[ids.iron.index()] = cap;
-    p.strategic_stock[ids.horses.index()] = cap - 1;
-    drop(p);
+    p.insert_tech(ids.machinery);
+    p.insert_tech(ids.bronze_working);
+    p.insert_tech(ids.animal_husbandry);
+    p.strategic_stock_mut()[ids.iron.index()] = cap;
+    p.strategic_stock_mut()[ids.horses.index()] = cap - 1;
     assert_eq!(pick(w.state()), Some(ids.horses));
     apply(
         r,
@@ -474,7 +470,9 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         let mut s = original.clone();
         let mut log = DeltaLog::new();
         let mut w = s.world_mut(&mut log);
-        w.player_mut(ACTOR).unwrap().human_difficulty = Some(Difficulty::Prince);
+        w.player_mut(ACTOR)
+            .unwrap()
+            .set_human_difficulty(Some(Difficulty::Prince));
         w.claim_plot_for_city(p.capital, HUT);
         let mut rng = (0..)
             .map(StockRng::from_seed)

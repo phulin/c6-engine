@@ -101,7 +101,9 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                 )
             };
             assert!(valid(w).is_err());
-            w.player_mut(A).unwrap().pantheon = Some(ids.belief_god_of_craftsmen);
+            w.player_mut(A)
+                .unwrap()
+                .set_pantheon(Some(ids.belief_god_of_craftsmen));
             for x in [2, 8, 13, 19] {
                 w.move_unit(prophet, plot(x));
                 assert!(valid(w).is_err(), "x={x}");

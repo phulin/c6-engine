@@ -71,7 +71,7 @@ fn boundary(sim: &Simulator, turn: u32) -> Simulator {
 fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_boundary() {
     let ids = stock_rules().1;
     let (mut sim, ()) = setup(|w| {
-        w.player_mut(A).unwrap().free_luxuries = vec![(ids.jeans, 2), (ids.perfume, 2)];
+        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.jeans, 2), (ids.perfume, 2)];
         w.set_resource(plot(10), ids.silk);
     });
     assert_eq!((lux(&sim, A), lux(&sim, B)), (2, 1));
@@ -114,7 +114,8 @@ fn multiple_resources_and_partial_merchant_copies_expire_on_the_thirtieth_bounda
 #[test]
 fn proposals_recheck_both_sides_and_reject_oversubscribed_copies_atomically() {
     let ids = stock_rules().1;
-    let (mut sim, ()) = setup(|w| w.player_mut(A).unwrap().free_luxuries = vec![(ids.toys, 2)]);
+    let (mut sim, ()) =
+        setup(|w| *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.toys, 2)]);
     for invalid in [
         vec![(ids.toys, 0)],
         vec![(ids.toys, 3)],
@@ -187,9 +188,9 @@ fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
         w.set_improvement(plot(16), ids.mine);
         for id in [A, B] {
             w.add_envoys(id, D, 2);
-            w.player_mut(id).unwrap().envoys_available = 2;
+            w.player_mut(id).unwrap().set_envoys_available(2);
         }
-        w.player_mut(B).unwrap().free_luxuries = vec![(ids.diamonds, 1)];
+        *w.player_mut(B).unwrap().free_luxuries_mut() = vec![(ids.diamonds, 1)];
     });
     assert_eq!(supply(&sim, A, ids.diamonds).imported, 0);
     sim.execute(

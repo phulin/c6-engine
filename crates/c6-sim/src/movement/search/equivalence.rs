@@ -25,8 +25,7 @@ fn solo_and_group_loops_agree_on_every_label() {
         let mut w = state.world_mut(&mut log);
         w.player_mut(actor)
             .unwrap()
-            .techs
-            .insert(r.embark_tech.unwrap().index());
+            .insert_tech(r.embark_tech.unwrap());
         if seed % 3 == 0 {
             for i in 0..w.state().board().plot_count() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);

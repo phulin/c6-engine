@@ -43,9 +43,9 @@ fn claims(b_balance: i32) -> Simulator {
         w.add_city_building(city, ids.amphitheater);
         for (actor, balance) in [(A, 5900), (B, b_balance)] {
             let mut p = w.player_mut(actor).unwrap();
-            p.human_difficulty = Some(Difficulty::Prince);
-            p.gp_points[G::Writer as usize] = balance;
-            p.gold = 150000;
+            p.set_human_difficulty(Some(Difficulty::Prince));
+            p.set_gold(150000);
+            w.change_person_points(actor, G::Writer, balance);
         }
         settle_great_people(r, ids, w, A);
     })
@@ -189,10 +189,10 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
         found(w, B, 17);
         w.complete_wonder(ids.oracle, city, plot(3));
         let mut p = w.player_mut(A).unwrap();
-        p.leader = Some(Leader::Pedro);
-        p.gp_points[G::Scientist as usize] = 3099;
-        p.faith = 33800;
-        p.gold = 64999;
+        p.set_leader(Some(Leader::Pedro));
+        p.set_faith(33800);
+        p.set_gold(64999);
+        w.change_person_points(A, G::Scientist, 3099);
     });
     let c = choice(&sim, A, G::Scientist).unwrap();
     assert_eq!((c.gold_cost, c.faith_cost), (Some(650), Some(338)));
@@ -226,8 +226,8 @@ fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_wat
         let city = found(w, A, 2);
         found(w, B, 16);
         w.add_city_building(city, ids.amphitheater);
-        w.player_mut(A).unwrap().leader = Some(Leader::Kupe);
-        w.player_mut(B).unwrap().leader = Some(Leader::Mvemba);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
+        w.player_mut(B).unwrap().set_leader(Some(Leader::Mvemba));
         settle_great_people(r, ids, w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
         settle_great_people(r, ids, w, A);
@@ -245,8 +245,8 @@ fn prophets_respect_duel_cap_and_arabia_receives_the_last_one_free() {
         found(w, A, 2);
         found(w, B, 16);
         w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
-        w.player_mut(B).unwrap().leader = Some(Leader::Saladin);
-        w.player_mut(A).unwrap().gold = 110000;
+        w.player_mut(B).unwrap().set_leader(Some(Leader::Saladin));
+        w.player_mut(A).unwrap().set_gold(110000);
     });
     let first = choice(&sim, A, G::Prophet).unwrap().person;
     perform(&mut sim, A, Patronize(first, Gold));
@@ -289,7 +289,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
                 },
             );
         }
-        w.player_mut(A).unwrap().gp_points[G::Scientist as usize] = 5000;
+        w.change_person_points(A, G::Scientist, 5000);
         let k = r
             .projects
             .iter()
@@ -298,7 +298,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             .kind;
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(r, w, &rt, home, ProductionItem::Project(k));
-        w.player_mut(A).unwrap().gold = 110000;
+        w.player_mut(A).unwrap().set_gold(110000);
     });
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gp_points[G::Scientist as usize], 0);
@@ -328,7 +328,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
                 plot: plot(3),
             },
         );
-        w.player_mut(A).unwrap().leader = Some(Leader::Mvemba);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Mvemba));
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
                 target: Target::GreatPeople(G::Artist),
@@ -370,7 +370,7 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             found(w, B, 17);
-            w.player_mut(A).unwrap().leader = leader;
+            w.player_mut(A).unwrap().set_leader(leader);
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,

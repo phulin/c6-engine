@@ -28,7 +28,9 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                         plot: plot(3),
                     },
                 );
-                w.player_mut(A).unwrap().pantheon = Some(ids.belief_god_of_craftsmen);
+                w.player_mut(A)
+                    .unwrap()
+                    .set_pantheon(Some(ids.belief_god_of_craftsmen));
                 (
                     spawn(w, A, ids.great_prophet, 3),
                     [spawn(w, A, ids.apostle, 2), spawn(w, A, ids.apostle, 1)],

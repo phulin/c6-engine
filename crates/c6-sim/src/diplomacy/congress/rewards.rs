@@ -48,7 +48,7 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
             _ => 1,
         };
         if first {
-            p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(points);
+            p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(points));
         }
         let favor = match event.kind {
             ClimateAccords if top => 100,
@@ -56,8 +56,8 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
             WorldGames | WorldsFair | SpaceStation if top => 50,
             _ => 0,
         };
-        p.diplomatic_favor = p.diplomatic_favor.saturating_add(favor);
-        let b = &mut p.competition_rewards;
+        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(favor));
+        let b = p.competition_rewards_mut();
         match event.kind {
             SpaceStation => {
                 b.expedition_speed += 3 * u16::from(first);

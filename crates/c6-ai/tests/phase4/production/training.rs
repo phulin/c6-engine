@@ -103,17 +103,16 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
             g.training.insert(Training::JohnMonash);
         });
         let mut p = w.player_mut(A).unwrap();
-        p.civics.insert(
+        p.insert_civic(
             r.civics
                 .iter()
                 .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
                 .unwrap()
-                .kind
-                .index(),
+                .kind,
         );
-        p.techs.insert(ids.iron_working.index());
-        p.strategic_stock[ids.iron.index()] = 40;
-        p.gold = 100_000;
+        p.insert_tech(ids.iron_working);
+        p.strategic_stock_mut()[ids.iron.index()] = 40;
+        p.set_gold(100_000);
         (primary, reinforcement)
     });
     sim.execute(

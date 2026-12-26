@@ -133,7 +133,7 @@ impl Simulator {
             Plan::LaunchInquisition(apostle, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.launched_inquisition = true;
+                    p.set_launched_inquisition(true);
                 }
                 if cost == 0 {
                     world.remove_unit(apostle);

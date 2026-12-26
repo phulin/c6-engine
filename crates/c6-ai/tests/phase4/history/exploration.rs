@@ -69,7 +69,7 @@ fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination()
     let mut state: GameState = serde_json::from_slice(&json).unwrap();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().alive = false;
+    w.player_mut(A).unwrap().set_alive(false);
     for x in [12, 2, 20, 2] {
         w.move_unit(b, plot(x));
         refresh(&mut w);
@@ -115,7 +115,9 @@ fn circumnavigation_checks_visible_first_reveals_against_all_known_columns() {
 fn first_trading_post_per_empire_and_complete_network_are_exclusive() {
     let (_, ids) = stock_rules();
     let (mut sim, (b, c, trader, second)) = scenario(&[PlayerKind::Major; 3], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::GenghisKhan));
         let (_, b, trader) = super::super::trade::setup(w, 7);
         let c = found(w, C, 12);
         w.set_met(A, C);

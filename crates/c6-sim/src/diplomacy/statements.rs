@@ -76,7 +76,7 @@ pub(crate) fn request(
 ) {
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = true;
-    w.player_mut(requester).unwrap().diplomatic_favor -= FAVOR;
+    *w.player_mut(requester).unwrap().diplomatic_favor_mut() -= FAVOR;
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseRequested { requester, target }
@@ -111,9 +111,9 @@ pub(crate) fn answer(
     if !accepted {
         w.add_grievances(target, requester, 25);
     }
-    w.player_mut(if accepted { target } else { requester })
+    *w.player_mut(if accepted { target } else { requester })
         .unwrap()
-        .diplomatic_favor += FAVOR;
+        .diplomatic_favor_mut() += FAVOR;
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseAnswered {
@@ -184,7 +184,7 @@ pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::Plot
     if n != 0 {
         w.player_mut(actor)
             .unwrap()
-            .primary_regions
+            .primary_regions_mut()
             .extend_from_slice(&additions[..n]);
     }
     if capital {

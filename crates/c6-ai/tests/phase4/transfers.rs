@@ -78,7 +78,7 @@ fn foreign_origin_only_allows_traders_and_an_active_route_cannot_be_redirected()
         found(w, A, 6);
         let dest = found(w, A, 10);
         found(w, B, 20);
-        w.player_mut(A).unwrap().trade_capacity = 1;
+        w.player_mut(A).unwrap().set_trade_capacity(1);
         (spawn(w, A, ids.trader, 2), dest)
     });
     sim.execute(

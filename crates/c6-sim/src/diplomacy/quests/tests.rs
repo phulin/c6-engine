@@ -119,7 +119,7 @@ fn shared_survey_does_not_relay_contact_or_stack_on_existing_tokens() {
             .contains(CAPITAL.index())
     );
     assert!(w.state().quest(A, M).is_none());
-    w.player_mut(B).unwrap().alive = false;
+    w.player_mut(B).unwrap().set_alive(false);
     progression::boosts::met(r, &mut w, A, M);
     assert_eq!(w.state().effective_envoys(A, M), 0);
 }
@@ -186,7 +186,7 @@ fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     assert!(choices[6].contains(&Quest::Inspiration(ids.c_craftsmanship)));
     assert!(choices[7].contains(&Quest::Recruit(GreatPersonClass::Prophet)));
     assert!(!choices[7].contains(&Quest::Recruit(GreatPersonClass::Musician)));
-    w.player_mut(A).unwrap().era = Era::Classical;
+    w.player_mut(A).unwrap().set_era(Era::Classical);
     let choices = pool(w.state());
     assert!(!choices[3].contains(&Quest::TrainUnit(ids.archer)));
     assert!(choices[4].contains(&Quest::ZoneDistrict(ids.campus)));
@@ -200,7 +200,7 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
     let mut s = setup(1);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(A).unwrap().envoys_available = 3;
+    w.player_mut(A).unwrap().set_envoys_available(3);
     assign(&mut w, A, Quest::TrainUnit(ids.archer));
     let city = home(&w, A);
     let rt = SimRuntime::rebuild(w.state());
@@ -226,7 +226,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let mut w = s.world_mut(&mut log);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
-    w.player_mut(A).unwrap().trade_capacity = 1;
+    w.player_mut(A).unwrap().set_trade_capacity(1);
     let trader = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(r, &mut w, A);
@@ -283,7 +283,9 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
     assign(&mut w, A, Quest::Eureka(ids.writing));
     assign(&mut w, B, Quest::Inspiration(ids.c_craftsmanship));
     progression::grant_technology(r, &mut w, A, ids.writing);
-    w.player_mut(B).unwrap().current_civic = Some(ids.c_craftsmanship);
+    w.player_mut(B)
+        .unwrap()
+        .set_current_civic(Some(ids.c_craftsmanship));
     progression::credit_culture(r, &mut w, B, 50000);
     assert!(w.state().quests().active().is_empty());
     assign(&mut w, A, Quest::TrainUnit(ids.archer));

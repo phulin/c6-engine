@@ -290,7 +290,7 @@ impl Simulator {
             } => {
                 let item = ProductionItem::Building(building);
                 let mut world = self.state.world_mut(&mut self.deltas);
-                world.player_mut(actor).unwrap().faith -= cost;
+                *world.player_mut(actor).unwrap().faith_mut() -= cost;
                 economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
                 events.push(GameEvent::ProductionCompleted { city, item });
             }
@@ -298,7 +298,7 @@ impl Simulator {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     if let Some(mut p) = world.player_mut(actor) {
-                        p.faith -= cost;
+                        *p.faith_mut() -= cost;
                     }
                     economy::complete_item(
                         &self.rules,
@@ -346,7 +346,7 @@ impl Simulator {
             Plan::PurchasePlot { city, plot, cost } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.gold -= cost;
+                    *p.gold_mut() -= cost;
                 }
                 crate::climate::coast::claim(&self.rules, &mut world, city, plot);
                 crate::world::activate_annexed_plot(&self.rules, &mut world, plot);
@@ -356,7 +356,7 @@ impl Simulator {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     if let Some(mut p) = world.player_mut(actor) {
-                        p.gold -= cost;
+                        *p.gold_mut() -= cost;
                     }
                     economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
                 }

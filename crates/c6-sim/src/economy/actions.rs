@@ -124,15 +124,15 @@ pub fn apply_upgrade(
 ) -> UnitId {
     let new_def = rules.unit(plan.next_kind);
     if let Some(mut p) = world.player_mut(actor) {
-        p.gold -= plan.gold_cost_hundredths;
+        *p.gold_mut() -= plan.gold_cost_hundredths;
         if let Some((rk, amt)) = plan.resource {
-            p.strategic_stock[rk.index()] -= amt;
+            p.strategic_stock_mut()[rk.index()] -= amt;
         }
         if new_def.can_form_military_formation() && new_def.melee > p.highest_melee_strength {
-            p.highest_melee_strength = new_def.melee;
+            p.set_highest_melee_strength(new_def.melee);
         }
         if new_def.can_form_military_formation() && new_def.ranged > p.highest_ranged_strength {
-            p.highest_ranged_strength = new_def.ranged;
+            p.set_highest_ranged_strength(new_def.ranged);
         }
     }
     if let Some((resource, amount)) = plan.resource {
@@ -373,8 +373,8 @@ fn award(
 ) -> Option<crate::GameEvent> {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => world.player_mut(actor)?.gold += i64::from(gain),
-        PlunderKind::Faith => world.player_mut(actor)?.faith += i64::from(gain),
+        PlunderKind::Gold => *world.player_mut(actor)?.gold_mut() += i64::from(gain),
+        PlunderKind::Faith => *world.player_mut(actor)?.faith_mut() += i64::from(gain),
         PlunderKind::Science => {
             return crate::progression::credit_science(rules, world, actor, gain).map(|tech| {
                 crate::GameEvent::TechCompleted {
@@ -589,8 +589,8 @@ pub fn apply_builder_action(
         super::consume_builder_charge(world, plan.builder);
     }
     if let Some(mut p) = world.player_mut(actor) {
-        p.gold = p.gold.saturating_add(plan.yields.gold as i64);
-        p.faith = p.faith.saturating_add(plan.yields.faith as i64);
+        p.set_gold(p.gold.saturating_add(plan.yields.gold as i64));
+        p.set_faith(p.faith.saturating_add(plan.yields.faith as i64));
     }
     let finished = if plan.yields.production > 0 {
         super::credit_production(rules, world, runtime, plan.city, plan.yields.production)

@@ -7,7 +7,7 @@ fn policies(w: &mut WorldMut<'_>, owner: PlayerId, keys: &[&str]) {
     let mut p = w.player_mut(owner).unwrap();
     for key in keys {
         let kind = rules.policies.iter().find(|c| c.key == *key).unwrap().kind;
-        p.active_policies.push(kind);
+        p.active_policies_mut().push(kind);
     }
 }
 
@@ -109,8 +109,7 @@ fn market_economy_counts_local_resources_visible_to_the_destination() {
             w.set_resource(plot(12), ids.silk);
             w.player_mut(if revealed { B } else { A })
                 .unwrap()
-                .techs
-                .insert(ids.bronze_working.index());
+                .insert_tech(ids.bronze_working);
             t
         });
         send(&mut sim, trader, dest);
@@ -137,13 +136,15 @@ fn alliance_bonuses_follow_the_sender_and_each_endpoint_scales_its_own_income() 
                 expires: 30,
             });
             policies(w, A, &["wisselbanken"]);
-            w.player_mut(A).unwrap().government = stock_rules()
-                .0
-                .governments
-                .iter()
-                .find(|g| g.key == "democracy")
-                .unwrap()
-                .kind;
+            w.player_mut(A).unwrap().set_government(
+                stock_rules()
+                    .0
+                    .governments
+                    .iter()
+                    .find(|g| g.key == "democracy")
+                    .unwrap()
+                    .kind,
+            );
             if sender {
                 policies(w, A, &["letters_of_marque"]);
             }
@@ -193,7 +194,9 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     use c6_sim::progression::culture::{player_tourism_per_turn, settle_tourism};
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
+        w.player_mut(B)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Cleopatra));
         policies(w, B, &["online_communities"]);
         for (i, city, x) in [(0, t.0, 3), (1, t.0, 1), (2, t.1, 7), (3, t.1, 9)] {
             w.complete_wonder(stock_rules().0.wonders[i].kind, city, plot(x));
@@ -242,8 +245,8 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    w.player_mut(B).unwrap().lifetime_culture = 10_000;
-    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    w.player_mut(B).unwrap().set_lifetime_culture(10_000);
+    w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
     c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
     let sim = Simulator::from_snapshot(s);
     assert_eq!(income(&sim, start), old.0 + Yields::whole(0, 0, 4, 0, 0, 0));

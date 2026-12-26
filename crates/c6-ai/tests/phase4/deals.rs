@@ -12,11 +12,11 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         w.set_met(A, B);
         for id in [A, B] {
             let mut p = w.player_mut(id).unwrap();
-            p.civics.insert(ids.c_early_empire.index());
-            p.civics.insert(ids.c_civil_service.index());
+            p.insert_civic(ids.c_early_empire);
+            p.insert_civic(ids.c_civil_service);
         }
-        w.player_mut(A).unwrap().gold = 10000;
-        w.player_mut(B).unwrap().strategic_stock[ids.iron.index()] = 20;
+        w.player_mut(A).unwrap().set_gold(10000);
+        w.player_mut(B).unwrap().strategic_stock_mut()[ids.iron.index()] = 20;
         (a, b)
     })
 }
@@ -61,7 +61,7 @@ fn agreements_recheck_balances_and_expire_after_thirty_payments() {
     let mut log = DeltaLog::new();
     let mut w = bad.world_mut(&mut log);
     w.set_active_player(B);
-    w.player_mut(A).unwrap().gold = 0;
+    w.player_mut(A).unwrap().set_gold(0);
     let mut stale = Simulator::from_snapshot(bad);
     let before = stale.snapshot();
     assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());

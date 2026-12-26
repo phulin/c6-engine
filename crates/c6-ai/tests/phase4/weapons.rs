@@ -22,9 +22,8 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let city = found(w, B, 10);
             w.set_war(A, B, true);
             let mut p = w.player_mut(A).unwrap();
-            p.techs.insert(ids.rocketry.index());
-            p.techs.insert(unlock.prereq_tech.unwrap().index());
-            drop(p);
+            p.insert_tech(ids.rocketry);
+            p.insert_tech(unlock.prereq_tech.unwrap());
             let rt = SimRuntime::rebuild(w.state());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
@@ -33,7 +32,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             economy::complete_item(rules, w, &rt, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
-            w.player_mut(A).unwrap().strategic_stock[ids.uranium.index()] = device.cost();
+            w.player_mut(A).unwrap().strategic_stock_mut()[ids.uranium.index()] = device.cost();
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
             economy::complete_item(rules, w, &rt, home, item);
             let p = w.state().players().get(A).unwrap();
@@ -133,7 +132,9 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
         found(w, B, 10);
         w.set_met(A, B);
         w.set_turn(10);
-        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Laurier);
+        w.player_mut(B)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Laurier));
         strike
     });
     sim.execute(

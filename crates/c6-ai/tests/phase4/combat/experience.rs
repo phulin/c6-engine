@@ -17,7 +17,7 @@ fn rivals(w: &mut WorldMut<'_>) {
 }
 
 fn patron(w: &mut WorldMut<'_>, city: CityState, owner: PlayerId) {
-    w.player_mut(C).unwrap().city_state = Some(city);
+    w.player_mut(C).unwrap().set_city_state(Some(city));
     w.add_envoys(owner, C, 3);
 }
 
@@ -205,7 +205,7 @@ fn gilgamesh_shares_with_one_closest_eligible_ally_inside_five_tiles() {
     ] {
         let (mut sim, (a, left, right)) = scenario(&[Major, Major, Major], |w| {
             found(w, C, 22);
-            w.player_mut(A).unwrap().leader = Some(Leader::Gilgamesh);
+            w.player_mut(A).unwrap().set_leader(Some(Leader::Gilgamesh));
             rivals(w);
             if war {
                 w.set_war(C, B, true);
@@ -279,7 +279,7 @@ fn gilgamesh_receives_unclipped_award_from_ally_but_only_for_ranged_city_attacks
             found(w, A, 2);
             found(w, B, 8);
             found(w, C, 21);
-            w.player_mut(C).unwrap().leader = Some(Leader::Gilgamesh);
+            w.player_mut(C).unwrap().set_leader(Some(Leader::Gilgamesh));
             w.set_war(A, B, true);
             w.set_war(C, B, true);
             w.add_deal(Deal {

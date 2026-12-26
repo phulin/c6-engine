@@ -140,8 +140,8 @@ pub fn settle_great_people(
         .sum();
     if p.gp_earned != gains || faith > 0 {
         let mut p = world.player_mut(actor).unwrap();
-        p.gp_earned = gains;
-        p.faith = p.faith.saturating_add(faith);
+        p.set_gp_earned(gains);
+        p.set_faith(p.faith.saturating_add(faith));
     }
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
@@ -164,7 +164,7 @@ pub(crate) fn project_points(
         return;
     }
     if let Some(mut p) = w.player_mut(actor) {
-        let amount = &mut p.gp_earned[class as usize];
+        let amount = &mut p.gp_earned_mut()[class as usize];
         *amount = amount.saturating_add(points);
     }
     change_points(rules, w, actor, class, points);
@@ -516,8 +516,8 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
                 change_points(rules, w, actor, class, refund - spendable * 100);
                 let mut p = w.player_mut(actor).unwrap();
                 match currency {
-                    Currency::Gold => p.gold -= payment,
-                    Currency::Faith => p.faith -= payment,
+                    Currency::Gold => *p.gold_mut() -= payment,
+                    Currency::Faith => *p.faith_mut() -= payment,
                 }
             }
         }
@@ -592,7 +592,7 @@ fn grant(
     );
     if bonus != 0 {
         let mut p = world.player_mut(actor).unwrap();
-        p.diplomatic_favor = p.diplomatic_favor.saturating_add(bonus);
+        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(bonus));
     }
     pool::check_guarantee(rules, world);
     true

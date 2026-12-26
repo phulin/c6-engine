@@ -23,9 +23,9 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
             })
         });
         let mut p = w.player_mut(owner).unwrap();
-        p.trade_capacity = 2;
-        p.current_tech = Some(ids.rocketry);
-        p.current_civic = Some(rules.civics.last().unwrap().kind);
+        p.set_trade_capacity(2);
+        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }
     (start, dest, spawn(w, A, ids.trader, 2))
 }
@@ -164,7 +164,7 @@ fn sea_legs_require_trader_embark_and_never_build_water_roads() {
                 let (rules, ids) = stock_rules();
                 let tech = rules.unit(ids.trader).early_embark.unwrap();
                 assert_eq!(rules.tech(tech).key, "celestial_navigation");
-                w.player_mut(A).unwrap().techs.insert(tech.index());
+                w.player_mut(A).unwrap().insert_tech(tech);
             }
             t
         });
@@ -203,7 +203,9 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
         w.edit_city(t.1, |c| {
             c.trading_posts.insert(A.index());
         });
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Cleopatra));
         t
     });
     // One rail tile after origin, seven total tiles. 2 / 7 = 73 / 256.
@@ -230,8 +232,7 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
             if water {
                 w.player_mut(A)
                     .unwrap()
-                    .techs
-                    .insert(rules.unit(ids.trader).early_embark.unwrap().index());
+                    .insert_tech(rules.unit(ids.trader).early_embark.unwrap());
             } else {
                 for x in [3, 11] {
                     w.set_improvement(plot(x), ids.mountain_tunnel);
@@ -285,7 +286,9 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
 #[test]
 fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_origin() {
     let (mut sim, ((start, dest, trader), mid)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Trajan);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Trajan));
         let t = setup(w, 18);
         let mid = found(w, A, 10);
         (t, mid)
@@ -311,7 +314,9 @@ fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_o
 #[test]
 fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::GenghisKhan));
         setup(w, 8)
     });
     send(&mut sim, trader, dest);
@@ -344,7 +349,9 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
 fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_for_each_endpoint() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         for owner in [A, B] {
-            w.player_mut(owner).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+            w.player_mut(owner)
+                .unwrap()
+                .set_leader(Some(c6_rules::Leader::Poundmaker));
         }
         let t = setup(w, 12);
         w.set_improvement(plot(11), stock_rules().1.camp);
@@ -370,9 +377,11 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
     let (rules, ids) = stock_rules();
     for capital_first in [true, false] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+            w.player_mut(A)
+                .unwrap()
+                .set_leader(Some(c6_rules::Leader::Poundmaker));
             let first = capital_first.then(|| found(w, A, 2));
-            w.player_mut(A).unwrap().current_tech = Some(ids.pottery);
+            w.player_mut(A).unwrap().set_current_tech(Some(ids.pottery));
             assert_eq!(
                 c6_sim::progression::credit_science(rules, w, A, 10000),
                 Some(ids.pottery)
@@ -416,7 +425,7 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
         w.edit_city(targets[1], |c| {
             c.trading_posts.insert(A.index());
         });
-        w.player_mut(A).unwrap().trade_capacity = 4;
+        w.player_mut(A).unwrap().set_trade_capacity(4);
         let traders: [_; 5] = std::array::from_fn(|i| {
             if i == 0 {
                 first
@@ -504,8 +513,7 @@ fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_bl
             let result = setup(w, 6);
             w.player_mut(A)
                 .unwrap()
-                .techs
-                .insert(r.unit(ids.trader).early_embark.unwrap().index());
+                .insert_tech(r.unit(ids.trader).early_embark.unwrap());
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if p != plot(2) && p != plot(6) {

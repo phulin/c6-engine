@@ -53,11 +53,8 @@ impl WorldMut<'_> {
             }
             if let Some(p) = self.state.players.get(sender) {
                 let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
-                if site.is_some()
-                    && self.state.cities.get(site).is_some_and(|c| c.owner == host)
-                    && let Some(mut p) = self.player_mut(sender)
-                {
-                    p.unassign_governor(site);
+                if site.is_some() && self.state.cities.get(site).is_some_and(|c| c.owner == host) {
+                    self.unassign_governor(sender, site);
                 }
             }
         }
@@ -68,7 +65,9 @@ impl WorldMut<'_> {
                 .is_some_and(|p| p.kind == crate::PlayerKind::Major)
         }) {
             let turn = self.state.turn;
-            self.player_mut(b).unwrap().war_received_turn = Some(turn);
+            self.player_mut(b)
+                .unwrap()
+                .set_war_received_turn(Some(turn));
         }
         // The attacked City-State blocks influence from the aggressor.
         if self

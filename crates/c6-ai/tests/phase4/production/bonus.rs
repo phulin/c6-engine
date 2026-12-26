@@ -33,7 +33,7 @@ fn production_bonuses_unlock_improvement_and_harvest() {
             w.set_resource(plot(3), kind);
             assert!(economy::can_build_improvement(r, w.state(), A, builder, improvement).is_err());
             assert!(prepare_builder_action(r, w.state(), A, builder, HarvestResource).is_err());
-            w.player_mut(A).unwrap().techs.insert(tech.index());
+            w.player_mut(A).unwrap().insert_tech(tech);
             assert_eq!(
                 economy::can_build_improvement(r, w.state(), A, builder, improvement),
                 Ok(plot(3))
@@ -67,10 +67,7 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
         found(w, B, 17);
         let builder = spawn(w, A, ids.builder, 3);
         w.set_terrain(plot(3), Terrain::Tundra, false);
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(ids.animal_husbandry.index());
+        w.player_mut(A).unwrap().insert_tech(ids.animal_husbandry);
         assert!(economy::can_build_improvement(r, w.state(), A, builder, ids.camp).is_err());
         w.set_resource(plot(3), ids.deer);
         builder
@@ -89,23 +86,20 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     let yields = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(3), Some(A));
     assert_eq!(yields(&w), Yields::whole(1, 1, 2, 0, 0, 0));
     let mut p = w.player_mut(A).unwrap();
-    p.civics.insert(
+    p.insert_civic(
         r.civics
             .iter()
             .find(|c| c.key == "mercantilism")
             .unwrap()
-            .kind
-            .index(),
+            .kind,
     );
-    p.techs.insert(
+    p.insert_tech(
         r.techs
             .iter()
             .find(|t| t.key == "synthetic_materials")
             .unwrap()
-            .kind
-            .index(),
+            .kind,
     );
-    drop(p);
     assert_eq!(yields(&w), Yields::whole(2, 2, 4, 0, 0, 0));
     w.set_improvement_pillaged(plot(3), true);
     assert_eq!(yields(&w), Yields::whole(1, 1, 0, 0, 0, 0));
@@ -119,12 +113,12 @@ fn hidden_niter_cannot_reveal_itself_through_flatland_mine_eligibility() {
         found(w, B, 17);
         let builder = spawn(w, A, ids.builder, 3);
         w.set_resource(plot(3), ids.niter);
-        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        w.player_mut(A).unwrap().insert_tech(ids.mining);
         let mine =
             |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, builder, ids.mine);
         assert!(mine(w).is_err());
         let reveal = r.resource(ids.niter).reveal_tech.unwrap();
-        w.player_mut(A).unwrap().techs.insert(reveal.index());
+        w.player_mut(A).unwrap().insert_tech(reveal);
         assert_eq!(mine(w), Ok(plot(3)));
     });
 }
@@ -204,9 +198,9 @@ fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions
         assert!(can(w, resource("turtles")));
         assert!(can(w, ids.fish));
         assert!(!can(w, resource("crabs")));
-        w.player_mut(A).unwrap().start_plot = Some(p);
+        w.player_mut(A).unwrap().set_start_plot(Some(p));
         assert!(!can(w, ids.fish));
-        w.player_mut(A).unwrap().start_plot = Option::None;
+        w.player_mut(A).unwrap().set_start_plot(Option::None);
         w.set_resource(p, ids.fish);
         assert!(!can(w, resource("turtles")));
         w.set_resource(p, c6_core::ResourceKind::NONE);
@@ -256,14 +250,12 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
         let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(r.resource(ids.oil).reveal_tech.unwrap().index());
+            .insert_tech(r.resource(ids.oil).reveal_tech.unwrap());
         assert!(can(w, ids.oil_well).is_err());
         assert!(can(w, rig).is_err());
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(r.improvement(rig).prereq_tech.unwrap().index());
+            .insert_tech(r.improvement(rig).prereq_tech.unwrap());
         assert_eq!(can(w, rig), Ok(q));
         w.set_improvement(q, rig);
         economy::collect_strategic_resources(r, w, A);

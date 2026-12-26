@@ -25,9 +25,8 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
             .players()
             .get(id)
             .is_some_and(|p| p.governor_at(station.city).is_some())
-            && let Some(mut p) = w.player_mut(id)
         {
-            p.unassign_governor(station.city);
+            w.unassign_governor(id, station.city);
         }
     }
     let mut remaining = 3 + usize::from(rank);

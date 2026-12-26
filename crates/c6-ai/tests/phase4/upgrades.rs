@@ -70,10 +70,9 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     }],
                 );
                 let mut p = w.player_mut(A).unwrap();
-                p.gold = 50000;
-                p.techs.insert(ids.iron_working.index());
-                p.strategic_stock[ids.iron.index()] = 20;
-                drop(p);
+                p.set_gold(50000);
+                p.insert_tech(ids.iron_working);
+                p.strategic_stock_mut()[ids.iron.index()] = 20;
                 w.set_met(A, host);
                 assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
                 if host == B {
@@ -127,9 +126,9 @@ fn upgraded_aircraft_preserves_base_pairing_without_old_patrol() {
         w.patrol(plane, Some(plot(6)));
         let next = r.unit(ids.fighter);
         let mut p = w.player_mut(A).unwrap();
-        p.gold = 100000;
-        p.techs.insert(next.prereq_tech.unwrap().index());
-        p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
+        p.set_gold(100000);
+        p.insert_tech(next.prereq_tech.unwrap());
+        p.strategic_stock_mut()[next.prereq_resource.unwrap().index()] = 5;
         (home, plane)
     });
     let new = upgrade(&mut sim, old);

@@ -9,8 +9,7 @@ const MINOR: PlayerKind = PlayerKind::CityState;
 fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
     w.player_mut(host)
         .unwrap()
-        .civics
-        .insert(stock_rules().1.c_early_empire.index());
+        .insert_civic(stock_rules().1.c_early_empire);
 }
 fn foreign(s: &GameState, unit: UnitId, host: PlayerId) -> bool {
     s.board().owner(s.units().get(unit).unwrap().plot) == Some(host)
@@ -79,13 +78,12 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             w.set_met(A, B);
             let mut p = w.player_mut(B).unwrap();
             let c = ids.c_early_empire;
-            p.current_civic = Some(c);
-            p.civic_progress[c.index()] = progression::scaled_research_cost(
+            p.set_current_civic(Some(c));
+            p.civic_progress_mut()[c.index()] = progression::scaled_research_cost(
                 r.civic(c).cost,
                 r.civic(c).era,
                 c6_rules::Era::Ancient,
             ) - 1;
-            drop(p);
             let u = spawn(w, A, ids.warrior, 11);
             w.edit_unit(u, |u| u.fortified_turns = 2);
             (u, spawn(w, A, ids.missionary, 13))
@@ -253,9 +251,9 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
         for id in [A, C] {
             w.set_met(id, B);
             w.add_envoys(id, B, 2);
-            w.player_mut(id).unwrap().envoys_available = 1;
+            w.player_mut(id).unwrap().set_envoys_available(1);
         }
-        w.player_mut(A).unwrap().gold = 100000;
+        w.player_mut(A).unwrap().set_gold(100000);
         (spawn(w, A, ids.warrior, 10), spawn(w, B, ids.warrior, 13))
     });
     route(&sim, guest, 11, false);
@@ -315,15 +313,15 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
             enforce(w, A);
             enforce(w, B);
             let mut p = w.player_mut(A).unwrap();
-            p.government = r
-                .governments
-                .iter()
-                .find(|g| g.key == "democracy")
-                .unwrap()
-                .kind;
-            p.civics.insert(card.prereq_civic.unwrap().index());
-            p.gold = 1_000_000;
-            drop(p);
+            p.set_government(
+                r.governments
+                    .iter()
+                    .find(|g| g.key == "democracy")
+                    .unwrap()
+                    .kind,
+            );
+            p.insert_civic(card.prereq_civic.unwrap());
+            p.set_gold(1_000_000);
             if ban {
                 spawn(
                     w,
@@ -466,8 +464,7 @@ fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     let (sim, unit) = scenario(&[MAJOR, PlayerKind::Barbarian], |w| {
         found(w, A, 2);
         let mut p = w.player_mut(A).unwrap();
-        p.current_civic = Some(ids.c_early_empire);
-        drop(p);
+        p.set_current_civic(Some(ids.c_early_empire));
         spawn(w, B, ids.warrior, 3)
     });
     let mut state = sim.snapshot();

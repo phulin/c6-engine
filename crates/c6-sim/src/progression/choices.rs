@@ -74,13 +74,13 @@ pub(crate) fn offer(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
 pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: PromotionKind) {
     if let Some(mut p) = w.player_mut(owner) {
         if let Some((_, n)) = p
-            .promotion_history
+            .promotion_history_mut()
             .iter_mut()
             .find(|(k, _)| *k == promotion)
         {
             *n += 1;
         } else {
-            p.promotion_history.push((promotion, 1));
+            p.promotion_history_mut().push((promotion, 1));
         }
     }
 }

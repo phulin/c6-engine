@@ -21,8 +21,8 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
             })
         });
         let mut p = w.player_mut(owner).unwrap();
-        p.current_tech = Some(ids.rocketry);
-        p.current_civic = Some(r.civics.last().unwrap().kind);
+        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_civic(Some(r.civics.last().unwrap().kind));
     }
     w.edit_climate(|climate| {
         climate.phase = phase;
@@ -187,8 +187,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
         let city = rising(w, 1);
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(barrier.prereq_tech.unwrap().index());
+            .insert_tech(barrier.prereq_tech.unwrap());
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);

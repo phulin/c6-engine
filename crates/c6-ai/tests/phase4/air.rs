@@ -10,7 +10,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let def = stock_rules().0.unit(kind);
     if let Some(resource) = def.prereq_resource {
         let owner = w.state().cities().get(city).unwrap().owner;
-        w.player_mut(owner).unwrap().strategic_stock[resource.index()] +=
+        w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
             i32::from(def.resource_cost);
     }
     let rt = SimRuntime::rebuild(w.state());

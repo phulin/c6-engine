@@ -69,7 +69,7 @@ impl Simulator {
             Plan::NameBand(unit, name) => {
                 let mut w = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = w.player_mut(actor) {
-                    p.tourism.bands.push(c6_state::works::Band {
+                    p.tourism_mut().bands.push(c6_state::works::Band {
                         unit,
                         name,
                         level: 1,

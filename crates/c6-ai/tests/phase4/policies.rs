@@ -11,12 +11,13 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
         found(w, A, 2);
         found(w, B, 20);
         let mut p = w.player_mut(A).unwrap();
-        p.government = r
-            .governments
-            .iter()
-            .find(|g| g.key == "democracy")
-            .unwrap()
-            .kind;
+        p.set_government(
+            r.governments
+                .iter()
+                .find(|g| g.key == "democracy")
+                .unwrap()
+                .kind,
+        );
         for key in [
             "civil_service",
             "mercenaries",
@@ -26,8 +27,7 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             "globalization",
             "the_enlightenment",
         ] {
-            p.civics
-                .insert(r.civics.iter().find(|c| c.key == key).unwrap().kind.index());
+            p.insert_civic(r.civics.iter().find(|c| c.key == key).unwrap().kind);
         }
     });
     let available = PlayerView::from_simulator(&sim, A)
@@ -83,13 +83,14 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
             found(w, A, 2);
             found(w, B, 20);
             let mut p = w.player_mut(A).unwrap();
-            p.government = r
-                .governments
-                .iter()
-                .find(|g| g.key == government)
-                .unwrap()
-                .kind;
-            p.civics.insert(inspiration.prereq_civic.unwrap().index());
+            p.set_government(
+                r.governments
+                    .iter()
+                    .find(|g| g.key == government)
+                    .unwrap()
+                    .kind,
+            );
+            p.insert_civic(inspiration.prereq_civic.unwrap());
         });
         let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
@@ -100,7 +101,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
 
 fn slot(w: &mut WorldMut<'_>, keys: &[&str]) {
     let (r, _) = stock_rules();
-    w.player_mut(A).unwrap().active_policies = keys
+    *w.player_mut(A).unwrap().active_policies_mut() = keys
         .iter()
         .map(|&key| r.policies.iter().find(|p| p.key == key).unwrap().kind)
         .collect();
@@ -117,7 +118,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
             let city = found(w, A, 2);
             found(w, B, 18);
             slot(w, keys);
-            w.player_mut(A).unwrap().gold = cost;
+            w.player_mut(A).unwrap().set_gold(cost);
             city
         });
         let buy = |x| {
@@ -188,10 +189,9 @@ fn military_upgrade_discounts_are_independent() {
         let unit = spawn(w, A, ids.warrior, 3);
         {
             let mut p = w.player_mut(A).unwrap();
-            p.gold = 11000;
-            p.techs
-                .insert(r.unit(ids.swordsman).prereq_tech.unwrap().index());
-            p.strategic_stock[ids.iron.index()] = 20;
+            p.set_gold(11000);
+            p.insert_tech(r.unit(ids.swordsman).prereq_tech.unwrap());
+            p.strategic_stock_mut()[ids.iron.index()] = 20;
         }
         for (key, gold, iron) in [
             ("professional_army", 5500, 20),
@@ -279,7 +279,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(A).unwrap().governor_titles = 3;
+        w.player_mut(A).unwrap().set_governor_titles(3);
         slot(w, &["civil_prestige", "communications_office"]);
         city
     });
@@ -305,11 +305,7 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     for turn in 1..=3 {
-        state
-            .world_mut(&mut log)
-            .player_mut(A)
-            .unwrap()
-            .advance_governors();
+        state.world_mut(&mut log).advance_governors(A);
         let active = i32::from(turn == 3);
         assert_eq!(economy::city_housing(r, &state, city), housing + 2 * active);
         assert_eq!(
@@ -372,7 +368,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             if card {
                 slot(w, &["inquisition"]);
             }
-            w.player_mut(A).unwrap().faith = 100000;
+            w.player_mut(A).unwrap().set_faith(100000);
             let apostle = spawn(w, A, ids.apostle, 3);
             w.edit_unit(apostle, |u| {
                 u.charges = charges;
@@ -578,8 +574,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             }
             w.player_mut(A)
                 .unwrap()
-                .civics
-                .insert(band.prereq_civic.unwrap().index());
+                .insert_civic(band.prereq_civic.unwrap());
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,

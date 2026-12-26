@@ -848,8 +848,7 @@ mod tests {
             }
             w.player_mut(actor)
                 .unwrap()
-                .techs
-                .insert(rules.embark_tech.unwrap().index());
+                .insert_tech(rules.embark_tech.unwrap());
             let nearby: Vec<_> = w
                 .state()
                 .board()

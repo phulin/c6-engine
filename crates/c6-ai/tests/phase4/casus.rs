@@ -78,7 +78,9 @@ fn canada_bans_surprise_in_both_directions_including_minor_targets() {
     for owner in [A, B] {
         let mut sim = pair(|w| {
             w.set_met(A, C);
-            w.player_mut(owner).unwrap().leader = Some(Leader::Laurier);
+            w.player_mut(owner)
+                .unwrap()
+                .set_leader(Some(Leader::Laurier));
         });
         assert!(!view(&sim).can_declare_war(B));
         assert_eq!(view(&sim).can_declare_war(C), owner != A);
@@ -113,9 +115,9 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
     ] {
         let mut sim = pair(|w| {
             let mut p = w.player_mut(A).unwrap();
-            p.ages.age = age;
+            p.ages_mut().age = age;
             if dedication {
-                p.ages.dedications.insert(Dedication::ToArms as usize);
+                p.ages_mut().dedications.insert(Dedication::ToArms as usize);
             }
         });
         assert!(sim.execute(A, war(GoldenAge)).is_err());
@@ -159,9 +161,9 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
             spawn(w, A, ids.warrior, 3);
             let mut p = w.player_mut(A).unwrap();
             if leader {
-                p.leader = Some(Leader::Chandragupta);
+                p.set_leader(Some(Leader::Chandragupta));
             }
-            p.civics.insert(ids.c_military_training.index());
+            p.insert_civic(ids.c_military_training);
         });
         sim.execute(
             A,
@@ -199,12 +201,12 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
         (Era::Medieval, "monarchy", true, false),
     ] {
         let mut sim = pair(|w| {
-            w.player_mut(B).unwrap().government = gov(other);
+            w.player_mut(B).unwrap().set_government(gov(other));
             let mut p = w.player_mut(A).unwrap();
-            p.government = gov("democracy");
-            p.era = era;
-            p.civics.insert(ids.c_nationalism.index());
-            p.civics.insert(ids.c_ideology.index());
+            p.set_government(gov("democracy"));
+            p.set_era(era);
+            p.insert_civic(ids.c_nationalism);
+            p.insert_civic(ids.c_ideology);
         });
         sim.execute(
             A,
@@ -226,8 +228,7 @@ fn protectorate_needs_actual_suzerainty_and_an_active_attack() {
         let mut sim = pair(|w| {
             w.player_mut(A)
                 .unwrap()
-                .civics
-                .insert(stock_rules().1.c_defensive_tactics.index());
+                .insert_civic(stock_rules().1.c_defensive_tactics);
             w.set_met(A, C);
             w.add_envoys(A, C, envoys);
             if war_on_minor {
@@ -272,8 +273,8 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
                 },
             });
             let mut p = w.player_mut(A).unwrap();
-            p.leader = Some(Leader::RobertTheBruce);
-            p.civics.insert(stock_rules().1.c_defensive_tactics.index());
+            p.set_leader(Some(Leader::RobertTheBruce));
+            p.insert_civic(stock_rules().1.c_defensive_tactics);
         });
         assert!(!view(&sim).can_denounce(C));
         sim.execute(
@@ -321,9 +322,9 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         w.set_active_player(B);
         {
             let mut p = w.player_mut(A).unwrap();
-            p.diplomatic_favor = 30;
-            p.civics.insert(ids.c_diplomatic_service.index());
-            p.civics.insert(ids.c_early_empire.index());
+            p.set_diplomatic_favor(30);
+            p.insert_civic(ids.c_diplomatic_service);
+            p.insert_civic(ids.c_early_empire);
         }
         [6, 11, 16].map(|x| {
             found(w, A, x);

@@ -10,9 +10,7 @@ pub(super) fn training() -> (Simulator, CityId) {
         let target = found(w, B, 16);
         w.set_met(A, B);
         let mut p = w.player_mut(A).unwrap();
-        p.civics
-            .insert(rules.unit(ids.spy).prereq_civic.unwrap().index());
-        drop(p);
+        p.insert_civic(rules.unit(ids.spy).prereq_civic.unwrap());
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });
@@ -175,8 +173,8 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(B).unwrap().lifetime_culture = 10_000;
-    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    w.player_mut(B).unwrap().set_lifetime_culture(10_000);
+    w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
     c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
@@ -203,7 +201,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
                 .world_mut(&mut DeltaLog::new())
                 .player_mut(A)
                 .unwrap()
-                .active_policies
+                .active_policies_mut()
                 .push(
                     r.policies
                         .iter()
@@ -347,11 +345,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     sim.execute(A, operate(Mission::NeutralizeGovernor))
         .unwrap();
     let mut departed = sim.snapshot();
-    departed
-        .world_mut(&mut log)
-        .player_mut(B)
-        .unwrap()
-        .unassign_governor(city);
+    departed.world_mut(&mut log).unassign_governor(B, city);
     let (aborted, events) = advance(departed, 9);
     assert!(matches!(
         &events[..],
@@ -378,7 +372,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
         assert_eq!(p.governors.neutralized[Victor as usize], remaining);
         assert!(p.governors.need_tick(&p.governor_assignments));
         assert!(can_assign_governor(w.state(), B, Victor, city).is_err());
-        w.player_mut(B).unwrap().advance_governors();
+        w.advance_governors(B);
     }
     assert!(can_assign_governor(w.state(), B, Victor, city).is_ok());
 }
@@ -637,11 +631,11 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut w = s.world_mut(&mut log);
         let unit = spawn(&mut w, A, ids.warrior, 7);
         let enemy = spawn(&mut w, B, ids.warrior, 8);
-        w.player_mut(A).unwrap().leader = leader;
+        w.player_mut(A).unwrap().set_leader(leader);
         if printing {
-            w.player_mut(A).unwrap().techs.insert(ids.printing.index());
+            w.player_mut(A).unwrap().insert_tech(ids.printing);
         }
-        w.player_mut(B).unwrap().techs.insert(ids.printing.index());
+        w.player_mut(B).unwrap().insert_tech(ids.printing);
         if post {
             w.edit_city(target, |c| {
                 c.trading_posts.insert(A.index());
@@ -691,7 +685,9 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
     let (rules, ids) = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Catherine));
         let home = found(w, A, 2);
         found(w, B, 16);
         home
@@ -702,7 +698,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     let capacity =
         |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
-    w.player_mut(A).unwrap().current_tech = Some(ids.castles);
+    w.player_mut(A).unwrap().set_current_tech(Some(ids.castles));
     assert_eq!(
         c6_sim::progression::credit_science(rules, &mut w, A, 200000),
         Some(ids.castles)
@@ -886,7 +882,7 @@ fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         *w.gameplay_rng() = roll_seed(roll);
-        w.player_mut(B).unwrap().diplomatic_favor = 30;
+        w.player_mut(B).unwrap().set_diplomatic_favor(30);
         if war {
             w.set_war(A, B, true);
         }

@@ -61,7 +61,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().era = Future;
+            w.player_mut(A).unwrap().set_era(Future);
             dedicate(w, Age::Dark, &[FreeInquiry]);
             w.edit_age(A, |p| p.era_score = 25);
             ages::advance(w, era);
@@ -140,7 +140,7 @@ fn golden_quests_require_the_georgian_trait() {
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
-                w.player_mut(A).unwrap().leader = leader;
+                w.player_mut(A).unwrap().set_leader(leader);
                 dedicate(w, age, &[FreeInquiry]);
                 assert!(!progression::boost_tech(r, w, A, ids.mining));
                 assert!(progression::boost_tech(r, w, A, ids.archery));
@@ -161,7 +161,7 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().faith = 30000;
+        w.player_mut(A).unwrap().set_faith(30000);
         dedicate(w, Age::Golden, &[Monumentality]);
         assert!(economy::faith_purchase_cost_hundredths(r, w.state(), city, ids.settler).is_err());
         w.edit_city(city, |c| c.population = 2);
@@ -316,8 +316,7 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             let def = r.resource(resource);
             w.player_mut(A)
                 .unwrap()
-                .techs
-                .insert(def.reveal_tech.unwrap().index());
+                .insert_tech(def.reveal_tech.unwrap());
             w.set_resource(plot(x), resource);
             w.set_improvement(plot(x), def.improvement);
         }
@@ -401,7 +400,7 @@ fn wonder_tourism_requires_governor_park_tourism_does_not() {
         assert!(park > 0);
         dedicate(w, Age::Golden, &[WishYouWereHere]);
         assert_eq!(tourism(w), base + 2 * park);
-        w.player_mut(A).unwrap().governor_assignments[0] = city;
+        w.edit_governors(A, |_, assignments| assignments[0] = city);
         assert_eq!(tourism(w), base + 2 * park + 1);
     });
 }
@@ -566,7 +565,7 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
             if let Some(resource) = r.unit(ids.bomber).prereq_resource {
-                w.player_mut(A).unwrap().strategic_stock[resource.index()] = 50;
+                w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 50;
             }
             complete(w, city, ProductionItem::Unit(ids.bomber));
             spawn(w, B, ids.infantry, 6);

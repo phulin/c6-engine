@@ -202,7 +202,7 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
             });
             w.add_grievances(owner, prior, 50);
         }
-        w.player_mut(A).unwrap().gold = 5000;
+        w.player_mut(A).unwrap().set_gold(5000);
         w.set_turn(11);
         (keep, give)
     });
@@ -326,9 +326,12 @@ fn revival(kind: PlayerKind, era: Era, already: bool) -> (Simulator, CityId) {
         found(w, B, 14);
         let city = found(w, C, 8);
         w.transfer_city(city, B);
-        w.player_mut(C).unwrap().alive = false;
+        w.player_mut(C).unwrap().set_alive(false);
         if already {
-            w.player_mut(A).unwrap().revived_players.insert(C.index());
+            w.player_mut(A)
+                .unwrap()
+                .revived_players_mut()
+                .insert(C.index());
         }
         w.edit_city(city, |c| c.hp = 1);
         w.set_world_era(era);

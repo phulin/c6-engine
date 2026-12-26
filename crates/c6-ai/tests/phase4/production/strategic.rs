@@ -13,12 +13,13 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
             let mut w = state.world_mut(&mut log);
             let promotion = c6_rules::GovernorPromotion::BlackMarketeer;
             let g = promotion.governor();
-            let mut p = w.player_mut(A).unwrap();
-            p.governors.earned[g as usize] = 1 | promotion.bit();
-            p.governor_assignments[g as usize] = city;
-            p.governors
-                .sites
-                .push((g, city, g.turns_to_establish() - u8::from(!established)));
+            w.edit_governors(A, |gov, assignments| {
+                gov.earned[g as usize] = 1 | promotion.bit();
+                assignments[g as usize] = city;
+
+                gov.sites
+                    .push((g, city, g.turns_to_establish() - u8::from(!established)));
+            });
         }
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert!(
@@ -67,10 +68,10 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             let unit = spawn(w, A, ids.swordsman, 3);
             w.edit_unit(unit, |u| u.hp = 50);
             let mut p = w.player_mut(A).unwrap();
-            p.current_tech = Some(ids.rocketry);
-            p.current_civic = Some(r.civics.last().unwrap().kind);
-            p.techs.insert(ids.iron_working.index());
-            p.strategic_stock[ids.iron.index()] = stock;
+            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            p.insert_tech(ids.iron_working);
+            p.strategic_stock_mut()[ids.iron.index()] = stock;
             (city, unit)
         });
         set(&mut sim, city, Train(ids.swordsman));
@@ -100,14 +101,13 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 let own = spawn(w, A, ids.warrior, 1);
                 let line = spawn(w, C, r.unit(ids.musketman).upgrade_to.unwrap(), 2);
                 let mut p = w.player_mut(A).unwrap();
-                p.gold = 100_000;
-                p.techs
-                    .insert(r.unit(ids.infantry).prereq_tech.unwrap().index());
-                p.techs.insert(ids.iron_working.index());
-                p.strategic_stock[ids.iron.index()] = 20;
-                p.leader = Some(c6_rules::Leader::Matthias);
+                p.set_gold(100_000);
+                p.insert_tech(r.unit(ids.infantry).prereq_tech.unwrap());
+                p.insert_tech(ids.iron_working);
+                p.strategic_stock_mut()[ids.iron.index()] = 20;
+                p.set_leader(Some(c6_rules::Leader::Matthias));
                 if let Some(key) = key {
-                    p.active_policies
+                    p.active_policies_mut()
                         .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
                 }
                 (unit, own, line)

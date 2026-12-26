@@ -228,8 +228,8 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         queue(w, home, ProductionItem::Unit(ids.warrior));
         {
             let mut p = w.player_mut(A).unwrap();
-            p.current_tech = Some(ids.rocketry);
-            p.current_civic = Some(stock_rules().0.civics.last().unwrap().kind);
+            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
         }
         let soldier = spawn(w, A, ids.warrior, 4);
         let robot = spawn(w, A, kind("giant_death_robot"), 5);

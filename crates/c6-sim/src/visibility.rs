@@ -100,7 +100,10 @@ pub fn snapshot_plot_for_player(
         rules,
         state.board(),
         state.districts(),
-        state.players().get(player_id),
+        state
+            .players()
+            .get(player_id)
+            .map(Player::resource_knowledge),
         plot,
     )
 }
@@ -126,10 +129,10 @@ pub(crate) fn reveal_capital(
                     continue;
                 }
                 if let Some(found) = &mut discoveries {
-                    found.visit(&p.discovered, b, i, false);
+                    found.visit(p.discovered, b, i, false);
                 }
                 p.discovered.insert(i);
-                p.remembered[i] = snapshot(rules, b, districts, Some(p), plot);
+                p.remembered[i] = snapshot(rules, b, districts, Some(p.resources), plot);
                 changed = true;
             }
         });
@@ -148,10 +151,16 @@ pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, acto
     world.update_player_sight(actor, |p, board, districts| {
         for i in 0..board.plot_count() {
             if let Some(found) = &mut discoveries {
-                found.visit(&p.discovered, board, i, false);
+                found.visit(p.discovered, board, i, false);
             }
             p.discovered.insert(i);
-            p.remembered[i] = snapshot(rules, board, districts, Some(p), PlotId::from_index(i));
+            p.remembered[i] = snapshot(
+                rules,
+                board,
+                districts,
+                Some(p.resources),
+                PlotId::from_index(i),
+            );
         }
     });
     if let Some(found) = discoveries {
@@ -165,7 +174,7 @@ fn snapshot(
     rules: &CompiledRules,
     b: &Board,
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-    p: Option<&Player>,
+    p: Option<c6_state::entities::ResourceKnowledge>,
     plot: PlotId,
 ) -> RememberedPlot {
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
@@ -667,7 +676,8 @@ pub(crate) fn refresh_memory(
         world.update_player_sight(player, |p, b, districts| {
             for &plot in plots {
                 if p.visible.contains(plot.index()) {
-                    p.remembered[plot.index()] = snapshot(rules, b, districts, Some(p), plot);
+                    p.remembered[plot.index()] =
+                        snapshot(rules, b, districts, Some(p.resources), plot);
                 }
             }
         });
@@ -722,22 +732,22 @@ pub(crate) fn refresh_changed(
         let mut discoveries = Discoveries::start(world.state(), pid);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
-                p.detection = BitSet::new(plots);
+                *p.detection = BitSet::new(plots);
             }
             p.detection.clear();
             p.detection.union_with(detection);
             if let Some(found) = &mut discoveries {
-                for i in visible.difference(&p.visible) {
-                    found.visit(&p.discovered, b, i, true);
+                for i in visible.difference(p.visible) {
+                    found.visit(p.discovered, b, i, true);
                 }
             }
             p.discovered.union_with(visible);
             if all {
                 p.visible.clear();
             }
-            for i in visible.difference(&p.visible) {
+            for i in visible.difference(p.visible) {
                 let plot = PlotId::from_index(i);
-                let memory = snapshot(rules, b, districts, Some(p), plot);
+                let memory = snapshot(rules, b, districts, Some(p.resources), plot);
                 if p.remembered[i] != memory {
                     runtime.terrain.changed(pid, plot);
                     p.remembered[i] = memory;
@@ -746,7 +756,8 @@ pub(crate) fn refresh_changed(
             if !all {
                 for &plot in &runtime.scratch.seen_changes {
                     if visible.contains(plot.index()) && p.visible.contains(plot.index()) {
-                        p.remembered[plot.index()] = snapshot(rules, b, districts, Some(p), plot);
+                        p.remembered[plot.index()] =
+                            snapshot(rules, b, districts, Some(p.resources), plot);
                     }
                 }
             }

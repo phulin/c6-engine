@@ -25,14 +25,14 @@ fn building(key: &str) -> BuildingKind {
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
     let mut p = w.player_mut(owner).unwrap();
-    p.leader = Some(leader);
+    p.set_leader(Some(leader));
     for &unlock in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
         match unlock {
             c6_rules::Unlock::District(d, _) => {
-                p.unique_districts.insert(d.index());
+                p.unique_districts_mut().insert(d.index());
             }
             c6_rules::Unlock::Building(b, _) => {
-                p.unique_buildings.insert(b.index());
+                p.unique_buildings_mut().insert(b.index());
             }
             _ => {}
         }

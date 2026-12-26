@@ -42,7 +42,12 @@ fn military_upkeep(
             return;
         };
         let mut shortages = BitMask64::EMPTY;
-        for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
+        for (i, (stock, needed)) in player
+            .strategic_stock_mut()
+            .iter_mut()
+            .zip(demand)
+            .enumerate()
+        {
             if needed == 0 {
                 continue;
             }
@@ -55,7 +60,7 @@ fn military_upkeep(
                 needs_update = true;
             }
         }
-        player.shortages = shortages;
+        player.set_shortages(shortages);
     }
     for (i, paid) in demand.into_iter().enumerate() {
         if paid > 0 {
@@ -145,7 +150,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     let clear_demand = !player.power_fuel.is_empty();
     military_upkeep(rules, world, actor, &held);
     if clear_demand && let Some(mut p) = world.player_mut(actor) {
-        p.power_fuel.clear();
+        p.power_fuel_mut().clear();
     }
     let state = world.state();
     let player = state.players().get(actor).unwrap();
@@ -282,13 +287,16 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
         let used = available - remaining;
         if used > 0 {
             let mut p = world.player_mut(actor).unwrap();
-            p.strategic_stock[plant.fuel.index()] -= used;
-            if let Some((_, n)) = p.power_fuel.iter_mut().find(|(r, _)| *r == plant.fuel) {
+            p.strategic_stock_mut()[plant.fuel.index()] -= used;
+            if let Some((_, n)) = p
+                .power_fuel_mut()
+                .iter_mut()
+                .find(|(r, _)| *r == plant.fuel)
+            {
                 *n += used;
             } else {
-                p.power_fuel.push((plant.fuel, used));
+                p.power_fuel_mut().push((plant.fuel, used));
             }
-            drop(p);
             consume(rules, world, actor, plant.fuel, used, Usage::Power);
         }
     }

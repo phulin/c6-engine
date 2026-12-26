@@ -28,7 +28,9 @@ fn cities(w: &mut WorldMut<'_>) -> CityId {
     let home = found(w, A, 2);
     found(w, B, 13);
     found(w, C, 21);
-    w.player_mut(C).unwrap().city_state = Some(CityState::Lahore);
+    w.player_mut(C)
+        .unwrap()
+        .set_city_state(Some(CityState::Lahore));
     w.add_envoys(A, C, 3);
     w.set_war(A, B, true);
     home
@@ -65,14 +67,16 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
             let home = cities(w);
             let mut p = w.player_mut(A).unwrap();
             for n in 0..techs {
-                p.techs.insert(n);
+                p.insert_tech(c6_core::TechKind::new(n as u16));
             }
             for n in 0..civics {
-                p.civics.insert(n);
+                p.insert_civic(c6_core::CivicKind::new(n as u16));
             }
-            p.faith = expected;
-            p.gold = 1_000_000;
-            p.unit_counts[kind().index()] = 4;
+            p.set_faith(expected);
+            p.set_gold(1_000_000);
+            for _ in 0..4 {
+                p.record_training(kind());
+            }
             home
         });
         let unit = kind();

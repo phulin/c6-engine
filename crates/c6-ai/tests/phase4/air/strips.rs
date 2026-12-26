@@ -9,7 +9,7 @@ fn permit(w: &mut WorldMut<'_>) {
         .improvement(stock_rules().1.airstrip)
         .prereq_tech
         .unwrap();
-    w.player_mut(A).unwrap().techs.insert(tech.index());
+    w.player_mut(A).unwrap().insert_tech(tech);
 }
 
 fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
@@ -23,8 +23,8 @@ fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
         })
     });
     let mut p = w.player_mut(A).unwrap();
-    p.current_tech = Some(ids.rocketry);
-    p.current_civic = Some(r.civics.last().unwrap().kind);
+    p.set_current_tech(Some(ids.rocketry));
+    p.set_current_civic(Some(r.civics.last().unwrap().kind));
 }
 
 fn station(w: &mut WorldMut<'_>, actor: PlayerId, x: u32) -> UnitId {
@@ -187,7 +187,7 @@ fn annexing_an_airstrip_moves_foreign_aircraft_and_transfers_builder_sight() {
     let (mut sim, (city, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let home = found(w, B, 16);
-        w.player_mut(A).unwrap().gold = 50000;
+        w.player_mut(A).unwrap().set_gold(50000);
         let plane = station(w, B, 4);
         (city, plane, home)
     });

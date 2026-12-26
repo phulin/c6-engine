@@ -13,21 +13,20 @@ pub fn initialize(
     def: &c6_rules::LeaderDef,
 ) {
     let mut p = w.player_mut(owner).unwrap();
-    p.leader = Some(def.leader);
+    p.set_leader(Some(def.leader));
     for &u in &def.unlocks {
         match u {
             Unlock::Unit(k, _) => {
-                p.unique_units.insert(k.index());
+                p.unique_units_mut().insert(k.index());
             }
             Unlock::Building(k, _) => {
-                p.unique_buildings.insert(k.index());
+                p.unique_buildings_mut().insert(k.index());
             }
             Unlock::District(k, _) => {
-                p.unique_districts.insert(k.index());
+                p.unique_districts_mut().insert(k.index());
             }
         }
     }
-    drop(p);
     apply(rules, w, EvalContext::for_player(owner), Event::Start);
 }
 
@@ -222,8 +221,8 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
         match (event, grant) {
             (Event::Start, Grant::StartTech(k)) => {
                 let mut p = w.player_mut(owner).unwrap();
-                p.techs.insert(k.index());
-                p.district_discounts = None;
+                p.insert_tech(k);
+                p.set_district_discounts(None);
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
                 if d == required && w.state().world_era() == era {
@@ -296,7 +295,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 match yield_kind {
                     RewardYield::Gold => {
                         if let Some(mut p) = w.player_mut(owner) {
-                            p.gold += i64::from(amount / 100) * 100;
+                            *p.gold_mut() += i64::from(amount / 100) * 100;
                         }
                     }
                     RewardYield::Culture => {
@@ -304,14 +303,14 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                     }
                     RewardYield::Faith => {
                         if let Some(mut p) = w.player_mut(owner) {
-                            p.faith += i64::from(amount);
+                            *p.faith_mut() += i64::from(amount);
                         }
                     }
                 }
             }
             (Event::Camp(None), Grant::Heal(..)) => {}
             (Event::Camp(_), Grant::CampFaith(n)) => {
-                w.player_mut(owner).unwrap().faith += i64::from(n) * 100
+                *w.player_mut(owner).unwrap().faith_mut() += i64::from(n) * 100
             }
             _ => unreachable!("grant indexed under the wrong hook"),
         }

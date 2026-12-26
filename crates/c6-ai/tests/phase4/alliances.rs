@@ -108,8 +108,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
         route(w, a, b);
         assert_eq!(points(w), 5);
         route(w, b, a);
-        w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
-        w.player_mut(B).unwrap().leader = Some(Leader::Gilgamesh);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Cleopatra));
+        w.player_mut(B).unwrap().set_leader(Some(Leader::Gilgamesh));
         assert_eq!(points(w), 8);
         w.set_war(A, C, true);
         assert_eq!(points(w), 8);
@@ -122,7 +122,7 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
             .unwrap()
             .kind;
         for id in [A, B] {
-            w.player_mut(id).unwrap().active_policies.push(card);
+            w.player_mut(id).unwrap().active_policies_mut().push(card);
         }
         assert_eq!(points(w), 12);
         deals::settle(w, &mut vec![]);
@@ -136,12 +136,10 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
         pair(w, Alliance::Research, 956);
         w.player_mut(A)
             .unwrap()
-            .techs
-            .insert(stock_rules().1.sailing.index());
+            .insert_tech(stock_rules().1.sailing);
         w.player_mut(B)
             .unwrap()
-            .techs
-            .insert(stock_rules().1.writing.index());
+            .insert_tech(stock_rules().1.writing);
     });
     let offer = |k| {
         Command::Deal(Offer {
@@ -252,7 +250,9 @@ fn alliance_economic_influence_uses_ally_suzerainties_and_favor_uses_level() {
 fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sight() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 320);
-        w.player_mut(B).unwrap().leader = Some(Leader::Poundmaker);
+        w.player_mut(B)
+            .unwrap()
+            .set_leader(Some(Leader::Poundmaker));
         route(w, a, b);
         let bonus = |actor, city| {
             modifiers::sum_i32(
@@ -293,12 +293,12 @@ fn alliance_science_requires_same_or_already_known_research() {
             )
             .science
         };
-        w.player_mut(A).unwrap().current_tech = Some(ids.writing);
-        w.player_mut(B).unwrap().current_tech = Some(ids.writing);
+        w.player_mut(A).unwrap().set_current_tech(Some(ids.writing));
+        w.player_mut(B).unwrap().set_current_tech(Some(ids.writing));
         assert_eq!(extra(w, A), 10);
-        w.player_mut(B).unwrap().current_tech = Some(ids.sailing);
+        w.player_mut(B).unwrap().set_current_tech(Some(ids.sailing));
         assert_eq!(extra(w, A), 0);
-        w.player_mut(A).unwrap().techs.insert(ids.sailing.index());
+        w.player_mut(A).unwrap().insert_tech(ids.sailing);
         assert_eq!(extra(w, A), 10);
         assert_eq!(extra(w, B), 10);
     });

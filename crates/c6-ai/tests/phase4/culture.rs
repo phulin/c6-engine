@@ -17,7 +17,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
         found(w, B, 18);
         w.add_city_building(city, ids.amphitheater);
         w.add_city_building(venue, ids.amphitheater);
-        w.player_mut(A).unwrap().gp_points[GreatPersonClass::Writer as usize] = 5900;
+        w.change_person_points(A, GreatPersonClass::Writer, 5900);
         settle_great_people(r, ids, w, A);
         (city, venue)
     });

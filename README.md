@@ -152,7 +152,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Air defense and nuclear weapons | XP2 support selection, garrison defenses, air pillage, delivery health checks, blast effects and end-turn radiation | [Fighters and anti-air support](crates/c6-ai/tests/phase4/air/defense.rs), [district and improvement strikes](crates/c6-ai/tests/phase4/air/sites.rs), [bombers, submarines and silos](crates/c6-ai/tests/phase4/weapons/delivery.rs) and [blast damage and cleanup](crates/c6-ai/tests/phase4/weapons/blast.rs) |
 | Historic moments | Game history dispatchers, the history manager and the expansion moment tables | [Space projects](crates/c6-ai/tests/phase4/space.rs), [weapons programs](crates/c6-ai/tests/phase4/weapons.rs), [parks](crates/c6-ai/tests/phase4/culture.rs), [religion](crates/c6-ai/tests/phase4/faith.rs) and [camp distance and era](crates/c6-ai/tests/phase4/minors.rs) |
 
-Default self-play uses computer-controlled seats. Set `Player::human_difficulty` through `WorldMut::player_mut` during setup for human camp rewards and the 5 base XP granted to human recon units entering tribal villages. Standard-speed camp rewards range from 65 gold on Settler to 30 on Deity. Prince and computer-controlled players receive 50.
+Default self-play uses computer-controlled seats. Call `PlayerEdit::set_human_difficulty` through `WorldMut::player_mut` during setup for human camp rewards and the 5 base XP granted to human recon units entering tribal villages. Standard-speed camp rewards range from 65 gold on Settler to 30 on Deity. Prince and computer-controlled players receive 50.
 
 ### Fidelity limits
 

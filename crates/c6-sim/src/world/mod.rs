@@ -371,7 +371,7 @@ pub fn generate_with_roster(
             crate::traits::initialize(rules, &mut world, pid, def);
         }
         if let Some(&start) = start_plots.get(i) {
-            world.player_mut(pid).unwrap().start_plot = Some(start);
+            world.player_mut(pid).unwrap().set_start_plot(Some(start));
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
             spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
         }
@@ -393,7 +393,7 @@ pub fn generate_with_roster(
         minor.city_state = Some(identity);
         let pid = world.add_player(minor);
         if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
-            world.player_mut(pid).unwrap().start_plot = Some(start);
+            world.player_mut(pid).unwrap().set_start_plot(Some(start));
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
             spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
         }

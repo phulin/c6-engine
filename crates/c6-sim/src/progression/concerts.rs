@@ -160,7 +160,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
     super::culture::credit(w, owner, target, i64::from(tourism) * 256);
     let retired = index >= 4;
     if let Some(mut p) = w.player_mut(owner)
-        && let Some(b) = p.tourism.bands.iter_mut().find(|b| b.unit == unit)
+        && let Some(b) = p.tourism_mut().bands.iter_mut().find(|b| b.unit == unit)
     {
         b.sales += [200, 150, 100, 50, 0, 0][index];
         b.played.push(plot);
@@ -201,7 +201,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
             Effect::Loyalty(n) => w.edit_city(city, |c| c.set_loyalty_q8(c.loyalty_q8() + 256 * n)),
             Effect::Gold(pct) => {
                 if let Some(mut p) = w.player_mut(owner) {
-                    p.gold += i64::from(tourism * pct / 100) * 100;
+                    *p.gold_mut() += i64::from(tourism * pct / 100) * 100;
                 }
             }
             Effect::Convert => {

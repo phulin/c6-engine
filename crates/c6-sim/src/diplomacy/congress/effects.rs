@@ -8,11 +8,11 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
         Target::Player(id) => {
             let mut p = w.player_mut(id).unwrap();
             let points = p.diplomatic_victory_points;
-            p.diplomatic_victory_points = if winner.support {
+            p.set_diplomatic_victory_points(if winner.support {
                 points.saturating_add(2)
             } else {
                 points.saturating_sub(2)
-            };
+            });
         }
         Target::Trade(id) if !winner.support => {
             let others: Vec<_> = w
@@ -69,9 +69,8 @@ pub(super) fn reset_policies(
         .collect();
     for actor in changed {
         let mut p = w.player_mut(actor).unwrap();
-        p.active_policies.clear();
-        p.policy_unlocked_this_turn = true;
-        drop(p);
+        p.active_policies_mut().clear();
+        p.set_policy_unlocked_this_turn(true);
         crate::movement::borders::policies(r, w, actor);
     }
 }

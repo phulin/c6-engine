@@ -40,8 +40,8 @@ fn setup() -> (Simulator, CityId) {
         found(w, B, 12);
         found(w, C, 20);
         w.add_city_building(city, d.museum);
-        w.player_mut(A).unwrap().gold = 1_000_000;
-        w.player_mut(A).unwrap().civics.insert(d.history.index());
+        w.player_mut(A).unwrap().set_gold(1_000_000);
+        w.player_mut(A).unwrap().insert_civic(d.history);
         w.edit_age(A, |a| {
             a.dedications.insert(Dedication::WishYouWereHere as usize);
         });
@@ -234,7 +234,7 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let mut state = sim.state().clone();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().civics.insert(d.heritage.index());
+    w.player_mut(A).unwrap().insert_civic(d.heritage);
     w.set_war(A, B, true);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
@@ -273,7 +273,7 @@ fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
     assert_eq!(record.plot, plot(8));
     assert_eq!(record.opponent, Some((B, Era::Ancient)));
     for (player, civic, n) in [(A, d.history, 12), (B, d.history, 12), (A, d.heritage, 16)] {
-        w.player_mut(player).unwrap().current_civic = Some(civic);
+        w.player_mut(player).unwrap().set_current_civic(Some(civic));
         assert_eq!(
             progression::credit_culture(r, &mut w, player, 1_000_000),
             Some(civic)
@@ -351,7 +351,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
-        w.player_mut(A).unwrap().civic_progress[civic.index()] =
+        w.player_mut(A).unwrap().civic_progress_mut()[civic.index()] =
             progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1;
         assert!(progression::boost_civic(r, &mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
@@ -441,8 +441,8 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     let mut w = state.world_mut(&mut log);
     w.set_met(A, B);
     w.set_met(A, C);
-    w.player_mut(B).unwrap().diplomatic_favor = 30;
-    w.player_mut(C).unwrap().diplomatic_favor = 30;
+    w.player_mut(B).unwrap().set_diplomatic_favor(30);
+    w.player_mut(C).unwrap().set_diplomatic_favor(30);
     w.set_turn(10);
     w.edit_archaeology(|a| a.sites.retain(|s| s.plot != plot(13)));
     w.set_terrain(plot(13), Terrain::Grassland, false);

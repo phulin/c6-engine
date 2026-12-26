@@ -21,9 +21,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     let owner = w.state().cities().get(city).unwrap().owner;
     let mut player = w.player_mut(owner).unwrap();
     for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
-        player
-            .techs
-            .insert(r.building(k).prereq_tech.unwrap().index());
+        player.insert_tech(r.building(k).prereq_tech.unwrap());
     }
 }
 

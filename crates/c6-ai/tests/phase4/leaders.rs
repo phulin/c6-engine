@@ -74,11 +74,10 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let mut p = w.player_mut(A).unwrap();
-    p.techs.insert(ids.iron_working.index());
-    p.strategic_stock[ids.iron.index()] = 20;
-    p.gold = 100000;
+    p.insert_tech(ids.iron_working);
+    p.strategic_stock_mut()[ids.iron.index()] = 20;
+    p.set_gold(100000);
     let warrior = p.units[0];
-    drop(p);
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     let sim = Simulator::from_snapshot(state);
     let items = PlayerView::from_simulator(&sim, A)
@@ -137,7 +136,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .leader = Some(Leader::Tomyris);
+        .set_leader(Some(Leader::Tomyris));
     let mut enhanced = Simulator::from_snapshot(state).with_runtime_verification(true);
     let forecast = |s: &Simulator| {
         PlayerView::from_simulator(s, A)
@@ -200,7 +199,9 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
             found(w, B, 16);
             let unit = spawn(w, A, ids.warrior, 7);
             w.edit_unit(unit, |u| u.hp = 17);
-            w.player_mut(A).unwrap().pantheon = enabled.then_some(rites);
+            w.player_mut(A)
+                .unwrap()
+                .set_pantheon(enabled.then_some(rites));
             w.place_camp(plot(8), 1);
             unit
         });
@@ -231,11 +232,11 @@ fn scoped_player_edits_emit_specific_deltas_and_serialize_nested_subsystems() {
     {
         let mut w = state.world_mut(&mut log);
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(72);
-        p.active_policies.push(ids.discipline);
-        p.ages.era_score = 25;
-        p.space.space_stage = 2;
-        p.arsenal.weapons[0] = 1;
+        p.insert_tech(c6_core::TechKind::new(72));
+        p.active_policies_mut().push(ids.discipline);
+        p.ages_mut().era_score = 25;
+        p.space_mut().space_stage = 2;
+        p.arsenal_mut().weapons[0] = 1;
     }
     for delta in [
         Delta::PlayerResearchChanged { player: A },

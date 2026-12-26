@@ -53,7 +53,7 @@ fn vote_pair(kind: Kind, yes: u8, no: u8) -> Simulator {
         w.set_turn(30);
         w.set_world_era(Era::Modern);
         for id in [A, B] {
-            w.player_mut(id).unwrap().diplomatic_favor = 100;
+            w.player_mut(id).unwrap().set_diplomatic_favor(100);
         }
         w.edit_congress(|c| {
             c.next_session = 60;
@@ -129,7 +129,7 @@ fn injection_windows_use_the_living_roster_and_one_random_proposal() {
             found(w, A, 2);
             found(w, B, 14);
             if nobel {
-                w.player_mut(A).unwrap().leader = Some(Leader::Kristina);
+                w.player_mut(A).unwrap().set_leader(Some(Leader::Kristina));
             }
             w.set_world_era(era);
             w.set_turn(30);
@@ -450,7 +450,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
             .score(A),
         Some(36)
     );
-    w.player_mut(A).unwrap().space.space_stage = 4;
+    w.player_mut(A).unwrap().space_mut().space_stage = 4;
     let (sim, _) = step(&restored(state), 60);
     assert_eq!(c6_sim::progression::space::speed(r, sim.state(), A), 4);
     assert_eq!(
@@ -476,7 +476,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
             c.competitions
                 .push(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
         });
-        w.player_mut(A).unwrap().diplomatic_favor = 31;
+        w.player_mut(A).unwrap().set_diplomatic_favor(31);
     });
     let score = |sim: &Simulator| {
         sim.state()
@@ -492,7 +492,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .diplomatic_favor = 20;
+        .set_diplomatic_favor(20);
     let (sim, _) = step(&restored(state), 32);
     assert_eq!(score(&sim), Some(31));
     let (sim, _) = step(&sim, 33);
@@ -511,8 +511,7 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
     w.set_improvement(plot(3), ids.mine);
     w.player_mut(A)
         .unwrap()
-        .techs
-        .insert(r.resource(ids.iron).reveal_tech.unwrap().index());
+        .insert_tech(r.resource(ids.iron).reveal_tech.unwrap());
     let measure = |w: &mut WorldMut<'_>| {
         let before = w
             .state()

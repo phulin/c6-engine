@@ -167,7 +167,7 @@ fn category_five_hurricane_spares_japanese_units() {
     let (_, ids) = stock_rules();
     let (mut sim, unit) = prepared(|w, _| {
         use c6_state::climate::Lowland;
-        w.player_mut(A).unwrap().leader = Some(Leader::Hojo);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Hojo));
         for x in [4, 5] {
             w.set_terrain(plot(x), Terrain::Ocean, false);
         }

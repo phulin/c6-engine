@@ -54,7 +54,7 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
         w.place_village(plot(3));
         w.place_village(plot(4));
         w.place_camp(plot(1), 1);
-        w.player_mut(A).unwrap().gold = 100000;
+        w.player_mut(A).unwrap().set_gold(100000);
         spawn(w, A, ids.settler, 2)
     });
     let report = sim
@@ -150,7 +150,7 @@ fn war_movement_and_ability_gate_ordinary_raids_and_harald_gets_mine_science() {
             found(w, A, 2);
             found(w, B, 10);
             if harald {
-                w.player_mut(A).unwrap().leader = Some(Leader::Harald);
+                w.player_mut(A).unwrap().set_leader(Some(Leader::Harald));
             }
             if war {
                 w.set_war(A, B, true);
@@ -463,7 +463,7 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().gold = 100000;
+        w.player_mut(A).unwrap().set_gold(100000);
         w.set_improvement_by(plot(4), ids.mine, Some(B));
         w.set_improvement_pillaged(plot(4), true);
         city

@@ -71,7 +71,7 @@ fn festival_scales_price_and_three_point_awards_independently() {
     let (mut sim, city, k) = project("theater_square_festival", |w, _| {
         let mut p = w.player_mut(A).unwrap();
         for i in 0..31 {
-            p.civics.insert(i);
+            p.insert_civic(c6_core::CivicKind::new(i as u16));
         }
     });
     let progress = 3100 / sim.rules().civics.len() as i32;
@@ -93,7 +93,9 @@ fn festival_scales_price_and_three_point_awards_independently() {
 fn carnivals_grant_an_amenity_only_while_active_and_five_point_awards() {
     for key in ["carnival", "water_carnival"] {
         let (mut sim, city, k) = project(key, |w, _| {
-            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Pedro)
+            w.player_mut(A)
+                .unwrap()
+                .set_leader(Some(c6_rules::Leader::Pedro))
         });
         let active = economy::city_net_amenities(sim.rules(), sim.state(), city);
         assert_eq!(credit(&mut sim, city, 2500), Some(Project(k)));
@@ -115,7 +117,7 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
     let (mut sim, city, _) = project("industrial_zone_logistics", |w, city| {
         w.add_city_building(city, ids.factory);
         w.add_city_building(city, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock[ids.coal.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 1;
     });
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();

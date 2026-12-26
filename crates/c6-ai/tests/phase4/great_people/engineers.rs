@@ -9,7 +9,7 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
     let (r, ids) = stock_rules();
     for (key, tech) in [("bi_sheng", ids.printing), ("ada_lovelace", ids.computers)] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
-            w.player_mut(A).unwrap().techs.insert(ids.writing.index());
+            w.player_mut(A).unwrap().insert_tech(ids.writing);
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
@@ -107,8 +107,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
             w.set_river(plot(3), c6_core::Direction::East);
             w.player_mut(A)
                 .unwrap()
-                .techs
-                .insert(r.wonder(k).prereq_tech.unwrap().index());
+                .insert_tech(r.wonder(k).prereq_tech.unwrap());
         });
         let item = ProductionItem::Wonder {
             kind: k,
@@ -173,7 +172,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         }
     }
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, _| {
-        w.player_mut(A).unwrap().techs.insert(ids.rocketry.index());
+        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -317,15 +316,17 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
     let mut w = state.world_mut(&mut log);
     let g = GovernorKind::Magnus;
     {
-        let mut p = w.player_mut(A).unwrap();
-        p.governor_assignments[g as usize] = target;
-        p.governors.sites.push((g, target, g.turns_to_establish()));
-        p.governors.earned[g as usize] = GovernorPromotion::Industrialist.bit();
+        w.edit_governors(A, |gov, assignments| {
+            assignments[g as usize] = target;
+            gov.sites.push((g, target, g.turns_to_establish()));
+            gov.earned[g as usize] = GovernorPromotion::Industrialist.bit();
+        });
     }
     let industrialist = economy::city_yields(r, w.state(), target);
     assert_eq!(industrialist.production - before.production, 100);
-    w.player_mut(A).unwrap().governors.earned[g as usize] |=
-        GovernorPromotion::VerticalIntegration.bit();
+    w.edit_governors(A, |gov, _| {
+        gov.earned[g as usize] |= GovernorPromotion::VerticalIntegration.bit()
+    });
     let vertical = economy::city_yields(r, w.state(), target);
     assert_eq!(vertical.production - industrialist.production, 700);
     assert_eq!(vertical.science, before.science);
@@ -389,7 +390,7 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     let (r, ids) = stock_rules();
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
         w.add_city_building(host, ids.coal_plant);
-        w.player_mut(A).unwrap().strategic_stock[ids.coal.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 10;
         for x in [12, 13] {
             let c = found(w, A, x);
             w.add_city_building(c, ids.research_lab);

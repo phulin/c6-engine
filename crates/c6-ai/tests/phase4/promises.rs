@@ -86,7 +86,7 @@ fn settling_within_eight_needs_a_primary_region_and_excludes_capitals_war_and_al
                     },
                 });
             }
-            w.player_mut(A).unwrap().diplomatic_favor = 30;
+            w.player_mut(A).unwrap().set_diplomatic_favor(30);
             found(w, B, 2 + distance);
         });
         let d = sim.state().diplomacy();
@@ -110,9 +110,8 @@ fn nearby() -> (Simulator, [UnitId; 2]) {
             w.set_turn(10);
             w.set_active_player(B);
             let mut p = w.player_mut(A).unwrap();
-            p.diplomatic_favor = 60;
-            p.civics.insert(stock_rules().1.c_early_empire.index());
-            drop(p);
+            p.set_diplomatic_favor(60);
+            p.insert_civic(stock_rules().1.c_early_empire);
             [18, 14, 6].map(|x| spawn(w, B, stock_rules().1.settler, x))
         },
     );

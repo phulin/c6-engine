@@ -39,7 +39,7 @@ pub(super) fn setup(
         great_people::initialize(r, w);
         w.edit_great_people(|gp| gp.current[class as usize].as_mut().unwrap().person = person);
         let cost = w.state().great_people().offer(class).unwrap().cost;
-        w.player_mut(A).unwrap().gp_points[class as usize] = cost * 100;
+        w.change_person_points(A, class, cost * 100);
         extra(w, city);
         city
     });
@@ -374,7 +374,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
 fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     let (r, ids) = stock_rules();
     let (sim, city, unit) = setup("carl_sagan", Some(DistrictRole::Spaceport), |w, _| {
-        w.player_mut(A).unwrap().techs.insert(ids.rocketry.index());
+        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
     });
     assert!(
         sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -460,7 +460,7 @@ fn newton_grants_and_improves_the_owners_unique_university() {
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, _| {
         w.player_mut(A)
             .unwrap()
-            .unique_buildings
+            .unique_buildings_mut()
             .insert(madrasa.kind.index());
     });
     let before = economy::city_yields(r, sim.state(), city).science;
@@ -583,7 +583,7 @@ fn trade_merchants_change_the_correct_endpoints() {
             w.set_resource(plot(14), ids.iron);
             let reveal = r.resource(ids.iron).reveal_tech.unwrap();
             for id in [A, B] {
-                w.player_mut(id).unwrap().techs.insert(reveal.index());
+                w.player_mut(id).unwrap().insert_tech(reveal);
             }
         });
         let other = sim.state().players().get(A).unwrap().cities[1];
@@ -661,11 +661,12 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
     assert_eq!(works::slots(r, c, ids.bank), 2);
     let writer = choice(&sim, A, G::Writer).unwrap();
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut DeltaLog::new())
-        .player_mut(A)
-        .unwrap()
-        .gp_points[G::Writer as usize] = writer.points_cost * 100;
+    let existing = state.players().get(A).unwrap().gp_points[G::Writer as usize];
+    state.world_mut(&mut DeltaLog::new()).change_person_points(
+        A,
+        G::Writer,
+        writer.points_cost * 100 - existing,
+    );
     let mut sim = Simulator::from_snapshot(state);
     perform(&mut sim, A, Recruit(writer.person));
     let mut state = sim.snapshot();
@@ -720,8 +721,7 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
             w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
         }
         let mut p = w.player_mut(A).unwrap();
-        p.free_luxuries = vec![(ids.jeans, 2), (ids.perfume, 2)];
-        drop(p);
+        *p.free_luxuries_mut() = vec![(ids.jeans, 2), (ids.perfume, 2)];
         economy::reconcile_luxury_amenities(r, w);
         economy::reconcile_luxury_amenities(r, w);
         cities

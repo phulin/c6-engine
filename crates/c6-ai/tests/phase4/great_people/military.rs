@@ -238,7 +238,10 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         let k = kind(unit);
         let (mut sim, c, gp) = recruit(name, |w, _| {
             if r.unit(k).flags.unique {
-                w.player_mut(A).unwrap().unique_units.insert(k.index());
+                w.player_mut(A)
+                    .unwrap()
+                    .unique_units_mut()
+                    .insert(k.index());
             }
         });
         let mut s = sim.snapshot();
@@ -450,8 +453,7 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
         let (mut sim, c, gp) = recruit(name, |w, _| {
             w.player_mut(A)
                 .unwrap()
-                .civics
-                .insert(r.flanking_civic.unwrap().index());
+                .insert_civic(r.flanking_civic.unwrap());
             let k = if sea { ids.galley } else { ids.warrior };
             spawn(w, A, k, 3);
             spawn(w, A, k, 5);
@@ -609,10 +611,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(ids.shipbuilding.index());
+        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         spawn(w, A, kind("indonesian_jong"), 4);
         let knight = spawn(w, A, ids.knight, 4);
         w.edit_unit(knight, |u| u.embarked = true);
@@ -705,7 +704,10 @@ fn nihang_uses_current_owner_era_for_commanders() {
         (Era::Renaissance, 0),
     ] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).player_mut(A).unwrap().era = era;
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .set_era(era);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(

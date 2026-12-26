@@ -493,12 +493,12 @@ fn reward(
             world.add_spy_sources(actor, s.owner, s.city, world.state().turn() + 24)
         }
         Mission::NeutralizeGovernor => {
-            if let Some(mut p) = world.player_mut(s.owner)
+            if let Some(p) = world.state().players().get(s.owner)
                 && let Some(g) = p.governor_at(s.city)
             {
-                p.unassign_governor(s.city);
+                world.unassign_governor(s.owner, s.city);
                 // Experience starts at level one, before this mission can earn a promotion.
-                p.governors.neutralized[g as usize] = 6 + rank + 1;
+                world.edit_governors(s.owner, |gov, _| gov.neutralized[g as usize] = 6 + rank + 1);
             }
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
@@ -524,7 +524,7 @@ fn reward(
         Mission::SiphonFunds => {
             if job.siphon > 0 {
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.gold += i64::from(job.siphon) * 100;
+                    *p.gold_mut() += i64::from(job.siphon) * 100;
                 }
                 world.edit_city(s.city, |city| city.siphoned_gold += job.siphon);
             }

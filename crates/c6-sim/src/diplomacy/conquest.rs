@@ -181,14 +181,16 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let restore_envoys = minor && c.is_original_capital && recipient == c.original_owner;
     let foreign = c.original_owner != actor;
     let turn = w.state().turn();
-    w.player_mut(actor).unwrap().city_liberated_turn = Some(turn);
+    w.player_mut(actor)
+        .unwrap()
+        .set_city_liberated_turn(Some(turn));
     if foreign {
         let revive = !minor && w.state().players().get(recipient).unwrap().cities.len() == 1;
         let mut liberator = w.player_mut(actor).unwrap();
-        liberator.diplomatic_favor += 100;
+        *liberator.diplomatic_favor_mut() += 100;
         if revive && !liberator.revived_players.contains(recipient.index()) {
-            liberator.revived_players.insert(recipient.index());
-            liberator.diplomatic_favor += 200;
+            liberator.revived_players_mut().insert(recipient.index());
+            *liberator.diplomatic_favor_mut() += 200;
         }
     }
     for i in 0..w.state().players().slot_count() {

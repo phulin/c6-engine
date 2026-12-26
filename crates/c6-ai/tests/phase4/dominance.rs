@@ -10,13 +10,13 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         w.set_met(A, B);
         w.set_met(B, C);
-        w.player_mut(B).unwrap().lifetime_culture = 50_000;
-        w.player_mut(C).unwrap().lifetime_culture = 30_000;
+        w.player_mut(B).unwrap().set_lifetime_culture(50_000);
+        w.player_mut(C).unwrap().set_lifetime_culture(30_000);
         // At three starting majors, A attracts 4 and C attracts 3 from B.
-        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 2400;
-        w.player_mut(C).unwrap().cumulative_tourism[B.index()] = 1800;
-        w.player_mut(C).unwrap().cumulative_tourism[A.index()] = 9000;
-        w.player_mut(A).unwrap().lifetime_culture = 100_000;
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 2400;
+        w.player_mut(C).unwrap().cumulative_tourism_mut()[B.index()] = 1800;
+        w.player_mut(C).unwrap().cumulative_tourism_mut()[A.index()] = 9000;
+        w.player_mut(A).unwrap().set_lifetime_culture(100_000);
     });
     let mut s = sim.snapshot();
     settle(&mut s, A);
@@ -52,8 +52,8 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
 fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
-        w.player_mut(B).unwrap().lifetime_culture = 20_000;
-        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+        w.player_mut(B).unwrap().set_lifetime_culture(20_000);
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
     });
     let mut s = sim.snapshot();
     for (citizens, dominant, victory) in [
@@ -65,7 +65,7 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
         s.world_mut(&mut DeltaLog::new())
             .player_mut(B)
             .unwrap()
-            .lifetime_culture = citizens * 10000;
+            .set_lifetime_culture(citizens * 10000);
         settle(&mut s, A);
         let restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(s, restored);
@@ -101,12 +101,14 @@ fn fractional_tourism_survives_reload_and_applies_government_and_border_modifier
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     w.set_open_borders(B, A, false);
-    w.player_mut(B).unwrap().government = rules
-        .governments
-        .iter()
-        .find(|g| g.key == "democracy")
-        .unwrap()
-        .kind;
+    w.player_mut(B).unwrap().set_government(
+        rules
+            .governments
+            .iter()
+            .find(|g| g.key == "democracy")
+            .unwrap()
+            .kind,
+    );
     settle(&mut s, A);
     let p = s.players().get(A).unwrap();
     assert_eq!(p.cumulative_tourism[B.index()], 6);
@@ -130,7 +132,7 @@ fn only_applied_civic_progress_counts_for_domestic_tourists() {
         p.lifetime_culture,
         i64::from(p.civic_progress[civic.index()])
     );
-    w.player_mut(A).unwrap().current_civic = Some(civic);
+    w.player_mut(A).unwrap().set_current_civic(Some(civic));
     assert_eq!(
         progression::credit_culture(rules, &mut w, A, 0),
         Some(civic)
@@ -153,8 +155,8 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         w.add_city_building(a, ids.ancient_walls);
         w.add_city_building(a, ids.medieval_walls);
         w.set_met(A, B);
-        w.player_mut(B).unwrap().lifetime_culture = 10_000;
-        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+        w.player_mut(B).unwrap().set_lifetime_culture(10_000);
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
         b
     });
     let mut state = sim.snapshot();
@@ -174,8 +176,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         .world_mut(&mut DeltaLog::new())
         .player_mut(A)
         .unwrap()
-        .civics
-        .insert(civic.index());
+        .insert_civic(civic);
     assert_eq!(player_tourism_per_turn(rules, &state, A), 3);
 }
 
@@ -218,8 +219,7 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
     s.world_mut(&mut DeltaLog::new())
         .player_mut(B)
         .unwrap()
-        .civics
-        .insert(civic.index());
+        .insert_civic(civic);
     assert_eq!(gained(&mut s), 2);
     let cristo = rules
         .wonders

@@ -1,38 +1,34 @@
-//! Scoped player edits. Record membership changes even on an early return.
-//! Roster, identity and visibility have dedicated WorldMut operations.
+//! Explicit player writes. Read access can borrow the whole player, but
+//! identity, rosters and sight never escape as mutable references.
 use super::{Delta, DeltaLog, Player, PlayerId, WorldMut};
-use c6_core::{BitMask64, BitMask128, BitMask192, GovernmentKind};
-use std::ops::{Deref, DerefMut};
+use c6_core::{
+    BeliefId, BitMask64, BitMask128, BitMask192, CityId, CivicKind, GovernmentKind, PlotId,
+    PolicyKind, ReligionId, ResourceKind, TechKind,
+};
+use std::ops::Deref;
 
+/// Player membership, identity and fog are read-only through this handle.
+///
+/// ```compile_fail
+/// fn replace_roster(mut p: c6_state::world_mut::PlayerEdit<'_>) {
+///     p.units.clear();
+/// }
+/// ```
+/// ```compile_fail
+/// fn bypass_visibility(mut p: c6_state::world_mut::PlayerEdit<'_>) {
+///     p.visible.clear();
+/// }
+/// ```
+/// ```compile_fail
+/// fn overwrite_identity(mut p: c6_state::world_mut::PlayerEdit<'_>) {
+///     p.id = c6_core::PlayerId::NONE;
+/// }
+/// ```
 pub struct PlayerEdit<'a> {
     player: &'a mut Player,
+    research_changed: bool,
+    policies_changed: bool,
     log: &'a mut DeltaLog,
-    id: PlayerId,
-    cities: &'a c6_core::EntityStore<c6_core::CityId, crate::City>,
-    ambassador: Option<(c6_core::CityId, i32)>,
-    research: (BitMask128, BitMask128, BitMask64, u32, u32),
-    government: (GovernmentKind, BitMask64),
-    policies: BitMask192,
-    ages: crate::AgeProgress,
-    arsenal: crate::Arsenal,
-    #[cfg(debug_assertions)]
-    protected: u64,
-}
-
-#[cfg(debug_assertions)]
-fn protected_fields(p: &Player) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hash = DefaultHasher::new();
-    (&p.visible, &p.discovered, &p.units, &p.cities).hash(&mut hash);
-    hash.finish()
-}
-
-fn policies(p: &Player) -> BitMask192 {
-    let mut bits = BitMask192::default();
-    for card in &p.active_policies {
-        bits.insert(card.index());
-    }
-    bits
 }
 
 impl WorldMut<'_> {
@@ -46,10 +42,13 @@ impl WorldMut<'_> {
         owner: PlayerId,
         bonus: c6_rules::great_people::actions::Legacy,
     ) {
-        self.player_mut(owner)
+        self.state
+            .players
+            .get_mut(owner)
             .unwrap()
             .gp_bonuses
             .insert(bonus as usize);
+        self.deltas.push(Delta::PlayerChanged { player: owner });
         if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
             self.deltas.push(Delta::SightChanged { owner });
         }
@@ -102,24 +101,10 @@ impl WorldMut<'_> {
         let player = self.state.players.get_mut(id)?;
         self.deltas.push(Delta::PlayerChanged { player: id });
         Some(PlayerEdit {
-            id,
-            cities: &self.state.cities,
-            ambassador: player.ambassador(),
-            research: (
-                player.techs,
-                player.civics,
-                player.revealed_resources,
-                player.repeated_techs,
-                player.repeated_civics,
-            ),
-            government: (player.government, player.government_legacies),
-            policies: policies(player),
-            ages: player.ages,
-            arsenal: player.arsenal,
-            #[cfg(debug_assertions)]
-            protected: protected_fields(player),
             player,
             log: self.deltas,
+            research_changed: false,
+            policies_changed: false,
         })
     }
 }
@@ -131,59 +116,272 @@ impl Deref for PlayerEdit<'_> {
     }
 }
 
-impl DerefMut for PlayerEdit<'_> {
-    fn deref_mut(&mut self) -> &mut Player {
-        self.player
+impl WorldMut<'_> {
+    /// Host cities can belong to distinct players. Publish both relationships
+    /// on a move, just one for Puppeteer, and none for ordinary progress.
+    fn change_posting(&mut self, player: PlayerId, change: impl FnOnce(&mut Player)) -> bool {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return false;
+        };
+        let before = p.ambassador();
+        change(p);
+        let after = p.ambassador();
+        self.deltas.push(Delta::PlayerChanged { player });
+        if before == after {
+            return false;
+        }
+        let mut previous = None;
+        for (city, _) in [before, after].into_iter().flatten() {
+            if let Some(c) = self.state.cities.get(city)
+                && c.owner != player
+                && previous != Some(c.owner)
+            {
+                self.deltas.push(Delta::DiplomacyChanged {
+                    a: player,
+                    b: c.owner,
+                });
+                previous = Some(c.owner);
+            }
+        }
+        true
+    }
+
+    pub fn assign_governor(
+        &mut self,
+        player: PlayerId,
+        governor: c6_rules::GovernorKind,
+        city: CityId,
+    ) {
+        self.change_posting(player, |p| {
+            p.unassign_governor(city);
+            if !p.has_governor(governor) {
+                p.governor_titles = p.governor_titles.saturating_sub(1);
+            }
+            p.governors.earned[governor as usize] |= 1;
+            p.governor_assignments[governor as usize] = city;
+        });
+    }
+
+    pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
+        self.change_posting(player, |p| {
+            p.governor_titles -= 1;
+            p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
+        });
+    }
+
+    pub fn edit_governors(
+        &mut self,
+        player: PlayerId,
+        update: impl FnOnce(
+            &mut crate::governors::Governors,
+            &mut [CityId; c6_rules::GovernorKind::COUNT],
+        ),
+    ) {
+        self.change_posting(player, |p| {
+            update(&mut p.governors, &mut p.governor_assignments)
+        });
+    }
+    pub fn unassign_governor(&mut self, player: PlayerId, city: CityId) {
+        self.change_posting(player, |p| p.unassign_governor(city));
+    }
+    pub fn advance_governors(&mut self, player: PlayerId) -> bool {
+        self.change_posting(player, Player::advance_governors)
     }
 }
 
-impl Drop for PlayerEdit<'_> {
-    fn drop(&mut self) {
-        let p = &*self.player;
-        debug_assert_eq!(p.id, self.id);
-        #[cfg(debug_assertions)]
-        debug_assert_eq!(
-            protected_fields(p),
-            self.protected,
-            "use the WorldMut sight and roster operations"
-        );
-        let player = self.id;
-        let post = p.ambassador();
-        if self.ambassador != post {
-            let mut previous = None;
-            for (city, _) in [self.ambassador, post].into_iter().flatten() {
-                if let Some(c) = self.cities.get(city)
-                    && c.owner != player
-                    && Some(c.owner) != previous
-                {
-                    self.log.push(Delta::DiplomacyChanged {
-                        a: player,
-                        b: c.owner,
-                    });
-                    previous = Some(c.owner);
+impl PlayerEdit<'_> {
+    fn research_changed(&mut self) {
+        if !self.research_changed {
+            self.log.push(Delta::PlayerResearchChanged {
+                player: self.player.id,
+            });
+            self.research_changed = true;
+        }
+    }
+    fn policies_changed(&mut self) {
+        if !self.policies_changed {
+            self.log.push(Delta::PlayerPoliciesChanged {
+                player: self.player.id,
+            });
+            self.policies_changed = true;
+        }
+    }
+    pub fn set_techs(&mut self, known: BitMask128) {
+        if self.player.techs != known {
+            self.player.techs = known;
+            self.research_changed();
+        }
+    }
+    pub fn set_civics(&mut self, known: BitMask128) {
+        if self.player.civics != known {
+            self.player.civics = known;
+            self.research_changed();
+        }
+    }
+    pub fn insert_tech(&mut self, kind: TechKind) -> bool {
+        let index = kind.index();
+        let changed = self.player.techs.insert(index);
+        if changed {
+            self.research_changed();
+        }
+        changed
+    }
+    pub fn insert_civic(&mut self, kind: CivicKind) -> bool {
+        let index = kind.index();
+        let changed = self.player.civics.insert(index);
+        if changed {
+            self.research_changed();
+        }
+        changed
+    }
+    pub fn remove_civic(&mut self, kind: CivicKind) -> bool {
+        let index = kind.index();
+        let changed = self.player.civics.remove(index);
+        if changed {
+            self.research_changed();
+        }
+        changed
+    }
+    pub fn insert_revealed_resource(&mut self, kind: ResourceKind) -> bool {
+        let index = kind.index();
+        let changed = self.player.revealed_resources.insert(index);
+        if changed {
+            self.research_changed();
+        }
+        changed
+    }
+    pub fn insert_government_legacy(&mut self, kind: GovernmentKind) -> bool {
+        let index = kind.index();
+        let changed = self.player.government_legacies.insert(index);
+        if changed {
+            self.policies_changed();
+        }
+        changed
+    }
+    pub fn repeat_tech(&mut self) {
+        self.player.repeated_techs += 1;
+        self.research_changed();
+    }
+    pub fn repeat_civic(&mut self) {
+        self.player.repeated_civics += 1;
+        self.research_changed();
+    }
+    pub fn set_government(&mut self, gov: GovernmentKind) {
+        if self.player.government != gov {
+            self.player.government = gov;
+            self.policies_changed();
+        }
+    }
+    pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
+        self.policies_changed();
+        &mut self.player.active_policies
+    }
+    pub fn record_training(&mut self, kind: c6_core::UnitKind) {
+        if let Some(count) = self.player.unit_counts.get_mut(kind.index()) {
+            *count = count.saturating_add(1);
+        }
+    }
+
+    pub fn ages_mut(&mut self) -> &mut crate::AgeProgress {
+        self.log.push(Delta::AgeChanged {
+            player: self.player.id,
+        });
+        &mut self.player.ages
+    }
+    pub fn arsenal_mut(&mut self) -> &mut crate::Arsenal {
+        self.log.push(Delta::ArsenalChanged {
+            player: self.player.id,
+        });
+        &mut self.player.arsenal
+    }
+}
+
+// Plain fields use the PlayerChanged delta recorded at entry. Only expose
+// operations needed by callers, leaving identity and memberships read-only.
+macro_rules! player_fields {
+    (set { $( $setter:ident: $field:ident: $ty:ty, )* }
+     edit { $( $editor:ident: $part:ident: $kind:ty, )* }) => {
+        impl PlayerEdit<'_> {
+            $(
+                pub fn $setter(&mut self, value: $ty) {
+                    self.player.$field = value;
                 }
-            }
+            )*
+            $(
+                pub fn $editor(&mut self) -> &mut $kind {
+                    &mut self.player.$part
+                }
+            )*
         }
-        if self.ages != p.ages {
-            self.log.push(Delta::AgeChanged { player });
-        }
-        if self.arsenal != p.arsenal {
-            self.log.push(Delta::ArsenalChanged { player });
-        }
-        if self.government != (p.government, p.government_legacies) || self.policies != policies(p)
-        {
-            self.log.push(Delta::PlayerPoliciesChanged { player });
-        }
-        if self.research
-            != (
-                p.techs,
-                p.civics,
-                p.revealed_resources,
-                p.repeated_techs,
-                p.repeated_civics,
-            )
-        {
-            self.log.push(Delta::PlayerResearchChanged { player });
-        }
+    };
+}
+player_fields! {
+    set {
+        set_alive: alive: bool,
+        set_war_received_turn: war_received_turn: Option<u32>,
+        set_barbarians_killed: barbarians_killed: u16,
+        set_city_liberated_turn: city_liberated_turn: Option<u32>,
+        set_city_state: city_state: Option<c6_rules::CityState>,
+        set_culture_overflow: culture_overflow: i32,
+        set_current_civic: current_civic: Option<CivicKind>,
+        set_current_tech: current_tech: Option<TechKind>,
+        set_diplomatic_favor: diplomatic_favor: i32,
+        set_diplomatic_victory_points: diplomatic_victory_points: u16,
+        set_district_discounts: district_discounts: Option<BitMask64>,
+        set_envoys_available: envoys_available: u16,
+        set_era: era: c6_rules::Era,
+        set_faith: faith: i64,
+        set_favor_at_activation: favor_at_activation: i32,
+        set_gold: gold: i64,
+        set_governor_titles: governor_titles: u8,
+        set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
+        set_highest_melee_strength: highest_melee_strength: i16,
+        set_highest_ranged_strength: highest_ranged_strength: i16,
+        set_human_difficulty: human_difficulty: Option<c6_rules::Difficulty>,
+        set_improvements_built: improvements_built: u16,
+        set_influence_points: influence_points: i32,
+        set_launched_inquisition: launched_inquisition: bool,
+        set_leader: leader: Option<c6_rules::Leader>,
+        set_liberation_war_turn: liberation_war_turn: Option<u32>,
+        set_lifetime_culture: lifetime_culture: i64,
+        set_new_favor: new_favor: i32,
+        set_pantheon: pantheon: Option<BeliefId>,
+        set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
+        set_religion: religion: Option<ReligionId>,
+        set_science_overflow: science_overflow: i32,
+        set_shortages: shortages: BitMask64,
+        set_start_plot: start_plot: Option<PlotId>,
+        set_territorial_war_turn: territorial_war_turn: Option<u32>,
+        set_trade_capacity: trade_capacity: u8,
+    }
+    edit {
+        civic_boosts_mut: civic_boosts: BitMask128,
+        civic_progress_mut: civic_progress: Vec<i32>,
+        competition_rewards_mut: competition_rewards: crate::congress::CompetitionRewards,
+        culture_overflow_mut: culture_overflow: i32,
+        cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
+        diplomatic_favor_mut: diplomatic_favor: i32,
+        envoys_available_mut: envoys_available: u16,
+        faith_mut: faith: i64,
+        free_luxuries_mut: free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
+        gold_mut: gold: i64,
+        governor_titles_mut: governor_titles: u8,
+        gp_earned_mut: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
+        influence_points_mut: influence_points: i32,
+        lifetime_culture_mut: lifetime_culture: i64,
+        power_fuel_mut: power_fuel: Vec<(ResourceKind, i32)>,
+        primary_regions_mut: primary_regions: Vec<u16>,
+        promotion_history_mut: promotion_history: Vec<(c6_core::PromotionKind, u32)>,
+        revived_players_mut: revived_players: BitMask64,
+        science_overflow_mut: science_overflow: i32,
+        space_mut: space: crate::entities::SpaceProgress,
+        strategic_stock_mut: strategic_stock: Vec<i32>,
+        tech_boosts_mut: tech_boosts: BitMask128,
+        tech_progress_mut: tech_progress: Vec<i32>,
+        tourism_mut: tourism: crate::entities::TourismProgress,
+        unique_buildings_mut: unique_buildings: BitMask128,
+        unique_districts_mut: unique_districts: BitMask64,
+        unique_units_mut: unique_units: BitMask192,
+        village_history_mut: village_history: crate::entities::VillageHistory,
     }
 }

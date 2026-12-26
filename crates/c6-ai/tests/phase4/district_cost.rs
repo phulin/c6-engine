@@ -29,7 +29,7 @@ fn build(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 }
 
 fn research(w: &mut WorldMut<'_>, tech: c6_core::TechKind) {
-    w.player_mut(A).unwrap().current_tech = Some(tech);
+    w.player_mut(A).unwrap().set_current_tech(Some(tech));
     assert_eq!(
         progression::credit_science(stock_rules().0, w, A, 1_000_000),
         Some(tech)
@@ -44,10 +44,10 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
         found(w, B, 17);
         let mut p = w.player_mut(A).unwrap();
         for i in 0..30 {
-            p.civics.insert(i);
+            p.insert_civic(c6_core::CivicKind::new(i as u16));
         }
         for i in 0..12 {
-            p.techs.insert(i);
+            p.insert_tech(c6_core::TechKind::new(i as u16));
         }
     });
     // 30/61 civics floors to 49%. Aqueducts scale but never get the specialty discount.
@@ -57,7 +57,9 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     for i in 0..rules.techs.len() {
-        w.player_mut(A).unwrap().techs.insert(i);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(c6_core::TechKind::new(i as u16));
     }
     assert_eq!(cost(w.state(), site(ids.campus, 3)), 54000);
     assert_eq!(cost(w.state(), site(kind("dam"), 3)), 81000);
@@ -72,7 +74,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
         let two = found(w, A, 7);
         let third = found(w, A, 12);
         found(w, B, 20);
-        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
+        w.player_mut(A).unwrap().insert_tech(ids.writing);
         research(w, ids.astrology);
         build(w, one, ids.campus, 3);
         build(w, two, ids.campus, 8);
@@ -114,11 +116,8 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
         let two = found(w, A, 7);
         found(w, A, 12);
         found(w, B, 20);
-        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
-        w.player_mut(A)
-            .unwrap()
-            .civics
-            .insert(ids.c_state_workforce.index());
+        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        w.player_mut(A).unwrap().insert_civic(ids.c_state_workforce);
         build(w, one, ids.campus, 3);
         two
     });
@@ -140,7 +139,9 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
         economy::credit_production(rules, &mut w, sim.runtime(), two, 10000),
         Some(campus)
     );
-    w.player_mut(A).unwrap().current_civic = Some(ids.c_code_of_laws);
+    w.player_mut(A)
+        .unwrap()
+        .set_current_civic(Some(ids.c_code_of_laws));
     assert_eq!(
         progression::credit_culture(rules, &mut w, A, 100000),
         Some(ids.c_code_of_laws)
@@ -228,10 +229,10 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
         found(w, B, 19);
         {
             let mut p = w.player_mut(A).unwrap();
-            p.leader = Some(c6_rules::Leader::Seondeok);
-            p.unique_districts.insert(seowon.index());
-            p.techs.insert(ids.writing.index());
-            p.techs.insert(ids.astrology.index());
+            p.set_leader(Some(c6_rules::Leader::Seondeok));
+            p.unique_districts_mut().insert(seowon.index());
+            p.insert_tech(ids.writing);
+            p.insert_tech(ids.astrology);
         }
         build(w, one, seowon, 3);
         build(w, two, seowon, 8);

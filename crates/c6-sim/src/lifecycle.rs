@@ -265,7 +265,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
                 world.remove_unit(uid);
             }
             if let Some(mut pm) = world.player_mut(pid) {
-                pm.alive = false;
+                pm.set_alive(false);
             }
             world.edit_quests(|q| q.cancel_for(pid));
             world.forget_army(pid);

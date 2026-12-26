@@ -328,13 +328,11 @@ fn city_aa_uses_victor_and_rolls_garrison_and_walls_even_on_a_lethal_hit() {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
         });
-        let mut p = w.player_mut(B).unwrap();
-        p.governor_assignments[Victor as usize] = city;
-        p.governors.earned[Victor as usize] = AirDefenseInitiative.bit();
-        p.governors
-            .sites
-            .push((Victor, city, Victor.turns_to_establish()));
-        drop(p);
+        w.edit_governors(B, |gov, assignments| {
+            assignments[Victor as usize] = city;
+            gov.earned[Victor as usize] = AirDefenseInitiative.bit();
+            gov.sites.push((Victor, city, Victor.turns_to_establish()));
+        });
         spawn(w, B, ids.antiair_gun, 7);
         w.set_war(A, B, true);
         (plane, city)

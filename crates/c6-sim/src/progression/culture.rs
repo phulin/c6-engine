@@ -274,7 +274,7 @@ pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
     if i64::from(p.tourism.departed) != left
         && let Some(mut p) = world.player_mut(actor)
     {
-        p.tourism.departed = left as i32;
+        p.tourism_mut().departed = left as i32;
     }
 }
 
@@ -342,7 +342,7 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     if previous != mask
         && let Some(mut p) = world.player_mut(actor)
     {
-        p.tourism.dominant_over = mask;
+        p.tourism_mut().dominant_over = mask;
     }
 }
 
@@ -363,10 +363,10 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
     if (gain != 0 || visitors != prev.visitors)
         && let Some(mut p) = world.player_mut(actor)
     {
-        p.cumulative_tourism[i] = whole;
+        p.cumulative_tourism_mut()[i] = whole;
         let n = p.cumulative_tourism.len();
-        p.tourism.from.resize(n, Default::default());
-        p.tourism.from[i] = c6_state::entities::TourismFlow {
+        p.tourism_mut().from.resize(n, Default::default());
+        p.tourism_mut().from[i] = c6_state::entities::TourismFlow {
             fraction_q8: raw as u8,
             visitors,
         };
@@ -374,7 +374,7 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
     if visitors != prev.visitors
         && let Some(mut source) = world.player_mut(id)
     {
-        source.tourism.departed += visitors - prev.visitors;
+        source.tourism_mut().departed += visitors - prev.visitors;
     }
 }
 

@@ -412,10 +412,9 @@ pub(super) fn finish_funded(
             if bdef.government_tier > 0
                 && let Some(mut p) = world.player_mut(owner)
             {
-                p.governor_titles = p.governor_titles.saturating_add(1);
+                p.set_governor_titles(p.governor_titles.saturating_add(1));
                 if rules.government(p.government).tier == bdef.government_tier {
-                    let index = p.government.index();
-                    p.government_legacies.insert(index);
+                    p.insert_government_legacy(p.government);
                 }
             }
             if bdef.outer_defense_hp > 0 {
@@ -800,14 +799,12 @@ pub(crate) fn record_training(
     let melee =
         def.melee + crate::combat::melee_base_bonus(rules, world.state(), owner, def) as i16;
     if let Some(mut p) = world.player_mut(owner) {
-        if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
-            *slot = slot.saturating_add(1);
-        }
+        p.record_training(kind);
         if def.can_form_military_formation() && melee > p.highest_melee_strength {
-            p.highest_melee_strength = melee;
+            p.set_highest_melee_strength(melee);
         }
         if def.can_form_military_formation() && def.ranged > p.highest_ranged_strength {
-            p.highest_ranged_strength = def.ranged;
+            p.set_highest_ranged_strength(def.ranged);
         }
     }
 }

@@ -132,8 +132,8 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
 #[test]
 fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (sim, ()) = pair(|w, _, _| {
-        w.player_mut(A).unwrap().diplomatic_favor = 100;
-        w.player_mut(B).unwrap().diplomatic_favor = 20;
+        w.player_mut(A).unwrap().set_diplomatic_favor(100);
+        w.player_mut(B).unwrap().set_diplomatic_favor(20);
     });
     let mut s = reopened(&sim, &[Issue::TradeTreaty, Issue::MigrationTreaty]);
     s.execute(A, vote(Trade(A), true, 2)).unwrap();
@@ -148,7 +148,7 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         for (id, x) in [(A, 2), (B, 10), (C, 18)] {
             found(w, id, x);
-            w.player_mut(id).unwrap().diplomatic_favor = 10;
+            w.player_mut(id).unwrap().set_diplomatic_favor(10);
         }
         w.edit_congress(|c| c.agenda.push(Issue::TradeTreaty));
     });
@@ -189,7 +189,10 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
     let ids = stock_rules().1;
     let (sim, city) = pair(|w, home, _| {
         w.set_resource(plot(2), ids.silk);
-        w.player_mut(A).unwrap().free_luxuries.push((ids.silk, 1));
+        w.player_mut(A)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((ids.silk, 1));
         home
     });
     let s = reopened(&sim, &[Issue::Luxury]);
@@ -298,9 +301,9 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
             })
         });
         let mut p = w.player_mut(A).unwrap();
-        p.government = ids.autocracy;
-        p.active_policies.push(ids.discipline);
-        p.policy_unlocked_this_turn = false;
+        p.set_government(ids.autocracy);
+        p.active_policies_mut().push(ids.discipline);
+        p.set_policy_unlocked_this_turn(false);
         home
     });
     let output = |s: &Simulator| {
@@ -331,7 +334,7 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
     let (r, ids) = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
-        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        w.player_mut(A).unwrap().insert_tech(ids.mining);
         w.set_feature(plot(3), c6_rules::Feature::Woods);
         spawn(w, A, ids.builder, 3)
     });
@@ -395,7 +398,9 @@ fn sovereignty_changes_flat_yields_or_suppresses_the_bonus_without_dislodging_th
             let (home, _, _) = crate::trade::setup(w, 13);
             let minor = found(w, C, 7);
             w.set_met(A, C);
-            w.player_mut(C).unwrap().city_state = Some(CityState::Anshan);
+            w.player_mut(C)
+                .unwrap()
+                .set_city_state(Some(CityState::Anshan));
             w.add_envoys(A, C, 3);
             (home, minor)
         },
@@ -528,7 +533,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
                 plot: plot(3),
             },
         );
-        w.player_mut(A).unwrap().techs.insert(ids.rocketry.index());
+        w.player_mut(A).unwrap().insert_tech(ids.rocketry);
         home
     });
     let s = reopened(&sim, &[Issue::PublicWorks]);

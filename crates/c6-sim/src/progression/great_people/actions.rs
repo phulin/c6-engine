@@ -370,18 +370,18 @@ impl Activation {
                         crate::world::activate_annexed_plot(r, w, plot);
                     }
                 }
-                Gold(n) => w.player_mut(actor).unwrap().gold += i64::from(n) * 100,
+                Gold(n) => *w.player_mut(actor).unwrap().gold_mut() += i64::from(n) * 100,
                 GovernorTitle => {
                     let mut p = w.player_mut(actor).unwrap();
-                    p.governor_titles = p.governor_titles.saturating_add(1);
+                    p.set_governor_titles(p.governor_titles.saturating_add(1));
                 }
                 Envoys(n) => {
                     let mut p = w.player_mut(actor).unwrap();
-                    p.envoys_available = p.envoys_available.saturating_add(n);
+                    p.set_envoys_available(p.envoys_available.saturating_add(n));
                 }
                 TradeCapacity => {
                     let mut p = w.player_mut(actor).unwrap();
-                    p.trade_capacity = p.trade_capacity.saturating_add(1);
+                    p.set_trade_capacity(p.trade_capacity.saturating_add(1));
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
                 Trader => economy::construction::grant_unit(r, w, Some(rt), city(), ids.trader),
@@ -403,7 +403,10 @@ impl Activation {
                         CopyResource => (w.state().board().resource(plot).unwrap(), 1),
                         _ => unreachable!(),
                     };
-                    w.player_mut(actor).unwrap().free_luxuries.push((k, n));
+                    w.player_mut(actor)
+                        .unwrap()
+                        .free_luxuries_mut()
+                        .push((k, n));
                     economy::allocate_luxuries(r, w, actor);
                 }
                 Retire(legacy) => w.retire_person(actor, legacy),
@@ -429,15 +432,14 @@ impl Activation {
                 Spawn(kind, promote) => {
                     super::military::reinforce(r, w, actor, plot, kind, promote)
                 }
-                Faith(n) => w.player_mut(actor).unwrap().faith += i64::from(n) * 100,
+                Faith(n) => *w.player_mut(actor).unwrap().faith_mut() += i64::from(n) * 100,
                 AdjacencyScience => {
                     w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
                 }
                 RevealOil => {
                     w.player_mut(actor)
                         .unwrap()
-                        .revealed_resources
-                        .insert(ids.oil.index());
+                        .insert_revealed_resource(ids.oil);
                     crate::progression::boosts::resource_revealed(r, w, actor, ids.oil);
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {

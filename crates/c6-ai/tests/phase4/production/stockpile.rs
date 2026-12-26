@@ -13,9 +13,9 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         w.set_met(A, B);
         let unit = spawn(w, A, ids.warrior, 3);
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(ids.iron_working.index());
-        p.strategic_stock[ids.iron.index()] = amount;
-        p.gold = 100_000;
+        p.insert_tech(ids.iron_working);
+        p.strategic_stock_mut()[ids.iron.index()] = amount;
+        p.set_gold(100_000);
         (city, other, unit)
     })
 }
@@ -163,9 +163,9 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
             w.edit_arsenal(A, |a| a.weapon_programs[d as usize] = true);
             let mut p = w.player_mut(A).unwrap();
             if let Some(t) = def.prereq_tech {
-                p.techs.insert(t.index());
+                p.insert_tech(t);
             }
-            p.strategic_stock[ids.uranium.index()] = d.cost() + 1;
+            p.strategic_stock_mut()[ids.uranium.index()] = d.cost() + 1;
         });
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
@@ -214,14 +214,14 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
             );
         }
         let mut p = w.player_mut(A).unwrap();
-        p.space.space_stage = stage;
-        p.strategic_stock[ids.aluminum.index()] = 30;
+        p.space_mut().space_stage = stage;
+        p.strategic_stock_mut()[ids.aluminum.index()] = 30;
         for k in [
             ids.earth_satellite,
             ids.lagrange_laser,
             ids.terrestrial_laser,
         ] {
-            p.techs.insert(r.project(k).prereq_tech.unwrap().index());
+            p.insert_tech(r.project(k).prereq_tech.unwrap());
         }
         (a, b)
     })
@@ -287,12 +287,11 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
         w.add_city_building(city, ids.barracks);
         w.set_resource(plot(2), ids.iron);
         let mut p = w.player_mut(A).unwrap();
-        p.current_tech = Some(ids.pottery);
-        p.current_civic = Some(ids.c_code_of_laws);
-        p.techs.insert(ids.iron_working.index());
-        p.techs.insert(ids.bronze_working.index());
-        p.strategic_stock[ids.iron.index()] = 80;
-        drop(p);
+        p.set_current_tech(Some(ids.pottery));
+        p.set_current_civic(Some(ids.c_code_of_laws));
+        p.insert_tech(ids.iron_working);
+        p.insert_tech(ids.bronze_working);
+        p.strategic_stock_mut()[ids.iron.index()] = 80;
         economy::collect_strategic_resources(r, w, A);
     });
     assert_eq!(balance(&sim, ids.iron), (82, 82));
@@ -308,7 +307,7 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
     let (r, ids) = stock_rules();
     for leader in [None, Some(Leader::Victoria), Some(Leader::EleanorEngland)] {
         let (sim, _) = setup(|w, city| {
-            w.player_mut(A).unwrap().leader = leader;
+            w.player_mut(A).unwrap().set_leader(leader);
             for key in [
                 "stable",
                 "armory",
@@ -366,9 +365,8 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             w.edit_district(district, |d| d.pillaged = true);
             let mut p = w.player_mut(A).unwrap();
             if let Some(t) = def.reveal_tech {
-                p.techs.insert(t.index());
+                p.insert_tech(t);
             }
-            drop(p);
             economy::collect_strategic_resources(r, w, A);
             assert_eq!(
                 w.state()
@@ -381,12 +379,11 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             w.set_improvement_pillaged(plot(1), true);
             w.edit_district(district, |d| d.pillaged = false);
             let mut p = w.player_mut(A).unwrap();
-            p.leader = Some(c6_rules::Leader::Victoria);
+            p.set_leader(Some(c6_rules::Leader::Victoria));
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
-                p.active_policies
+                p.active_policies_mut()
                     .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
             }
-            drop(p);
             economy::collect_strategic_resources(r, w, A);
         });
         assert_eq!(
@@ -410,7 +407,10 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
             .edit_unit(warrior, |u| u.formation = formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ids.iron, amount)));
-        s.world_mut(&mut log).player_mut(A).unwrap().strategic_stock[ids.iron.index()] -= 1;
+        s.world_mut(&mut log)
+            .player_mut(A)
+            .unwrap()
+            .strategic_stock_mut()[ids.iron.index()] -= 1;
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
 }

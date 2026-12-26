@@ -30,6 +30,16 @@ use c6_core::{
 };
 use c6_rules::{Era, Feature, Terrain};
 
+/// The sight publisher can change fog and memory only.
+pub struct SightEdit<'a> {
+    pub id: PlayerId,
+    pub resources: crate::entities::ResourceKnowledge,
+    pub visible: &'a mut c6_core::BitSet,
+    pub discovered: &'a mut c6_core::BitSet,
+    pub detection: &'a mut c6_core::BitSet,
+    pub remembered: &'a mut [RememberedPlot],
+}
+
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     deltas: &'a mut DeltaLog,
@@ -175,7 +185,7 @@ impl<'a> WorldMut<'a> {
         &mut self,
         player: PlayerId,
         mut update: impl FnMut(
-            &mut Player,
+            SightEdit<'_>,
             &crate::board::Board,
             &c6_core::EntityStore<DistrictId, District>,
         ),
@@ -183,7 +193,15 @@ impl<'a> WorldMut<'a> {
         let board = &self.state.board;
         let districts = &self.state.districts;
         if let Some(p) = self.state.players.get_mut(player) {
-            update(p, board, districts);
+            let sight = SightEdit {
+                id: p.id,
+                resources: p.resource_knowledge(),
+                visible: &mut p.visible,
+                discovered: &mut p.discovered,
+                detection: &mut p.detection,
+                remembered: &mut p.remembered,
+            };
+            update(sight, board, districts);
             self.deltas.push(Delta::FogUpdated { player });
         }
     }

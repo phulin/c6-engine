@@ -190,11 +190,11 @@ pub(crate) fn publish(
                         if paths[i].visible == 1 {
                             p.visible.insert(i);
                             if let Some(found) = &mut discoveries {
-                                found.visit(&p.discovered, b, i, true);
+                                found.visit(p.discovered, b, i, true);
                             }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
-                            let memory = snapshot(rules, b, districts, Some(p), plot);
+                            let memory = snapshot(rules, b, districts, Some(p.resources), plot);
                             if p.remembered[i] != memory {
                                 rt.terrain.changed(p.id, plot);
                                 p.remembered[i] = memory;

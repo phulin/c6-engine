@@ -11,7 +11,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
+        w.player_mut(A).unwrap().insert_tech(ids.writing);
         w.set_war(A, B, true);
         (city, spawn(w, B, ids.warrior, 3))
     });
@@ -133,13 +133,13 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
     let d = stock_rules().0.district(kind);
     let mut p = w.player_mut(owner).unwrap();
     if let Some(t) = d.prereq_tech {
-        p.techs.insert(t.index());
+        p.insert_tech(t);
     }
     if let Some(c) = d.prereq_civic {
-        p.civics.insert(c.index());
+        p.insert_civic(c);
     }
     if d.unique {
-        p.unique_districts.insert(kind.index());
+        p.unique_districts_mut().insert(kind.index());
     }
 }
 
@@ -316,12 +316,12 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
         unlock(w, A, ids.campus);
         w.set_feature(plot(3), Feature::Woods);
         assert!(!legal(w, city, ids.campus, 3));
-        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        w.player_mut(A).unwrap().insert_tech(ids.mining);
         assert!(legal(w, city, ids.campus, 3));
         w.set_resource(plot(3), ids.wheat);
         assert!(!legal(w, city, ids.campus, 3));
         let tech = rules.resource(ids.wheat).harvest.unwrap().tech;
-        w.player_mut(A).unwrap().techs.insert(tech.index());
+        w.player_mut(A).unwrap().insert_tech(tech);
         assert!(legal(w, city, ids.campus, 3));
         city
     });
@@ -367,7 +367,7 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     let mut w = s.world_mut(&mut log);
     assert!(legal(&w, two, ids.campus, 10));
     let reveal = rules.resource(ids.iron).reveal_tech.unwrap();
-    w.player_mut(A).unwrap().techs.insert(reveal.index());
+    w.player_mut(A).unwrap().insert_tech(reveal);
     assert_eq!(w.state().board().resource(plot(3)), Some(ids.iron));
     assert!(legal(&w, one, ids.campus, 3));
     assert!(!legal(&w, two, ids.campus, 10));
@@ -383,11 +383,11 @@ fn maori_harvest_restriction_applies_to_districts_and_builders() {
         unlock(w, A, ids.campus);
         w.set_resource(plot(3), ids.wheat);
         let tech = rules.resource(ids.wheat).harvest.unwrap().tech;
-        w.player_mut(A).unwrap().techs.insert(tech.index());
+        w.player_mut(A).unwrap().insert_tech(tech);
         let builder = spawn(w, A, ids.builder, 3);
         assert!(legal(w, city, ids.campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
-        w.player_mut(A).unwrap().leader = Some(Leader::Kupe);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
         assert!(!legal(w, city, ids.campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_err());
     });
@@ -399,7 +399,7 @@ fn forest_required_for_mbanza_survives_placement_and_more_can_be_built() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().leader = Some(Leader::Mvemba);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Mvemba));
         unlock(w, A, kind);
         assert!(!legal(w, city, kind, 3));
         w.set_feature(plot(3), Feature::Rainforest);
@@ -486,7 +486,9 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         let first = economy::production_cost_hundredths(rules, w.state(), A, site(kind, 3));
         complete(w, city, kind, 3);
         for i in 0..rules.techs.len() {
-            w.player_mut(A).unwrap().techs.insert(i);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(c6_core::TechKind::new(i as u16));
         }
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));

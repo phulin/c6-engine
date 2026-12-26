@@ -39,13 +39,13 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
                 })
             });
             let mut p = w.player_mut(owner).unwrap();
-            p.current_tech = Some(ids.rocketry);
-            p.current_civic = Some(r.civics.last().unwrap().kind);
+            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
         spawn(w, A, ids.infantry, 4);
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock[ids.oil.index()] = 2;
-        p.strategic_stock[ids.coal.index()] = 1;
+        p.strategic_stock_mut()[ids.oil.index()] = 2;
+        p.strategic_stock_mut()[ids.coal.index()] = 1;
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -83,16 +83,14 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
     let (r, ids) = stock_rules();
     let (sim, _) = setup(|w, city| {
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(
+        p.insert_tech(
             r.techs
                 .iter()
                 .find(|t| t.key == "advanced_power_cells")
                 .unwrap()
-                .kind
-                .index(),
+                .kind,
         );
-        p.strategic_stock[ids.oil.index()] = 4;
-        drop(p);
+        p.strategic_stock_mut()[ids.oil.index()] = 4;
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(r, w, &rt, city, Train(ids.infantry));
         for _ in 0..4 {
@@ -130,8 +128,7 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
         industrial(w, city);
         w.player_mut(A)
             .unwrap()
-            .civics
-            .insert(project.prereq_civic.unwrap().index());
+            .insert_civic(project.prereq_civic.unwrap());
     });
     for n in 1..=2 {
         set(&mut sim, city, item);

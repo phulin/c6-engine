@@ -63,7 +63,7 @@ fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
                     .find(|p| p.key == key)
                     .unwrap()
                     .kind;
-                w.player_mut(A).unwrap().active_policies.push(kind);
+                w.player_mut(A).unwrap().active_policies_mut().push(kind);
             }
             city
         });
@@ -170,7 +170,9 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         |w| {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
-            w.player_mut(C).unwrap().leader = Some(c6_rules::Leader::EleanorFrance);
+            w.player_mut(C)
+                .unwrap()
+                .set_leader(Some(c6_rules::Leader::EleanorFrance));
             let rival = found(w, C, 10);
             w.edit_city(rival, |c| c.population = 30);
             w.set_met(B, C);
@@ -233,7 +235,9 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         (1, true, B, false),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Dido);
+            w.player_mut(A)
+                .unwrap()
+                .set_leader(Some(c6_rules::Leader::Dido));
             w.set_continent(plot(2), 1);
             w.set_continent(plot(10), continent);
             if coastal {
@@ -270,7 +274,9 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().religion = Some(c6_core::ReligionId::new(0));
+        w.player_mut(A)
+            .unwrap()
+            .set_religion(Some(c6_core::ReligionId::new(0)));
         city
     });
     let mut state = sim.snapshot();
@@ -365,7 +371,9 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         });
         // Two capital citizens plus the active project's extra point per citizen.
         assert_eq!(raw(w.state()), -5 * 256);
-        w.player_mut(A).unwrap().civics.insert(0);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::new(0));
         assert_eq!(
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
@@ -401,18 +409,15 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             let post = found(w, A, 1);
             let other = found(w, A, 1 + distance);
             found(w, B, 21);
-            let mut p = w.player_mut(A).unwrap();
-            p.governor_assignments[Victor as usize] = post;
-            p.governors.earned[Victor as usize] = 1 | GarrisonCommander.bit();
-            p.governors.sites.push((Victor, post, 2));
+            w.edit_governors(A, |gov, assignments| {
+                assignments[Victor as usize] = post;
+                gov.earned[Victor as usize] = 1 | GarrisonCommander.bit();
+                gov.sites.push((Victor, post, 2));
+            });
             (post, other)
         });
         let mut state = sim.snapshot();
-        state
-            .world_mut(&mut DeltaLog::new())
-            .player_mut(A)
-            .unwrap()
-            .advance_governors();
+        state.world_mut(&mut DeltaLog::new()).advance_governors(A);
         for (city, points) in [(post, 4), (other, bonus)] {
             let after = loyalty_per_turn_q8(sim.rules(), &state, sim.runtime(), city);
             assert_eq!(after - delta(&sim, city), points * 256);
@@ -437,10 +442,11 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
             let post = found(w, C, 11);
             let city = found(w, free, 21);
             w.edit_city(city, |c| c.loyalty = 50);
-            let mut p = w.player_mut(A).unwrap();
-            p.governor_assignments[Amani as usize] = post;
-            p.governors.earned[Amani as usize] = 1 | Emissary.bit();
-            p.governors.sites.push((Amani, post, 4));
+            w.edit_governors(A, |gov, assignments| {
+                assignments[Amani as usize] = post;
+                gov.earned[Amani as usize] = 1 | Emissary.bit();
+                gov.sites.push((Amani, post, 4));
+            });
             (post, city)
         },
     );
@@ -448,7 +454,7 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
-        w.player_mut(A).unwrap().advance_governors();
+        w.advance_governors(A);
         if mode == 1 {
             w.edit_city(city, |c| {
                 c.identity.rejected.insert(A.index());

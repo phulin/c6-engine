@@ -23,7 +23,7 @@ pub(super) fn reward(
         .sum();
     if envoys != 0 {
         let mut player = world.player_mut(owner).unwrap();
-        player.envoys_available = player.envoys_available.saturating_add(envoys);
+        player.set_envoys_available(player.envoys_available.saturating_add(envoys));
     }
     for &reward in &rules.wonder(kind).rewards {
         match reward {
@@ -40,19 +40,19 @@ pub(super) fn reward(
             }
             GoldPercent(pct) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.gold = p.gold.saturating_add(p.gold.saturating_mul(pct) / 100);
+                p.set_gold(p.gold.saturating_add(p.gold.saturating_mul(pct) / 100));
             }
             VictoryPoints(n) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(n);
+                p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(n));
             }
             GovernorTitles(n) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.governor_titles = p.governor_titles.saturating_add(n);
+                p.set_governor_titles(p.governor_titles.saturating_add(n));
             }
             Envoys(n) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.envoys_available = p.envoys_available.saturating_add(n);
+                p.set_envoys_available(p.envoys_available.saturating_add(n));
             }
             PopulationAllCities {
                 amount,
@@ -111,13 +111,12 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
         let mut p = w.player_mut(owner).unwrap();
         let cost = total - p.civic_progress[c.kind.index()];
         let (old, overflow) = (p.current_civic, p.culture_overflow);
-        p.current_civic = Some(c.kind);
-        p.culture_overflow = 0;
-        drop(p);
+        p.set_current_civic(Some(c.kind));
+        p.set_culture_overflow(0);
         progression::credit_culture(rules, w, owner, cost.max(1));
         let mut p = w.player_mut(owner).unwrap();
-        p.current_civic = old.filter(|&k| k != c.kind);
-        p.culture_overflow = overflow;
+        p.set_current_civic(old.filter(|&k| k != c.kind));
+        p.set_culture_overflow(overflow);
     } else {
         let choices: Vec<_> = rules
             .techs

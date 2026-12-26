@@ -294,7 +294,35 @@ pub struct Player {
     pub score: i32,
 }
 
+/// Research needed to redact resources when publishing sight.
+#[derive(Clone, Copy)]
+pub struct ResourceKnowledge {
+    techs: BitMask128,
+    civics: BitMask128,
+    revealed: BitMask64,
+}
+
+impl ResourceKnowledge {
+    pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
+        self.revealed.contains(res.kind.index())
+            || (res
+                .reveal_tech
+                .is_none_or(|t| self.techs.contains(t.index()))
+                && res
+                    .reveal_civic
+                    .is_none_or(|k| self.civics.contains(k.index())))
+    }
+}
+
 impl Player {
+    pub fn resource_knowledge(&self) -> ResourceKnowledge {
+        ResourceKnowledge {
+            techs: self.techs,
+            civics: self.civics,
+            revealed: self.revealed_resources,
+        }
+    }
+
     pub fn new(
         id: PlayerId,
         name: String,
@@ -401,9 +429,7 @@ impl Player {
 
     #[inline]
     pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
-        self.revealed_resources.contains(res.kind.index())
-            || (res.reveal_tech.is_none_or(|t| self.has_tech(t))
-                && res.reveal_civic.is_none_or(|k| self.has_civic(k)))
+        self.resource_knowledge().sees_resource(res)
     }
     pub fn free_person_points(&self) -> i32 {
         i32::from(self.competition_rewards.free_points)

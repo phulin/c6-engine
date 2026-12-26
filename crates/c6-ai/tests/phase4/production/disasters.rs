@@ -22,8 +22,8 @@ fn prepared<T>(configure: impl FnOnce(&mut WorldMut<'_>, CityId) -> T) -> (Simul
                 });
             });
             let mut p = w.player_mut(owner).unwrap();
-            p.current_tech = Some(ids.rocketry);
-            p.current_civic = Some(r.civics.last().unwrap().kind);
+            p.set_current_tech(Some(ids.rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
         }
         configure(w, city)
     })
@@ -171,7 +171,7 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             let id = w.state().board().district(plot(1)).unwrap();
             w.edit_district(id, |d| d.pillaged = breached);
             if egypt {
-                w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
+                w.player_mut(A).unwrap().set_leader(Some(Leader::Cleopatra));
             }
             w.set_improvement(plot(3), ids.farm);
             w.edit_climate(|c| c.phase = 4);
@@ -276,10 +276,11 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
             if protected {
                 let promotion = c6_rules::GovernorPromotion::ReinforcedMaterials;
                 let g = promotion.governor();
-                let mut p = w.player_mut(A).unwrap();
-                p.governors.earned[g as usize] = 1 | promotion.bit();
-                p.governor_assignments[g as usize] = city;
-                p.governors.sites.push((g, city, g.turns_to_establish()));
+                w.edit_governors(A, |gov, assignments| {
+                    gov.earned[g as usize] = 1 | promotion.bit();
+                    assignments[g as usize] = city;
+                    gov.sites.push((g, city, g.turns_to_establish()));
+                });
             }
             (city, spawn(w, A, ids.warrior, 3))
         });

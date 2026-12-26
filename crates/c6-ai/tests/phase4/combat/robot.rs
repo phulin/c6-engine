@@ -16,7 +16,7 @@ fn kind() -> UnitKind {
 fn research(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
     let r = stock_rules().0;
     let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
-    w.player_mut(owner).unwrap().current_tech = Some(tech);
+    w.player_mut(owner).unwrap().set_current_tech(Some(tech));
     assert_eq!(
         c6_sim::progression::credit_science(r, w, owner, 1_000_000),
         Some(tech)
@@ -27,7 +27,8 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let owner = w.state().cities().get(city).unwrap().owner;
     let d = r.unit(kind);
     if let Some(res) = d.prereq_resource {
-        w.player_mut(owner).unwrap().strategic_stock[res.index()] += i32::from(d.resource_cost);
+        w.player_mut(owner).unwrap().strategic_stock_mut()[res.index()] +=
+            i32::from(d.resource_cost);
     }
     let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(r, w, &rt, city, ProductionItem::Unit(kind));

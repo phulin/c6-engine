@@ -112,8 +112,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
             .world_mut(&mut DeltaLog::new())
             .player_mut(A)
             .unwrap()
-            .techs
-            .insert(idx);
+            .insert_tech(c6_core::TechKind::new(idx as u16));
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.technology_node(tech), Some(node));
@@ -197,7 +196,9 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         w.set_world_era(Era::Future);
-        w.player_mut(A).unwrap().civics.insert(idx);
+        w.player_mut(A)
+            .unwrap()
+            .insert_civic(c6_core::CivicKind::new(idx as u16));
         sim = Simulator::from_snapshot(state);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.civic_node(civic), Some(node));
@@ -232,15 +233,14 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
     );
     w.set_world_era(Era::Future);
     let mut p = w.player_mut(A).unwrap();
-    p.techs = prereqs.0;
-    p.civics = prereqs.1;
+    p.set_techs(prereqs.0);
+    p.set_civics(prereqs.1);
     let (favor, titles) = (p.diplomatic_favor, p.governor_titles);
-    drop(p);
     for n in 1..=3 {
         assert!(progression::can_research_tech(r, w.state(), A, tech.kind));
         assert!(progression::can_research_civic(r, w.state(), A, civic.kind));
-        w.player_mut(A).unwrap().current_tech = Some(tech.kind);
-        w.player_mut(A).unwrap().current_civic = Some(civic.kind);
+        w.player_mut(A).unwrap().set_current_tech(Some(tech.kind));
+        w.player_mut(A).unwrap().set_current_civic(Some(civic.kind));
         assert_eq!(
             progression::credit_science(r, &mut w, A, 260007),
             Some(tech.kind)
@@ -291,8 +291,8 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
         .unwrap()
         .kind;
     let initial = w.state().players().get(A).unwrap().envoys_available;
-    w.player_mut(A).unwrap().current_tech = Some(t.kind);
-    w.player_mut(A).unwrap().current_civic = Some(civic);
+    w.player_mut(A).unwrap().set_current_tech(Some(t.kind));
+    w.player_mut(A).unwrap().set_current_civic(Some(civic));
     assert_eq!(
         progression::credit_science(r, &mut w, A, 300000),
         Some(t.kind)

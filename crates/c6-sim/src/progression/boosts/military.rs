@@ -151,9 +151,8 @@ pub(crate) fn kill(
     }
     if victim.is_some_and(|(_, id)| crate::modifiers::is_barbarian_player(w.state(), id)) {
         let mut p = w.player_mut(owner).unwrap();
-        p.barbarians_killed = p.barbarians_killed.saturating_add(1);
+        p.set_barbarians_killed(p.barbarians_killed.saturating_add(1));
         let count = p.barbarians_killed;
-        drop(p);
         if count >= 3 {
             boost_tech(r, w, owner, b.barbarians);
         }

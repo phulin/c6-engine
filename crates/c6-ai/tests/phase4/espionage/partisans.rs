@@ -45,8 +45,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
             );
             w.player_mut(B)
                 .unwrap()
-                .techs
-                .insert(rules.unit(ids.spearman).prereq_tech.unwrap().index());
+                .insert_tech(rules.unit(ids.spearman).prereq_tech.unwrap());
             w.edit_spies(A, |spies| {
                 spies.push(Some(Spy {
                     station: Some(Station {

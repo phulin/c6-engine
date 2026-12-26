@@ -512,8 +512,8 @@ impl Simulator {
         {
             let mut w = self.state.world_mut(&mut self.deltas);
             let mut p = w.player_mut(actor).unwrap();
-            p.new_favor = p.diplomatic_favor - p.favor_at_activation;
-            p.favor_at_activation = p.diplomatic_favor;
+            p.set_new_favor(p.diplomatic_favor - p.favor_at_activation);
+            p.set_favor_at_activation(p.diplomatic_favor);
         }
         if player_kind != PlayerKind::Barbarian {
             crate::combat::air::opening(
@@ -540,12 +540,7 @@ impl Simulator {
                     .get(actor)
                     .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
                 {
-                    let mut p = world.player_mut(actor).unwrap();
-                    let before = p.ambassador();
-                    p.advance_governors();
-                    let changed = p.ambassador() != before;
-                    drop(p);
-                    if changed {
+                    if world.advance_governors(actor) {
                         diplomacy::war::align_minors(&self.rules, &mut world, events);
                     }
                 }
@@ -663,7 +658,7 @@ impl Simulator {
                     events,
                 );
                 if let Some(mut p) = world.player_mut(actor) {
-                    p.faith = p.faith.saturating_add(total.faith.max(0) as i64);
+                    p.set_faith(p.faith.saturating_add(total.faith.max(0) as i64));
                 }
             }
 

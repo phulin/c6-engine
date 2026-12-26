@@ -47,8 +47,8 @@ pub(crate) fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor:
     if (techs, civics) != (p.techs, p.civics)
         && let Some(mut p) = w.player_mut(actor)
     {
-        p.techs = techs;
-        p.civics = civics;
+        p.set_techs(techs);
+        p.set_civics(civics);
     }
 }
 
@@ -92,7 +92,7 @@ pub(super) fn disperse(
         return false;
     }
     if let Some(mut p) = world.player_mut(actor) {
-        p.gold += 100 * c6_rules::barbarians::dispersal_gold(human);
+        *p.gold_mut() += 100 * c6_rules::barbarians::dispersal_gold(human);
     }
     crate::traits::camp(rules, world, actor, plot, unit);
     // OnImprovementDestroyedByUnit measures from the ship during a raid.
@@ -166,22 +166,22 @@ mod tests {
         let dead = add(PlayerKind::Major);
         for id in [a, minor, dead] {
             let mut p = w.player_mut(id).unwrap();
-            p.alive = id != dead;
-            p.techs.insert(ids.writing.index());
-            p.civics.insert(ids.c_foreign_trade.index());
-            p.district_discounts = None;
+            p.set_alive(id != dead);
+            p.insert_tech(ids.writing);
+            p.insert_civic(ids.c_foreign_trade);
+            p.set_district_discounts(None);
         }
         share_research(r, &mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert_eq!(p.techs, r.barbarian_research.free_techs);
         assert!(!p.has_civic(ids.c_foreign_trade));
-        w.player_mut(c).unwrap().alive = false;
+        w.player_mut(c).unwrap().set_alive(false);
         share_research(r, &mut w, barb);
         let p = w.state().players().get(barb).unwrap();
         assert!(p.has_tech(ids.writing));
         assert!(p.has_civic(ids.c_foreign_trade));
         assert!(!w.state().players().get(b).unwrap().has_tech(ids.writing));
-        w.player_mut(c).unwrap().alive = true;
+        w.player_mut(c).unwrap().set_alive(true);
         assert_eq!(
             log.entries()
                 .iter()

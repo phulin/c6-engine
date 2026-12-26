@@ -209,10 +209,9 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
         let unit = spawn(w, A, ids.warrior, 5);
         w.edit_unit(unit, |u| u.hp = 10);
         let mut p = w.player_mut(A).unwrap();
-        p.techs
-            .insert(r.district(ids.campus).prereq_tech.unwrap().index());
-        p.current_tech = Some(ids.rocketry);
-        p.current_civic = Some(r.civics.last().unwrap().kind);
+        p.insert_tech(r.district(ids.campus).prereq_tech.unwrap());
+        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_civic(Some(r.civics.last().unwrap().kind));
         (city, unit)
     });
     set(

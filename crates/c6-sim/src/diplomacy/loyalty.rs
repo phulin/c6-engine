@@ -55,14 +55,7 @@ pub fn apply_assign_governor(
     governor: GovernorKind,
     city: CityId,
 ) {
-    if let Some(mut p) = world.player_mut(actor) {
-        p.unassign_governor(city);
-        if !p.has_governor(governor) {
-            p.governor_titles = p.governor_titles.saturating_sub(1);
-        }
-        p.governors.earned[governor as usize] |= 1;
-        p.governor_assignments[governor as usize] = city;
-    }
+    world.assign_governor(actor, governor, city);
 }
 
 /// True if `city_id` has any assigned Governor.

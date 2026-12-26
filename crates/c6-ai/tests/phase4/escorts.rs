@@ -34,10 +34,7 @@ fn setup() -> (Simulator, [UnitId; 4]) {
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 18);
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(ids.shipbuilding.index());
+        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -149,9 +146,9 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
     {
         let mut p = w.player_mut(A).unwrap();
-        p.gold = 50000;
-        p.techs.insert(ids.iron_working.index());
-        p.strategic_stock[ids.iron.index()] = 20;
+        p.set_gold(50000);
+        p.insert_tech(ids.iron_working);
+        p.strategic_stock_mut()[ids.iron.index()] = 20;
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
@@ -204,10 +201,7 @@ fn landing() -> (Simulator, [UnitId; 4]) {
         spawn(w, A, ids.settler, 1);
         spawn(w, B, ids.settler, 19);
         w.set_terrain(plot(3), Terrain::Coast, false);
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(ids.shipbuilding.index());
+        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         let members =
             [ids.galley, ids.warrior, ids.battering_ram, ids.builder].map(|k| spawn(w, A, k, 3));
         for &id in &members[1..] {

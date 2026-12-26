@@ -150,7 +150,7 @@ fn activate(
         let reward = choices[weighted(w, choices, |c| c.weight)].reward;
         w.player_mut(owner)
             .unwrap()
-            .village_history
+            .village_history_mut()
             .record(*category);
         ages::record_with_rules(r, w, owner, ages::Moment::Village);
         progression::archaeology::remember(
@@ -216,15 +216,16 @@ fn apply(
     let s = w.state();
     let p = s.players().get(owner).unwrap();
     match reward {
-        Reward::Gold(n) => w.player_mut(owner).unwrap().gold += i64::from(n) * 100,
-        Reward::Faith(n) => w.player_mut(owner).unwrap().faith += i64::from(n) * 100,
-        Reward::Favor(n) => w.player_mut(owner).unwrap().diplomatic_favor += n,
-        Reward::Envoy => w.player_mut(owner).unwrap().envoys_available += 1,
-        Reward::GovernorTitle => w.player_mut(owner).unwrap().governor_titles += 1,
+        Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += i64::from(n) * 100,
+        Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += i64::from(n) * 100,
+        Reward::Favor(n) => *w.player_mut(owner).unwrap().diplomatic_favor_mut() += n,
+        Reward::Envoy => *w.player_mut(owner).unwrap().envoys_available_mut() += 1,
+        Reward::GovernorTitle => *w.player_mut(owner).unwrap().governor_titles_mut() += 1,
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {
-                w.player_mut(owner).unwrap().strategic_stock[resource.index()] += i32::from(n);
+                w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
+                    i32::from(n);
             }
         }
         Reward::Experience(n) => experience(w, required_unit().id, n),

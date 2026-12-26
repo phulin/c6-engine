@@ -18,7 +18,7 @@ fn unit_dispersal_scales_only_for_human_major_players() {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().human_difficulty = human;
+            w.player_mut(A).unwrap().set_human_difficulty(human);
             w.place_camp(plot(7), 1);
             spawn(w, A, stock_rules().1.warrior, 6)
         });

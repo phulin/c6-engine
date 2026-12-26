@@ -103,7 +103,7 @@ pub(super) fn decide(
             && v.cost() != 0
         {
             let mut p = w.player_mut(actor).unwrap();
-            p.diplomatic_favor = p.diplomatic_favor.saturating_add(v.cost());
+            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(v.cost()));
         }
     }
     events.push(GameEvent::CompetitionVote { kind, passed });

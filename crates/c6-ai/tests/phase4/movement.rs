@@ -8,10 +8,7 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 17);
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(r.embark_tech.unwrap().index());
+        w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
         for x in 4..=8 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
@@ -123,14 +120,8 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
         }
         w.set_improvement(plot(6), ids.mountain_tunnel);
         let mut p = w.player_mut(A).unwrap();
-        p.techs.insert(
-            r.improvement(ids.mountain_tunnel)
-                .prereq_tech
-                .unwrap()
-                .index(),
-        );
+        p.insert_tech(r.improvement(ids.mountain_tunnel).prereq_tech.unwrap());
 
-        drop(p);
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(7).index());
         });
@@ -271,11 +262,8 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
     let (rules, ids) = stock_rules();
     let (sim, (builder, warrior, barb)) =
         scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
-            w.player_mut(A).unwrap().techs.insert(ids.sailing.index());
-            w.player_mut(B)
-                .unwrap()
-                .techs
-                .insert(ids.shipbuilding.index());
+            w.player_mut(A).unwrap().insert_tech(ids.sailing);
+            w.player_mut(B).unwrap().insert_tech(ids.shipbuilding);
             w.set_terrain(plot(4), Terrain::Coast, false);
             w.set_terrain(plot(14), Terrain::Coast, false);
             (
@@ -311,10 +299,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
-        w.player_mut(A)
-            .unwrap()
-            .techs
-            .insert(ids.shipbuilding.index());
+        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         let unit = spawn(w, A, ids.warrior, 3);
         w.edit_unit(unit, |u| {
             u.embarked = true;
@@ -334,8 +319,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
                 .world_mut(&mut log)
                 .player_mut(A)
                 .unwrap()
-                .techs
-                .insert(t.kind.index());
+                .insert_tech(t.kind);
             rt.sync_spatial(&state, &mut log);
         }
         assert_eq!(
@@ -359,10 +343,7 @@ fn intact_harbor_waives_both_shore_surcharges_in_live_and_observed_queries() {
                 let city = found(w, A, 2);
                 w.claim_plot_for_city(city, plot(5));
                 w.set_terrain(plot(5), Terrain::Coast, false);
-                w.player_mut(A)
-                    .unwrap()
-                    .techs
-                    .insert(ids.shipbuilding.index());
+                w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
                 let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
