@@ -7,6 +7,8 @@ pub mod catalog;
 mod concerts;
 pub mod defs;
 pub use concerts::{ConcertEffect, Venue};
+mod espionage;
+pub use espionage::{Mission, SpyEffect};
 mod governors;
 pub use governors::GovernorPromotion;
 mod governance;

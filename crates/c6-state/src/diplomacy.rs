@@ -259,6 +259,11 @@ impl DiplomacyMatrix {
         self.cells[idx].envoys_sent = self.cells[idx].envoys_sent.saturating_add(delta);
     }
 
+    pub(crate) fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
+        let i = self.idx(sender, city_state);
+        self.cells[i].envoys_sent = self.cells[i].envoys_sent.saturating_sub(n);
+    }
+
     pub(crate) fn change_weariness(&mut self, player: PlayerId, rival: PlayerId, amount: i32) {
         let idx = self.idx(player, rival);
         self.cells[idx].weariness = self.cells[idx].weariness.saturating_add(amount).max(0);

@@ -18,6 +18,7 @@ pub(super) fn populate(r: &mut Ruleset) {
             .join(" ");
         r.promotions.push(PromotionDef {
             concert: ConcertEffect::stock(key),
+            spy: SpyEffect::stock(key),
             kind,
             key: key.into(),
             name,

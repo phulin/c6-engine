@@ -2,17 +2,7 @@
 use c6_core::{CityId, PlayerId};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Mission {
-    Travel,
-    GainSources,
-    Counterspy,
-    SiphonFunds,
-    StealTechBoost,
-    SabotageProduction,
-    DisruptRocketry,
-    FomentUnrest,
-}
+pub use c6_rules::Mission;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assignment {
@@ -24,7 +14,6 @@ pub struct Assignment {
 pub struct Station {
     pub city: CityId,
     pub owner: PlayerId,
-    pub sources_until: u32,
     pub assignment: Option<Assignment>,
 }
 
@@ -37,4 +26,24 @@ pub struct Spy {
     pub choices: c6_core::BitMask192,
     pub station: Option<Station>,
     pub captured_by: Option<PlayerId>,
+}
+
+/// Intelligence belongs to the player and the target city, even if the
+/// agent that recruited the sources leaves or dies.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Espionage {
+    pub spies: Vec<Option<Spy>>,
+    pub(crate) sources: Vec<(PlayerId, CityId, u32)>,
+}
+
+impl Espionage {
+    pub fn sources_until(&self, owner: PlayerId, city: CityId) -> u32 {
+        self.sources
+            .iter()
+            .find_map(|&(who, at, until)| (who == owner && at == city).then_some(until))
+            .unwrap_or(0)
+    }
+    pub fn needs_expiry(&self, turn: u32) -> bool {
+        self.sources.iter().any(|&(_, _, until)| until <= turn)
+    }
 }

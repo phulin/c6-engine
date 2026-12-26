@@ -23,6 +23,9 @@ pub fn can_assign_governor(
     if c.owner != actor {
         return Err("city not owned");
     }
+    if p.governors.neutralized[governor as usize] != 0 {
+        return Err("governor neutralized");
+    }
     let already_hired = p.has_governor(governor);
     if !already_hired && p.governor_titles == 0 {
         return Err("no governor titles available");

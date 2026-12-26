@@ -1,8 +1,9 @@
 //! Missions resolve on the owner's activation using only the gameplay RNG.
 //! Spies are private assignments, never occupants of a city's military stack.
+mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, DistrictId, PlayerId};
-use c6_rules::{Channel, CompiledRules, StockIds, TargetKind};
+use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
 use c6_state::espionage::{Assignment, Mission, Spy, Station};
 use c6_state::{GameState, Player, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
@@ -92,11 +93,36 @@ fn mission_allowed(
         return false;
     }
     if actor == city.owner {
-        return mission == Mission::Counterspy;
+        return match mission {
+            Mission::Counterspy => state.fallout(city.plot) == 0,
+            Mission::GuardDistrict(id) => state
+                .districts()
+                .get(id)
+                .is_some_and(|d| d.city == city.id && d.completed && state.fallout(d.plot) == 0),
+            _ => false,
+        };
     }
     match mission {
-        Mission::Counterspy | Mission::Travel => false,
-        Mission::GainSources | Mission::FomentUnrest => true,
+        Mission::Counterspy | Mission::GuardDistrict(_) | Mission::Travel => false,
+        Mission::NeutralizeGovernor => {
+            state.fallout(city.plot) == 0
+                && state.players().get(city.owner).is_some_and(|p| {
+                    p.kind != PlayerKind::CityState && p.governor_at(city.id).is_some()
+                })
+        }
+        Mission::GainSources => {
+            state.players().get(actor).is_some_and(|p| {
+                p.espionage.sources_until(station.owner, station.city) <= state.turn()
+            }) && state.fallout(city.plot) == 0
+        }
+        Mission::FomentUnrest => {
+            state.fallout(city.plot) == 0
+                && state
+                    .players()
+                    .get(city.owner)
+                    .is_some_and(|p| p.kind != PlayerKind::CityState)
+        }
+        Mission::FabricateScandal => scandal::available(state, actor, city.owner),
         _ => district(ids, state, city.id, mission).is_some(),
     }
 }
@@ -116,6 +142,7 @@ pub fn validate(
     };
     let player = state.players().get(owner).ok_or("unknown player")?;
     let spy = player
+        .espionage
         .spies
         .get(usize::from(id))
         .copied()
@@ -149,14 +176,14 @@ pub fn validate(
                 && (!player.discovered.contains(target.plot.index())
                     || !state.diplomacy().has_met(actor, target.owner)
                     || state.diplomacy().get(actor, target.owner).alliance
-                    || !state
-                        .players()
-                        .get(target.owner)
-                        .is_some_and(|p| p.kind == PlayerKind::Major))
+                    || !state.players().get(target.owner).is_some_and(|p| {
+                        matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+                    }))
             {
                 return Err("unavailable destination");
             }
             if player
+                .espionage
                 .spies
                 .iter()
                 .flatten()
@@ -207,21 +234,45 @@ pub(crate) fn apply(
             progression::choices::selected(world, actor, promotion);
         }
         Order::Dispatch { spy, city } => {
-            let owner = world.state().cities().get(city).unwrap().owner;
+            let state = world.state();
+            let target = state.cities().get(city).unwrap();
+            let owner = target.owner;
+            let travel = target
+                .districts
+                .iter()
+                .filter_map(|&id| state.districts().get(id))
+                .filter(|d| d.completed)
+                .filter_map(|d| rules.district(d.kind).spy_travel_turns)
+                .min()
+                .unwrap_or(100);
+            let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
+            let reduction = effects(rules, agent)
+                .find_map(|e| {
+                    if let Effect::EstablishReduction(n) = e {
+                        Some(n)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
+            let establish = if owner == actor {
+                0
+            } else {
+                3 * u32::from(100u8.saturating_sub(reduction)) / 100
+            };
             world.edit_spies(actor, |agents| {
                 agents[spy as usize].as_mut().unwrap().station = Some(Station {
                     city,
                     owner,
-                    sources_until: 0,
                     assignment: Some(Assignment {
                         mission: Mission::Travel,
-                        completes: turn + 3,
+                        completes: turn + u32::from(travel) + establish,
                     }),
                 })
             });
         }
         Order::Operate { spy, mission } => {
-            let duration = if mission == Mission::Counterspy {
+            let duration = if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
                 16
             } else {
                 let state = world.state();
@@ -229,7 +280,7 @@ pub(crate) fn apply(
                 ctx.plot = state
                     .players()
                     .get(actor)
-                    .and_then(|p| p.spies.get(spy as usize))
+                    .and_then(|p| p.espionage.spies.get(spy as usize))
                     .and_then(|agent| agent.as_ref()?.station)
                     .and_then(|station| state.cities().get(station.city))
                     .map(|c| c.plot);
@@ -240,7 +291,22 @@ pub(crate) fn apply(
                     Channel::SpyTimePercent,
                     &ctx,
                 );
-                (8 * (100 + change.min(0)) / 100).max(0) as u32
+                let agent =
+                    state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
+                let reduction = effects(rules, agent)
+                    .filter_map(|e| match e {
+                        Effect::MissionReduction(n) if mission.linguist_applies() => {
+                            Some(i32::from(n))
+                        }
+                        _ => None,
+                    })
+                    .sum::<i32>();
+                let turns = if mission == Mission::FabricateScandal {
+                    16
+                } else {
+                    8
+                };
+                (turns * (100 + (change - reduction).min(0)) / 100).max(0) as u32
             };
             world.edit_spies(actor, |agents| {
                 agents[spy as usize]
@@ -264,49 +330,117 @@ pub(crate) fn apply(
     }
 }
 
-// Three six-sided dice. Each outcome retains at least one possible total.
-fn roll(world: &mut WorldMut<'_>) -> i32 {
-    let rng = world.gameplay_rng();
-    3 + (rng.below(6) + rng.below(6) + rng.below(6)) as i32
+fn effects(rules: &CompiledRules, spy: Spy) -> impl Iterator<Item = Effect> + '_ {
+    rules
+        .promotions
+        .iter()
+        .filter_map(move |p| p.spy.filter(|_| spy.promotions.contains(p.kind.index())))
 }
 
-fn result(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    rank: u8,
-    s: Station,
-    mission: Mission,
-) -> Outcome {
-    let base = match mission {
-        Mission::Travel | Mission::Counterspy | Mission::GainSources => return Outcome::Success,
-        Mission::SiphonFunds => 13,
-        Mission::DisruptRocketry => 15,
-        _ => 14,
-    };
-    let state = world.state();
-    let counter = state
-        .players()
-        .get(s.owner)
-        .unwrap()
+fn home_bonus(rules: &CompiledRules, player: &Player, offensive: bool) -> i32 {
+    player
+        .espionage
         .spies
         .iter()
         .flatten()
-        .find(|c| {
-            c.station.is_some_and(|at| {
-                at.city == s.city
-                    && at.assignment.is_some_and(|a| {
-                        a.mission == Mission::Counterspy && a.completes > state.turn()
-                    })
+        .filter(|spy| {
+            spy.station.is_some_and(|s| {
+                s.owner == player.id && !s.assignment.is_some_and(|a| a.mission == Mission::Travel)
             })
         })
-        .map(|spy| i32::from(spy.rank));
+        .flat_map(|&spy| effects(rules, spy))
+        .map(|e| match e {
+            Effect::GlobalOffense(n) if offensive => i32::from(n),
+            Effect::GlobalDefense(n) if !offensive => i32::from(n),
+            _ => 0,
+        })
+        .sum()
+}
+
+// XP2 chooses a weighted result in ascending order with a single RNG draw.
+// The cumulative distribution is the number of ordered 3d6 rolls at or below n.
+fn roll(world: &mut WorldMut<'_>) -> i32 {
+    const CDF: [u32; 16] = [
+        1, 4, 10, 20, 35, 56, 81, 108, 135, 160, 181, 196, 206, 212, 215, 216,
+    ];
+    let draw = world.gameplay_rng().below(216);
+    3 + CDF.partition_point(|&n| n <= draw) as i32
+}
+
+fn result(
+    ids: StockIds,
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    spy: Spy,
+    s: Station,
+    mission: Mission,
+) -> Outcome {
+    let Some(base) = mission.base_roll() else {
+        return Outcome::Success;
+    };
+    let state = world.state();
+    let Some(city) = state.cities().get(s.city) else {
+        return Outcome::Aborted;
+    };
+    let target = district(ids, state, s.city, mission)
+        .and_then(|id| state.districts().get(id))
+        .map_or(city.plot, |d| d.plot);
+    let Some(defender) = state.players().get(s.owner) else {
+        return Outcome::Aborted;
+    };
+    let counter = defender
+        .espionage
+        .spies
+        .iter()
+        .flatten()
+        .find_map(|&agent| {
+            let at = agent.station?;
+            let assignment = at.assignment?;
+            let post = match assignment.mission {
+                Mission::GuardDistrict(id) => state.districts().get(id)?.plot,
+                Mission::Counterspy => state.cities().get(at.city)?.plot,
+                _ => return None,
+            };
+            let adjacent = state.board().geometry().distance(post, target) < 2;
+            let entire_city = at.city == s.city
+                && effects(rules, agent).any(|e| matches!(e, Effect::Surveillance(_)));
+            (adjacent || entire_city).then_some((agent, adjacent))
+        });
+    let offense = effects(rules, spy)
+        .map(|e| match e {
+            Effect::Offensive(m, n) if m == mission => i32::from(n),
+            _ => 0,
+        })
+        .sum::<i32>();
+    let defense = counter.map_or(0, |(agent, adjacent)| {
+        i32::from(agent.rank)
+            + 3
+            + effects(rules, agent)
+                .map(|e| match e {
+                    Effect::Counter(n) if mission.seduction_applies() => i32::from(n),
+                    Effect::Surveillance(n) if adjacent => i32::from(n),
+                    _ => 0,
+                })
+                .sum::<i32>()
+    });
     let needed = base
-        - i32::from(rank)
-        - if s.sources_until > state.turn() { 2 } else { 0 }
+        - i32::from(spy.rank)
+        - offense
+        - if state
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.espionage.sources_until(s.owner, s.city) > state.turn())
+        {
+            2
+        } else {
+            0
+        }
         - bonus(rules, state, actor, Channel::SpyOffense)
+        - home_bonus(rules, state.players().get(actor).unwrap(), true)
         + bonus(rules, state, s.owner, Channel::SpyDefense)
-        + counter.map_or(0, |r| r + 3);
+        + home_bonus(rules, defender, false)
+        + defense;
     let n = roll(world);
     if n >= needed.clamp(8, 18) {
         return Outcome::Success;
@@ -323,7 +457,17 @@ fn result(
             return Outcome::Captured;
         }
     }
-    let escape = roll(world) + i32::from(rank) - counter.unwrap_or(0);
+    let boost = effects(rules, spy)
+        .map(|e| {
+            if let Effect::Escape(n) = e {
+                i32::from(n)
+            } else {
+                0
+            }
+        })
+        .sum::<i32>();
+    let escape =
+        roll(world) + i32::from(spy.rank) + boost - counter.map_or(0, |(a, _)| i32::from(a.rank));
     if escape < 8 {
         if success {
             Outcome::SuccessKilled
@@ -348,13 +492,25 @@ fn reward(
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
-    s: &mut Station,
+    s: Station,
     m: Mission,
     rank: u8,
 ) {
     match m {
-        Mission::Travel | Mission::Counterspy => {}
-        Mission::GainSources => s.sources_until = world.state().turn() + 24,
+        Mission::Travel | Mission::Counterspy | Mission::GuardDistrict(_) => {}
+        Mission::GainSources => {
+            world.add_spy_sources(actor, s.owner, s.city, world.state().turn() + 24)
+        }
+        Mission::NeutralizeGovernor => {
+            if let Some(mut p) = world.player_mut(s.owner)
+                && let Some(g) = p.governor_at(s.city)
+            {
+                p.unassign_governor(s.city);
+                // Experience starts at level one, before this mission can earn a promotion.
+                p.governors.neutralized[g as usize] = 6 + rank + 1;
+            }
+        }
+        Mission::FabricateScandal => scandal::resolve(world, actor, s, rank),
         Mission::FomentUnrest => {
             let level = i32::from(rank) + 1;
             let free = world
@@ -416,8 +572,18 @@ pub fn settle(
     events: &mut Vec<GameEvent>,
 ) {
     let turn = world.state().turn();
-    for index in 0..world.state().players().get(actor).unwrap().spies.len() {
-        let Some(mut spy) = world.state().players().get(actor).unwrap().spies[index] else {
+    world.expire_spy_sources(actor);
+    for index in 0..world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .espionage
+        .spies
+        .len()
+    {
+        let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
+        else {
             continue;
         };
         if let Some(jailer) = spy.captured_by
@@ -444,7 +610,22 @@ pub fn settle(
             });
             continue;
         }
-        let Some(job) = s.assignment.filter(|j| j.completes <= turn) else {
+        let no_envoys = s
+            .assignment
+            .is_some_and(|j| j.mission == Mission::FabricateScandal)
+            && !scandal::available(world.state(), actor, s.owner);
+        let governor_gone = s
+            .assignment
+            .is_some_and(|j| j.mission == Mission::NeutralizeGovernor)
+            && world
+                .state()
+                .players()
+                .get(s.owner)
+                .is_none_or(|p| p.governor_at(s.city).is_none());
+        let Some(job) = s
+            .assignment
+            .filter(|j| j.completes <= turn || governor_gone || no_envoys)
+        else {
             continue;
         };
         let mission = job.mission;
@@ -452,9 +633,14 @@ pub fn settle(
         let outcome = if mission == Mission::Travel
             || mission_allowed(ids, world.state(), actor, s, mission)
         {
-            result(rules, world, actor, spy.rank, s, mission)
+            result(ids, rules, world, actor, spy, s, mission)
         } else {
             Outcome::Aborted
+        };
+        let outcome = match (mission, outcome) {
+            (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
+            (Mission::FabricateScandal, Outcome::SuccessCaptured) => Outcome::SuccessKilled,
+            _ => outcome,
         };
         if matches!(
             outcome,
@@ -463,10 +649,13 @@ pub fn settle(
                 | Outcome::SuccessCaptured
                 | Outcome::SuccessKilled
         ) {
-            reward(rules, ids, world, actor, &mut s, mission, spy.rank);
+            reward(rules, ids, world, actor, s, mission, spy.rank);
             if !matches!(
                 mission,
-                Mission::GainSources | Mission::Travel | Mission::Counterspy
+                Mission::GainSources
+                    | Mission::Travel
+                    | Mission::Counterspy
+                    | Mission::GuardDistrict(_)
             ) {
                 if spy.rank < 3
                     && spy.choices.count() == 0

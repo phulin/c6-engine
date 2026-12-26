@@ -105,7 +105,7 @@ impl Policy for HeuristicPolicy {
             }
         }
 
-        if !view.player().spies.is_empty()
+        if !view.player().espionage.spies.is_empty()
             && let Some(order) = crate::espionage::choose(view)
         {
             return order;

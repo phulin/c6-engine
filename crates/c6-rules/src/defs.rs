@@ -579,6 +579,7 @@ pub enum DistrictCost {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub spy_travel_turns: Option<u8>,
     pub venue: Option<crate::Venue>,
     #[serde(default)]
     pub hills: Option<bool>,
@@ -824,6 +825,7 @@ pub struct WonderDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromotionDef {
+    pub spy: Option<crate::SpyEffect>,
     pub concert: Option<crate::ConcertEffect>,
     /// At least one parent must be learned. Empty for roots.
     pub parents: Vec<PromotionKind>,

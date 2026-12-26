@@ -60,14 +60,14 @@ fn private_roster_travel_sources_and_recall() {
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
     assert!(sim.execute(A, operate(Mission::GainSources)).is_err());
-    let (sim, events) = advance(sim.snapshot(), 3);
+    let (sim, events) = advance(sim.snapshot(), 7);
     assert!(events.is_empty());
     assert!(
         !PlayerView::from_simulator(&sim, A)
             .unwrap()
             .is_visible(plot(16))
     );
-    let (mut sim, _) = advance(sim.snapshot(), 4);
+    let (mut sim, _) = advance(sim.snapshot(), 8);
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -82,14 +82,15 @@ fn private_roster_travel_sources_and_recall() {
     );
     assert!(sim.execute(A, operate(Mission::Counterspy)).is_err());
     sim.execute(A, operate(Mission::GainSources)).unwrap();
-    let (mut sim, _) = advance(sim.snapshot(), 12);
+    let (mut sim, _) = advance(sim.snapshot(), 16);
     assert_eq!(
-        sim.state().players().get(A).unwrap().spies[0]
+        sim.state()
+            .players()
+            .get(A)
             .unwrap()
-            .station
-            .unwrap()
-            .sources_until,
-        36
+            .espionage
+            .sources_until(B, city),
+        40
     );
     sim.execute(A, Command::Espionage(Order::Recall { spy: 0 }))
         .unwrap();
@@ -98,6 +99,22 @@ fn private_roster_travel_sources_and_recall() {
             .unwrap()
             .is_visible(plot(16))
     );
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut returned, _) = advance(sim.snapshot(), 23);
+    assert!(returned.execute(A, operate(Mission::GainSources)).is_err());
+    let (mut expired, _) = advance(returned.snapshot(), 40);
+    assert_eq!(
+        expired
+            .state()
+            .players()
+            .get(A)
+            .unwrap()
+            .espionage
+            .sources_until(B, city),
+        0
+    );
+    expired.execute(A, operate(Mission::GainSources)).unwrap();
 }
 
 #[test]
@@ -105,7 +122,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (mut sim, _) = advance(sim.snapshot(), 4);
+    let (mut sim, _) = advance(sim.snapshot(), 8);
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let d = sim.state().board().district(plot(15)).unwrap();
@@ -113,7 +130,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     interrupted
         .world_mut(&mut DeltaLog::new())
         .edit_district(d, |d| d.pillaged = true);
-    let (after, events) = advance(interrupted, 12);
+    let (after, events) = advance(interrupted, 16);
     assert!(matches!(
         &events[..],
         [GameEvent::SpyMissionResolved {
@@ -127,8 +144,8 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
         let mut state = sim.snapshot();
         *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::Rng::from_seed(seed);
         let save = serde_json::to_vec(&state).unwrap();
-        let (a, events) = advance(state, 12);
-        let (b, restored) = advance(serde_json::from_slice(&save).unwrap(), 12);
+        let (a, events) = advance(state, 16);
+        let (b, restored) = advance(serde_json::from_slice(&save).unwrap(), 16);
         assert_eq!(events, restored);
         assert_eq!(a.state(), b.state());
         if a.state().districts().get(d).unwrap().pillaged {
@@ -144,7 +161,7 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (sim, _) = advance(sim.snapshot(), 4);
+    let (sim, _) = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -153,11 +170,11 @@ fn dominance_halves_operations_in_the_target_civilization() {
     c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
-    let station = sim.state().players().get(A).unwrap().spies[0]
+    let station = sim.state().players().get(A).unwrap().espionage.spies[0]
         .unwrap()
         .station
         .unwrap();
-    assert_eq!(station.assignment.unwrap().completes, 8);
+    assert_eq!(station.assignment.unwrap().completes, 12);
 }
 
 #[test]
@@ -167,7 +184,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let (mut sim, city) = training();
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
-        let (mut sim, _) = advance(sim.snapshot(), 4);
+        let (mut sim, _) = advance(sim.snapshot(), 8);
         sim.execute(A, operate(Mission::SabotageProduction))
             .unwrap();
         let mut state = sim.snapshot();
@@ -189,7 +206,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
             .find_map(|seed| {
                 let mut s = state.clone();
                 *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::Rng::from_seed(seed);
-                let (result, events) = advance(s, 12);
+                let (result, events) = advance(s, 16);
                 matches!(
                     events.first(),
                     Some(GameEvent::SpyMissionResolved {
@@ -220,8 +237,242 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         });
         restored.execute(A, command.clone()).unwrap();
         assert!(restored.validate(A, &command).is_err());
-        let spy = restored.state().players().get(A).unwrap().spies[0].unwrap();
+        let spy = restored.state().players().get(A).unwrap().espionage.spies[0].unwrap();
         assert_eq!(spy.rank, 1);
         assert!(spy.promotions.contains(offers[0].index()));
     }
+}
+
+fn promotion(key: &str) -> usize {
+    stock_rules()
+        .0
+        .promotions
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap()
+        .kind
+        .index()
+}
+
+fn completion(sim: &Simulator) -> u32 {
+    sim.state().players().get(A).unwrap().espionage.spies[0]
+        .unwrap()
+        .station
+        .unwrap()
+        .assignment
+        .unwrap()
+        .completes
+}
+
+fn roll_seed(range: std::ops::Range<u32>) -> c6_core::Rng {
+    (0..10000)
+        .map(c6_core::Rng::from_seed)
+        .find(|&rng| range.contains(&rng.clone().below(216)))
+        .unwrap()
+}
+
+#[test]
+fn travel_uses_fastest_completed_district_disguise_and_mission_specific_linguist() {
+    let (sim, city) = training();
+    let (rules, ids) = stock_rules();
+    for (disguise, expected) in [(false, 6), (true, 3)] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        economy::complete_item(
+            rules,
+            &mut w,
+            sim.runtime(),
+            city,
+            ProductionItem::District {
+                kind: ids.harbor,
+                plot: plot(17),
+            },
+        );
+        w.edit_spies(A, |spies| {
+            let spy = spies[0].as_mut().unwrap();
+            spy.promotions.insert(promotion("spy_linguist"));
+            if disguise {
+                spy.promotions.insert(promotion("spy_disguise"));
+            }
+        });
+        let mut sim = Simulator::from_snapshot(state);
+        sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+            .unwrap();
+        assert_eq!(completion(&sim), expected);
+        let (mut sim, _) = advance(sim.snapshot(), expected);
+        let mut other = Simulator::from_snapshot(sim.snapshot());
+        sim.execute(A, operate(Mission::GainSources)).unwrap();
+        assert_eq!(completion(&sim), expected + 6);
+        other.execute(A, operate(Mission::FomentUnrest)).unwrap();
+        assert_eq!(completion(&other), expected + 8);
+    }
+}
+
+#[test]
+fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery() {
+    use c6_rules::GovernorKind::Victor;
+    use c6_sim::diplomacy::loyalty::{apply_assign_governor, can_assign_governor};
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    assert!(
+        sim.execute(A, operate(Mission::NeutralizeGovernor))
+            .is_err()
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    apply_assign_governor(&mut w, B, Victor, city);
+    w.edit_spies(A, |spies| {
+        let spy = spies[0].as_mut().unwrap();
+        spy.rank = 1;
+        spy.promotions.insert(promotion("spy_license_to_kill"));
+    });
+    // Eleven succeeds at rank one only with the two-level mission bonus.
+    *w.gameplay_rng() = roll_seed(108..135);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(A, operate(Mission::NeutralizeGovernor))
+        .unwrap();
+    let mut departed = sim.snapshot();
+    departed
+        .world_mut(&mut log)
+        .player_mut(B)
+        .unwrap()
+        .unassign_governor(city);
+    let (aborted, events) = advance(departed, 9);
+    assert!(matches!(
+        &events[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Aborted,
+            ..
+        }]
+    ));
+    assert_eq!(aborted.state().rng(), sim.state().rng());
+    let (sim, events) = advance(sim.snapshot(), 16);
+    assert!(matches!(
+        &events[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Success,
+            ..
+        }]
+    ));
+    let bytes = bincode::serialize(sim.state()).unwrap();
+    let mut state: GameState = bincode::deserialize(&bytes).unwrap();
+    let mut w = state.world_mut(&mut log);
+    for remaining in (1..=8).rev() {
+        let p = w.state().players().get(B).unwrap();
+        assert!(p.governor_at(city).is_none() && p.has_governor(Victor));
+        assert_eq!(p.governors.neutralized[Victor as usize], remaining);
+        assert!(p.governors.need_tick(&p.governor_assignments));
+        assert!(can_assign_governor(w.state(), B, Victor, city).is_err());
+        w.player_mut(B).unwrap().advance_governors();
+    }
+    assert!(can_assign_governor(w.state(), B, Victor, city).is_ok());
+}
+
+#[test]
+fn guard_district_changes_the_weighted_result_for_the_same_draw() {
+    use c6_state::espionage::{Spy, Station};
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    sim.execute(A, operate(Mission::SabotageProduction))
+        .unwrap();
+    let id = sim.state().board().district(plot(15)).unwrap();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    *w.gameplay_rng() = roll_seed(181..196); // total of fourteen
+    w.edit_spies(B, |spies| {
+        spies.push(Some(Spy {
+            station: Some(Station {
+                city,
+                owner: B,
+                assignment: None,
+            }),
+            ..Default::default()
+        }))
+    });
+    w.set_active_player(B);
+    let mut defense = Simulator::from_snapshot(s.clone());
+    defense
+        .execute(B, operate(Mission::GuardDistrict(id)))
+        .unwrap();
+    let (_, plain) = advance(s, 16);
+    let (_, guarded) = advance(defense.snapshot(), 16);
+    assert!(matches!(
+        &plain[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Success,
+            ..
+        }]
+    ));
+    assert!(matches!(
+        &guarded[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Failure,
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
+    use PlayerKind::{CityState, Major};
+    let minor = PlayerId::new(3);
+    let (mut sim, city) = scenario(&[Major, Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 8);
+        found(w, C, 14);
+        let city = found(w, minor, 20);
+        w.set_met(A, minor);
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot(20).index());
+        });
+        w.edit_spies(A, |agents| agents.push(Some(Default::default())));
+        w.add_envoys(A, minor, 4);
+        w.add_envoys(B, minor, 5);
+        w.add_envoys(C, minor, 4);
+        city
+    });
+    assert_eq!(sim.state().suzerain(minor), Some(B));
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    assert!(sim.execute(A, operate(Mission::FomentUnrest)).is_err());
+    sim.execute(A, operate(Mission::FabricateScandal)).unwrap();
+    assert_eq!(completion(&sim), 24);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    *state.world_mut(&mut log).gameplay_rng() = roll_seed(160..181);
+    let mut interrupted = state.clone();
+    for player in [B, C] {
+        interrupted
+            .world_mut(&mut log)
+            .remove_envoys(player, minor, 5);
+    }
+    let (_, events) = advance(interrupted, 9);
+    assert!(matches!(
+        &events[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Aborted,
+            ..
+        }]
+    ));
+    let (sim, events) = advance(state, 24);
+    assert!(matches!(
+        &events[..],
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Success,
+            ..
+        }]
+    ));
+    assert_eq!(
+        [A, B, C].map(|p| sim.state().diplomacy().get(p, minor).envoys_sent),
+        [4, 3, 3]
+    );
+    assert_eq!(sim.state().suzerain(minor), Some(A));
 }

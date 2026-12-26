@@ -167,7 +167,7 @@ pub struct Player {
     pub bankruptcy_amenities: u16,
     pub arsenal: Arsenal,
     #[serde(default)]
-    pub spies: Vec<Option<crate::espionage::Spy>>,
+    pub espionage: crate::espionage::Espionage,
     #[serde(default)]
     pub promotion_history: Vec<(c6_core::PromotionKind, u32)>,
     /// Faith balance in hundredths.
@@ -274,7 +274,7 @@ impl Player {
             gold: 0,
             bankruptcy_amenities: 0,
             arsenal: Arsenal::default(),
-            spies: Vec::new(),
+            espionage: Default::default(),
             promotion_history: Vec::new(),
             faith: 0,
             era: Era::Ancient,

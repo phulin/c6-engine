@@ -6,13 +6,16 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Governors {
+    pub neutralized: [u8; G::COUNT],
     pub earned: [u8; G::COUNT],
     pub sites: Vec<(G, CityId, u8)>,
 }
 
 impl Governors {
     pub fn need_tick(&self, assignments: &[CityId; G::COUNT]) -> bool {
-        !self.sites.is_empty() || assignments.iter().any(|c| c.is_some())
+        self.neutralized.iter().any(|&n| n > 0)
+            || !self.sites.is_empty()
+            || assignments.iter().any(|c| c.is_some())
     }
 }
 
@@ -52,6 +55,9 @@ impl Player {
         }
     }
     pub fn advance_governors(&mut self) {
+        for turns in &mut self.governors.neutralized {
+            *turns = turns.saturating_sub(1);
+        }
         let mut seen = 0u8;
         self.governors.sites.retain_mut(|(g, city, n)| {
             if self.governor_assignments[*g as usize] == *city {

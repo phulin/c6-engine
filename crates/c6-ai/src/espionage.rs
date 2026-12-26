@@ -4,7 +4,7 @@ use c6_state::espionage::Mission::*;
 use c6_view::PlayerView;
 
 pub fn choose(view: &PlayerView<'_>) -> Option<Command> {
-    for (i, agent) in view.player().spies.iter().enumerate() {
+    for (i, agent) in view.player().espionage.spies.iter().enumerate() {
         let Some(agent) = agent.filter(|a| a.captured_by.is_none()) else {
             continue;
         };
@@ -15,7 +15,7 @@ pub fn choose(view: &PlayerView<'_>) -> Option<Command> {
             }
             let missions: &[_] = if s.owner == view.actor() {
                 &[Counterspy]
-            } else if s.sources_until <= view.turn() {
+            } else if view.player().espionage.sources_until(s.owner, s.city) <= view.turn() {
                 &[GainSources]
             } else {
                 &[

@@ -459,7 +459,13 @@ fn add_sources(
             );
         }
     }
-    for station in player.spies.iter().flatten().filter_map(|spy| spy.station) {
+    for station in player
+        .espionage
+        .spies
+        .iter()
+        .flatten()
+        .filter_map(|spy| spy.station)
+    {
         if station
             .assignment
             .is_some_and(|job| job.mission == c6_state::espionage::Mission::Travel)

@@ -59,7 +59,7 @@ Simulation callers can use `movement::route` and `movement::tactical_reach` with
 
 `NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. Callers with a planned leg can issue `MoveVia` to reuse its intermediate plots. It applies the same live checks and falls back to replanning if the route is blocked. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
 
-The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Snapshot schema 3 supports JSON and bincode 1.3. It rejects earlier schemas. Version 2 separated wonder sites from district IDs and nested player subsystems. Version 3 stores fuel penalties on individual units.
+The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Snapshot schema 4 supports JSON and bincode 1.3. It includes separate wonder reservations, nested player subsystems, unit fuel penalties governor recovery timers and player espionage records. Earlier schemas are rejected on load.
 
 ## Architecture
 
@@ -106,6 +106,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | District costs | Player district pricing, specialty counts, cost escalation and build queue repair progress | [Discount refresh, cost locks and repair rounding](crates/c6-ai/tests/phase4/district_cost.rs) |
 | City capture | City transfers, population after conquest and capital relocation | [Districts, buildings, Palace works and population](crates/c6-ai/tests/phase4/city_transfer.rs) |
 | Loyalty and cultural transfers | `City::CulturalIdentity`, `Player::TurnManager`, `City::BuildQueue` and the expansion project tables | [Pressure, rejection, garrisons and Bread and Circuses](crates/c6-ai/tests/phase4/loyalty.rs) |
+| Espionage | XP2 mission rolls, travel and establishment, city sources, counterspies, governor recovery and envoy removal | [Spy missions and promotions](crates/c6-ai/tests/phase4/espionage.rs) |
 | Policy effects | XP2 policy and building effects, plot pricing, combat rewards and grievance decay | [Purchase, Great Person, combat and upgrade scenarios](crates/c6-ai/tests/phase4/policies.rs) |
 | Policy availability | `Player::Culture` and the expansion policy and removal tables. Deleting a type also deletes the corresponding policy. | [Card removals, obsolescence and slots](crates/c6-ai/tests/phase4/policies.rs) |
 | Concealed units | `Unit::Sight::Manager`, player visibility and the `CLASS_REVEAL_STEALTH` tags | [Observer domain and adjacency](crates/c6-ai/tests/phase4/sight.rs) |
@@ -117,9 +118,9 @@ Default self-play uses computer-controlled seats. For human camp rewards set `Pl
 
 ### Fidelity limits
 
-- Catalog coverage exceeds effect coverage. Some policies, promotions, unique abilities, buildings and wonders have only their data, prerequisites or a subset of effects. The leader roster covers the core and two expansions represented in this catalog. Additional leader packs are outside this roster.
+- Catalog coverage exceeds effect coverage. All 140 available policies have compiled effects. Some promotions, unique abilities, buildings and wonders have only their data, prerequisites or a subset of effects. The leader roster covers the core and two expansions represented in this catalog. Additional leader packs are outside this roster.
 - Future research uses fixed prerequisites. The leading major era drives transitions. Historic moments, boosts, the four available dedications and Great Person rewards are selective. Religious followers use proportional pressure estimates. Art theming uses creator identity.
-- Congress has a fixed agenda of Military Advisory, Patronage and later Diplomatic Victory. Alliances use initial bonuses. Deals cover gold, recurring gold, favor, strategic resources, borders, friendship and alliances. Counterspying is city-wide.
+- Congress has a fixed agenda of Military Advisory, Patronage and later Diplomatic Victory. Alliances use initial bonuses. Deals cover gold, recurring gold, favor, strategic resources, borders, friendship and alliances. Counterspies guard the city center or a chosen district and its neighbors. Surveillance extends protection across the city.
 - Tribal village rewards remain incomplete.
 - The map generator models five single-tile natural wonders. Volcanoes and floodplains are terrain features. Dynamic disasters, climate progression and detailed start balancing remain incomplete.
 - Air interception, nuclear delivery and resource allocation use simplified rules. Heuristic self-play exercises only part of the command surface. See [scenario tests](crates/c6-ai/tests/phase4) and [invariant tests](crates/c6-ai/tests/invariants.rs) for the tested behavior.

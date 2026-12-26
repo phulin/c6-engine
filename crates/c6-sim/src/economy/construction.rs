@@ -207,7 +207,7 @@ pub(super) fn check_item(
                 return Err("missing prerequisite civic");
             }
             if def.flags.spy
-                && player.spies.iter().flatten().count()
+                && player.espionage.spies.iter().flatten().count()
                     >= crate::espionage::capacity(rules, player)
             {
                 return Err("no available spy slot");

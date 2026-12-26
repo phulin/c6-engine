@@ -62,6 +62,13 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            spy_travel_turns: match role {
+                DistrictRole::Center => Some(4),
+                DistrictRole::CommercialHub => Some(3),
+                DistrictRole::Harbor => Some(2),
+                DistrictRole::Aerodrome => Some(1),
+                _ => None
+            },
             venue: Venue::stock(key),
             replaces: None,
             removed_on_capture: role == DistrictRole::Government,

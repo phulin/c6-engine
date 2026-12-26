@@ -134,6 +134,25 @@ impl<'a> WorldMut<'a> {
         id
     }
 
+    pub fn add_spy_sources(&mut self, player: PlayerId, owner: PlayerId, city: CityId, until: u32) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        p.espionage.sources.retain(|&(_, at, _)| at != city);
+        p.espionage.sources.push((owner, city, until));
+        self.deltas.push(Delta::EspionageChanged { player });
+    }
+
+    pub fn expire_spy_sources(&mut self, player: PlayerId) {
+        let turn = self.state.turn;
+        if let Some(p) = self.state.players.get_mut(player)
+            && p.espionage.needs_expiry(turn)
+        {
+            p.espionage.sources.retain(|&(_, _, until)| until > turn);
+            self.deltas.push(Delta::EspionageChanged { player });
+        }
+    }
+
     pub fn edit_spies(
         &mut self,
         player: PlayerId,
@@ -142,7 +161,7 @@ impl<'a> WorldMut<'a> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        update(&mut p.spies);
+        update(&mut p.espionage.spies);
         self.deltas.push(Delta::EspionageChanged { player });
     }
 
@@ -848,6 +867,14 @@ impl<'a> WorldMut<'a> {
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
+        self.deltas.push(Delta::DiplomacyChanged {
+            a: sender,
+            b: city_state,
+        });
+    }
+
+    pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
+        self.state.diplomacy.remove_envoys(sender, city_state, n);
         self.deltas.push(Delta::DiplomacyChanged {
             a: sender,
             b: city_state,
