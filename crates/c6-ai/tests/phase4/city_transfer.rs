@@ -67,6 +67,7 @@ fn insert(
         kind,
         plot,
         construction_cost: 113,
+        wonder: None,
         suspended_progress: 72,
         last_strike_turn: None,
         completed,

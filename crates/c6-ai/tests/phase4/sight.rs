@@ -283,6 +283,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             }
             w.insert_district(c6_state::District {
                 construction_cost: 0,
+                wonder: None,
                 suspended_progress: 0,
                 last_strike_turn: Some(w.state().turn()),
                 id: c6_core::DistrictId::NONE,

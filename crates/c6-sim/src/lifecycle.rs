@@ -128,6 +128,7 @@ pub fn apply_found_city(
         pillaged_buildings: c6_core::BitMask128::EMPTY,
         queue: Vec::new(),
         production_overflow: 0,
+        production_salvage: 0,
         citizen_focus: CitizenFocus::Balanced,
         luxury_amenities: 0,
         trading_posts: Default::default(),
@@ -145,6 +146,7 @@ pub fn apply_found_city(
     world.set_route(plot, c6_core::RouteTier::Ancient);
     world.insert_district(District {
         construction_cost: 0,
+        wonder: None,
         suspended_progress: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,

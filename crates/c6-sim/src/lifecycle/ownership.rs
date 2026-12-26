@@ -132,6 +132,7 @@ fn transfer_with_identity(
         .is_some_and(|p| p.capital == city);
     // Placement refreshes prices before the transferred sites are restored.
     economy::district_cost::refresh_all(rules, world, recipient);
+    economy::wonder_construction::abandon(rules, world, city);
     world.transfer_city(city, recipient);
 
     world.edit_city(city, |c| {
@@ -139,6 +140,7 @@ fn transfer_with_identity(
         c.power_supplied = 0;
         c.queue.clear();
         c.production_overflow = 0;
+        c.production_salvage = 0;
     });
     super::structures::transfer(rules, world, city, old, lost_capital);
     crate::traits::acquired(rules, world, recipient, city);

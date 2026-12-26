@@ -57,6 +57,13 @@ pub(crate) fn settle_opening(
     let mut completed_item = None;
 
     // (a) Production.
+    if world.state().cities().get(city_id)?.production_salvage > 0 {
+        world.edit_city(city_id, |c| {
+            c.production_overflow = c
+                .production_overflow
+                .saturating_add(std::mem::take(&mut c.production_salvage));
+        });
+    }
     discard_invalid_orders(rules, world, city_id);
     if let Some(active) = world
         .state()
@@ -342,6 +349,7 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         world.edit_city(city_id, |c| {
             c.queue.remove(0);
         });
+        super::queue::activate_front(rules, world, city_id);
     }
 }
 
@@ -385,6 +393,7 @@ fn apply_production(
     });
     if let Some(item) = finished {
         complete_item(rules, world, runtime, city_id, item);
+        super::queue::activate_front(rules, world, city_id);
         if let ProductionItem::Unit(kind) = item
             && rules.unit(kind).domain == c6_rules::Domain::Sea
             && let Some(city) = world.state().cities().get(city_id)

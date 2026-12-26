@@ -261,6 +261,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
                 outer_hp: 0,
                 outer_max_hp: 0,
                 construction_cost: 0,
+                wonder: None,
                 suspended_progress: 0,
                 last_strike_turn: None,
             });

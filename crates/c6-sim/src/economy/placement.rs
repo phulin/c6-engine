@@ -1,31 +1,32 @@
-//! District terrain and resource checks shared by site selection and reservation.
+//! Construction terrain and resource checks shared by site selection and reservation.
 use c6_core::{DistrictKind, EntityId, PlayerId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Feature, Terrain};
 use c6_state::{City, District, GameState, Player, WorldMut};
 
-struct Clearing {
+#[derive(Clone, Copy)]
+pub(super) struct Clearing {
     feature: bool,
     resource: bool,
 }
 
-fn clearing(
+pub(super) fn clearing(
     rules: &CompiledRules,
     state: &GameState,
     player: &Player,
-    def: &DistrictDef,
+    required_features: u16,
     plot: PlotId,
 ) -> Result<Clearing, &'static str> {
     let b = state.board();
     let feature = b.feature(plot);
-    let remove = if def.requires_forest {
-        if !matches!(feature, Feature::Woods | Feature::Rainforest) {
-            return Err("district requires woods or rainforest");
+    let remove = if required_features != 0 {
+        if required_features & (1 << feature as u8) == 0 {
+            return Err("required feature missing");
         }
         false
     } else {
         match feature {
             Feature::None | Feature::VolcanicSoil | Feature::Floodplains => false,
-            Feature::Lake if def.coastal_only => false,
+            Feature::Lake if b.terrain(plot).is_water() => false,
             _ if rules
                 .feature_removal
                 .iter()
@@ -52,20 +53,28 @@ fn clearing(
     })
 }
 
+pub(super) fn feature_mask(def: &DistrictDef) -> u16 {
+    if def.requires_forest {
+        (1 << Feature::Woods as u8) | (1 << Feature::Rainforest as u8)
+    } else {
+        0
+    }
+}
+
 /// Only remove what was needed to make a new site legal. Automatic clearing
 /// does not grant builder harvest yields or touch unrevealed resources.
 pub(super) fn clear_site(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
-    kind: DistrictKind,
+    required_features: u16,
     plot: PlotId,
 ) {
     let state = world.state();
     let Some(player) = state.players().get(owner) else {
         return;
     };
-    let Ok(clear) = clearing(rules, state, player, rules.district(kind), plot) else {
+    let Ok(clear) = clearing(rules, state, player, required_features, plot) else {
         return;
     };
     if clear.feature {
@@ -76,7 +85,7 @@ pub(super) fn clear_site(
     }
 }
 
-fn canal(state: &GameState, kind: DistrictKind, plot: PlotId) -> bool {
+pub(super) fn water_runs(state: &GameState, plot: PlotId, water: impl Fn(PlotId) -> bool) -> bool {
     let b = state.board();
     // XP2 counts changes along the six ordered directions, without closing
     // the ring. Two separate water runs give three or four transitions.
@@ -84,19 +93,36 @@ fn canal(state: &GameState, kind: DistrictKind, plot: PlotId) -> bool {
     let mut previous = false;
     for (i, n) in b.geometry().neighbors_raw(plot).into_iter().enumerate() {
         let Some(n) = n.into_option() else { continue };
-        if b.district(n)
-            .and_then(|id| state.districts().get(id))
-            .is_some_and(|d| d.kind == kind)
-        {
-            return false;
-        }
-        let water = b.terrain(n) == Terrain::Coast || state.city_at_plot(n).is_some();
+        let water = water(n);
         if i > 0 && previous != water {
             transitions += 1;
         }
         previous = water;
     }
     (3..=4).contains(&transitions)
+}
+
+pub(super) fn canal(
+    state: &GameState,
+    kind: DistrictKind,
+    plot: PlotId,
+    assumed_water: Option<PlotId>,
+) -> bool {
+    let b = state.board();
+    !b.geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .any(|n| {
+            b.district(n)
+                .and_then(|id| state.districts().get(id))
+                .is_some_and(|d| d.kind == kind)
+        })
+        && water_runs(state, plot, |n| {
+            b.terrain(n) == Terrain::Coast
+                || state.city_at_plot(n).is_some()
+                || assumed_water == Some(n)
+        })
 }
 
 fn dam(state: &GameState, kind: DistrictKind, plot: PlotId, owner: PlayerId) -> bool {
@@ -123,6 +149,9 @@ pub(super) fn can_resume(
     d: &District,
     owner: PlayerId,
 ) -> bool {
+    if d.wonder.is_some() {
+        return false;
+    }
     let def = rules.district(d.kind);
     if !def.repeatable {
         return true;
@@ -132,7 +161,7 @@ pub(super) fn can_resume(
     }
     match def.role {
         DistrictRole::Dam => dam(state, d.kind, d.plot, owner),
-        DistrictRole::Canal => canal(state, d.kind, d.plot),
+        DistrictRole::Canal => canal(state, d.kind, d.plot, None),
         _ => true,
     }
 }
@@ -168,7 +197,7 @@ pub(super) fn valid(
     } else if !b.is_passable_land(plot) {
         return Err("district requires passable land");
     }
-    clearing(rules, state, player, def, plot)?;
+    clearing(rules, state, player, feature_mask(def), plot)?;
     match def.role {
         DistrictRole::Encampment if neighbors().any(|n| state.city_at_plot(n).is_some()) => {
             Err("encampment adjacent to city center")
@@ -184,7 +213,9 @@ pub(super) fn valid(
         {
             Err("aqueduct needs water away from the city center")
         }
-        DistrictRole::Canal if !canal(state, def.kind, plot) => Err("invalid canal connection"),
+        DistrictRole::Canal if !canal(state, def.kind, plot, None) => {
+            Err("invalid canal connection")
+        }
         DistrictRole::Dam if !dam(state, def.kind, plot, player.id) => {
             Err("invalid or occupied dam site")
         }

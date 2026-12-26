@@ -948,3 +948,6 @@ mod city_transfer;
 
 #[path = "phase4/placement.rs"]
 mod placement;
+
+#[path = "phase4/wonder_sites.rs"]
+mod wonder_sites;

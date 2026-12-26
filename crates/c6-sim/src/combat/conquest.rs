@@ -72,6 +72,7 @@ pub(super) fn take_city(
         });
         economy::reassign_citizens(rules, w, city);
     } else {
+        economy::wonder_construction::abandon(rules, w, city);
         w.remove_city(city);
     }
     if advance {

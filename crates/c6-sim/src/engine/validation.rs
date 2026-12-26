@@ -496,7 +496,13 @@ impl Simulator {
                     && c.queue
                         .iter()
                         .skip(usize::from(!append))
-                        .any(|o| o.item == *item)
+                        .any(|o| match (o.item, *item) {
+                            (
+                                ProductionItem::Wonder { kind: a, .. },
+                                ProductionItem::Wonder { kind: b, .. },
+                            ) => a == b,
+                            _ => o.item == *item,
+                        })
                 {
                     return Err(CommandError::Rule("already queued".into()));
                 }

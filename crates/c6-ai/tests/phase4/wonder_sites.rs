@@ -1,0 +1,505 @@
+use super::*;
+use c6_core::{DistrictKind, ReligionId, WonderKind};
+use c6_rules::Feature;
+use c6_sim::movement::infrastructure;
+use c6_state::ProductionItem::{self, District, Wonder};
+
+fn kind(key: &str) -> WonderKind {
+    stock_rules()
+        .0
+        .wonders
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+fn district(key: &str) -> DistrictKind {
+    stock_rules()
+        .0
+        .districts
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: WonderKind) {
+    let d = stock_rules().0.wonder(kind);
+    let mut p = w.player_mut(owner).unwrap();
+    if let Some(t) = d.prereq_tech {
+        p.techs.insert(t.index());
+    }
+    if let Some(c) = d.prereq_civic {
+        p.civics.insert(c.index());
+    }
+}
+fn site(kind: WonderKind, x: u32) -> ProductionItem {
+    Wonder {
+        kind,
+        plot: plot(x),
+    }
+}
+fn legal(s: &GameState, city: CityId, kind: WonderKind, x: u32) -> bool {
+    economy::can_produce(stock_rules().0, s, city, site(kind, x)).is_ok()
+}
+fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(stock_rules().0, w, &rt, city, item);
+}
+fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
+    let actor = sim.state().active_player();
+    sim.execute(actor, Command::SetProduction { city, item })
+        .unwrap();
+}
+fn credit(sim: &Simulator, city: CityId, gain: i32) -> GameState {
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, gain);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut rt);
+    state
+}
+
+#[test]
+fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it() {
+    let (rules, ids) = stock_rules();
+    let k = kind("hanging_gardens");
+    let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 9);
+        found(w, B, 17);
+        unlock(w, A, k);
+        for x in [1, 3, 10] {
+            w.set_river(plot(x), c6_core::Direction::East);
+        }
+        w.set_feature(plot(3), Feature::Woods);
+        w.set_resource(plot(3), ids.wheat);
+        assert!(!legal(w.state(), city, k, 3));
+        let mut p = w.player_mut(A).unwrap();
+        p.techs.insert(ids.mining.index());
+        p.techs
+            .insert(rules.resource(ids.wheat).harvest.unwrap().tech.index());
+        p.techs.insert(ids.writing.index());
+        (city, other)
+    });
+    let item = site(k, 3);
+    set(&mut sim, city, ProductionItem::Unit(ids.scout));
+    sim.execute(A, Command::QueueProduction { city, item })
+        .unwrap();
+    assert!(sim.state().board().district(plot(3)).is_none());
+    assert_eq!(sim.state().board().feature(plot(3)), Feature::Woods);
+    assert!(
+        sim.validate(
+            A,
+            &Command::QueueProduction {
+                city,
+                item: site(k, 1)
+            }
+        )
+        .is_err()
+    );
+    sim.execute(
+        A,
+        Command::MoveProduction {
+            city,
+            from: 1,
+            to: 0,
+        },
+    )
+    .unwrap();
+    let s = sim.state();
+    let b = s.board();
+    let id = b.district(plot(3)).unwrap();
+    assert!(b.resource(plot(3)).is_none());
+    assert_eq!(b.feature(plot(3)), Feature::None);
+    assert!(!s.districts().get(id).unwrap().completed);
+    assert!(s.wonder_city(k).is_none() && b.wonder(plot(3)).is_none());
+    assert!(
+        !s.cities()
+            .get(city)
+            .unwrap()
+            .worked_plots
+            .contains(&plot(3))
+    );
+    assert!(!legal(s, other, k, 10));
+    assert!(!legal(s, city, k, 1));
+    assert!(
+        economy::can_produce(
+            rules,
+            s,
+            city,
+            District {
+                kind: ids.campus,
+                plot: plot(3)
+            }
+        )
+        .is_err()
+    );
+    let mut sim =
+        Simulator::from_snapshot(credit(&sim, city, 1234)).with_runtime_verification(true);
+    sim.execute(A, Command::CancelProduction { city, index: 0 })
+        .unwrap();
+    let saved = serde_json::to_vec(sim.state()).unwrap();
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
+        .with_runtime_verification(true);
+    assert!(!legal(sim.state(), other, k, 10));
+    set(&mut sim, city, item);
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().queue[0].progress,
+        1234
+    );
+    let s = credit(&sim, city, 18000 - 1234);
+    assert_eq!(s.wonder_city(k), Some(city));
+    assert!(s.districts().get(id).unwrap().completed);
+    assert_eq!(s.board().wonder(plot(3)), Some(k));
+}
+
+#[test]
+fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
+    let k = kind("oracle");
+    for suspended in [false, true] {
+        let (mut sim, (city, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            let rival = found(w, B, 17);
+            for p in [A, B] {
+                unlock(w, p, k);
+            }
+            for x in [3, 18] {
+                w.set_terrain(plot(x), Terrain::Grassland, true);
+            }
+            (city, rival)
+        });
+        set(&mut sim, city, site(k, 3));
+        let mut sim =
+            Simulator::from_snapshot(credit(&sim, city, 1199)).with_runtime_verification(true);
+        let scout = ProductionItem::Unit(stock_rules().1.scout);
+        if suspended {
+            set(&mut sim, city, scout);
+        } else {
+            sim.execute(A, Command::QueueProduction { city, item: scout })
+                .unwrap();
+        }
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new()).set_active_player(B);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        set(&mut sim, rival, site(k, 18));
+        let mut state = credit(&sim, rival, 29000);
+        assert_eq!(state.wonder_city(k), Some(rival));
+        assert_eq!(state.board().district(plot(3)), None);
+        let c = state.cities().get(city).unwrap();
+        assert_eq!(c.production_salvage, 550);
+        assert_eq!(c.production_overflow, 0);
+        assert_eq!(c.queue.len(), 1);
+        assert_eq!(c.queue[0].item, scout);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_active_player(A);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::credit_production(sim.rules(), &mut w, &rt, city, 1);
+        assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 1);
+        let production = economy::city_yields(sim.rules(), w.state(), city).production;
+        economy::settle_city_activation(sim.rules(), &mut w, &rt, city);
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(c.production_salvage, 0);
+        assert_eq!(c.queue[0].progress, 551 + production);
+    }
+}
+
+#[test]
+fn bridge_requires_two_shallow_water_runs_and_opposing_passable_land() {
+    let k = kind("golden_gate_bridge");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.set_terrain(plot(3), Terrain::Coast, false);
+        let ring = w.state().board().geometry().neighbors_raw(plot(3));
+        for mask in 0..64u8 {
+            if mask & (1 << 4) != 0 {
+                continue;
+            }
+            for (i, &p) in ring.iter().enumerate() {
+                w.set_terrain(
+                    p,
+                    if mask & (1 << i) == 0 {
+                        Terrain::Grassland
+                    } else {
+                        Terrain::Coast
+                    },
+                    false,
+                );
+            }
+            let starts = (0..6)
+                .filter(|i| mask & (1 << i) != 0 && mask & (1 << ((i + 5) % 6)) == 0)
+                .count();
+            let across = (0..3).any(|i| mask & (9 << i) == 0);
+            assert_eq!(
+                legal(w.state(), city, k, 3),
+                starts == 2 && across,
+                "{mask:06b}"
+            );
+        }
+        for (i, &p) in ring.iter().enumerate() {
+            w.set_terrain(
+                p,
+                if i % 3 == 1 {
+                    Terrain::Grassland
+                } else {
+                    Terrain::Coast
+                },
+                false,
+            );
+        }
+        assert!(legal(w.state(), city, k, 3));
+        w.set_terrain(plot(4), Terrain::Mountain, false);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_terrain(plot(4), Terrain::Grassland, false);
+        w.set_feature(plot(3), Feature::Lake);
+        assert!(!legal(w.state(), city, k, 3));
+    });
+}
+
+#[test]
+fn panama_claims_both_connections_and_completes_or_releases_them_together() {
+    let k = kind("panama_canal");
+    let canal = district("canal");
+    let (mut sim, (home, neighbor, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let neighbor = found(w, A, 8);
+        let rival = found(w, B, 16);
+        for p in [A, B] {
+            unlock(w, p, k);
+        }
+        for (x, c) in [(4, home), (5, home), (6, neighbor), (18, rival)] {
+            w.claim_plot_for_city(c, plot(x));
+        }
+        for x in [3, 7, 19] {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        assert!(legal(w.state(), home, k, 5));
+        assert!(legal(w.state(), rival, k, 17));
+        w.set_terrain(plot(6), Terrain::Grassland, true);
+        assert!(!legal(w.state(), home, k, 5));
+        w.set_terrain(plot(6), Terrain::Grassland, false);
+        w.set_resource(plot(6), stock_rules().1.wheat);
+        assert!(!legal(w.state(), home, k, 5));
+        w.player_mut(A).unwrap().techs.insert(
+            stock_rules()
+                .0
+                .resource(stock_rules().1.wheat)
+                .harvest
+                .unwrap()
+                .tech
+                .index(),
+        );
+        (home, neighbor, rival)
+    });
+    set(&mut sim, home, site(k, 5));
+    let s = sim.state();
+    assert_eq!(s.board().resource(plot(6)), None);
+    for (x, city) in [(4, home), (6, neighbor)] {
+        let d = s
+            .districts()
+            .get(s.board().district(plot(x)).unwrap())
+            .unwrap();
+        assert_eq!((d.city, d.kind, d.completed), (city, canal, false));
+        assert!(
+            economy::can_produce(
+                sim.rules(),
+                s,
+                city,
+                District {
+                    kind: canal,
+                    plot: plot(x)
+                }
+            )
+            .is_err()
+        );
+    }
+    for x in 4..=6 {
+        assert!(!infrastructure::canal(sim.rules(), s, plot(x)));
+    }
+    let won = credit(&sim, home, 92000);
+    for x in 4..=6 {
+        assert!(infrastructure::canal(sim.rules(), &won, plot(x)));
+    }
+    let mut state = credit(&sim, home, 4100);
+    state.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
+    set(&mut other, rival, site(k, 17));
+    let lost = credit(&other, rival, 92000);
+    assert_eq!(lost.cities().get(home).unwrap().production_salvage, 2050);
+    assert_eq!(lost.cities().get(neighbor).unwrap().production_salvage, 0);
+    for x in 4..=6 {
+        assert!(lost.board().district(plot(x)).is_none());
+    }
+    for x in [17, 18] {
+        assert!(infrastructure::canal(sim.rules(), &lost, plot(x)));
+    }
+}
+
+#[test]
+fn an_ordinary_canal_site_does_not_qualify_for_panama() {
+    let k = kind("panama_canal");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        assert!(!legal(w.state(), home, k, 3));
+        assert!(
+            economy::can_produce(
+                stock_rules().0,
+                w.state(),
+                home,
+                District {
+                    kind: district("canal"),
+                    plot: plot(3)
+                }
+            )
+            .is_ok()
+        );
+    });
+}
+
+#[test]
+fn one_unpillaged_prerequisite_suffices_and_replacement_must_belong_to_host_city() {
+    let k = kind("terracotta_army");
+    let (rules, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 6);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.claim_plot_for_city(other, plot(4));
+        w.add_city_building(city, ids.barracks);
+        build(
+            w,
+            other,
+            District {
+                kind: ids.encampment,
+                plot: plot(4),
+            },
+        );
+        assert!(!legal(w.state(), city, k, 3));
+        let n = w.state().board().geometry().neighbors_raw(plot(3))[0];
+        w.claim_plot_for_city(city, n);
+        build(
+            w,
+            city,
+            District {
+                kind: district("ikanda"),
+                plot: n,
+            },
+        );
+        assert!(legal(w.state(), city, k, 3));
+        w.pillage_building(city, ids.barracks);
+        assert!(!legal(w.state(), city, k, 3));
+        w.add_city_building(
+            city,
+            rules
+                .buildings
+                .iter()
+                .find(|b| b.key == "stable")
+                .unwrap()
+                .kind,
+        );
+        assert!(legal(w.state(), city, k, 3));
+    });
+}
+
+#[test]
+fn temple_requires_a_founded_religion_and_keeps_required_woods() {
+    let k = kind("mahabodhi_temple");
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        let n = w.state().board().geometry().neighbors_raw(plot(3))[5];
+        build(
+            w,
+            city,
+            District {
+                kind: ids.holy_site,
+                plot: n,
+            },
+        );
+        w.add_city_building(
+            city,
+            rules
+                .buildings
+                .iter()
+                .find(|b| b.key == "temple")
+                .unwrap()
+                .kind,
+        );
+        w.set_feature(plot(3), Feature::Woods);
+        w.player_mut(A).unwrap().techs.insert(ids.mining.index());
+        assert!(!legal(w.state(), city, k, 3));
+        w.player_mut(A).unwrap().religion = Some(ReligionId::new(0));
+        assert!(legal(w.state(), city, k, 3));
+        w.set_feature(plot(3), Feature::Rainforest);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_feature(plot(3), Feature::Woods);
+        city
+    });
+    set(&mut sim, city, site(k, 3));
+    assert_eq!(sim.state().board().feature(plot(3)), Feature::Woods);
+}
+
+#[test]
+fn neighboring_camp_must_be_owned_unpillaged_and_free_of_enemy_combat_units() {
+    let k = kind("temple_artemis");
+    let ids = stock_rules().1;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.set_improvement(plot(4), ids.camp);
+        assert!(!legal(w.state(), city, k, 3));
+        w.claim_plot_for_city(city, plot(4));
+        assert!(legal(w.state(), city, k, 3));
+        w.set_improvement_pillaged(plot(4), true);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_improvement_pillaged(plot(4), false);
+        w.set_war(A, B, true);
+        spawn(w, B, ids.builder, 4);
+        assert!(legal(w.state(), city, k, 3));
+        spawn(w, B, ids.warrior, 4);
+        assert!(!legal(w.state(), city, k, 3));
+    });
+}
+
+#[test]
+fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
+    let k = kind("oracle");
+    let (mut sim, (home, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let rival = found(w, B, 17);
+        for p in [A, B] {
+            unlock(w, p, k);
+        }
+        for x in [3, 18] {
+            w.set_terrain(plot(x), Terrain::Grassland, true);
+        }
+        (home, rival)
+    });
+    set(&mut sim, home, ProductionItem::Unit(stock_rules().1.scout));
+    sim.execute(
+        A,
+        Command::QueueProduction {
+            city: home,
+            item: site(k, 3),
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    build(&mut w, rival, site(k, 18));
+    let c = w.state().cities().get(home).unwrap();
+    assert_eq!(c.queue.len(), 1);
+    assert_eq!(c.production_salvage, 0);
+    assert!(w.state().board().district(plot(3)).is_none());
+}

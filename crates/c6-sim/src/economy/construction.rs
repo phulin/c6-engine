@@ -474,8 +474,7 @@ pub fn complete_item(
             }
         }
         ProductionItem::Wonder { kind, plot } => {
-            world.set_improvement(plot, ImprovementKind::NONE);
-            world.complete_wonder(kind, city_id, plot);
+            super::wonder_construction::finish(rules, world, city_id, kind, plot);
             super::wonders::reward(rules, world, city_id, kind);
             reassign_citizens(rules, world, city_id);
             crate::progression::ages::record_with_rules(

@@ -398,6 +398,9 @@ pub struct City {
     pub pillaged_buildings: BitMask128,
     pub queue: Vec<ProductionOrder>,
     pub production_overflow: i32,
+    /// Wonder race refunds enter overflow on the next activation.
+    #[serde(default)]
+    pub production_salvage: i32,
     pub citizen_focus: CitizenFocus,
     /// Luxury amenities distributed to this city during economy reconciliation.
     pub luxury_amenities: i16,
@@ -486,6 +489,9 @@ impl City {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
+    /// Construction association for the wonder footprint and any free Canal extensions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder: Option<WonderKind>,
     /// Whole production fixed at placement, including for later repairs.
     #[serde(default)]
     pub construction_cost: i32,

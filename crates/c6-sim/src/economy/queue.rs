@@ -1,5 +1,5 @@
 //! District sites keep their initial price and invested production across queue edits.
-use c6_core::{CityId, DistrictId, DistrictKind, ImprovementKind, PlotId};
+use c6_core::{CityId, DistrictId, DistrictKind, ImprovementKind, PlotId, WonderKind};
 use c6_rules::CompiledRules;
 use c6_state::{District, ProductionItem, ProductionOrder, WorldMut};
 
@@ -9,6 +9,17 @@ pub(super) fn reserve_district(
     city: CityId,
     kind: DistrictKind,
     plot: PlotId,
+) -> DistrictId {
+    reserve_site(rules, world, city, kind, plot, None)
+}
+
+pub(super) fn reserve_site(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    kind: DistrictKind,
+    plot: PlotId,
+    wonder: Option<WonderKind>,
 ) -> DistrictId {
     if let Some(id) = world.state().board().district(plot) {
         return id;
@@ -27,16 +38,29 @@ pub(super) fn reserve_district(
     {
         super::district_cost::refresh_all(rules, world, owner);
     }
-    let construction_cost = super::district_cost::price(rules, world.state(), owner, kind, plot);
+    let construction_cost = match wonder {
+        Some(w) if rules.district(kind).internal_only => rules.wonder(w).cost,
+        _ => super::district_cost::price(rules, world.state(), owner, kind, plot),
+    };
     let hp = if rules.district(kind).defensible {
         100
     } else {
         0
     };
-    super::placement::clear_site(rules, world, owner, kind, plot);
+    super::placement::clear_site(
+        rules,
+        world,
+        owner,
+        match wonder {
+            Some(w) if rules.district(kind).internal_only => rules.wonder(w).feature_mask,
+            _ => super::placement::feature_mask(rules.district(kind)),
+        },
+        plot,
+    );
     world.set_improvement(plot, ImprovementKind::NONE);
     let id = world.insert_district(District {
         construction_cost,
+        wonder,
         suspended_progress: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,
@@ -58,6 +82,15 @@ pub(super) fn reserve_district(
 fn site(world: &WorldMut<'_>, item: ProductionItem) -> Option<DistrictId> {
     match item {
         ProductionItem::District { plot, .. } => world.state().board().district(plot),
+        ProductionItem::Wonder { plot, kind } => {
+            world.state().board().district(plot).filter(|&id| {
+                world
+                    .state()
+                    .districts()
+                    .get(id)
+                    .is_some_and(|d| d.wonder == Some(kind))
+            })
+        }
         ProductionItem::RepairDistrict(id) => Some(id),
         _ => None,
     }
@@ -112,6 +145,38 @@ pub(crate) fn place_order(
             c.queue[0] = order;
         }
     });
+    if matches!(order.item, ProductionItem::Wonder { .. }) {
+        activate_front(rules, world, city);
+    }
+}
+
+/// Queued wonders claim no land until they reach the front. A different
+/// order can occupy their target in the meantime.
+pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    while let Some(order) = w
+        .state()
+        .cities()
+        .get(city)
+        .and_then(|c| c.active_order())
+        .copied()
+    {
+        let ProductionItem::Wonder { kind, plot } = order.item else {
+            return;
+        };
+        if site(w, order.item)
+            .and_then(|id| w.state().districts().get(id))
+            .is_some_and(|d| rules.district(d.kind).internal_only && d.city == city)
+        {
+            return;
+        }
+        if super::can_produce(rules, w.state(), city, order.item).is_ok() {
+            super::wonder_construction::start(rules, w, city, kind, plot);
+            return;
+        }
+        w.edit_city(city, |c| {
+            c.queue.remove(0);
+        });
+    }
 }
 
 /// Interrupted construction resumes automatically after repairing the site.

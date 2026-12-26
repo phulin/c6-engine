@@ -49,7 +49,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => None,
             },
             requires_forest: key == "mbanza",
-            repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
+            repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam" | "wonder"),
             pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
@@ -146,6 +146,9 @@ pub(crate) fn install(r: &mut Ruleset) {
                 terrain_mask:terrain_mask($key),feature_mask:feature_mask($key),
                 bridge:$key == "golden_gate_bridge",
                 canal:$key == "panama_canal",
+                requires_religion: matches!($key, "mahabodhi_temple" | "hagia_sophia" | "meenakshi_temple"),
+                requires_adjacent_land: sea_wonder($key),
+                excludes_lakes: sea_wonder($key),
                 yields:$yields,coastal:$coast,river:$river,mountain:$mountain,
                 adjacent_district:(!$district.is_empty()).then(||district_id($district)),
                 adjacent_resource:r.resources.iter().find(|d|d.key == $resource).map(|d|d.kind),
@@ -343,6 +346,18 @@ pub(crate) fn install(r: &mut Ruleset) {
         r.districts[water.index()].exclusive_with = Some(land);
     }
 }
+fn sea_wonder(key: &str) -> bool {
+    matches!(
+        key,
+        "colossus"
+            | "great_lighthouse"
+            | "sydney_opera_house"
+            | "venetian_arsenal"
+            | "statue_liberty"
+            | "golden_gate_bridge"
+    )
+}
+
 fn terrain_mask(key: &str) -> u16 {
     match key {
         "alhambra" | "cristo_redentor" | "oracle" | "potala_palace" => {
@@ -368,8 +383,7 @@ fn terrain_mask(key: &str) -> u16 {
                 | (1 << (Terrain::Snow as u8))
                 | (1 << (Terrain::Tundra as u8))
         }
-        "colossus" | "great_lighthouse" | "sydney_opera_house" | "venetian_arsenal"
-        | "statue_liberty" | "golden_gate_bridge" => 1 << (Terrain::Coast as u8),
+        k if sea_wonder(k) => 1 << (Terrain::Coast as u8),
         "oxford_university" | "terracotta_army" => {
             (1 << (Terrain::Grassland as u8)) | (1 << (Terrain::Plains as u8))
         }

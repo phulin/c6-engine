@@ -12,6 +12,8 @@ mod sites;
 pub mod trade;
 pub mod treasury;
 pub use sites::{district_sites, wonder_sites};
+pub(crate) mod wonder_construction;
+mod wonder_sites;
 mod wonders;
 pub mod yields;
 

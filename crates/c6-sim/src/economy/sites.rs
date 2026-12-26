@@ -2,8 +2,8 @@
 //! in territory order. An unfinished district can resume even at the cap.
 use super::CITY_WORK_RADIUS;
 use crate::modifiers::{self, EvalContext};
-use c6_core::{DistrictKind, EntityId, PlotId, WonderKind};
-use c6_rules::{Channel, CompiledRules, TargetKind, Terrain};
+use c6_core::{DistrictKind, PlotId, WonderKind};
+use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::{City, GameState, Player, ProductionItem};
 
 type SiteResult = Result<PlotId, &'static str>;
@@ -186,58 +186,32 @@ pub(super) fn wonder(
         return Err("missing prerequisite civic");
     }
 
-    let missing_building = def.requires.iter().any(|&building| !has_building(building));
-    if missing_building && requested.is_none() {
-        return Err("wonder site requirements not met");
+    if let Some(site) = super::wonder_construction::started(rules, state, player, kind) {
+        if site.city != city.id || requested.is_some_and(|p| p != site.plot) {
+            return Err("wonder already placed elsewhere");
+        }
+        if site.pillaged
+            || state.fallout(site.plot) > 0
+            || super::wonder_sites::occupied(rules, state, player.id, site.plot)
+        {
+            return Err("wonder construction blocked");
+        }
+        if def.requires.iter().any(|&k| {
+            city.pillaged_buildings
+                .contains(leader.map_or(k, |l| l.building(k)).index())
+        }) {
+            return Err("prerequisite building pillaged");
+        }
+        return Ok(site.plot);
+    }
+    if def.requires_religion && player.religion.is_none() {
+        return Err("must have founded a religion");
+    }
+    if !def.requires.is_empty() && !def.requires.iter().copied().any(has_building) {
+        return Err("missing prerequisite building");
     }
     select(city, requested, |plot| {
-        if requested.is_none() && state.in_park(plot) {
-            return Err("protected national park");
-        }
-        let b = state.board();
-        if (requested.is_some() && !city.territory.contains(&plot))
-            || b.geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
-            || b.natural_wonder(plot).is_some()
-            || plot == city.plot
-            || state.board().district(plot).is_some()
-            || state.board().wonder(plot).is_some()
-        {
-            return Err("invalid wonder plot");
-        }
-        let surface = b.terrain(plot) as u8 + 8 * u8::from(b.is_hills(plot));
-        if (def.terrain_mask == 0 && !b.is_passable_land(plot))
-            || (def.terrain_mask != 0 && def.terrain_mask & (1 << surface) == 0)
-            || (def.feature_mask != 0 && def.feature_mask & (1 << b.feature(plot) as u8) == 0)
-            || (def.coastal && !b.is_coastal_land(plot))
-            || (def.river && !b.has_any_river(plot))
-            || missing_building
-        {
-            return Err("wonder site requirements not met");
-        }
-        let neighbors = || {
-            b.geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-        };
-        if (def.mountain && !neighbors().any(|p| b.terrain(p) == Terrain::Mountain))
-            || def
-                .adjacent_resource
-                .is_some_and(|r| !neighbors().any(|p| b.resource(p) == Some(r)))
-            || def
-                .adjacent_improvement
-                .is_some_and(|i| !neighbors().any(|p| b.improvement(p) == Some(i)))
-            || def.adjacent_district.is_some_and(|k| {
-                !neighbors().any(|p| {
-                    b.district(p)
-                        .and_then(|id| state.districts().get(id))
-                        .is_some_and(|d| d.kind == k && d.completed && !d.pillaged)
-                })
-            })
-        {
-            return Err("missing wonder adjacency");
-        }
-        Ok(())
+        super::wonder_sites::valid(rules, state, city, player, def, plot)
     })
 }
 
