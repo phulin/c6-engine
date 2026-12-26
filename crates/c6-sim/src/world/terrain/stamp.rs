@@ -43,30 +43,11 @@ impl Area {
 }
 
 fn areas(b: &Board) -> (Vec<Area>, Vec<usize>) {
-    let mut seen = vec![false; b.plot_count()];
     let mut land = Vec::new();
     let mut lakes = Vec::new();
-    for start in 0..seen.len() {
-        if std::mem::replace(&mut seen[start], true) {
-            continue;
-        }
-        let t = b.terrain(PlotId::from_index(start));
+    for plots in super::super::landscape::areas(b) {
+        let t = b.terrain(PlotId::from_index(plots[0]));
         let mountains = t == Terrain::Mountain;
-        let mut plots = vec![start];
-        let mut next = 0;
-        while next < plots.len() {
-            for q in neighbors(b, PlotId::from_index(plots[next])) {
-                let terrain = b.terrain(q);
-                if !seen[q.index()]
-                    && terrain.is_water() == t.is_water()
-                    && (terrain == Terrain::Mountain) == mountains
-                {
-                    seen[q.index()] = true;
-                    plots.push(q.index());
-                }
-            }
-            next += 1;
-        }
         if !t.is_water() {
             land.push(Area {
                 plots,

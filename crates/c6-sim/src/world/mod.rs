@@ -7,6 +7,7 @@ pub use barbarians::raids::at_objective as expedition_at_objective;
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
 mod features;
+mod hydrology;
 mod landscape;
 pub use features::Rainfall;
 mod natural;
@@ -36,7 +37,7 @@ pub struct MapOptions {
     pub sea_level: SeaLevel,
 }
 
-use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
 
@@ -174,7 +175,7 @@ pub fn generate_with_options(
 
     // 1. Generate the selected terrain script or retain the custom grid policy.
     let mut vegetation = Vec::new();
-    let (bases, preliminary) = if let Some((size, script)) = stock {
+    let (bases, preliminary, original_hills) = if let Some((size, script)) = stock {
         terrain::generate(&mut world, script, options, size)
     } else {
         let mut bases = vec![Terrain::Ocean; plot_count];
@@ -261,44 +262,25 @@ pub fn generate_with_options(
             world.set_terrain(p, Terrain::Coast, false);
         }
 
-        (bases, regions::preliminary(world.state().board()))
+        (
+            bases,
+            regions::preliminary(world.state().board()),
+            c6_core::BitSet::new(0),
+        )
     };
-    landscape::lakes(&mut world);
-
-    // 2. Trace short river segments from distinct land sources.
-    let mut sources: Vec<_> = (0..plot_count)
-        .map(PlotId::from_index)
-        .filter(|&p| world.state().board().is_passable_land(p))
-        .collect();
-    world.map_rng().shuffle(&mut sources);
-    let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
-    let mut river_edges = Vec::with_capacity(river_count * 16);
-    for (river, mut cur) in sources.into_iter().take(river_count).enumerate() {
-        for _ in 0..8 {
-            let dir = Direction::ALL[world.map_rng().below(6) as usize];
-            if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
-                if world.state().board().terrain(next).is_water() {
-                    break;
-                }
-                let new_edge = !world.state().board().has_river_edge(cur, dir);
-                world.set_river(cur, dir);
-                if new_edge {
-                    river_edges.push((cur, river as u32, dir.bit()));
-                    river_edges.push((next, river as u32, dir.opposite().bit()));
-                }
-                cur = next;
-            }
-        }
-    }
-    if stock.is_some() {
+    // 2. Trace rivers before growing lakes. Custom grids retain their
+    // independent (non-scripted) terrain policy and random draw order.
+    if let Some((size, script)) = stock {
+        let river_edges = hydrology::generate(&mut world, size, script);
         let rainfall = options.rainfall.level(world.map_rng());
         landscape::floodplains(&mut world, &river_edges);
         coast::ice(&mut world);
         let land = features::vegetation(&mut world, rainfall);
+        hydrology::cliffs(&mut world, &original_hills);
         natural::place(rules, &mut world, &bases);
         features::fissures(&mut world, land);
     } else {
-        landscape::floodplains(&mut world, &river_edges);
+        landscape::custom_water(&mut world);
         landscape::features(rules, &mut world, vegetation, &bases);
     }
     regions::assign(&mut world, preliminary);

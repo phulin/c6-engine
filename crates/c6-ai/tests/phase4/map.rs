@@ -5,13 +5,13 @@ use c6_sim::{MapProfile, MatchConfig};
 
 #[test]
 fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
-    for (profile, count, wonders, map_seed, floodplains) in [
-        // Cover both outcomes of the four-bank floodplain threshold.
-        (MapProfile::DuelPangaea, 2, 2, 1, 5),
-        (MapProfile::DuelPangaea, 2, 2, 2, 13),
-        (MapProfile::DuelPangaea, 2, 2, 3, 5),
-        (MapProfile::DuelPangaea, 2, 2, 4, 0),
-        (MapProfile::StandardContinents, 6, 5, 1, 17),
+    let mut samples = Vec::new();
+    for (profile, count, wonders, map_seed) in [
+        (MapProfile::DuelPangaea, 2, 2, 1),
+        (MapProfile::DuelPangaea, 2, 2, 2),
+        (MapProfile::DuelPangaea, 2, 2, 3),
+        (MapProfile::DuelPangaea, 2, 2, 4),
+        (MapProfile::StandardContinents, 6, 5, 1),
     ] {
         let config = MatchConfig {
             profile,
@@ -39,26 +39,26 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
                 def.name
             );
         }
-        assert_eq!(
-            all.clone()
-                .filter(|&p| b.feature(p) == Feature::Floodplains)
-                .count(),
-            floodplains
-        );
-        if map_seed == 3 {
-            assert!(all.clone().any(|p| b.feature(p) == Feature::Oasis));
-        }
-        for feature in [
+        let features = [
+            Feature::Floodplains,
             Feature::Lake,
+            Feature::Oasis,
             Feature::Volcano,
             Feature::Reef,
             Feature::GeothermalFissure,
-        ] {
-            assert!(
-                all.clone().any(|p| b.feature(p) == feature),
-                "{profile:?} missing {feature:?}"
-            );
-        }
+        ]
+        .map(|f| all.clone().filter(|&p| b.feature(p) == f).count());
+        let rivers = all.clone().filter(|&p| b.has_any_river(p)).count();
+        let cliffs = all
+            .clone()
+            .filter(|&p| {
+                !b.terrain(p).is_water()
+                    && c6_core::Direction::ALL
+                        .into_iter()
+                        .any(|d| b.has_cliff_edge(p, d))
+            })
+            .count();
+        samples.push((features, rivers, cliffs));
         for lake in all.filter(|&p| b.feature(p) == Feature::Lake) {
             assert!(b.terrain(lake).is_water());
             for p in b
@@ -94,9 +94,21 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
                 .iter()
                 .map(|&p| b.continent(p))
                 .collect();
-            assert_eq!(continents, [36, 18, 36, 36, 33, 30]);
+            assert_eq!(continents, [18, 36, 36, 36, 30, 33]);
         }
     }
+    // Features in the order above, distinct riverbank plots, and land
+    // plots with a cliff. Every map retains its original seed.
+    assert_eq!(
+        samples,
+        [
+            ([38, 3, 0, 2, 12, 2], 109, 17),
+            ([38, 6, 0, 2, 9, 3], 123, 31),
+            ([38, 15, 0, 2, 16, 2], 72, 28),
+            ([36, 12, 0, 2, 15, 2], 100, 31),
+            ([60, 26, 2, 11, 48, 6], 350, 79)
+        ]
+    );
 }
 
 #[test]

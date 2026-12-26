@@ -1,6 +1,6 @@
 //! Deterministic hydrology, terrain features and start scoring. Only the
 //! map random stream is consumed, before any players are activated.
-use c6_core::{BitSet, EntityId, PlotId};
+use c6_core::{Direction, EntityId, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{Board, WorldMut};
 
@@ -11,7 +11,73 @@ pub(super) fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
         .filter_map(PlotId::into_option)
 }
 
-pub fn lakes(world: &mut WorldMut<'_>) {
+/// Before vegetation, land and water areas separate impassable peaks
+/// from traversable terrain. Landmasses of water up to nine tiles are lakes.
+pub(super) fn areas(b: &Board) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; b.plot_count()];
+    let mut result = Vec::new();
+    for start in 0..seen.len() {
+        if std::mem::replace(&mut seen[start], true) {
+            continue;
+        }
+        let t = b.terrain(PlotId::from_index(start));
+        let mountains = t == Terrain::Mountain;
+        let mut plots = vec![start];
+        let mut next = 0;
+        while next < plots.len() {
+            for q in neighbors(b, PlotId::from_index(plots[next])) {
+                let terrain = b.terrain(q);
+                if !seen[q.index()]
+                    && terrain.is_water() == t.is_water()
+                    && (terrain == Terrain::Mountain) == mountains
+                {
+                    seen[q.index()] = true;
+                    plots.push(q.index());
+                }
+            }
+            next += 1;
+        }
+        result.push(plots);
+    }
+    result
+}
+
+pub(super) fn custom_water(world: &mut WorldMut<'_>) {
+    let b = world.state().board();
+    let plot_count = b.plot_count();
+    let width = b.geometry().width();
+    let height = b.geometry().height();
+    lakes(world);
+
+    // Trace short river segments from distinct land sources.
+    let mut sources: Vec<_> = (0..plot_count)
+        .map(PlotId::from_index)
+        .filter(|&p| world.state().board().is_passable_land(p))
+        .collect();
+    world.map_rng().shuffle(&mut sources);
+    let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
+    let mut river_edges = Vec::with_capacity(river_count * 16);
+    for (river, mut cur) in sources.into_iter().take(river_count).enumerate() {
+        for _ in 0..8 {
+            let dir = Direction::ALL[world.map_rng().below(6) as usize];
+            if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
+                if world.state().board().terrain(next).is_water() {
+                    break;
+                }
+                let new_edge = !world.state().board().has_river_edge(cur, dir);
+                world.set_river(cur, dir);
+                if new_edge {
+                    river_edges.push((cur, river as u32, dir.bit()));
+                    river_edges.push((next, river as u32, dir.opposite().bit()));
+                }
+                cur = next;
+            }
+        }
+    }
+    floodplains(world, &river_edges);
+}
+
+fn lakes(world: &mut WorldMut<'_>) {
     let n = world.state().board().plot_count();
     let mut inland: Vec<_> = (0..n)
         .map(PlotId::from_index)
@@ -40,28 +106,16 @@ pub fn lakes(world: &mut WorldMut<'_>) {
         chosen.push(p);
     }
     // Include small basins already present in the elevation field.
-    let mut seen = BitSet::new(n);
-    let mut basin = Vec::new();
-    for p in (0..n).map(PlotId::from_index) {
-        let b = world.state().board();
-        if !b.terrain(p).is_water() || !seen.insert(p.index()) {
-            continue;
-        }
-        basin.clear();
-        basin.push(p);
-        let mut i = 0;
-        while i < basin.len() {
-            let q = basin[i];
-            for adjacent in neighbors(b, q) {
-                if b.terrain(adjacent).is_water() && seen.insert(adjacent.index()) {
-                    basin.push(adjacent)
-                }
-            }
-            i += 1;
-        }
-        // Landmass::IsLake compares against LAKE_MAX_AREA_SIZE.
-        if basin.len() <= 9 {
-            for &q in &basin {
+    for basin in areas(world.state().board()) {
+        if basin.len() <= 9
+            && world
+                .state()
+                .board()
+                .terrain(PlotId::from_index(basin[0]))
+                .is_water()
+        {
+            for i in basin {
+                let q = PlotId::from_index(i);
                 world.set_terrain(q, Terrain::Coast, false);
                 world.set_feature(q, Feature::Lake);
             }

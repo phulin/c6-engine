@@ -709,12 +709,23 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
-        if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
-            self.state.board.river_mask[a.index()] |= dir.bit();
+        let neighbor = self.state.board.geometry.neighbor(a, dir);
+        // XP2 stores the east, southeast and southwest edges locally.
+        // These can reach the clipped grid rim with no second bank.
+        if neighbor.is_none()
+            && !matches!(
+                dir,
+                Direction::East | Direction::SouthEast | Direction::SouthWest
+            )
+        {
+            return;
+        }
+        self.state.board.river_mask[a.index()] |= dir.bit();
+        self.state.board.fresh_water.insert(a.index());
+        self.deltas.push(Delta::PlotChanged { plot: a });
+        if let Some(b) = neighbor {
             self.state.board.river_mask[b.index()] |= dir.opposite().bit();
-            self.state.board.fresh_water.insert(a.index());
             self.state.board.fresh_water.insert(b.index());
-            self.deltas.push(Delta::PlotChanged { plot: a });
             self.deltas.push(Delta::PlotChanged { plot: b });
         }
     }

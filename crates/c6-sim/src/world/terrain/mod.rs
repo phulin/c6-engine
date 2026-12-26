@@ -325,14 +325,18 @@ pub(super) fn generate(
     kind: MapScript,
     options: MapOptions,
     size: super::MapSize,
-) -> (Vec<Terrain>, Vec<super::regions::Cut>) {
+) -> (Vec<Terrain>, Vec<super::regions::Cut>, c6_core::BitSet) {
     let mut rng = *world.map_rng();
     let script = Script::new(world.state().board(), kind, options, &mut rng);
     let (plots, bases) = script.generate(&mut rng);
     let age = script.age;
     *world.map_rng() = rng;
+    let mut hills = c6_core::BitSet::new(plots.len());
     for (i, (&p, &base)) in plots.iter().zip(&bases).enumerate() {
         let plot = PlotId::from_index(i);
+        if p == Hills {
+            hills.insert(i);
+        }
         world.set_terrain(
             plot,
             if p == Mountain {
@@ -346,7 +350,7 @@ pub(super) fn generate(
     let cuts = super::regions::preliminary(world.state().board());
     stamp::assign(world, super::MapSettings::stock(size));
     volcanoes::place(world, &bases, age);
-    (bases, cuts)
+    (bases, cuts, hills)
 }
 
 #[cfg(test)]
