@@ -23,12 +23,15 @@ use c6_state::{GameState, PlayerKind, WorldMut};
 pub(crate) mod war;
 pub use war::{apply_declare_war, apply_make_peace, can_declare_war, can_make_peace};
 
-pub fn can_send_envoy(
+fn check_influence(
     state: &GameState,
     actor: PlayerId,
     city_state: PlayerId,
-) -> Result<(), &'static str> {
+) -> Result<u16, &'static str> {
     let a = state.players().get(actor).ok_or("unknown actor")?;
+    if !a.alive || a.kind != PlayerKind::Major {
+        return Err("only living majors can send envoys");
+    }
     let cs = state
         .players()
         .get(city_state)
@@ -39,10 +42,25 @@ pub fn can_send_envoy(
     if !state.diplomacy().has_met(actor, city_state) {
         return Err("have not met city-state");
     }
-    if state.is_at_war(actor, city_state) {
-        return Err("at war with city-state");
+    // Only the aggressor is blocked. A minor joining its suzerain's war
+    // can still lose that suzerain to an enemy envoy.
+    if state
+        .diplomacy()
+        .get(actor, city_state)
+        .initiated_war
+        .is_some()
+    {
+        return Err("influence blocked by declaration of war");
     }
-    if a.envoys_available == 0 {
+    Ok(a.envoys_available)
+}
+
+pub fn can_send_envoy(
+    state: &GameState,
+    actor: PlayerId,
+    city_state: PlayerId,
+) -> Result<(), &'static str> {
+    if check_influence(state, actor, city_state)? == 0 {
         return Err("no envoys available");
     }
     Ok(())
@@ -60,10 +78,13 @@ pub(crate) fn send_envoy(
     actor: PlayerId,
     city_state: PlayerId,
 ) {
+    let Ok(available @ 1..) = check_influence(world.state(), actor, city_state) else {
+        return;
+    };
+    grant_envoy(rules, world, actor, city_state);
     if let Some(mut p) = world.player_mut(actor) {
-        p.set_envoys_available(p.envoys_available.saturating_sub(1));
+        p.set_envoys_available(available - 1);
     }
-    give_free_envoy(rules, world, actor, city_state);
 }
 
 pub(crate) fn give_free_envoy(
@@ -72,20 +93,18 @@ pub(crate) fn give_free_envoy(
     actor: PlayerId,
     city_state: PlayerId,
 ) {
-    let s = world.state();
-    if !s
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        || !s
-            .players()
-            .get(city_state)
-            .is_some_and(|p| p.alive && p.kind == PlayerKind::CityState)
-        || !s.diplomacy().has_met(actor, city_state)
-        || s.is_at_war(actor, city_state)
-    {
-        return;
+    if check_influence(world.state(), actor, city_state).is_ok() {
+        grant_envoy(rules, world, actor, city_state);
     }
+}
+
+fn grant_envoy(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    city_state: PlayerId,
+) {
+    let s = world.state();
     let bonus = |s: &GameState, channel| {
         crate::modifiers::sum_i32(
             rules,

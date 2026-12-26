@@ -290,6 +290,39 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
 }
 
 #[test]
+fn only_the_aggressor_loses_envoy_access_until_peace() {
+    let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR, MINOR], |w| {
+        four(w);
+        spawn(w, E, stock_rules().1.settler, 17);
+        for minor in [D, E] {
+            w.set_met(A, minor);
+            w.add_envoys(A, minor, 2);
+        }
+        w.add_envoys(B, D, 3);
+        w.player_mut(A).unwrap().set_envoys_available(2);
+    });
+    wars(&mut sim, E);
+    wars(&mut sim, B);
+    let send = |city_state| Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state });
+    assert!(sim.state().is_at_war(A, D));
+    assert!(sim.state().is_at_war(A, E));
+    assert!(sim.execute(A, send(E)).is_err());
+    sim.execute(A, send(D)).unwrap();
+    assert_eq!(sim.state().suzerain(D), None);
+    assert!(!sim.state().is_at_war(A, D));
+    assert_eq!(sim.state().effective_envoys(A, D), 3);
+
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    diplomacy::apply_send_envoy(&mut w, A, E);
+    assert_eq!(w.state().effective_envoys(A, E), 0);
+    assert_eq!(w.state().players().get(A).unwrap().envoys_available, 1);
+    w.end_war(A, E, true);
+    assert!(diplomacy::can_send_envoy(w.state(), A, E).is_ok());
+}
+
+#[test]
 fn attack_on_minor_removes_attackers_envoys_and_grieves_met_stakeholders() {
     let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR], |w| {
         four(w);
