@@ -129,6 +129,14 @@ impl<'a> SpatialQueries<'a> {
         ok
     }
 
+    /// Query the verified milestone using this observer's own movement batch.
+    pub fn expedition_advance(
+        &mut self,
+        id: c6_core::TribeId,
+    ) -> Option<c6_state::ExpeditionProgress> {
+        crate::world::barbarians::raids::advance(self.state, self.actor, id, Some(self))
+    }
+
     pub fn reach(&mut self, unit: UnitId, turns: u8) -> &[Arrival] {
         let Some(u) = self.own(unit) else {
             return &[];

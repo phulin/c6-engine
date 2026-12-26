@@ -294,6 +294,9 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     );
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().tribes()[0].raid_score, 0);
+    let arrival = choose(&sim, &mut driver);
+    assert_eq!(arrival, Command::AdvanceExpedition { tribe: id });
+    sim.execute(C, arrival).unwrap();
     for (i, unit) in members[..2].iter().enumerate() {
         let cmd = choose(&sim, &mut driver);
         assert_eq!(cmd, Command::Pillage { unit: *unit });
@@ -391,4 +394,169 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
     s.world_mut(&mut log).remove_unit(u);
     assert!(s.tribes()[0].expedition.is_none());
     assert!(s.tribes()[0].raid_target(2).is_some());
+}
+
+#[test]
+fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
+    use c6_ai::npc::{NpcOperation, RaidPhase};
+    use c6_state::ExpeditionProgress;
+    let ids = stock_rules().1;
+    let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        let (id, _) = camp(w, 13, 14);
+        let u = spawn(w, C, ids.warrior, 12);
+        w.edit_unit(u, |u| u.tribe = Some(id));
+        w.edit_tribe(id, |t| {
+            t.boldness = 25;
+            t.delivered.push(ScoutReport {
+                owner: A,
+                city,
+                plot: plot(3),
+                difficulty: Difficulty::Settler,
+            });
+        });
+        (id, u)
+    });
+    let arrival = Command::AdvanceExpedition { tribe: id };
+    let recall = Command::ReturnRaid { tribe: id };
+    sim.execute(
+        C,
+        Command::MusterRaid {
+            tribe: id,
+            recruits: vec![u],
+        },
+    )
+    .unwrap();
+    let before = sim.snapshot();
+    for cmd in [arrival.clone(), recall.clone()] {
+        assert!(sim.execute(C, cmd).is_err());
+        assert!(sim.state() == &before);
+    }
+    let mut s = before;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    // Time spent on the approach does not run down the pillage timer.
+    w.set_turn(20);
+    w.edit_tribe(id, |t| t.raid_score = 10);
+    sim = resume(s);
+    assert!(sim.validate(C, &recall).is_err());
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.edit_tribe(id, |t| t.raid_score = 0);
+    w.move_unit(u, plot(7));
+    // Reaching the ring with zero movement is not an early arrival.
+    w.edit_unit(u, |u| u.movement = u.movement_start);
+    sim = resume(s);
+    assert!(sim.validate(C, &arrival).is_err());
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(u, plot(6));
+    w.edit_unit(u, |u| u.movement = MovementPoints::ONE);
+    sim = resume(s);
+    assert!(sim.validate(C, &arrival).is_err());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log)
+        .edit_unit(u, |u| u.movement = u.movement_start);
+    sim = resume(s);
+    // One step to the second ring now leaves one movement point.
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), arrival);
+    sim.execute(C, arrival.clone()).unwrap();
+    assert!(sim.validate(C, &arrival).is_err());
+    assert_eq!(
+        sim.state().tribes()[0]
+            .expedition
+            .as_ref()
+            .unwrap()
+            .progress,
+        ExpeditionProgress::AtTarget { since: 20 }
+    );
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(u, plot(12));
+    w.set_turn(30);
+    sim = resume(s);
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    assert!(ai.state().operations.iter().any(|op| matches!(
+        op,
+        NpcOperation::RaidCity {
+            phase: RaidPhase::Pillage { since: 20 },
+            ..
+        }
+    )));
+    assert!(sim.validate(C, &recall).is_err());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log).set_turn(31);
+    sim = resume(s);
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), recall);
+    sim.execute(C, recall).unwrap();
+    assert_eq!(sim.state().tribes()[0].raided.len(), 1);
+}
+
+#[test]
+fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return() {
+    use c6_state::ExpeditionProgress;
+    let ids = stock_rules().1;
+    let (mut sim, (id, units)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        let (id, _) = camp(w, 13, 14);
+        let units = [(ids.warrior, 4), (ids.warrior, 8), (ids.archer, 12)].map(|(kind, x)| {
+            let u = spawn(w, C, kind, x);
+            w.edit_unit(u, |u| u.tribe = Some(id));
+            u
+        });
+        w.edit_tribe(id, |t| {
+            t.boldness = 25;
+            t.raided.push(ScoutReport {
+                owner: A,
+                city,
+                plot: plot(3),
+                difficulty: Difficulty::Settler,
+            });
+        });
+        (id, units)
+    });
+    let advance = Command::AdvanceExpedition { tribe: id };
+    sim.execute(
+        C,
+        Command::MusterRaid {
+            tribe: id,
+            recruits: units.to_vec(),
+        },
+    )
+    .unwrap();
+    assert!(sim.validate(C, &advance).is_err());
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    s.world_mut(&mut log).move_unit(units[1], plot(10));
+    sim = resume(s);
+    for milestone in [
+        ExpeditionProgress::Assembled,
+        ExpeditionProgress::AtTarget {
+            since: sim.state().turn(),
+        },
+    ] {
+        assert_eq!(choose(&sim, &mut NpcDriver::new()), advance);
+        sim.execute(C, advance.clone()).unwrap();
+        sim = resume(sim.snapshot());
+        assert_eq!(
+            sim.state().tribes()[0]
+                .expedition
+                .as_ref()
+                .unwrap()
+                .progress,
+            milestone
+        );
+    }
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.edit_tribe(id, |t| t.raid_score = 20);
+    w.set_turn(22);
+    sim = resume(s);
+    assert!(sim.validate(C, &advance).is_err());
+    assert!(sim.validate(C, &Command::ReturnRaid { tribe: id }).is_err());
 }

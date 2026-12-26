@@ -240,7 +240,9 @@ impl NpcAiState {
             return command;
         }
         if !self.activation.planned {
-            self.plan_moves(v, rng, scratch, targets);
+            if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+                return cmd;
+            }
             self.activation.planned = true;
         }
         while let Some((unit, from, to)) = self.activation.steps.pop() {
@@ -297,9 +299,12 @@ impl NpcAiState {
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
         targets: &Targets,
-    ) {
+    ) -> Option<Command> {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        self.check_arrivals(v, &mut q);
+        if let Some(cmd) = self.arrival_command(v, &mut q) {
+            *scratch = q.into_scratch(None);
+            return Some(cmd);
+        }
         let mut danger = None;
         let mut reserved = Vec::new();
         // Garrison and raiding orders precede independent exploration.
@@ -526,6 +531,7 @@ impl NpcAiState {
             *index = n - 1 - *index;
         }
         self.activation.transits.reverse();
+        None
     }
     fn queue_path(
         &mut self,

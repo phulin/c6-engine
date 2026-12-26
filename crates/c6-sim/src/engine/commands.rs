@@ -17,6 +17,9 @@ pub enum Command {
     DeliverScoutReport {
         scout: UnitId,
     },
+    AdvanceExpedition {
+        tribe: c6_core::TribeId,
+    },
     ReturnRaid {
         tribe: c6_core::TribeId,
     },
@@ -360,6 +363,7 @@ pub struct CommandReport {
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
     DeliverScoutReport(c6_core::TribeId),
+    AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
     ReturnRaid(c6_core::TribeId),
     MusterRaid(c6_core::TribeId, [u8; 4], Vec<UnitId>),
     CreatePark(UnitId, c6_state::works::Park),

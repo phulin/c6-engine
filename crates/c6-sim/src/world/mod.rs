@@ -3,6 +3,7 @@
 //! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
 
 pub(crate) mod barbarians;
+pub use barbarians::raids::at_objective as expedition_at_objective;
 pub use barbarians::rallied as tribe_rallied;
 mod landscape;
 mod regions;

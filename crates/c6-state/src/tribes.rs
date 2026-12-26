@@ -58,9 +58,33 @@ pub struct Expedition {
     pub target: ScoutReport,
     pub assault: bool,
     pub members: Vec<UnitId>,
+    #[serde(default)]
+    pub progress: ExpeditionProgress,
+}
+
+/// Verified milestones survive a game-only save or a change of controller.
+/// A city assault must assemble before it can approach its objective.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExpeditionProgress {
+    #[default]
+    Recruited,
+    Assembled,
+    AtTarget {
+        since: u32,
+    },
 }
 
 impl Tribe {
+    /// Raid City nodes 13 and 14. The minimum-turn decorator keeps the
+    /// pillage branch running through elapsed turn ten unless score wins.
+    pub fn raid_return_due(&self, turn: u32) -> bool {
+        self.expedition.as_ref().is_some_and(|e| {
+            !e.assault
+                && matches!(e.progress, ExpeditionProgress::AtTarget { since }
+                if self.raid_score >= 10 || turn.saturating_sub(since) > 10)
+        })
+    }
+
     pub fn assembling_assault(&self) -> bool {
         self.muster.map_or(!self.raided.is_empty(), |m| m.assault)
     }

@@ -4,7 +4,7 @@ use super::{NpcAiState, NpcOperation::*};
 use c6_core::{TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
 use c6_sim::{Command, movement::SpatialQueries};
-use c6_state::{ScoutReport, Tribe};
+use c6_state::{Expedition, ExpeditionProgress, ScoutReport, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -41,12 +41,14 @@ impl RaidPhase {
         matches!(self, Self::Return | Self::Assemble)
     }
 
-    fn arrive(&mut self, t: &Tribe, turn: u32) {
-        *self = match *self {
-            Self::Approach if t.raid_score >= 10 => Self::Return,
-            Self::Approach => Self::Pillage { since: turn },
-            Self::Assault => Self::Siege,
-            phase => phase,
+    fn current(t: &Tribe, e: &Expedition, turn: u32) -> Self {
+        match e.progress {
+            ExpeditionProgress::Recruited if e.assault => Self::Assemble,
+            ExpeditionProgress::Recruited => Self::Approach,
+            ExpeditionProgress::Assembled => Self::Assault,
+            ExpeditionProgress::AtTarget { .. } if e.assault => Self::Siege,
+            ExpeditionProgress::AtTarget { .. } if t.raid_return_due(turn) => Self::Return,
+            ExpeditionProgress::AtTarget { since } => Self::Pillage { since },
         }
     }
 }
@@ -70,48 +72,31 @@ impl NpcAiState {
                 }
             }
             if let Some(e) = &t.expedition {
-                let current = self.operations.iter_mut().enumerate().find_map(|(i, op)| {
-                    let RaidCity {
-                        target_city,
-                        units,
-                        phase,
-                        ..
-                    } = op
-                    else {
-                        return None;
-                    };
-                    (*target_city == e.target.city && units.iter().any(|u| e.members.contains(u)))
-                        .then_some((i, phase))
+                let phase = RaidPhase::current(t, e, v.turn());
+                let current = self.operations.iter().position(|op| {
+                    matches!(op,
+                    RaidCity { target_city, units, .. } if *target_city == e.target.city
+                    && units.iter().any(|u| e.members.contains(u)))
                 });
-                let Some((i, phase)) = current else {
-                    // A fresh driver can attach to a force from a game save.
-                    self.assign(v, e.target, &e.members, e.assault);
-                    continue;
-                };
-                let previous = *phase;
-                if *phase == RaidPhase::Assemble && v.tribe_rallied(id) {
-                    *phase = RaidPhase::Assault;
-                }
-                if matches!(phase, RaidPhase::Approach | RaidPhase::Assault)
-                    && e.members
-                        .iter()
-                        .filter_map(|&u| v.own_unit(u))
-                        .any(|u| v.distance(u.plot, e.target.plot) <= 2)
-                {
-                    phase.arrive(t, v.turn());
-                }
-                if let RaidPhase::Pillage { since } = *phase
-                    && (t.raid_score >= 10 || v.turn().saturating_sub(since) > 10)
-                {
-                    *phase = RaidPhase::Return;
-                }
-                if *phase == RaidPhase::Return && v.tribe_rallied(id) {
-                    self.operations.remove(i);
+                if phase == RaidPhase::Return && v.tribe_rallied(id) {
+                    if let Some(i) = current {
+                        self.operations.remove(i);
+                    }
                     self.activation.replan();
                     return Some(Command::ReturnRaid { tribe: id });
                 }
-                if *phase != previous {
-                    self.activation.replan();
+                if let Some(i) = current {
+                    if let RaidCity { phase: old, .. } = &mut self.operations[i]
+                        && *old != phase
+                    {
+                        *old = phase;
+                        self.activation.replan();
+                    }
+                } else {
+                    self.assign(v, e.target, &e.members, phase);
+                }
+                if v.expedition_at_objective(id) {
+                    return Some(Command::AdvanceExpedition { tribe: id });
                 }
                 continue;
             }
@@ -127,7 +112,16 @@ impl NpcAiState {
             );
             let (recruits, complete) = self.recruits(v, id, force);
             if complete && !recruits.is_empty() {
-                self.assign(v, target, &recruits, assault);
+                self.assign(
+                    v,
+                    target,
+                    &recruits,
+                    if assault {
+                        RaidPhase::Assemble
+                    } else {
+                        RaidPhase::Approach
+                    },
+                );
             }
             return Some(Command::MusterRaid {
                 tribe: id,
@@ -142,7 +136,7 @@ impl NpcAiState {
         v: &PlayerView<'_>,
         target: ScoutReport,
         recruits: &[UnitId],
-        assault: bool,
+        phase: RaidPhase,
     ) {
         for op in &mut self.operations {
             if let DefendHome { units, .. } = op {
@@ -155,47 +149,31 @@ impl NpcAiState {
             owner: v.actor(),
             target_city: target.city,
             target_plot: target.plot,
-            phase: if assault {
-                RaidPhase::Assemble
-            } else {
-                RaidPhase::Approach
-            },
+            phase,
             units: recruits.to_vec(),
         });
         self.activation.replan();
     }
 
-    /// Operation Move accepts the nearest unit's one-turn reach when
-    /// approaching the objective. Rallies instead require the actual group.
-    pub(super) fn check_arrivals(&mut self, v: &PlayerView<'_>, q: &mut SpatialQueries<'_>) {
-        for op in &mut self.operations {
-            let RaidCity {
-                phase,
+    /// Only probe one-turn reach when a new movement batch is needed.
+    pub(super) fn arrival_command(
+        &self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        for op in &self.operations {
+            if let RaidCity {
                 units,
-                target_plot,
+                phase: RaidPhase::Approach | RaidPhase::Assault,
                 ..
             } = op
-            else {
-                continue;
-            };
-            if !matches!(phase, RaidPhase::Approach | RaidPhase::Assault) {
-                continue;
-            }
-            let Some(lead) = units
-                .iter()
-                .filter_map(|&id| v.own_unit(id))
-                .min_by_key(|u| v.distance(u.plot, *target_plot))
-            else {
-                continue;
-            };
-            if let Some(t) = lead.tribe.and_then(|id| v.own_tribe(id))
-                && q.reach(lead.id, 1)
-                    .iter()
-                    .any(|a| a.can_stop && v.distance(a.plot, *target_plot) <= 2)
+                && let Some(tribe) = units.iter().find_map(|&uid| v.own_unit(uid)?.tribe)
+                && q.expedition_advance(tribe).is_some()
             {
-                phase.arrive(t, v.turn());
+                return Some(Command::AdvanceExpedition { tribe });
             }
         }
+        None
     }
 
     fn recruits(&self, v: &PlayerView<'_>, id: TribeId, force: AttackForce) -> (Vec<UnitId>, bool) {

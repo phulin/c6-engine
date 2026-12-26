@@ -14,7 +14,7 @@ pub mod espionage;
 pub mod game;
 mod sparse;
 mod tribes;
-pub use tribes::{Expedition, Muster, ScoutReport, Tribe};
+pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};
 pub mod works;
 pub mod world_mut;
 

@@ -34,6 +34,13 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 id,
             ),
+            Plan::AdvanceExpedition(id, progress) => {
+                self.state.world_mut(&mut self.deltas).edit_tribe(id, |t| {
+                    if let Some(e) = &mut t.expedition {
+                        e.progress = progress;
+                    }
+                });
+            }
             Plan::ReturnRaid(id) => crate::world::barbarians::raids::return_raid(
                 &mut self.state.world_mut(&mut self.deltas),
                 id,

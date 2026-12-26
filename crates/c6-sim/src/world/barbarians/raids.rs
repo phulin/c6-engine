@@ -1,6 +1,6 @@
 //! Scout sightings, delivery and recruitment for standard-speed outposts.
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
-use c6_state::{GameState, PlayerKind, ScoutReport, WorldMut};
+use c6_state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport, WorldMut};
 
 /// A unit may reveal several improvements in a single step. Keep the first
 /// eligible report in sight traversal order, then commit the cooldowns once.
@@ -151,6 +151,7 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
                 target: m.target,
                 assault: m.assault,
                 members,
+                progress: ExpeditionProgress::Recruited,
             });
         } else {
             t.needed = needed;
@@ -162,6 +163,60 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
             }
         }
     });
+}
+
+/// Check position alone before the driver plans any movement.
+pub fn at_objective(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+    advance(s, actor, id, None).is_some()
+}
+
+/// Raid City (11) and Barbarian City Attack (13, 17). A target move
+/// accepts the closest member's one-turn reach. A rally needs the actual
+/// formation. In both cases the command supplies no location or timestamp.
+pub(crate) fn advance(
+    s: &GameState,
+    actor: PlayerId,
+    id: TribeId,
+    queries: Option<&mut crate::movement::SpatialQueries<'_>>,
+) -> Option<ExpeditionProgress> {
+    let t = s.tribes().get(id.index())?;
+    let e = t.expedition.as_ref()?;
+    if !t.alive || s.players().get(actor)?.kind != PlayerKind::Barbarian {
+        return None;
+    }
+    match e.progress {
+        ExpeditionProgress::AtTarget { .. } => return None,
+        ExpeditionProgress::Recruited if e.assault => {
+            return rallied(s, actor, id).then_some(ExpeditionProgress::Assembled);
+        }
+        _ => {}
+    }
+    let g = s.board().geometry();
+    let goal = e.target.plot;
+    let mut nearest = None;
+    for &uid in &e.members {
+        let u = s.units().get(uid)?;
+        if u.owner != actor || u.tribe != Some(id) {
+            return None;
+        }
+        let d = g.distance(u.plot, goal);
+        if nearest.is_none_or(|(_, best)| d < best) {
+            nearest = Some((uid, d));
+        }
+    }
+    let (uid, distance) = nearest?;
+    // OperationMoveNode checks current position first. Planning::CanReach
+    // with movesRemain=true then requires a legal stop on the exact ring.
+    if distance <= 2
+        || queries?
+            .reach(uid, 1)
+            .iter()
+            .any(|a| a.can_stop && !a.remaining.is_zero() && g.distance(a.plot, goal) == 2)
+    {
+        Some(ExpeditionProgress::AtTarget { since: s.turn() })
+    } else {
+        None
+    }
 }
 
 /// Operation Move at a rally point requires a unit within the goal radius

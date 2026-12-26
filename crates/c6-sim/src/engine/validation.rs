@@ -37,13 +37,20 @@ impl Simulator {
                     .map(Plan::DeliverScoutReport)
                     .ok_or_else(|| CommandError::Rule("scout cannot report here".into()))
             }
+            Command::AdvanceExpedition { tribe } => {
+                let mut queries =
+                    movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+                queries
+                    .expedition_advance(*tribe)
+                    .map(|progress| Plan::AdvanceExpedition(*tribe, progress))
+                    .ok_or_else(|| CommandError::Rule("force has not reached its objective".into()))
+            }
             Command::ReturnRaid { tribe } => {
                 if self
                     .state
                     .tribes()
                     .get(tribe.index())
-                    .and_then(|t| t.expedition.as_ref())
-                    .is_some_and(|e| !e.assault)
+                    .is_some_and(|t| t.raid_return_due(self.state.turn()))
                     && crate::world::barbarians::raids::rallied(&self.state, actor, *tribe)
                 {
                     Ok(Plan::ReturnRaid(*tribe))
