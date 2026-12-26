@@ -57,6 +57,7 @@ pub(super) struct Dial {
     next: Vec<u32>,
     words: Vec<u64>,
     cursor: usize,
+    end: usize,
 }
 impl Dial {
     pub fn reset(&mut self, count: usize) {
@@ -66,6 +67,7 @@ impl Dial {
             self.heads.resize(count, u32::MAX);
             self.words.resize(count.div_ceil(64), 0);
         }
+        self.end = 0;
         self.cursor = 0;
     }
     pub fn push(&mut self, cost: usize, id: u32) {
@@ -76,10 +78,11 @@ impl Dial {
         self.heads[cost] = id;
         let word = cost >> 6;
         self.words[word] |= 1 << (cost & 63);
+        self.end = self.end.max(word + 1);
         self.cursor = self.cursor.min(word);
     }
     pub fn pop(&mut self) -> Option<u32> {
-        while self.cursor < self.words.len() {
+        while self.cursor < self.end {
             let word = &mut self.words[self.cursor];
             if *word != 0 {
                 let i = (self.cursor << 6) + word.trailing_zeros() as usize;

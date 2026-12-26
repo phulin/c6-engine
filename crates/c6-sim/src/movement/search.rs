@@ -452,6 +452,15 @@ pub(super) fn run<const SINGLE: bool>(
         can_stop: true,
     };
     let capacity = maximum.max(remaining);
+    // The reverse field supplies a candidate, never the final route. Validate
+    // its edges with the normal rules (including waits and transit stacks).
+    // Any feasible cost bounds a single exact search in Dijkstra tie order.
+    if let Some(field) = field
+        && let Some(end) = follow_field(&q, s, origin, capacity, field)
+    {
+        q.tie_bound = Some(q.key(end, 0));
+        return walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
+    }
     if !walk::<SINGLE>(&q, s, origin, capacity, frontier, limit) {
         return false;
     }
@@ -467,6 +476,32 @@ pub(super) fn run<const SINGLE: bool>(
     true
 }
 
+fn follow_field(
+    q: &Query<'_>,
+    s: &mut PathScratch,
+    origin: Arrival,
+    capacity: Mp,
+    field: Bound<'_>,
+) -> Option<Arrival> {
+    s.reset(q.geom.plot_count(), None, capacity);
+    s.insert(q, origin, NONE);
+    let mut id = 0;
+    loop {
+        let label = s.labels[id as usize];
+        let p = label.at.plot;
+        let Some(dir) = field.successor(p) else {
+            return (label.at.can_stop && field.goal(p)).then_some(label.at);
+        };
+        let to = q.geom.neighbors_raw(p)[dir];
+        let next = s.labels.len();
+        q.expand::<false>(s, id, label, to, dir);
+        if next == s.labels.len() {
+            return None;
+        }
+        id = next as u32;
+    }
+}
+
 fn walk<const SINGLE: bool>(
     q: &Query<'_>,
     s: &mut PathScratch,
@@ -476,7 +511,13 @@ fn walk<const SINGLE: bool>(
     limit: usize,
 ) -> bool {
     let (nav, geom, bound, goal, start) = (q.nav, q.geom, q.bound, q.goal, origin.plot);
-    s.reset(geom.plot_count(), bound, capacity);
+    // The incumbent bounds every queued turn. Use the same LIFO ties as the
+    // heap for short searches and keep oversized Q8 budgets on the heap.
+    let queue_bound = bound.or_else(|| {
+        let turns = ((q.tie_bound? >> 32) as u32).checked_add(1)?;
+        (turns as u64 * (capacity.q8() as u64 + 1) <= 65536).then_some(turns)
+    });
+    s.reset(geom.plot_count(), queue_bound, capacity);
     s.insert(q, origin, NONE);
     let mut expanded = 0usize;
     while let Some(id) = s.pop() {
@@ -486,12 +527,16 @@ fn walk<const SINGLE: bool>(
         }
         let a = label.at;
         if goal == Some(a.plot)
-            || a.can_stop && frontier.is_some_and(|seen| borders_fog(geom, seen, a.plot))
+            || a.can_stop
+                && frontier.is_some_and(|seen| {
+                    q.field
+                        .map_or_else(|| borders_fog(geom, seen, a.plot), |f| f.goal(a.plot))
+                })
         {
             s.path(id);
             return true;
         }
-        if goal.is_none()
+        if bound.is_some()
             && a.can_stop
             && a.plot != start
             && s.emitted[a.plot.index()] != s.generation

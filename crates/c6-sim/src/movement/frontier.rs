@@ -58,11 +58,17 @@ impl Boundary {
     }
 }
 
+// Failed entries are independent of the predecessor in the reverse graph.
+// Do not retry impassable cells from all six directions.
+const BLOCKED: u32 = u32::MAX - 1;
+const SEED: u8 = 6;
+
 struct Field {
     lead: Member,
     escort: Option<Member>,
     component: Option<u32>,
     distance: Vec<u32>,
+    next: Vec<u8>,
     queue: Vec<Vec<PlotId>>,
     head: u32,
     pending: usize,
@@ -82,9 +88,20 @@ pub(super) struct Frontiers {
 #[derive(Clone, Copy)]
 pub(super) struct Bound<'a> {
     distance: &'a [u32],
+    next: &'a [u8],
+    boundary: &'a BitSet,
     floor: u32,
 }
 impl Bound<'_> {
+    pub fn successor(self, p: PlotId) -> Option<usize> {
+        let dir = self.next[p.index()];
+        (dir != SEED).then_some(dir as usize)
+    }
+
+    pub fn goal(self, p: PlotId) -> bool {
+        self.boundary.contains(p.index())
+    }
+
     pub fn quarters(self, p: PlotId) -> u32 {
         self.distance[p.index()].min(self.floor)
     }
@@ -134,6 +151,7 @@ impl Frontiers {
                     escort: profile.escort,
                     component,
                     distance: Vec::new(),
+                    next: Vec::new(),
                     queue: Vec::new(),
                     head: 0,
                     pending: 0,
@@ -144,6 +162,7 @@ impl Frontiers {
             field.lead = profile.lead;
             field.escort = profile.escort;
             field.component = component;
+            field.next.resize(g.plot_count(), SEED);
             field.distance.clear();
             field.distance.resize(g.plot_count(), u32::MAX);
             field.queue.resize_with(cap as usize + 1, Vec::new);
@@ -156,7 +175,7 @@ impl Frontiers {
             for j in self.boundary.plots.iter_ones() {
                 let p = PlotId::new(j as u32);
                 if component.is_none_or(|id| components[j] == id) && !nav.conflict(profile, p) {
-                    field.discover(nav, profile, p);
+                    field.discover(nav, profile, p, SEED);
                 }
             }
             i
@@ -172,14 +191,19 @@ impl Frontiers {
                 continue;
             };
             field.pending -= 1;
-            for n in g.neighbors_raw(p) {
+            for (dir, n) in g.neighbors_raw(p).into_iter().enumerate() {
                 if n.is_some() && field.distance[n.index()] == u32::MAX {
-                    field.discover(nav, profile, n);
+                    field.discover(nav, profile, n, ((dir + 3) % 6) as u8);
                 }
             }
         }
+        if field.distance[start.index()] == BLOCKED {
+            return None;
+        }
         Some(Bound {
             distance: &field.distance,
+            next: &field.next,
+            boundary: &self.boundary.plots,
             floor: field.head,
         })
     }
@@ -190,10 +214,12 @@ impl Field {
     /// distance offered to *every* predecessor. Offers are nondecreasing,
     /// so the first one fixes the distance without a decrease-key.
     #[inline]
-    fn discover(&mut self, nav: &Navigation, profile: &UnitMoveProfile, p: PlotId) {
+    fn discover(&mut self, nav: &Navigation, profile: &UnitMoveProfile, p: PlotId, next: u8) {
         let Some(cost) = nav.minimum_entry(profile, p) else {
+            self.distance[p.index()] = BLOCKED;
             return;
         };
+        self.next[p.index()] = next;
         self.distance[p.index()] = self.head;
         let due = self.head + cost.quarters().min(self.cap);
         self.queue[(due % (self.cap + 1)) as usize].push(p);
