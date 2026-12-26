@@ -447,8 +447,9 @@ pub(super) fn finish_funded(
                     &EvalContext::for_city(owner, city_id),
                 );
                 if faith > 0 {
+                    let cost = world.state().game_speed().adjust(bdef.cost);
                     *world.player_mut(owner).unwrap().faith_mut() +=
-                        i64::from(bdef.cost) * i64::from(faith);
+                        i64::from(cost) * i64::from(faith);
                 }
                 if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
                     projects::register(rules, world, city_id, kind);

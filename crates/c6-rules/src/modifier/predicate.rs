@@ -141,4 +141,5 @@ pub enum Predicate {
     UnitFlanked,
     SuzerainOf(crate::CityState),
     OldGrowthWoods,
+    FreshWater,
 }

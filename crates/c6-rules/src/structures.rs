@@ -143,6 +143,7 @@ fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
         }
         "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
         "market" | "sukiennice" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
+        "navigation_school" => vec![(Admiral, 1), (Scientist, 1)],
         "library" | "university" | "madrasa" | "research_lab" => vec![(Scientist, 1)],
         "shrine" | "temple" | "stave_church" | "prasat" => vec![(Prophet, 1)],
         "workshop"
@@ -381,7 +382,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 free_unit:None,
                 concert_tourism:match $key {
                     "marae"|"amphitheater"|"arena"|"tlachtli"|"ferris_wheel"=>250,
-                    "shipyard"|"university"|"madrasa"=>500,
+                    "shipyard"|"university"|"madrasa"|"navigation_school"=>500,
                     "stadium"|"broadcast_center"|"film_studio"|"aquatics_center"=>750,
                     _=>0,
                 },
@@ -530,6 +531,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("basilikoi_paides", "Basilikoi Paides", "encampment", Tech("bronze_working"), 90, 1, 1, 0, 0, 0, true, false, Yields::whole(0, 1, 0, 0, 0, 0), 0, Yields::ZERO);
     building!("grove","Grove","preserve",Civic("mysticism"),150,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
     building!("sanctuary","Sanctuary","preserve",Civic("conservation"),440,0,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
+    building!("palgum","Palgum","city_center",Tech("irrigation"),80,0,1,0,0,0,true,false,Yields::whole(0,2,0,0,0,0),0,Yields::ZERO);
+    building!("navigation_school","Navigation School","campus",Tech("education"),250,2,1,0,0,0,true,false,Yields::whole(0,0,0,4,0,0),0,Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     if r.content.ethiopia {
         links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);

@@ -484,6 +484,7 @@ pub enum ModifierOp {
     AddPercent(i32),
     SetFlag(RuleFlag),
     ResourceDiversity(crate::ResourceClass, i32),
+    PerCityTerrainPair(Terrain, Yields),
 }
 
 mod predicate;
@@ -582,7 +583,7 @@ impl ModifierDef {
             PerOriginSpecialtyDistrict(_) | PerOriginResource(..) | PerOriginFollower(_) => {
                 self.target == TargetKind::City && self.channel == TradeSent
             }
-            PerMajorTradingPartner(_) => {
+            PerMajorTradingPartner(_) | PerCityTerrainPair(..) => {
                 self.target == TargetKind::City && self.channel == YieldFlat
             }
             PerSpecialtyDistrict(_) => {

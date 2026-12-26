@@ -657,3 +657,265 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
         assert_eq!(collect(w), [6, 0, 3]);
     });
 }
+
+fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
+    let mut p = w.player_mut(owner).unwrap();
+    p.set_leader(Some(leader));
+    for &u in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
+        if let c6_rules::Unlock::Building(kind, _) = u {
+            p.unique_buildings_mut().insert(kind.index());
+        }
+    }
+}
+
+#[test]
+fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fresh_water() {
+    use c6_rules::Leader::*;
+    let (r, i) = stock_rules();
+    let palgum = building("palgum");
+    for (leader, river, irrigation) in [
+        (Hammurabi, false, true),
+        (Hammurabi, true, false),
+        (Hammurabi, true, true),
+        (Joao, true, true),
+    ] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            unlock(w, A, leader);
+            if river {
+                w.set_river(plot(3), Direction::East);
+            }
+            w.recompute_fresh_water();
+            let city = found(w, A, 3);
+            found(w, B, 18);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.wheel);
+            if irrigation {
+                p.insert_tech(i.irrigation);
+            }
+            city
+        });
+        eligible(
+            &sim,
+            city,
+            Building(palgum),
+            leader == Hammurabi && river && irrigation,
+        );
+        eligible(
+            &sim,
+            city,
+            Building(i.water_mill),
+            leader != Hammurabi && river,
+        );
+    }
+    scenario(&[PlayerKind::Major; 2], |w| {
+        unlock(w, A, Hammurabi);
+        w.set_river(plot(3), Direction::East);
+        w.set_river(plot(10), Direction::East);
+        w.recompute_fresh_water();
+        let city = found(w, A, 3);
+        found(w, A, 10);
+        found(w, B, 19);
+        let food = |w: &WorldMut<'_>| {
+            [3, 4, 2, 10].map(|x| economy::plot_yields(r, w.state(), plot(x), Some(A)).food)
+        };
+        let base = food(w);
+        let housing = economy::city_housing(r, w.state(), city);
+        let production = economy::city_yields(r, w.state(), city).production;
+        complete(w, city, Building(palgum));
+        assert_eq!(food(w), [base[0] + 100, base[1] + 100, base[2], base[3]]);
+        assert_eq!(economy::city_housing(r, w.state(), city), housing + 1);
+        assert_eq!(
+            economy::city_yields(r, w.state(), city).production,
+            production + 200
+        );
+        let p = w.state().players().get(A).unwrap();
+        assert!(p.has_tech(i.construction));
+        w.pillage_building(city, palgum);
+        assert_eq!(food(w), base);
+        complete(w, city, RepairBuilding(palgum));
+        assert_eq!(food(w)[1], base[1] + 100);
+    });
+}
+
+#[test]
+fn navigation_school_requires_an_operating_library_and_replaces_university_for_labs() {
+    use c6_rules::Leader::*;
+    let (r, i) = stock_rules();
+    let school = building("navigation_school");
+    for leader in [Joao, Hammurabi] {
+        for (education, library, pillaged) in [
+            (true, false, false),
+            (false, true, false),
+            (true, true, true),
+            (true, true, false),
+        ] {
+            let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+                unlock(w, A, leader);
+                let city = found(w, A, 3);
+                found(w, B, 18);
+                complete(
+                    w,
+                    city,
+                    District {
+                        kind: i.campus,
+                        plot: plot(4),
+                    },
+                );
+                if library {
+                    w.add_city_building(city, i.library);
+                }
+                if pillaged {
+                    w.pillage_building(city, i.library);
+                }
+                if education {
+                    w.player_mut(A)
+                        .unwrap()
+                        .insert_tech(r.building(school).prereq_tech.unwrap());
+                }
+                city
+            });
+            let usable = education && library && !pillaged;
+            eligible(&sim, city, Building(school), leader == Joao && usable);
+            eligible(&sim, city, Building(i.university), leader != Joao && usable);
+        }
+    }
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        unlock(w, A, Joao);
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        complete(
+            w,
+            city,
+            District {
+                kind: i.campus,
+                plot: plot(4),
+            },
+        );
+        w.add_city_building(city, i.library);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(r.building(i.research_lab).prereq_tech.unwrap());
+        assert!(economy::can_produce(r, w.state(), city, Building(i.research_lab)).is_err());
+        complete(w, city, Building(school));
+        city
+    });
+    eligible(&sim, city, Building(i.research_lab), true);
+    assert_eq!(r.building(school).concert_tourism, 500);
+}
+
+#[test]
+fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_person_points() {
+    use c6_rules::{GreatPersonClass as G, Leader};
+    let (r, i) = stock_rules();
+    let school = building("navigation_school");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        unlock(w, A, Leader::Joao);
+        let city = found(w, A, 5);
+        let other = found(w, A, 10);
+        found(w, B, 18);
+        complete(
+            w,
+            city,
+            District {
+                kind: i.campus,
+                plot: plot(4),
+            },
+        );
+        w.add_city_building(city, i.library);
+        for x in [2, 6, 7, 8] {
+            w.claim_plot_for_city(city, plot(x));
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.set_terrain(plot(3), Terrain::Ocean, false);
+        w.claim_plot_for_city(city, plot(3));
+        let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
+        let slots = |w: &WorldMut<'_>| {
+            economy::citizens::managed_plots(r, w.state(), A, city)
+                .unwrap()
+                .iter()
+                .find(|j| j.plot == plot(4))
+                .unwrap()
+                .capacity
+        };
+        let base = science(w);
+        assert_eq!(slots(w), 1);
+        w.add_city_building(city, school);
+        assert_eq!(science(w), base + 600);
+        assert_eq!(slots(w), 2);
+        w.transfer_territory(other, plot(7));
+        assert_eq!(science(w), base + 500);
+        w.claim_plot_for_city(city, plot(1));
+        w.set_terrain(plot(1), Terrain::Coast, false);
+        assert_eq!(science(w), base + 500);
+        let points = |w: &WorldMut<'_>| {
+            [G::Scientist, G::Admiral]
+                .map(|class| w.state().players().get(A).unwrap().person_points(class))
+        };
+        c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+        assert_eq!(points(w), [300, 100]);
+        w.pillage_building(city, school);
+        assert_eq!(science(w), base);
+        assert_eq!(slots(w), 1);
+        c6_sim::progression::great_people::settle_great_people(r, i, w, A);
+        assert_eq!(points(w), [500, 100]);
+    });
+}
+
+#[test]
+fn navigation_school_boosts_only_local_naval_production_when_operating() {
+    let (r, i) = stock_rules();
+    let school = building("navigation_school");
+    for (kind, pillaged, expected) in [
+        (i.galley, false, 1250),
+        (i.galley, true, 1000),
+        (i.warrior, false, 1000),
+    ] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            unlock(w, A, c6_rules::Leader::Joao);
+            w.set_terrain(plot(2), Terrain::Coast, false);
+            let city = found(w, A, 3);
+            found(w, B, 18);
+            complete(
+                w,
+                city,
+                District {
+                    kind: i.campus,
+                    plot: plot(4),
+                },
+            );
+            w.add_city_building(city, i.library);
+            w.add_city_building(city, school);
+            if pillaged {
+                w.pillage_building(city, school);
+            }
+            w.player_mut(A).unwrap().insert_tech(i.sailing);
+            city
+        });
+        sim.execute(
+            A,
+            Command::City(CityOrder::SetProduction {
+                city,
+                item: Unit(kind),
+            }),
+        )
+        .unwrap();
+        let mut state = sim.snapshot();
+        economy::credit_production(
+            r,
+            &mut state.world_mut(&mut DeltaLog::new()),
+            sim.runtime(),
+            city,
+            1000,
+        );
+        assert_eq!(
+            state
+                .cities()
+                .get(city)
+                .unwrap()
+                .active_order()
+                .unwrap()
+                .progress,
+            expected
+        );
+    }
+}

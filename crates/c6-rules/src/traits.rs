@@ -209,6 +209,7 @@ pub(crate) fn populate(
             city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
             city(StockpileCapacity, HasBuilding(building("seaport")), 10),
         ],
+        C::Babylon => vec![player(EurekaPercent, 100), local(Always, 0, -50, 0)],
         C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
         C::Russia => vec![plot(Terrain(T::Tundra), production + faith)],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],
@@ -346,6 +347,7 @@ pub(crate) fn populate(
                 }),
             ),
         ],
+        Leader::Joao => vec![effect(Unit, SightRange, Always, Add(1))],
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
         Leader::Alexander => vec![
             player(WearinessPercent, -100),

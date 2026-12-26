@@ -65,7 +65,8 @@ impl Start {
                 (5, resource("coal")),
                 (5, resource("iron")),
             ],
-            France | Sumeria | Khmer => vec![(3, River)],
+            Portugal => vec![(1, Flat(Coast))],
+            Babylon | France | Sumeria | Khmer => vec![(3, River)],
             Germany => vec![(5, River)],
             Greece | Korea => vec![
                 (3, Hill(Desert)),

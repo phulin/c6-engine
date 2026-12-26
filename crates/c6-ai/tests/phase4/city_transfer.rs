@@ -242,3 +242,32 @@ fn palace_works_follow_the_largest_unoccupied_city_with_stable_ties() {
     assert_eq!(c.works[0].slot.city, seat);
     assert_eq!(c.works[0].creator, UnitId::new(42));
 }
+
+#[test]
+fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_unique_replacements() {
+    use Leader::{Hammurabi, Joao, Saladin};
+    let i = stock_rules().1;
+    let palgum = building("palgum");
+    let school = building("navigation_school");
+    let madrasa = building("madrasa");
+    for (from, to, old, new) in [
+        (Hammurabi, Joao, palgum, i.water_mill),
+        (Joao, Hammurabi, i.water_mill, palgum),
+        (Joao, Hammurabi, school, i.university),
+        (Hammurabi, Joao, i.university, school),
+        (Saladin, Joao, madrasa, school),
+        (Joao, Saladin, school, madrasa),
+    ] {
+        let (sim, city) = conquer(|w, id| {
+            set_leader(w, A, to);
+            set_leader(w, B, from);
+            w.set_river(plot(8), c6_core::Direction::East);
+            insert(w, id, i.campus, plot(9), true);
+            w.add_city_building(id, i.library);
+            w.add_city_building(id, old);
+        });
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.has_building(new), "{from:?} -> {to:?}");
+        assert!(!c.has_building(old));
+    }
+}

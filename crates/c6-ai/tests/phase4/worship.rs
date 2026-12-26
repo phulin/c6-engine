@@ -441,3 +441,28 @@ fn citadel_prevents_both_foreign_gain_and_founder_loss_in_theological_combat() {
     assert!(sim.state().units().get(defender).is_none());
     assert_eq!(sim.state().cities().get(near).unwrap().faiths, before);
 }
+
+#[test]
+fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) =
+        scenario_at_speed(&[PlayerKind::Major; 2], c6_rules::GameSpeed::Quick, |w| {
+            let city = found(w, A, 3);
+            found(w, B, 18);
+            title(w, city, Title::CitadelOfGod, 5);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.pottery);
+            p.set_gold(20_000);
+            p.set_faith(0);
+            city
+        });
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchaseGold {
+            city,
+            item: c6_state::ProductionItem::Building(i.granary),
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 43 * 25);
+}

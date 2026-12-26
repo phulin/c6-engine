@@ -714,6 +714,26 @@ impl<'a> YieldBatch<'a> {
                         total += y;
                     }
                 }
+                ModifierOp::PerCityTerrainPair(t, y) => {
+                    // CalculateYieldPerTerrainType counts assigned plots, worked
+                    // or idle, in the first three rings and floors the total.
+                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                        let board = state.board();
+                        let count = city
+                            .territory
+                            .iter()
+                            .filter(|&&p| {
+                                board.terrain(p) == t
+                                    && board.city_owner(p) == Some(city.id)
+                                    && board.geometry().distance(city.plot, p)
+                                        <= crate::economy::CITY_WORK_RADIUS
+                            })
+                            .count();
+                        for _ in 0..count / 2 {
+                            total += y;
+                        }
+                    }
+                }
                 ModifierOp::PerTerritoryTerrain(t, y) => {
                     if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
                         for &p in &city.territory {

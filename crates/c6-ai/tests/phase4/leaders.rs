@@ -324,3 +324,48 @@ fn obsolete_checkpoint_version_is_rejected_before_loading_catalog_ids() {
             .contains("unsupported snapshot version 1")
     );
 }
+
+#[test]
+fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        let base = economy::city_yields(r, w.state(), city);
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Hammurabi));
+        let reduced = economy::city_yields(r, w.state(), city);
+        assert_eq!(reduced.science, base.science / 2);
+        assert_eq!(reduced.culture, base.culture);
+        assert!(c6_sim::progression::boost_tech(r, w, A, i.writing));
+        assert!(w.state().players().get(A).unwrap().has_tech(i.writing));
+        let civic = r
+            .civics
+            .iter()
+            .find(|c| c.key == "craftsmanship")
+            .unwrap()
+            .kind;
+        assert!(c6_sim::progression::boost_civic(r, w, A, civic));
+        let player = w.state().players().get(A).unwrap();
+        assert!(!player.has_civic(civic));
+        assert!(player.civic_progress[civic.index()] > 0);
+    });
+}
+
+#[test]
+fn joao_extends_both_civilian_and_combat_vision_by_one_ring() {
+    let (r, i) = stock_rules();
+    for kind in [i.warrior, i.builder] {
+        let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.player_mut(A).unwrap().set_leader(Some(Leader::Joao));
+            spawn(w, A, kind, 3);
+            spawn(w, B, kind, 16);
+        });
+        let base = u32::from(r.unit(kind).sight);
+        let a = PlayerView::from_simulator(&sim, A).unwrap();
+        let b = PlayerView::from_simulator(&sim, B).unwrap();
+        assert!(a.is_visible(plot(3 + base + 1)));
+        assert!(!a.is_visible(plot(3 + base + 2)));
+        assert!(b.is_visible(plot(16 + base)));
+        assert!(!b.is_visible(plot(16 + base + 1)));
+    }
+}

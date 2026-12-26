@@ -325,10 +325,11 @@ fn specialist_rows_follow_unique_buildings_across_ethiopia_indices() {
         );
         assert_eq!(
             r.buildings.iter().filter(|b| b.citizen_slots == 1).count(),
-            43
+            44
         );
         for key in [
             "basilikoi_paides",
+            "navigation_school",
             "sukiennice",
             "grand_bazaar",
             "film_studio",

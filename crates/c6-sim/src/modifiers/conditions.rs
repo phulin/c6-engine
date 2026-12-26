@@ -562,6 +562,7 @@ pub(super) fn predicate_matches(
             state.board().improvement(plot) == Some(*kind)
                 && !state.board().is_improvement_pillaged(plot)
         }),
+        Predicate::FreshWater => ctx.plot.is_some_and(|p| state.board().has_fresh_water(p)),
         Predicate::PlotResource(kind) => {
             ctx.plot.and_then(|p| state.board().resource(p)) == Some(*kind)
         }

@@ -46,6 +46,39 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             op: ModifierOp::Add(1),
         });
     }
+    r.buildings
+        .iter_mut()
+        .find(|b| b.key == "palgum")
+        .unwrap()
+        .modifiers
+        .push(ModifierDef {
+            target: TargetKind::Plot,
+            channel: Channel::YieldFlat,
+            predicate: Predicate::FreshWater,
+            op: ModifierOp::AddYields(Yields::whole(1, 0, 0, 0, 0, 0)),
+        });
+    r.buildings
+        .iter_mut()
+        .find(|b| b.key == "navigation_school")
+        .unwrap()
+        .modifiers
+        .extend([
+            ModifierDef {
+                target: TargetKind::City,
+                channel: Channel::UnitProductionPercent,
+                predicate: Predicate::UnitDomain(Domain::Sea),
+                op: ModifierOp::AddPercent(25),
+            },
+            ModifierDef {
+                target: TargetKind::City,
+                channel: Channel::YieldFlat,
+                predicate: Predicate::Always,
+                op: ModifierOp::PerCityTerrainPair(
+                    crate::Terrain::Coast,
+                    Yields::whole(0, 0, 0, 1, 0, 0),
+                ),
+            },
+        ]);
     let grain = ["wheat", "rice", "maize"]
         .into_iter()
         .map(|key| {
