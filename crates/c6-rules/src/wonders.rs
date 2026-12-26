@@ -186,7 +186,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "sydney_opera_house" => vec![gp(G::Musician, 3)],
             "kotoku_in" => vec![pct(here(), 0, 0, 0, 20)],
             "casa_de_contratacion" => vec![gp(G::Merchant, 3)],
-            "st_basils_cathedral" => vec![plot(Terrain(T::Tundra), Y::whole(1, 1, 0, 0, 1, 0))],
+            "st_basils_cathedral" => vec![
+                plot(Terrain(T::Tundra), Y::whole(1, 1, 0, 0, 1, 0)),
+                effect(City, ReligiousTourismPercent, here(), AddPercent(100)),
+            ],
             "taj_mahal" => vec![player(MomentScore, 1)],
             "statue_liberty" => vec![effect(City, LoyaltyFloor, NearWonder(w.kind, 6), Add(100))],
             "amundsen_scott_research_station" => {

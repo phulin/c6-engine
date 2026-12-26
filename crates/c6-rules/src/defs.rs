@@ -722,6 +722,10 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    pub work_slots: u8,
+    pub collection: crate::works::Collection,
+    pub adjacent_capital: bool,
+    pub envoys_per_local_wonder: u16,
     pub prevents_floods: bool,
     #[serde(default)]
     pub rewards: Vec<crate::WonderReward>,

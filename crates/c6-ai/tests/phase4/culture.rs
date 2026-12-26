@@ -24,7 +24,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let from = Slot {
         city,
-        building: ids.palace,
+        venue: c6_state::works::Venue::Building(ids.palace),
         index: 0,
     };
     assert_eq!(
@@ -33,7 +33,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     );
     let to = Slot {
         city: venue,
-        building: ids.amphitheater,
+        venue: c6_state::works::Venue::Building(ids.amphitheater),
         index: 1,
     };
     let tourism = player_tourism_per_turn(r, sim.state(), A);

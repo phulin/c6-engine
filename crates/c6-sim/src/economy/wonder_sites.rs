@@ -64,6 +64,13 @@ pub(super) fn valid(
         return Err("wonder site requirements not met");
     }
     placement::clearing(rules, state, player, def.feature_mask, plot)?;
+    if def.adjacent_capital
+        && !state.cities().get(player.capital).is_some_and(|capital| {
+            capital.owner == player.id && neighbors().any(|p| p == capital.plot)
+        })
+    {
+        return Err("must be adjacent to the capital");
+    }
     if (def.mountain && !neighbors().any(|p| b.terrain(p) == Terrain::Mountain))
         || def
             .adjacent_resource

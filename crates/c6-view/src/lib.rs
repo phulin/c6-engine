@@ -334,6 +334,11 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    pub fn iter_work_slots(&self) -> impl Iterator<Item = c6_state::works::Slot> + '_ {
+        self.owned_cities()
+            .flat_map(move |(_, city)| progression::works::city_slots(self.rules, self.state, city))
+    }
+
     pub fn iter_creation_slots(
         &self,
         creator: UnitId,

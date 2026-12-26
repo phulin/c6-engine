@@ -22,6 +22,20 @@ fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i3
     )
 }
 
+pub(super) fn religious_tourism_bonus(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+) -> i32 {
+    modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::City,
+        Channel::ReligiousTourismPercent,
+        &EvalContext::for_city(city.owner, city.id),
+    )
+}
+
 fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
     let mut total = Output::default();
     let actor = player.id;
@@ -86,7 +100,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             }
         }
         if holy_city == Some(id) {
-            religious += 8;
+            religious += 8 * (100 + religious_tourism_bonus(r, s, city)) / 100;
         }
         if religious > 0 {
             total.religious.push(religious * percent / 100);

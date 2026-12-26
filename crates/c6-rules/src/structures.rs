@@ -198,7 +198,22 @@ pub(crate) fn install(r: &mut Ruleset) {
          $yields:expr,$coast:literal,$river:literal,$mountain:literal,$district:literal,
          $resource:literal,$imp:literal,$requires:expr) => {{
             let (prereq_tech,prereq_civic,era) = unlock($req);
+            use crate::works::Collection::*;
+            let (work_slots,collection)=match $key {
+                "apadana" => (2,Open),
+                "great_library"|"oxford_university" => (2,Dedicated(WorkKind::Writing)),
+                "mont_st_michel" => (2,Dedicated(WorkKind::Relic)),
+                "st_basils_cathedral" => (3,Dedicated(WorkKind::Relic)),
+                "hermitage" => (4,Dedicated(WorkKind::Art)),
+                "bolshoi_theatre" => (2,Stage),
+                "broadway" => (3,Stage),
+                "sydney_opera_house" => (3,Dedicated(WorkKind::Music)),
+                _=>(0,Open),
+            };
             r.wonders.push(WonderDef {
+                work_slots, collection,
+                adjacent_capital:$key=="apadana",
+                envoys_per_local_wonder:if $key=="apadana"{2}else{0},
                 prevents_floods:$key=="great_bath",
                 rewards:Vec::new(),
                 kind:WonderKind::new(r.wonders.len() as u16),key:$key.into(),name:$name.into(),
@@ -404,6 +419,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("orszaghaz", "Orszaghaz", Tech("sanitation"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, true, false, "", "", "", &[]);
     wonder!("panama_canal", "Panama Canal", Tech("steam_power"), 920, 0, 0, Yields::whole(0, 0, 10, 0, 0, 0), false, false, false, "", "", "", &[]);
     wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("apadana", "Apadana", Civic("political_philosophy"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
 
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),

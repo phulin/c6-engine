@@ -175,7 +175,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
                 creator: UnitId::new(51),
                 slot: Slot {
                     city: id,
-                    building: ids.amphitheater,
+                    venue: c6_state::works::Venue::Building(ids.amphitheater),
                     index: 1,
                 },
                 movable_on: 15,
@@ -193,7 +193,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
         work.slot,
         Slot {
             city: capital,
-            building: ids.palace,
+            venue: c6_state::works::Venue::Building(ids.palace),
             index: 0
         }
     );
@@ -220,7 +220,7 @@ fn palace_works_follow_the_largest_unoccupied_city_with_stable_ties() {
                 creator: UnitId::new(42),
                 slot: Slot {
                     city: id,
-                    building: ids.palace,
+                    venue: c6_state::works::Venue::Building(ids.palace),
                     index: 0,
                 },
                 movable_on: 8,

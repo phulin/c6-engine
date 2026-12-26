@@ -156,7 +156,9 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         {
             w.remove_city_building(d.city, building.kind);
             w.edit_works(d.city, |works| {
-                works.retain(|work| work.slot.building != building.kind)
+                works.retain(|work| {
+                    work.slot.venue != c6_state::works::Venue::Building(building.kind)
+                })
             });
         }
     }

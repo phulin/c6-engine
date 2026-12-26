@@ -4,9 +4,15 @@ use c6_rules::{GreatPersonClass, WorkKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Venue {
+    Building(BuildingKind),
+    Wonder(c6_core::WonderKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Slot {
     pub city: CityId,
-    pub building: BuildingKind,
+    pub venue: Venue,
     pub index: u8,
 }
 

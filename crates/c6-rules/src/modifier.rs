@@ -192,6 +192,7 @@ pub enum Channel {
     RaidGold,
     PlunderScience,
     PlunderCulture,
+    ReligiousTourismPercent,
 }
 }
 
@@ -235,6 +236,7 @@ impl Channel {
             | HarvestFaith
             | RelicPercent
             | PressureRemoval
+            | ReligiousTourismPercent
             | ReligiousTourismPenalty
             | ProjectProductionPercent
             | SpaceProductionPercent

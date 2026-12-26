@@ -92,13 +92,17 @@ fn relocate(
     let Some(c) = w.state().cities().get(from) else {
         return;
     };
-    if !c.works.iter().any(|work| work.slot.building == building) {
+    if !c
+        .works
+        .iter()
+        .any(|work| work.slot.venue == c6_state::works::Venue::Building(building))
+    {
         return;
     }
     let mut moving = Vec::<Work>::new();
     w.edit_works(from, |works| {
         works.retain(|work| {
-            if work.slot.building != building {
+            if work.slot.venue != c6_state::works::Venue::Building(building) {
                 return true;
             }
             moving.push(*work);
@@ -108,7 +112,7 @@ fn relocate(
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
         if let Some(slot) = targets.iter().find_map(|&id| {
-            crate::progression::works::vacancy(rules, w.state().cities().get(id)?, work)
+            crate::progression::works::vacancy(rules, w.state(), w.state().cities().get(id)?, work)
         }) {
             work.slot = slot;
             w.edit_works(slot.city, |works| works.push(work));

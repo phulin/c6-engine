@@ -79,6 +79,7 @@ pub enum Collection {
     Dedicated(WorkKind),
     Cathedral,
     Bibliotheque,
+    Stage,
 }
 
 impl Collection {
@@ -87,6 +88,13 @@ impl Collection {
             Self::Open => kind != WorkKind::Artifact,
             Self::Dedicated(k) => kind == k,
             Self::Cathedral => kind == WorkKind::Art && art == Some(Artwork::Religious),
+            Self::Stage => {
+                if index == 0 {
+                    kind == WorkKind::Writing
+                } else {
+                    kind == WorkKind::Music
+                }
+            }
             Self::Bibliotheque => match index {
                 0 | 1 => kind == WorkKind::Writing,
                 2 | 3 => kind == WorkKind::Art,

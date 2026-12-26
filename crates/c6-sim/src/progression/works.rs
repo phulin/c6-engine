@@ -6,7 +6,7 @@ use c6_rules::{
 };
 use c6_state::{
     City, GameState, WorldMut,
-    works::{Authorship, Slot, Work},
+    works::{Authorship, Slot, Venue, Work},
 };
 use serde::{Deserialize, Serialize};
 
@@ -51,17 +51,22 @@ pub(super) fn split_output(
         rules,
         city,
         relic,
-        |building| auto && slots(rules, city, building) >= 3 && full(rules, city, building),
+        |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
             ctx.work = Some(kind);
-            crate::modifiers::sum_i32(
+            let extra = crate::modifiers::sum_i32(
                 rules,
                 state,
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WorkTourismPercent,
                 &ctx,
-            )
+            );
+            if kind == WorkKind::Relic {
+                extra + super::culture::religious_tourism_bonus(rules, state, city)
+            } else {
+                extra
+            }
         },
     )
 }
@@ -82,6 +87,58 @@ pub fn slots(rules: &CompiledRules, city: &City, building: BuildingKind) -> u8 {
         })
 }
 
+fn capacity(r: &CompiledRules, c: &City, venue: Venue) -> u8 {
+    match venue {
+        Venue::Building(kind) => slots(r, c, kind),
+        Venue::Wonder(kind) => r.wonders.get(kind.index()).map_or(0, |d| d.work_slots),
+    }
+}
+
+fn collection(r: &CompiledRules, venue: Venue) -> Collection {
+    match venue {
+        Venue::Building(kind) => r.building(kind).collection,
+        Venue::Wonder(kind) => r.wonder(kind).collection,
+    }
+}
+
+fn auto_eligible(r: &CompiledRules, c: &City, venue: Venue) -> bool {
+    let minimum = match venue {
+        Venue::Building(_) => 3,
+        Venue::Wonder(_) => 2,
+    };
+    capacity(r, c, venue) >= minimum && full(r, c, venue)
+}
+
+fn venues<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    c: &'a City,
+) -> impl Iterator<Item = Venue> + 'a {
+    c.buildings
+        .iter_ones()
+        .map(|i| Venue::Building(r.buildings[i].kind))
+        .chain(
+            r.wonders
+                .iter()
+                .filter(move |d| d.work_slots > 0 && s.wonder_city(d.kind) == Some(c.id))
+                .map(|d| Venue::Wonder(d.kind)),
+        )
+}
+
+pub fn city_slots<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    c: &'a City,
+) -> impl Iterator<Item = Slot> + 'a {
+    venues(r, s, c).flat_map(move |venue| {
+        (0..capacity(r, c, venue)).map(move |index| Slot {
+            city: c.id,
+            venue,
+            index,
+        })
+    })
+}
+
 fn art(work: &Work) -> Option<Artwork> {
     match work.authorship?.id.object()? {
         Object::Art(form) => Some(form),
@@ -89,15 +146,18 @@ fn art(work: &Work) -> Option<Artwork> {
     }
 }
 
-fn themed(rules: &CompiledRules, city: &City, building: BuildingKind) -> bool {
+fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
+    let Venue::Building(building) = venue else {
+        return false;
+    };
     match rules.building(building).collection {
         Collection::Dedicated(WorkKind::Artifact) => super::archaeology::themed(city, building),
         Collection::Dedicated(WorkKind::Art) => {
-            if !full(rules, city, building) {
+            if !full(rules, city, venue) {
                 return false;
             }
             let mut form = None;
-            for work in city.works.iter().filter(|w| w.slot.building == building) {
+            for work in city.works.iter().filter(|w| w.slot.venue == venue) {
                 let Some(subtype) = art(work) else {
                     return false;
                 };
@@ -117,7 +177,7 @@ fn duplicate_artist(city: &City, work: &Work) -> bool {
         return false;
     };
     city.works.iter().any(|other| {
-        other.slot.building == work.slot.building
+        other.slot.venue == work.slot.venue
             && other.slot.index < work.slot.index
             && other.authorship.is_some_and(|a| a.id.person == artist)
     })
@@ -130,27 +190,23 @@ pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: S
     let Some(c) = w.state().cities().get(slot.city) else {
         return;
     };
-    if themed(r, c, slot.building) || automatic_theme(r, w.state(), c, slot.building) {
+    if themed(r, c, slot.venue) || automatic_theme(r, w.state(), c, slot.venue) {
         super::boost_civic(r, w, c.owner, def.heritage);
     }
 }
 
-fn full(rules: &CompiledRules, city: &City, building: c6_core::BuildingKind) -> bool {
-    city.works
-        .iter()
-        .filter(|w| w.slot.building == building)
-        .count()
-        == slots(rules, city, building) as usize
+fn full(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
+    city.works.iter().filter(|w| w.slot.venue == venue).count()
+        == capacity(rules, city, venue) as usize
 }
 
 pub(super) fn automatic_theme(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
-    building: c6_core::BuildingKind,
+    venue: Venue,
 ) -> bool {
-    slots(rules, city, building) >= 3
-        && full(rules, city, building)
+    auto_eligible(rules, city, venue)
         && crate::modifiers::has_flag(
             rules,
             state,
@@ -163,34 +219,36 @@ fn output_with_theme(
     rules: &CompiledRules,
     city: &City,
     relic: i32,
-    automatic: impl Fn(c6_core::BuildingKind) -> bool,
+    automatic: impl Fn(Venue) -> bool,
     bonus: impl Fn(WorkKind) -> i32,
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
     let mut yields = Yields::ZERO;
     let mut tourism = 0;
     for work in &city.works {
-        if !city.has_operating_building(work.slot.building) {
+        if matches!(work.slot.venue,Venue::Building(kind) if !city.has_operating_building(kind)) {
             continue;
         }
         let (mut y, mut t) = work.kind.yield_and_tourism();
+        let mut scale = 100 + bonus(work.kind);
         if work.kind == WorkKind::Relic {
             y = y.scale_percent(relic);
-            t = t * (100 + relic) / 100;
+            scale += relic;
         }
-        let mut scale = 100 + bonus(work.kind);
-        if automatic(work.slot.building) || themed(rules, city, work.slot.building) {
+        if automatic(work.slot.venue) || themed(rules, city, work.slot.venue) {
             y += y;
             scale += 100;
         } else if work.kind == WorkKind::Art && duplicate_artist(city, work) {
             // Non-unique artist yields use the venue's first slot definition.
-            let repeated = match rules.building(work.slot.building).collection {
-                Collection::Dedicated(WorkKind::Art) => 1,
-                Collection::Open if rules.building(work.slot.building).palace => 1,
-                _ => 0,
+            let (culture, tourism) = match (work.slot.venue, collection(rules, work.slot.venue)) {
+                (Venue::Wonder(_), Collection::Dedicated(WorkKind::Art)) => (3, 2),
+                (Venue::Wonder(_), Collection::Open)
+                | (_, Collection::Dedicated(WorkKind::Art)) => (1, 1),
+                (Venue::Building(b), Collection::Open) if rules.building(b).palace => (1, 1),
+                _ => (0, 0),
             };
-            y.culture = repeated * 100;
-            t = repeated;
+            y.culture = culture * 100;
+            t = tourism;
         }
         t = t * scale / 100;
         yields += y;
@@ -203,31 +261,28 @@ fn output_with_theme(
     (yields, tourism, religious)
 }
 
-fn accepts(r: &CompiledRules, c: &City, slot: Slot, kind: WorkKind, art: Option<Artwork>) -> bool {
+fn accepts(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    slot: Slot,
+    kind: WorkKind,
+    art: Option<Artwork>,
+) -> bool {
+    if let Venue::Wonder(w) = slot.venue
+        && s.wonder_city(w) != Some(c.id)
+    {
+        return false;
+    }
     slot.city == c.id
-        && slot.index < slots(r, c, slot.building)
-        && r.building(slot.building)
-            .collection
-            .accepts(slot.index, kind, art)
+        && slot.index < capacity(r, c, slot.venue)
+        && collection(r, slot.venue).accepts(slot.index, kind, art)
 }
 
-pub(crate) fn vacancy(rules: &CompiledRules, c: &City, work: Work) -> Option<Slot> {
-    for i in c.buildings.iter_ones() {
-        let building = rules.buildings[i].kind;
-        for index in 0..slots(rules, c, building) {
-            let slot = Slot {
-                city: c.id,
-                building,
-                index,
-            };
-            if accepts(rules, c, slot, work.kind, art(&work))
-                && !c.works.iter().any(|w| w.slot == slot)
-            {
-                return Some(slot);
-            }
-        }
-    }
-    None
+pub(crate) fn vacancy(r: &CompiledRules, s: &GameState, c: &City, work: Work) -> Option<Slot> {
+    city_slots(r, s, c).find(|&slot| {
+        accepts(r, s, c, slot, work.kind, art(&work)) && !c.works.iter().any(|w| w.slot == slot)
+    })
 }
 
 /// XP2 activates the individual at the current plot. The first free
@@ -259,59 +314,65 @@ pub fn creation(
     }) {
         return None;
     }
-    let district = s.districts().get(s.board().district(unit.plot)?)?;
-    let c = s.cities().get(district.city)?;
-    if !district.completed || c.owner != actor {
-        return None;
-    }
+    let district = s
+        .board()
+        .district(unit.plot)
+        .and_then(|id| s.districts().get(id))
+        .filter(|d| d.completed);
+    let wonder = s.board().wonder(unit.plot);
+    let city = if let Some(kind) = wonder {
+        s.wonder_city(kind)?
+    } else {
+        district?.city
+    };
+    let c = s.cities().get(city).filter(|c| c.owner == actor)?;
     let turn = s.turn();
-    for i in c.buildings.iter_ones() {
-        let b = &r.buildings[i];
-        if b.district != district.kind && r.district(district.kind).replaces != Some(b.district) {
+    for slot in city_slots(r, s, c) {
+        let at_plot = match slot.venue {
+            Venue::Building(kind) => district.is_some_and(|d| {
+                let required = r.building(kind).district;
+                required == d.kind || r.district(d.kind).replaces == Some(required)
+            }),
+            Venue::Wonder(kind) => wonder == Some(kind),
+        };
+        if !at_plot {
             continue;
         }
-        for index in 0..slots(r, c, b.kind) {
-            let slot = Slot {
-                city: c.id,
-                building: b.kind,
-                index,
+        if c.works.iter().any(|w| w.slot == slot) {
+            continue;
+        }
+        for (ordinal, &object) in works.iter().enumerate() {
+            let id = WorkId {
+                person,
+                ordinal: ordinal as u8,
             };
-            if c.works.iter().any(|w| w.slot == slot) {
+            let kind = object.kind();
+            let form = if let Object::Art(form) = object {
+                Some(form)
+            } else {
+                None
+            };
+            if s.great_people().created.contains(&id) || !accepts(r, s, c, slot, kind, form) {
                 continue;
             }
-            for (ordinal, &object) in works.iter().enumerate() {
-                let id = WorkId {
-                    person,
-                    ordinal: ordinal as u8,
-                };
-                let kind = object.kind();
-                let form = if let Object::Art(form) = object {
-                    Some(form)
-                } else {
-                    None
-                };
-                if s.great_people().created.contains(&id) || !accepts(r, c, slot, kind, form) {
-                    continue;
-                }
-                let movable_on = if form.is_some() {
-                    turn.saturating_add(10)
-                } else {
-                    turn
-                };
-                return Some(Work {
-                    authorship: Some(Authorship {
-                        id,
-                        origin: actor,
-                        turn,
-                    }),
-                    creator,
-                    kind,
-                    slot,
-                    movable_on,
-                    relic: None,
-                    artifact: None,
-                });
-            }
+            let movable_on = if form.is_some() {
+                turn.saturating_add(10)
+            } else {
+                turn
+            };
+            return Some(Work {
+                authorship: Some(Authorship {
+                    id,
+                    origin: actor,
+                    turn,
+                }),
+                creator,
+                kind,
+                slot,
+                movable_on,
+                relic: None,
+                artifact: None,
+            });
         }
     }
     None
@@ -351,19 +412,19 @@ pub fn validate(
             let dest = owned(to)?;
             let work = at(state, from).ok_or("no work here")?;
             if work.kind == WorkKind::Artifact
-                && (!full(rules, source, from.building) || !full(rules, dest, to.building))
+                && (!full(rules, source, from.venue) || !full(rules, dest, to.venue))
             {
                 return Err("artifacts require full museums");
             }
             if from == to
                 || (work.kind == WorkKind::Art && work.movable_on > state.turn())
-                || !accepts(rules, dest, to, work.kind, art(&work))
+                || !accepts(rules, state, dest, to, work.kind, art(&work))
             {
                 return Err("cannot move this work");
             }
             if at(state, to).is_some_and(|w| {
                 (w.kind == WorkKind::Art && w.movable_on > state.turn())
-                    || !accepts(rules, source, from, w.kind, art(&w))
+                    || !accepts(rules, state, source, from, w.kind, art(&w))
             }) {
                 return Err("cannot swap these works");
             }
@@ -427,36 +488,39 @@ pub(crate) fn relic_slot(
     let mut best = u32::MAX;
     for &id in &state.players().get(owner)?.cities {
         let city = state.cities().get(id)?;
-        for i in city.buildings.iter_ones() {
-            let building = &rules.buildings[i];
-            if slots(rules, city, building.kind) == 0
-                || !building.collection.accepts(0, WorkKind::Relic, None)
+        for slot in city_slots(rules, state, city) {
+            if !collection(rules, slot.venue).accepts(slot.index, WorkKind::Relic, None)
+                || at(state, slot).is_some()
             {
                 continue;
             }
-            let plot = city
-                .districts
-                .iter()
-                .filter_map(|&d| state.districts().get(d))
-                .find(|d| {
-                    d.kind == building.district
-                        || rules.district(d.kind).replaces == Some(building.district)
-                })
-                .map_or(city.plot, |d| d.plot);
+            let plot = match slot.venue {
+                Venue::Building(kind) => {
+                    let building = rules.building(kind);
+                    city.districts
+                        .iter()
+                        .filter_map(|&d| state.districts().get(d))
+                        .find(|d| {
+                            d.kind == building.district
+                                || rules.district(d.kind).replaces == Some(building.district)
+                        })
+                        .map_or(city.plot, |d| d.plot)
+                }
+                Venue::Wonder(kind) => {
+                    let Some(&plot) = city
+                        .territory
+                        .iter()
+                        .find(|&&p| state.board().wonder(p) == Some(kind))
+                    else {
+                        continue;
+                    };
+                    plot
+                }
+            };
             let distance = state.board().geometry().distance(origin, plot);
-            if distance >= best {
-                continue;
-            }
-            if let Some(slot) = (0..slots(rules, city, building.kind))
-                .map(|index| Slot {
-                    city: id,
-                    building: building.kind,
-                    index,
-                })
-                .find(|&s| at(state, s).is_none())
-            {
-                nearest = Some(slot);
+            if distance < best {
                 best = distance;
+                nearest = Some(slot);
             }
         }
     }
@@ -536,12 +600,12 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     world.add_city_building(city, building);
     let from = Slot {
         city,
-        building,
+        venue: Venue::Building(building),
         index: 0,
     };
     let to = Slot {
         city,
-        building: ids.palace,
+        venue: Venue::Building(ids.palace),
         index: 0,
     };
     let turn = world.state().turn();

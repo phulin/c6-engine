@@ -26,17 +26,16 @@ pub(super) fn target(
             continue;
         }
         for index in 0..slots(rules, city, building.kind) {
-            let Some(&work) = city
-                .works
-                .iter()
-                .find(|w| w.slot.building == building.kind && w.slot.index == index)
-            else {
+            let Some(&work) = city.works.iter().find(|w| {
+                w.slot.venue == c6_state::works::Venue::Building(building.kind)
+                    && w.slot.index == index
+            }) else {
                 continue;
             };
             if let Some(slot) = player
                 .cities
                 .iter()
-                .find_map(|&id| vacancy(rules, state.cities().get(id)?, work))
+                .find_map(|&id| vacancy(rules, state, state.cities().get(id)?, work))
             {
                 return Some((work, slot));
             }
@@ -72,7 +71,7 @@ pub(super) fn deliver(
     let Some(slot) = w.state().players().get(actor).and_then(|p| {
         p.cities
             .iter()
-            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work))
+            .find_map(|&id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
     }) else {
         return false;
     };

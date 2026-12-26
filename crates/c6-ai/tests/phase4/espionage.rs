@@ -522,7 +522,7 @@ fn heist() -> (Simulator, CityId, CityId) {
                 creator: UnitId::new(creator),
                 slot: Slot {
                     city,
-                    building,
+                    venue: c6_state::works::Venue::Building(building),
                     index,
                 },
                 movable_on: 60,
@@ -554,7 +554,10 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     assert_eq!(stolen.len(), 1);
     assert_eq!(stolen[0].creator, UnitId::new(92));
     assert_eq!(stolen[0].movable_on, 60);
-    assert_eq!(stolen[0].slot.building, stock_rules().1.palace);
+    assert_eq!(
+        stolen[0].slot.venue,
+        c6_state::works::Venue::Building(stock_rules().1.palace)
+    );
     assert_eq!(stolen[0].slot.city, home);
     let left = &sim.state().cities().get(city).unwrap().works;
     assert_eq!(left.len(), 2);
@@ -572,7 +575,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
         let ids = stock_rules().1;
         if close_source {
             w.edit_works(city, |works| {
-                works.retain(|work| work.slot.building == ids.palace)
+                works.retain(|work| work.slot.venue == c6_state::works::Venue::Building(ids.palace))
             });
         } else {
             w.edit_works(home, |works| {
@@ -584,7 +587,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
                     creator: UnitId::new(80),
                     slot: c6_state::works::Slot {
                         city: home,
-                        building: ids.palace,
+                        venue: c6_state::works::Venue::Building(ids.palace),
                         index: 0,
                     },
                     movable_on: 0,

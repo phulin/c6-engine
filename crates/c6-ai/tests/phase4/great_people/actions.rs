@@ -329,7 +329,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
                         creator: UnitId::NONE,
                         slot: Slot {
                             city,
-                            building,
+                            venue: c6_state::works::Venue::Building(building),
                             index,
                         },
                         movable_on: 0,
@@ -653,8 +653,41 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
         .world_mut(&mut DeltaLog::new())
         .move_unit(creator, plot(3));
     let work = works::creation(r, &state, A, creator).unwrap();
-    assert_eq!(work.slot.building, ids.bank);
+    use c6_state::works::{Slot, Venue};
+    assert_eq!(work.slot.venue, Venue::Building(ids.bank));
     assert_eq!(work.kind, WorkKind::Writing);
+    let stage = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
+    state
+        .world_mut(&mut DeltaLog::new())
+        .complete_wonder(stage, city, plot(1));
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::GreatWork(works::Order::Create {
+            creator,
+            slot: work.slot,
+        }),
+    )
+    .unwrap();
+    let book = Slot {
+        city,
+        venue: Venue::Wonder(stage),
+        index: 0,
+    };
+    let music = Slot { index: 1, ..book };
+    let bank = Slot {
+        index: 1,
+        ..work.slot
+    };
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.can_move_work(work.slot, book));
+    assert!(!view.can_move_work(work.slot, music));
+    for (from, to) in [(work.slot, book), (book, bank)] {
+        sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
+            .unwrap();
+    }
+    let sim = restore(&sim, A);
+    assert_eq!(sim.state().cities().get(city).unwrap().works[0].slot, bank);
 }
 
 #[test]

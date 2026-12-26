@@ -392,6 +392,34 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         w.add_city_building(capital, ids.temple);
         (attacker, defender, capital)
     });
+    let basil = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "st_basils_cathedral")
+        .unwrap()
+        .kind;
+    let mut branch = sim.snapshot();
+    branch
+        .world_mut(&mut DeltaLog::new())
+        .complete_wonder(basil, capital, plot(18));
+    let mut branch = Simulator::from_snapshot(branch).with_runtime_verification(true);
+    branch
+        .execute(
+            A,
+            Command::Attack {
+                attacker,
+                mode: AttackMode::Theological,
+                plot: plot(8),
+            },
+        )
+        .unwrap();
+    let city = branch.state().cities().get(capital).unwrap();
+    assert_eq!(
+        city.works[0].slot.venue,
+        c6_state::works::Venue::Wonder(basil)
+    );
+    let (y, t) = c6_sim::progression::works::owner_output(r, branch.state(), city);
+    assert_eq!((y.faith, t), (1200, 32));
     sim.execute(
         A,
         Command::Attack {

@@ -519,3 +519,39 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
     assert_eq!(c.production_salvage, 0);
     assert!(w.state().board().district(plot(3)).is_none());
 }
+
+#[test]
+fn apadana_requires_capital_adjacency_and_pays_current_owner_for_local_completions() {
+    let k = kind("apadana");
+    assert_eq!(k.index(), 44);
+    let (mut sim, (capital, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let other = found(w, A, 10);
+        found(w, B, 18);
+        w.claim_plot_for_city(home, plot(5));
+        assert!(!legal(w.state(), home, k, 4));
+        unlock(w, A, k);
+        assert!(legal(w.state(), home, k, 4));
+        assert!(!legal(w.state(), home, k, 5));
+        assert!(!legal(w.state(), other, k, 11));
+        (home, other)
+    });
+    set(&mut sim, capital, site(k, 4));
+    let envoys = |state: &GameState, owner| state.players().get(owner).unwrap().envoys_available;
+    let a = envoys(sim.state(), A);
+    let b = envoys(sim.state(), B);
+    let mut state = credit(&sim, capital, 400 * 100);
+    assert_eq!(state.wonder_city(k), Some(capital));
+    assert_eq!(envoys(&state, A), a + 2);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    build(&mut w, other, site(kind("petra"), 11));
+    assert_eq!(envoys(w.state(), A), a + 2);
+    build(&mut w, capital, site(kind("great_library"), 2));
+    assert_eq!(envoys(w.state(), A), a + 4);
+    w.transfer_city(capital, B);
+    assert_eq!(envoys(w.state(), B), b);
+    build(&mut w, capital, site(kind("hermitage"), 5));
+    assert_eq!(envoys(w.state(), A), a + 4);
+    assert_eq!(envoys(w.state(), B), b + 2);
+}

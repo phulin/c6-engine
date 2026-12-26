@@ -104,7 +104,10 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     let info = first.authorship.unwrap();
     assert_eq!(info.turn, t);
     assert_eq!(info.origin, A);
-    assert_eq!(first.slot.building, cathedral);
+    assert_eq!(
+        first.slot.venue,
+        c6_state::works::Venue::Building(cathedral)
+    );
     assert_eq!(info.id.ordinal, 2);
     assert_eq!(info.id.object(), Some(Object::Art(Religious)));
     assert_eq!(s.state().units().get(artist).unwrap().charges, 2);
@@ -136,7 +139,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     .unwrap();
     let invalid = Slot {
         city,
-        building: museum,
+        venue: c6_state::works::Venue::Building(museum),
         index: 2,
     };
     assert!(
@@ -295,14 +298,14 @@ fn bibliotheque_has_separate_writing_art_and_music_pairs() {
             work.slot,
             Slot {
                 city,
-                building,
+                venue: c6_state::works::Venue::Building(building),
                 index
             }
         );
         if index != 2 {
             let to = Slot {
                 city,
-                building,
+                venue: c6_state::works::Venue::Building(building),
                 index: index + 1,
             };
             s.execute(
@@ -323,4 +326,146 @@ fn bibliotheque_has_separate_writing_art_and_music_pairs() {
             .unwrap();
         }
     }
+}
+
+fn wonder(key: &str) -> c6_core::WonderKind {
+    stock_rules()
+        .0
+        .wonders
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn mixed_wonder_slots_enforce_object_and_city_in_commands_and_view() {
+    use c6_state::works::Venue::Wonder;
+    let broadway = wonder("broadway");
+    let bolshoi = wonder("bolshoi_theatre");
+    let (mut s, (home, other, musician, writer)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let other = found(w, A, 10);
+        found(w, B, 18);
+        w.complete_wonder(broadway, home, plot(4));
+        w.complete_wonder(bolshoi, other, plot(11));
+        (
+            home,
+            other,
+            creator(w, 4, "antonio_vivaldi"),
+            creator(w, 11, "homer"),
+        )
+    });
+    let music = create(&mut s, musician);
+    assert_eq!(
+        music.slot,
+        Slot {
+            city: home,
+            venue: Wonder(broadway),
+            index: 1
+        }
+    );
+    let book = create(&mut s, writer);
+    assert_eq!(
+        book.slot,
+        Slot {
+            city: other,
+            venue: Wonder(bolshoi),
+            index: 0
+        }
+    );
+    let command = |from, to| Command::GreatWork(Order::Move { from, to });
+    let empty = Slot {
+        index: 0,
+        ..music.slot
+    };
+    let forged = Slot {
+        city: other,
+        ..empty
+    };
+    let view = PlayerView::from_simulator(&s, A).unwrap();
+    assert_eq!(
+        view.iter_work_slots()
+            .filter(|slot| matches!(slot.venue, Wonder(_)))
+            .count(),
+        5
+    );
+    assert!(!view.can_move_work(music.slot, empty));
+    assert!(!view.can_move_work(book.slot, forged));
+    assert!(view.can_move_work(book.slot, empty));
+    assert!(s.execute(A, command(music.slot, empty)).is_err());
+    assert!(s.execute(A, command(book.slot, forged)).is_err());
+    s.execute(A, command(book.slot, empty)).unwrap();
+    s = advance(&s, s.state().turn() + 1, |w| {
+        w.edit_unit(musician, |u| u.movement = u.movement_start)
+    });
+    let second = create(&mut s, musician);
+    assert_eq!(
+        second.slot,
+        Slot {
+            index: 2,
+            ..music.slot
+        }
+    );
+    s = advance(&s, s.state().turn() + 1, |w| {
+        w.transfer_city(home, B);
+    });
+    assert!(
+        !PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .iter_work_slots()
+            .any(|slot| slot == empty)
+    );
+    assert!(
+        PlayerView::from_simulator(&s, B)
+            .unwrap()
+            .iter_work_slots()
+            .any(|slot| slot == empty)
+    );
+    assert_eq!(s.state().cities().get(home).unwrap().works.len(), 3);
+}
+
+#[test]
+fn automatic_theme_applies_to_full_two_slot_wonder_only() {
+    let (mut s, (home, writer)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 20);
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Kristina);
+        w.complete_wonder(wonder("great_library"), home, plot(4));
+        (home, creator(w, 4, "homer"))
+    });
+    let output = |s: &Simulator| {
+        let (y, t) =
+            works::owner_output(s.rules(), s.state(), s.state().cities().get(home).unwrap());
+        (y.culture, t)
+    };
+    create(&mut s, writer);
+    assert_eq!(output(&s), (200, 2));
+    s = advance(&s, s.state().turn() + 1, |w| {
+        w.edit_unit(writer, |u| u.movement = u.movement_start)
+    });
+    create(&mut s, writer);
+    assert_eq!(output(&s), (800, 8));
+    s = advance(&s, s.state().turn() + 1, |w| {
+        w.player_mut(A).unwrap().leader = None
+    });
+    assert_eq!(output(&s), (400, 4));
+}
+
+#[test]
+fn hermitage_keeps_full_duplicate_artist_output() {
+    let (mut s, (home, artist)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 20);
+        w.complete_wonder(wonder("hermitage"), home, plot(4));
+        (home, creator(w, 4, "donatello"))
+    });
+    for index in 0..3 {
+        s = advance(&s, s.state().turn() + 1, |w| {
+            w.edit_unit(artist, |u| u.movement = u.movement_start)
+        });
+        assert_eq!(create(&mut s, artist).slot.index, index);
+    }
+    let (y, t) = works::output(s.state().cities().get(home).unwrap());
+    assert_eq!((y.culture, t), (900, 6));
 }

@@ -11,6 +11,20 @@ pub(super) fn reward(
     kind: WonderKind,
 ) {
     let owner = world.state().cities().get(city).unwrap().owner;
+    // The new wonder has already entered this city's ownership. It can
+    // grant envoys for its own completion as well as later local wonders.
+    let envoys: u16 = rules
+        .wonders
+        .iter()
+        .filter(|d| {
+            d.envoys_per_local_wonder != 0 && world.state().wonder_city(d.kind) == Some(city)
+        })
+        .map(|d| d.envoys_per_local_wonder)
+        .sum();
+    if envoys != 0 {
+        let mut player = world.player_mut(owner).unwrap();
+        player.envoys_available = player.envoys_available.saturating_add(envoys);
+    }
     for &reward in &rules.wonder(kind).rewards {
         match reward {
             ProphetOrApostle(apostle) => {

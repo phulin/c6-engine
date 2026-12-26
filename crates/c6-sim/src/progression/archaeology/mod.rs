@@ -16,7 +16,7 @@ fn available(r: &CompiledRules, c: &City, museum: BuildingKind) -> Option<Slot> 
     (0..r.building(museum).work_slots)
         .map(|index| Slot {
             city: c.id,
-            building: museum,
+            venue: c6_state::works::Venue::Building(museum),
             index,
         })
         .find(|slot| !c.works.iter().any(|w| w.slot == *slot))
@@ -199,7 +199,7 @@ pub(crate) fn choose(
         || city
             .works
             .iter()
-            .filter(|v| v.slot.building == a.museum)
+            .filter(|v| v.slot.venue == c6_state::works::Venue::Building(a.museum))
             .count()
             + 1
             >= r.building(a.museum).work_slots as usize;
@@ -242,7 +242,11 @@ pub(crate) fn themed(city: &City, museum: BuildingKind) -> bool {
     let mut origins = [PlayerId::NONE; 3];
     let mut era = None;
     let mut count = 0;
-    for work in city.works.iter().filter(|w| w.slot.building == museum) {
+    for work in city
+        .works
+        .iter()
+        .filter(|w| w.slot.venue == c6_state::works::Venue::Building(museum))
+    {
         let Some(artifact) = work.artifact else {
             return false;
         };
