@@ -1,6 +1,7 @@
 //! Single unified modifier evaluator for c6-sim.
 //! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
 
+mod conversions;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
@@ -681,158 +682,132 @@ pub fn sum_yields(
     channel: Channel,
     ctx: &EvalContext,
 ) -> Yields {
-    let mut total = Yields::ZERO;
-    for m in matching_modifiers(rules, state, target, channel, ctx) {
-        match m.def.op {
-            ModifierOp::AddYields(y) => total += y,
-            ModifierOp::PerForeignConversion(y) => {
-                if let Some(rel) = state.players().get(ctx.player).and_then(|p| p.religion) {
-                    for (_, city) in state.cities().iter() {
-                        if city.owner != ctx.player && city.majority_religion() == Some(rel) {
-                            total += y;
-                        }
-                    }
-                }
-            }
-            ModifierOp::PerTerritoryTerrain(t, y) => {
-                if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
-                    for &p in &city.territory {
-                        if state.board().terrain(p) == t {
-                            total += y;
-                        }
-                    }
-                }
-            }
-            ModifierOp::PoweredBuildingBonus(extra) => {
-                if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
-                    for i in city
-                        .buildings
-                        .iter_ones()
-                        .filter(|&i| !city.pillaged_buildings.contains(i))
-                    {
-                        for effect in &rules.buildings[i].modifiers {
-                            if effect.predicate == Predicate::CityPowered
-                                && let ModifierOp::AddYields(y) = effect.op
-                            {
-                                let boost = |v: i32| if v > 0 { extra } else { 0 };
-                                total += Yields::whole(
-                                    boost(y.food),
-                                    boost(y.production),
-                                    boost(y.gold),
-                                    boost(y.science),
-                                    boost(y.culture),
-                                    boost(y.faith),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            ModifierOp::PerConvertedDistrict(_, y) | ModifierOp::PerConvertedWonderCity(y) => {
-                let Some(rel) = state.players().get(ctx.player).and_then(|p| p.religion) else {
-                    continue;
-                };
-                for (_, city) in state
-                    .cities()
-                    .iter()
-                    .filter(|(_, c)| c.majority_religion() == Some(rel))
-                {
-                    let applies = match m.def.op {
-                        ModifierOp::PerConvertedDistrict(role, _) => {
-                            city.districts.iter().any(|&id| {
-                                state.districts().get(id).is_some_and(|d| {
-                                    d.completed
-                                        && !d.pillaged
-                                        && rules.district(d.kind).role == role
-                                })
-                            })
-                        }
-                        _ => city
-                            .territory
-                            .iter()
-                            .any(|&p| state.board().wonder(p).is_some()),
-                    };
-                    if applies {
-                        total += y;
-                    }
-                }
-            }
-            ModifierOp::PerSuzerainty(y) => {
-                for (id, p) in state.players().iter() {
-                    if p.alive
-                        && p.kind == PlayerKind::CityState
-                        && state.suzerain(id) == Some(ctx.player)
-                    {
-                        total += y;
-                    }
-                }
-            }
-            ModifierOp::PerAdjacentFeature(_, y) | ModifierOp::PerAdjacentTerrain(_, y) => {
-                if let Some(plot) = ctx
-                    .plot
-                    .or_else(|| ctx.city.and_then(|c| state.cities().get(c)).map(|c| c.plot))
-                {
-                    for p in state
-                        .board()
-                        .geometry()
-                        .neighbors_raw(plot)
-                        .into_iter()
-                        .filter_map(PlotId::into_option)
-                    {
-                        match m.def.op {
-                            ModifierOp::PerAdjacentFeature(f, _)
-                                if state.board().feature(p) == f =>
-                            {
-                                total += y
-                            }
-                            ModifierOp::PerAdjacentTerrain(t, _)
-                                if state.board().terrain(p) == t =>
-                            {
-                                total += y
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            ModifierOp::GreatWorks => {
-                if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
-                    total += crate::progression::works::owner_output(rules, state, city).0;
-                }
-            }
-            ModifierOp::PerWonder(y) => {
-                if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
-                    for &plot in &c.territory {
-                        if state.board().wonder(plot).is_some() {
-                            total += y;
-                        }
-                    }
-                }
-            }
-            ModifierOp::PerConvertedCity(y) | ModifierOp::PerFollowers(y, _) => {
-                let Some(rel) = state.players().get(ctx.player).and_then(|p| p.religion) else {
-                    continue;
-                };
-                let cities = state
-                    .cities()
-                    .iter()
-                    .filter(|(_, c)| c.majority_religion() == Some(rel));
-                let count = if let ModifierOp::PerFollowers(_, n) = m.def.op {
-                    state
-                        .cities()
-                        .iter()
-                        .map(|(_, c)| i32::from(c.followers(rel)))
-                        .sum::<i32>()
-                        / i32::from(n.max(1))
-                } else {
-                    cities.count() as i32
-                };
-                total += y.scale_percent((count - 1) * 100);
-            }
-            _ => {}
+    YieldBatch::new(rules, state).sum(target, channel, ctx)
+}
+
+/// Reuse derived counts across the player and every city in a single
+/// activation. The borrowed state cannot change until the batch is dropped.
+pub(crate) struct YieldBatch<'a> {
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    religion: conversions::ReligionCounts,
+}
+
+impl<'a> YieldBatch<'a> {
+    pub fn new(rules: &'a CompiledRules, state: &'a GameState) -> Self {
+        Self {
+            rules,
+            state,
+            religion: Default::default(),
         }
     }
-    total
+
+    pub fn snapshot(&self) -> (&'a CompiledRules, &'a GameState) {
+        (self.rules, self.state)
+    }
+
+    pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &EvalContext) -> Yields {
+        let rules = self.rules;
+        let state = self.state;
+        let mut total = Yields::ZERO;
+        for m in matching_modifiers(rules, state, target, channel, ctx) {
+            match m.def.op {
+                ModifierOp::AddYields(y) => total += y,
+                ModifierOp::PerReligion(metric, y) => {
+                    let count = self.religion.count(rules, state, ctx.player, metric);
+                    total += y.scale_percent((count - 1).saturating_mul(100));
+                }
+                ModifierOp::PerTerritoryTerrain(t, y) => {
+                    if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
+                        for &p in &city.territory {
+                            if state.board().terrain(p) == t {
+                                total += y;
+                            }
+                        }
+                    }
+                }
+                ModifierOp::PoweredBuildingBonus(extra) => {
+                    if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
+                        for i in city
+                            .buildings
+                            .iter_ones()
+                            .filter(|&i| !city.pillaged_buildings.contains(i))
+                        {
+                            for effect in &rules.buildings[i].modifiers {
+                                if effect.predicate == Predicate::CityPowered
+                                    && let ModifierOp::AddYields(y) = effect.op
+                                {
+                                    let boost = |v: i32| if v > 0 { extra } else { 0 };
+                                    total += Yields::whole(
+                                        boost(y.food),
+                                        boost(y.production),
+                                        boost(y.gold),
+                                        boost(y.science),
+                                        boost(y.culture),
+                                        boost(y.faith),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                ModifierOp::PerSuzerainty(y) => {
+                    for (id, p) in state.players().iter() {
+                        if p.alive
+                            && p.kind == PlayerKind::CityState
+                            && state.suzerain(id) == Some(ctx.player)
+                        {
+                            total += y;
+                        }
+                    }
+                }
+                ModifierOp::PerAdjacentFeature(_, y) | ModifierOp::PerAdjacentTerrain(_, y) => {
+                    if let Some(plot) = ctx
+                        .plot
+                        .or_else(|| ctx.city.and_then(|c| state.cities().get(c)).map(|c| c.plot))
+                    {
+                        for p in state
+                            .board()
+                            .geometry()
+                            .neighbors_raw(plot)
+                            .into_iter()
+                            .filter_map(PlotId::into_option)
+                        {
+                            match m.def.op {
+                                ModifierOp::PerAdjacentFeature(f, _)
+                                    if state.board().feature(p) == f =>
+                                {
+                                    total += y
+                                }
+                                ModifierOp::PerAdjacentTerrain(t, _)
+                                    if state.board().terrain(p) == t =>
+                                {
+                                    total += y
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                ModifierOp::GreatWorks => {
+                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                        total += crate::progression::works::owner_output(rules, state, city).0;
+                    }
+                }
+                ModifierOp::PerWonder(y) => {
+                    if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                        for &plot in &c.territory {
+                            if state.board().wonder(plot).is_some() {
+                                total += y;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        total
+    }
 }
 
 #[inline]

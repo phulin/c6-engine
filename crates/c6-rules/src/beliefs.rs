@@ -226,28 +226,29 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         "religious_unity" => vec![effect(Player, ConversionEnvoys, Always, Add(1))],
         "reliquaries" => vec![city(RelicPercent, Always, 200)],
         "lay_ministry" => vec![
-            year(PerConvertedDistrict(
-                crate::DistrictRole::HolySite,
+            year(PerReligion(
+                crate::ReligionMetric::District(crate::DistrictRole::HolySite),
                 faith(1),
             )),
-            year(PerConvertedDistrict(
-                crate::DistrictRole::TheaterSquare,
+            year(PerReligion(
+                crate::ReligionMetric::District(crate::DistrictRole::TheaterSquare),
                 Yields::whole(0, 0, 0, 0, 1, 0),
             )),
         ],
         "stewardship" => vec![
-            year(PerConvertedDistrict(
-                crate::DistrictRole::Campus,
+            year(PerReligion(
+                crate::ReligionMetric::District(crate::DistrictRole::Campus),
                 Yields::whole(0, 0, 0, 1, 0, 0),
             )),
-            year(PerConvertedDistrict(
-                crate::DistrictRole::CommercialHub,
+            year(PerReligion(
+                crate::ReligionMetric::District(crate::DistrictRole::CommercialHub),
                 Yields::whole(0, 0, 1, 0, 0, 0),
             )),
         ],
-        "sacred_places" => vec![year(PerConvertedWonderCity(Yields::whole(
-            0, 0, 2, 2, 2, 2,
-        )))],
+        "sacred_places" => vec![year(PerReligion(
+            crate::ReligionMetric::WonderCities,
+            Yields::whole(0, 0, 2, 2, 2, 2),
+        ))],
         "religious_settlements" => vec![city(BorderGrowthPercent, Always, 15)],
         "fertility_rites" => vec![city(GrowthPercent, Always, 10)],
         "god_of_craftsmen" => vec![plot(
@@ -323,11 +324,23 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         )],
         "city_patron_goddess" => vec![city(DistrictProductionPercent, NoSpecialtyDistrict, 25)],
         "goddess_of_fire" => vec![plot(Feature(crate::Feature::VolcanicSoil), faith(2))],
-        "tithe" => vec![year(PerConvertedCity(Yields::whole(0, 0, 3, 0, 0, 0)))],
-        "church_property" => vec![year(PerConvertedCity(Yields::whole(0, 0, 2, 0, 0, 0)))],
-        "pilgrimage" => vec![year(PerConvertedCity(faith(2)))],
-        "world_church" => vec![year(PerFollowers(Yields::whole(0, 0, 0, 0, 1, 0), 4))],
-        "cross_cultural_dialogue" => vec![year(PerFollowers(Yields::whole(0, 0, 0, 1, 0, 0), 4))],
+        "tithe" => vec![year(PerReligion(
+            crate::ReligionMetric::Cities,
+            Yields::whole(0, 0, 3, 0, 0, 0),
+        ))],
+        "church_property" => vec![year(PerReligion(
+            crate::ReligionMetric::Cities,
+            Yields::whole(0, 0, 2, 0, 0, 0),
+        ))],
+        "pilgrimage" => vec![year(PerReligion(crate::ReligionMetric::Cities, faith(2)))],
+        "world_church" => vec![year(PerReligion(
+            crate::ReligionMetric::FollowersPer(4),
+            Yields::whole(0, 0, 0, 0, 1, 0),
+        ))],
+        "cross_cultural_dialogue" => vec![year(PerReligion(
+            crate::ReligionMetric::FollowersPer(4),
+            Yields::whole(0, 0, 0, 1, 0, 0),
+        ))],
         "zen_meditation" => vec![city(Amenities, SpecialtyDistricts(2), 1)],
         "divine_inspiration" => vec![effect(City, YieldFlat, Always, PerWonder(faith(4)))],
         "work_ethic" => vec![city(HolySiteProductionPercent, Always, 100)],

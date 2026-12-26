@@ -394,3 +394,77 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     let (y, t) = c6_sim::progression::works::owner_output(r, sim.state(), city);
     assert_eq!((y.faith, t), (1200, 24));
 }
+
+#[test]
+fn founder_income_counts_converted_cities_followers_and_intact_districts() {
+    use c6_core::{DistrictId, ReligionId, Yields};
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::modifiers::{EvalContext, sum_yields};
+    let (r, ids) = stock_rules();
+    for (key, expected) in [
+        ("stewardship", Yields::whole(0, 0, 1, 1, 0, 0)),
+        ("tithe", Yields::whole(0, 0, 6, 0, 0, 0)),
+        ("sacred_places", Yields::whole(0, 0, 2, 2, 2, 2)),
+        ("world_church", Yields::whole(0, 0, 0, 0, 2, 0)),
+    ] {
+        let (sim, damaged) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 3);
+            let foreign = found(w, B, 11);
+            let other = found(w, B, 19);
+            let rel = w.insert_religion(c6_state::Religion {
+                id: ReligionId::NONE,
+                founder: A,
+                holy_city: home,
+                founder_belief: belief(key),
+                follower_belief: ids.belief_choral_music,
+                worship: None,
+                enhancer: None,
+            });
+            w.edit_city(home, |c| c.population = 3);
+            w.edit_city(foreign, |c| {
+                c.population = 6;
+                c.add_religion_pressure(rel, 200);
+            });
+            w.complete_wonder(ids.pyramids, home, plot(2));
+            w.complete_wonder(ids.stonehenge, home, plot(4));
+            let mut add = |city, kind, x, completed, pillaged| {
+                w.insert_district(c6_state::District {
+                    id: DistrictId::NONE,
+                    city,
+                    kind,
+                    plot: plot(x),
+                    completed,
+                    pillaged,
+                    hp: 100,
+                    max_hp: 100,
+                    outer_hp: 0,
+                    outer_max_hp: 0,
+                    last_strike_turn: None,
+                })
+            };
+            add(foreign, ids.campus, 10, true, false);
+            add(foreign, ids.commercial_hub, 12, true, false);
+            add(other, ids.campus, 18, true, false);
+            add(home, ids.commercial_hub, 1, false, false);
+            add(home, ids.campus, 5, true, true)
+        });
+        let income = |s| {
+            sum_yields(
+                r,
+                s,
+                TargetKind::Player,
+                Channel::YieldFlat,
+                &EvalContext::for_player(A),
+            )
+        };
+        assert_eq!(income(sim.state()), expected, "{key}");
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_district(damaged, |d| d.pillaged = false);
+        assert_eq!(
+            income(&state).science,
+            expected.science + if key == "stewardship" { 100 } else { 0 }
+        );
+    }
+}

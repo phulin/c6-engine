@@ -66,7 +66,7 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             City,
             YieldFlat,
             IsCapital,
-            PerForeignConversion(science),
+            PerReligion(crate::ReligionMetric::ForeignCities, science),
         )],
         C::England => vec![effect(
             City,

@@ -371,9 +371,8 @@ impl Simulator {
                 economy::power::settle(&self.rules, &mut world, actor);
                 progression::space::advance(&self.rules, &mut world, actor, events);
             }
-            let mut total = modifiers::sum_yields(
-                &self.rules,
-                &self.state,
+            let mut batch = modifiers::YieldBatch::new(&self.rules, &self.state);
+            let mut total = batch.sum(
                 TargetKind::Player,
                 Channel::YieldFlat,
                 &EvalContext::for_player(actor),
@@ -385,7 +384,7 @@ impl Simulator {
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             cities.clear();
             for &cid in &player.cities {
-                let opening = economy::opening_yields(&self.rules, &self.state, cid);
+                let opening = economy::opening_yields(&mut batch, cid);
                 cities.push((cid, opening));
                 total += opening.yields;
                 if let Some(c) = self.state.cities().get(cid) {

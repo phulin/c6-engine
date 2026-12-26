@@ -286,7 +286,7 @@ pub fn district_adjacency_yields(
 
 /// Complete recurring yields for `city_id` (in hundredths).
 pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
-    opening_yields(rules, state, city_id).yields
+    opening_yields(&mut modifiers::YieldBatch::new(rules, state), city_id).yields
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -296,10 +296,10 @@ pub(crate) struct OpeningYields {
 }
 
 pub(crate) fn opening_yields(
-    rules: &CompiledRules,
-    state: &GameState,
+    batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
 ) -> OpeningYields {
+    let (rules, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
     };
@@ -372,7 +372,7 @@ pub(crate) fn opening_yields(
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);
-    y += modifiers::sum_yields(rules, state, TargetKind::City, Channel::YieldFlat, &ctx);
+    y += batch.sum(TargetKind::City, Channel::YieldFlat, &ctx);
 
     let extra = modifiers::sum_yields(
         rules,

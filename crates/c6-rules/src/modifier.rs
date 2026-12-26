@@ -233,6 +233,15 @@ impl Grant {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReligionMetric {
+    Cities,
+    ForeignCities,
+    FollowersPer(u16),
+    District(crate::DistrictRole),
+    WonderCities,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
     Grant(Grant),
     Add(i32),
@@ -241,15 +250,11 @@ pub enum ModifierOp {
     ImprovementAmenities(WonderKind, u32, [c6_core::ImprovementKind; 3]),
     GreatWorks,
     AddYields(Yields),
-    PerConvertedCity(Yields),
-    PerFollowers(Yields, u16),
+    PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
     PerSuzerainty(Yields),
-    PerConvertedDistrict(crate::DistrictRole, Yields),
-    PerConvertedWonderCity(Yields),
-    PerForeignConversion(Yields),
     PerTerritoryTerrain(Terrain, Yields),
     PoweredBuildingBonus(i32),
     AddPercent(i32),
@@ -378,6 +383,11 @@ impl ModifierDef {
             }
             BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..) => {
                 self.channel == Amenities
+            }
+            PerReligion(metric, _) => {
+                self.channel == YieldFlat
+                    && matches!(self.target, TargetKind::Player | TargetKind::City)
+                    && metric != ReligionMetric::FollowersPer(0)
             }
             _ => yields,
         }

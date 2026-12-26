@@ -36,7 +36,10 @@ pub fn settle_city_activation(
     runtime: &SimRuntime,
     city_id: CityId,
 ) -> Option<ProductionItem> {
-    let opening = super::opening_yields(rules, world.state(), city_id);
+    let opening = super::opening_yields(
+        &mut modifiers::YieldBatch::new(rules, world.state()),
+        city_id,
+    );
     settle_opening(rules, world, runtime, city_id, opening)
 }
 

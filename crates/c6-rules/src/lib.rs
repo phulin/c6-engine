@@ -20,5 +20,5 @@ pub use catalog::{StockIds, stock_rules};
 pub use defs::*;
 pub use modifier::{
     Channel, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef, ModifierHook,
-    ModifierOp, ModifierSource, Predicate, RuleFlag, TargetKind,
+    ModifierOp, ModifierSource, Predicate, ReligionMetric, RuleFlag, TargetKind,
 };
