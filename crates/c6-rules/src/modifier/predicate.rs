@@ -5,6 +5,8 @@ use super::*;
 pub enum Predicate {
     ReceivesCityStateBonus(crate::CityState),
     AtPeaceWithAllMajors,
+    PlayerEraAtLeast(Era),
+    OnOrAdjacentToCoast,
     Always,
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,

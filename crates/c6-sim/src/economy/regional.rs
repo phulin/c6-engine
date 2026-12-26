@@ -9,6 +9,17 @@ use c6_rules::{
 };
 use c6_state::{City, District, GameState};
 
+/// XP2's range grant attaches to the Industrial Zone, Entertainment Complex
+/// and Water Park families, the sources of all regional buildings and plants.
+pub(super) fn extra_range(s: &GameState, owner: c6_core::PlayerId, d: &District) -> u32 {
+    u32::from(d.extra_regional_range)
+        + if s.has_city_state_bonus(owner, c6_rules::CityState::MexicoCity) {
+            3
+        } else {
+            0
+        }
+}
+
 fn sources(
     r: &CompiledRules,
     s: &GameState,
@@ -42,7 +53,7 @@ fn sources(
                 if !d.completed
                     || d.pillaged
                     || s.board().geometry().distance(d.plot, dest.plot)
-                        > u32::from(regional.range) + u32::from(d.extra_regional_range)
+                        > u32::from(regional.range) + extra_range(s, source.owner, d)
                 {
                     continue;
                 }

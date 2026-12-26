@@ -13,6 +13,20 @@ pub(super) fn predicate_matches(
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
         Predicate::ReceivesCityStateBonus(kind) => state.has_city_state_bonus(ctx.player, *kind),
+        Predicate::PlayerEraAtLeast(era) => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.era >= *era),
+        Predicate::OnOrAdjacentToCoast => ctx.plot.is_some_and(|p| {
+            let b = state.board();
+            let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
+            coast(p)
+                || b.geometry()
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter_map(c6_core::PlotId::into_option)
+                    .any(coast)
+        }),
         Predicate::AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
             p.alive
                 && p.kind == c6_state::PlayerKind::Major

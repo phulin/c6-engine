@@ -269,3 +269,5 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         assert_eq!(production(w, city) - before, 200);
     });
 }
+#[path = "city_bonuses/local.rs"]
+mod local;

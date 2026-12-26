@@ -67,6 +67,37 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         ]),
         production,
     );
+    let seaport = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "seaport")
+        .unwrap()
+        .kind;
+    for building in [ids.lighthouse, ids.shipyard, seaport] {
+        city(
+            CityPower,
+            All(vec![HasBuilding(building), ReceivesCityStateBonus(Cardiff)]),
+            Add(2),
+        );
+    }
+    city(
+        Amenities,
+        All(vec![
+            HasDistrict(ids.commercial_hub),
+            ReceivesCityStateBonus(Muscat),
+        ]),
+        Add(1),
+    );
+    city(
+        GrowthPercent,
+        All(vec![HasDistrict(ids.campus), ReceivesCityStateBonus(Mitla)]),
+        AddPercent(15),
+    );
+    city(
+        DistrictYieldFlat,
+        All(vec![ReceivesCityStateBonus(NanMadol), OnOrAdjacentToCoast]),
+        AddYields(Yields::whole(0, 0, 0, 0, 2, 0)),
+    );
     let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
     for (class, requires) in [
         (
@@ -88,4 +119,28 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             GreatPersonPoints(class, 1),
         );
     }
+    for era in [Always, PlayerEraAtLeast(Era::Industrial)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Plot,
+            channel: YieldFlat,
+            predicate: All(vec![
+                Terrain(crate::Terrain::Coast),
+                era,
+                ReceivesCityStateBonus(Auckland),
+            ]),
+            op: AddYields(Yields::whole(0, 1, 0, 0, 0, 0)),
+        });
+    }
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Player,
+        channel: LocalYieldPercent,
+        predicate: ReceivesCityStateBonus(Antananarivo),
+        op: PerEarnedGreatPerson {
+            percent: Yields {
+                culture: 2,
+                ..Yields::ZERO
+            },
+            cap: 30,
+        },
+    });
 }

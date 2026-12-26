@@ -564,6 +564,27 @@ impl<'a> YieldBatch<'a> {
                         }
                     }
                 }
+                ModifierOp::PerEarnedGreatPerson { percent, cap } => {
+                    let n = state
+                        .great_people()
+                        .past
+                        .iter()
+                        .filter(|entry| {
+                            entry
+                                .recipient
+                                .is_some_and(|(owner, _)| owner == ctx.player)
+                        })
+                        .count() as i32;
+                    let capped = |v: i32| (v * n).min(cap);
+                    total += Yields {
+                        food: capped(percent.food),
+                        production: capped(percent.production),
+                        gold: capped(percent.gold),
+                        science: capped(percent.science),
+                        culture: capped(percent.culture),
+                        faith: capped(percent.faith),
+                    };
+                }
                 ModifierOp::PerImprovedResourceType(class, y) => {
                     // CountLocalResourceTypes limits candidates to the working
                     // city's three rings. An intact improvement suffices.

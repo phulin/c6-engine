@@ -398,6 +398,7 @@ pub enum ReligionMetric {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
+    PerEarnedGreatPerson { percent: Yields, cap: i32 },
     PerImprovedResourceType(Option<crate::ResourceClass>, Yields),
     PerHighestAllianceLevel(i32),
     PerTechCompletion(TechKind, i32),
@@ -473,6 +474,9 @@ impl ModifierDef {
         match self.op {
             PerHighestAllianceLevel(_) => {
                 self.target == TargetKind::City && self.channel == DistrictAdjacencyPercent
+            }
+            PerEarnedGreatPerson { .. } => {
+                self.target == TargetKind::Player && self.channel == LocalYieldPercent
             }
             PerImprovedResourceType(..) => {
                 self.target == TargetKind::City

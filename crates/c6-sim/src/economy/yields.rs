@@ -137,12 +137,32 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     };
     let b = state.board();
     // Water housing: Fresh Water 5, Coast 3, None 2.
-    let water = if b.has_fresh_water(city.plot) {
+    let water = if b.has_fresh_water(city.plot)
+        || state.has_city_state_bonus(city.owner, c6_rules::CityState::MohenjoDaro)
+    {
         500
     } else if b.is_coastal_land(city.plot) {
         300
     } else {
         200
+    };
+    // XP2 Growth::HasAqueduct checks the six adjacent plots even when
+    // the water housing bonus comes from a player effect.
+    let aqueduct = b
+        .geometry()
+        .neighbors_raw(city.plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .filter_map(|p| state.districts().get(b.district(p)?))
+        .any(|d| {
+            d.completed
+                && !d.pillaged
+                && rules.district(d.kind).role == c6_rules::DistrictRole::Aqueduct
+        });
+    let water = if aqueduct {
+        (water + 200).max(600)
+    } else {
+        water
     };
     let mut hundredths = water + 100 * i32::from(city.engineers.housing);
 
@@ -484,9 +504,8 @@ pub(super) fn opening_for_workers(
                         &ctx,
                     );
             }
-            if role == Neighborhood {
-                adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
-            }
+            // Direct district yield changes are separate from mirrored and scaled adjacency.
+            adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
             if adj.production != 0 {
                 adj.production += adj.production
                     * modifiers::sum_i32(
