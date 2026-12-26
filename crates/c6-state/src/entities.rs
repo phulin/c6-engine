@@ -399,6 +399,9 @@ pub struct Unit {
     pub hp: i16,
     pub movement: MovementPoints,
     pub movement_start: MovementPoints,
+    /// Extra cost paid when leaving a domain transition tile this turn.
+    #[serde(default, skip_serializing_if = "zero_movement")]
+    pub exit_cost: MovementPoints,
     pub has_moved: bool,
     pub attacks_remaining: u8,
     pub charges: u8,
@@ -414,6 +417,8 @@ pub struct Unit {
     /// Religion carried by religious units (Missionary/Apostle).
     pub religion: Option<ReligionId>,
 }
+
+fn zero_movement(mp: &MovementPoints) -> bool {mp.is_zero()}
 
 impl Unit {
     pub const MAX_HP: i16 = 100;

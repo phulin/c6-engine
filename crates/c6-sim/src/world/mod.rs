@@ -287,6 +287,7 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
             level: 0,
             promotions: Default::default(),
             formation: Default::default(),
+            exit_cost: Default::default(),
             fortified_turns: 0,
             embarked: false,
             standing_order: StandingOrder::None,

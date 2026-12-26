@@ -17,8 +17,13 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
     let Some(u) = state.units().get(unit_id) else {
         return MovementPoints::ZERO;
     };
+    allowance(rules,state,u,u.embarked)
+}
+
+fn allowance(rules:&CompiledRules,state:&GameState,u:&c6_state::Unit,embarked:bool)->MovementPoints {
+    let unit_id = u.id;
     let def = rules.unit(u.kind);
-    let base = if u.embarked { 2 } else { def.base_movement as u32 };
+    let base = if embarked { 2 } else { def.base_movement as u32 };
     let ctx = EvalContext::for_unit(u.owner, unit_id, u.plot);
     let bonus = modifiers::sum_i32(rules, state, TargetKind::Unit, Channel::MovementAllowance, &ctx);
     MovementPoints::from_whole(base).add_signed_whole(bonus)
@@ -295,12 +300,22 @@ pub fn evaluate_step(
 
 #[derive(Clone, Copy, Debug)]
 pub struct StepPlan {
+    pub exit_cost: MovementPoints,
     pub unit: UnitId,
     pub from: PlotId,
     pub to: PlotId,
     pub cost: MovementPoints,
     pub triggers_zoc: bool,
     pub next_embarked: bool,
+}
+
+/// Crossing to a slower domain leaves a one-step exit charge. Admission
+/// still uses the cost of entering the tile before that charge applies.
+fn transition_exit(rules:&CompiledRules, state:&GameState, unit:&c6_state::Unit,
+    embarked:bool, step:StepCost, available:MovementPoints)->MovementPoints {
+    if step.next_embarked != embarked && !step.triggers_zoc && step.cost < available {
+        available - allowance(rules,state,unit,step.next_embarked)
+    } else { MovementPoints::ZERO }
 }
 
 pub fn prepare_step(
@@ -350,17 +365,20 @@ fn prepare_directed_step(
     if unit.movement.is_zero() {
         return Err(MoveError::NoMovement);
     }
-    let step = evaluate_step(rules, state, runtime, unit_id, unit.plot, to, unit.embarked, swapping)?;
+    let mut step = evaluate_step(rules, state, runtime, unit_id, unit.plot, to, unit.embarked, swapping)?;
+    step.cost = step.cost + unit.exit_cost;
+    let exit_cost = transition_exit(rules, state, unit, unit.embarked, step, unit.movement);
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
         unit.movement_start
     } else {
-        MovementPoints::from_quarters(u32::MAX)
+        MovementPoints::MAX
     };
     if !unit.movement.can_enter(step.cost, allowance) {
         return Err(MoveError::InsufficientMovement);
     }
     Ok(StepPlan {
+        exit_cost,
         unit: unit_id,
         from: unit.plot,
         to,
@@ -432,6 +450,7 @@ pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
         u.acted_this_turn = true;
         u.fortified_turns = 0;
         u.embarked = plan.next_embarked;
+        u.exit_cost = plan.exit_cost;
     });
 
 }

@@ -3,31 +3,59 @@
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 
-/// Movement stored in exact quarter-points (`1.00 MP == 4`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+/// Q8 movement. JSON checkpoints keep the original quarter-point scale,
+/// including exact binary fractions for values between quarter-points.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MovementPoints(u32);
+
+impl Serialize for MovementPoints {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !serializer.is_human_readable() {
+            return serializer.serialize_u32(self.0);
+        }
+        if self.0 % 64 == 0 {
+            serializer.serialize_u32(self.quarters())
+        } else {
+            serializer.serialize_f64(self.0 as f64 / 64.0)
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for MovementPoints {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        if !de.is_human_readable() {
+            return u32::deserialize(de).map(Self);
+        }
+        let raw = f64::deserialize(de)? * 64.0;
+        if raw.fract() != 0.0 || !(0.0..=u32::MAX as f64).contains(&raw) {
+            return Err(serde::de::Error::custom("movement outside Q8 range"));
+        }
+        Ok(Self(raw as u32))
+    }
+}
 
 impl MovementPoints {
     pub const ZERO: Self = Self(0);
-    pub const QUARTER: Self = Self(1);
-    pub const HALF: Self = Self(2);
-    pub const THREE_QUARTERS: Self = Self(3);
-    pub const ONE: Self = Self(4);
+    pub const QUARTER: Self = Self(64);
+    pub const HALF: Self = Self(128);
+    pub const THREE_QUARTERS: Self = Self(192);
+    pub const ONE: Self = Self(256);
+    pub const MAX: Self = Self(u32::MAX);
 
-    #[inline]
-    pub const fn from_quarters(q: u32) -> Self {
-        Self(q)
+    pub const fn from_q8(raw: u32) -> Self {
+        Self(raw)
     }
-
-    #[inline]
-    pub const fn from_whole(whole: u32) -> Self {
-        Self(whole.saturating_mul(4))
-    }
-
-    #[inline]
-    pub const fn quarters(self) -> u32 {
+    pub const fn q8(self) -> u32 {
         self.0
+    }
+    pub const fn from_quarters(q: u32) -> Self {
+        Self(q.saturating_mul(64))
+    }
+    pub const fn from_whole(whole: u32) -> Self {
+        Self(whole.saturating_mul(256))
+    }
+    pub const fn quarters(self) -> u32 {
+        self.0 / 64
     }
 
     #[inline]
@@ -37,7 +65,7 @@ impl MovementPoints {
 
     #[inline]
     pub const fn add_signed_whole(self, delta: i32) -> Self {
-        let q = (self.0 as i64).saturating_add((delta as i64) * 4);
+        let q = (self.0 as i64).saturating_add((delta as i64) * 256);
         if q <= 0 {
             Self::ZERO
         } else if q > u32::MAX as i64 {
@@ -187,7 +215,9 @@ impl SubAssign for Yields {
 
 /// Road/Railroad tiers ordered by upgrade priority.
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub enum RouteTier {
     #[default]
     None = 0,

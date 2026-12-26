@@ -33,6 +33,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         level: 0,
         promotions: Default::default(),
         formation: Default::default(),
+        exit_cost: Default::default(),
         fortified_turns: 0,
         embarked: false,
         standing_order: StandingOrder::None,
@@ -936,3 +937,6 @@ mod air;
 
 #[path = "phase4/weapons.rs"]
 mod weapons;
+
+#[path = "phase4/movement.rs"]
+mod movement;

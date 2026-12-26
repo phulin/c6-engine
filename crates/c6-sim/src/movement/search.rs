@@ -24,11 +24,11 @@ pub fn reachable_plots(
         return Vec::new();
     }
     let plot_count = state.board().plot_count();
-    let max_quarters = unit.movement.quarters();
+    let max_q8 = unit.movement.q8();
     let unmoved_allowance = if !unit.has_moved {
         unit.movement_start
     } else {
-        MovementPoints::from_quarters(u32::MAX)
+        MovementPoints::MAX
     };
     let start = unit.plot;
     let start_embarked = unit.embarked;
@@ -37,6 +37,7 @@ pub fn reachable_plots(
     let stamp = runtime.scratch.reset_search(plot_count);
     runtime.scratch.stamp[start.index()] = stamp;
     runtime.scratch.g_cost[start.index()] = 0;
+    runtime.scratch.exit_cost[start.index()] = unit.exit_cost;
     runtime.scratch.heap.push(Reverse((0, 0, start)));
 
     let mut out = Vec::with_capacity(16);
@@ -45,7 +46,7 @@ pub fn reachable_plots(
         if spent > runtime.scratch.g_cost[cur.index()] {
             continue;
         }
-        let rem = MovementPoints::from_quarters(max_quarters.saturating_sub(spent));
+        let rem = MovementPoints::from_q8(max_q8.saturating_sub(spent));
         if cur != start {
             // Only emit plots where the unit can legally end (no friendly formation stack).
             let conflict = crate::movement::has_friendly_formation_conflict(
@@ -74,7 +75,7 @@ pub fn reachable_plots(
             let Some(next) = n.into_option() else {
                 continue;
             };
-            let Ok(step) = evaluate_step(
+            let Ok(mut step) = evaluate_step(
                 rules,
                 state,
                 runtime,
@@ -86,6 +87,7 @@ pub fn reachable_plots(
             ) else {
                 continue;
             };
+            step.cost = step.cost + runtime.scratch.exit_cost[cur.index()];
             let allowed = if cur == start {
                 rem.can_enter(step.cost, unmoved_allowance)
             } else {
@@ -95,14 +97,16 @@ pub fn reachable_plots(
                 continue;
             }
             let next_spent = if step.triggers_zoc || step.cost >= rem {
-                max_quarters
+                max_q8
             } else {
-                spent + step.cost.quarters()
+                spent + step.cost.q8()
             };
             let ni = next.index();
             if runtime.scratch.stamp[ni] != stamp || next_spent < runtime.scratch.g_cost[ni] {
                 runtime.scratch.stamp[ni] = stamp;
                 runtime.scratch.g_cost[ni] = next_spent;
+                runtime.scratch.exit_cost[ni] =
+                    super::transition_exit(rules, state, unit, cur_embarked, step, rem);
                 runtime.scratch.parent[ni] = cur;
                 runtime.scratch.heap.push(Reverse((next_spent, 0, next)));
             }
@@ -125,6 +129,9 @@ pub fn find_path(
 ) -> Option<Vec<PlotId>> {
     let unit = state.units().get(unit_id)?;
     let start = unit.plot;
+    if goal.index() >= state.board().plot_count() {
+        return None;
+    }
     if start == goal {
         return Some(Vec::new());
     }
@@ -140,8 +147,9 @@ pub fn find_path(
     let stamp = runtime.scratch.reset_search(plot_count);
     runtime.scratch.stamp[start.index()] = stamp;
     runtime.scratch.g_cost[start.index()] = 0;
+    runtime.scratch.exit_cost[start.index()] = unit.exit_cost;
     runtime.scratch.parent[start.index()] = PlotId::NONE;
-    let h0 = geom.distance(start, goal) * 4;
+    let h0 = geom.distance(start, goal) * MovementPoints::QUARTER.q8();
     runtime.scratch.heap.push(Reverse((h0, 0, start)));
 
     let mut expanded = 0usize;
@@ -176,7 +184,7 @@ pub fn find_path(
                 continue;
             }
             let allow_pass_through = next != goal;
-            let Ok(step) = evaluate_step(
+            let Ok(mut step) = evaluate_step(
                 rules,
                 state,
                 runtime,
@@ -188,13 +196,17 @@ pub fn find_path(
             ) else {
                 continue;
             };
-            let ng = g.saturating_add(step.cost.quarters());
+            step.cost = step.cost + runtime.scratch.exit_cost[cur.index()];
+            let ng = g.saturating_add(step.cost.q8());
             let ni = next.index();
             if runtime.scratch.stamp[ni] != stamp || ng < runtime.scratch.g_cost[ni] {
                 runtime.scratch.stamp[ni] = stamp;
                 runtime.scratch.g_cost[ni] = ng;
+                let rem = unit.movement - MovementPoints::from_q8(g);
+                runtime.scratch.exit_cost[ni] =
+                    super::transition_exit(rules, state, unit, cur_embarked, step, rem);
                 runtime.scratch.parent[ni] = cur;
-                let f = ng.saturating_add(geom.distance(next, goal) * 4);
+                let f = ng.saturating_add(geom.distance(next, goal) * MovementPoints::QUARTER.q8());
                 runtime.scratch.heap.push(Reverse((f, ng, next)));
             }
         }

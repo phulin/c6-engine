@@ -132,7 +132,7 @@ pub fn prepare_pillage(
     let allowance = if !unit.has_moved {
         unit.movement_start
     } else {
-        MovementPoints::from_quarters(u32::MAX)
+        MovementPoints::MAX
     };
     if !unit.movement.can_enter(cost, allowance) {
         return Err("insufficient movement to pillage");

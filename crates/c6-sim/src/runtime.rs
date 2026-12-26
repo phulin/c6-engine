@@ -15,6 +15,7 @@ pub struct SearchScratch {
     pub stamp: Vec<u32>,
     pub current_stamp: u32,
     pub g_cost: Vec<u32>,
+    pub exit_cost: Vec<c6_core::MovementPoints>,
     pub parent: Vec<PlotId>,
     pub heap: BinaryHeap<Reverse<(u32, u32, PlotId)>>,
     pub sight_buf: BitSet,
@@ -27,6 +28,7 @@ impl SearchScratch {
             stamp: vec![0; plot_count],
             current_stamp: 0,
             g_cost: vec![u32::MAX; plot_count],
+            exit_cost: vec![c6_core::MovementPoints::ZERO; plot_count],
             parent: vec![PlotId::NONE; plot_count],
             heap: BinaryHeap::with_capacity(256),
             sight_buf: BitSet::new(plot_count),
@@ -39,6 +41,7 @@ impl SearchScratch {
         if self.stamp.len() != plot_count {
             self.stamp.resize(plot_count, 0);
             self.g_cost.resize(plot_count, u32::MAX);
+            self.exit_cost.resize(plot_count,c6_core::MovementPoints::ZERO);
             self.parent.resize(plot_count, PlotId::NONE);
         }
         self.current_stamp = self.current_stamp.wrapping_add(1);

@@ -381,6 +381,7 @@ impl Simulator {
                             level: 0,
                             promotions: Default::default(),
                             formation: Default::default(),
+                            exit_cost: Default::default(),
                             fortified_turns: 0,
                             embarked: false,
                             standing_order: StandingOrder::None,
@@ -614,6 +615,7 @@ impl Simulator {
                 }
                 u.movement = max_mp;
                 u.movement_start = max_mp;
+                u.exit_cost = MovementPoints::ZERO;
                 u.has_moved = false;
                 u.attacks_remaining = attacks;
                 u.acted_this_turn = false;
