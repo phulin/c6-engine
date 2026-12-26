@@ -407,7 +407,7 @@ impl MinorSeat {
             }
             // XP2 plans turn-one movement only for sources that have not
             // moved. Scouts, home garrisons and aircraft never reposition here.
-            if !self.activation.planned
+            if self.activation.batch == super::MovementBatch::PlanMovement
                 && u.attacks_remaining > 0
                 && def.domain != Domain::Air
                 && !matches!(order, Some(Garrison { .. }))
@@ -449,7 +449,7 @@ impl MinorSeat {
         } else {
             Priority::Safety
         };
-        if !self.activation.planned
+        if self.activation.batch == super::MovementBatch::PlanMovement
             && tier > safety
             && let Some(cmd) = self.shelter(v, targets, q)
         {

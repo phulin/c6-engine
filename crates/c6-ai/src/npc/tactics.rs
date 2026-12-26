@@ -29,25 +29,39 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
+    pub phase: super::ActivationPhase,
+    pub(super) review: super::dispatch::Review,
+    pub(super) cursor: usize,
     pub(super) economy: super::production::EconomicActivation,
     pub(super) turn: Option<u32>,
-    pub(super) planned: bool,
+    batch: MovementBatch,
     // Reversed for pop(). A step is valid only from its expected origin.
     steps: Vec<(UnitId, PlotId, PlotId, Option<Mission>)>,
     // Sparse routes keyed by the number of steps left after popping.
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
     sheltered: Vec<PlotId>,
-    rampage_complete: bool,
     volley: attacks::Volley,
     exploration: exploration::Exploration,
     field_orders: attacks::FieldOrders,
     pending: Option<PendingStep>,
 }
 
+// Invalidating an obsolete mission starts a new movement batch without
+// rewinding the activation or replaying previous economic and combat phases.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+enum MovementBatch {
+    #[default]
+    PlanMovement,
+    Travel,
+    PlanExploration,
+    Scout,
+    Complete,
+}
+
 impl Activation {
     pub(super) fn replan(&mut self) {
-        self.planned = false;
+        self.batch = MovementBatch::PlanMovement;
         self.steps.clear();
         self.transits.clear();
         self.volley = Default::default();
@@ -67,6 +81,7 @@ impl Activation {
 /// sight, flanking, support and promotion changes always use the live view.
 #[derive(Debug, Default)]
 pub(super) struct Targets {
+    observed: Option<(PlayerId, u32)>,
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
@@ -75,7 +90,12 @@ pub(super) struct Targets {
 }
 
 impl Targets {
+    pub(super) fn invalidate(&mut self) {
+        self.observed = None;
+    }
+
     fn refresh(&mut self, v: &PlayerView<'_>) {
+        self.observed = Some((v.actor(), v.turn()));
         let shape = (v.map_width(), v.map_height(), v.wraps_x());
         let mut changed = self.shape != shape;
         self.shape = shape;
@@ -136,85 +156,134 @@ impl MinorSeat {
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
+        review: bool,
     ) -> Command {
-        targets.refresh(v);
-        if !self.activation.rampage_complete
-            && v.player().kind == c6_state::PlayerKind::Barbarian
-            && let Some(command) = self.rampage(v, targets, scratch)
+        use super::ActivationPhase::*;
+        let phase = self.activation.phase;
+        // A restored driver starts without observation caches. The cache
+        // determines only what to rebuild, never which phases to run.
+        if (phase < Fortify || review) && targets.observed != Some((v.actor(), v.turn())) {
+            targets.refresh(v);
+        }
+        // Workers and movement can expose a target or bring it in range.
+        // Finish the reaction without restarting the interrupted phase.
+        if review
+            && phase > Combat
+            && let Some(cmd) = self.choose_action(v, targets, scratch)
         {
-            return command;
-        }
-        if let Some(command) = self.choose_action(v, targets, scratch) {
-            return command;
-        }
-        if v.player().kind == c6_state::PlayerKind::CityState
-            && let Some(command) = self
-                .development
-                .choose_worker(&mut self.activation, v, scratch)
-        {
-            return command;
-        }
-        if !self.activation.planned {
-            if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
-                return cmd;
-            }
-            self.activation.planned = true;
+            return cmd;
         }
         loop {
-            while let Some((unit, from, to, assignment)) = self.activation.steps.pop() {
-                let route = self
-                    .activation
-                    .transits
-                    .last()
-                    .is_some_and(|(n, _)| *n == self.activation.steps.len())
-                    .then(|| self.activation.transits.pop())
-                    .flatten();
-                if v.player().kind == c6_state::PlayerKind::Barbarian
-                    && TacticalOrder::for_unit(v, &[], unit).and_then(|o| o.key()) != assignment
-                {
-                    self.activation.replan();
-                    if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+            self.activation.phase = match self.activation.phase {
+                Rampage => {
+                    if let Some(cmd) = self.rampage(v, targets, scratch) {
                         return cmd;
                     }
-                    self.activation.planned = true;
-                    continue;
+                    Combat
                 }
-                if self.activation.done.contains(&unit)
-                    || !v
-                        .own_unit(unit)
-                        .is_some_and(|u| u.plot == from && !u.movement.is_zero())
-                {
-                    continue;
+                Combat => {
+                    if let Some(cmd) = self.choose_action(v, targets, scratch) {
+                        return cmd;
+                    }
+                    Workers
                 }
-                if let Some((_, via)) = route {
-                    return Command::Movement(MovementOrder::MoveVia {
-                        unit,
-                        via,
-                        destination: to,
-                    });
+                Workers => {
+                    if v.player().kind == c6_state::PlayerKind::CityState
+                        && let Some(cmd) =
+                            self.development
+                                .choose_worker(&mut self.activation, v, scratch)
+                    {
+                        return cmd;
+                    }
+                    Movement
                 }
-                if v.distance(from, to) == 1 && v.can_step(unit, to) {
-                    return Command::Movement(MovementOrder::MoveUnit { unit, to });
+                Movement | Exploration => match self.activation.batch {
+                    MovementBatch::PlanMovement => {
+                        if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+                            return cmd;
+                        }
+                        self.activation.batch = MovementBatch::Travel;
+                        self.activation.phase
+                    }
+                    MovementBatch::Travel | MovementBatch::Scout => {
+                        if let Some(cmd) = self.next_move(v) {
+                            return cmd;
+                        }
+                        if self.activation.batch == MovementBatch::PlanMovement {
+                            continue; // A queued mission has changed.
+                        }
+                        self.activation.batch = MovementBatch::PlanExploration;
+                        Exploration
+                    }
+                    MovementBatch::PlanExploration => {
+                        if self.explore(v, scratch) {
+                            self.activation.batch = MovementBatch::Scout;
+                            Exploration
+                        } else {
+                            self.activation.batch = MovementBatch::Complete;
+                            Fortify
+                        }
+                    }
+                    MovementBatch::Complete => Fortify,
+                },
+                Fortify => {
+                    while let Some(&unit) = v.player().units.get(self.activation.cursor) {
+                        self.activation.cursor += 1;
+                        let Some(u) = v.own_unit(unit) else { continue };
+                        if !u.movement.is_zero()
+                            && !u.has_moved
+                            && self.activation.available(unit)
+                            && u.standing_order != StandingOrder::Fortify
+                            && v.rules().unit(u.kind).is_combat()
+                        {
+                            self.activation.done.push(unit);
+                            return Command::Movement(MovementOrder::FortifyUnit { unit });
+                        }
+                    }
+                    End
                 }
-            }
-            if !self.explore(v, scratch) {
-                break;
+                End => return Command::EndTurn,
+                _ => unreachable!("non-tactical phase"),
             }
         }
-        for (unit, u) in v.owned_units() {
-            if !u.movement.is_zero()
-                && !u.has_moved
-                && !self.activation.done.contains(&unit)
-                && u.standing_order != StandingOrder::Fortify
-                && v.rules().unit(u.kind).is_combat()
-            {
-                self.activation.done.push(unit);
-                return Command::Movement(MovementOrder::FortifyUnit { unit });
-            }
-        }
-        Command::EndTurn
     }
 
+    fn next_move(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+        while let Some((unit, from, to, assignment)) = self.activation.steps.pop() {
+            let route = self
+                .activation
+                .transits
+                .last()
+                .is_some_and(|(n, _)| *n == self.activation.steps.len())
+                .then(|| self.activation.transits.pop())
+                .flatten();
+            if v.player().kind == c6_state::PlayerKind::Barbarian
+                && TacticalOrder::for_unit(v, &[], unit).and_then(|o| o.key()) != assignment
+            {
+                self.activation.replan();
+                return None;
+            }
+            if self.activation.done.contains(&unit)
+                || !v
+                    .own_unit(unit)
+                    .is_some_and(|u| u.plot == from && !u.movement.is_zero())
+            {
+                continue;
+            }
+            if let Some((_, via)) = route {
+                return Some(Command::Movement(MovementOrder::MoveVia {
+                    unit,
+                    via,
+                    destination: to,
+                }));
+            }
+            if v.distance(from, to) == 1 && v.can_step(unit, to) {
+                return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
+            }
+        }
+
+        None
+    }
     fn plan_moves(
         &mut self,
         v: &PlayerView<'_>,

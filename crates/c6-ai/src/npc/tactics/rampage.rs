@@ -134,7 +134,6 @@ impl MinorSeat {
         if let Some(q) = queries {
             *scratch = q.into_scratch(None);
         }
-        self.activation.rampage_complete = command.is_none();
         command
     }
 }

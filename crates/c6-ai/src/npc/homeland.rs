@@ -3,6 +3,7 @@
 use super::{NpcOperation, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId, UnitKind};
 use c6_rules::{Domain, UnitClass};
+use c6_sim::movement::{SpatialQueries, SpatialScratch};
 use c6_sim::{MovementOrder, ProgressionOrder};
 use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
@@ -164,8 +165,8 @@ fn reserve_garrison(
     home_plot: PlotId,
     available: &mut Vec<&Unit>,
     ops: &mut Vec<NpcOperation>,
+    q: &mut SpatialQueries<'_>,
 ) {
-    let mut q = v.spatial_queries();
     let guard = available.iter().find(|u| u.plot == home_plot).map(|u| u.id);
     let mut best = None;
     let mut rating = None;
@@ -192,7 +193,12 @@ fn reserve_garrison(
     }
 }
 
-pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut Vec<Sighting>) {
+pub(super) fn plan(
+    v: &PlayerView<'_>,
+    ops: &mut Vec<NpcOperation>,
+    memory: &mut Vec<Sighting>,
+    scratch: &mut SpatialScratch,
+) {
     observe(v, memory);
     memory.sort_by_key(|s| s.owner);
     let mut homes: Vec<_> = v
@@ -202,6 +208,7 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
     if homes.is_empty() {
         return;
     }
+    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
     homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
     let mut troops: Vec<_> = v
         .owned_units()
@@ -259,7 +266,7 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
         .iter()
         .filter(|h| h.threat.is_some() || h.defenders > 0)
     {
-        reserve_garrison(v, h.city.plot, &mut troops, ops);
+        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
     }
     for h in &homes {
         let home_plot = h.city.plot;
@@ -288,7 +295,7 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
         .iter()
         .filter(|h| h.threat.is_none() && h.defenders == 0)
     {
-        reserve_garrison(v, h.city.plot, &mut troops, ops);
+        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
     }
     for h in &homes {
         let units = troops
@@ -308,10 +315,17 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
             });
         }
     }
+    *scratch = q.into_scratch(None);
 }
 
-pub(super) fn garrison_move(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<MovementOrder> {
-    for op in ops {
+pub(super) fn garrison_move(
+    v: &PlayerView<'_>,
+    ops: &[NpcOperation],
+    scratch: &mut SpatialScratch,
+    cursor: &mut usize,
+) -> Option<MovementOrder> {
+    while let Some(op) = ops.get(*cursor) {
+        *cursor += 1;
         let &Garrison { home_plot, unit } = op else {
             continue;
         };
@@ -336,11 +350,10 @@ pub(super) fn garrison_move(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<
                 to: home_plot,
             });
         }
-        if v.spatial_queries()
-            .reach(unit, 1)
-            .iter()
-            .any(|a| a.plot == home_plot)
-        {
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let reachable = q.reach(unit, 1).iter().any(|a| a.plot == home_plot);
+        *scratch = q.into_scratch(None);
+        if reachable {
             return Some(MovementOrder::MoveTo {
                 unit,
                 destination: home_plot,
@@ -350,15 +363,20 @@ pub(super) fn garrison_move(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<
     None
 }
 
-pub(super) fn mobilize(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<c6_sim::RaidOrder> {
-    ops.iter().find_map(|op| {
+pub(super) fn mobilize(
+    v: &PlayerView<'_>,
+    ops: &[NpcOperation],
+    cursor: &mut usize,
+) -> Option<c6_sim::RaidOrder> {
+    ops[*cursor..].iter().find_map(|op| {
+        *cursor += 1;
         let FreeCityAssault {
             home_city, units, ..
         } = op
         else {
             return None;
         };
-        let (_, city) = v.owned_cities().find(|(id, _)| id == home_city)?;
+        let city = v.own_city(*home_city)?;
         let raid = city.identity.independent.as_ref()?.retaliation.as_ref()?;
         raid.members
             .is_none()

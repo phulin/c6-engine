@@ -1,12 +1,12 @@
-//! Unified NPC Driver for Barbarians, City-States, and Free Cities.
-//!
-//! Tribal assignments come directly from the current PlayerView. Minor seats
-//! persist their independent allocations and outstanding commands.
+//! The NPC driver makes decisions from the acting player's view. Each seat
+//! preserves its own plans and phase. Query buffers live only in the driver.
 
 mod production;
 use c6_sim::{CityOrder, UnitOrder};
 pub(crate) mod development;
+mod dispatch;
 mod homeland;
+pub use dispatch::ActivationPhase;
 pub use homeland::Sighting;
 mod orders;
 pub use orders::TacticalOrder;
@@ -123,99 +123,13 @@ impl NpcDriver {
     pub fn state(&self) -> &NpcAiState {
         &self.state
     }
-
-    /// Unified tactical + homeland decision step for Barbarians, City-States, and Free Cities.
-    pub fn choose_command(&mut self, view: &PlayerView<'_>, rng: &mut Rng) -> Command {
-        if let Some(city) = view.pending_capture() {
-            return Command::City(CityOrder::ResolveCapture {
-                city,
-                disposition: c6_sim::CaptureDisposition::Keep,
-            });
-        }
-        let kind = view.player().kind;
-        let seat = self.state.seat_mut(view.actor());
-        if seat.activation.turn == Some(view.turn())
-            && let Some(cmd) =
-                seat.activation
-                    .next_pending(view, &mut self.targets, &seat.operations)
-        {
-            return cmd;
-        }
-        // 1. City-States: found initial city immediately if they have a Settler.
-        if kind == PlayerKind::CityState {
-            for (uid, u) in view.owned_units() {
-                if view.rules().unit(u.kind).flags.can_found_city && view.can_found_city(uid) {
-                    return Command::Unit(UnitOrder::FoundCity {
-                        settler: uid,
-                        name: view.player().name.clone(),
-                    });
-                }
-            }
-        }
-        if seat.activation.turn != Some(view.turn()) {
-            seat.activation = Activation::new(view.turn());
-            seat.plan(view);
-            if kind == PlayerKind::CityState {
-                production::plan(view, &mut seat.development, rng);
-            }
-        }
-
-        if kind == PlayerKind::Barbarian
-            && let Some(command) = seat.tribe_command(view, &mut self.barbarian)
-        {
-            return command;
-        }
-
-        if matches!(kind, PlayerKind::CityState | PlayerKind::FreeCities) {
-            if let Some(order) = homeland::research(view, rng) {
-                return Command::Progression(order);
-            }
-            if kind == PlayerKind::FreeCities
-                && let Some(cmd) = homeland::mobilize(view, &seat.operations)
-            {
-                return Command::Raid(cmd);
-            }
-            if kind == PlayerKind::CityState {
-                if let Some(command) = production::choose(
-                    view,
-                    &mut seat.development,
-                    &mut seat.savings,
-                    &seat.observations,
-                    &mut seat.activation.economy,
-                ) {
-                    return command;
-                }
-            } else {
-                for (city, c) in view.owned_cities() {
-                    if c.queue.is_empty()
-                        && let Some(item) = homeland::production(view, c)
-                    {
-                        return Command::City(CityOrder::SetProduction { city, item });
-                    }
-                }
-            }
-            if let Some(cmd) = homeland::garrison_move(view, &seat.operations) {
-                return Command::Movement(cmd);
-            }
-            if let Some(strike) = tactics::defensive_strike(view) {
-                return strike;
-            }
-        }
-
-        let scratch = if kind == PlayerKind::Barbarian {
-            &mut self.barbarian
-        } else {
-            &mut self.spatial
-        };
-        seat.tactics(view, rng, scratch, &mut self.targets)
-    }
 }
 
 impl MinorSeat {
-    fn plan(&mut self, view: &PlayerView<'_>) {
+    fn plan(&mut self, view: &PlayerView<'_>, scratch: &mut c6_sim::movement::SpatialScratch) {
         self.operations.clear();
         if view.player().kind != PlayerKind::Barbarian {
-            homeland::plan(view, &mut self.operations, &mut self.observations);
+            homeland::plan(view, &mut self.operations, &mut self.observations, scratch);
         }
     }
 }
