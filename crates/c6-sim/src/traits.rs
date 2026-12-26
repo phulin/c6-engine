@@ -1,7 +1,7 @@
 //! Start, settlement and combat triggers use the same active sources and
 //! predicates as continuous modifiers. Only the effect application writes state.
 use crate::modifiers::{self, EvalContext};
-use c6_core::{CityId, PlayerId, UnitId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
 use c6_rules::{CompiledRules, Grant, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
 use c6_state::WorldMut;
@@ -46,6 +46,56 @@ pub fn found(
     );
 }
 
+pub(crate) fn acquired(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+    apply(
+        rules,
+        w,
+        EvalContext::for_city(owner, city),
+        Event::Acquired(city),
+    );
+}
+
+pub(crate) fn route_started(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    origin: CityId,
+    destination: CityId,
+) {
+    let mut ctx = EvalContext::for_city(owner, origin);
+    ctx.plot = w.state().cities().get(destination).map(|c| c.plot);
+    apply(rules, w, ctx, Event::Route(destination));
+}
+
+pub(crate) fn trader_moved(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    unit: UnitId,
+    plot: PlotId,
+) {
+    apply(
+        rules,
+        w,
+        EvalContext::for_unit(owner, unit, plot),
+        Event::TraderMoved(plot),
+    );
+}
+
+pub(crate) fn researched(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    tech: TechKind,
+) {
+    apply(
+        rules,
+        w,
+        EvalContext::for_player(owner),
+        Event::Research(tech),
+    );
+}
+
 pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     let victor = w.state().units().get(winner).unwrap();
     let defeated = w.state().units().get(loser).unwrap();
@@ -76,6 +126,10 @@ pub(crate) fn camp(
 #[derive(Clone, Copy)]
 enum Event {
     Start,
+    Acquired(CityId),
+    Route(CityId),
+    TraderMoved(PlotId),
+    Research(TechKind),
     Found(CityId, bool),
     Kill(UnitId, i32),
     Camp(Option<UnitId>),
@@ -86,6 +140,10 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let hook = match event {
         Event::Start => ModifierHook::GameStart,
+        Event::Acquired(_) => ModifierHook::CityAcquired,
+        Event::Route(_) => ModifierHook::RouteStarted,
+        Event::TraderMoved(_) => ModifierHook::TraderMoved,
+        Event::Research(_) => ModifierHook::TechCompleted,
         Event::Found(..) => ModifierHook::CityFounded,
         Event::Kill(..) => ModifierHook::UnitDefeated,
         Event::Camp(..) => ModifierHook::CampCleared,
@@ -103,6 +161,30 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             }
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);
+            }
+            (Event::Acquired(city), Grant::TradingPost)
+            | (Event::Route(city), Grant::DestinationPost) => {
+                w.edit_city(city, |c| {
+                    c.trading_posts.insert(owner.index());
+                });
+            }
+            (Event::Acquired(city), Grant::CapitalRoad) => {
+                crate::economy::trade::connect_capital(rules, w, owner, city)
+            }
+            (Event::TraderMoved(plot), Grant::AnnexTradePlot(radius)) => {
+                crate::economy::trade::annex(rules, w, owner, plot, radius)
+            }
+            (Event::Research(tech), Grant::ResearchUnit(required, kind)) => {
+                if tech == required
+                    && let Some(capital) = w
+                        .state()
+                        .players()
+                        .get(owner)
+                        .and_then(|p| p.capital.into_option())
+                {
+                    let runtime = crate::SimRuntime::rebuild(w.state());
+                    crate::economy::construction::grant_unit(rules, w, &runtime, capital, kind);
+                }
             }
             (Event::Found(city, _), Grant::FoundBuilding(b)) => w.add_city_building(city, b),
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {

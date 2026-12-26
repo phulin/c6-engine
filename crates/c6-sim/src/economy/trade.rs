@@ -1,13 +1,14 @@
 //! Domestic and international Trade Routes: capacity, yields, road building,
 //! per-turn progression, and automatic war cancellation.
 
+mod income;
 mod path;
 mod travel;
-use c6_core::{CityId, PlayerId, TradeRouteId, UnitId, Yields};
+use c6_core::{CityId, PlayerId, TradeRouteId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
-pub(crate) use travel::apply_establish_route;
 pub use travel::settle_routes;
+pub(crate) use travel::{annex, apply_establish_route, connect_capital};
 
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
@@ -51,65 +52,11 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
     cap
 }
 
-/// Recurring yields granted to `origin` by a trade route to `destination` (data-driven from `DistrictDef`).
-pub fn route_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    origin: CityId,
-    destination: CityId,
-) -> Yields {
-    let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination))
-    else {
-        return Yields::ZERO;
-    };
-    let domestic = orig.owner == dest.owner;
-    let mut total = Yields::ZERO;
-    for &did in &dest.districts {
-        if let Some(d) = state.districts().get(did)
-            && d.completed
-            && !d.pillaged
-        {
-            let def = rules.district(d.kind);
-            total += if domestic {
-                def.trade_domestic_yields
-            } else {
-                def.trade_intl_yields
-            };
-        }
-    }
-    total + route_modifiers(rules, state, orig, dest, c6_rules::Channel::TradeSent)
-}
+use income::route_modifiers;
+pub use income::{city_trade_route_yields, route_yields};
 
-fn route_modifiers(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &c6_state::City,
-    partner: &c6_state::City,
-    channel: c6_rules::Channel,
-) -> Yields {
-    let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-    ctx.plot = Some(partner.plot);
-    crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
-}
-
-/// Sum all active trade route yields arriving at `city_id` (as origin).
-pub fn city_trade_route_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> Yields {
-    let mut total = Yields::ZERO;
-    for (_, r) in state.trade_routes().iter() {
-        if r.origin == city_id {
-            total += route_yields(rules, state, r.origin, r.destination);
-        } else if r.destination == city_id
-            && let (Some(dest), Some(orig)) =
-                (state.cities().get(city_id), state.cities().get(r.origin))
-        {
-            total += route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
-        }
-    }
-    total
+fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> bool {
+    city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
 }
 
 pub fn is_active_trader(state: &GameState, unit: UnitId) -> bool {
@@ -151,7 +98,7 @@ pub fn legal_destinations(
     let Ok(origin) = origin(rules, state, actor, trader) else {
         return Vec::new();
     };
-    let mut search = path::Search::new(rules, state, actor, trader, origin);
+    let mut search = path::Search::new(rules, state, actor, origin);
     state
         .cities()
         .ids()
@@ -177,7 +124,7 @@ pub fn prepare_route(
     destination: CityId,
 ) -> Result<TradeRoute, &'static str> {
     let origin = origin(rules, state, actor, trader)?;
-    let mut search = path::Search::new(rules, state, actor, trader, origin);
+    let mut search = path::Search::new(rules, state, actor, origin);
     search.find(destination)?;
     Ok(TradeRoute {
         owner: actor,
@@ -249,7 +196,7 @@ pub(crate) fn plunder_gold(
             state.cities().get(route.destination),
         )
     {
-        let yields = route_yields(rules, state, route.origin, route.destination)
+        let yields = income::origin_yields(rules, state, origin, destination, &route.path)
             + route_modifiers(
                 rules,
                 state,

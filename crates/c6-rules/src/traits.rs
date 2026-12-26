@@ -62,6 +62,12 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Rome => vec![
+            ModifierDef::grant(TradingPost, Always),
+            ModifierDef::grant(CapitalRoad, Always),
+            effect(City, TradePost, FriendlyTerritory, AddYields(gold)),
+        ],
+        C::Mongolia => vec![ModifierDef::grant(DestinationPost, Always)],
         C::Arabia => vec![effect(
             City,
             YieldFlat,
@@ -117,7 +123,17 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             river(D::TheaterSquare, culture + culture),
         ],
         C::Georgia => vec![city(BuildingProductionPercent, ProducingWalls, 50)],
-        C::Cree => vec![effect(Player, TradeCapacity, HasTech(ids.pottery), Add(1))],
+        C::Cree => vec![
+            effect(
+                Player,
+                TradeCapacity,
+                All(vec![HasTech(ids.pottery), HasCapital]),
+                Add(1),
+            ),
+            ModifierDef::grant(ResearchUnit(ids.pottery, ids.trader), HasCapital),
+            ModifierDef::grant(CapitalUnit(ids.trader), HasTech(ids.pottery)),
+            ModifierDef::grant(AnnexTradePlot(3), Always),
+        ],
         C::Scotland => vec![local(HappyCity, 5, 5, 0)],
         C::Zulu => vec![city(GarrisonLoyalty, Always, 3)],
         C::Canada => vec![
@@ -177,6 +193,25 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Poundmaker => [ids.camp, ids.pasture]
+            .into_iter()
+            .flat_map(|improvement| {
+                [
+                    effect(
+                        City,
+                        TradeSent,
+                        Always,
+                        PerDestinationImprovement(improvement, food),
+                    ),
+                    effect(
+                        City,
+                        TradeReceived,
+                        Always,
+                        PerDestinationImprovement(improvement, gold),
+                    ),
+                ]
+            })
+            .collect(),
         Leader::Pachacuti => vec![effect(
             City,
             TradeSent,

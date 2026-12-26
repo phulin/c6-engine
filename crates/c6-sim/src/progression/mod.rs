@@ -89,7 +89,8 @@ pub fn boost_tech(
     let mut new_era = false;
     let slot = &mut p.tech_progress[tech.index()];
     *slot = (*slot + boost).min(cost);
-    if *slot >= cost {
+    let completed = *slot >= cost;
+    if completed {
         p.techs.insert(tech.index());
         if p.current_tech == Some(tech) {
             p.current_tech = None;
@@ -100,6 +101,9 @@ pub fn boost_tech(
         }
     }
     drop(p);
+    if completed {
+        crate::traits::researched(rules, world, actor, tech);
+    }
     if new_era {
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
@@ -203,7 +207,12 @@ pub fn credit_science(
     if new_era {
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
-    if completed { Some(tech) } else { None }
+    if completed {
+        crate::traits::researched(rules, world, actor, tech);
+        Some(tech)
+    } else {
+        None
+    }
 }
 
 /// Credit turn culture to `actor`'s active civic. Returns `Some(completed_civic)`.

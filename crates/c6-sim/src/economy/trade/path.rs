@@ -2,7 +2,7 @@
 //! movement points, military occupation, and open borders.
 use super::{LAND_TRADE_RANGE, SEA_TRADE_RANGE};
 use crate::movement::infrastructure::{bridge, canal};
-use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier, UnitId};
+use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
 
@@ -49,17 +49,13 @@ impl<'a> Search<'a> {
         rules: &'a CompiledRules,
         state: &'a GameState,
         actor: PlayerId,
-        trader: UnitId,
         origin: CityId,
     ) -> Self {
         let player = state
             .players()
             .get(actor)
             .expect("owner of validated trader");
-        let early = state
-            .units()
-            .get(trader)
-            .and_then(|u| rules.unit(u.kind).early_embark);
+        let early = rules.trader_embark_tech;
         let water = rules.embark_tech.is_some_and(|t| player.has_tech(t))
             || early.is_some_and(|t| player.has_tech(t));
         Self {
@@ -114,7 +110,9 @@ impl<'a> Search<'a> {
     }
 
     fn revealed(&self, p: PlotId) -> bool {
-        self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
+        self.player.kind != PlayerKind::Major
+            || self.player.discovered.contains(p.index())
+            || self.state.board().owner(p) == Some(self.player.id)
     }
 
     fn tile(&self, p: PlotId) -> Option<Tile> {
@@ -239,10 +237,11 @@ impl<'a> Search<'a> {
             let prev = self.labels[p.index()];
             let refill = src.station.is_some_and(|id| {
                 id == self.origin
-                    || self.state.cities().get(id).is_some_and(|c| {
-                        c.trading_posts.contains(self.player.id.index())
-                            && !self.state.is_at_war(self.player.id, c.owner)
-                    })
+                    || self
+                        .state
+                        .cities()
+                        .get(id)
+                        .is_some_and(|c| super::active_post(self.state, c, self.player.id))
             });
             let exits = if src.tunnel {
                 self.exits(p)

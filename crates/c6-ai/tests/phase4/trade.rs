@@ -183,3 +183,241 @@ fn duplicate_outgoing_route_is_blocked_and_rail_is_preserved() {
     assert_eq!(sim.state().board().route(plot(3)), RouteTier::Railroad);
     assert!(!allowed(&sim, second, dest));
 }
+
+fn income(sim: &Simulator, city: CityId) -> c6_core::Yields {
+    economy::trade::city_trade_route_yields(sim.rules(), sim.state(), city)
+}
+
+#[test]
+fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
+    let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let t = setup(w, 8);
+        w.set_route(plot(2), RouteTier::Railroad);
+        w.set_route(plot(3), RouteTier::Railroad);
+        w.edit_city(t.1, |c| {
+            c.trading_posts.insert(A.index());
+        });
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
+        t
+    });
+    // One rail tile after origin, seven total tiles. 2 / 7 = 73 / 256.
+    // District 3, post 1, Cleopatra 4, and 3 * 73 / 256.
+    let preview = economy::trade::route_yields(sim.rules(), sim.state(), origin, dest);
+    assert_eq!(preview.gold, 885);
+    send(&mut sim, trader, dest);
+    assert_eq!(income(&sim, origin), preview);
+}
+
+#[test]
+fn sea_and_portal_bonuses_are_capped_at_district_gold() {
+    let (rules, ids) = stock_rules();
+    for water in [false, true] {
+        let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let t = setup(w, 12);
+            for x in 3..12 {
+                if water {
+                    w.set_terrain(plot(x), Terrain::Coast, false);
+                } else {
+                    w.set_terrain(plot(x), Terrain::Mountain, false);
+                }
+            }
+            if water {
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(rules.unit(ids.trader).early_embark.unwrap().index());
+            } else {
+                for x in [3, 11] {
+                    w.set_improvement(plot(x), ids.mountain_tunnel);
+                }
+            }
+            t
+        });
+        send(&mut sim, trader, dest);
+        if !water {
+            assert_eq!(
+                sim.state().trade_routes().iter().next().unwrap().1.path,
+                [plot(2), plot(3), plot(11), plot(12)]
+            );
+        }
+        assert_eq!(income(&sim, start).gold, 600);
+    }
+}
+
+#[test]
+fn completed_district_keeps_trade_yield_when_pillaged() {
+    for (complete, expected) in [(false, 0), (true, 100)] {
+        let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let t = setup(w, 8);
+            w.insert_district(c6_state::District {
+                id: c6_core::DistrictId::NONE,
+                city: t.1,
+                kind: stock_rules().1.campus,
+                plot: plot(9),
+                completed: complete,
+                pillaged: true,
+                hp: 0,
+                max_hp: 0,
+                outer_hp: 0,
+                outer_max_hp: 0,
+                last_strike_turn: None,
+            });
+            t
+        });
+        send(&mut sim, trader, dest);
+        assert_eq!(income(&sim, start).science, expected);
+    }
+}
+
+#[test]
+fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_origin() {
+    let (mut sim, ((start, dest, trader), mid)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Trajan);
+        let t = setup(w, 18);
+        let mid = found(w, A, 10);
+        (t, mid)
+    });
+    for city in [start, mid] {
+        assert!(
+            sim.state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .trading_posts
+                .contains(A.index())
+        );
+    }
+    for x in 2..=10 {
+        assert_eq!(sim.state().board().route(plot(x)), RouteTier::Ancient);
+    }
+    assert_eq!(sim.state().board().route(plot(11)), RouteTier::None);
+    send(&mut sim, trader, dest);
+    assert_eq!(income(&sim, start).gold, 400);
+}
+
+#[test]
+fn mongolian_post_appears_on_dispatch_and_survives_recall() {
+    let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
+        setup(w, 8)
+    });
+    send(&mut sim, trader, dest);
+    assert_eq!(income(&sim, start).gold, 400);
+    sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+    assert!(
+        sim.state()
+            .cities()
+            .get(dest)
+            .unwrap()
+            .trading_posts
+            .contains(A.index())
+    );
+    assert!(
+        !sim.state()
+            .cities()
+            .get(start)
+            .unwrap()
+            .trading_posts
+            .contains(A.index())
+    );
+}
+
+#[test]
+fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_for_each_endpoint() {
+    let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        for owner in [A, B] {
+            w.player_mut(owner).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+        }
+        let t = setup(w, 12);
+        w.set_improvement(plot(11), stock_rules().1.camp);
+        w.set_improvement(plot(13), stock_rules().1.pasture);
+        w.claim_plot_for_city(t.1, plot(4));
+        t
+    });
+    send(&mut sim, trader, dest);
+    assert_eq!(income(&sim, start).food, 200);
+    assert_eq!(income(&sim, dest).gold, 200);
+    assert_eq!(sim.state().board().owner(plot(5)), None);
+    for _ in 0..3 {
+        sim.execute(A, Command::EndTurn).unwrap();
+        sim.execute(B, Command::EndTurn).unwrap();
+    }
+    assert_eq!(sim.state().board().city_owner(plot(4)), Some(dest));
+    assert_eq!(sim.state().board().city_owner(plot(5)), Some(start));
+    assert_eq!(sim.state().board().owner(plot(6)), None);
+}
+
+#[test]
+fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
+    let (rules, ids) = stock_rules();
+    for capital_first in [true, false] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
+            let first = capital_first.then(|| found(w, A, 2));
+            w.player_mut(A).unwrap().current_tech = Some(ids.pottery);
+            assert_eq!(
+                c6_sim::progression::credit_science(rules, w, A, 10000),
+                Some(ids.pottery)
+            );
+            assert_eq!(
+                economy::trade::trade_capacity(rules, w.state(), A),
+                usize::from(capital_first)
+            );
+            let city = first.unwrap_or_else(|| found(w, A, 2));
+            found(w, A, 8);
+            city
+        });
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(p.capital, city);
+        assert_eq!(economy::trade::trade_capacity(rules, sim.state(), A), 1);
+        let plots: Vec<_> = sim
+            .state()
+            .units()
+            .iter()
+            .filter(|(_, u)| u.owner == A && u.kind == ids.trader)
+            .map(|(_, u)| u.plot)
+            .collect();
+        assert_eq!(plots, [plot(2)]);
+    }
+}
+
+#[test]
+fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
+    let ids = stock_rules().1;
+    let (mut sim, (targets, traders)) = scenario(&[PlayerKind::Major; 3], |w| {
+        let (_, foreign, first) = setup(w, 6);
+        // The wartime detour around the enemy city exceeds the initial land range.
+        let targets = [
+            foreign,
+            found(w, A, 9),
+            found(w, A, 12),
+            found(w, A, 15),
+            found(w, A, 17),
+        ];
+        found(w, C, 22);
+        w.edit_city(targets[1], |c| {
+            c.trading_posts.insert(A.index());
+        });
+        w.player_mut(A).unwrap().trade_capacity = 4;
+        let traders: [_; 5] = std::array::from_fn(|i| {
+            if i == 0 {
+                first
+            } else {
+                spawn(w, A, ids.trader, 2)
+            }
+        });
+        (targets, traders)
+    });
+    for (i, (trader, dest)) in traders.into_iter().zip(targets).enumerate() {
+        send(&mut sim, trader, dest);
+        let p = sim.state().players().get(A).unwrap();
+        assert!(p.tech_boosts.contains(ids.currency.index()));
+        assert_eq!(
+            p.civic_boosts.contains(ids.c_medieval_faires.index()),
+            i == 4
+        );
+        if i == 0 {
+            sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+        }
+    }
+}

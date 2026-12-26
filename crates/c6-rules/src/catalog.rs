@@ -149,6 +149,7 @@ pub struct StockIds {
     pub c_code_of_laws: CivicKind,
     pub c_craftsmanship: CivicKind,
     pub c_foreign_trade: CivicKind,
+    pub c_medieval_faires: CivicKind,
     pub c_military_tradition: CivicKind,
     pub c_state_workforce: CivicKind,
     pub c_civil_service: CivicKind,
@@ -257,6 +258,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let c_code_of_laws = civic("code_of_laws");
     let c_craftsmanship = civic("craftsmanship");
     let c_foreign_trade = civic("foreign_trade");
+    let c_medieval_faires = civic("medieval_faires");
     let c_military_tradition = civic("military_tradition");
     let c_state_workforce = civic("state_workforce");
     let c_civil_service = civic("civil_service");
@@ -807,6 +809,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         c_code_of_laws,
         c_craftsmanship,
         c_foreign_trade,
+        c_medieval_faires,
         c_military_tradition,
         c_state_workforce,
         c_civil_service,

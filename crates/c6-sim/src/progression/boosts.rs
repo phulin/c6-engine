@@ -111,3 +111,18 @@ pub fn on_city_grew(
         boost_civic(rules, world, actor, ids.c_early_empire);
     }
 }
+
+pub(crate) fn on_route_started(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
+    let count = crate::economy::trade::active_route_count(world.state(), actor);
+    if count >= 1 {
+        boost_tech(rules, world, actor, ids.currency);
+    }
+    if count >= 4 {
+        boost_civic(rules, world, actor, ids.c_medieval_faires);
+    }
+}

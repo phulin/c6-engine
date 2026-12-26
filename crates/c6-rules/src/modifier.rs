@@ -115,6 +115,7 @@ pub enum Channel {
     TourismPercent,
     PillageYieldPercent,
     PlunderYieldPercent,
+    TradePost,
     Triggered,
 }
 
@@ -205,6 +206,10 @@ impl RuleFlag {
 pub enum ModifierHook {
     GameStart,
     CityFounded,
+    CityAcquired,
+    RouteStarted,
+    TraderMoved,
+    TechCompleted,
     UnitDefeated,
     CampCleared,
 }
@@ -216,6 +221,11 @@ pub enum Grant {
     StartBoost(TechKind),
     CapitalPopulation(u16),
     CapitalUnit(UnitKind),
+    ResearchUnit(TechKind, UnitKind),
+    TradingPost,
+    CapitalRoad,
+    DestinationPost,
+    AnnexTradePlot(u8),
     KillCulturePercent(i32),
     KillFaithPercent(i32),
     HealOnKill(i16),
@@ -229,6 +239,10 @@ impl Grant {
         match self {
             StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
             FoundBuilding(_) | CapitalPopulation(_) | CapitalUnit(_) => ModifierHook::CityFounded,
+            TradingPost | CapitalRoad => ModifierHook::CityAcquired,
+            DestinationPost => ModifierHook::RouteStarted,
+            AnnexTradePlot(_) => ModifierHook::TraderMoved,
+            ResearchUnit(..) => ModifierHook::TechCompleted,
             KillCulturePercent(_) | KillFaithPercent(_) | HealOnKill(_) => {
                 ModifierHook::UnitDefeated
             }
@@ -261,6 +275,7 @@ pub enum ModifierOp {
     PerAdjacentTerrain(Terrain, Yields),
     PerSuzerainty(Yields),
     PerTerritoryTerrain(Terrain, Yields),
+    PerDestinationImprovement(c6_core::ImprovementKind, Yields),
     PoweredBuildingBonus(i32),
     AddPercent(i32),
     SetFlag(RuleFlag),
@@ -296,6 +311,7 @@ pub enum Predicate {
     GpClass(crate::GreatPersonClass),
     MilitaryAdvisory(bool),
     Patronage(bool),
+    HasCapital,
     IsCapital,
     CityPowered,
     Age(crate::Age),
@@ -374,7 +390,12 @@ impl ModifierDef {
         use ModifierOp::*;
         let yields = matches!(
             self.channel,
-            YieldFlat | LocalYieldPercent | TradeSent | TradeReceived | DistrictAdjacencyFlat
+            YieldFlat
+                | LocalYieldPercent
+                | TradeSent
+                | TradeReceived
+                | TradePost
+                | DistrictAdjacencyFlat
         );
         match self.op {
             Grant(g) => {
@@ -385,6 +406,9 @@ impl ModifierDef {
                 !yields
                     && !matches!(self.channel, Triggered | Abilities)
                     && self.op == self.channel.scalar(n)
+            }
+            PerDestinationImprovement(..) => {
+                self.target == TargetKind::City && matches!(self.channel, TradeSent | TradeReceived)
             }
             BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..) => {
                 self.channel == Amenities
@@ -400,7 +424,9 @@ impl ModifierDef {
 
     pub fn grant(grant: Grant, predicate: Predicate) -> Self {
         let target = match grant.hook() {
-            ModifierHook::GameStart => TargetKind::Player,
+            ModifierHook::GameStart | ModifierHook::TechCompleted => TargetKind::Player,
+            ModifierHook::CityAcquired | ModifierHook::RouteStarted => TargetKind::City,
+            ModifierHook::TraderMoved => TargetKind::Plot,
             ModifierHook::CityFounded => TargetKind::City,
             ModifierHook::UnitDefeated | ModifierHook::CampCleared => TargetKind::Unit,
         };
@@ -621,6 +647,7 @@ pub struct CompiledRules {
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
     pub trainable_units: Vec<UnitKind>,
     pub embark_tech: Option<TechKind>,
+    pub trader_embark_tech: Option<TechKind>,
     pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
     pub flanking_civic: Option<CivicKind>,
@@ -654,6 +681,11 @@ impl CompiledRules {
             .collect();
         Ok(Self {
             trainable_units,
+            trader_embark_tech: rules
+                .units
+                .iter()
+                .find(|u| u.flags.is_trader)
+                .and_then(|u| u.early_embark),
             tribe_roster: crate::barbarians::TribeRoster::compile(&rules),
             barbarian_research: crate::barbarians::ResearchSharing::compile(&rules),
             rules,

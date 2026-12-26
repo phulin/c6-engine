@@ -440,6 +440,10 @@ fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| (*min..=*max).contains(&c.loyalty)),
+        Predicate::HasCapital => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.capital.is_some()),
         Predicate::IsCapital => ctx.city.is_some_and(|cid| {
             state
                 .players()
@@ -719,6 +723,26 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerReligion(metric, y) => {
                     let count = self.religion.count(rules, state, ctx.player, metric);
                     total += y.scale_percent((count - 1).saturating_mul(100));
+                }
+                ModifierOp::PerDestinationImprovement(kind, y) => {
+                    let destination = if channel == Channel::TradeSent {
+                        ctx.plot
+                            .and_then(|p| state.city_at_plot(p))
+                            .map(|(_, city)| city)
+                    } else {
+                        ctx.city.and_then(|id| state.cities().get(id))
+                    };
+                    if let Some(city) = destination {
+                        let board = state.board();
+                        for &p in &city.territory {
+                            if board.improvement(p) == Some(kind)
+                                && board.city_owner(p) == Some(city.id)
+                                && board.geometry().distance(city.plot, p) <= 3
+                            {
+                                total += y;
+                            }
+                        }
+                    }
                 }
                 ModifierOp::PerTerritoryTerrain(t, y) => {
                     if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {

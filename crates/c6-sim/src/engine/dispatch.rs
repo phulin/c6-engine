@@ -344,7 +344,14 @@ impl Simulator {
             }
             Plan::EstablishTradeRoute(route) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::trade::apply_establish_route(&mut world, route);
+                let actor = route.owner;
+                economy::trade::apply_establish_route(&self.rules, &mut world, route);
+                progression::boosts::on_route_started(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
+                );
             }
             Plan::Evangelize(apostle, belief, rel) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

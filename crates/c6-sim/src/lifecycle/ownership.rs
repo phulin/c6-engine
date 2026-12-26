@@ -99,6 +99,7 @@ pub(crate) fn transfer(
     let old = world.state().cities().get(city).unwrap().owner;
     let old_capital = world.state().players().get(recipient).unwrap().capital;
     world.transfer_city(city, recipient);
+    crate::traits::acquired(rules, world, recipient, city);
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
         c.power_supplied = 0;
