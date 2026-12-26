@@ -540,7 +540,12 @@ impl Simulator {
                     .get(actor)
                     .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
                 {
+                    let influence =
+                        diplomacy::influence::Influence::ambassador(world.state(), actor);
                     if world.advance_governors(actor) {
+                        if let Some(before) = influence {
+                            before.resolve(&self.rules, &mut world, actor);
+                        }
                         diplomacy::war::align_minors(&self.rules, &mut world, events);
                     }
                 }

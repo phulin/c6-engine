@@ -9,6 +9,7 @@ pub mod assets;
 pub mod congress;
 pub mod conquest;
 pub mod deals;
+pub(crate) mod influence;
 pub mod intelligence;
 pub mod levy;
 pub mod loyalty;
@@ -92,7 +93,7 @@ fn give_free_envoy(
     {
         sent += bonus(c6_rules::Channel::RivalEnvoyBonus);
     }
-    world.add_envoys(actor, city_state, sent as u16);
+    influence::grant(rules, world, actor, city_state, sent as u16);
     crate::progression::religion::benefits::on_envoy(rules, world, actor, city_state);
 }
 

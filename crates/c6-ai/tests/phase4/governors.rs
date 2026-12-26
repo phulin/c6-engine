@@ -396,7 +396,12 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
         assert_eq!(w.state().effective_envoys(A, C), 2);
         assert_eq!(w.state().suzerain(C), None);
         assert_eq!(w.state().players().get(A).unwrap().envoys_available, 1);
+        let score = w.state().players().get(A).unwrap().ages.era_score;
         c6_sim::diplomacy::apply_send_envoy(&mut w, A, C);
+        assert_eq!(
+            w.state().players().get(A).unwrap().ages.era_score,
+            score + 2
+        );
         assert_eq!(w.state().diplomacy().get(A, C).envoys_sent, 2);
         assert_eq!(w.state().effective_envoys(A, C), 4);
         assert_eq!(w.state().suzerain(C), Some(A));
@@ -429,6 +434,7 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             .is_visible(plot(8))
     };
     assert!(!sight(&sim, A) && sight(&sim, B));
+    let score = sim.state().players().get(A).unwrap().ages.era_score;
     sim.execute(
         A,
         Command::Progression(ProgressionOrder::PromoteGovernor {
@@ -443,6 +449,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         Some(6)
     );
     assert!(sight(&sim, A) && !sight(&sim, B));
+    // The previous suzerain precludes a world first even without a stored key.
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, score);
     sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
@@ -496,4 +504,33 @@ fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() 
         assert_eq!(p.governor_at(city), None);
         assert!(p.governors.sites.is_empty());
     }
+}
+
+#[test]
+fn puppeteer_alone_can_become_the_first_suzerain() {
+    let (mut sim, ()) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 13);
+            w.set_met(A, C);
+            establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
+            w.player_mut(A).unwrap().set_governor_titles(1);
+        },
+    );
+    let score = sim.state().players().get(A).unwrap().ages.era_score;
+    assert_eq!(sim.state().suzerain(C), None);
+    sim.execute(
+        A,
+        Command::Progression(ProgressionOrder::PromoteGovernor {
+            promotion: P::Puppeteer,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().suzerain(C), Some(A));
+    assert_eq!(
+        sim.state().players().get(A).unwrap().ages.era_score,
+        score + 2
+    );
 }

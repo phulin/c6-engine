@@ -142,7 +142,7 @@ pub(crate) fn change(
     if kind == PlayerKind::CityState {
         let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
         if n > 0 {
-            w.add_envoys(actor, owner, n as u16);
+            crate::diplomacy::influence::grant(rules, w, actor, owner, n as u16);
         }
     }
     Some(religion)

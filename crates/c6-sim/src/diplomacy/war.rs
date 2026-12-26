@@ -98,7 +98,16 @@ fn begin(
     events: &mut Vec<GameEvent>,
 ) {
     let contact = !w.state().diplomacy().has_met(a, b);
+    let influence = w
+        .state()
+        .players()
+        .get(b)
+        .filter(|p| p.kind == PlayerKind::CityState)
+        .map(|_| super::influence::Influence::before(w.state(), b));
     w.begin_war(a, b, cause);
+    if let Some(before) = influence {
+        before.resolve(rules, w, a);
+    }
     if contact {
         progression::ages::exploration::contact(rules, w, a, b);
     }

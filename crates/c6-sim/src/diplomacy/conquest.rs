@@ -174,7 +174,7 @@ pub(crate) fn cede(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
+pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     let c = w.state().cities().get(city).unwrap();
     let recipient = c.owner;
     let minor = w.state().players().get(recipient).unwrap().kind == PlayerKind::CityState;
@@ -196,7 +196,9 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
     for i in 0..w.state().players().slot_count() {
         let observer = PlayerId::from_index(i);
         if restore_envoys && w.state().diplomacy().get(observer, recipient).envoys_sent != 0 {
+            let before = super::influence::Influence::before(w.state(), recipient);
             w.remove_envoys(observer, recipient, u16::MAX);
+            before.resolve(rules, w, observer);
         }
         if observer != actor
             && w.state().diplomacy().has_met(observer, actor)
@@ -212,7 +214,7 @@ pub(crate) fn liberate(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
             Era::Renaissance | Era::Industrial => 6,
             Era::Modern | Era::Atomic | Era::Information | Era::Future => 9,
         };
-        w.add_envoys(actor, recipient, count);
+        super::influence::grant(rules, w, actor, recipient, count);
     }
 }
 

@@ -1,6 +1,7 @@
 //! Era score is cumulative. Only points earned since the last world-era transition
 //! count toward the next age.
 pub(crate) mod exploration;
+pub(crate) mod ownership;
 pub mod quests;
 pub(crate) mod settlement;
 use c6_core::{BitMask64, PlayerId};
@@ -29,6 +30,12 @@ pub enum Moment {
     MetMajor,
     MetEveryone { world_first: bool },
     CasusBelli,
+    LastCityTaken,
+    ForeignCapital,
+    AccessionKept,
+    LevyCanceled,
+    EnemySuzerainOusted,
+    Levied { near_enemy: bool },
     Pantheon,
     Religion,
     CompleteBeliefs { world_first: bool },
@@ -145,7 +152,13 @@ pub(crate) fn record_with_rules(
                 3
             }
         }
-        Moment::CasusBelli => 2,
+        Moment::CasusBelli
+        | Moment::AccessionKept
+        | Moment::LevyCanceled
+        | Moment::EnemySuzerainOusted => 2,
+        Moment::LastCityTaken => 5,
+        Moment::ForeignCapital => 4,
+        Moment::Levied { near_enemy } => 1 + u32::from(near_enemy),
         Moment::First(key) => {
             let (personal, world_bonus) = match key {
                 MomentKey::LargestByThreeCities
@@ -159,7 +172,8 @@ pub(crate) fn record_with_rules(
                 MomentKey::UniqueBuilding(_)
                 | MomentKey::UniqueDistrict(_)
                 | MomentKey::UniqueImprovement(_) => (4, 0),
-                MomentKey::Canal => (2, 0),
+                MomentKey::Canal | MomentKey::ReturnedCity(_) => (2, 0),
+                MomentKey::FirstSuzerain(_) => (0, 2),
                 MomentKey::DiscoveredWonder(_) => (1, 2),
                 MomentKey::ForeignPost(_) => (1, 0),
                 MomentKey::Circumnavigated | MomentKey::PostInEveryEmpire => (3, 2),

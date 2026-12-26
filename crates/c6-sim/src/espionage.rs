@@ -502,7 +502,7 @@ fn reward(
             }
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
-        Mission::FabricateScandal => scandal::resolve(world, actor, s, rank),
+        Mission::FabricateScandal => scandal::resolve(rules, world, actor, s, rank),
         Mission::FomentUnrest => {
             let level = i32::from(rank) + 1;
             let free = world

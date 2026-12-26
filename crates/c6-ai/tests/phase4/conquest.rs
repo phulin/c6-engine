@@ -170,7 +170,12 @@ fn return_transfers_city_and_refunds_only_outstanding_grievances() {
     let sim = reload(&sim, A, 11);
     let mut t = terms(&sim);
     t.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
+    let score = sim.state().players().get(B).unwrap().ages.era_score;
     let settled = agree(sim, t);
+    assert_eq!(
+        settled.state().players().get(B).unwrap().ages.era_score,
+        score + 2
+    );
     let c = settled.state().cities().get(city).unwrap();
     assert_eq!(c.owner, B);
     assert_eq!(settled.state().board().owner(plot(8)), Some(B));

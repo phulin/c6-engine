@@ -126,6 +126,7 @@ pub(crate) fn transfer(
     recipient: PlayerId,
     loyalty: i16,
 ) {
+    crate::progression::ages::ownership::returned(rules, world, city, recipient);
     world.edit_city(city, |c| c.identity = Default::default());
     transfer_with_identity(rules, world, city, recipient, loyalty);
 }
@@ -137,6 +138,7 @@ fn transfer_with_identity(
     recipient: PlayerId,
     loyalty: i16,
 ) {
+    crate::progression::ages::ownership::transferred(rules, world, city, recipient);
     let old = world.state().cities().get(city).unwrap().owner;
     let lost_capital = world
         .state()
@@ -187,6 +189,15 @@ pub(crate) fn resolve(
         CaptureDisposition::Keep
             if identity.rebelled_from.is_some() || identity.gifted_from.is_some() =>
         {
+            if identity.rebelled_from.is_some() {
+                crate::progression::ages::ownership::returned(rules, world, city, actor);
+                crate::progression::ages::record_with_rules(
+                    rules,
+                    world,
+                    actor,
+                    crate::progression::ages::Moment::AccessionKept,
+                );
+            }
             world.edit_city(city, |c| {
                 c.identity.rebelled_from = None;
                 c.identity.gifted_from = None;
@@ -227,7 +238,7 @@ pub(crate) fn resolve(
             });
             crate::progression::boosts::met(rules, world, actor, recipient);
             movement::borders::liberated(rules, world, city, actor);
-            conquest::liberate(world, city, actor);
+            conquest::liberate(rules, world, city, actor);
             economy::reassign_citizens(rules, world, city);
         }
     }

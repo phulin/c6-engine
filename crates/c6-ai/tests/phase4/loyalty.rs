@@ -156,6 +156,19 @@ fn one_tick_breaks_a_tie_and_rejecting_preserves_other_influence() {
     assert!(c.identity.rejected.contains(C.index()));
     assert_eq!(c.identity.accumulated, [(D, 3060)]);
     assert!(branch.state().pending_capture().is_none());
+    let score = |sim: &Simulator| sim.state().players().get(C).unwrap().ages.era_score;
+    assert_eq!(score(&branch), score(&sim));
+    let baseline = score(&sim);
+    let mut keep = sim;
+    keep.execute(
+        C,
+        Command::City(CityOrder::ResolveCapture {
+            city,
+            disposition: Choice::Keep,
+        }),
+    )
+    .unwrap();
+    assert_eq!(score(&keep), baseline + 2);
 }
 
 #[test]

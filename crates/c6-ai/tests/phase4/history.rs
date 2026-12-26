@@ -7,6 +7,9 @@ use c6_sim::progression::{
 };
 use c6_state::MomentKey;
 
+#[path = "history/ownership.rs"]
+mod ownership;
+
 fn score(state: &GameState, id: PlayerId) -> u32 {
     state.players().get(id).unwrap().ages.era_score
 }

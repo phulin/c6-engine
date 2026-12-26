@@ -1,3 +1,4 @@
+use crate::diplomacy::influence::Influence;
 use crate::engine::{CommandError, Simulator};
 use crate::{diplomacy, movement, progression};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
@@ -114,7 +115,11 @@ impl Simulator {
             }
             Plan::PromoteGovernor { promotion } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let before = Influence::ambassador(world.state(), actor);
                 world.promote_governor(actor, promotion);
+                if let Some(before) = before {
+                    before.resolve(&self.rules, &mut world, actor);
+                }
                 progression::ages::record_with_rules(
                     &self.rules,
                     &mut world,
@@ -130,7 +135,12 @@ impl Simulator {
                     .get(actor)
                     .unwrap()
                     .has_governor(governor);
+                let previous = Influence::ambassador(world.state(), actor);
+                let posting = Influence::posting(world.state(), city);
                 diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
+                for before in previous.into_iter().chain(posting) {
+                    before.resolve(&self.rules, &mut world, actor);
+                }
                 if appointed {
                     progression::ages::record_with_rules(
                         &self.rules,

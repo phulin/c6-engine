@@ -72,6 +72,8 @@ pub enum MomentKey {
     Circumnavigated,
     ForeignPost(PlayerId),
     PostInEveryEmpire,
+    ReturnedCity(PlotId),
+    FirstSuzerain(PlayerId),
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

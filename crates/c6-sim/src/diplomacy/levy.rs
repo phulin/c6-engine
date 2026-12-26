@@ -93,6 +93,7 @@ pub(crate) fn apply(
     }
     let mut units = units;
     units.retain(|id| world.state().units().get(*id).is_some());
+    super::influence::levied(rules, world, commander, city_state);
     world.add_levy(Levy {
         commander,
         city_state,

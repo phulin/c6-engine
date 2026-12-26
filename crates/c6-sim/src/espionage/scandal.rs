@@ -15,7 +15,13 @@ pub(super) fn available(state: &GameState, actor: PlayerId, minor: PlayerId) -> 
         && rivals(state, actor).any(|id| state.diplomacy().get(id, minor).envoys_sent > 0)
 }
 
-pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, rank: u8) {
+pub(super) fn resolve(
+    rules: &c6_rules::CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    station: Station,
+    rank: u8,
+) {
     let minor = station.owner;
     let mut delegations: Vec<_> = rivals(w.state(), actor)
         .map(|id| (id, w.state().diplomacy().get(id, minor).envoys_sent))
@@ -26,7 +32,9 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
             .get(id)
             .is_some_and(|p| p.governor_at(station.city).is_some())
         {
+            let before = crate::diplomacy::influence::Influence::before(w.state(), minor);
             w.unassign_governor(id, station.city);
+            before.resolve(rules, w, id);
         }
     }
     let mut remaining = 3 + usize::from(rank);
@@ -65,7 +73,9 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, actor: PlayerId, station: Station, r
     for (id, kept) in delegations {
         let lost = w.state().diplomacy().get(id, minor).envoys_sent - kept;
         if lost > 0 {
+            let before = crate::diplomacy::influence::Influence::before(w.state(), minor);
             w.remove_envoys(id, minor, lost);
+            before.resolve(rules, w, id);
         }
     }
 }
