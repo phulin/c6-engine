@@ -88,7 +88,11 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
         return;
     };
     let held = super::stockpile::reserved(rules, world.state(), player);
+    let clear_demand = !player.power_fuel.is_empty();
     military_upkeep(rules, world, actor, &held);
+    if clear_demand && let Some(mut p) = world.player_mut(actor) {
+        p.power_fuel.clear();
+    }
     let mut plants = Vec::new();
     let mut loads = Vec::new();
     for &city in &world.state().players().get(actor).unwrap().cities {
@@ -146,8 +150,17 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
                 remaining -= sent;
             }
         }
-        world.player_mut(actor).unwrap().strategic_stock[plant.fuel.index()] =
-            held + remaining / plant.output_per_fuel as i32;
+        let left = held + remaining / plant.output_per_fuel as i32;
+        if left < available
+            && let Some(mut p) = world.player_mut(actor)
+        {
+            p.strategic_stock[plant.fuel.index()] = left;
+            if let Some((_, n)) = p.power_fuel.iter_mut().find(|(r, _)| *r == plant.fuel) {
+                *n += available - left;
+            } else {
+                p.power_fuel.push((plant.fuel, available - left));
+            }
+        }
     }
     for (city, _, demand, supplied) in loads {
         world.edit_city(city, |c| {

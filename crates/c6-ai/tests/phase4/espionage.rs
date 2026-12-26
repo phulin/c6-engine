@@ -809,3 +809,5 @@ fn unit_combat_reveals_the_attacker_to_the_defenders_military_records() {
             .is_empty()
     );
 }
+#[path = "espionage/partisans.rs"]
+mod partisans;

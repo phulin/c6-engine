@@ -16,11 +16,13 @@ pub enum Mission {
     GreatWorkHeist,
     ListeningPost,
     BreachDam,
+    RecruitPartisans,
 }
 
 impl Mission {
     pub const fn base_roll(self) -> Option<i32> {
         match self {
+            Self::RecruitPartisans => Some(16),
             Self::SiphonFunds | Self::FomentUnrest | Self::FabricateScandal => Some(13),
             Self::DisruptRocketry | Self::GreatWorkHeist | Self::BreachDam => Some(15),
             Self::SabotageProduction | Self::StealTechBoost | Self::NeutralizeGovernor => Some(14),
@@ -39,6 +41,7 @@ impl Mission {
             Self::SiphonFunds
                 | Self::StealTechBoost
                 | Self::SabotageProduction
+                | Self::RecruitPartisans
                 | Self::GreatWorkHeist
                 | Self::DisruptRocketry
         )
@@ -64,6 +67,7 @@ impl SpyEffect {
     pub(crate) fn stock(key: &str) -> Option<Self> {
         use Mission::*;
         Some(match key {
+            "spy_guerilla_leader" => Self::Offensive(RecruitPartisans, 2),
             "spy_satchel_charges" => Self::Offensive(BreachDam, 2),
             "spy_cat_burglar" => Self::Offensive(GreatWorkHeist, 2),
             "spy_smear_campaign" => Self::Offensive(FabricateScandal, 2),

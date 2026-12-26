@@ -205,6 +205,8 @@ pub struct Player {
     pub unique_buildings: BitMask128,
     pub unit_counts: Vec<u16>,
     pub strategic_stock: Vec<i32>,
+    /// Resources actually converted by power plants on the last activation.
+    pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]
     pub shortages: BitMask64,
     pub highest_melee_strength: i16,
@@ -300,6 +302,7 @@ impl Player {
             district_discounts: None,
             unique_buildings: BitMask128::EMPTY,
             unit_counts: vec![0; unit_count],
+            power_fuel: Vec::new(),
             strategic_stock: vec![0; resource_count],
             shortages: BitMask64::EMPTY,
             highest_melee_strength: 10,

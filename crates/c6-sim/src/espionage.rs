@@ -3,6 +3,7 @@
 mod escape;
 mod heist;
 pub use escape::routes as escape_routes;
+mod partisans;
 mod resolution;
 mod sabotage;
 mod scandal;
@@ -96,6 +97,7 @@ fn district(
     mission: Mission,
 ) -> Option<DistrictId> {
     let role = match mission {
+        Mission::RecruitPartisans => DistrictRole::Neighborhood,
         Mission::BreachDam => DistrictRole::Dam,
         Mission::DisruptRocketry => DistrictRole::Spaceport,
         Mission::SabotageProduction => DistrictRole::IndustrialZone,
@@ -112,7 +114,9 @@ fn district(
         .filter_map(|&id| state.districts().get(id))
         .find(|d| rules.district(d.kind).role == role)?;
     let eligible = match mission {
-        Mission::DisruptRocketry | Mission::BreachDam => first.completed && !first.pillaged,
+        Mission::DisruptRocketry | Mission::BreachDam | Mission::RecruitPartisans => {
+            first.completed && !first.pillaged
+        }
         Mission::StealTechBoost => true,
         _ => first.completed,
     };
@@ -173,6 +177,20 @@ fn mission_allowed(
                     .players()
                     .get(city.owner)
                     .is_some_and(|p| p.kind != PlayerKind::CityState)
+        }
+        Mission::RecruitPartisans => {
+            state
+                .players()
+                .get(city.owner)
+                .is_some_and(|p| p.kind != PlayerKind::CityState)
+                && district(rules, state, city.id, mission).is_some()
+                && !city
+                    .districts
+                    .iter()
+                    .filter_map(|&id| state.districts().get(id))
+                    .any(|d| {
+                        rules.district(d.kind).role == DistrictRole::Neighborhood && d.pillaged
+                    })
         }
         Mission::SabotageProduction
         | Mission::DisruptRocketry
@@ -499,7 +517,11 @@ fn reward(
             }
         }
         Mission::SabotageProduction => sabotage::pillage_buildings(rules, world, s.city, m),
-        Mission::DisruptRocketry => {
+        Mission::DisruptRocketry | Mission::RecruitPartisans => {
+            if m == Mission::RecruitPartisans {
+                partisans::spawn(rules, world, s);
+                sabotage::pillage_buildings(rules, world, s.city, m);
+            }
             if let Some(id) = district(rules, world.state(), s.city, m) {
                 world.edit_district(id, |d| d.pillaged = true);
                 economy::queue::prioritize_repair(rules, world, s.city, id);
@@ -591,6 +613,7 @@ pub fn settle(
             Mission::FabricateScandal
             | Mission::NeutralizeGovernor
             | Mission::GreatWorkHeist
+            | Mission::RecruitPartisans
             | Mission::BreachDam => mission_allowed(rules, world.state(), actor, s, mission),
             _ if job.completes > turn => continue,
             _ => mission_allowed(rules, world.state(), actor, s, mission),

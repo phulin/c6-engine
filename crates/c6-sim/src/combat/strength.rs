@@ -175,37 +175,13 @@ pub fn evaluate_unit_strength(
         &eval_ctx,
     );
 
-    // 3. Class matchups & standard penalties.
-    if let Some(oc) = opp_class {
-        match (def.class, oc) {
-            (UnitClass::AntiCavalry, UnitClass::LightCavalry | UnitClass::HeavyCavalry) => {
-                total += 10;
-            }
-            (UnitClass::Melee, UnitClass::AntiCavalry) => {
-                total += 5;
-            }
-            _ => {}
-        }
-    }
+    total += matchup(def, opp_def, opp_is_site, attacking, method);
     if attacking {
         if method == AttackMode::Melee
             && unit.embarked
             && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoresRiverPenalty)
         {
             total -= 10;
-        }
-        if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
-            if opp_is_site
-                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea))
-            {
-                total -= 17;
-            }
-        }
-        if method == AttackMode::Bombard
-            && def.class == UnitClass::Siege
-            && opp_def.is_some_and(|d| d.domain == Domain::Land)
-        {
-            total -= 17;
         }
     } else {
         // Defending terrain, feature, fort, fortification, and river crossing.
@@ -385,4 +361,43 @@ pub(super) fn city_strike_strength(
         &EvalContext::for_city(city.owner, city_id),
     );
     (base + pen + bonus).max(1)
+}
+
+/// Unit-only strength modifiers also apply in neutral combat comparisons.
+pub(super) fn matchup(
+    def: &c6_rules::UnitDef,
+    opp_def: Option<&c6_rules::UnitDef>,
+    opp_is_site: bool,
+    attacking: bool,
+    method: AttackMode,
+) -> i32 {
+    let mut total = 0;
+    let opp_class = opp_def.map(|o| o.class);
+    if let Some(oc) = opp_class {
+        match (def.class, oc) {
+            (UnitClass::AntiCavalry, UnitClass::LightCavalry | UnitClass::HeavyCavalry) => {
+                total += 10;
+            }
+            (UnitClass::Melee, UnitClass::AntiCavalry) => {
+                total += 5;
+            }
+            _ => {}
+        }
+    }
+    if attacking {
+        if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
+            if opp_is_site
+                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea))
+            {
+                total -= 17;
+            }
+        }
+        if method == AttackMode::Bombard
+            && def.class == UnitClass::Siege
+            && opp_def.is_some_and(|d| d.domain == Domain::Land)
+        {
+            total -= 17;
+        }
+    }
+    total
 }

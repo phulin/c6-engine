@@ -66,6 +66,7 @@ pub enum CombatError {
 }
 
 mod damage;
+pub(crate) mod efficiency;
 pub use damage::compute_damage;
 
 mod strength;

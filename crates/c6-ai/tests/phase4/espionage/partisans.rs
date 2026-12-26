@@ -1,0 +1,210 @@
+use super::*;
+use Mission::RecruitPartisans;
+use c6_rules::barbarians::RecruitTag;
+use c6_state::espionage::{Escape, Spy, Station};
+
+fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulator, CityId) {
+    let (rules, ids) = stock_rules();
+    scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            found(w, A, 2);
+            let city = found(w, B, 16);
+            let kind = rules
+                .districts
+                .iter()
+                .find(|d| d.key == variant)
+                .unwrap()
+                .kind;
+            w.set_met(A, B);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                rules,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind,
+                    plot: plot(15),
+                },
+            );
+            w.edit_city(city, |c| {
+                if occupied {
+                    c.original_owner = A;
+                }
+                c.set_loyalty_q8(loyalty);
+            });
+            w.add_city_building(
+                city,
+                rules
+                    .buildings
+                    .iter()
+                    .find(|b| b.key == "food_market")
+                    .unwrap()
+                    .kind,
+            );
+            w.player_mut(B)
+                .unwrap()
+                .techs
+                .insert(rules.unit(ids.spearman).prereq_tech.unwrap().index());
+            w.edit_spies(A, |spies| {
+                spies.push(Some(Spy {
+                    station: Some(Station {
+                        owner: B,
+                        city,
+                        assignment: None,
+                    }),
+                    ..Default::default()
+                }))
+            });
+            if reveal {
+                w.update_player_sight(C, |p, _, _| {
+                    for i in 0..192 {
+                        p.discovered.insert(i);
+                    }
+                });
+            }
+            *w.gameplay_rng() = roll_seed(206..216);
+            city
+        },
+    )
+}
+
+#[test]
+fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
+    for (occupied, loyalty, extra) in [
+        (false, 12800, 0),
+        (true, 12800, 1),
+        (false, 12799, 1),
+        (true, 12799, 2),
+    ] {
+        let (mut sim, city) = setup("neighborhood", occupied, loyalty, true);
+        sim.execute(A, operate(RecruitPartisans)).unwrap();
+        let end = completion(&sim);
+        assert_eq!(end, sim.state().turn() + 8);
+        let (after, events) = advance(sim.snapshot(), end);
+        assert!(matches!(
+            &events[..],
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Success,
+                ..
+            }]
+        ));
+        let s = after.state();
+        let units: Vec<_> = s
+            .units()
+            .iter()
+            .filter(|(_, u)| u.owner == C)
+            .map(|(_, u)| u)
+            .collect();
+        assert_eq!(units.len(), 2 + extra * 2);
+        assert_eq!(units[0].plot, plot(14));
+        for (i, u) in units.iter().enumerate() {
+            assert_eq!(u.movement, MovementPoints::ZERO);
+            assert_eq!(u.tribe, None);
+            assert!(s.board().geometry().distance(plot(15), u.plot) <= 4);
+            assert_ne!(u.plot, plot(15));
+            assert_ne!(u.plot, plot(16));
+            assert!(units[..i].iter().all(|v| v.plot != u.plot));
+            let role = if i < 2 + extra {
+                RecruitTag::AntiCavalry
+            } else {
+                RecruitTag::Ranged
+            };
+            assert_eq!(sim.rules().unit(u.kind).rebel_role, Some(role));
+        }
+        let d = s.board().district(plot(15)).unwrap();
+        assert!(s.districts().get(d).unwrap().pillaged);
+        assert!(
+            s.cities()
+                .get(city)
+                .unwrap()
+                .pillaged_buildings
+                .iter_ones()
+                .next()
+                .is_some()
+        );
+        assert!(
+            economy::can_produce(sim.rules(), s, city, ProductionItem::RepairDistrict(d)).is_ok()
+        );
+    }
+}
+
+#[test]
+fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_escape() {
+    let (sim, _) = setup("mbanza", false, 12800, false);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_spies(A, |spies| {
+        let p = &mut spies[0].as_mut().unwrap().promotions;
+        p.insert(promotion("spy_guerilla_leader"));
+        p.insert(promotion("spy_linguist"));
+    });
+    *w.gameplay_rng() = roll_seed(135..160); // 12 succeeds exposed with Guerilla Leader.
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(A, operate(RecruitPartisans)).unwrap();
+    let end = completion(&sim);
+    assert_eq!(end, sim.state().turn() + 6);
+    let (after, _) = advance(sim.snapshot(), end);
+    let s = after.state();
+    assert_eq!(
+        s.players().get(A).unwrap().espionage.spies[0]
+            .unwrap()
+            .escape,
+        Some(Escape::Applied)
+    );
+    assert_eq!(s.units().slot_count(), sim.state().units().slot_count() + 2);
+    assert!(s.players().get(C).unwrap().units.is_empty());
+    assert!(
+        s.districts()
+            .get(s.board().district(plot(15)).unwrap())
+            .unwrap()
+            .pillaged
+    );
+}
+
+#[test]
+fn another_neighborhood_can_interrupt_without_a_mission_roll() {
+    let (mut sim, city) = setup("neighborhood", false, 12800, true);
+    sim.execute(A, operate(RecruitPartisans)).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let kind = w
+        .state()
+        .districts()
+        .get(w.state().board().district(plot(15)).unwrap())
+        .unwrap()
+        .kind;
+    economy::complete_item(
+        sim.rules(),
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind,
+            plot: plot(17),
+        },
+    );
+    let other = state.board().district(plot(17)).unwrap();
+    for fallout in [true, false] {
+        let mut snapshot = state.clone();
+        let mut w = snapshot.world_mut(&mut log);
+        if fallout {
+            w.set_fallout(plot(17), 20)
+        } else {
+            w.edit_district(other, |d| d.pillaged = true);
+        }
+        let (after, events) = advance(snapshot, completion(&sim));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        assert!(matches!(
+            &events[..],
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert!(after.state().players().get(C).unwrap().units.is_empty());
+    }
+}

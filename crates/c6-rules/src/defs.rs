@@ -439,6 +439,10 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    /// XP2 definition order, distinct from our stable entity IDs.
+    pub collection_index: u8,
+    /// Rebellion tag after applying the forbidden AI tags.
+    pub rebel_role: Option<crate::barbarians::RecruitTag>,
     #[serde(default)]
     pub recruit_tags: crate::barbarians::RecruitTags,
     #[serde(default)]

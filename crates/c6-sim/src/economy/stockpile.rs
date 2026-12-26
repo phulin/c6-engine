@@ -167,6 +167,18 @@ pub fn collect_strategic_resources(
     let Some(player) = state.players().get(actor) else {
         return;
     };
+    let gains = accumulation(rules, state, player);
+    if gains.iter().any(|&n| n > 0)
+        && let Some(mut player) = world.player_mut(actor)
+    {
+        for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
+            *amount += gain;
+        }
+    }
+}
+
+pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+    let actor = player.id;
     let b = state.board();
     let mut gains = [0i32; 64];
     for &cid in &player.cities {
@@ -215,11 +227,5 @@ pub fn collect_strategic_resources(
             }
         }
     }
-    if gains.iter().any(|&n| n > 0)
-        && let Some(mut player) = world.player_mut(actor)
-    {
-        for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
-            *amount += gain;
-        }
-    }
+    gains
 }

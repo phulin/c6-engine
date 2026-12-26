@@ -381,7 +381,7 @@ pub fn generate_with_leaders(
     state
 }
 
-fn spawn_unit(
+pub(crate) fn spawn_unit(
     rules: &CompiledRules,
     world: &mut c6_state::WorldMut<'_>,
     owner: PlayerId,
