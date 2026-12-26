@@ -270,7 +270,7 @@ fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 
 #[test]
 fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrouping() {
-    use c6_ai::npc::{NpcOperation, RaidPhase};
+    use c6_ai::npc::{RaidPhase, TacticalOrder};
     let ids = stock_rules().1;
     let (mut sim, (id, members, city)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
@@ -326,18 +326,14 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
         sim = resume(sim.snapshot());
     }
     let _ = choose(&sim, &mut driver);
-    assert!(
-        driver.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|op| matches!(
-                op,
-                NpcOperation::RaidCity {
-                    phase: RaidPhase::Return,
-                    ..
-                }
-            ))
-    );
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], members[0]),
+        Some(TacticalOrder::RaidCity {
+            phase: RaidPhase::Return,
+            ..
+        })
+    ));
     let return_order = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
@@ -421,7 +417,7 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
 
 #[test]
 fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
-    use c6_ai::npc::{NpcOperation, RaidPhase};
+    use c6_ai::npc::{RaidPhase, TacticalOrder};
     use c6_state::ExpeditionProgress;
     let ids = stock_rules().1;
     let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
@@ -502,18 +498,14 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     sim = resume(s);
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
-    assert!(
-        ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|op| matches!(
-                op,
-                NpcOperation::RaidCity {
-                    phase: RaidPhase::Pillage { since: 20 },
-                    ..
-                }
-            ))
-    );
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], u),
+        Some(TacticalOrder::RaidCity {
+            phase: RaidPhase::Pillage { since: 20 },
+            ..
+        })
+    ));
     assert!(sim.validate(C, &recall).is_err());
     let mut s = sim.snapshot();
     s.world_mut(&mut log).set_turn(31);
@@ -681,9 +673,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         recruits: Vec::new(),
     });
     assert_eq!(choose(&sim, &mut ai), muster);
-    let mut state = ai.state().clone();
-    state.seat_mut(C).operations.clear();
-    let mut ai = NpcDriver::from_state(state);
+    let mut ai = NpcDriver::new();
     assert_eq!(choose(&sim, &mut ai), muster);
     let staffed = Command::Raid(RaidOrder::MusterRaid {
         tribe,

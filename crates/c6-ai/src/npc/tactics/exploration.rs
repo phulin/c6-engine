@@ -129,12 +129,7 @@ fn destination(
 }
 
 impl MinorSeat {
-    pub(super) fn explore(
-        &mut self,
-        v: &PlayerView<'_>,
-        scratch: &mut SpatialScratch,
-        targets: &Targets,
-    ) -> bool {
+    pub(super) fn explore(&mut self, v: &PlayerView<'_>, scratch: &mut SpatialScratch) -> bool {
         if v.player().kind != c6_state::PlayerKind::Barbarian
             || self.activation.exploration.pass >= 3
         {
@@ -145,10 +140,7 @@ impl MinorSeat {
                 && u.hp >= Unit::MAX_HP / 2
                 && state.activation.available(u.id)
                 && matches!(
-                    targets
-                        .orders
-                        .get(u.id.index())
-                        .and_then(|&i| state.operations.get(i)),
+                    TacticalOrder::for_unit(v, &state.operations, u.id),
                     Some(Scout { report: None, .. })
                 )
         };
@@ -178,7 +170,8 @@ impl MinorSeat {
             );
             reserved.forbidden.push(u.plot);
             if let Some(to) = goal {
-                self.queue_path(v, &mut q, u, to, &mut reserved.forbidden);
+                self.activation
+                    .queue_path(v, &mut q, u, to, &mut reserved.forbidden);
             }
         }
         *scratch = q.into_scratch(Some(danger));

@@ -74,12 +74,11 @@ fn recruited_galley_returns_to_the_raid_after_delivering_a_report() {
             to: plot(14)
         })
     );
-    assert!(
-        !ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|op| matches!(op,c6_ai::npc::NpcOperation::Scout{ unit,..} if *unit==scout))
-    );
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        c6_ai::npc::TacticalOrder::for_unit(&v, &[], scout),
+        Some(c6_ai::npc::TacticalOrder::RaidCity { .. })
+    ));
     sim.execute(C, cmd).unwrap();
     assert_eq!(
         sim.state().tribes()[t.index()]
@@ -214,4 +213,68 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
         json["seats"][C.index()]["routes"][0]["goal"],
         serde_json::to_value(plot(5)).unwrap()
     );
+}
+
+#[test]
+fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orders() {
+    let (mut sim, (from, to, scout, city)) = scenario(PLAYERS, |w| {
+        let (to, city) = naval(w);
+        w.set_terrain(plot(4), Terrain::Grassland, false);
+        w.place_camp(plot(4), 1);
+        let from = w
+            .start_tribe(
+                plot(4),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 2,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, stock_rules().1.galley, 12);
+        w.edit_unit(scout, |u| u.tribe = Some(from));
+        w.edit_tribe(from, |t| {
+            t.scout = scout;
+            t.report = Some(report(city))
+        });
+        for x in 2..=16 {
+            remember(w, plot(x));
+        }
+        (from, to, scout, city)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(11)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(ai.state().seats[C.index()].operations.is_empty());
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_tribe(from, |t| {
+        t.scout = UnitId::NONE;
+        t.report = None
+    });
+    w.edit_tribe(to, |t| {
+        t.scout = scout;
+        t.report = Some(report(city))
+    });
+    w.edit_unit(scout, |u| u.tribe = Some(to));
+    let mut sim = resume(s);
+    let cmd = choose(&sim, &mut restored);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(12)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
 }

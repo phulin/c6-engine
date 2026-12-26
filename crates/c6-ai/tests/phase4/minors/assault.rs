@@ -1,15 +1,7 @@
 use super::*;
-use c6_ai::npc::{NpcAiState, NpcOperation, RaidPhase};
-
-fn assault(city: CityId, units: Vec<UnitId>) -> NpcDriver {
-    let mut state = NpcAiState::default();
-    state.seat_mut(C).operations.push(NpcOperation::RaidCity {
-        target_city: city,
-        target_plot: plot(8),
-        phase: RaidPhase::Siege,
-        units,
-    });
-    NpcDriver::from_state(state)
+fn assault(sim: &mut Simulator, city: CityId, units: Vec<UnitId>) -> NpcDriver {
+    attach_expedition(sim, city, plot(8), units, true);
+    NpcDriver::new()
 }
 
 fn walled(w: &mut WorldMut<'_>) -> CityId {
@@ -52,7 +44,8 @@ fn assault_disk_includes_armed_encampments_at_three_and_skips_damaged_or_far_sit
         assert!(v.assault_site(plot(8)).is_none());
         assert_eq!(v.visible_siege(plot(8)), None);
         assert!(v.projected_site_return(attacker, plot(8)).is_none());
-        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        let mut ai = assault(&mut sim, city, vec![attacker]);
+        let cmd = npc_order(&sim, &mut ai);
         assert_eq!(
             matches!(cmd,Command::Combat(CombatOrder::Attack{mode:AttackMode::Bombard,plot,..}) if plot==site),
             range == 3 && armed,
@@ -84,7 +77,8 @@ fn projected_return_checks_a_spent_battery_but_full_encirclement_triggers_the_si
                 .defender_damage
                 > 1
         );
-        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        let mut ai = assault(&mut sim, city, vec![attacker]);
+        let cmd = npc_order(&sim, &mut ai);
         assert_eq!(
             matches!(
                 cmd,
@@ -121,7 +115,7 @@ fn ram_approaches_before_any_exchange_but_urban_defenses_block_support() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(v.assault_site(plot(8)).unwrap().allows_support, !urban);
-        let mut ai = assault(city, vec![attacker, ram]);
+        let mut ai = assault(&mut sim, city, vec![attacker, ram]);
         let cmd = npc_order(&sim, &mut ai);
         if urban {
             assert!(
@@ -149,7 +143,7 @@ fn two_mounted_approaches_reserve_distinct_sides_and_resume_the_remaining_orders
             spawn(w, C, ids.horseman, 10),
         )
     });
-    let mut ai = assault(city, vec![left, right]);
+    let mut ai = assault(&mut sim, city, vec![left, right]);
     for _ in 0..2 {
         let mut restored = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
@@ -176,7 +170,7 @@ fn river_or_water_breaks_exposed_flank_coverage() {
     use c6_core::Direction;
     let ids = stock_rules().1;
     for water in [false, true] {
-        let (sim, (city, attacker)) = scenario(BARBS, |w| {
+        let (mut sim, (city, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
             spawn(w, C, ids.warrior, 7);
             spawn(w, C, ids.warrior, 9);
@@ -195,7 +189,8 @@ fn river_or_water_breaks_exposed_flank_coverage() {
             w.edit_unit(attacker, |u| u.hp = 1);
             (city, attacker)
         });
-        let cmd = npc_order(&sim, &mut assault(city, vec![attacker]));
+        let mut ai = assault(&mut sim, city, vec![attacker]);
+        let cmd = npc_order(&sim, &mut ai);
         assert!(
             !matches!(cmd, Command::Combat(CombatOrder::Attack { .. })),
             "water {water}, {cmd:?}"

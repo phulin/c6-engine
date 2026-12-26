@@ -1,0 +1,171 @@
+//! Live tactical assignments. Tribe rosters are borrowed directly from
+//! the current player view. Only independent minor orders are saved.
+use super::{NpcOperation, RaidPhase};
+use c6_core::{CityId, PlotId, TribeId, UnitId};
+use c6_state::{PlayerKind, Tribe};
+use c6_view::PlayerView;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TacticalOrder<'a> {
+    Scout {
+        tribe: TribeId,
+        unit: UnitId,
+        camp: PlotId,
+        report: Option<(CityId, PlotId)>,
+    },
+    RaidCity {
+        tribe: TribeId,
+        target_city: CityId,
+        target_plot: PlotId,
+        phase: RaidPhase,
+        units: &'a [UnitId],
+    },
+    DefendHome {
+        tribe: Option<TribeId>,
+        home_plot: PlotId,
+    },
+    Garrison {
+        home_plot: PlotId,
+    },
+    Relief {
+        home_plot: PlotId,
+        threat: PlotId,
+    },
+    FreeCityAssault {
+        home_city: CityId,
+        target_city: CityId,
+        target_plot: PlotId,
+        units: &'a [UnitId],
+    },
+}
+use TacticalOrder::*;
+
+/// A queued action is valid only for the objective that requested it.
+/// Retain this key, never a roster index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Mission {
+    Tribe(TribeId, CityId, RaidPhase),
+    FreeCity(CityId, CityId),
+    Patrol(Option<TribeId>, PlotId),
+    Courier(TribeId, CityId),
+    Explore(TribeId),
+}
+
+impl<'a> TacticalOrder<'a> {
+    pub(super) fn key(&self) -> Option<Mission> {
+        match *self {
+            RaidCity {
+                tribe,
+                target_city,
+                phase,
+                ..
+            } => Some(Mission::Tribe(tribe, target_city, phase)),
+            FreeCityAssault {
+                home_city,
+                target_city,
+                ..
+            } => Some(Mission::FreeCity(home_city, target_city)),
+            DefendHome { tribe, home_plot } => Some(Mission::Patrol(tribe, home_plot)),
+            Scout { tribe, report, .. } => {
+                Some(report.map_or(Mission::Explore(tribe), |(city, _)| {
+                    Mission::Courier(tribe, city)
+                }))
+            }
+            _ => None,
+        }
+    }
+    fn allocated(op: &'a NpcOperation) -> Self {
+        match op {
+            NpcOperation::DefendHome { home_plot, .. } => DefendHome {
+                tribe: None,
+                home_plot: *home_plot,
+            },
+            NpcOperation::Garrison { home_plot, .. } => Garrison {
+                home_plot: *home_plot,
+            },
+            NpcOperation::Relief {
+                home_plot, threat, ..
+            } => Relief {
+                home_plot: *home_plot,
+                threat: *threat,
+            },
+            NpcOperation::FreeCityAssault {
+                home_city,
+                target_city,
+                target_plot,
+                units,
+                ..
+            } => FreeCityAssault {
+                home_city: *home_city,
+                target_city: *target_city,
+                target_plot: *target_plot,
+                units,
+            },
+        }
+    }
+    fn expedition(tribe: TribeId, t: &'a Tribe, turn: u32) -> Option<Self> {
+        let e = t.expedition.as_ref()?;
+        (t.alive && !e.members.is_empty()).then_some(RaidCity {
+            tribe,
+            target_city: e.target.city,
+            target_plot: e.target.plot,
+            phase: RaidPhase::current(t, e, turn),
+            units: &e.members,
+        })
+    }
+
+    /// Read the authoritative role for an owned unit. A camp that was
+    /// founded again at the same location cannot adopt the old tribe.
+    pub fn for_unit(v: &PlayerView<'a>, ops: &'a [NpcOperation], id: UnitId) -> Option<Self> {
+        let u = v.own_unit(id)?;
+        if v.player().kind != PlayerKind::Barbarian {
+            return ops
+                .iter()
+                .find(|op| op.members().contains(&id))
+                .map(Self::allocated);
+        }
+        let Some(tribe) = u.tribe else {
+            // Unaffiliated sentries defend the site they occupy.
+            return (v.rules().unit(u.kind).is_combat() && v.own_camps().any(|p| p == u.plot))
+                .then_some(DefendHome {
+                    tribe: None,
+                    home_plot: u.plot,
+                });
+        };
+        let t = v.own_tribe(tribe).filter(|t| t.alive)?;
+        // A sea scout can belong to an expedition. Reporting takes
+        // temporary precedence and delivery immediately restores its role.
+        if (t.scout != id || t.report.is_none())
+            && let Some(order @ RaidCity { units, .. }) = Self::expedition(tribe, t, v.turn())
+            && units.contains(&id)
+        {
+            return Some(order);
+        }
+        if t.scout == id {
+            return Some(Scout {
+                tribe,
+                unit: id,
+                camp: t.camp,
+                report: t.report.map(|r| (r.city, r.plot)),
+            });
+        }
+        Some(DefendHome {
+            tribe: Some(tribe),
+            home_plot: t.camp,
+        })
+    }
+
+    pub(super) fn groups(
+        v: &'a PlayerView<'_>,
+        ops: &'a [NpcOperation],
+    ) -> impl DoubleEndedIterator<Item = Self> + 'a {
+        v.own_tribes()
+            .filter_map(move |(id, t)| Self::expedition(id, t, v.turn()))
+            .chain(
+                ops.iter()
+                    .filter(|o| matches!(o, NpcOperation::FreeCityAssault { .. }))
+                    .map(Self::allocated),
+            )
+    }
+}

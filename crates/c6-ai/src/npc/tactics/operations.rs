@@ -57,7 +57,7 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         siege: bool,
     ) -> Option<Command> {
-        for op in &self.operations {
+        for op in TacticalOrder::groups(v, &self.operations) {
             let (city, units) = match op {
                 RaidCity {
                     target_city,
@@ -65,11 +65,11 @@ impl MinorSeat {
                     units,
                     ..
                 } if phase.pillages() && matches!(phase, RaidPhase::Siege) == siege => {
-                    (*target_city, units)
+                    (target_city, units)
                 }
                 FreeCityAssault {
                     target_city, units, ..
-                } if !siege => (*target_city, units),
+                } if !siege => (target_city, units),
                 _ => continue,
             };
             // Targets are recorded in ascending plot order. Only team
@@ -84,10 +84,7 @@ impl MinorSeat {
                     || !self.activation.available(unit)
                     || best.is_some_and(|(p, _, _)| p <= u.plot)
                     || matches!(
-                        targets
-                            .orders
-                            .get(unit.index())
-                            .and_then(|&i| self.operations.get(i)),
+                        TacticalOrder::for_unit(v, &self.operations, unit),
                         Some(Scout { .. })
                     )
                     || v.visible_owning_city(u.plot) != Some(city)

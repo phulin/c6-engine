@@ -54,7 +54,7 @@ pub(in crate::npc::tactics) fn site(
     }
     Some(Site::Improvement)
 }
-fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&NpcOperation>) -> bool {
+fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&TacticalOrder<'_>>) -> bool {
     let def = v.rules().unit(u.kind);
     def.is_combat()
         && def.domain != Domain::Air
@@ -87,10 +87,7 @@ impl MinorSeat {
                     && eligible_unit(
                         v,
                         u,
-                        targets
-                            .orders
-                            .get(id.index())
-                            .and_then(|&i| self.operations.get(i)),
+                        TacticalOrder::for_unit(v, &self.operations, *id).as_ref(),
                     )
             })
             .collect::<Vec<_>>();
@@ -247,10 +244,7 @@ impl MinorSeat {
                     || !eligible_unit(
                         v,
                         u,
-                        targets
-                            .orders
-                            .get(id.index())
-                            .and_then(|&i| self.operations.get(i)),
+                        TacticalOrder::for_unit(v, &self.operations, id).as_ref(),
                     )
                     || !def.can_capture_on_entry()
                     || self

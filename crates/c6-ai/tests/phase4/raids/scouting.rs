@@ -96,9 +96,7 @@ fn recovering_a_missing_local_operation_delivers_the_live_report() {
     let mut ai = NpcDriver::new();
     let cmd = choose(&sim, &mut ai);
     assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
-    let mut state = ai.state().clone();
-    state.seat_mut(C).operations.clear();
-    assert_eq!(choose(&sim, &mut NpcDriver::from_state(state)), cmd);
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), cmd);
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().tribes()[0].report.is_none());
 }

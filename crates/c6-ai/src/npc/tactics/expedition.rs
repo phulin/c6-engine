@@ -59,67 +59,62 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
     ) {
-        for i in 0..self.operations.len() {
-            match &self.operations[i] {
-                Scout {
-                    unit,
-                    camp,
-                    report: Some(_),
-                } => {
-                    let Some(u) = v.own_unit(*unit) else { continue };
-                    if u.movement.is_zero() || !self.activation.available(u.id) {
-                        continue;
-                    }
-                    // Barbarian Found City allows danger and requests the
-                    // first reachable location on the exact one-hex ring.
-                    let target = *camp;
-                    let goal = q
-                        .reach(u.id, 1)
-                        .iter()
-                        .find(|a| {
-                            a.can_stop
-                                && v.distance(a.plot, target) == 1
-                                && !reserved.contains(&a.plot)
-                        })
-                        .map(|a| a.plot)
-                        .or_else(|| approach(&mut self.routes, v, q, u, target, reserved));
-                    if let Some(to) = goal {
-                        self.queue_path(v, q, u, to, reserved);
-                    }
-                }
+        for (id, t) in v.own_tribes() {
+            if t.report.is_none() || !t.alive {
+                continue;
+            }
+            let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) else {
+                continue;
+            };
+            if u.movement.is_zero() || !self.activation.available(u.id) {
+                continue;
+            }
+            // Barbarian Found City allows danger and requests the
+            // first reachable location on the exact one-hex ring.
+            let target = t.camp;
+            let goal = q
+                .reach(u.id, 1)
+                .iter()
+                .find(|a| {
+                    a.can_stop && v.distance(a.plot, target) == 1 && !reserved.contains(&a.plot)
+                })
+                .map(|a| a.plot)
+                .or_else(|| approach(&mut self.routes, v, q, u, target, reserved));
+            if let Some(to) = goal {
+                self.activation.queue_path(v, q, u, to, reserved);
+            }
+        }
+        for order in TacticalOrder::groups(v, &self.operations) {
+            let (phase, goal, units) = match order {
                 FreeCityAssault {
                     units, target_plot, ..
-                } => {
-                    let members = units.clone();
-                    self.plan_expedition(v, q, reserved, &members, RaidPhase::Siege, *target_plot);
-                }
+                } => (RaidPhase::Siege, target_plot, units),
                 RaidCity {
                     units,
+                    tribe,
                     target_plot,
                     phase,
                     ..
                 } => {
-                    let members = units.clone();
                     let goal = if phase.rallying() {
-                        let Some(t) = members
-                            .iter()
-                            .find_map(|&id| v.own_tribe(v.own_unit(id)?.tribe?))
-                        else {
-                            continue;
-                        };
-                        t.camp
+                        v.own_tribe(tribe).unwrap().camp
                     } else {
-                        *target_plot
+                        target_plot
                     };
-                    self.plan_expedition(v, q, reserved, &members, *phase, goal);
+                    (phase, goal, units)
                 }
-                _ => {}
-            }
+                _ => continue,
+            };
+            self.activation
+                .plan_expedition(&mut self.routes, v, q, reserved, units, phase, goal);
         }
     }
+}
 
-    pub(super) fn plan_expedition(
+impl Activation {
+    fn plan_expedition(
         &mut self,
+        routes: &mut routes::Routes,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
@@ -144,13 +139,13 @@ impl MinorSeat {
             && units.first().is_some_and(|u| v.distance(u.plot, goal) <= 3);
         for u in units {
             if matches!(
-                self.order(u.id),
+                TacticalOrder::for_unit(v, &[], u.id),
                 Some(Scout {
                     report: Some(_),
                     ..
                 })
             ) || u.movement.is_zero()
-                || !self.activation.available(u.id)
+                || !self.available(u.id)
                 || u.escort.is_some() && !v.rules().unit(u.kind).is_combat()
             {
                 continue;
@@ -161,7 +156,7 @@ impl MinorSeat {
                 }
                 if u.id == guard {
                     let to = v.own_unit(charge).unwrap().plot;
-                    if to != u.plot && self.routes.path(q, u, Some(to)).is_some() {
+                    if to != u.plot && routes.path(q, u, Some(to)).is_some() {
                         self.queue_path(v, q, u, to, reserved);
                     }
                     continue;
@@ -218,8 +213,7 @@ impl MinorSeat {
                 .collect::<Vec<_>>();
             options.sort_by_key(|&p| v.distance(u.plot, p));
             for to in options {
-                if let Some(stop) = self
-                    .routes
+                if let Some(stop) = routes
                     .path(q, u, Some(to))
                     .and_then(|path| {
                         path.iter()

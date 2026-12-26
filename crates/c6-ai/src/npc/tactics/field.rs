@@ -118,10 +118,7 @@ impl MinorSeat {
                 || !self.activation.available(unit)
                 || d.domain == Domain::Air
                 || matches!(
-                    targets
-                        .orders
-                        .get(unit.index())
-                        .and_then(|&i| self.operations.get(i)),
+                    TacticalOrder::for_unit(v, &self.operations, unit),
                     Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. } | Garrison { .. })
                 )
                 || barbarian && v.own_camps().any(|p| p == u.plot)

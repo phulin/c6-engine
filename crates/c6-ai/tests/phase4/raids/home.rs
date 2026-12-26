@@ -1,5 +1,5 @@
 use super::*;
-use c6_ai::npc::NpcOperation;
+use c6_ai::npc::TacticalOrder;
 fn target(city: CityId) -> ScoutReport {
     ScoutReport {
         city,
@@ -113,25 +113,27 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     });
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
-    assert!(
-        ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|op| matches!(op,NpcOperation::RaidCity{units,..} if units.contains(&unit)))
-    );
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], unit),
+        Some(TacticalOrder::RaidCity { .. })
+    ));
     let mut s = sim.snapshot();
     s.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
-    let _ = choose(&resume(s.clone()), &mut ai);
-    let has_home = |ai: &NpcDriver| {
-        ai.state().seats[C.index()].operations.iter().any(|op|matches!(op,NpcOperation::DefendHome{home_plot,units,..} if *home_plot==plot(16)&&units.contains(&unit)))
-    };
-    assert!(has_home(&ai));
+    let sim = resume(s.clone());
+    let _ = choose(&sim, &mut ai);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(
+        matches!(TacticalOrder::for_unit(&v,&[],unit),Some(TacticalOrder::DefendHome{home_plot,..}) if home_plot==plot(16))
+    );
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     assert!(w.remove_camp(stock_rules().0, plot(16)));
     camp(&mut w, 16, 15);
-    let _ = choose(&resume(s), &mut ai);
-    assert!(!has_home(&ai));
+    let sim = resume(s);
+    let _ = choose(&sim, &mut ai);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(TacticalOrder::for_unit(&v, &[], unit), None);
 }
 
 fn capture() -> (Simulator, UnitId, UnitId) {

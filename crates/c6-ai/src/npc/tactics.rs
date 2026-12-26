@@ -15,7 +15,7 @@ mod rampage;
 use pending::PendingStep;
 pub(super) mod routes;
 pub(crate) mod workers;
-use super::{Contracts, MinorSeat, NpcOperation::*};
+use super::{Contracts, MinorSeat, TacticalOrder, TacticalOrder::*, orders::Mission};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain};
 use c6_sim::{
@@ -33,7 +33,7 @@ pub struct Activation {
     pub(super) turn: Option<u32>,
     pub(super) planned: bool,
     // Reversed for pop(). A step is valid only from its expected origin.
-    steps: Vec<(UnitId, PlotId, PlotId)>,
+    steps: Vec<(UnitId, PlotId, PlotId, Option<Mission>)>,
     // Sparse routes keyed by the number of steps left after popping.
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
@@ -71,30 +71,10 @@ pub(super) struct Targets {
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
-    indexed: Option<(PlayerId, u32)>,
-    orders: Vec<usize>,
     influence: Vec<u16>,
 }
 
 impl Targets {
-    // Operation membership is stable until the activation is replanned.
-    // This derived index is also rebuilt on a mid-activation restore.
-    fn index_orders(&mut self, v: &PlayerView<'_>, ops: &[super::NpcOperation]) {
-        self.indexed = Some((v.actor(), v.turn()));
-        self.orders.clear();
-        let Some(last) = v.player().units.iter().map(|id| id.index()).max() else {
-            return;
-        };
-        self.orders.resize(last + 1, usize::MAX);
-        for (index, op) in ops.iter().enumerate().rev() {
-            for id in op.members() {
-                if let Some(slot) = self.orders.get_mut(id.index()) {
-                    *slot = index;
-                }
-            }
-        }
-    }
-
     fn refresh(&mut self, v: &PlayerView<'_>) {
         let shape = (v.map_width(), v.map_height(), v.wraps_x());
         let mut changed = self.shape != shape;
@@ -157,9 +137,6 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Command {
-        if !self.activation.planned || targets.indexed != Some((v.actor(), v.turn())) {
-            targets.index_orders(v, &self.operations);
-        }
         targets.refresh(v);
         if !self.activation.rampage_complete
             && v.player().kind == c6_state::PlayerKind::Barbarian
@@ -184,7 +161,7 @@ impl MinorSeat {
             self.activation.planned = true;
         }
         loop {
-            while let Some((unit, from, to)) = self.activation.steps.pop() {
+            while let Some((unit, from, to, assignment)) = self.activation.steps.pop() {
                 let route = self
                     .activation
                     .transits
@@ -192,6 +169,16 @@ impl MinorSeat {
                     .is_some_and(|(n, _)| *n == self.activation.steps.len())
                     .then(|| self.activation.transits.pop())
                     .flatten();
+                if v.player().kind == c6_state::PlayerKind::Barbarian
+                    && TacticalOrder::for_unit(v, &[], unit).and_then(|o| o.key()) != assignment
+                {
+                    self.activation.replan();
+                    if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+                        return cmd;
+                    }
+                    self.activation.planned = true;
+                    continue;
+                }
                 if self.activation.done.contains(&unit)
                     || !v
                         .own_unit(unit)
@@ -210,7 +197,7 @@ impl MinorSeat {
                     return Command::Movement(MovementOrder::MoveUnit { unit, to });
                 }
             }
-            if !self.explore(v, scratch, targets) {
+            if !self.explore(v, scratch) {
                 break;
             }
         }
@@ -255,10 +242,8 @@ impl MinorSeat {
             {
                 continue;
             }
-            let order = targets
-                .orders
-                .get(id.index())
-                .and_then(|&i| self.operations.get(i));
+            let role = TacticalOrder::for_unit(v, &self.operations, id);
+            let order = role.as_ref();
             if matches!(
                 order,
                 Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. })
@@ -326,7 +311,7 @@ impl MinorSeat {
                     .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))
             };
             if let Some(to) = goal {
-                self.queue_path(v, &mut q, u, to, &mut reserved);
+                self.activation.queue_path(v, &mut q, u, to, &mut reserved);
             }
         }
         *scratch = q.into_scratch(None);
@@ -341,6 +326,8 @@ impl MinorSeat {
         }
         self.activation.transits.reverse();
     }
+}
+impl Activation {
     fn queue_path(
         &mut self,
         v: &PlayerView<'_>,
@@ -350,9 +337,10 @@ impl MinorSeat {
         reserved: &mut Vec<PlotId>,
     ) {
         let id = u.id;
+        let assignment = TacticalOrder::for_unit(v, &[], id).and_then(|o| o.key());
         let mut from = u.plot;
         if v.distance(from, to) == 1 && v.can_step(id, to) {
-            self.activation.steps.push((id, from, to));
+            self.steps.push((id, from, to, assignment));
             from = to;
         } else if let Some(path) = q.take_path_to(id, to) {
             let mut via = Vec::new();
@@ -362,11 +350,10 @@ impl MinorSeat {
                     continue;
                 }
                 if !via.is_empty() || a.tunnel {
-                    self.activation
-                        .transits
-                        .push((self.activation.steps.len(), std::mem::take(&mut via)));
+                    self.transits
+                        .push((self.steps.len(), std::mem::take(&mut via)));
                 }
-                self.activation.steps.push((id, from, a.plot));
+                self.steps.push((id, from, a.plot, assignment));
                 from = a.plot;
             }
         }

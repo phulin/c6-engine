@@ -81,7 +81,7 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
 
 #[test]
 fn barbarian_report_must_reach_home_before_guard_raids() {
-    use c6_ai::{NpcDriver, npc::NpcOperation::*};
+    use c6_ai::{NpcDriver, npc::TacticalOrder};
     use c6_rules::barbarians::{TribeKind, TribeName};
     let ids = stock_rules().1;
     let (mut sim, (tribe, guard, scout, city, extra, ranged)) = scenario(BARBS, |w| {
@@ -134,18 +134,11 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
     );
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(
-        ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|o| matches!(o,Scout{report:Some((id,_)),..} if *id==city))
+        matches!(TacticalOrder::for_unit(&v,&[],scout),Some(TacticalOrder::Scout{report:Some((id,_)),..}) if id==city)
     );
-    assert!(
-        !ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|o| matches!(o, RaidCity { .. }))
-    );
+    assert!(sim.state().tribes()[0].expedition.is_none());
     for survive in [false, true] {
         let mut ai = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
@@ -191,9 +184,8 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
                     | Command::Raid(RaidOrder::MusterRaid { .. })
             ));
         }
-        let raiding = ai.state().seats[C.index()].operations.iter().any(|op| {
-            matches!(op, RaidCity { target_city, units, .. } if *target_city == city && units.contains(&guard))
-        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let raiding = matches!(TacticalOrder::for_unit(&v,&[],guard),Some(TacticalOrder::RaidCity{target_city,units,..}) if target_city==city && units.contains(&guard));
         assert_eq!(raiding, survive);
     }
 }
@@ -275,6 +267,47 @@ fn guard_survives_instead_of_taking_a_lethal_exchange() {
     );
 }
 
+fn attach_expedition(
+    sim: &mut Simulator,
+    city: CityId,
+    target: PlotId,
+    units: Vec<UnitId>,
+    assault: bool,
+) {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = w.state().cities().get(city).unwrap().owner;
+    w.place_camp(plot(17), 1);
+    let tribe = w
+        .start_tribe(
+            plot(17),
+            TribeName {
+                kind: TribeKind::Melee,
+                number: 1,
+            },
+        )
+        .unwrap();
+    for &id in &units {
+        w.edit_unit(id, |u| u.tribe = Some(tribe));
+    }
+    w.edit_tribe(tribe, |t| {
+        t.expedition = Some(c6_state::Expedition {
+            target: c6_state::ScoutReport {
+                city,
+                plot: target,
+                owner,
+                difficulty: c6_rules::Difficulty::Prince,
+            },
+            assault,
+            members: units,
+            progress: c6_state::ExpeditionProgress::AtTarget { since: 1 },
+        })
+    });
+    *sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+}
+
 #[test]
 fn raid_pillages_only_the_assigned_city() {
     let ids = stock_rules().1;
@@ -286,17 +319,9 @@ fn raid_pillages_only_the_assigned_city() {
         (a, b, spawn(w, C, ids.warrior, 4))
     });
     for (target_city, target_plot) in [(a, plot(3)), (b, plot(21))] {
-        let mut state = c6_ai::npc::NpcAiState::default();
-        state
-            .seat_mut(C)
-            .operations
-            .push(c6_ai::npc::NpcOperation::RaidCity {
-                target_city,
-                target_plot,
-                phase: c6_ai::npc::RaidPhase::Pillage { since: 1 },
-                units: vec![unit],
-            });
-        let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::from_state(state));
+        let mut game = Simulator::from_snapshot(sim.snapshot());
+        attach_expedition(&mut game, target_city, target_plot, vec![unit], false);
+        let cmd = npc_order(&game, &mut c6_ai::NpcDriver::new());
         assert_eq!(
             matches!(cmd, Command::Combat(CombatOrder::Pillage { .. })),
             target_city == a,

@@ -144,6 +144,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 
 #[derive(Clone, Copy)]
 struct Shot {
+    mission: Option<Mission>,
     next_turn: bool,
     occupant: Option<UnitId>,
     guard: bool,
@@ -162,7 +163,7 @@ fn evaluate(
     v: &PlayerView<'_>,
     targets: &Targets,
     u: &Unit,
-    order: Option<&super::super::NpcOperation>,
+    order: Option<&TacticalOrder<'_>>,
     attack: AttackOption,
     origin: PlotId,
 ) -> Option<Shot> {
@@ -267,6 +268,7 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
+        mission: order.and_then(TacticalOrder::key),
         next_turn: false,
         occupant: None,
         guard,
@@ -285,7 +287,7 @@ fn evaluate(
 fn eligible(
     v: &PlayerView<'_>,
     u: &Unit,
-    order: Option<&NpcOperation>,
+    order: Option<&TacticalOrder<'_>>,
     target: CombatTarget,
     plot: PlotId,
 ) -> bool {
@@ -337,12 +339,7 @@ impl MinorSeat {
         if let Some(cmd) = self.operation_pillage(v, targets, q, false) {
             return Some(cmd);
         }
-        if let Some(cmd) = self
-            .activation
-            .volley
-            .siege
-            .next(v, &self.operations, targets, q)
-        {
+        if let Some(cmd) = self.activation.volley.siege.next(v, &self.operations, q) {
             return Some(cmd);
         }
         let minor = v.player().kind == PlayerKind::CityState;
@@ -371,10 +368,8 @@ impl MinorSeat {
                     }),
                 ));
             }
-            let order = targets
-                .orders
-                .get(id.index())
-                .and_then(|&i| self.operations.get(i));
+            let role = TacticalOrder::for_unit(v, &self.operations, id);
+            let order = role.as_ref();
             if !def.is_combat()
                 || matches!(
                     order,

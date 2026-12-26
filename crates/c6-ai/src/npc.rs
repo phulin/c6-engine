@@ -1,14 +1,15 @@
 //! Unified NPC Driver for Barbarians, City-States, and Free Cities.
 //!
-//! Replaces the old 37k-LOC split between `src/npc/` and `src/engine/turn/`
-//! with ONE shared tactical controller + typed `Operation` enum operating
-//! purely over `PlayerView` and standard `Command`s.
+//! Tribal assignments come directly from the current PlayerView. Minor seats
+//! persist their independent allocations and outstanding commands.
 
 mod production;
 use c6_sim::{CityOrder, UnitOrder};
 pub(crate) mod development;
 mod homeland;
 pub use homeland::Sighting;
+mod orders;
+pub use orders::TacticalOrder;
 mod raids;
 pub use raids::RaidPhase;
 mod tactics;
@@ -21,20 +22,9 @@ use c6_state::PlayerKind;
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
-/// Typed NPC operation (replacing nullable 17-field kitchen-sink structs).
+/// An independent garrison, reinforcement or free-city assignment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NpcOperation {
-    Scout {
-        unit: UnitId,
-        camp: PlotId,
-        report: Option<(CityId, PlotId)>,
-    },
-    RaidCity {
-        target_city: CityId,
-        target_plot: PlotId,
-        phase: RaidPhase,
-        units: Vec<UnitId>,
-    },
     DefendHome {
         home_plot: PlotId,
         units: Vec<UnitId>,
@@ -60,11 +50,10 @@ impl NpcOperation {
     fn members(&self) -> &[UnitId] {
         use NpcOperation::*;
         match self {
-            Scout { unit, .. } | Garrison { unit, .. } => std::slice::from_ref(unit),
-            RaidCity { units, .. }
-            | DefendHome { units, .. }
-            | Relief { units, .. }
-            | FreeCityAssault { units, .. } => units,
+            Garrison { unit, .. } => std::slice::from_ref(unit),
+            DefendHome { units, .. } | Relief { units, .. } | FreeCityAssault { units, .. } => {
+                units
+            }
         }
     }
 }
@@ -221,18 +210,8 @@ impl NpcDriver {
 }
 
 impl MinorSeat {
-    fn order(&self, unit: UnitId) -> Option<&NpcOperation> {
-        self.operations
-            .iter()
-            .find(|op| op.members().contains(&unit))
-    }
-
-    /// Update once per activation. A report survives fog, but requires a
-    /// living scout to get back within one hex of its original outpost.
     fn plan(&mut self, view: &PlayerView<'_>) {
-        use NpcOperation::*;
-        self.operations
-            .retain(|op| matches!(op, Scout { .. } | RaidCity { .. }));
+        self.operations.clear();
         if view.player().kind != PlayerKind::Barbarian {
             homeland::plan(view, &mut self.operations, &mut self.observations);
         }

@@ -109,10 +109,8 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                let order = targets
-                    .orders
-                    .get(id.index())
-                    .and_then(|&i| self.operations.get(i));
+                let role = TacticalOrder::for_unit(v, &self.operations, id);
+                let order = role.as_ref();
                 if matches!(
                     order,
                     Some(Scout { .. } | Garrison { .. } | RaidCity { .. } | FreeCityAssault { .. })

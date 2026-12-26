@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Aim {
+    mission: Option<Mission>,
     unit: UnitId,
     start: PlotId,
     origin: PlotId,
@@ -20,6 +21,7 @@ impl From<&Shot> for Aim {
     fn from(s: &Shot) -> Self {
         Self {
             unit: s.unit,
+            mission: s.mission,
             start: s.start,
             origin: s.origin,
             target: s.attack.target_plot,
@@ -38,27 +40,13 @@ pub(in crate::npc::tactics) struct Volley {
     fire: Vec<Aim>,
 }
 
-fn same_controller(
-    v: &PlayerView<'_>,
-    targets: &Targets,
-    ops: &[NpcOperation],
-    unit: UnitId,
-    other: UnitId,
-) -> bool {
+fn same_controller(v: &PlayerView<'_>, ops: &[NpcOperation], unit: UnitId, other: UnitId) -> bool {
     let Some(friend) = v.own_unit(other) else {
         return false;
     };
-    let index = |id: UnitId| {
-        targets
-            .orders
-            .get(id.index())
-            .copied()
-            .unwrap_or(usize::MAX)
-    };
-    let i = index(unit);
-    let j = index(other);
-    if matches!(ops.get(j), Some(Scout { .. } | Garrison { .. }))
-        || matches!(ops.get(j),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
+    let friend_order = TacticalOrder::for_unit(v, ops, other);
+    if matches!(friend_order.as_ref(), Some(Scout { .. } | Garrison { .. }))
+        || matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
         || friend
             .tribe
             .and_then(|id| v.own_tribe(id))
@@ -66,8 +54,12 @@ fn same_controller(
     {
         return false;
     }
-    let expedition = |idx| matches!(ops.get(idx), Some(RaidCity { .. } | FreeCityAssault { .. }));
-    i == j || (!expedition(i) && !expedition(j))
+    let expedition = |id| {
+        TacticalOrder::for_unit(v, ops, id)
+            .filter(|o| matches!(o, RaidCity { .. } | FreeCityAssault { .. }))
+            .and_then(|o| o.key())
+    };
+    expedition(unit) == expedition(other)
 }
 
 pub(super) fn collect(
@@ -79,7 +71,8 @@ pub(super) fn collect(
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
 ) {
-    let order = targets.orders.get(u.id.index()).and_then(|&i| ops.get(i));
+    let role = TacticalOrder::for_unit(v, ops, u.id);
+    let order = role.as_ref();
     let objective = assault::objective(order, u, v);
     if targets.enemies.is_empty() && objective.is_none() {
         return;
@@ -131,7 +124,7 @@ pub(super) fn collect(
                     || shot.guard && origin != u.plot
                     || pos
                         .occupant
-                        .is_some_and(|id| !same_controller(v, targets, ops, u.id, id))
+                        .is_some_and(|id| !same_controller(v, ops, u.id, id))
                 {
                     continue;
                 }
@@ -309,7 +302,7 @@ impl Volley {
             };
             let cmd = if let Some(other) = pos.occupant {
                 if Some(other) != aim.occupant
-                    || !same_controller(v, targets, ops, aim.unit, other)
+                    || !same_controller(v, ops, aim.unit, other)
                     || !v.can_swap_units(aim.unit, other)
                 {
                     continue;
@@ -381,10 +374,11 @@ impl Volley {
 
 impl Aim {
     fn live(self, v: &PlayerView<'_>, targets: &Targets, ops: &[NpcOperation], u: &Unit) -> bool {
-        let order = targets
-            .orders
-            .get(self.unit.index())
-            .and_then(|&i| ops.get(i));
+        let role = TacticalOrder::for_unit(v, ops, self.unit);
+        let order = role.as_ref();
+        if order.and_then(TacticalOrder::key) != self.mission {
+            return false;
+        }
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };

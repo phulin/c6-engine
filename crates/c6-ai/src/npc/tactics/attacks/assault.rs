@@ -4,7 +4,7 @@ use super::*;
 use c6_core::EntityId;
 
 pub(super) fn objective(
-    order: Option<&NpcOperation>,
+    order: Option<&TacticalOrder<'_>>,
     u: &Unit,
     v: &PlayerView<'_>,
 ) -> Option<PlotId> {
@@ -17,17 +17,17 @@ pub(super) fn objective(
     }
 }
 
-fn siege(order: &NpcOperation) -> Option<(PlotId, &[UnitId])> {
+fn siege<'a>(order: &TacticalOrder<'a>) -> Option<(PlotId, &'a [UnitId])> {
     match order {
         FreeCityAssault {
             target_plot, units, ..
-        } => Some((*target_plot, units)),
+        } => Some((*target_plot, *units)),
         RaidCity {
             phase: RaidPhase::Siege,
             target_plot,
             units,
             ..
-        } => Some((*target_plot, units)),
+        } => Some((*target_plot, *units)),
         _ => None,
     }
 }
@@ -43,7 +43,7 @@ enum Task {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Deployment {
     initialized: bool,
-    pending: Vec<(usize, Task)>,
+    pending: Vec<(Mission, Task)>,
 }
 
 impl Deployment {
@@ -51,13 +51,13 @@ impl Deployment {
         &mut self,
         v: &PlayerView<'_>,
         ops: &[NpcOperation],
-        targets: &Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         if !self.initialized {
             self.initialized = true;
-            for (idx, op) in ops.iter().enumerate().rev() {
-                let Some((goal, members)) = siege(op) else {
+            for op in TacticalOrder::groups(v, ops).rev() {
+                let Some(idx) = op.key() else { continue };
+                let Some((goal, members)) = siege(&op) else {
                     continue;
                 };
                 if !members.iter().any(|&id| v.own_unit(id).is_some()) {
@@ -87,7 +87,11 @@ impl Deployment {
             }
         }
         while let Some((idx, task)) = self.pending.pop() {
-            let Some((goal, members)) = ops.get(idx).and_then(siege) else {
+            let Some((goal, members)) = TacticalOrder::groups(v, ops)
+                .find(|o| o.key() == Some(idx))
+                .as_ref()
+                .and_then(siege)
+            else {
                 continue;
             };
             let Some(site) = v.assault_site(goal) else {
@@ -95,7 +99,9 @@ impl Deployment {
             };
             // A reporting ship can remain on the raid roster while the
             // scout operation temporarily owns its commands.
-            let assigned = |id: &UnitId| targets.orders.get(id.index()) == Some(&idx);
+            let assigned = |id: &UnitId| {
+                TacticalOrder::for_unit(v, ops, *id).and_then(|o| o.key()) == Some(idx)
+            };
             let id = match task {
                 Task::Surround => {
                     let ring = Ring::new(v, goal);

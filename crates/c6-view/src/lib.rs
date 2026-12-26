@@ -305,7 +305,9 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
-    pub fn own_tribes(&self) -> impl Iterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
+    pub fn own_tribes(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
         self.state.camps().iter().filter_map(|camp| {
             let id = camp.tribe?;
             Some((id, self.own_tribe(id)?))
