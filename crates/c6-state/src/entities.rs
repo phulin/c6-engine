@@ -3,9 +3,9 @@
 
 use crate::board::RememberedPlot;
 use c6_core::{
-    BeliefId, BitMask64, BitMask128, BitSet, BuildingKind, CityId, CivicKind, DistrictId,
-    DistrictKind, GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind, ProjectKind,
-    ReligionId, ResourceKind, TechKind, UnitId, UnitKind, WonderKind,
+    BeliefId, BitMask64, BitMask128, BitMask192, BitSet, BuildingKind, CityId, CivicKind,
+    DistrictId, DistrictKind, GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind,
+    ProjectKind, ReligionId, ResourceKind, TechKind, UnitId, UnitKind, WonderKind,
 };
 use c6_rules::{Era, GovernorKind, GreatPersonClass};
 use serde::{Deserialize, Serialize};
@@ -220,7 +220,7 @@ pub struct Player {
     #[serde(default)]
     pub leader: Option<c6_rules::Leader>,
     #[serde(default)]
-    pub unique_units: BitMask128,
+    pub unique_units: BitMask192,
     #[serde(default)]
     pub unique_districts: BitMask64,
     /// Eligibility at the last pricing event. Completing one type need
@@ -340,7 +340,7 @@ impl Player {
             civic_progress: vec![0; civic_count],
             culture_overflow: 0,
             leader: None,
-            unique_units: BitMask128::EMPTY,
+            unique_units: BitMask192::default(),
             unique_districts: BitMask64::EMPTY,
             district_discounts: None,
             unique_buildings: BitMask128::EMPTY,

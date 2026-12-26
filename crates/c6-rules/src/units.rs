@@ -93,7 +93,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 melee: $melee, ranged: $ranged, bombard: $bombard, range: $range, anti_air: $aa,
                 air_slots: $slots, religious_strength: $religion,
                 religion_evict_percent: match $key {"missionary"=>10,"apostle"=>25,"inquisitor"=>75,_=>0},
-                faith_building:match $key {"missionary"=>Some("shrine"),"apostle"|"inquisitor"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("faith prerequisite").kind),
+                faith_building:match $key {"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("faith prerequisite").kind),
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
                 fallout_resistance: if $key=="giant_death_robot" {100} else {0},
                 build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"),
@@ -236,6 +236,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(121, "phoenicia_bireme", "Phoenicia Bireme", Sea, Naval, NavalMelee, Tech("sailing"), 65, 4, 2, 1, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "steam_power", "caravel", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique, protects_traders]);
     unit!(122, "suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(123, "sweden_carolean", "Sweden Carolean", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 3, 2, 3, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
+    unit!(124, "khmer_domrey", "Domrey", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 40, 0, 50, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "guidance_systems", "bombard", [exerts_zoc, can_attack_after_moving, unique], Ranged);
     for unit in &mut r.units {
         if unit.class == UnitClass::NavalRaider {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::ConductCoastalRaid,crate::Predicate::Always));
@@ -258,7 +259,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 124);
+        assert_eq!(r.units.len(), 125);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

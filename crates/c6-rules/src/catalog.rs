@@ -69,6 +69,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mining = tech("mining");
     let sailing = tech("sailing");
     let astrology = tech("astrology");
+    let flight = tech("flight");
     let irrigation = tech("irrigation");
     let writing = tech("writing");
     let castles = tech("castles");
@@ -156,6 +157,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         .unwrap()
         .kind;
     let campus = r.districts.iter().find(|d| d.key == "campus").unwrap().kind;
+    let aqueduct = r
+        .districts
+        .iter()
+        .find(|d| d.key == "aqueduct")
+        .unwrap()
+        .kind;
     let holy_site = r
         .districts
         .iter()
@@ -690,6 +697,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         city_center,
         campus,
         holy_site,
+        aqueduct,
         commercial_hub,
         harbor,
         encampment,
@@ -755,6 +763,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         mining,
         sailing,
         astrology,
+        flight,
         irrigation,
         writing,
         castles,

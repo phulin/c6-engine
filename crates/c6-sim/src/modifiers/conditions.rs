@@ -35,6 +35,25 @@ pub(super) fn predicate_matches(
             .unit
             .and_then(|id| state.units().get(id))
             .is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
+        Predicate::AdjacentDistrict(kind) => ctx.plot.is_some_and(|plot| {
+            state
+                .board()
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(|p| p.into_option())
+                .filter_map(|p| {
+                    state
+                        .board()
+                        .district(p)
+                        .and_then(|id| state.districts().get(id))
+                })
+                .any(|d| {
+                    d.completed
+                        && !d.pillaged
+                        && (d.kind == *kind || rules.district(d.kind).replaces == Some(*kind))
+                })
+        }),
         Predicate::NearHolySite(radius) => ctx.plot.is_some_and(|plot| {
             state
                 .board()

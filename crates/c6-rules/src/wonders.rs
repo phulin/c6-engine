@@ -12,8 +12,15 @@ pub enum WonderReward {
     GovernorTitles(u8),
     Envoys(u16),
     PromoteArmy,
+    PopulationAllCities {
+        amount: u16,
+        inspiration: c6_core::CivicKind,
+    },
     EurekasThrough(Era),
-    FreeResearch { civic: bool, count: u8 },
+    FreeResearch {
+        civic: bool,
+        count: u8,
+    },
 }
 
 pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
@@ -63,6 +70,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
         w.rewards = match w.key.as_str() {
             "stonehenge" => vec![ProphetOrApostle(ids.apostle)],
+            "angkor_wat" => vec![PopulationAllCities {
+                amount: 1,
+                inspiration: ids.c_early_empire,
+            }],
             "pyramids" => vec![Units(ids.builder, 1)],
             "colossus" => vec![Units(ids.trader, 1)],
             "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
@@ -86,6 +97,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             _ => vec![],
         };
         let mods = match w.key.as_str() {
+            "angkor_wat" => vec![effect(City, Housing, Always, Add(1))],
             "stonehenge" => vec![crate::ModifierDef::flag(
                 crate::RuleFlag::ProphetSite,
                 here(),

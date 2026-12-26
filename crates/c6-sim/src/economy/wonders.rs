@@ -54,6 +54,19 @@ pub(super) fn reward(
                 let mut p = world.player_mut(owner).unwrap();
                 p.envoys_available = p.envoys_available.saturating_add(n);
             }
+            PopulationAllCities {
+                amount,
+                inspiration,
+            } => {
+                for id in world.state().players().get(owner).unwrap().cities.clone() {
+                    progression::religion::benefits::change(rules, world, id, |c| {
+                        c.population = c.population.saturating_add(amount)
+                    });
+                    super::reassign_citizens(rules, world, id);
+                }
+                progression::boosts::empire_population(rules, world, owner, inspiration);
+                super::reconcile_luxury_amenities(rules, world);
+            }
             PromoteArmy => {
                 let units = world.state().players().get(owner).unwrap().units.clone();
                 for id in units {

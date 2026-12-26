@@ -195,6 +195,7 @@ pub enum Channel {
     PlunderScience,
     PlunderCulture,
     ReligiousTourismPercent,
+    FaithAdjacencyFoodPercent,
 }
 }
 
@@ -239,6 +240,7 @@ impl Channel {
             | RelicPercent
             | PressureRemoval
             | ReligiousTourismPercent
+            | FaithAdjacencyFoodPercent
             | ReligiousTourismPenalty
             | ProjectProductionPercent
             | SpaceProductionPercent
@@ -411,6 +413,7 @@ pub enum Predicate {
     Not(Box<Predicate>),
     AppealAtLeast(i32),
     NearHolySite(u32),
+    AdjacentDistrict(DistrictKind),
     ReligiousUnit,
     HasWorshipBuilding,
     CityOnCoast,

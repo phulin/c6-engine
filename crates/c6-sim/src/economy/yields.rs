@@ -447,6 +447,17 @@ pub(crate) fn opening_yields(
                     }
                 }
             }
+            if role == HolySite && adj.faith > 0 {
+                adj.food += adj.faith
+                    * modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::City,
+                        Channel::FaithAdjacencyFoodPercent,
+                        &ctx,
+                    )
+                    / 100;
+            }
             if role == HolySite && state.great_people().holy_science == Some(did) {
                 adj.science += adj.faith;
             }

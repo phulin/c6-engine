@@ -9,7 +9,7 @@ fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
         "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
         "market" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
         "library" | "university" | "madrasa" | "research_lab" => vec![(Scientist, 1)],
-        "shrine" | "temple" | "stave_church" => vec![(Prophet, 1)],
+        "shrine" | "temple" | "stave_church" | "prasat" => vec![(Prophet, 1)],
         "workshop"
         | "factory"
         | "electronics_factory"
@@ -167,7 +167,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "museum_art" => (3, Dedicated(WorkKind::Art)),
                 "museum_artifact" => (3, Dedicated(WorkKind::Artifact)),
                 "broadcast_center" | "film_studio" => (1, Dedicated(WorkKind::Music)),
-                "temple" | "stave_church" => (1, Dedicated(WorkKind::Relic)),
+                "temple" | "stave_church" | "prasat" => (1, Dedicated(WorkKind::Relic)),
                 "cathedral" => (1, Cathedral),
                 "gov_culture" => (4, Open),
                 "queens_bibliotheque" => (6, Bibliotheque),
@@ -315,6 +315,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("marae", "Marae", "theater_square", Civic("drama_and_poetry"), 150, 0, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
     building!("queens_bibliotheque", "Queens Bibliotheque", "government", Start, 217, 2, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
     building!("thermal_bath", "Thermal Bath", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 2, 0, 0, true, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
+    building!("prasat", "Prasat", "holy_site", Civic("theology"), 120, 2, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 0, 6), 0, Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     for key in ["barracks", "stable", "ordu", "armory", "military_academy"] {
         r.buildings[id(key).index()].modifiers.push(ModifierDef {
@@ -327,6 +328,11 @@ pub(crate) fn install(r: &mut Ruleset) {
     links(&mut r.buildings[id("barracks").index()], &[], &[id("stable")]);
     links(&mut r.buildings[id("stable").index()], &[], &[id("barracks")]);
     links(&mut r.buildings[id("temple").index()], &[id("shrine")], &[]);
+    links(&mut r.buildings[id("prasat").index()], &[id("shrine")], &[]);
+    r.buildings[id("prasat").index()].modifiers.push(ModifierDef{
+        target:TargetKind::City, channel:Channel::YieldFlat,
+        predicate:Predicate::Always,op:ModifierOp::PerPopulation(Yields{culture:50,..Yields::ZERO})
+    });
     links(&mut r.buildings[id("stave_church").index()], &[id("shrine")], &[]);
     for (wall, amount) in [("ancient_walls",1),("medieval_walls",2),("renaissance_walls",3),("tsikhe",3)] {
         r.buildings[id(wall).index()].modifiers.push(ModifierDef {
@@ -431,6 +437,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("panama_canal", "Panama Canal", Tech("steam_power"), 920, 0, 0, Yields::whole(0, 0, 10, 0, 0, 0), false, false, false, "", "", "", &[]);
     wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("apadana", "Apadana", Civic("political_philosophy"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("angkor_wat", "Angkor Wat", Civic("medieval_faires"), 710, 0, 0, Yields::whole(0,0,0,0,0,2), false, false, false, "aqueduct", "", "", &[]);
 
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),

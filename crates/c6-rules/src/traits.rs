@@ -72,6 +72,39 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Khmer => {
+            let tourism = |n| {
+                city(
+                    TourismFlat,
+                    All(vec![
+                        HasTech(ids.flight),
+                        HasBuilding(building("prasat")),
+                        HasDistrict(ids.holy_site),
+                        PopulationAtLeast(n),
+                    ]),
+                    10,
+                )
+            };
+            vec![
+                city(Amenities, HasDistrict(ids.aqueduct), 1),
+                effect(
+                    City,
+                    YieldFlat,
+                    HasDistrict(ids.aqueduct),
+                    PerPopulation(faith),
+                ),
+                plot(
+                    All(vec![Improvement(ids.farm), AdjacentDistrict(ids.aqueduct)]),
+                    food + food,
+                ),
+                plot(
+                    All(vec![Improvement(ids.farm), AdjacentDistrict(ids.holy_site)]),
+                    faith,
+                ),
+                tourism(10),
+                tourism(20),
+            ]
+        }
         C::Rome => vec![
             ModifierDef::grant(TradingPost(PostTrigger::CityAcquired), Always),
             ModifierDef::grant(CapitalRoad, Always),
@@ -231,6 +264,12 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Jayavarman => vec![
+            ModifierDef::flag(crate::RuleFlag::HolySiteBomb, Always),
+            river(D::HolySite, faith + faith),
+            city(FaithAdjacencyFoodPercent, DistrictRole(D::HolySite), 100),
+            city(Housing, RiverHolySite, 2),
+        ],
         Leader::Pedro => vec![player(GreatPersonRefundPercent, 20)],
         Leader::Mvemba => vec![ModifierDef::flag(
             crate::RuleFlag::ExcludeGreatPerson,

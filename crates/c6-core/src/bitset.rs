@@ -124,7 +124,7 @@ impl BitMask128 {
     }
 }
 
-/// Three words cover the promotion catalog without a per-unit allocation.
+/// Three words cover the promotion and unit catalogs without heap allocation.
 /// The original single-word encoding remains readable in JSON checkpoints.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
@@ -149,6 +149,13 @@ impl<'de> Deserialize<'de> for BitMask192 {
 }
 
 impl BitMask192 {
+    pub fn iter_ones(self) -> impl Iterator<Item = usize> {
+        self.0
+            .into_iter()
+            .enumerate()
+            .flat_map(|(i, word)| BitMask64(word).iter_ones().map(move |bit| i * 64 + bit))
+    }
+
     pub fn count(&self) -> u32 {
         self.0.iter().map(|v| v.count_ones()).sum()
     }

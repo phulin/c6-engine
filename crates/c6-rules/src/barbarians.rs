@@ -284,6 +284,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tribal_build_map_rejects_domrey_and_other_civilization_units() {
+        let (r, _) = crate::stock_rules();
+        for leader in &r.leaders {
+            for unlock in &leader.unlocks {
+                if let crate::Unlock::Unit(kind, _) = unlock {
+                    assert!(
+                        r.tribe_roster.0.iter().all(|units| !units.contains(kind)),
+                        "tribal recruitment includes {}",
+                        r.unit(*kind).key
+                    );
+                }
+            }
+        }
+        let siege = r.units.iter().find(|d| d.key == "khmer_domrey").unwrap();
+        let mut techs = BitMask128::EMPTY;
+        techs.insert(siege.prereq_tech.unwrap().index());
+        let best = r
+            .tribe_roster
+            .best(r, RecruitTag::Siege, techs, BitMask128::EMPTY)
+            .unwrap();
+        assert_eq!(best.key, "trebuchet");
+    }
+
+    #[test]
     fn eligibility_and_strength_follow_the_tribe_build_map() {
         use RecruitTag::*;
         let (r, _) = crate::stock_rules();
