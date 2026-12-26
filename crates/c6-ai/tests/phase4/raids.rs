@@ -1,4 +1,6 @@
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
+#[path = "raids/deployment.rs"]
+mod deployment;
 #[path = "raids/rampage.rs"]
 mod rampage;
 #[path = "raids/scouting.rs"]

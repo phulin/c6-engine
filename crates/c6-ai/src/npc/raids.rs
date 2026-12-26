@@ -60,6 +60,27 @@ impl NpcAiState {
         // batch between *steps*, including after a mid-turn checkpoint.
         let mut changed = false;
         self.operations.retain_mut(|op| {
+            // A naval scout can be recruited by a raid. A new sighting
+            // temporarily hands control to the report operation. Release
+            // that controller immediately on delivery, even mid-activation.
+            if let Scout { owner, unit, .. } = op
+                && *owner == v.actor()
+            {
+                let active = v
+                    .own_unit(*unit)
+                    .and_then(|u| v.own_tribe(u.tribe?))
+                    .is_some_and(|t| {
+                        t.alive
+                            && t.scout == *unit
+                            && (t.report.is_some()
+                                || !t
+                                    .expedition
+                                    .as_ref()
+                                    .is_some_and(|e| e.members.contains(unit)))
+                    });
+                changed |= !active;
+                return active;
+            }
             let RaidCity {
                 owner,
                 target_city,

@@ -13,6 +13,7 @@ fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
 enum Objective {
     Attack,
     Capture,
+    PassiveDistrict,
     Occupy(UnitId),
 }
 
@@ -175,6 +176,24 @@ fn objective(
         .then_some(Objective::Occupy(e.id))
 }
 
+/// Targets::Update also records seen districts in fog. A passive
+/// specialty is an undefended movement objective, never an attack
+/// position. Live occupation and attacks are revalidated separately.
+fn district(v: &PlayerView<'_>, owner: PlayerId, p: PlotId) -> Option<Objective> {
+    let m = v.remembered_plot(p)?;
+    if m.owner() != Some(owner)
+        || m.district_kind.is_none()
+        || m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE == 0
+    {
+        return None;
+    }
+    let d = v.rules().district(m.district_kind);
+    if d.defensible && m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0 {
+        return Some(Objective::Attack);
+    }
+    d.specialty.then_some(Objective::PassiveDistrict)
+}
+
 fn select(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
@@ -188,22 +207,31 @@ fn select(
     let radius = 2 * (v.movement_allowance(u.id)?.q8() / c6_core::MovementPoints::ONE.q8())
         + if mode == AttackMode::Melee { 0 } else { range };
     let mut best: Option<((bool, u32, PlotId), Objective)> = None;
-    for &p in &targets.plots {
+    // A district may contain no visible units, including an unwalled
+    // encampment. Restrict this scan to the unit's planner horizon.
+    let sites = (0..=radius as u16)
+        .flat_map(|r| v.ring(u.plot, r))
+        .filter(|&p| district(v, owner, p).is_some());
+    for p in targets.plots.iter().copied().chain(sites) {
         let d = v.distance(u.plot, p);
         if d > radius
             || best.is_some_and(|((blocked, dist, plot), _)| !blocked && (dist, plot) <= (d, p))
         {
             continue;
         }
-        let Some(goal) = objective(v, targets, owner, p) else {
+        let Some(goal) = objective(v, targets, owner, p).or_else(|| district(v, owner, p)) else {
             continue;
         };
         // SpatialQueries reuses the two-turn labels across target checks.
-        let available = if goal == Objective::Attack {
-            (d <= range && v.can_attack(u.id, mode, p))
-                || !q.attack_origins(u.id, mode, p, 2).is_empty()
-        } else {
-            d == 0 || q.reach(u.id, 2).iter().any(|a| a.plot == p && a.can_stop)
+        let available = match goal {
+            Objective::Attack => {
+                (d <= range && v.can_attack(u.id, mode, p))
+                    || !q.attack_origins(u.id, mode, p, 2).is_empty()
+            }
+            Objective::PassiveDistrict => false,
+            Objective::Capture | Objective::Occupy(_) => {
+                d == 0 || q.reach(u.id, 2).iter().any(|a| a.plot == p && a.can_stop)
+            }
         };
         let key = (!available, d, p);
         if best.is_none_or(|(old, _)| key < old) {
@@ -254,7 +282,9 @@ fn advance(
         return movement(v, u, q.take_path_to(u.id, stop)?);
     }
     for p in v.ring(plot, range.max(1) as u16) {
-        if let Some(path) = q.route(u.id, p) {
+        if v.is_discovered(p)
+            && let Some(path) = q.route(u.id, p)
+        {
             return movement(v, u, path);
         }
     }

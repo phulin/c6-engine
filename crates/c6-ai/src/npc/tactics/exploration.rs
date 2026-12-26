@@ -85,14 +85,49 @@ fn destination(
     if best.is_some() || pass.pass != 0 {
         return best;
     }
-    // The view exposes the reachable boundary, never an unrevealed goal's
-    // terrain or occupants. Retain the full route as a multi-turn hint.
-    if let Some(to) = routes.path(q, u, None).and_then(|path| {
-        path.iter()
-            .rev()
-            .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
-    }) {
-        return Some(to.plot);
+    // Homeland breaks ties between unrevealed targets by ascending map
+    // index, not movement cost. Use known staging plots: region membership,
+    // occupancy and passability of the hidden hex are not observations.
+    let sea = v.rules().unit(u.kind).domain == Domain::Sea;
+    let closest = q
+        .observed_boundary()
+        .filter(|&p| {
+            v.remembered_plot(p)
+                .is_some_and(|m| m.terrain.is_water() == sea)
+        })
+        .flat_map(|p| v.neighbors(p))
+        .filter(|p| p.is_some() && !v.is_discovered(*p))
+        .min_by_key(|&p| (v.distance(u.plot, p), p));
+    if let Some(target) = closest {
+        let mut approaches = v.neighbors(target);
+        approaches.sort_by_key(|&p| {
+            if p.is_some() {
+                v.distance(u.plot, p)
+            } else {
+                u32::MAX
+            }
+        });
+        for p in approaches {
+            if p.is_none() || !v.is_discovered(p) || !valid(p) {
+                continue;
+            }
+            if let Some(to) = routes.path(q, u, Some(p)).and_then(|path| {
+                path.iter()
+                    .rev()
+                    .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
+            }) {
+                return Some(to.plot);
+            }
+        }
+        // If the nearest unexplored plot is across an impassable boundary,
+        // retain the observed reachable-frontier search.
+        if let Some(to) = routes.path(q, u, None).and_then(|path| {
+            path.iter()
+                .rev()
+                .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
+        }) {
+            return Some(to.plot);
+        }
     }
     if fallback.is_some() {
         q.reach(u.id, 1);

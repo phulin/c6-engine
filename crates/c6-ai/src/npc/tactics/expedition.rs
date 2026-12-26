@@ -172,7 +172,11 @@ impl NpcAiState {
             let range = if u.escort.is_some() {
                 0
             } else {
-                u32::from(def.range).min(phase.spacing())
+                [AttackMode::Ranged, AttackMode::Bombard]
+                    .into_iter()
+                    .find_map(|mode| v.attack_range(u.id, mode))
+                    .unwrap_or(0)
+                    .min(phase.spacing())
             };
             let occupied = !phase.rallying()
                 || reserved.contains(&goal)
@@ -202,9 +206,13 @@ impl NpcAiState {
             }
             // Outside the two-turn planner horizon, choose the closest
             // valid known approach point. Do not reveal unknown terrain.
-            let mut options = v
-                .ring(goal, range as u16)
-                .filter(|p| v.is_discovered(*p) && !reserved.contains(p))
+            // IterateNeighbors includes the inner rings during fallback.
+            // Naval units can thus sail to a known coast in the inner
+            // ring even when every hex on the exact ring is inland.
+            let mut options = (0..=range as u16)
+                .flat_map(|radius| v.ring(goal, radius))
+                .filter(|p| v.is_discovered(*p) && !reserved.contains(p) && *p != u.plot)
+                .filter(|&p| p != goal || !occupied)
                 .collect::<Vec<_>>();
             options.sort_by_key(|&p| v.distance(u.plot, p));
             for to in options {
