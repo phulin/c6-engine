@@ -423,3 +423,38 @@ fn river_movement_capability_and_zoc_are_independent() {
         assert_eq!(path[1].turn, if cost == 3 { 1 } else { 0 });
     }
 }
+
+#[test]
+fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
+    let ids = stock_rules().1;
+    let travel = |barrier| {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            spawn(w, A, ids.settler, 1);
+            spawn(w, B, ids.settler, 20);
+            w.set_terrain(plot(6), Terrain::Mountain, false);
+            if barrier {
+                for y in 0..8 {
+                    w.set_terrain(PlotId::new(y * 24 + 12), Terrain::Mountain, false);
+                }
+            }
+            spawn(w, A, ids.horseman, 3)
+        });
+        sim.execute(
+            A,
+            Command::MoveTo {
+                unit,
+                destination: plot(15),
+            },
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        assert_ne!(u.plot, plot(6));
+        assert!(u.movement.is_zero());
+        assert!(matches!(u.standing_order, StandingOrder::MoveTo { .. }));
+        (
+            u.plot,
+            serde_json::to_value(sim.state()).unwrap()["waypoints"].clone(),
+        )
+    };
+    assert_eq!(travel(false), travel(true));
+}

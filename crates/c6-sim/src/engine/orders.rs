@@ -99,11 +99,19 @@ impl Simulator {
                 break;
             }
             if steps.is_empty() {
-                let view = if retry {
-                    NavView::Actual
-                } else {
-                    NavView::Explore(actor, domain)
-                };
+                // A rejected live step may reveal a nearby obstacle. Refresh
+                // this observer before replanning, without exposing a distant
+                // hidden blocker through the route or the order's success.
+                if retry {
+                    crate::visibility::refresh_player_mask(
+                        &self.rules,
+                        &mut self.state.world_mut(&mut self.deltas),
+                        &mut self.runtime,
+                        c6_core::BitMask64::bit(actor.index()),
+                    );
+                    self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                }
+                let view = NavView::Explore(actor, domain);
                 let Some(path) = movement::route(
                     &self.rules,
                     &self.state,
