@@ -780,6 +780,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         terrestrial_laser,
     };
 
+    r.villages = Some(crate::villages::Villages::stock(ids));
     r.camp_inspiration = Some(ids.c_military_tradition);
     crate::leaders::populate(&mut r, ids);
     crate::wonders::populate(&mut r, ids);

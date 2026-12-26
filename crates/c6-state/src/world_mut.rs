@@ -424,6 +424,11 @@ impl<'a> WorldMut<'a> {
             return;
         };
         edit(&mut c.works);
+        for work in &c.works {
+            if let Some(relic) = work.relic {
+                self.state.created_relics.insert(relic as usize);
+            }
+        }
         self.deltas.push(Delta::WorksChanged { city });
     }
 

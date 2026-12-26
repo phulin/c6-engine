@@ -1,0 +1,290 @@
+//! Tribal village entry. Draw a category before drawing a reward. In particular,
+//! an exhausted research tree does not invalidate a science or culture roll.
+use crate::{
+    economy::{construction, stockpile, trade},
+    modifiers,
+    progression::{self, ages, works},
+};
+use c6_core::{CityId, PlayerId, PlotId, ResourceKind, UnitId};
+use c6_rules::{
+    Channel, CompiledRules, UnitClass,
+    villages::{Category, Choice, Reward, Villages},
+};
+use c6_state::{GameState, Player, PlayerKind, Unit, WorldMut};
+
+fn strategic(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+    table: &Villages,
+) -> Option<ResourceKind> {
+    let cap = stockpile::capacity(r, s, p);
+    // Definition order breaks ties in favor of the last equally advanced resource.
+    table
+        .strategics
+        .iter()
+        .copied()
+        .filter(|&k| {
+            r.resource(k).reveal_tech.is_none_or(|t| p.has_tech(t))
+                && stockpile::available(r, s, p, k) < cap
+        })
+        .max_by_key(|&k| r.resource(k).reveal_tech.map(|t| r.tech(t).era))
+}
+
+struct Visit<'a> {
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    player: &'a Player,
+    unit: &'a Unit,
+    resource: Option<ResourceKind>,
+}
+
+impl Visit<'_> {
+    fn eligible(&self, c: &Choice) -> bool {
+        let (r, s, p, u) = (self.rules, self.state, self.player, self.unit);
+        if c.weight == 0 || s.turn() < c.turn || (c.needs_city && p.cities.is_empty()) {
+            return false;
+        }
+        match c.reward {
+            Reward::Relic => works::relic_slot(r, s, p.id, u.plot).is_some(),
+            Reward::Experience(_) => r.unit(u.kind).earns_experience() && !u.can_promote(),
+            Reward::Heal { divisor, .. } => Unit::MAX_HP - u.hp >= Unit::MAX_HP / divisor,
+            Reward::Trader(_) => {
+                trade::trade_capacity(r, s, p.id) > trade::active_route_count(s, p.id)
+            }
+            Reward::Envoy => s.players().iter().any(|(id, other)| {
+                other.alive
+                    && other.kind == PlayerKind::CityState
+                    && s.diplomacy().has_met(p.id, id)
+            }),
+            Reward::Strategic(_) => self.resource.is_some(),
+            _ => true,
+        }
+    }
+
+    fn candidates(&self, table: &Villages) -> Vec<(Category, u32, Vec<Choice>)> {
+        Category::ALL
+            .into_iter()
+            .filter_map(|category| {
+                let choices: Vec<_> = table.choices[category as usize]
+                    .iter()
+                    .filter(|c| self.eligible(c))
+                    .copied()
+                    .collect();
+                let weight = category.weight(self.player.village_history.count(category));
+                (!choices.is_empty()).then_some((category, weight, choices))
+            })
+            .collect()
+    }
+}
+
+fn weighted<T>(w: &mut WorldMut<'_>, choices: &[T], weight: impl Fn(&T) -> u32) -> usize {
+    let total: u32 = choices.iter().map(&weight).sum();
+    let mut roll = w.gameplay_rng().draw_index(total as usize) as u32;
+    choices
+        .iter()
+        .position(|item| {
+            let n = weight(item);
+            if roll < n {
+                return true;
+            }
+            roll -= n;
+            false
+        })
+        .unwrap()
+}
+
+pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover: UnitId) -> bool {
+    let s = w.state();
+    if !s.board().has_village(plot) {
+        return false;
+    }
+    let Some(u) = super::activating_unit(r, s, mover) else {
+        return false;
+    };
+    let p = s.players().get(u.owner).unwrap();
+    if p.kind != PlayerKind::Major {
+        return false;
+    }
+    let Some(table) = &r.villages else {
+        return false;
+    };
+    let resource = strategic(r, s, p, table);
+    let visit = Visit {
+        rules: r,
+        state: s,
+        player: p,
+        unit: u,
+        resource,
+    };
+    let groups = visit.candidates(table);
+    let unit = *u;
+    let owner = unit.owner;
+    let human = p.human_difficulty.is_some();
+    if !groups.is_empty() {
+        let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
+        let reward = choices[weighted(w, choices, |c| c.weight)].reward;
+        w.player_mut(owner)
+            .unwrap()
+            .village_history
+            .record(*category);
+        ages::record_with_rules(r, w, owner, ages::Moment::Village);
+        if human && r.unit(unit.kind).promotion_class == UnitClass::Recon {
+            let bonus = modifiers::unit_bonus(r, w.state(), &unit, Channel::ExperiencePercent);
+            experience(
+                w,
+                unit.id,
+                (i32::from(table.recon_experience) * (100 + bonus).max(0) / 100) as u16,
+            );
+        }
+        apply(r, w, &unit, resource, reward);
+    }
+    w.take_village(plot)
+}
+
+fn experience(w: &mut WorldMut<'_>, id: UnitId, n: u16) {
+    w.edit_unit(id, |u| {
+        if !u.can_promote() {
+            u.xp = u.xp.saturating_add(n).min(u.xp_for_next_level());
+        }
+    });
+}
+
+fn nearest(s: &GameState, unit: &Unit) -> CityId {
+    if s.board().owner(unit.plot) == Some(unit.owner)
+        && let Some(city) = s.board().city_owner(unit.plot)
+    {
+        return city;
+    }
+    s.players()
+        .get(unit.owner)
+        .unwrap()
+        .cities
+        .iter()
+        .copied()
+        .min_by_key(|&city| {
+            s.board()
+                .geometry()
+                .distance(unit.plot, s.cities().get(city).unwrap().plot)
+        })
+        .expect("city reward requires a city")
+}
+
+fn apply(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    unit: &Unit,
+    resource: Option<ResourceKind>,
+    reward: Reward,
+) {
+    let owner = unit.owner;
+    let s = w.state();
+    let p = s.players().get(owner).unwrap();
+    match reward {
+        Reward::Gold(n) => w.player_mut(owner).unwrap().gold += i64::from(n) * 100,
+        Reward::Faith(n) => w.player_mut(owner).unwrap().faith += i64::from(n) * 100,
+        Reward::Favor(n) => w.player_mut(owner).unwrap().diplomatic_favor += n,
+        Reward::Envoy => w.player_mut(owner).unwrap().envoys_available += 1,
+        Reward::GovernorTitle => w.player_mut(owner).unwrap().governor_titles += 1,
+        Reward::Strategic(n) => {
+            // The cap gates selection. ChangeResourceAmount credits the full grant.
+            w.player_mut(owner).unwrap().strategic_stock[resource.unwrap().index()] += i32::from(n);
+        }
+        Reward::Experience(n) => experience(w, unit.id, n),
+        Reward::Heal { amount, .. } => {
+            w.edit_unit(unit.id, |u| u.hp = (u.hp + amount).min(Unit::MAX_HP))
+        }
+        Reward::Population { inspiration } => {
+            let city = nearest(s, unit);
+            progression::religion::benefits::change(r, w, city, |c| c.population += 1);
+            crate::economy::reassign_citizens(r, w, city);
+            progression::boosts::empire_population(r, w, owner, inspiration);
+        }
+        Reward::BestUnit(class) => {
+            let best = r
+                .units
+                .iter()
+                .filter(|d| {
+                    d.promotion_class == class
+                        && d.trainable()
+                        && (!d.flags.unique || p.unique_units.contains(d.kind.index()))
+                        && d.prereq_civic.is_none_or(|k| p.has_civic(k))
+                        && d.prereq_tech.is_none_or(|k| p.has_tech(k))
+                })
+                .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
+            if let Some(def) = best {
+                construction::grant_unit(r, w, None, nearest(s, unit), def.kind);
+            }
+        }
+        Reward::Trader(k) | Reward::Unit(k) => {
+            construction::grant_unit(r, w, None, nearest(s, unit), k)
+        }
+        Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
+        Reward::Technology => {
+            let mut choices: Vec<_> = r
+                .techs
+                .iter()
+                .filter(|d| {
+                    !p.has_tech(d.kind) && progression::can_research_tech(r, s, owner, d.kind)
+                })
+                .collect();
+            choices.sort_unstable_by_key(|d| d.collection_index);
+            if !choices.is_empty() {
+                let tech = choices[w.gameplay_rng().draw_index(choices.len())];
+                progression::grant_technology(r, w, owner, tech.kind);
+            }
+        }
+        Reward::Eurekas(n) => boosts(
+            r,
+            w,
+            owner,
+            n,
+            r.techs
+                .iter()
+                .filter(|d| {
+                    d.has_boost && !p.has_tech(d.kind) && !p.tech_boosts.contains(d.kind.index())
+                })
+                .map(|d| (d.era, d.collection_index, d.kind))
+                .collect(),
+            progression::boost_tech,
+        ),
+        Reward::Inspirations(n) => boosts(
+            r,
+            w,
+            owner,
+            n,
+            r.civics
+                .iter()
+                .filter(|d| {
+                    d.has_boost && !p.has_civic(d.kind) && !p.civic_boosts.contains(d.kind.index())
+                })
+                .map(|d| (d.era, d.collection_index, d.kind))
+                .collect(),
+            progression::boost_civic,
+        ),
+    }
+}
+
+// Both draws use the same earliest eligible era, even if only one item remains.
+fn boosts<K>(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    n: u8,
+    mut choices: Vec<(c6_rules::Era, u16, K)>,
+    apply: fn(&CompiledRules, &mut WorldMut<'_>, PlayerId, K) -> bool,
+) {
+    let Some(earliest) = choices.iter().map(|c| c.0).min() else {
+        return;
+    };
+    choices.retain(|c| c.0 == earliest);
+    choices.sort_unstable_by_key(|c| c.1);
+    for _ in 0..usize::from(n).min(choices.len()) {
+        let i = w.gameplay_rng().draw_index(choices.len());
+        let (_, _, kind) = choices.remove(i);
+        apply(r, w, owner, kind);
+    }
+}
+
+#[cfg(test)]
+mod tests;

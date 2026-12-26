@@ -1,0 +1,415 @@
+use super::*;
+use crate::{Command, GameEvent, Simulator, world::spawn_unit};
+use c6_core::{Rng, UnitKind};
+use c6_rules::{Difficulty, Era, Terrain, WorkKind, stock_rules};
+use c6_state::{Board, DeltaLog};
+
+const ACTOR: PlayerId = PlayerId::new(0);
+const MINOR: PlayerId = PlayerId::new(1);
+const START: PlotId = PlotId::new(104);
+const HUT: PlotId = PlotId::new(105);
+
+fn setup(kind: UnitKind, cities: &[u32]) -> (GameState, UnitId) {
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new(
+        19,
+        5,
+        500,
+        Board::new(20, 12, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for role in [PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major] {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            role,
+            240,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    for &i in cities {
+        let plot = PlotId::new(i);
+        let settler = spawn_unit(r, &mut w, ACTOR, ids.settler, plot, None);
+        crate::lifecycle::apply_found_city(r, ids, &mut w, ACTOR, settler, plot, String::new());
+    }
+    let u = spawn_unit(r, &mut w, ACTOR, kind, START, None);
+    w.place_village(HUT);
+    (s, u)
+}
+
+fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
+    let (r, _) = stock_rules();
+    let table = r.villages.as_ref().unwrap();
+    let p = s.players().get(ACTOR).unwrap();
+    let visit = Visit {
+        rules: r,
+        state: s,
+        player: p,
+        unit: s.units().get(id).unwrap(),
+        resource: strategic(r, s, p, table),
+    };
+    let mut result = [0; 7];
+    for (cat, _, choices) in visit.candidates(table) {
+        result[cat as usize] = choices.iter().map(|c| c.weight).sum();
+    }
+    result
+}
+
+#[test]
+fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
+    let (_, ids) = stock_rules();
+    let (s, id) = setup(ids.builder, &[]);
+    assert_eq!(weights(&s, id), [55, 0, 0, 0, 55, 0, 0]);
+    let (mut s, id) = setup(ids.warrior, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
+    for (turn, expected) in [
+        (14, [70, 55, 0, 55, 55, 75, 0]),
+        (15, [70, 55, 0, 55, 55, 100, 0]),
+        (20, [70, 85, 55, 55, 55, 100, 0]),
+        (30, [100, 85, 55, 55, 85, 100, 60]),
+        (40, [100, 100, 85, 55, 85, 100, 60]),
+        (50, [100, 100, 85, 55, 100, 100, 60]),
+        (60, [100, 100, 100, 55, 100, 100, 60]),
+    ] {
+        w.set_turn(turn);
+        assert_eq!(weights(w.state(), id), expected, "turn {turn}");
+    }
+    w.edit_unit(id, |u| u.hp = 76);
+    assert_eq!(weights(w.state(), id)[3], 55);
+    w.edit_unit(id, |u| {
+        u.hp = 75;
+        u.xp = u.xp_for_next_level();
+    });
+    assert_eq!(weights(w.state(), id)[3], 60);
+    w.set_met(ACTOR, MINOR);
+    assert_eq!(weights(w.state(), id)[6], 100);
+    w.player_mut(MINOR).unwrap().alive = false;
+    assert_eq!(weights(w.state(), id)[6], 60);
+    let weights: Vec<_> = (0..12).map(|n| Category::Gold.weight(n)).collect();
+    assert_eq!(weights, [700, 350, 175, 88, 44, 22, 11, 5, 3, 1, 1, 1]);
+}
+
+#[test]
+fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
+    let (_, ids) = stock_rules();
+    let (mut s, id) = setup(ids.scout, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ACTOR).unwrap();
+    p.human_difficulty = Some(Difficulty::Prince);
+    p.village_history.record(Category::Culture);
+    let balance = p.gold;
+    drop(p);
+    // At turn one Culture has 350 weight, followed by Gold, Military,
+    // Science and Survivors at 700 each. Gold offers only the small grant.
+    let mut rng = (0..)
+        .map(Rng::from_seed)
+        .find(|rng| (350..700).contains(&rng.clone().below(3150)))
+        .unwrap();
+    *w.gameplay_rng() = rng;
+    rng.below(3150);
+    rng.below(55);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let report = sim
+        .execute(ACTOR, Command::MoveUnit { unit: id, to: HUT })
+        .unwrap();
+    assert_eq!(
+        report
+            .events
+            .iter()
+            .filter(|e| matches!(
+                e,
+                GameEvent::VillageClaimed {
+                    player: ACTOR,
+                    plot: HUT
+                }
+            ))
+            .count(),
+        1
+    );
+    let after = sim.state();
+    assert!(!after.board().has_village(HUT));
+    assert_eq!(after.rng().gameplay, rng);
+    let p = after.players().get(ACTOR).unwrap();
+    assert_eq!(p.gold, balance + 4000);
+    assert_eq!(p.village_history.count(Category::Gold), 1);
+    assert_eq!(p.ages.era_score, 1);
+    assert_eq!(after.units().get(id).unwrap().xp, 5);
+    let mut snapshot: GameState =
+        serde_json::from_slice(&serde_json::to_vec(after).unwrap()).unwrap();
+    assert_eq!(&snapshot, after);
+    assert!(!enter(
+        stock_rules().0,
+        &mut snapshot.world_mut(&mut log),
+        HUT,
+        id
+    ));
+    assert_eq!(&snapshot, after);
+}
+
+#[test]
+fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
+    let (r, ids) = stock_rules();
+    for (kind, owner) in [
+        (ids.trader, ACTOR),
+        (ids.missionary, ACTOR),
+        (ids.warrior, MINOR),
+    ] {
+        let (mut s, id) = setup(kind, &[]);
+        let rng = *s.rng();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        if owner != ACTOR {
+            w.transfer_unit(id, owner);
+        }
+        w.move_unit(id, HUT);
+        assert!(!enter(r, &mut w, HUT, id));
+        assert_eq!(*s.rng(), rng);
+        assert!(s.board().has_village(HUT));
+    }
+}
+
+#[test]
+fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
+    let (r, ids) = stock_rules();
+    let (mut original, id) = setup(ids.warrior, &[61, 107]);
+    let mut log = DeltaLog::new();
+    let mut w = original.world_mut(&mut log);
+    w.move_unit(id, HUT);
+    w.edit_unit(id, |u| u.hp = 75);
+    w.set_turn(60);
+    w.set_world_era(Era::Classical);
+    w.set_met(ACTOR, MINOR);
+    let mut p = w.player_mut(ACTOR).unwrap();
+    p.techs.insert(ids.animal_husbandry.index());
+    p.techs.insert(ids.bronze_working.index());
+    p.trade_capacity = 1;
+    p.current_tech = Some(ids.pottery);
+    p.science_overflow = 43;
+    let [capital, near] = p.cities[..] else {
+        panic!()
+    };
+    drop(p);
+    w.edit_city(capital, |c| c.population = 4);
+    let before = original.players().get(ACTOR).unwrap();
+    assert_eq!(weights(&original, id), [100; 7]);
+    let mut seen = 0;
+    for (group, rows) in [
+        [15, 30, 55, 0],
+        [15, 30, 55, 0],
+        [15, 30, 55, 0],
+        [35, 20, 25, 20],
+        [15, 30, 55, 0],
+        [40, 35, 25, 0],
+        [15, 40, 45, 0],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut low = 0;
+        for (row, &weight) in rows.iter().enumerate().filter(|(_, weight)| **weight > 0) {
+            let mut s = original.clone();
+            let mut w = s.world_mut(&mut log);
+            let mut rng = (0..)
+                .map(Rng::from_seed)
+                .find(|rng| {
+                    let mut test = *rng;
+                    test.below(4900) / 700 == group as u32
+                        && (low..low + weight).contains(&test.below(100))
+                })
+                .unwrap();
+            low += weight;
+            *w.gameplay_rng() = rng;
+            rng.below(4900);
+            rng.below(100);
+            assert!(enter(r, &mut w, HUT, id));
+            assert!(!s.board().has_village(HUT));
+            let p = s.players().get(ACTOR).unwrap();
+            assert_eq!(p.village_history.count(Category::ALL[group]), 1);
+            assert_eq!(
+                p.ages.era_score,
+                u32::from(p.era > before.era),
+                "{group}/{row}"
+            );
+            let u = s.units().get(id).unwrap();
+            match (group, row) {
+                (0, 0) => {
+                    let work = s.cities().get(capital).unwrap().works[0];
+                    assert_eq!(work.kind, WorkKind::Relic);
+                    assert_eq!(work.relic, Some(rng.below(24) as u8));
+                    assert_eq!(s.available_relics().count(), 23);
+                    assert_eq!(weights(&s, id)[0], 85);
+                }
+                (0, _) => {
+                    assert_eq!(p.civic_boosts.count(), 3 - row as u32);
+                    assert!(!p.civic_boosts.contains(ids.c_code_of_laws.index()));
+                    rng.below(6);
+                    if row == 1 {
+                        rng.below(5);
+                    }
+                }
+                (1, _) => assert_eq!(p.gold - before.gold, [12000, 7500, 4000][row]),
+                (2, _) => assert_eq!(p.faith - before.faith, [10000, 6000, 2000][row]),
+                (3, 0) | (5, 1 | 2) => {
+                    let gift = s.units().get(*p.units.last().unwrap()).unwrap();
+                    assert_eq!(
+                        gift.kind,
+                        match (group, row) {
+                            (3, 0) => ids.scout,
+                            (5, 1) => ids.builder,
+                            _ => ids.trader,
+                        }
+                    );
+                    assert_eq!(gift.plot, s.cities().get(near).unwrap().plot);
+                }
+                (3, 1) => assert_eq!((u.xp, u.hp), (15, 75)),
+                (3, 2) => assert_eq!((u.xp, u.hp), (0, 100)),
+                (3, 3) => assert_eq!(p.strategic_amount(ids.iron), 20),
+                (4, 0) => {
+                    let legal = [
+                        ids.pottery,
+                        ids.mining,
+                        ids.sailing,
+                        ids.astrology,
+                        ids.archery,
+                        ids.iron_working,
+                    ];
+                    let tech = legal[rng.below(legal.len() as u32) as usize];
+                    assert!(p.has_tech(tech));
+                    assert_eq!(p.techs.count(), 3);
+                    assert_eq!(p.current_tech, (tech != ids.pottery).then_some(ids.pottery));
+                    assert_eq!(p.science_overflow, 43);
+                }
+                (4, _) => {
+                    assert_eq!(p.tech_boosts.count(), 3 - row as u32);
+                    assert!(!p.tech_boosts.contains(ids.mining.index()));
+                    rng.below(7);
+                    if row == 1 {
+                        rng.below(6);
+                    }
+                }
+                (5, 0) => {
+                    assert_eq!(s.cities().get(near).unwrap().population, 2);
+                    assert!(p.civic_boosts.contains(ids.c_early_empire.index()));
+                }
+                (6, 0) => assert_eq!(p.governor_titles, 1),
+                (6, 1) => assert_eq!(p.envoys_available, 1),
+                (6, 2) => assert_eq!(p.diplomatic_favor, 20),
+                _ => panic!(),
+            }
+            assert_eq!(s.rng().gameplay, rng, "{group}/{row}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 22);
+}
+
+#[test]
+fn melee_advance_and_civilian_capture_each_claim_once() {
+    let (r, ids) = stock_rules();
+    for victim in [ids.warrior, ids.builder] {
+        let (mut s, id) = setup(ids.warrior, &[61]);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_war(ACTOR, MINOR, true);
+        let enemy = spawn_unit(r, &mut w, MINOR, victim, HUT, None);
+        w.edit_unit(enemy, |u| u.hp = 1);
+        let mut runtime = crate::SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut runtime);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let report = sim
+            .execute(
+                ACTOR,
+                Command::Attack {
+                    attacker: id,
+                    mode: c6_rules::AttackMode::Melee,
+                    plot: HUT,
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            report
+                .events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    GameEvent::VillageClaimed {
+                        player: ACTOR,
+                        plot: HUT
+                    }
+                ))
+                .count(),
+            1
+        );
+        assert_eq!(sim.state().units().get(id).unwrap().plot, HUT);
+        assert!(!sim.state().board().has_village(HUT));
+    }
+}
+
+#[test]
+fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
+    let (r, ids) = stock_rules();
+    let (mut s, id) = setup(ids.warrior, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ACTOR).unwrap();
+    for d in &r.techs {
+        if d.era == Era::Ancient && d.has_boost && d.kind != ids.archery {
+            p.tech_boosts.insert(d.kind.index());
+        }
+    }
+    drop(p);
+    let u = *w.state().units().get(id).unwrap();
+    let mut expected = w.state().rng().gameplay;
+    expected.next_u64();
+    apply(r, &mut w, &u, None, Reward::Eurekas(2));
+    assert_eq!(s.rng().gameplay, expected);
+    let p = s.players().get(ACTOR).unwrap();
+    assert!(p.tech_boosts.contains(ids.archery.index()));
+    assert_eq!(p.tech_boosts.count(), 8);
+}
+
+#[test]
+fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
+    let (r, ids) = stock_rules();
+    let table = r.villages.as_ref().unwrap();
+    let (mut s, id) = setup(ids.warrior, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let u = *w.state().units().get(id).unwrap();
+    let pick = |s: &GameState| strategic(r, s, s.players().get(ACTOR).unwrap(), table);
+    assert_eq!(pick(w.state()), None);
+    let cap = stockpile::capacity(r, w.state(), w.state().players().get(ACTOR).unwrap());
+    let mut p = w.player_mut(ACTOR).unwrap();
+    p.techs.insert(ids.machinery.index());
+    p.techs.insert(ids.bronze_working.index());
+    p.techs.insert(ids.animal_husbandry.index());
+    p.strategic_stock[ids.iron.index()] = cap;
+    p.strategic_stock[ids.horses.index()] = cap - 1;
+    drop(p);
+    assert_eq!(pick(w.state()), Some(ids.horses));
+    apply(r, &mut w, &u, Some(ids.horses), Reward::Strategic(20));
+    assert_eq!(
+        w.state()
+            .players()
+            .get(ACTOR)
+            .unwrap()
+            .strategic_amount(ids.horses),
+        cap + 19
+    );
+    assert_eq!(pick(w.state()), None);
+    apply(r, &mut w, &u, None, Reward::BestUnit(UnitClass::Recon));
+    let awarded = *s.players().get(ACTOR).unwrap().units.last().unwrap();
+    assert_eq!(
+        s.units().get(awarded).unwrap().kind,
+        r.unit(ids.scout).upgrade_to.unwrap()
+    );
+}

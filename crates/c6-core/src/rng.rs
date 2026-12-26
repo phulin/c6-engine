@@ -57,6 +57,18 @@ impl Rng {
         (m >> 32) as u32
     }
 
+    /// A gameplay choice that consumes a roll even in a singleton pool.
+    #[inline]
+    pub fn draw_index(&mut self, len: usize) -> usize {
+        assert!(len > 0 && len <= u32::MAX as usize);
+        if len == 1 {
+            self.next_u64();
+            0
+        } else {
+            self.below(len as u32) as usize
+        }
+    }
+
     /// Inclusive integer in `low..=high`.
     #[inline]
     pub fn range_inclusive(&mut self, low: i32, high: i32) -> i32 {

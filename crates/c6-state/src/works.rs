@@ -12,6 +12,9 @@ pub struct Slot {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Work {
+    /// Stock relic definition index (zero based).
+    #[serde(default)]
+    pub relic: Option<u8>,
     pub kind: WorkKind,
     pub creator: UnitId,
     pub slot: Slot,

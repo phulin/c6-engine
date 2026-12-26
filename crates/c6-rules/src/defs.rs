@@ -725,6 +725,8 @@ pub struct ResourceDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
+    #[serde(default)]
+    pub has_boost: bool,
     /// Definition order in the game data, independent of serialized TechKind IDs.
     pub collection_index: u16,
     pub critical: bool,
@@ -745,6 +747,10 @@ pub struct TechDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CivicDef {
+    #[serde(default)]
+    pub has_boost: bool,
+    #[serde(default)]
+    pub collection_index: u16,
     pub kind: CivicKind,
     pub key: String,
     pub name: String,

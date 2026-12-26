@@ -151,8 +151,24 @@ pub struct TourismProgress {
     pub dominant_over: BitMask64,
 }
 
+/// Successful tribal village draws, independent of rewards that could be applied.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VillageHistory([u32; c6_rules::villages::Category::ALL.len()]);
+
+impl VillageHistory {
+    pub fn count(&self, category: c6_rules::villages::Category) -> u32 {
+        self.0[category as usize]
+    }
+
+    pub fn record(&mut self, category: c6_rules::villages::Category) {
+        self.0[category as usize] = self.count(category).saturating_add(1);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
+    #[serde(default)]
+    pub village_history: VillageHistory,
     pub id: PlayerId,
     pub name: String,
     pub kind: PlayerKind,
@@ -281,6 +297,7 @@ impl Player {
             arsenal: Arsenal::default(),
             espionage: Default::default(),
             promotion_history: Vec::new(),
+            village_history: VillageHistory::default(),
             faith: 0,
             era: Era::Ancient,
             ages: AgeProgress {

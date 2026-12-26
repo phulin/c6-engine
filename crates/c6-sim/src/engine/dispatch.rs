@@ -96,6 +96,12 @@ impl Simulator {
                         from: step.from,
                         to: step.to,
                     });
+                    if movement::villages::enter(&self.rules, &mut world, step.to, step.unit) {
+                        events.push(GameEvent::VillageClaimed {
+                            player: actor,
+                            plot: step.to,
+                        });
+                    }
                     if cleared_camp {
                         events.push(GameEvent::CampCleared {
                             player: actor,
@@ -229,6 +235,12 @@ impl Simulator {
                     attacker_killed: outcome.attacker_killed,
                     city_captured: outcome.city_captured,
                 });
+                if outcome.claimed_village {
+                    events.push(GameEvent::VillageClaimed {
+                        player: actor,
+                        plot: atk_plan.target_plot,
+                    });
+                }
                 if let combat::CombatTarget::City(city) = atk_plan.target
                     && self.state.cities().get(city).is_none()
                 {

@@ -170,6 +170,7 @@ pub(crate) fn apply(
         world.remove_unit(plan.target);
     }
     CombatOutcome {
+        claimed_village: false,
         attacker_strength: result.attacker_strength,
         defender_strength: result.defender_strength,
         defender_damage: result.defender_damage,

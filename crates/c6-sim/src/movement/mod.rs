@@ -9,6 +9,7 @@ mod queue;
 pub mod search;
 mod tactics;
 pub mod transfer;
+pub(crate) mod villages;
 mod zoc;
 pub use navigation::NavView;
 pub use tactics::{SpatialQueries, SpatialScratch};
@@ -440,7 +441,8 @@ pub fn apply_step(
     }
     move_and_spend(rules, world, plan);
 
-    collect_plot_rewards(rules, world, plan, actor, &mut outcome);
+    outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
+    outcome.claimed_village = villages::enter(rules, world, plan.to, plan.unit);
     outcome
 }
 
@@ -483,60 +485,6 @@ pub(crate) fn activating_unit<'a>(
     state.units().get(u.escort?).filter(|v| {
         v.plot == u.plot && v.owner == u.owner && rules.unit(v.kind).activates_on_entry()
     })
-}
-
-fn collect_plot_rewards(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    plan: StepPlan,
-    actor: PlayerId,
-    outcome: &mut StepOutcome,
-) {
-    outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
-    if !world.state().board().has_village(plan.to) {
-        return;
-    }
-    let Some(unit) = activating_unit(rules, world.state(), plan.unit) else {
-        return;
-    };
-
-    let unit = unit.id;
-    // Claim tribal village if entered by a major player.
-    let is_major = world
-        .state()
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.kind == c6_state::PlayerKind::Major);
-    if is_major {
-        if world.take_village(plan.to) {
-            outcome.claimed_village = true;
-            // Deterministic village reward (gold/faith/XP/heal).
-            let roll = world.gameplay_rng().below(4);
-            match roll {
-                0 => {
-                    if let Some(mut p) = world.player_mut(actor) {
-                        p.gold += 4000;
-                    }
-                }
-                1 => {
-                    if let Some(mut p) = world.player_mut(actor) {
-                        p.faith += 2000;
-                    }
-                }
-                2 => {
-                    world.edit_unit(unit, |u| {
-                        u.xp = u.xp.saturating_add(20);
-                        u.hp = (u.hp + 20).min(c6_state::Unit::MAX_HP);
-                    });
-                }
-                _ => {
-                    if let Some(mut p) = world.player_mut(actor) {
-                        p.gold += 7500;
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// Checks whether a unit can end on `plot` with same-formation friendly stacking check.

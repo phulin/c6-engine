@@ -105,10 +105,31 @@ pub fn on_city_grew(
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
-    new_pop: u16,
+    _new_pop: u16,
 ) {
-    if new_pop >= 6 {
-        boost_civic(rules, world, actor, ids.c_early_empire);
+    empire_population(rules, world, actor, ids.c_early_empire);
+}
+
+pub(crate) fn empire_population(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    inspiration: c6_core::CivicKind,
+) {
+    let state = world.state();
+    let Some(p) = state.players().get(actor) else {
+        return;
+    };
+    if !p.has_civic(inspiration)
+        && !p.civic_boosts.contains(inspiration.index())
+        && p.cities
+            .iter()
+            .filter_map(|&city| state.cities().get(city))
+            .map(|c| u32::from(c.population))
+            .sum::<u32>()
+            >= 6
+    {
+        boost_civic(rules, world, actor, inspiration);
     }
 }
 

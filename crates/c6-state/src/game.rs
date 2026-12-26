@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 14;
+pub const SNAPSHOT_VERSION: u32 = 15;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -61,6 +61,9 @@ pub struct GameState {
     pub(crate) world_era: Era,
     pub(crate) era_start_turn: u32,
     pub(crate) era_transition_turn: Option<u32>,
+    /// The 24 ordinary relics can each be created only once, even if lost.
+    #[serde(default)]
+    pub(crate) created_relics: BitMask64,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
@@ -120,6 +123,7 @@ impl GameState {
             era_start_turn: 1,
             era_transition_turn: None,
             history: Vec::new(),
+            created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),
             phase: Phase::Decisions,
             pending_capture: None,
@@ -176,6 +180,10 @@ impl GameState {
     }
 
     #[inline]
+    pub fn available_relics(&self) -> BitMask64 {
+        BitMask64(((1 << 24) - 1) & !self.created_relics.0)
+    }
+
     pub fn history(&self) -> &[(PlayerId, MomentKey)] {
         &self.history
     }

@@ -176,6 +176,27 @@ pub fn boost_civic(
     true
 }
 
+/// A free technology keeps any unrelated research selection and overflow.
+pub(crate) fn grant_technology(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    kind: TechKind,
+) {
+    let t = rules.tech(kind);
+    let era = w.state().world_era();
+    let mut p = w.player_mut(owner).unwrap();
+    let cost = scaled_research_cost(t.cost, t.era, era) - p.tech_progress[t.kind.index()];
+    let (old, overflow) = (p.current_tech, p.science_overflow);
+    p.current_tech = Some(t.kind);
+    p.science_overflow = 0;
+    drop(p);
+    credit_science(rules, w, owner, cost.max(1));
+    let mut p = w.player_mut(owner).unwrap();
+    p.current_tech = old.filter(|&k| k != t.kind);
+    p.science_overflow = overflow;
+}
+
 /// Credit turn science to `actor`'s active tech. Returns `Some(completed_tech)`.
 pub fn credit_science(
     rules: &CompiledRules,

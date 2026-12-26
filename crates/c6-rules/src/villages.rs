@@ -1,0 +1,149 @@
+//! Standard-speed Ancient starts, base game plus the XP2 overrides.
+//! Category and subtype order are significant for seeded weighted draws.
+use crate::{StockIds, UnitClass};
+use c6_core::{CivicKind, ResourceKind, UnitKind};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Category {
+    Culture,
+    Gold,
+    Faith,
+    Military,
+    Science,
+    Survivors,
+    Diplomacy,
+}
+
+impl Category {
+    pub const ALL: [Self; 7] = [
+        Self::Culture,
+        Self::Gold,
+        Self::Faith,
+        Self::Military,
+        Self::Science,
+        Self::Survivors,
+        Self::Diplomacy,
+    ];
+
+    /// Seven equally weighted categories. Halve in Q8, rounding once at
+    /// the end. At ten previous awards the floor of one is permanent.
+    pub fn weight(self, previous: u32) -> u32 {
+        let initial = Self::ALL.len() as u32 * 100;
+        ((((initial << 8) >> previous.min(10)) + 128) >> 8).max(1)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reward {
+    Relic,
+    Inspirations(u8),
+    Gold(u16),
+    Faith(u16),
+    BestUnit(UnitClass),
+    Experience(u16),
+    Heal { amount: i16, divisor: i16 },
+    Strategic(u16),
+    Technology,
+    Eurekas(u8),
+    Population { inspiration: CivicKind },
+    Unit(UnitKind),
+    Trader(UnitKind),
+    GovernorTitle,
+    Envoy,
+    Favor(i32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    pub weight: u32,
+    pub turn: u32,
+    pub needs_city: bool,
+    pub reward: Reward,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Villages {
+    pub choices: [Vec<Choice>; Category::ALL.len()],
+    pub strategics: [ResourceKind; 7],
+    pub recon_experience: u16,
+}
+
+impl Villages {
+    pub(crate) fn stock(ids: StockIds) -> Self {
+        use Reward::*;
+        let choice = |weight, turn, needs_city, reward| Choice {
+            weight,
+            turn,
+            needs_city,
+            reward,
+        };
+        // Zero-weight upgrade and settler rows never participate.
+        Self {
+            choices: [
+                vec![
+                    choice(15, 0, true, Relic),
+                    choice(30, 30, false, Inspirations(2)),
+                    choice(55, 0, false, Inspirations(1)),
+                ],
+                vec![
+                    choice(15, 40, true, Gold(120)),
+                    choice(30, 20, true, Gold(75)),
+                    choice(55, 0, true, Gold(40)),
+                ],
+                vec![
+                    choice(15, 60, true, Faith(100)),
+                    choice(30, 40, true, Faith(60)),
+                    choice(55, 20, true, Faith(20)),
+                ],
+                vec![
+                    choice(35, 0, true, BestUnit(UnitClass::Recon)),
+                    choice(20, 0, false, Experience(20)),
+                    choice(
+                        25,
+                        0,
+                        false,
+                        Heal {
+                            amount: 100,
+                            divisor: 4,
+                        },
+                    ),
+                    choice(20, 0, false, Strategic(20)),
+                ],
+                vec![
+                    choice(15, 50, true, Technology),
+                    choice(30, 30, false, Eurekas(2)),
+                    choice(55, 0, false, Eurekas(1)),
+                ],
+                vec![
+                    choice(
+                        40,
+                        0,
+                        true,
+                        Population {
+                            inspiration: ids.c_early_empire,
+                        },
+                    ),
+                    choice(35, 0, true, Unit(ids.builder)),
+                    choice(25, 15, true, Trader(ids.trader)),
+                ],
+                vec![
+                    choice(15, 30, false, GovernorTitle),
+                    choice(40, 0, false, Envoy),
+                    choice(45, 30, false, Favor(20)),
+                ],
+            ],
+            strategics: [
+                ids.aluminum,
+                ids.coal,
+                ids.horses,
+                ids.iron,
+                ids.niter,
+                ids.oil,
+                ids.uranium,
+            ],
+            recon_experience: 5,
+        }
+    }
+}

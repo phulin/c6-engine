@@ -6,6 +6,7 @@ use c6_state::{Player, PlayerKind, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Moment {
+    Village,
     Camp { plot: c6_core::PlotId },
     WeaponsProgram,
     Wonder,
@@ -47,6 +48,7 @@ pub(crate) fn record_with_rules(
         // launch. Only the four space missions have a world-first variant.
         Moment::SpaceMilestone { world_first: true } => 4,
         Moment::SpaceMilestone { world_first: false } | Moment::WeaponsProgram => 2,
+        Moment::Village if world.state().world_era() == Era::Ancient => 1,
         Moment::Camp { plot } => {
             let state = world.state();
             if state.world_era() > Era::Medieval {

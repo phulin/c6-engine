@@ -49,6 +49,7 @@ pub struct CombatOutcome {
     pub wall_damage: i32,
     pub defender_killed: bool,
     pub attacker_killed: bool,
+    pub claimed_village: bool,
     pub city_captured: Option<CityId>,
 }
 
@@ -446,6 +447,7 @@ pub fn apply_unit_attack(
 
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
     let weariness = crate::diplomacy::weariness::Battle::unit(world.state(), attacker_owner, plan);
+    let mut claimed_village = false;
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -498,6 +500,12 @@ pub fn apply_unit_attack(
                     wall_damage: 0,
                     defender_killed: false,
                     attacker_killed: false,
+                    claimed_village: crate::movement::villages::enter(
+                        rules,
+                        world,
+                        plan.target_plot,
+                        plan.attacker,
+                    ),
                     city_captured: None,
                 };
             }
@@ -576,6 +584,12 @@ pub fn apply_unit_attack(
                 if !remaining_enemy && world.state().city_at_plot(plan.target_plot).is_none() {
                     world.move_unit(plan.attacker, plan.target_plot);
                     crate::visibility::scout_discoveries(rules, world, plan.attacker);
+                    claimed_village = crate::movement::villages::enter(
+                        rules,
+                        world,
+                        plan.target_plot,
+                        plan.attacker,
+                    );
                     crate::world::barbarians::enter_camp(
                         rules,
                         world,
@@ -622,6 +636,7 @@ pub fn apply_unit_attack(
         wall_damage: nums.wall_damage,
         defender_killed,
         attacker_killed,
+        claimed_village,
         city_captured,
     }
 }

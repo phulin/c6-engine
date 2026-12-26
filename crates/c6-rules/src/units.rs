@@ -3,6 +3,22 @@
 use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags};
 use c6_core::UnitKind;
 
+impl UnitDef {
+    /// Stock XP2 excludes civilians, religious and support units, rock bands
+    /// and giant death robots. Spies have a promotion class of their own.
+    pub fn earns_experience(&self) -> bool {
+        !matches!(
+            self.promotion_class,
+            UnitClass::Civilian
+                | UnitClass::Religious
+                | UnitClass::Apostle
+                | UnitClass::Support
+                | UnitClass::RockBand
+                | UnitClass::GiantDeathRobot
+        )
+    }
+}
+
 enum Unlock {
     Start,
     Tech(&'static str),

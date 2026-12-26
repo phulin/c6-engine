@@ -19,6 +19,7 @@ mod research;
 mod structures;
 mod traits;
 mod units;
+pub mod villages;
 mod wonders;
 pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock};
 pub use wonders::WonderReward;

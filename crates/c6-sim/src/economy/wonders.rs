@@ -98,16 +98,6 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
             return;
         }
         let t = choices[w.gameplay_rng().below(choices.len() as u32) as usize];
-        let mut p = w.player_mut(owner).unwrap();
-        let cost =
-            progression::scaled_research_cost(t.cost, t.era, era) - p.tech_progress[t.kind.index()];
-        let (old, overflow) = (p.current_tech, p.science_overflow);
-        p.current_tech = Some(t.kind);
-        p.science_overflow = 0;
-        drop(p);
-        progression::credit_science(rules, w, owner, cost.max(1));
-        let mut p = w.player_mut(owner).unwrap();
-        p.current_tech = old.filter(|&k| k != t.kind);
-        p.science_overflow = overflow;
+        progression::grant_technology(rules, w, owner, t.kind);
     }
 }

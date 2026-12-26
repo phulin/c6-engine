@@ -230,6 +230,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
             let kind = rules.unit(u.kind).creates_work.unwrap();
             world.edit_works(slot.city, |works| {
                 works.push(Work {
+                    relic: None,
                     kind,
                     creator,
                     slot,
@@ -272,6 +273,51 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
 }
 
 /// Place a relic in an empty compatible venue. Never evict a displayed work.
+pub(crate) fn relic_slot(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+    origin: c6_core::PlotId,
+) -> Option<Slot> {
+    let mut nearest = None;
+    let mut best = u32::MAX;
+    for &id in &state.players().get(owner)?.cities {
+        let city = state.cities().get(id)?;
+        for i in city.buildings.iter_ones() {
+            let building = &rules.buildings[i];
+            if building.work_slots == 0 || building.work_type.is_some_and(|k| k != WorkKind::Relic)
+            {
+                continue;
+            }
+            let plot = city
+                .districts
+                .iter()
+                .filter_map(|&d| state.districts().get(d))
+                .find(|d| {
+                    d.kind == building.district
+                        || rules.district(d.kind).replaces == Some(building.district)
+                })
+                .map_or(city.plot, |d| d.plot);
+            let distance = state.board().geometry().distance(origin, plot);
+            if distance >= best {
+                continue;
+            }
+            if let Some(slot) = (0..building.work_slots)
+                .map(|index| Slot {
+                    city: id,
+                    building: building.kind,
+                    index,
+                })
+                .find(|&s| at(state, s).is_none())
+            {
+                nearest = Some(slot);
+                best = distance;
+            }
+        }
+    }
+    nearest
+}
+
 pub(crate) fn relic(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -279,34 +325,34 @@ pub(crate) fn relic(
     creator: UnitId,
 ) {
     let state = world.state();
-    let slot = state
+    let origin = if let Some(unit) = state.units().get(creator) {
+        unit.plot
+    } else if let Some(city) = state
         .players()
         .get(owner)
-        .unwrap()
-        .cities
-        .iter()
-        .find_map(|&city| {
-            let c = state.cities().get(city)?;
-            c.buildings.iter_ones().find_map(|i| {
-                let b = &rules.buildings[i];
-                (0..b.work_slots)
-                    .map(|index| Slot {
-                        city,
-                        building: b.kind,
-                        index,
-                    })
-                    .find(|&s| compatible(rules, c, s, WorkKind::Relic) && at(state, s).is_none())
-            })
-        });
-    if let Some(slot) = slot {
-        let movable_on = state.turn().saturating_add(10);
-        world.edit_works(slot.city, |works| {
-            works.push(Work {
-                kind: WorkKind::Relic,
-                creator,
-                slot,
-                movable_on,
-            })
-        });
+        .and_then(|p| state.cities().get(p.capital))
+    {
+        city.plot
+    } else {
+        return;
+    };
+    let Some(slot) = relic_slot(rules, state, owner, origin) else {
+        return;
+    };
+    let pool = state.available_relics();
+    if pool.is_empty() {
+        return;
     }
+    let movable_on = state.turn().saturating_add(10);
+    let draw = world.gameplay_rng().draw_index(pool.count() as usize);
+    let relic = pool.iter_ones().nth(draw).unwrap() as u8;
+    world.edit_works(slot.city, |works| {
+        works.push(Work {
+            kind: WorkKind::Relic,
+            relic: Some(relic),
+            creator,
+            slot,
+            movable_on,
+        })
+    });
 }
