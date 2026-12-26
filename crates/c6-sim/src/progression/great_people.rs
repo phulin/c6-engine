@@ -524,6 +524,50 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
     }
 }
 
+/// XP2 changes the live charge counter when a qualifying wonder changes
+/// hands. Losing the last charge does not by itself expend a Great Person.
+pub(crate) fn adjust_charges(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    class: Class,
+    gained: bool,
+) {
+    let Some(kind) = r.great_people_units[class as usize] else {
+        return;
+    };
+    for id in w.state().players().get(owner).unwrap().units.clone() {
+        if w.state().units().get(id).is_some_and(|u| u.kind == kind) {
+            w.edit_unit(id, |u| {
+                u.charges = if gained {
+                    u.charges.saturating_add(1)
+                } else {
+                    u.charges.saturating_sub(1)
+                }
+            });
+        }
+    }
+}
+
+pub(crate) fn transfer_wonders(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: c6_core::CityId,
+    recipient: Option<PlayerId>,
+) {
+    let old = w.state().cities().get(city).unwrap().owner;
+    for d in &r.wonders {
+        if let Some(class) = d.extra_person_charge
+            && w.state().wonder_city(d.kind) == Some(city)
+        {
+            adjust_charges(r, w, old, class, false);
+            if let Some(new) = recipient {
+                adjust_charges(r, w, new, class, true);
+            }
+        }
+    }
+}
+
 fn grant(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -543,7 +587,19 @@ fn grant(
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     let depleted = !matches!(method, Recruitment::Points);
     let charges = if person.works().is_empty() {
-        individual.action_charges
+        let extra = rules
+            .wonders
+            .iter()
+            .filter(|d| {
+                d.extra_person_charge == Some(class)
+                    && world
+                        .state()
+                        .wonder_city(d.kind)
+                        .and_then(|id| world.state().cities().get(id))
+                        .is_some_and(|c| c.owner == actor)
+            })
+            .count();
+        individual.action_charges.saturating_add(extra as u8)
     } else {
         person.works().len() as u8
     };

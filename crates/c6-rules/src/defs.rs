@@ -684,6 +684,7 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    pub extra_person_charge: Option<GreatPersonClass>,
     pub work_slots: u8,
     pub collection: crate::works::Collection,
     pub adjacent_capital: bool,

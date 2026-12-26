@@ -303,6 +303,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             r.wonders.push(WonderDef {
                 work_slots, collection,
+                extra_person_charge: ($key=="halicarnassus_mausoleum").then_some(crate::GreatPersonClass::Engineer),
                 adjacent_capital:$key=="apadana",
                 envoys_per_local_wonder:if $key=="apadana"{2}else{0},
                 prevents_floods:$key=="great_bath",
@@ -544,6 +545,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("apadana", "Apadana", Civic("political_philosophy"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("angkor_wat", "Angkor Wat", Civic("medieval_faires"), 710, 0, 0, Yields::whole(0,0,0,0,0,2), false, false, false, "aqueduct", "", "", &[]);
+
+    wonder!("halicarnassus_mausoleum", "Mausoleum at Halicarnassus", Civic("defensive_tactics"), 400, 0, 0, Yields::ZERO, false, false, false, "harbor", "", "", &[]);
 
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),

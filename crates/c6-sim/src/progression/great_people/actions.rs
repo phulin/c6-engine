@@ -263,6 +263,9 @@ impl Activation {
         events: &mut Vec<GameEvent>,
     ) {
         use Effect::*;
+        // An engineer who finishes a wonder with the last activation
+        // is already expended before the wonder's modifiers take effect.
+        let expended = w.state().units().get(self.unit).unwrap().charges == 1;
         for &effect in self.action.effects {
             let p = w.state().players().get(actor).unwrap();
             let plot = w.state().units().get(self.unit).unwrap().plot;
@@ -472,7 +475,7 @@ impl Activation {
                 }
             }
         }
-        if w.state().units().get(self.unit).unwrap().charges == 1 {
+        if expended {
             w.remove_unit(self.unit);
         } else {
             w.edit_unit(self.unit, |u| {

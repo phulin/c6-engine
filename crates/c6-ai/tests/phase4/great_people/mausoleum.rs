@@ -1,0 +1,143 @@
+use super::*;
+use c6_core::{WonderKind, Yields};
+use c6_rules::Feature;
+
+fn mausoleum() -> WonderKind {
+    stock_rules()
+        .0
+        .wonders
+        .iter()
+        .find(|d| d.key == "halicarnassus_mausoleum")
+        .unwrap()
+        .kind
+}
+
+fn harbor(w: &mut WorldMut<'_>, city: CityId) {
+    let (r, i) = stock_rules();
+    let coast = PlotId::new(51);
+    w.set_terrain(coast, Terrain::Coast, false);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.harbor,
+            plot: coast,
+        },
+    );
+    w.player_mut(A).unwrap().insert_civic(i.c_defensive_tactics);
+}
+
+#[test]
+fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
+    let (r, _) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, A, 9);
+        found(w, B, 15);
+        harbor(w, city);
+        for x in [1, 8] {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.set_terrain(PlotId::new(74 + 24), Terrain::Coast, false);
+        w.set_feature(PlotId::new(98), Feature::Lake);
+        city
+    });
+    let kind = mausoleum();
+    let item = |p| ProductionItem::Wonder { kind, plot: p };
+    economy::can_produce(r, sim.state(), city, item(plot(3))).unwrap();
+    assert!(economy::can_produce(r, sim.state(), city, item(PlotId::new(99))).is_err());
+    let mut state = sim.snapshot();
+    economy::complete_item(
+        r,
+        &mut state.world_mut(&mut DeltaLog::new()),
+        sim.runtime(),
+        city,
+        item(plot(3)),
+    );
+    for (p, delta) in [
+        (plot(1), Yields::whole(0, 0, 0, 1, 1, 1)),
+        (plot(8), Yields::ZERO),
+        (PlotId::new(98), Yields::ZERO),
+    ] {
+        let yields = |s: &GameState| economy::plot_yields(r, s, p, Some(A));
+        assert_eq!(yields(&state), yields(sim.state()) + delta);
+    }
+}
+
+#[test]
+fn engineers_recruited_after_completion_gain_one_charge_other_people_do_not() {
+    for (key, extra) in [("gustave_eiffel", 1), ("euclid", 0)] {
+        let (sim, _, unit) = actions::setup(key, None, |w, city| {
+            w.complete_wonder(mausoleum(), city, plot(1))
+        });
+        let base = sim
+            .state()
+            .great_people()
+            .individual(unit)
+            .unwrap()
+            .definition()
+            .unwrap()
+            .action_charges;
+        assert_eq!(
+            restore(&sim, A).state().units().get(unit).unwrap().charges,
+            base + extra
+        );
+    }
+}
+#[test]
+fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
+    for charges in [1, 2] {
+        let (sim, city, unit) = actions::setup("gustave_eiffel", None, harbor);
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_unit(unit, |u| u.charges = charges);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let item = ProductionItem::Wonder {
+            kind: mausoleum(),
+            plot: plot(3),
+        };
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            .unwrap();
+        sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+            .unwrap();
+        assert_eq!(sim.state().wonder_city(mausoleum()), Some(city));
+        assert_eq!(
+            sim.state().units().get(unit).map(|u| u.charges),
+            (charges == 2).then_some(2)
+        );
+    }
+}
+#[test]
+fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_them() {
+    let (r, i) = stock_rules();
+    let engineer = r.great_people_units[G::Engineer as usize].unwrap();
+    let (mut sim, (a, b, city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 15);
+        let city = found(w, B, 8);
+        w.complete_wonder(mausoleum(), city, plot(9));
+        w.edit_city(city, |c| c.hp = 1);
+        let a = spawn(w, A, engineer, 2);
+        let b = spawn(w, B, engineer, 15);
+        w.edit_unit(a, |u| u.charges = 1);
+        w.edit_unit(b, |u| u.charges = 1);
+        w.set_war(A, B, true);
+        (a, b, city, spawn(w, A, i.warrior, 7))
+    });
+    attack(&mut sim, attacker, 8);
+    assert_eq!(sim.state().units().get(a).unwrap().charges, 2);
+    assert_eq!(sim.state().units().get(b).unwrap().charges, 0);
+    sim.execute(
+        A,
+        Command::City(CityOrder::ResolveCapture {
+            city,
+            disposition: c6_sim::CaptureDisposition::Raze,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(a).unwrap().charges, 1);
+}

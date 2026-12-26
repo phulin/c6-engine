@@ -11,6 +11,9 @@ pub(super) fn reward(
     kind: WonderKind,
 ) {
     let owner = world.state().cities().get(city).unwrap().owner;
+    if let Some(class) = rules.wonder(kind).extra_person_charge {
+        progression::great_people::adjust_charges(rules, world, owner, class, true);
+    }
     // The new wonder has already entered this city's ownership. It can
     // grant envoys for its own completion as well as later local wonders.
     let envoys: u16 = rules

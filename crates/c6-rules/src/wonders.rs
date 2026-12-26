@@ -157,6 +157,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 Add(1),
             )],
             "alhambra" => vec![player(MilitarySlots, 1), gp(G::General, 2)],
+            "halicarnassus_mausoleum" => vec![plot(
+                All(vec![Terrain(T::Coast), Not(Box::new(Feature(F::Lake)))]),
+                Y::whole(0, 0, 0, 1, 1, 1),
+            )],
             "chichen_itza" => vec![plot(Feature(F::Rainforest), Y::whole(0, 1, 0, 0, 2, 0))],
             "venetian_arsenal" => vec![
                 crate::ModifierDef::flag(crate::RuleFlag::DoubleNavalTraining, Always),
