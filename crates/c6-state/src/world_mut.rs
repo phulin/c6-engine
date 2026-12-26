@@ -843,6 +843,20 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.levies.push(levy);
     }
 
+    /// Preserve the military levy contract when an upgrade replaces a unit.
+    pub fn replace_levied_unit(&mut self, previous: UnitId, replacement: UnitId) {
+        for levy in &mut self.state.diplomacy.levies {
+            if let Some(id) = levy.units.iter_mut().find(|id| **id == previous) {
+                *id = replacement;
+                self.deltas.push(Delta::DiplomacyChanged {
+                    a: levy.commander,
+                    b: levy.city_state,
+                });
+                return;
+            }
+        }
+    }
+
     pub fn remove_levy(&mut self, index: usize) -> crate::diplomacy::Levy {
         let levy = self.state.diplomacy.levies.remove(index);
         self.deltas.push(Delta::DiplomacyChanged {

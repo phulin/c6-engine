@@ -131,6 +131,8 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         sim.execute(A, Command::UpgradeUnit { unit }).unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().gold, before - gold);
         assert_eq!(balance(&sim, ids.iron), (20 - iron, 20 - iron));
-        assert!(sim.state().diplomacy().is_levied(unit));
+        assert!(!sim.state().diplomacy().is_levied(unit));
+        let replacement = *sim.state().players().get(A).unwrap().units.last().unwrap();
+        assert!(sim.state().diplomacy().is_levied(replacement));
     }
 }

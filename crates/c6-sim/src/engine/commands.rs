@@ -516,6 +516,10 @@ pub enum GameEvent {
     ArtifactPlaced {
         work: c6_state::works::Work,
     },
+    UnitUpgraded {
+        previous: UnitId,
+        replacement: UnitId,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -989,3 +989,6 @@ mod future;
 
 #[path = "phase4/war_agreements.rs"]
 mod war_agreements;
+
+#[path = "phase4/upgrades.rs"]
+mod upgrades;

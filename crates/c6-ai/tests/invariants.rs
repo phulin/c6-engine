@@ -257,10 +257,23 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     ));
 
     // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
-    sim.execute(p0, Command::UpgradeUnit { unit: u_warrior })
+    let report = sim
+        .execute(p0, Command::UpgradeUnit { unit: u_warrior })
+        .unwrap();
+    assert!(sim.state().units().get(u_warrior).is_none());
+    let replacement = report
+        .events
+        .iter()
+        .find_map(|e| match e {
+            c6_sim::GameEvent::UnitUpgraded {
+                previous,
+                replacement,
+            } if *previous == u_warrior => Some(*replacement),
+            _ => None,
+        })
         .unwrap();
     assert_eq!(
-        sim.state().units().get(u_warrior).unwrap().kind,
+        sim.state().units().get(replacement).unwrap().kind,
         ids.swordsman
     );
     assert_eq!(sim.state().players().get(p0).unwrap().gold, 19_000);

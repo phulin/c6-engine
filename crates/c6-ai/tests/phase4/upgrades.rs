@@ -1,0 +1,137 @@
+use super::*;
+use c6_state::{
+    air::Base,
+    diplomacy::{Deal, Terms},
+    game::Waypoint,
+};
+
+fn upgrade(sim: &mut Simulator, unit: UnitId) -> UnitId {
+    let report = sim.execute(A, Command::UpgradeUnit { unit }).unwrap();
+    let new = report
+        .events
+        .iter()
+        .find_map(|e| match e {
+            GameEvent::UnitUpgraded {
+                previous,
+                replacement,
+            } if *previous == unit => Some(*replacement),
+            _ => None,
+        })
+        .unwrap();
+    assert!(sim.state().units().get(unit).is_none());
+    assert_ne!(unit, new);
+    assert!(sim.state().units().get(new).unwrap().movement.is_zero());
+    new
+}
+
+#[test]
+fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territory() {
+    let (r, ids) = stock_rules();
+    for host in [B, C] {
+        let (mut sim, (old, builder)) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 10);
+                found(w, C, 19);
+                let x = if host == B { 9 } else { 18 };
+                let old = spawn(w, A, ids.warrior, x);
+                let builder = spawn(w, A, ids.builder, x);
+                w.link_escort(old, builder);
+                w.edit_unit(old, |u| {
+                    u.hp = 74;
+                    u.xp = 21;
+                    u.level = 1;
+                    u.promotions.insert(
+                        r.promotions
+                            .iter()
+                            .find(|d| d.unit_class == r.unit(ids.warrior).class)
+                            .unwrap()
+                            .kind
+                            .index(),
+                    );
+                    u.has_moved = true;
+                    u.acted_this_turn = true;
+                    u.movement = MovementPoints::ONE;
+                    u.standing_order = StandingOrder::MoveTo {
+                        destination: plot(5),
+                        allow_attack: false,
+                    };
+                });
+                w.set_waypoints(
+                    old,
+                    vec![Waypoint {
+                        plot: plot(5),
+                        turn: 2,
+                        tunnel: false,
+                    }],
+                );
+                let mut p = w.player_mut(A).unwrap();
+                p.gold = 50000;
+                p.techs.insert(ids.iron_working.index());
+                p.strategic_stock[ids.iron.index()] = 20;
+                drop(p);
+                w.set_met(A, host);
+                assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+                if host == B {
+                    w.add_deal(Deal {
+                        from: A,
+                        to: B,
+                        terms: Terms {
+                            alliance: Some(c6_rules::Alliance::Military),
+                            ..Default::default()
+                        },
+                        active: true,
+                        expires: 31,
+                    });
+                } else {
+                    w.add_envoys(A, C, 3);
+                }
+                (old, builder)
+            },
+        );
+        let promotions = sim.state().units().get(old).unwrap().promotions;
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .can_upgrade_unit(old)
+        );
+        let new = upgrade(&mut sim, old);
+        let mut restored: GameState =
+            bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+        let u = restored.units().get(new).unwrap();
+        assert_eq!(
+            (u.kind, u.hp, u.xp, u.level, u.promotions),
+            (ids.swordsman, 74, 21, 1, promotions)
+        );
+        assert_eq!(u.standing_order, StandingOrder::None);
+        assert!(u.escort.is_none() && restored.units().get(builder).unwrap().escort.is_none());
+        let mut log = DeltaLog::new();
+        let mut w = restored.world_mut(&mut log);
+        assert!(w.take_waypoints(old).is_empty() && w.take_waypoints(new).is_empty());
+    }
+}
+
+#[test]
+fn upgraded_aircraft_preserves_base_pairing_without_old_patrol() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (home, old)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 18);
+        let biplane = r.units.iter().find(|u| u.key == "biplane").unwrap();
+        let plane = spawn(w, A, biplane.kind, 3);
+        w.base_aircraft(plane, Base::Center(home));
+        w.patrol(plane, Some(plot(6)));
+        let next = r.unit(ids.fighter);
+        let mut p = w.player_mut(A).unwrap();
+        p.gold = 100000;
+        p.techs.insert(next.prereq_tech.unwrap().index());
+        p.strategic_stock[next.prereq_resource.unwrap().index()] = 5;
+        (home, plane)
+    });
+    let new = upgrade(&mut sim, old);
+    assert!(sim.state().flight(old).is_none());
+    let flight = sim.state().flight(new).unwrap();
+    assert_eq!((flight.base, flight.patrol), (Base::Center(home), None));
+    assert_eq!(sim.state().units().get(new).unwrap().kind, ids.fighter);
+}

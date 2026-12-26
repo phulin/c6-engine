@@ -136,6 +136,12 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, Command::UpgradeUnit { unit: primary })
         .unwrap();
+    assert_eq!(sim.state().unit_grants(primary), Default::default());
+    let primary = *sim.state().players().get(A).unwrap().units.last().unwrap();
+    assert_eq!(
+        sim.state().units().get(primary).unwrap().formation,
+        MilitaryFormation::Corps
+    );
     assert_eq!(sim.state().unit_grants(primary), grants);
     let mut state = sim.snapshot();
     state

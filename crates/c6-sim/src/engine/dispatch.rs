@@ -402,7 +402,12 @@ impl Simulator {
             }
             Plan::Upgrade(up) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::actions::apply_upgrade(&self.rules, &mut world, actor, up);
+                let replacement =
+                    economy::actions::apply_upgrade(&self.rules, &mut world, actor, up);
+                events.push(GameEvent::UnitUpgraded {
+                    previous: up.unit,
+                    replacement,
+                });
             }
             Plan::Occupation(id, action) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

@@ -1,4 +1,4 @@
-//! Unit upgrades (gold + strategic resource inside own territory) and tile/district pillaging.
+//! Unit upgrades (gold + strategic resource inside friendly territory) and tile/district pillaging.
 
 use crate::climate::{Usage, consume};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
@@ -24,11 +24,19 @@ pub fn prepare_upgrade(
     if unit.owner != actor {
         return Err("unit not owned");
     }
-    if unit.movement.is_zero() || unit.acted_this_turn {
+    if unit.movement.is_zero() {
         return Err("unit has no movement to upgrade");
     }
-    if state.board().owner(unit.plot) != Some(actor) {
-        return Err("unit must be inside own territory to upgrade");
+    if !state.board().owner(unit.plot).is_some_and(|host| {
+        host == actor
+            || state.diplomacy().get(actor, host).alliance
+            || (state
+                .players()
+                .get(host)
+                .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+                && state.suzerain(host) == Some(actor))
+    }) {
+        return Err("unit must be inside friendly territory to upgrade");
     }
     let old_def = rules.unit(unit.kind);
     let next_kind = old_def.upgrade_to.ok_or("unit has no upgrade")?;
@@ -113,7 +121,7 @@ pub fn apply_upgrade(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: UpgradePlan,
-) {
+) -> UnitId {
     let new_def = rules.unit(plan.next_kind);
     if let Some(mut p) = world.player_mut(actor) {
         p.gold -= plan.gold_cost_hundredths;
@@ -130,12 +138,38 @@ pub fn apply_upgrade(
     if let Some((resource, amount)) = plan.resource {
         consume(rules, world, actor, resource, amount, Usage::Unit);
     }
-    world.edit_unit(plan.unit, |u| {
-        u.kind = plan.next_kind;
+    // XP2 destroys the old unit and creates its successor. Preserve the
+    // military rank and permanent grants, but discard movement orders and
+    // escort membership. A based aircraft keeps its parent, not its patrol.
+    let grants = world.state().unit_grants(plan.unit);
+    let base = world.state().flight(plan.unit).map(|flight| flight.base);
+    let original = world.state().captured_from(plan.unit);
+    let old = world.remove_unit(plan.unit).expect("validated upgrade");
+    let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
+    world.edit_unit(id, |u| {
+        u.embarked = old.embarked;
+        u.hp = old.hp;
+        u.formation = old.formation;
+        u.xp = old.xp;
+        u.level = old.level;
+        u.promotions = old.promotions;
+        u.promotion_choices = old.promotion_choices;
         u.movement = MovementPoints::ZERO;
-        u.attacks_remaining = 0;
         u.acted_this_turn = true;
+        u.standing_order = match old.standing_order {
+            c6_state::StandingOrder::MoveTo { .. } => c6_state::StandingOrder::None,
+            activity => activity,
+        };
     });
+    world.edit_unit_grants(id, |g| *g = grants);
+    world.replace_levied_unit(plan.unit, id);
+    if let Some(player) = original {
+        world.record_capture(id, player);
+    }
+    if let Some(base) = base {
+        world.base_aircraft(id, base);
+    }
+    id
 }
 
 #[derive(Clone, Copy, Debug)]
