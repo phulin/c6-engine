@@ -342,7 +342,8 @@ impl Player {
             power_fuel: Vec::new(),
             strategic_stock: vec![0; resource_count],
             shortages: BitMask64::EMPTY,
-            highest_melee_strength: 10,
+            // Ancient EraStartRows initialize the trained strength records.
+            highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,
             envoys_available: 0,
             influence_points: 0,

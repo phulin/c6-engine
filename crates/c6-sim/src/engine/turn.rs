@@ -4,7 +4,7 @@ use super::{GameEvent, Simulator};
 use crate::modifiers::EvalContext;
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
 use c6_core::EntityId;
-use c6_core::{CityId, MovementPoints, PlayerId, UnitId};
+use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{Channel, Domain, TargetKind};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
@@ -365,24 +365,39 @@ impl Simulator {
             }
         }
 
-        // Heal cities (+20 HP if below max_hp).
-        let cities: Vec<CityId> = self
-            .state
-            .players()
-            .get(actor)
-            .map(|p| p.cities.clone())
-            .unwrap_or_default();
-        for cid in cities {
-            if self
-                .state
-                .cities()
-                .get(cid)
-                .is_some_and(|c| c.hp < c.max_hp)
-            {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_city(cid, |c| {
-                    c.hp = (c.hp + 20).min(c.max_hp);
-                });
+        // Garrison healing is per district. Outer defenses are repaired
+        // separately, and neither a siege nor fallout permits recovery.
+        let mut heal = Vec::new();
+        for &city in &self.state.players().get(actor).unwrap().cities {
+            let Some(c) = self.state.cities().get(city) else {
+                continue;
+            };
+            for &id in &c.districts {
+                let Some(d) = self.state.districts().get(id) else {
+                    continue;
+                };
+                let center = d.plot == c.plot;
+                let damaged = if center {
+                    c.hp < c.max_hp
+                } else {
+                    d.hp < d.max_hp
+                };
+                if damaged
+                    && d.completed
+                    && !d.pillaged
+                    && self.state.fallout(d.plot) == 0
+                    && !crate::combat::besieged(&self.rules, &self.state, &self.runtime, id)
+                {
+                    heal.push((id, center.then_some(city)));
+                }
+            }
+        }
+        let mut world = self.state.world_mut(&mut self.deltas);
+        for (id, city) in heal {
+            if let Some(city) = city {
+                world.edit_city(city, |c| c.hp = (c.hp + 20).min(c.max_hp));
+            } else {
+                world.edit_district(id, |d| d.hp = (d.hp + 20).min(d.max_hp));
             }
         }
     }

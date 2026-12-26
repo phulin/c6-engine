@@ -190,10 +190,12 @@ fn apply(
         }
         Garrison | Walls if d.completed => {
             let wall = kind == Walls;
+            let capacity = city.outer_max_hp;
+            let outer = crate::combat::district_outer_hp(d, capacity);
             let eligible = match (wall, center) {
                 (true, true) => city.outer_hp > 0,
                 (false, true) => city.max_hp > 0,
-                (true, false) => d.outer_hp > 0,
+                (true, false) => outer > 0,
                 (false, false) => d.max_hp > 0,
             };
             if eligible {
@@ -205,7 +207,13 @@ fn apply(
                     });
                 } else {
                     w.edit_district(district, |d| {
-                        reduce(if wall { &mut d.outer_hp } else { &mut d.hp })
+                        if wall {
+                            d.outer_max_hp = capacity;
+                            d.outer_hp = outer;
+                            reduce(&mut d.outer_hp);
+                        } else {
+                            reduce(&mut d.hp)
+                        }
                     });
                 }
             }

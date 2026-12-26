@@ -103,10 +103,10 @@ pub fn apply_upgrade(
         if let Some((rk, amt)) = plan.resource {
             p.strategic_stock[rk.index()] -= amt;
         }
-        if new_def.domain != c6_rules::Domain::Air && new_def.melee > p.highest_melee_strength {
+        if new_def.can_form_military_formation() && new_def.melee > p.highest_melee_strength {
             p.highest_melee_strength = new_def.melee;
         }
-        if new_def.domain != c6_rules::Domain::Air && new_def.ranged > p.highest_ranged_strength {
+        if new_def.can_form_military_formation() && new_def.ranged > p.highest_ranged_strength {
             p.highest_ranged_strength = new_def.ranged;
         }
     }

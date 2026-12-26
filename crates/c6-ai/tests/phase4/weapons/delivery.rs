@@ -23,7 +23,9 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
             .visible
             .contains(plot(10).index())
     );
-    let rng = sim.state().rng().gameplay;
+    // The minimum ranged record is three, so AA draws a damage roll even before training a ranged unit.
+    let mut rng = sim.state().rng().gameplay;
+    rng.below(12);
     let preview = forecast(
         sim.rules(),
         sim.stock_ids(),
@@ -33,7 +35,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
         strike,
     )
     .unwrap();
-    assert_eq!(preview.damage, 65);
+    assert_eq!(preview.damage, 100);
     assert!(preview.intercepted);
     launch(&mut sim, strike, true);
     assert_eq!(sim.state().rng().gameplay, rng);

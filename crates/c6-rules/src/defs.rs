@@ -532,6 +532,10 @@ pub struct PowerPlant {
 pub struct BuildingDef {
     #[serde(default)]
     pub blocks_coastal_flooding: bool,
+    #[serde(default)]
+    pub prevents_ram: bool,
+    #[serde(default)]
+    pub prevents_tower: bool,
     pub pillageable: bool,
     pub free_unit: Option<UnitKind>,
     pub concert_tourism: i32,

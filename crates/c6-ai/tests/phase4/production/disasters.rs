@@ -335,3 +335,36 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
 
 #[path = "weather.rs"]
 mod weather;
+
+#[test]
+fn major_flood_damages_fort_walls_built_after_the_district() {
+    let (r, ids) = stock_rules();
+    let (mut sim, fort) = prepared(|w, city| {
+        floodplain(w, 2);
+        floodplain(w, 3);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            District {
+                kind: ids.encampment,
+                plot: plot(3),
+            },
+        );
+        let fort = w.state().board().district(plot(3)).unwrap();
+        w.add_city_building(city, ids.ancient_walls);
+        w.edit_city(city, |c| {
+            c.outer_hp = 100;
+            c.outer_max_hp = 100;
+        });
+        fort
+    });
+    let d = roll_round(&mut sim, |rng| (26..45).contains(&rng.below(2000))).unwrap();
+    assert_eq!(d.severity, Severity::Major);
+    let d = sim.state().districts().get(fort).unwrap();
+    assert_eq!(d.outer_max_hp, 100);
+    assert!((51..=70).contains(&d.outer_hp));
+    assert!((51..=70).contains(&d.hp));
+}

@@ -1,8 +1,8 @@
 //! Army and fleet formation, adjacent siege support and damage allocation.
 use crate::SimRuntime;
 use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{AttackMode, CompiledRules, FormationClass, MilitaryFormation, UnitClass};
-use c6_state::{City, GameState, StandingOrder, Unit, WorldMut};
+use c6_rules::{AttackMode, CompiledRules, MilitaryFormation, UnitClass};
+use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Merge {
@@ -39,13 +39,7 @@ pub fn prepare(
         return Err("formation requires adjacent, mobile, unembarked units");
     }
     let def = rules.unit(a.kind);
-    if !def.is_combat()
-        || !matches!(
-            def.formation,
-            FormationClass::LandCombat | FormationClass::Naval
-        )
-        || def.promotion_class == UnitClass::GiantDeathRobot
-    {
+    if !def.can_form_military_formation() {
         return Err("unit cannot form a corps or fleet");
     }
     let formation = match (a.formation, b.formation) {
@@ -86,58 +80,68 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Merge) {
     });
 }
 
-/// Siege towers let adjacent melee and anti-cavalry troops strike the garrison
-/// directly. A ram only restores full damage against the first layer of walls.
-pub(super) fn siege_damage(
+/// A tower bypasses mitigation of the garrison hit. Wall damage still
+/// resolves separately, including the battering ram's full-strength hit.
+pub(super) fn siege_support(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
     attacker: &Unit,
-    city: &City,
+    plot: PlotId,
+    capacity: i16,
     mode: AttackMode,
-    raw: i32,
-) -> (i32, i32) {
-    if city.outer_hp <= 0 || city.outer_max_hp <= 0 {
-        return (raw, 0);
+) -> (bool, i32) {
+    match mode {
+        AttackMode::Bombard => return (false, 100),
+        AttackMode::Ranged => return (false, 50),
+        AttackMode::Theological => unreachable!(),
+        AttackMode::Melee => {}
     }
-    let mut wall_pct = match mode {
-        AttackMode::Melee => 15,
-        AttackMode::Ranged => 50,
-        AttackMode::Bombard => 100,
-        AttackMode::Theological => unreachable!("theological combat only targets units"),
-    };
-    if mode == AttackMode::Melee
-        && city.outer_max_hp <= 200
-        && matches!(
-            rules.unit(attacker.kind).class,
+    if capacity <= 0
+        || !matches!(
+            rules.unit(attacker.kind).promotion_class,
             UnitClass::Melee | UnitClass::AntiCavalry
         )
     {
-        for plot in state
-            .board()
-            .geometry()
-            .neighbors_raw(city.plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-        {
-            for id in runtime.units_at(plot) {
-                let Some(support) = state.units().get(id) else {
-                    continue;
-                };
-                if support.owner != attacker.owner || support.embarked || support.hp <= 0 {
-                    continue;
-                }
-                let flags = rules.unit(support.kind).flags;
-                if flags.siege_tower {
-                    return (raw, 0);
-                }
-                if flags.ram && city.outer_max_hp <= 100 {
-                    wall_pct = 100;
-                }
+        return (false, 15);
+    }
+    let city = state
+        .districts()
+        .get(state.board().district(plot).unwrap())
+        .unwrap()
+        .city;
+    let c = state.cities().get(city).unwrap();
+    let mut ram = true;
+    let mut tower = true;
+    for i in c.buildings.iter_ones() {
+        let b = &rules.buildings[i];
+        if c.has_operating_building(b.kind) {
+            ram &= !b.prevents_ram;
+            tower &= !b.prevents_tower;
+        }
+    }
+    if !ram && !tower {
+        return (false, 15);
+    }
+    let mut bypass = false;
+    let mut percent = 15;
+    for p in state
+        .board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        for u in runtime.units_at(p).filter_map(|id| state.units().get(id)) {
+            if u.owner != attacker.owner || u.hp <= 0 {
+                continue;
+            }
+            let flags = rules.unit(u.kind).flags;
+            bypass |= tower && flags.siege_tower;
+            if ram && flags.ram {
+                percent = 100;
             }
         }
     }
-    let wall = (raw * wall_pct / 100).max(1);
-    let garrison = raw * (city.outer_max_hp - city.outer_hp) as i32 / city.outer_max_hp as i32;
-    (garrison.max(1), wall)
+    (bypass, percent)
 }

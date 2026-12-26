@@ -11,7 +11,7 @@ pub mod search;
 mod tactics;
 pub mod transfer;
 pub(crate) mod villages;
-mod zoc;
+pub(crate) mod zoc;
 pub use navigation::NavView;
 pub use tactics::{SpatialQueries, SpatialScratch};
 
@@ -212,9 +212,10 @@ pub fn evaluate_step(
         dir: dir as usize,
         owner: b.owner(to),
         closed: !can_enter_territory(state, unit.owner, b.owner(to)),
-        enemy_city: state
-            .city_at_plot(to)
-            .is_some_and(|(_, c)| state.is_at_war(unit.owner, c.owner)),
+        enemy_city: b
+            .owner(to)
+            .is_some_and(|owner| state.is_at_war(unit.owner, owner))
+            && zoc::Site::live(rules, state, to).defensible,
         occupants,
     };
     let member = |u: &c6_state::Unit| {

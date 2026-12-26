@@ -4,6 +4,16 @@ use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags}
 use c6_core::UnitKind;
 
 impl UnitDef {
+    /// XP2 excludes non-formation units from the player's trained strength records.
+    pub fn can_form_military_formation(&self) -> bool {
+        self.is_combat()
+            && matches!(
+                self.formation,
+                FormationClass::LandCombat | FormationClass::Naval
+            )
+            && self.promotion_class != UnitClass::GiantDeathRobot
+    }
+
     /// Stock XP2 excludes civilians, religious and support units, rock bands
     /// and giant death robots. Spies have a promotion class of their own.
     pub fn earns_experience(&self) -> bool {

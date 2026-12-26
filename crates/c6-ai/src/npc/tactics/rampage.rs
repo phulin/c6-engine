@@ -138,7 +138,10 @@ fn objective(
 ) -> Option<Objective> {
     let units = || targets.enemies.iter().filter(|e| e.plot == p);
     let primary = match v.visible_target(AttackMode::Melee, p) {
-        Some(CombatTarget::District(_) | CombatTarget::Location(_)) => return None,
+        Some(CombatTarget::District(_)) => {
+            return (v.remembered_plot(p)?.owner() == Some(owner)).then_some(Objective::Attack);
+        }
+        Some(CombatTarget::Location(_)) => return None,
         Some(CombatTarget::City(id)) => {
             return v
                 .iter_visible_foreign_cities()

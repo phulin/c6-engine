@@ -2,7 +2,6 @@ use super::*;
 use crate::combat::{
     COMBAT_FORECAST_ROLL, COMBAT_MAX_EXTRA_DAMAGE, CombatTarget, damage::damage_q8, strength,
 };
-use c6_rules::{Channel, TargetKind};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Forecast {
@@ -70,19 +69,10 @@ fn simulate(
             }
             CombatTarget::City(cid) => {
                 let city = state.cities().get(cid).unwrap();
-                let base = state
-                    .players()
-                    .get(city.owner)
-                    .unwrap()
-                    .highest_ranged_strength;
-                let bonus = modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::City,
-                    Channel::RangedStrikeStrength,
-                    &modifiers::EvalContext::for_city(city.owner, cid),
-                );
-                (city.plot, 256 * (i32::from(base) + bonus))
+                (
+                    city.plot,
+                    256 * strength::city_strike_strength(rules, state, cid),
+                )
             }
         };
         let defense = strength::unit_strength_q8(

@@ -72,6 +72,8 @@ pub enum CombatError {
 
 mod damage;
 mod district;
+pub use district::besieged;
+pub(crate) use district::outer_hp as district_outer_hp;
 pub(crate) mod efficiency;
 pub use damage::compute_damage;
 
@@ -112,35 +114,25 @@ pub fn resolve_target_on_plot(
             })
             .map(CombatTarget::Unit);
     }
-    if let Some((cid, city)) = state.city_at_plot(plot)
-        && state.is_at_war(actor, city.owner)
-    {
-        return Some(CombatTarget::City(cid));
+    if let Some(target) = district::target(rules, state, actor, plot) {
+        return Some(target);
     }
-    // Prefer combat unit over civilian unit on the same plot.
-    let mut best_civilian = None;
-    for uid in runtime.units_at(plot) {
-        let Some(u) = state.units().get(uid) else {
-            continue;
-        };
-        if !state.is_at_war(actor, u.owner)
-            || !crate::visibility::sees_unit(rules, state, observer, u)
-        {
-            continue;
-        }
-        let def = rules.unit(u.kind);
-        if def.domain == Domain::Air {
-            continue;
-        }
-        if def.is_combat() {
-            return Some(CombatTarget::Unit(uid));
-        } else if def.anti_air > 0 {
-            best_civilian = Some(CombatTarget::Unit(uid));
-        } else if mode == AttackMode::Melee && def.flags.capturable_civilian {
-            best_civilian = Some(CombatTarget::Unit(uid));
-        }
-    }
-    best_civilian
+    // GetCombat(false) determines priority. Equal ratings keep the
+    // first defender in the location layer's arrival order.
+    runtime
+        .units_at(plot)
+        .filter_map(|id| state.units().get(id))
+        .filter(|u| {
+            let def = rules.unit(u.kind);
+            u.hp > 0
+                && def.on_primary_layer()
+                && def.domain != Domain::Air
+                && (def.is_combat() || mode == AttackMode::Melee)
+                && state.is_at_war(actor, u.owner)
+                && crate::visibility::sees_unit(rules, state, observer, u)
+        })
+        .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, state, u)))
+        .map(|u| CombatTarget::Unit(u.id))
 }
 
 pub fn attack_range(
@@ -308,24 +300,42 @@ pub fn forecast_attack(
     runtime: &SimRuntime,
     plan: AttackPlan,
 ) -> CombatForecast {
+    simulate(rules, state, runtime, plan, || COMBAT_FORECAST_ROLL).0
+}
+
+fn simulate(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+    mut roll: impl FnMut() -> i32,
+) -> (CombatForecast, air::Exchange) {
     if rules
         .unit(state.units().get(plan.attacker).unwrap().kind)
         .domain
         == Domain::Air
     {
-        return air::simulate(rules, state, runtime, plan, || COMBAT_FORECAST_ROLL).0;
+        return air::simulate(rules, state, runtime, plan, roll);
     }
-    simulate_numbers(
-        rules,
-        state,
-        runtime,
-        plan,
-        COMBAT_FORECAST_ROLL,
-        COMBAT_FORECAST_ROLL,
+    if matches!(
+        plan.target,
+        CombatTarget::City(_) | CombatTarget::District(_)
+    ) {
+        return district::simulate(rules, state, runtime, plan, roll);
+    }
+    let atk_roll = roll();
+    let ret_roll = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
+        roll()
+    } else {
+        0
+    };
+    (
+        simulate_units(rules, state, runtime, plan, atk_roll, ret_roll),
+        Default::default(),
     )
 }
 
-fn simulate_numbers(
+fn simulate_units(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
@@ -333,6 +343,9 @@ fn simulate_numbers(
     atk_roll: i32,
     ret_roll: i32,
 ) -> CombatForecast {
+    let CombatTarget::Unit(def_id) = plan.target else {
+        unreachable!()
+    };
     let attacker = state.units().get(plan.attacker).unwrap();
     let atk_str = evaluate_unit_strength(
         rules,
@@ -346,92 +359,46 @@ fn simulate_numbers(
         plan.target_plot,
     );
 
-    match plan.target {
-        CombatTarget::District(_) | CombatTarget::Location(_) => unreachable!("air-only target"),
-        CombatTarget::Unit(def_id) => {
-            let defender = state.units().get(def_id).unwrap();
-            let def_def = rules.unit(defender.kind);
-            if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological
-            {
-                return CombatForecast {
-                    pillaged: false,
-                    attacker_strength: atk_str,
-                    defender_strength: 0,
-                    defender_damage: defender.hp as i32,
-                    attacker_damage: 0,
-                    wall_damage: 0,
-                };
-            }
-            let def_str = evaluate_unit_strength(
-                rules,
-                state,
-                runtime,
-                def_id,
-                false,
-                plan.mode,
-                Some(CombatTarget::Unit(plan.attacker)),
-                attacker.plot,
-                defender.plot,
-            );
-            let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
-            let mut atk_dmg = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological)
-                && !defender.embarked
-            {
-                compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
-            } else {
-                0
-            };
-            if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
-                conquest::resolve_lethal(attacker.hp, defender.hp, &mut atk_dmg, &mut def_dmg);
-            }
-            CombatForecast {
-                pillaged: false,
-                attacker_strength: atk_str,
-                defender_strength: def_str,
-                defender_damage: def_dmg,
-                attacker_damage: atk_dmg,
-                wall_damage: 0,
-            }
-        }
-        CombatTarget::City(city_id) => {
-            let city = state.cities().get(city_id).unwrap();
-            let def_str = evaluate_city_defense(rules, state, runtime, city_id);
-            let raw_garrison = compute_damage(atk_str, def_str, atk_roll, city.max_hp as i32);
-            let (mut garrison_dmg, wall_dmg) = formations::siege_damage(
-                rules,
-                state,
-                runtime,
-                attacker,
-                city,
-                plan.mode,
-                raw_garrison,
-            );
-            let mut atk_dmg = if plan.mode == AttackMode::Melee {
-                compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
-            } else {
-                0
-            };
-            if plan.mode == AttackMode::Melee {
-                conquest::resolve_lethal(attacker.hp, city.hp, &mut atk_dmg, &mut garrison_dmg);
-            }
-            if garrison_dmg >= i32::from(city.hp)
-                && state
-                    .players()
-                    .get(attacker.owner)
-                    .is_some_and(|p| p.kind != c6_state::PlayerKind::Major)
-                && !crate::lifecycle::ownership::can_raze(state, city, attacker.owner)
-            {
-                garrison_dmg = i32::from(city.hp) - 1;
-            }
-            CombatForecast {
-                pillaged: false,
-                attacker_strength: atk_str,
-                defender_strength: def_str,
-                defender_damage: garrison_dmg,
-                attacker_damage: atk_dmg,
-                wall_damage: wall_dmg,
-            }
-        }
+    let defender = state.units().get(def_id).unwrap();
+    let def_def = rules.unit(defender.kind);
+    if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological {
+        return CombatForecast {
+            pillaged: false,
+            attacker_strength: atk_str,
+            defender_strength: 0,
+            defender_damage: defender.hp as i32,
+            attacker_damage: 0,
+            wall_damage: 0,
+        };
+    }
+    let def_str = evaluate_unit_strength(
+        rules,
+        state,
+        runtime,
+        def_id,
+        false,
+        plan.mode,
+        Some(CombatTarget::Unit(plan.attacker)),
+        attacker.plot,
+        defender.plot,
+    );
+    let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
+    let mut atk_dmg =
+        if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) && !defender.embarked {
+            compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
+        } else {
+            0
+        };
+    if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
+        conquest::resolve_lethal(attacker.hp, defender.hp, &mut atk_dmg, &mut def_dmg);
+    }
+    CombatForecast {
+        pillaged: false,
+        attacker_strength: atk_str,
+        defender_strength: def_str,
+        defender_damage: def_dmg,
+        attacker_damage: atk_dmg,
+        wall_damage: 0,
     }
 }
 
@@ -476,25 +443,11 @@ pub fn apply_unit_attack(
         .unit(world.state().units().get(plan.attacker).unwrap().kind)
         .domain
         == Domain::Air;
-    let (nums, exchange) = if is_air {
-        let mut rng = world.state().rng().gameplay;
-        let result = air::simulate(rules, world.state(), runtime, plan, || {
-            rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
-        });
-        *world.gameplay_rng() = rng;
-        result
-    } else {
-        let atk_roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-        let ret_roll = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
-            world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32
-        } else {
-            0
-        };
-        (
-            simulate_numbers(rules, world.state(), runtime, plan, atk_roll, ret_roll),
-            Default::default(),
-        )
-    };
+    let mut rng = world.state().rng().gameplay;
+    let (nums, exchange) = simulate(rules, world.state(), runtime, plan, || {
+        rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
+    });
+    *world.gameplay_rng() = rng;
     let experience = |s: &GameState, id, amount| {
         if is_air {
             return if id == plan.attacker {
@@ -686,6 +639,7 @@ pub fn apply_unit_attack(
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot).unwrap();
+            let xp = exchange.attacker_xp;
             match plan.target {
                 CombatTarget::City(id) => world.edit_city(id, |c| {
                     c.outer_hp = c.outer_hp.saturating_sub(nums.wall_damage as i16).max(0);
@@ -696,7 +650,6 @@ pub fn apply_unit_attack(
                 _ => {}
             }
             let mut atk_hp_after = 0i16;
-            let xp = experience(world.state(), plan.attacker, 3);
             world.edit_unit(plan.attacker, |u| {
                 u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
                 u.xp = u.xp.saturating_add(xp);
@@ -713,6 +666,12 @@ pub fn apply_unit_attack(
                 );
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
+            }
+            if nums.pillaged
+                && !attacker_killed
+                && let CombatTarget::District(id) = plan.target
+            {
+                conquest::take_district(rules, world, runtime, plan.attacker, id);
             }
             if plan.mode == AttackMode::Melee
                 && !attacker_killed

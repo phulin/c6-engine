@@ -61,18 +61,8 @@ pub(in crate::combat) fn target(
     let district = board
         .district(plot)
         .and_then(|id| state.districts().get(id));
-    if enemy {
-        if let Some((id, _)) = state.city_at_plot(plot) {
-            return Some(CombatTarget::City(id));
-        }
-        if let Some(d) = district
-            && d.completed
-            && !d.pillaged
-            && d.max_hp > 0
-            && rules.district(d.kind).defensible
-        {
-            return Some(CombatTarget::District(d.id));
-        }
+    if let Some(target) = crate::combat::district::target(rules, state, attacker.owner, plot) {
+        return Some(target);
     }
     let observer = state.players().get(attacker.owner)?;
     let plane = rules.unit(attacker.kind);

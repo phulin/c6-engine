@@ -3,7 +3,7 @@
 mod blast;
 mod delivery;
 use super::air::{self, required_hp};
-use crate::{SimRuntime, diplomacy, modifiers};
+use crate::{SimRuntime, diplomacy};
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Device, Domain};
 use c6_state::{GameState, Player, WorldMut};

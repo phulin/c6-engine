@@ -5,6 +5,8 @@ use c6_core::DistrictId;
 use c6_state::{District, PlayerKind};
 
 pub(super) struct Defenses {
+    pub owner: PlayerId,
+    pub capacity: i16,
     pub strength: i32,
     pub hp: i16,
     pub max_hp: i32,
@@ -12,9 +14,31 @@ pub(super) struct Defenses {
     pub mitigation: i32,
 }
 
-fn outer_hp(d: &District, capacity: i16) -> i16 {
+pub(crate) fn outer_hp(d: &District, capacity: i16) -> i16 {
+    if d.max_hp <= 0 {
+        return 0;
+    }
     let damage = d.outer_max_hp - d.outer_hp;
     (capacity - damage).clamp(0, capacity)
+}
+
+pub(super) fn garrison<'a>(
+    rules: &CompiledRules,
+    s: &'a GameState,
+    rt: &SimRuntime,
+    plot: PlotId,
+    include_air: bool,
+) -> Option<&'a Unit> {
+    rt.units_at(plot)
+        .filter_map(|id| s.units().get(id))
+        .filter(|u| {
+            let def = rules.unit(u.kind);
+            u.hp > 0
+                && (include_air || def.domain != Domain::Air)
+                && def.on_primary_layer()
+                && def.is_combat()
+        })
+        .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, s, u)))
 }
 
 pub(super) fn defenses(
@@ -44,14 +68,7 @@ pub(super) fn defenses(
     let mut base = 256 * (i32::from(militia.highest_melee_strength) - 10);
     // Selection compares combat ratings first. Wounds affect only the
     // chosen garrison's contribution. Aircraft cannot supply that rating.
-    let garrison = rt
-        .units_at(plot)
-        .filter_map(|id| s.units().get(id))
-        .filter(|u| {
-            let def = rules.unit(u.kind);
-            def.domain != Domain::Air && def.is_combat() && def.on_primary_layer()
-        })
-        .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, s, u)));
+    let garrison = garrison(rules, s, rt, plot, false);
     let mut discount = 0;
     if let Some(u) = garrison {
         let rating = air::combat_base(rules, s, u) * 256
@@ -105,6 +122,8 @@ pub(super) fn defenses(
         0
     };
     Defenses {
+        owner: city.owner,
+        capacity: city.outer_max_hp,
         strength: base + bonus * 256 - wound,
         hp,
         max_hp: i32::from(max_hp),
@@ -121,4 +140,172 @@ pub(super) fn apply(w: &mut WorldMut<'_>, id: DistrictId, damage: &CombatForecas
         d.outer_max_hp = capacity;
         d.hp = (d.hp - damage.defender_damage as i16).max(0);
     });
+}
+
+pub(super) fn target(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+) -> Option<CombatTarget> {
+    let b = s.board();
+    if !s.is_at_war(actor, b.owner(plot)?) {
+        return None;
+    }
+    if let Some((id, _)) = s.city_at_plot(plot) {
+        return Some(CombatTarget::City(id));
+    }
+    let d = s.districts().get(b.district(plot)?)?;
+    (d.completed && !d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible)
+        .then_some(CombatTarget::District(d.id))
+}
+
+pub(super) fn experience(
+    r: &CompiledRules,
+    s: &GameState,
+    id: UnitId,
+    owner: PlayerId,
+    captured: bool,
+) -> u16 {
+    let u = s.units().get(id).unwrap();
+    if !r.unit(u.kind).earns_experience() {
+        return 0;
+    }
+    let xp = if u.level >= 1
+        && s.players()
+            .get(owner)
+            .is_some_and(|p| p.kind == PlayerKind::FreeCities)
+    {
+        1
+    } else if captured {
+        10
+    } else {
+        3
+    };
+    let modifier = modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent);
+    ((xp * (100 + modifier) + 99) / 100).max(0) as u16
+}
+
+pub(super) fn simulate(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    plan: AttackPlan,
+    mut roll: impl FnMut() -> i32,
+) -> (CombatForecast, air::Exchange) {
+    let u = s.units().get(plan.attacker).unwrap();
+    let site = defenses(r, s, rt, plan.target);
+    let melee = plan.mode == AttackMode::Melee;
+    let attack = strength::unit_strength_q8(
+        r,
+        s,
+        rt,
+        u.id,
+        true,
+        plan.mode,
+        Some(plan.target),
+        u.plot,
+        plan.target_plot,
+        strength::StrengthRole::Primary,
+    );
+    let mut defense = site.strength;
+    if melee
+        && s.board().crosses_river(u.plot, plan.target_plot)
+        && !modifiers::has_ability(r, s, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+    {
+        defense += 5 * 256;
+    }
+    let (bypass, wall_percent) =
+        formations::siege_support(r, s, rt, u, plan.target_plot, site.capacity, plan.mode);
+    // The defender strikes first in close combat. Both district rolls are
+    // taken even if there are no walls or the garrison has already fallen.
+    let mut retaliation = if melee {
+        damage::damage_q8(defense, attack, roll(), 100, 0)
+    } else {
+        0
+    };
+    let mut damage = damage::damage_q8(
+        attack,
+        defense,
+        roll(),
+        site.max_hp,
+        if bypass { 0 } else { site.mitigation },
+    );
+    let wall = damage::damage_q8(attack, defense, roll(), site.max_hp, 0) * wall_percent / 100;
+    if melee {
+        conquest::resolve_lethal(u.hp, site.hp, &mut retaliation, &mut damage);
+    }
+    if let CombatTarget::City(id) = plan.target
+        && damage >= i32::from(site.hp)
+        && s.players()
+            .get(u.owner)
+            .is_some_and(|p| p.kind != PlayerKind::Major)
+        && !crate::lifecycle::ownership::can_raze(s, s.cities().get(id).unwrap(), u.owner)
+    {
+        damage = (i32::from(site.hp) - 1).max(0);
+    }
+    let captured = melee && i32::from(u.hp) > retaliation && damage >= i32::from(site.hp);
+    let center = matches!(plan.target, CombatTarget::City(_));
+    let attacker_xp = if melee || site.hp > 0 {
+        experience(r, s, u.id, site.owner, captured && center)
+    } else {
+        0
+    };
+    (
+        CombatForecast {
+            pillaged: captured && !center,
+            attacker_strength: (attack + 128) >> 8,
+            defender_strength: (defense + 128) >> 8,
+            defender_damage: damage,
+            attacker_damage: retaliation,
+            wall_damage: if site.outer_hp > 0 { wall } else { 0 },
+        },
+        air::Exchange {
+            attacker_xp,
+            ..Default::default()
+        },
+    )
+}
+
+/// Siege uses the domain of each approach. An embarked enemy can block
+/// its own hex even though it does not exert a zone of control.
+pub fn besieged(r: &CompiledRules, s: &GameState, rt: &SimRuntime, id: DistrictId) -> bool {
+    let Some(d) = s.districts().get(id) else {
+        return false;
+    };
+    let Some(c) = s.cities().get(d.city) else {
+        return false;
+    };
+    let Some(owner) = s.players().get(c.owner) else {
+        return false;
+    };
+    if owner.has_established_promotion(c.id, c6_rules::GovernorPromotion::DefenseLogistics) {
+        return false;
+    }
+    let b = s.board();
+    let occupied = |p| {
+        rt.units_at(p).filter_map(|id| s.units().get(id)).any(|u| {
+            let def = r.unit(u.kind);
+            u.hp > 0
+                && def.is_combat()
+                && def.on_primary_layer()
+                && def.domain != Domain::Air
+                && s.is_at_war(c.owner, u.owner)
+                && crate::visibility::sees_unit(r, s, owner, u)
+        })
+    };
+    occupied(d.plot)
+        || b.geometry().neighbors_raw(d.plot).into_iter().all(|p| {
+            if p.is_none() {
+                return true;
+            }
+            let domain = if b.is_navigable_water(p) {
+                Domain::Sea
+            } else if b.is_passable_land(p) {
+                Domain::Land
+            } else {
+                return true;
+            };
+            occupied(p) || crate::movement::zoc::military(r, s, rt, c.owner, domain, p)
+        })
 }

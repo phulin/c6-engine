@@ -42,10 +42,17 @@ pub(super) fn take_city(
     } else {
         previous_owner
     };
-    for id in rt.units_at(plot) {
-        if w.state().units().get(id).is_some_and(|g| g.owner != owner) {
-            w.remove_unit(id);
-        }
+    let defended: Vec<_> = c
+        .districts
+        .iter()
+        .filter_map(|&id| w.state().districts().get(id))
+        .filter(|d| d.plot != plot && !d.pillaged && d.max_hp > 0)
+        .map(|d| d.plot)
+        .collect();
+    clear_garrison(rules, w, rt, attacker, plot, previous_owner, Some(city));
+    destroy_buildings(rules, w, city, plot);
+    for p in defended {
+        clear_garrison(rules, w, rt, attacker, p, previous_owner, Some(city));
     }
     if major {
         // XP2 truncates the surviving population. Trait overrides set the
@@ -80,6 +87,115 @@ pub(super) fn take_city(
         crate::visibility::scout_discoveries(rules, w, attacker);
     }
     major.then_some(city)
+}
+
+fn clear_garrison(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    attacker: UnitId,
+    plot: c6_core::PlotId,
+    owner: c6_core::PlayerId,
+    offlimits: Option<CityId>,
+) {
+    let mut units: Vec<_> = rt.units_at(plot).collect();
+    // Each layer resolves in reverse arrival order. A stationed spy
+    // belongs to the separate spy roster, handled on city transfer.
+    units.reverse();
+    units.sort_by_key(|&id| {
+        w.state().units().get(id).map_or(0, |u| {
+            let def = r.unit(u.kind);
+            if def.on_primary_layer() {
+                0
+            } else if def.flags.is_trader {
+                2
+            } else {
+                1
+            }
+        })
+    });
+    for id in units {
+        let Some(u) = w
+            .state()
+            .units()
+            .get(id)
+            .copied()
+            .filter(|u| u.owner == owner && u.plot == plot)
+        else {
+            continue;
+        };
+        let def = r.unit(u.kind);
+        if def.great_person
+            && let Some(plan) =
+                crate::movement::transfer::retreat_excluding(r, w.state(), rt, &u, offlimits)
+        {
+            plan.apply(w);
+        } else if def.flags.capturable_civilian {
+            crate::movement::capture_civilian(w, attacker, id);
+        } else {
+            if def.religious_strength > 0 {
+                super::theology::impact(r, w, None, &u);
+            }
+            w.remove_unit(id);
+        }
+    }
+}
+
+fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: c6_core::PlotId) {
+    let Some(d) = w
+        .state()
+        .board()
+        .district(plot)
+        .and_then(|id| w.state().districts().get(id))
+    else {
+        return;
+    };
+    let kind = d.kind;
+    let center = w.state().cities().get(city).unwrap().plot == plot;
+    let buildings = w.state().cities().get(city).unwrap().buildings;
+    for i in buildings.iter_ones() {
+        let b = &r.buildings[i];
+        if center && b.outer_defense_hp > 0 {
+            w.remove_city_building(city, b.kind);
+            w.edit_city(city, |c| {
+                c.outer_max_hp = (c.outer_max_hp - b.outer_defense_hp as i16).max(0);
+                c.outer_hp = c.outer_hp.min(c.outer_max_hp);
+            });
+        } else if b.pillageable
+            && !b.palace
+            && (b.district == kind || r.district(kind).replaces == Some(b.district))
+        {
+            w.pillage_building(city, b.kind);
+        }
+    }
+}
+
+pub(super) fn take_district(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    attacker: UnitId,
+    id: c6_core::DistrictId,
+) {
+    let d = *w.state().districts().get(id).unwrap();
+    let owner = w.state().cities().get(d.city).unwrap().owner;
+    clear_garrison(r, w, rt, attacker, d.plot, owner, None);
+    destroy_buildings(r, w, d.city, d.plot);
+    w.edit_district(id, |d| d.pillaged = true);
+    let unit = w.state().units().get(attacker).unwrap();
+    let actor = unit.owner;
+    let def = r.unit(unit.kind);
+    if def.ranged <= def.melee
+        && def.bombard <= def.melee
+        && !rt.units_at(d.plot).any(|id| {
+            w.state().units().get(id).is_some_and(|other| {
+                w.state().is_at_war(actor, other.owner) && r.unit(other.kind).on_primary_layer()
+            })
+        })
+    {
+        w.move_unit(attacker, d.plot);
+        crate::visibility::scout_discoveries(r, w, attacker);
+    }
 }
 
 #[test]

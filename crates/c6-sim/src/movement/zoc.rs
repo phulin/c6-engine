@@ -7,6 +7,7 @@ use c6_state::{GameState, Unit};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {
     pub owner: Option<PlayerId>,
+    pub defensible: bool,
     pub adjacent: bool,
     pub tile: bool,
     pub tunnel: bool,
@@ -19,11 +20,12 @@ impl Site {
         district: Option<&DistrictDef>,
         garrison: bool,
     ) -> Self {
+        let defensible =
+            district.is_some_and(|d| d.role == DistrictRole::Center || d.defensible && garrison);
         Self {
             owner,
-            adjacent: improvement.is_some_and(|d| d.adjacent_zoc)
-                || district
-                    .is_some_and(|d| d.role == DistrictRole::Center || d.defensible && garrison),
+            defensible,
+            adjacent: defensible || improvement.is_some_and(|d| d.adjacent_zoc),
             tile: improvement.is_some_and(|d| d.tile_zoc),
             tunnel: improvement.is_some_and(|d| d.tunnel),
         }
@@ -68,8 +70,45 @@ pub(super) fn at(
     domain: Domain,
     to: PlotId,
 ) -> bool {
-    let actor = mover.owner;
-    let layer = r.unit(mover.kind).layer_mask();
+    at_layer(
+        r,
+        s,
+        rt,
+        mover.owner,
+        (r.unit(mover.kind).layer_mask(), mover.religion),
+        domain,
+        to,
+    )
+}
+
+pub(crate) fn military(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    domain: Domain,
+    to: PlotId,
+) -> bool {
+    at_layer(
+        r,
+        s,
+        rt,
+        actor,
+        (c6_rules::UnitDef::PRIMARY, None),
+        domain,
+        to,
+    )
+}
+
+fn at_layer(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    (layer, religion): (u8, Option<c6_core::ReligionId>),
+    domain: Domain,
+    to: PlotId,
+) -> bool {
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
     let site = Site::live(r, s, to);
@@ -93,7 +132,7 @@ pub(super) fn at(
                 && def.layer_mask() == layer
                 && def.domain == domain
                 && (if layer == c6_rules::UnitDef::RELIGIOUS {
-                    u.hp > 0 && u.religion != mover.religion
+                    u.hp > 0 && u.religion != religion
                 } else {
                     s.is_at_war(actor, u.owner) && projects(r, s, u)
                 })

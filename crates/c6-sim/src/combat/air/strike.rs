@@ -273,14 +273,14 @@ pub(in crate::combat) fn simulate(
             } else {
                 outer
             };
-            let modifier = modifiers::unit_bonus(rules, state, plane, Channel::ExperiencePercent);
             if site.hp > 0 {
-                let xp = if incoming >= i32::from(plane.hp) {
-                    10
-                } else {
-                    3
-                };
-                exchange.attacker_xp = ((xp * (100 + modifier) + 99) / 100).max(0) as u16;
+                exchange.attacker_xp = district::experience(
+                    rules,
+                    state,
+                    plane.id,
+                    site.owner,
+                    incoming >= i32::from(plane.hp),
+                );
             }
             (b, damage, wall)
         }

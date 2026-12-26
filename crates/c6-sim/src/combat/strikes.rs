@@ -1,7 +1,7 @@
 //! Ranged strikes from cities and defensible districts share targeting and damage.
 use super::{
     COMBAT_FORECAST_ROLL, COMBAT_MAX_EXTRA_DAMAGE, CombatError, CombatForecast, CombatOutcome,
-    CombatTarget, city_strike_strength, compute_damage, evaluate_unit_strength,
+    CombatTarget, city_strike_strength, damage, district, strength,
 };
 use crate::SimRuntime;
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
@@ -41,7 +41,7 @@ pub(crate) fn origin_for(
     match site {
         Site::City(id) => {
             let c = state.cities().get(id)?;
-            (c.owner == actor && c.outer_max_hp > 0 && (next || !c.ranged_attack_used))
+            (c.owner == actor && c.outer_hp > 0 && (next || !c.ranged_attack_used))
                 .then_some((id, c.plot))
         }
         Site::District(id) => {
@@ -49,12 +49,12 @@ pub(crate) fn origin_for(
             let c = state.cities().get(d.city)?;
             let def = rules.district(d.kind);
             (c.owner == actor
-                && c.outer_max_hp > 0
+                && district::outer_hp(d, c.outer_max_hp) > 0
                 && def.defensible
                 && def.role != DistrictRole::Center
                 && d.completed
                 && !d.pillaged
-                && d.hp > 0
+                && d.max_hp > 0
                 && (next || d.last_strike_turn != Some(state.turn())))
             .then_some((d.city, d.plot))
         }
@@ -110,23 +110,43 @@ fn numbers(
     roll: i32,
 ) -> CombatForecast {
     let defender = state.units().get(plan.target).unwrap();
-    let atk = city_strike_strength(rules, state, plan.city);
-    let def = evaluate_unit_strength(
+    let c = state.cities().get(plan.city).unwrap();
+    let (target, hp) = match plan.site {
+        Site::City(id) => (CombatTarget::City(id), c.outer_hp),
+        Site::District(id) => (
+            CombatTarget::District(id),
+            district::outer_hp(state.districts().get(id).unwrap(), c.outer_max_hp),
+        ),
+    };
+    let percent = i32::from(c.outer_max_hp - hp) * 100 / i32::from(c.outer_max_hp);
+    let garrison = district::garrison(rules, state, runtime, plan.plot, true);
+    let penalty = garrison.map_or_else(
+        || strength::damage_fraction_q8(percent) * 10,
+        |u| strength::wound_q8(rules, state, u, percent),
+    );
+    // XP2 includes the strike bonus in the district rating and again
+    // in the attack modifier for ordinary ranged combat.
+    let atk = 256
+        * (city_strike_strength(rules, state, plan.city)
+            + strength::strike_bonus(rules, state, plan.city))
+        - penalty;
+    let def = strength::unit_strength_q8(
         rules,
         state,
         runtime,
         plan.target,
         false,
         AttackMode::Ranged,
-        Some(CombatTarget::City(plan.city)),
+        Some(target),
         plan.plot,
         defender.plot,
+        strength::StrengthRole::Primary,
     );
     CombatForecast {
         pillaged: false,
-        attacker_strength: atk,
-        defender_strength: def,
-        defender_damage: compute_damage(atk, def, roll, Unit::MAX_HP as i32),
+        attacker_strength: (atk + 128) >> 8,
+        defender_strength: (def + 128) >> 8,
+        defender_damage: damage::damage_q8(atk, def, roll, Unit::MAX_HP as i32, 0),
         attacker_damage: 0,
         wall_damage: 0,
     }

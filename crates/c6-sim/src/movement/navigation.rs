@@ -645,7 +645,7 @@ impl Navigation {
 
     #[inline]
     fn enemy_city(&self, i: usize) -> bool {
-        self.tiles[i].city()
+        self.sites[i].defensible
             && self.sites[i]
                 .owner
                 .is_some_and(|id| self.war.contains(id.index()))

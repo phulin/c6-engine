@@ -222,7 +222,7 @@ pub(super) fn unit_strength_q8(
         total -= i32::from(unit.fuel_penalty);
     }
     let mut fractional = 0;
-    if def.domain == Domain::Air || vs_air || role != StrengthRole::Primary {
+    if def.domain == Domain::Air || vs_air || role != StrengthRole::Primary || opp_is_site {
         fractional -= wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
     } else if unit.hp < Unit::MAX_HP {
         let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
@@ -367,111 +367,43 @@ pub fn evaluate_city_defense(
     runtime: &SimRuntime,
     city_id: CityId,
 ) -> i32 {
-    let Some(city) = state.cities().get(city_id) else {
+    if state.cities().get(city_id).is_none() {
         return 1;
-    };
-    let Some(owner) = state.players().get(city.owner) else {
-        return 1;
-    };
-    let mut base = (owner.highest_melee_strength as i32 - 10).max(10);
-
-    // Garrisoned friendly combat unit can raise city base defense.
-    for uid in runtime.units_at(city.plot) {
-        if let Some(u) = state.units().get(uid)
-            && u.owner == city.owner
-        {
-            let def = rules.unit(u.kind);
-            if def.melee > 0 && def.domain != Domain::Air {
-                let garrison_cs = def.melee as i32 + health_penalty(u.hp, Unit::MAX_HP);
-                base = base.max(garrison_cs);
-            }
-        }
     }
-
-    // Operating buildings defense (Palace +3, Ancient Walls +3, Medieval Walls +3, etc.).
-    for b_idx in city.buildings.iter_ones() {
-        if !city.pillaged_buildings.contains(b_idx) {
-            base += rules.buildings[b_idx].defense;
-        }
-    }
-
-    // +2 per completed unpillaged non-center district.
-    let extra_districts = city
-        .districts
-        .iter()
-        .filter(|&&did| {
-            state
-                .districts()
-                .get(did)
-                .is_some_and(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
-        })
-        .count() as i32;
-    base += extra_districts * 2;
-
-    // Hill bonus on city tile.
-    if state.board().is_hills(city.plot) {
-        base += 3;
-    }
-
-    if city.outer_max_hp > 0
-        && city
-            .buildings
-            .iter_ones()
-            .any(|i| rules.buildings[i].outer_defense_hp > 0 && rules.buildings[i].defense > 0)
-    {
-        base += modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::OuterDefenseStrength,
-            &EvalContext::for_city(city.owner, city_id),
-        );
-    }
-
-    base += modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::CombatStrength,
-        &EvalContext::for_city(city.owner, city_id),
-    );
-
-    // Wounded city penalty.
-    let hp_pen = health_penalty(city.hp, city.max_hp);
-    (base + hp_pen).max(1)
+    (district::defenses(rules, state, runtime, CombatTarget::City(city_id)).strength + 128) >> 8
 }
 
-/// Authoritative city ranged strike strength.
+/// District attack rating before battle-specific damage and bonuses.
 pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities().get(city_id) else {
+        return 0;
+    };
+    if city.outer_hp <= 0 {
+        return 0;
+    }
     city_strike_strength(c6_rules::stock_rules().0, state, city_id)
 }
 
+/// GetAttackStrength(true) ignores wall damage when delivering a missile.
 pub(super) fn city_strike_strength(
     rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
 ) -> i32 {
-    let Some(city) = state.cities().get(city_id) else {
-        return 0;
-    };
-    let Some(owner) = state.players().get(city.owner) else {
-        return 0;
-    };
-    let base = (owner.highest_ranged_strength as i32)
-        .max((owner.highest_melee_strength as i32 - 10).max(15));
-    let pen = if city.outer_max_hp > 0 && city.outer_hp > 0 {
-        health_penalty(city.outer_hp, city.outer_max_hp)
-    } else {
-        health_penalty(city.hp, city.max_hp)
-    };
-    let bonus = modifiers::sum_i32(
+    let city = state.cities().get(city_id).unwrap();
+    let owner = state.players().get(city.owner).unwrap();
+    i32::from(owner.highest_ranged_strength).max(3) + strike_bonus(rules, state, city_id)
+}
+
+pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
+    let city = state.cities().get(city_id).unwrap();
+    modifiers::sum_i32(
         rules,
         state,
         TargetKind::City,
         Channel::RangedStrikeStrength,
         &EvalContext::for_city(city.owner, city_id),
-    );
-    (base + pen + bonus).max(1)
+    )
 }
 
 /// Unit-only strength modifiers also apply in neutral combat comparisons.
@@ -497,13 +429,12 @@ pub(super) fn matchup(
     }
     if attacking {
         if method == AttackMode::Ranged
-            && (def.class == UnitClass::Ranged || def.domain == Domain::Air)
+            && ((opp_is_site && def.domain != Domain::Sea)
+                || (def.class == UnitClass::Ranged
+                    && def.domain == Domain::Land
+                    && opp_def.is_some_and(|d| d.domain == Domain::Sea)))
         {
-            if opp_is_site
-                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea))
-            {
-                total -= 17;
-            }
+            total -= 17;
         }
         if method == AttackMode::Bombard
             && (def.class == UnitClass::Siege || def.domain == Domain::Air)

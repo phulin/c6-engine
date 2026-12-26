@@ -1,6 +1,13 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    /// Whether an owned district is cut off from garrison healing by enemy troops.
+    pub fn is_besieged(&self, id: c6_core::DistrictId) -> Option<bool> {
+        let d = self.state.districts().get(id)?;
+        (self.state.cities().get(d.city)?.owner == self.actor)
+            .then(|| combat::besieged(self.rules, self.state, self.runtime, id))
+    }
+
     pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
         combat::formations::prepare(self.rules, self.state, self.actor, primary, reinforcement)
             .is_ok()
@@ -171,6 +178,7 @@ impl<'a> PlayerView<'a> {
                         .filter_map(move |(plot, _)| {
                             if def.domain != c6_rules::Domain::Air
                                 && !self.runtime.has_any_unit(plot)
+                                && self.state.board().district(plot).is_none()
                                 && self.state.city_at_plot(plot).is_none()
                             {
                                 return None;

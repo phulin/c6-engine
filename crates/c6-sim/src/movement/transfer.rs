@@ -1,7 +1,7 @@
 //! City transfers use placement rules independently of the movement graph.
 use super::{MoveError, infrastructure};
 use crate::{SimRuntime, economy, visibility};
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
@@ -179,6 +179,16 @@ pub(crate) fn retreat(
     runtime: &SimRuntime,
     unit: &Unit,
 ) -> Option<Transfer> {
+    retreat_excluding(rules, state, runtime, unit, None)
+}
+
+pub(crate) fn retreat_excluding(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit: &Unit,
+    exclude: Option<CityId>,
+) -> Option<Transfer> {
     let origin = Origin {
         unit,
         def: rules.unit(unit.kind),
@@ -189,6 +199,7 @@ pub(crate) fn retreat(
         .get(unit.owner)?
         .cities
         .iter()
+        .filter(|&&id| Some(id) != exclude)
         .filter_map(|&id| state.cities().get(id))
         .flat_map(|city| city.districts.iter())
         .filter_map(|&id| {

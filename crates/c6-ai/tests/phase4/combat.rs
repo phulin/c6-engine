@@ -137,6 +137,22 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
         let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             let city = found(w, B, 8);
+            w.add_city_building(city, ids.ancient_walls);
+            if walls >= 200 {
+                w.add_city_building(city, ids.medieval_walls);
+            }
+            if walls >= 300 {
+                w.add_city_building(
+                    city,
+                    stock_rules()
+                        .0
+                        .buildings
+                        .iter()
+                        .find(|b| b.key == "renaissance_walls")
+                        .unwrap()
+                        .kind,
+                );
+            }
             w.edit_city(city, |c| {
                 c.outer_hp = walls;
                 c.outer_max_hp = walls;
@@ -152,7 +168,7 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
             .find(|a| a.target_plot == plot(8))
             .unwrap()
             .forecast;
-        assert_eq!(preview.wall_damage == 0, bypass);
+        assert!(preview.wall_damage > 0);
         assert_eq!(preview.defender_damage > 1, bypass);
         let expected = |roll| {
             let raw = c6_sim::combat::compute_damage(
@@ -161,13 +177,7 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
                 roll,
                 before as i32,
             );
-            if bypass {
-                0
-            } else if full {
-                raw
-            } else {
-                (raw * 15 / 100).max(1)
-            }
+            if full { raw } else { raw * 15 / 100 }
         };
         assert_eq!(
             preview.wall_damage,
@@ -175,7 +185,7 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
         );
         attack(&mut sim, unit, 8);
         let c = sim.state().cities().get(city).unwrap();
-        assert_eq!(c.outer_hp == walls, bypass);
+        assert!(c.outer_hp < walls);
         assert_eq!(before - c.hp > 1, bypass);
         let actual = (walls - c.outer_hp) as i32;
         assert!(
@@ -184,3 +194,6 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
         );
     }
 }
+
+#[path = "combat/ground.rs"]
+mod ground;
