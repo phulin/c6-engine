@@ -2,7 +2,7 @@ use super::*;
 use c6_sim::combat::{self, CombatTarget, strikes::Site};
 use c6_sim::movement;
 
-fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
+pub(super) fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
     let k = stock_rules()
         .0
         .promotions
@@ -14,7 +14,13 @@ fn learn(w: &mut WorldMut<'_>, id: UnitId, key: &str) {
         u.promotions.insert(k.index());
     });
 }
-fn strength(w: &WorldMut<'_>, unit: UnitId, other: UnitId, attack: bool, mode: AttackMode) -> i32 {
+pub(super) fn strength(
+    w: &WorldMut<'_>,
+    unit: UnitId,
+    other: UnitId,
+    attack: bool,
+    mode: AttackMode,
+) -> i32 {
     let s = w.state();
     let from = s.units().get(unit).unwrap().plot;
     let to = s.units().get(other).unwrap().plot;

@@ -116,6 +116,9 @@ pub enum Channel {
     TradeCapacity,
     HarvestFaith,
     Healing,
+    EnemyHealing,
+    NeutralHealing,
+    NavalKillGoldPercent,
     GreatPersonPointsFlat,
     EnvoyPressure,
     ConversionEnvoys,
@@ -230,6 +233,7 @@ impl Channel {
             | WonderProductionPercent
             | UnitPurchaseDiscount
             | PeaceConcertPercent
+            | NavalKillGoldPercent
             | SupportPercent
             | TrainedSciencePercent
             | FlankingPercent
@@ -303,7 +307,8 @@ pub enum RuleFlag {
     IgnoreHills,
     IgnoreWoods,
     AttackAfterMoving,
-    StationaryExtraAttack,
+    HealAfterAction,
+    LandVictorySpread,
     ExertZoneOfControl,
     Concealed,
     SeeThroughFeatures,

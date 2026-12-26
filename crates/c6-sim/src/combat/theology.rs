@@ -43,37 +43,63 @@ pub(super) fn victory(
     world: &mut WorldMut<'_>,
     winner: UnitId,
     loser: UnitId,
+    mode: c6_rules::AttackMode,
 ) {
-    let Some(gain) = world.state().units().get(winner).and_then(|u| u.religion) else {
+    use c6_rules::{AttackMode, RuleFlag};
+    let s = world.state();
+    let (Some(victor), Some(loser)) = (s.units().get(winner), s.units().get(loser).copied()) else {
         return;
     };
-    let Some(loser) = world.state().units().get(loser).copied() else {
+    if mode != AttackMode::Theological
+        && !modifiers::has_ability(rules, s, victor, RuleFlag::LandVictorySpread)
+    {
+        return;
+    }
+    if !s.players().get(loser.owner).is_some_and(|p| {
+        matches!(
+            p.kind,
+            c6_state::PlayerKind::Major | c6_state::PlayerKind::CityState
+        )
+    }) {
+        return;
+    }
+    let Some(player) = s.players().get(victor.owner) else {
         return;
     };
-    if modifiers::has_ability(rules, world.state(), &loser, c6_rules::RuleFlag::Martyr) {
+    let gain = victor
+        .religion
+        .or(player.religion)
+        .or_else(|| crate::progression::culture::majority_religion(s, player));
+    // Post-combat effects precede any advance into the defender's hex.
+    let center = victor.plot;
+    if mode == AttackMode::Theological && modifiers::has_ability(rules, s, &loser, RuleFlag::Martyr)
+    {
         crate::progression::works::relic(rules, world, loser.owner, loser.id);
     }
-    impact(rules, world, Some(gain), &loser);
+    spread(rules, world, gain, &loser, center, 250);
 }
 
-/// ApplyReligiousCombatImpact uses the same six-hex disk for both
-/// outcomes. Condemnation only removes pressure and never awards a relic.
-pub(super) fn impact(
+pub(super) fn condemn(rules: &CompiledRules, world: &mut WorldMut<'_>, loser: &Unit) {
+    spread(rules, world, None, loser, loser.plot, 125);
+}
+
+fn spread(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     gain: Option<c6_core::ReligionId>,
     loser: &Unit,
+    center: c6_core::PlotId,
+    amount: i32,
 ) {
-    let Some(loss) = loser.religion else { return };
-    let amount = if gain.is_some() { 250 } else { 125 };
-    let center = loser.plot;
-    let protected = modifiers::has_ability(
-        rules,
-        world.state(),
-        loser,
-        c6_rules::RuleFlag::MonasticIsolation,
-    );
-    if protected && gain.is_none() {
+    let loss = loser.religion.filter(|_| {
+        !modifiers::has_ability(
+            rules,
+            world.state(),
+            loser,
+            c6_rules::RuleFlag::MonasticIsolation,
+        )
+    });
+    if loss.is_none() && gain.is_none() {
         return;
     }
     for i in 0..world.state().cities().slot_count() {
@@ -85,7 +111,7 @@ pub(super) fn impact(
             continue;
         }
         // Pressure loss can initiate a third religion before the victor's gain.
-        if !protected {
+        if let Some(loss) = loss {
             crate::progression::religion::benefits::change(rules, world, id, |c| {
                 c.remove_pressure_q8(loss, amount * 256)
             });

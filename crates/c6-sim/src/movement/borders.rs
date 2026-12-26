@@ -5,6 +5,28 @@ use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, RuleFlag, UnitClass, UnitDef};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Territory {
+    Friendly,
+    Neutral,
+    Enemy,
+}
+
+/// Diplomatic territory for XP2 combat recovery.
+pub(crate) fn territory(s: &GameState, actor: PlayerId, plot: PlotId) -> Territory {
+    match s.board().owner(plot) {
+        None => Territory::Neutral,
+        Some(owner)
+            if owner == actor
+                || s.suzerain(owner) == Some(actor)
+                || s.diplomacy().get(actor, owner).alliance =>
+        {
+            Territory::Friendly
+        }
+        Some(_) => Territory::Enemy,
+    }
+}
+
 fn enforces(r: &CompiledRules, s: &GameState, host: PlayerId) -> bool {
     r.border_civic
         .is_some_and(|civic| s.players().get(host).is_some_and(|p| p.has_civic(civic)))

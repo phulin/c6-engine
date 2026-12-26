@@ -387,11 +387,11 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         )],
         "depredation" | "superfortress" => vec![flag(AdvancedPillaging)],
         "loot" => vec![flag(ConductCoastalRaid), stat(RaidGold, 50)],
-        "camouflage" => vec![flag(Concealed)],
+        "camouflage" | "monk_twilight_veil" => vec![flag(Concealed)],
         "ranger" => vec![flag(IgnoreWoods)],
         "alpine" => vec![flag(IgnoreHills)],
         "sentry" => vec![flag(SeeThroughFeatures)],
-        "guerrilla" => vec![flag(MoveAfterAttack)],
+        "guerrilla" | "silent_running" => vec![flag(MoveAfterAttack)],
         "spyglass" | "rutter" | "observation" | "scout_planes" => vec![stat(SightRange, 1)],
         "ambush" => vec![bonus(Always, 20)],
         "commando" => vec![stat(MovementAllowance, 1), flag(ScaleCliffs)],
@@ -404,7 +404,9 @@ fn effects(key: &str) -> Vec<ModifierDef> {
             All(vec![CombatMethod(AttackMode::Melee), DefenderOnDistrict]),
             10,
         )],
-        "elite_guard" | "breakthrough" => vec![stat(ExtraAttacks, 1), flag(MoveAfterAttack)],
+        "elite_guard" | "breakthrough" | "monk_sweeping_wind" => {
+            vec![stat(ExtraAttacks, 1), flag(MoveAfterAttack)]
+        }
         "arrow_storm" => vec![bonus(
             attacking(Not(Box::new(CombatVsDomain(Domain::Air)))),
             7,
@@ -415,7 +417,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         // proposed combat itself. It exposes no IDistrictInterface, so
         // DistrictTypeMatches is never met, even on a city strike.
         "emplacement" => Vec::new(),
-        "expert_marksman" => vec![stat(ExtraAttacks, 1), flag(StationaryExtraAttack)],
+        "expert_marksman" | "wolfpack" => vec![stat(ExtraAttacks, 1)],
         "grape_shot" => vec![bonus(land(), 7)],
         "crew_weapons" => vec![bonus(CombatDefending, 7)],
         "shrapnel" => vec![bonus(land(), 10)],
@@ -453,10 +455,22 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         )],
         "armor_piercing" => vec![bonus(CombatVsUnitClass(Class::HeavyCavalry), 7)],
         "embolon" => vec![bonus(sea(), 7)],
+        "creeping_attack" => vec![bonus(CombatVsUnitClass(Class::NavalRaider), 14)],
+        "homing_torpedoes" => vec![bonus(sea(), 10)],
+        "boarding" => vec![stat(NavalKillGoldPercent, 100)],
+        "proximity_fuses" => vec![bonus(
+            All(vec![CombatDefending, CombatVsDomain(Domain::Air)]),
+            7,
+        )],
+        "ground_crews" | "tactical_maintenance" | "deck_crews" => vec![flag(HealAfterAction)],
+        "auxiliary_ships" | "supply_fleet" | "super_carrier" => {
+            vec![stat(EnemyHealing, 5), stat(NeutralHealing, 10)]
+        }
         "reinforced_hull" => vec![bonus(defending(AttackMode::Ranged), 10)],
         "line_of_battle" => vec![bonus(All(vec![CombatAttacking, sea()]), 7)],
         "rolling_barrage" => vec![against_defenses(10)],
-        "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
+        "preparatory_fire" => vec![bonus(attacking(land()), 7)],
+        "flight_deck" | "hangar_deck" | "folding_wings" => vec![stat(AirSlots, 1)],
         "dogfighting" | "box_formation" => vec![bonus(CombatVsUnitClass(Class::AirFighter), 7)],
         "interceptor" => vec![bonus(CombatVsUnitClass(Class::AirBomber), 7)],
         "cockpit_armor" | "evasive_maneuvers" => vec![bonus(CombatVsAntiAir, 7)],
@@ -465,7 +479,10 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "strafe" | "tank_buster" => {
             let cavalry = versus(&[Class::LightCavalry, Class::HeavyCavalry]);
             let opponent = if key == "strafe" {
-                All(vec![Any(vec![land(), sea()]), Not(Box::new(cavalry))])
+                All(vec![
+                    Not(Box::new(CombatVsDomain(Domain::Air))),
+                    Not(Box::new(cavalry)),
+                ])
             } else {
                 cavalry
             };
@@ -496,9 +513,9 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "nihang_movement_bonus" => vec![stat(MovementAllowance, 1)],
         "nihang_no_wounded_penalty" => vec![stat(WoundPenaltyDiscount, 100)],
         "nihang_suzerain_combat_bonus" => vec![bonus(SuzerainOf(crate::CityState::Lahore), 10)],
+        "monk_disciples" => vec![flag(LandVictorySpread)],
         "monk_exploding_palms" => vec![bonus(Always, 10)],
         "monk_cobra_strike" => vec![bonus(Always, 15)],
-        "monk_sweeping_wind" => vec![stat(ExtraAttacks, 1)],
         "monk_dancing_crane" => vec![stat(MovementAllowance, 1)],
         _ => Vec::new(),
     }

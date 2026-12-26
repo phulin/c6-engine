@@ -421,17 +421,8 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
         unit,
         c6_rules::RuleFlag::MoveAfterAttack,
     );
-    let stationary = modifiers::has_ability(
-        rules,
-        world.state(),
-        unit,
-        c6_rules::RuleFlag::StationaryExtraAttack,
-    );
     world.edit_unit(attacker, |u| {
         u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
-        if stationary && u.has_moved {
-            u.attacks_remaining = 0;
-        }
         u.acted_this_turn = true;
         u.fortified_turns = 0;
         u.standing_order = StandingOrder::None;
@@ -611,21 +602,13 @@ pub fn apply_unit_attack(
                     plan.attacker,
                 );
             }
-            if plan.mode == AttackMode::Theological
-                && (def_remaining_hp <= 0 || atk_remaining_hp <= 0)
-            {
-                let (winner, loser) = if def_remaining_hp <= 0 {
-                    (plan.attacker, def_id)
-                } else {
-                    (def_id, plan.attacker)
-                };
-                theology::victory(rules, world, winner, loser);
-            }
             // Post-combat strength rewards use the primary combat pair, even
             // when the lethal damage came from an interceptor.
             if atk_remaining_hp <= 0 {
+                theology::victory(rules, world, def_id, plan.attacker, plan.mode);
                 experience::kill_points(rules, world, def_id, plan.attacker);
             } else if def_remaining_hp <= 0 {
+                theology::victory(rules, world, plan.attacker, def_id, plan.mode);
                 experience::kill_points(rules, world, plan.attacker, def_id);
             }
             if plan.mode != AttackMode::Theological {

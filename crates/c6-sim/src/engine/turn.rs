@@ -344,8 +344,15 @@ impl Simulator {
             let Some(u) = self.state.units().get(uid) else {
                 continue;
             };
-            if u.acted_this_turn
-                || u.hp >= Unit::MAX_HP
+            if u.hp >= Unit::MAX_HP
+                || ((u.acted_this_turn
+                    || self.state.flight(uid).is_some_and(|f| f.patrol.is_some()))
+                    && !modifiers::has_ability(
+                        &self.rules,
+                        &self.state,
+                        u,
+                        c6_rules::RuleFlag::HealAfterAction,
+                    ))
                 || (self.state.has_fallout()
                     && self.state.fallout(crate::combat::air::position(
                         &self.rules,
@@ -387,10 +394,21 @@ impl Simulator {
                 .is_some_and(|(_, c)| c.owner == actor);
             let heal: i16 = match def.domain {
                 Domain::Sea => {
-                    if owner_of_plot == Some(actor) {
-                        20
-                    } else {
-                        0
+                    use crate::movement::borders::{Territory, territory};
+                    match territory(&self.state, actor, u.plot) {
+                        Territory::Friendly => 20,
+                        Territory::Neutral => modifiers::unit_bonus(
+                            &self.rules,
+                            &self.state,
+                            u,
+                            Channel::NeutralHealing,
+                        ) as i16,
+                        Territory::Enemy => modifiers::unit_bonus(
+                            &self.rules,
+                            &self.state,
+                            u,
+                            Channel::EnemyHealing,
+                        ) as i16,
                     }
                 }
                 _ => {

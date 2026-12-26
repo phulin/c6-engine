@@ -316,7 +316,11 @@ pub(super) fn unit_strength_q8(
         great_person: None,
         combat: Some(CombatEvalFacts {
             attacking,
-            method: (role != StrengthRole::SupportComparison).then_some(method),
+            // Air attacks use COMBAT_AIR regardless of the weapon statistic.
+            method: (role != StrengthRole::SupportComparison
+                && def.domain != Domain::Air
+                && !vs_air)
+                .then_some(method),
             opponent_owner: opp_owner,
             opponent_class: opp_class,
             opponent_era: opp_def

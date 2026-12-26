@@ -74,12 +74,26 @@ pub fn can_escort(
         .any(|x| gb.members().any(|y| class(x) == class(y)))
 }
 
+// XP2 tracks action points separately from the formation's movement.
+// After a shot, additional attacks still use the unit's own balance.
+fn movement_remaining(r: &CompiledRules, s: &GameState, u: &Unit) -> Mp {
+    if u.acted_this_turn
+        && u.attacks_remaining < crate::combat::attacks_per_turn(r, s, u)
+        && !crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MoveAfterAttack)
+    {
+        Mp::ZERO
+    } else {
+        u.movement
+    }
+}
+
 pub(crate) fn formation_cursor(
     r: &CompiledRules,
     s: &GameState,
     mut unit: Unit,
 ) -> Result<Unit, MoveError> {
     if unit.escort.is_none() {
+        unit.movement = movement_remaining(r, s, &unit);
         return Ok(unit);
     }
     let mut remaining = Budget::new();
@@ -90,7 +104,7 @@ pub(crate) fn formation_cursor(
             return Err(MoveError::InvalidEscort);
         }
         let shares = shares_mobility(r, s, member);
-        remaining.add(member.movement, shares);
+        remaining.add(movement_remaining(r, s, member), shares);
         start.add(member.movement_start, shares);
         unit.has_moved |= member.has_moved || member.movement != member.movement_start;
         unit.exit_cost = unit.exit_cost.max(member.exit_cost);
@@ -119,7 +133,7 @@ pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<U
             leader = Some(*m);
         }
         let shares = shares_mobility(r, s, m);
-        remaining.add(m.movement, shares);
+        remaining.add(movement_remaining(r, s, m), shares);
         start.add(m.movement_start, shares);
         moved |= m.has_moved || m.movement != m.movement_start;
         exit = exit.max(m.exit_cost);

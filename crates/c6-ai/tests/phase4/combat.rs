@@ -212,3 +212,6 @@ mod nihang;
 mod land_promotions;
 #[path = "combat/suzerains.rs"]
 mod suzerains;
+
+#[path = "combat/naval_promotions.rs"]
+mod naval_promotions;
