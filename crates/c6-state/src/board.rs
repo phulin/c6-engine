@@ -38,8 +38,10 @@ impl RememberedPlot {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Board {
     pub(crate) geometry: HexGeometry,
+    #[serde(with = "crate::sparse::terrain")]
     pub(crate) terrain: Vec<Terrain>,
     pub(crate) hills: BitSet,
+    #[serde(with = "crate::sparse")]
     pub(crate) feature: Vec<Feature>,
     #[serde(with = "crate::sparse")]
     pub(crate) resource: Vec<ResourceKind>,
@@ -56,6 +58,7 @@ pub struct Board {
     pub(crate) improvement_pillaged: BitSet,
     #[serde(with = "crate::sparse")]
     pub(crate) wonder: Vec<WonderKind>,
+    #[serde(with = "crate::sparse")]
     pub(crate) route: Vec<RouteTier>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(crate) river_mask: Vec<u8>,

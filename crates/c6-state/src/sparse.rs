@@ -15,24 +15,26 @@ pub(crate) trait Sparse: Copy + Eq {
     fn decode(encoded: Self::Encoded) -> Self;
 }
 
-macro_rules! sparse_id {
-    ($($id:ty),+) => { $(
+macro_rules! sparse_column {
+    ($($id:ty => $empty:expr),+) => { $(
         impl Sparse for $id {
             type Encoded = Self;
-            fn empty() -> Self { Self::NONE }
+            fn empty() -> Self { $empty }
             fn encode(self) -> Self { self }
             fn decode(id: Self) -> Self { id }
         }
     )+ };
 }
-sparse_id!(
-    CityId,
-    DistrictId,
-    PlayerId,
-    ResourceKind,
-    NaturalWonderKind,
-    ImprovementKind,
-    WonderKind
+sparse_column!(
+    CityId => CityId::NONE,
+    DistrictId => DistrictId::NONE,
+    PlayerId => PlayerId::NONE,
+    ResourceKind => ResourceKind::NONE,
+    NaturalWonderKind => NaturalWonderKind::NONE,
+    ImprovementKind => ImprovementKind::NONE,
+    WonderKind => WonderKind::NONE,
+    Feature => Feature::None,
+    RouteTier => RouteTier::None
 );
 
 impl Sparse for RememberedPlot {
@@ -105,18 +107,28 @@ pub(crate) fn serialize<T: Sparse, S: Serializer>(
     array: &[T],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    let entries = array
-        .iter()
-        .copied()
-        .enumerate()
-        .filter(|(_, v)| *v != T::empty())
-        .map(|(i, v)| (i, v.encode()))
-        .collect();
-    Column {
-        len: array.len(),
-        entries,
+    // Stream JSON entries directly into the serializer. Binary serializers
+    // can require an exact sequence length, so count only on that path.
+    struct Entries<'a, T>(&'a [T]);
+    impl<T: Sparse> Serialize for Entries<'_, T> {
+        fn serialize<Out: Serializer>(&self, out: Out) -> Result<Out::Ok, Out::Error> {
+            use serde::ser::SerializeSeq;
+            let len = (!out.is_human_readable())
+                .then(|| self.0.iter().filter(|&&v| v != T::empty()).count());
+            let mut seq = out.serialize_seq(len)?;
+            for (i, &v) in self.0.iter().enumerate() {
+                if v != T::empty() {
+                    seq.serialize_element(&(i, v.encode()))?;
+                }
+            }
+            seq.end()
+        }
     }
-    .serialize(serializer)
+    use serde::ser::SerializeStruct;
+    let mut col = serializer.serialize_struct("Column", 2)?;
+    col.serialize_field("len", &array.len())?;
+    col.serialize_field("entries", &Entries(array))?;
+    col.end()
 }
 
 pub(crate) fn deserialize<'de, T: Sparse + Deserialize<'de>, D: Deserializer<'de>>(
@@ -149,4 +161,42 @@ pub(crate) fn deserialize<'de, T: Sparse + Deserialize<'de>, D: Deserializer<'de
         next = i + 1;
     }
     Ok(array)
+}
+
+/// Terrain is dense. Use its stable numeric values in JSON and accept old
+/// snapshots containing enum names. Binary codecs keep their enum encoding.
+pub mod terrain {
+    use super::*;
+    pub fn serialize<S: Serializer>(data: &[Terrain], serializer: S) -> Result<S::Ok, S::Error> {
+        if !serializer.is_human_readable() {
+            return data.serialize(serializer);
+        }
+        serializer.collect_seq(data.iter().map(|&t| t as u8))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Terrain>, D::Error> {
+        if !d.is_human_readable() {
+            return Vec::<Terrain>::deserialize(d);
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Codes(Vec<u8>),
+            Names(Vec<Terrain>),
+        }
+        use Terrain::*;
+        const ALL: [Terrain; Terrain::COUNT] = [
+            Grassland, Plains, Desert, Tundra, Snow, Coast, Ocean, Mountain,
+        ];
+        match Wire::deserialize(d)? {
+            Wire::Names(v) => Ok(v),
+            Wire::Codes(v) => v
+                .into_iter()
+                .map(|code| {
+                    ALL.get(code as usize)
+                        .copied()
+                        .ok_or_else(|| D::Error::custom("unknown terrain"))
+                })
+                .collect(),
+        }
+    }
 }

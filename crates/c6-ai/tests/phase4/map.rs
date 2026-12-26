@@ -65,3 +65,18 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
         }
     }
 }
+
+#[test]
+fn board_reads_legacy_dense_columns_and_rejects_bad_terrain_codes() {
+    let sim = Simulator::new_stock(MatchConfig::default());
+    let b = sim.state().board();
+    let mut data = serde_json::to_value(b).unwrap();
+    let all = (0..b.plot_count()).map(PlotId::from_index);
+    assert_eq!(serde_json::from_value::<Board>(data.clone()).unwrap(), *b);
+    data["terrain"][0] = serde_json::json!(255);
+    assert!(serde_json::from_value::<Board>(data.clone()).is_err());
+    data["terrain"] = serde_json::json!(all.clone().map(|p| b.terrain(p)).collect::<Vec<_>>());
+    data["route"] = serde_json::json!(all.clone().map(|p| b.route(p)).collect::<Vec<_>>());
+    data["feature"] = serde_json::json!(all.map(|p| b.feature(p)).collect::<Vec<_>>());
+    assert_eq!(serde_json::from_value::<Board>(data).unwrap(), *b);
+}
