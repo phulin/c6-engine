@@ -135,6 +135,9 @@ pub enum EncampmentBuilding {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    /// XP2 building collection index, the tiebreaker for equal base costs.
+    #[serde(default)]
+    pub collection_index: u16,
     #[serde(default)]
     pub requires_adjacent_river: bool,
     #[serde(default)]

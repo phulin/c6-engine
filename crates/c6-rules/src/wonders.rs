@@ -22,6 +22,8 @@ pub enum WonderReward {
         civic: bool,
         count: u8,
     },
+    CheapestBuildingOverseas,
+    MilitaryUnits(UnitKind, u8),
 }
 
 pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
@@ -79,6 +81,13 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "colossus" => vec![Units(ids.trader, 1)],
             "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
             "terracotta_army" => vec![PromoteArmy],
+            // Building modifiers are evaluated by ModifierId, not XML insertion order.
+            "statue_of_zeus" => vec![
+                MilitaryUnits(ids.archer, 3),
+                MilitaryUnits(ids.battering_ram, 1),
+                MilitaryUnits(ids.spearman, 3),
+            ],
+            "torre_de_belem" => vec![CheapestBuildingOverseas],
             "huey_teocalli" => vec![AmenitiesFromLakes],
             "great_library" => vec![EurekasThrough(Era::Classical)],
             "potala_palace" => vec![VictoryPoints(1)],
@@ -128,6 +137,43 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 gp(G::Admiral, 1),
             ],
             "colossus" => vec![route(), gp(G::Admiral, 1)],
+            "etemenanki" => vec![
+                plot(Feature(F::Floodplains), Y::whole(0, 1, 0, 1, 0, 0)),
+                effect(
+                    Plot,
+                    YieldFlat,
+                    Feature(F::Marsh),
+                    AddYields(Y::whole(0, 1, 0, 2, 0, 0)),
+                ),
+            ],
+            "statue_of_zeus" => vec![effect(
+                City,
+                UnitProductionPercent,
+                UnitClass(crate::UnitClass::AntiCavalry),
+                AddPercent(50),
+            )],
+            "torre_de_belem" => vec![
+                gp(G::Admiral, 1),
+                effect(
+                    City,
+                    TradeSent,
+                    All(vec![here(), InternationalRoute]),
+                    PerDestinationResource(
+                        crate::ResourceClass::Luxury,
+                        Y::whole(0, 0, 2, 0, 0, 0),
+                    ),
+                ),
+            ],
+            "biosphere" => vec![
+                effect(
+                    City,
+                    FeatureAppeal,
+                    Any(vec![Feature(F::Marsh), Feature(F::Rainforest)]),
+                    Add(1),
+                ),
+                effect(City, FreePowerPercent, Always, AddPercent(200)),
+                effect(City, GreenEnergyTourismPercent, Always, AddPercent(100)),
+            ],
             "petra" => vec![plot(
                 All(vec![
                     Terrain(T::Desert),

@@ -218,6 +218,9 @@ pub enum Channel {
     GeneralPointsOnKill,
     TrainedSciencePercent,
     ImprovedRouteLevel,
+    FeatureAppeal,
+    FreePowerPercent,
+    GreenEnergyTourismPercent,
 }
 }
 
@@ -291,6 +294,8 @@ impl Channel {
             | KillFaithPercent
             | WoundPenaltyDiscount
             | ExperiencePercent
+            | FreePowerPercent
+            | GreenEnergyTourismPercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }

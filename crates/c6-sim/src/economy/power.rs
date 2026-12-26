@@ -139,6 +139,55 @@ impl Load {
     }
 }
 
+/// Green energy tourism counts all free power, including surplus from
+/// cities without consumers. Regional fuel and project power are temporary.
+pub(crate) fn free_power(
+    rules: &CompiledRules,
+    state: &c6_state::GameState,
+    c: &c6_state::City,
+) -> i32 {
+    let city = c.id;
+    let actor = c.owner;
+    let Some(player) = state.players().get(actor) else {
+        return 0;
+    };
+    let board = state.board();
+    // Renewable Energy adds two units per producing improvement,
+    // including a four-power Geothermal Plant.
+    let bonus =
+        if player.has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy) {
+            2
+        } else {
+            0
+        };
+    let renewable = c
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| board.city_owner(p) == Some(city) && !board.is_improvement_pillaged(p))
+        .filter_map(|p| board.improvement(p))
+        .map(|k| i32::from(rules.improvement(k).renewable_power))
+        .filter(|&power| power > 0)
+        .map(|power| power + bonus)
+        .sum::<i32>();
+    let local = renewable
+        + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::CityPower,
+            &crate::modifiers::EvalContext::for_city(actor, city),
+        );
+    let modifier = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::FreePowerPercent,
+        &crate::modifiers::EvalContext::for_city(actor, city),
+    );
+    local * (100 + modifier.max(0)) / 100
+}
+
 pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(player) = world.state().players().get(actor) else {
         return;
@@ -191,35 +240,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
         if demand == 0 && c.power_demand == 0 {
             continue;
         }
-        let board = state.board();
-        // Renewable Energy adds two units per producing improvement,
-        // including a four-power Geothermal Plant.
-        let bonus = if player
-            .has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy)
-        {
-            2
-        } else {
-            0
-        };
-        let renewable = c
-            .territory
-            .iter()
-            .copied()
-            .filter(|&p| board.city_owner(p) == Some(city) && !board.is_improvement_pillaged(p))
-            .filter_map(|p| board.improvement(p))
-            .map(|k| i32::from(rules.improvement(k).renewable_power))
-            .filter(|&power| power > 0)
-            .map(|power| power + bonus)
-            .sum::<i32>();
-        let local = (renewable
-            + crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::CityPower,
-                &crate::modifiers::EvalContext::for_city(actor, city),
-            ))
-        .clamp(0, i32::from(demand)) as u16;
+        let local = free_power(rules, state, c).clamp(0, i32::from(demand)) as u16;
         loads.push(Load {
             city,
             center: c.plot,

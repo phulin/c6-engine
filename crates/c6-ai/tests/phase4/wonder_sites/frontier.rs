@@ -1,0 +1,267 @@
+use super::*;
+use c6_core::Yields;
+use c6_rules::{Channel, Leader, TargetKind};
+use c6_sim::{
+    modifiers::{EvalContext, sum_i32},
+    progression::{culture, parks},
+};
+
+#[test]
+fn etemenanki_requires_preserved_wetlands_and_only_marshes_benefit_empire_wide() {
+    let r = stock_rules().0;
+    let k = kind("etemenanki");
+    assert_eq!(k.index(), 49);
+    assert_eq!(r.wonder(k).yields.science, 200);
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, A, 9);
+        found(w, B, 18);
+        unlock(w, A, k);
+        assert!(!legal(w.state(), home, k, 2));
+        for terrain in [Terrain::Grassland, Terrain::Plains, Terrain::Desert] {
+            w.set_terrain(plot(2), terrain, false);
+            w.set_feature(plot(2), Feature::Floodplains);
+            assert!(legal(w.state(), home, k, 2));
+        }
+        w.set_terrain(plot(2), Terrain::Grassland, false);
+        w.set_feature(plot(2), Feature::Marsh);
+        assert!(legal(w.state(), home, k, 2));
+        for x in [4, 8] {
+            w.set_feature(plot(x), Feature::Floodplains);
+        }
+        for x in [10, 17] {
+            w.set_feature(plot(x), Feature::Marsh);
+        }
+        let yields = |s: &GameState| {
+            [4, 8, 10, 17].map(|x| economy::plot_yields(r, s, plot(x), s.board().owner(plot(x))))
+        };
+        let before = yields(w.state());
+        build(w, home, site(k, 2));
+        assert_eq!(w.state().board().feature(plot(2)), Feature::Marsh);
+        let after = yields(w.state());
+        assert_eq!(after[0] - before[0], Yields::whole(0, 1, 0, 1, 0, 0));
+        assert_eq!(after[1], before[1]);
+        assert_eq!(after[2] - before[2], Yields::whole(0, 1, 0, 2, 0, 0));
+        assert_eq!(after[3], before[3]);
+        w.transfer_city(home, B);
+        let captured = yields(w.state());
+        assert_eq!(captured[2], before[2]);
+        assert_eq!(captured[3] - before[3], Yields::whole(0, 1, 0, 2, 0, 0));
+    });
+}
+
+#[test]
+fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
+    let (r, ids) = stock_rules();
+    let k = kind("statue_of_zeus");
+    assert_eq!(k.index(), 50);
+    let hoplite = r
+        .units
+        .iter()
+        .find(|d| d.key == "greek_hoplite")
+        .unwrap()
+        .kind;
+    let (sim, (city, other, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Pericles));
+        let city = found(w, A, 4);
+        let other = found(w, A, 11);
+        let rival = found(w, B, 18);
+        unlock(w, A, k);
+        w.claim_plot_for_city(city, plot(6));
+        build(
+            w,
+            city,
+            District {
+                kind: ids.encampment,
+                plot: plot(6),
+            },
+        );
+        assert!(!legal(w.state(), city, k, 5));
+        w.add_city_building(city, ids.barracks);
+        w.set_terrain(plot(5), Terrain::Grassland, true);
+        assert!(!legal(w.state(), city, k, 5));
+        w.set_terrain(plot(5), Terrain::Grassland, false);
+        assert!(legal(w.state(), city, k, 5));
+        (city, other, rival)
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    build(&mut w, city, site(k, 5));
+    let army: Vec<_> = w
+        .state()
+        .units()
+        .iter()
+        .map(|(_, u)| (u.kind, u.plot))
+        .collect();
+    assert_eq!(
+        army.iter().map(|t| t.0).collect::<Vec<_>>(),
+        [
+            ids.archer,
+            ids.archer,
+            ids.archer,
+            ids.battering_ram,
+            hoplite,
+            hoplite,
+            hoplite
+        ]
+    );
+    assert_eq!(army[0].1, plot(6));
+    assert_eq!(army[1].1, plot(4));
+    assert_eq!(army[3].1, plot(4));
+    for (i, &(kind, p)) in army.iter().enumerate() {
+        assert!(
+            army[..i]
+                .iter()
+                .all(|&(other, q)| p != q || r.unit(kind).stack_bit() != r.unit(other).stack_bit())
+        );
+    }
+    let bonus = |s: &GameState, owner, city, kind| {
+        let mut ctx = EvalContext::for_city(owner, city);
+        ctx.target_unit_kind = Some(kind);
+        sum_i32(r, s, TargetKind::City, Channel::UnitProductionPercent, &ctx)
+    };
+    assert_eq!(bonus(w.state(), A, other, hoplite), 50);
+    assert_eq!(bonus(w.state(), A, other, ids.archer), 0);
+    w.transfer_city(city, B);
+    assert_eq!(bonus(w.state(), A, other, hoplite), 0);
+    assert_eq!(bonus(w.state(), B, rival, ids.spearman), 50);
+    assert_eq!(
+        w.state()
+            .units()
+            .iter()
+            .filter(|(_, u)| u.owner == B)
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_copies() {
+    let (r, ids) = stock_rules();
+    let k = kind("torre_de_belem");
+    assert_eq!(k.index(), 51);
+    scenario(&[PlayerKind::Major; 2], |w| {
+        for x in [8, 13] {
+            w.set_continent(plot(x), 2);
+        }
+        w.set_continent(plot(2), 1);
+        let city = found(w, A, 2);
+        let colony = found(w, A, 8);
+        let second = found(w, A, 13);
+        let target = found(w, B, 19);
+        unlock(w, A, k);
+        w.set_terrain(plot(3), Terrain::Coast, false);
+        assert!(!legal(w.state(), city, k, 3));
+        w.claim_plot_for_city(city, plot(4));
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        build(
+            w,
+            city,
+            District {
+                kind: district("harbor"),
+                plot: plot(4),
+            },
+        );
+        w.set_feature(plot(3), Feature::Lake);
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_feature(plot(3), Feature::None);
+        assert!(legal(w.state(), city, k, 3));
+        w.add_city_building(second, ids.monument);
+        w.add_city_building(second, ids.granary);
+        w.set_river(plot(13), c6_core::Direction::East);
+        for b in [ids.water_mill, ids.ancient_walls] {
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(r.building(b).prereq_tech.unwrap());
+            assert!(
+                economy::can_produce(r, w.state(), second, ProductionItem::Building(b)).is_ok()
+            );
+        }
+        for x in [18, 20, 23] {
+            w.claim_plot_for_city(target, plot(x));
+            w.set_resource(plot(x), ids.wine);
+        }
+        w.set_resource(plot(9), ids.silk);
+        let gold = |s: &GameState| {
+            [(city, target), (colony, target), (city, colony)]
+                .map(|(a, b)| economy::trade::route_yields(r, s, a, b).gold)
+        };
+        let before = gold(w.state());
+        build(w, city, site(k, 3));
+        let after = gold(w.state());
+        assert_eq!(after, [before[0] + 400, before[1], before[2]]);
+        let has = |c, b| w.state().cities().get(c).unwrap().has_building(b);
+        assert!(!has(city, ids.monument));
+        assert!(has(colony, ids.monument));
+        assert!(has(second, ids.ancient_walls));
+        assert!(!has(second, ids.water_mill));
+    });
+}
+
+#[test]
+fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner() {
+    let (r, ids) = stock_rules();
+    let k = kind("biosphere");
+    assert_eq!(k.index(), 52);
+    let solar = r
+        .improvements
+        .iter()
+        .find(|d| d.key == "solar_farm")
+        .unwrap()
+        .kind;
+    let hydro = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "hydroelectric_dam")
+        .unwrap()
+        .kind;
+    let (sim, (city, remote)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let remote = found(w, A, 10);
+        found(w, B, 18);
+        unlock(w, A, k);
+        w.claim_plot_for_city(city, plot(4));
+        build(
+            w,
+            city,
+            District {
+                kind: district("neighborhood"),
+                plot: plot(4),
+            },
+        );
+        assert!(!legal(w.state(), city, k, 3));
+        w.set_river(plot(3), c6_core::Direction::East);
+        assert!(legal(w.state(), city, k, 3));
+        w.set_feature(plot(11), Feature::Marsh);
+        w.set_feature(plot(9), Feature::Rainforest);
+        w.set_improvement(plot(1), solar);
+        w.add_city_building(city, ids.factory);
+        w.add_city_building(city, ids.research_lab);
+        w.add_city_building(remote, hydro);
+        let appeal = |s: &GameState| [8, 12].map(|x| parks::appeal(r, s, plot(x)));
+        let before = appeal(w.state());
+        build(w, city, site(k, 3));
+        assert_eq!(appeal(w.state()), before.map(|a| a + 1));
+        economy::power::settle(r, w, A);
+        let host = w.state().cities().get(city).unwrap();
+        assert!(host.power_demand > 2);
+        assert_eq!(host.power_supplied, host.power_demand.min(6));
+        (city, remote)
+    });
+    let mut state: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
+    let before = tourism(w.state());
+    w.set_improvement_pillaged(plot(1), true);
+    assert_eq!(tourism(w.state()), before - 6);
+    w.pillage_building(remote, hydro);
+    assert_eq!(tourism(w.state()), before - 24);
+    w.transfer_city(city, B);
+    w.add_city_building(remote, hydro);
+    let after = tourism(w.state());
+    w.pillage_building(remote, hydro);
+    assert_eq!(tourism(w.state()), after);
+}

@@ -470,7 +470,7 @@ pub(super) fn finish_funded(
         ProductionItem::Wonder { kind, plot } => {
             super::wonder_construction::finish(rules, world, city_id, kind, plot);
             crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
-            super::wonders::reward(rules, world, city_id, kind, plot);
+            super::wonders::reward(rules, world, runtime, city_id, kind, plot);
             reassign_citizens(rules, world, city_id);
             crate::progression::ages::record_with_rules(
                 rules,
@@ -493,8 +493,48 @@ pub(crate) fn grant_unit(
     city_id: CityId,
     kind: UnitKind,
 ) {
+    grant_at_origin(rules, world, runtime, city_id, kind, None);
+}
+
+/// GrantFreeUnitInCity uses the player replacement and a freshly evaluated
+/// military spawn point for each unit in a batch.
+pub(super) fn grant_in_city(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city_id: CityId,
+    kind: UnitKind,
+) -> bool {
     let Some(city) = world.state().cities().get(city_id) else {
-        return;
+        return false;
+    };
+    let owner = city.owner;
+    let leader = world
+        .state()
+        .players()
+        .get(owner)
+        .and_then(|p| rules.leader(p.leader));
+    let kind = leader.map_or(kind, |l| l.unit(kind));
+    let def = rules.unit(kind);
+    let origin = (def.domain == Domain::Land
+        && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
+        .then(|| super::placement::military_origin(rules, world.state(), city, def));
+    if grant_at_origin(rules, world, None, city_id, kind, origin).is_none() {
+        return false;
+    }
+    record_training(rules, world, owner, kind);
+    true
+}
+
+fn grant_at_origin(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: Option<&SimRuntime>,
+    city_id: CityId,
+    kind: UnitKind,
+    origin: Option<PlotId>,
+) -> Option<UnitId> {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return None;
     };
     let (owner, city_plot) = (city.owner, city.plot);
     let def = rules.unit(kind);
@@ -527,11 +567,11 @@ pub(crate) fn grant_unit(
                 spies.push(Some(agent));
             }
         });
-        return;
+        return None;
     }
     let base = if def.domain == Domain::Air {
         let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else {
-            return;
+            return None;
         };
         Some(base)
     } else {
@@ -542,19 +582,21 @@ pub(crate) fn grant_unit(
     } else {
         city_plot
     };
-    let spawn_plot = base.map_or_else(
-        || {
-            super::placement::choose_spawn_plot(
-                rules,
-                world.state(),
-                runtime,
-                owner,
-                kind,
-                city_plot,
-            )
-        },
-        |(_, plot)| plot,
-    );
+    let spawn_plot = origin.unwrap_or_else(|| {
+        base.map_or_else(
+            || {
+                super::placement::choose_spawn_plot(
+                    rules,
+                    world.state(),
+                    runtime,
+                    owner,
+                    kind,
+                    city_plot,
+                )
+            },
+            |(_, plot)| plot,
+        )
+    });
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_city(owner, city_id);
         modifiers::sum_i32(
@@ -589,7 +631,7 @@ pub(crate) fn grant_unit(
     } else {
         None
     };
-    let unit = world.spawn_unit(Unit {
+    let mut recruit = Unit {
         id: UnitId::NONE,
         tribe: None,
         owner,
@@ -614,7 +656,19 @@ pub(crate) fn grant_unit(
         standing_order: StandingOrder::None,
         acted_this_turn: false,
         religion: unit_religion,
-    });
+    };
+    if origin.is_some() && !crate::movement::placement::legal_here(rules, world.state(), &recruit) {
+        let Some(free) =
+            crate::movement::placement::alternate(rules, world.state(), &recruit, |_| false)
+        else {
+            return None;
+        };
+        recruit.plot = free;
+        recruit.embarked = world.state().board().terrain(free).is_water()
+            && !crate::movement::infrastructure::bridge(rules, world.state(), free);
+    }
+    let spawn_plot = recruit.plot;
+    let unit = world.spawn_unit(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
         for i in c.buildings.iter_ones() {
@@ -648,6 +702,7 @@ pub(crate) fn grant_unit(
     if let Some((base, _)) = base {
         world.base_aircraft(unit, base);
     }
+    Some(unit)
 }
 
 /// Check if a builder can build `improvement` on its current plot.

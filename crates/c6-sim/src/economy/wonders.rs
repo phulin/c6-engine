@@ -7,6 +7,7 @@ use c6_state::WorldMut;
 pub(super) fn reward(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
+    runtime: &crate::SimRuntime,
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
@@ -40,6 +41,55 @@ pub(super) fn reward(
                 for _ in 0..n {
                     // Previous rewards in this batch may have filled the city center.
                     super::construction::grant_unit(rules, world, None, city, k);
+                }
+            }
+            MilitaryUnits(k, n) => {
+                for _ in 0..n {
+                    if !super::construction::grant_in_city(rules, world, city, k) {
+                        break;
+                    }
+                }
+            }
+            CheapestBuildingOverseas => {
+                let player = world.state().players().get(owner).unwrap();
+                let capital = world.state().cities().get(player.capital);
+                let home = capital.map(|capital| {
+                    player
+                        .home_continent
+                        .unwrap_or_else(|| world.state().board().continent(capital.plot))
+                });
+                for id in player.cities.clone() {
+                    let Some(c) = world.state().cities().get(id) else {
+                        continue;
+                    };
+                    if Some(world.state().board().continent(c.plot)) == home {
+                        continue;
+                    }
+                    // GrantFreeCheapestBuilding uses base cost and collection
+                    // order. Palace is the sole player-limited regular building.
+                    let chosen = rules
+                        .buildings
+                        .iter()
+                        .filter(|b| !b.palace && !c.has_building(b.kind))
+                        .filter(|b| {
+                            super::can_produce(
+                                rules,
+                                world.state(),
+                                id,
+                                c6_state::ProductionItem::Building(b.kind),
+                            )
+                            .is_ok()
+                        })
+                        .min_by_key(|b| (b.cost, b.collection_index));
+                    if let Some(b) = chosen {
+                        super::construction::finish_funded(
+                            rules,
+                            world,
+                            runtime,
+                            id,
+                            c6_state::ProductionItem::Building(b.kind),
+                        );
+                    }
                 }
             }
             GoldPercent(pct) => {

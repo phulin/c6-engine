@@ -106,6 +106,16 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 }
             }
         }
+        let green = modifiers::sum_i32(
+            r,
+            s,
+            TargetKind::City,
+            Channel::GreenEnergyTourismPercent,
+            &EvalContext::for_city(actor, id),
+        );
+        if green > 0 {
+            regular += green * crate::economy::power::free_power(r, s, city).max(0) / 100;
+        }
         if holy_city == Some(id) {
             religious += 8 * (100 + religious_tourism_bonus(r, s, city)) / 100;
         }

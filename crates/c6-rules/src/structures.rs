@@ -2,6 +2,96 @@
 use crate::*;
 use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 
+// The XP2 definition collection interleaves buildings and wonders.
+// Catalog IDs remain stable across additions to the installed content.
+fn building_index(key: &str) -> u16 {
+    match key {
+        "monument" => 1,
+        "palace" => 2,
+        "barracks" => 3,
+        "granary" => 4,
+        "library" => 5,
+        "shrine" => 6,
+        "ancient_walls" => 7,
+        "water_mill" => 8,
+        "arena" => 9,
+        "lighthouse" => 10,
+        "market" => 11,
+        "stable" => 12,
+        "temple" => 13,
+        "stave_church" => 14,
+        "amphitheater" => 15,
+        "medieval_walls" => 16,
+        "university" => 17,
+        "madrasa" => 18,
+        "workshop" => 19,
+        "armory" => 20,
+        "shipyard" => 21,
+        "bank" => 22,
+        "renaissance_walls" => 23,
+        "museum_art" => 24,
+        "museum_artifact" => 25,
+        "factory" => 26,
+        "electronics_factory" => 27,
+        "stock_exchange" => 28,
+        "military_academy" => 29,
+        "sewer" => 30,
+        "zoo" => 31,
+        "hangar" => 32,
+        "seaport" => 33,
+        "nuclear_power_plant" => 34,
+        "broadcast_center" => 35,
+        "film_studio" => 36,
+        "research_lab" => 37,
+        "airport" => 38,
+        "stadium" => 39,
+        "cathedral" => 40,
+        "gurdwara" => 41,
+        "meeting_house" => 42,
+        "mosque" => 43,
+        "pagoda" => 44,
+        "synagogue" => 45,
+        "wat" => 46,
+        "stupa" => 47,
+        "dar_e_mehr" => 48,
+        "tlachtli" => 81,
+        "prasat" => 83,
+        "sukiennice" => 85,
+        "basilikoi_paides" => 87,
+        "ordu" => 90,
+        "tsikhe" => 91,
+        "ferris_wheel" => 100,
+        "aquarium" => 101,
+        "aquatics_center" => 102,
+        "gov_tall" => 103,
+        "gov_wide" => 104,
+        "gov_conquest" => 105,
+        "gov_citystates" => 106,
+        "gov_spies" => 107,
+        "gov_faith" => 108,
+        "gov_military" => 109,
+        "gov_culture" => 110,
+        "gov_science" => 111,
+        "food_market" => 112,
+        "shopping_mall" => 113,
+        "flood_barrier" => 114,
+        "hydroelectric_dam" => 115,
+        "coal_power_plant" => 116,
+        "oil_power_plant" => 117,
+        "grand_bazaar" => 118,
+        "marae" => 119,
+        "queens_bibliotheque" => 120,
+        "thermal_bath" => 121,
+        "grove" => 131,
+        "sanctuary" => 132,
+        "consulate" => 133,
+        "chancery" => 134,
+        "palgum" => 135,
+        "navigation_school" => 136,
+        _ => u16::MAX,
+    }
+}
+
 fn specialist(key: &str, worship: bool) -> (u8, Yields) {
     // Stock XP2 slots are provided by buildings, not specialty districts.
     let bonus = match key {
@@ -219,6 +309,11 @@ pub(crate) fn install(r: &mut Ruleset) {
                 modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::YieldFlat,
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
+            if $key == "hydroelectric_dam" {
+                for (predicate, power) in [(Predicate::Always,6), (Predicate::EstablishedPromotion(GovernorPromotion::RenewableEnergy),2)] {
+                    modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::CityPower,predicate,op:ModifierOp::Add(power)});
+                }
+            }
             if $key == "sukiennice" {
                 for (predicate, y) in [
                     (Predicate::Not(Box::new(Predicate::InternationalRoute)), Yields::whole(0,0,4,0,0,0)),
@@ -243,6 +338,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             let (citizen_slots,citizen_yields)=specialist($key,$worship);
             r.buildings.push(BuildingDef {
+                collection_index: building_index($key),
                 requires_adjacent_river:matches!($key,"water_mill"|"palgum"),
                 training: crate::training::Training::building($key),
                 trade_route_blocker:None,
@@ -559,6 +655,10 @@ pub(crate) fn install(r: &mut Ruleset) {
 
     wonder!("jebel_barkal", "Jebel Barkal", Tech("iron_working"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     wonder!("huey_teocalli", "Huey Teocalli", Tech("military_tactics"), 710, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("etemenanki", "Etemenanki", Tech("writing"), 220, 0, 0, Yields::whole(0,0,0,2,0,0), false, false, false, "", "", "", &[]);
+    wonder!("statue_of_zeus", "Statue of Zeus", Civic("military_training"), 400, 0, 0, Yields::whole(0,0,3,0,0,0), false, false, false, "encampment", "", "", &[id("barracks")]);
+    wonder!("torre_de_belem", "Torre de Belém", Civic("mercantilism"), 920, 0, 0, Yields::whole(0,0,5,0,0,0), false, false, false, "harbor", "", "", &[]);
+    wonder!("biosphere", "Biosphère", Tech("synthetic_materials"), 1740, 0, 0, Yields::ZERO, false, true, false, "neighborhood", "", "", &[]);
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
@@ -577,6 +677,7 @@ fn sea_wonder(key: &str) -> bool {
             | "venetian_arsenal"
             | "statue_liberty"
             | "golden_gate_bridge"
+            | "torre_de_belem"
     )
 }
 
@@ -598,7 +699,8 @@ fn terrain_mask(key: &str) -> u16 {
         | "great_library"
         | "hagia_sophia"
         | "stonehenge"
-        | "kilwa_kisiwani" => {
+        | "kilwa_kisiwani"
+        | "statue_of_zeus" => {
             (1 << (Terrain::Desert as u8))
                 | (1 << (Terrain::Grassland as u8))
                 | (1 << (Terrain::Plains as u8))
@@ -625,7 +727,9 @@ fn feature_mask(key: &str) -> u16 {
     match key {
         "chichen_itza" => 1 << Feature::Rainforest as u8,
         "mahabodhi_temple" => 1 << Feature::Woods as u8,
-        "mont_st_michel" => (1 << Feature::Floodplains as u8) | (1 << Feature::Marsh as u8),
+        "mont_st_michel" | "etemenanki" => {
+            (1 << Feature::Floodplains as u8) | (1 << Feature::Marsh as u8)
+        }
         "great_bath" => 1 << Feature::Floodplains as u8,
         _ => 0,
     }

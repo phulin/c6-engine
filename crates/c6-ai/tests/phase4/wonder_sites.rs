@@ -668,3 +668,6 @@ fn coastal_wonders_require_access_to_passable_nonlake_water() {
         assert!(!legal(w.state(), city, k, 3));
     });
 }
+
+#[path = "wonder_sites/frontier.rs"]
+mod frontier;

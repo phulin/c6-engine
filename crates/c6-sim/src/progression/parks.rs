@@ -26,6 +26,21 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         .into_iter()
         .filter_map(PlotId::into_option)
     {
+        // Feature appeal belongs to the city owning the adjacent feature,
+        // even when evaluating an unowned plot across the border.
+        if matches!(b.feature(n), Feature::Rainforest | Feature::Marsh)
+            && let Some(city) = b.city_owner(n).and_then(|id| state.cities().get(id))
+        {
+            let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
+            ctx.plot = Some(n);
+            total += crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::FeatureAppeal,
+                &ctx,
+            );
+        }
         if b.natural_wonder(n).is_some() || b.wonder(n).is_some() {
             total += b.landmark(n).map_or(2, |site| i32::from(site.appeal));
             continue;

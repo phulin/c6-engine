@@ -326,6 +326,43 @@ pub(super) fn naval_origin(r: &CompiledRules, s: &GameState, c: &c6_state::City)
     }
 }
 
+/// City::Manager::CreateUnit prefers the last operating land military
+/// district. Only when it is occupied and the center is free does the
+/// center win. A conflict at both origins is handled by alternate placement.
+pub(super) fn military_origin(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    unit: &c6_rules::UnitDef,
+) -> PlotId {
+    if unit.melee <= 0 {
+        return c.plot;
+    }
+    let site = c
+        .districts
+        .iter()
+        .rev()
+        .filter_map(|&id| s.districts().get(id))
+        .find(|d| {
+            d.completed
+                && !d.pillaged
+                && r.district(d.kind).role == DistrictRole::Encampment
+                && s.fallout(d.plot) == 0
+                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+        });
+    let Some(d) = site else { return c.plot };
+    let taken = |p| {
+        s.units()
+            .iter()
+            .any(|(_, other)| other.plot == p && r.unit(other.kind).formation == unit.formation)
+    };
+    if taken(d.plot) && !taken(c.plot) {
+        c.plot
+    } else {
+        d.plot
+    }
+}
+
 pub(super) fn choose_spawn_plot(
     rules: &CompiledRules,
     state: &GameState,

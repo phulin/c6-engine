@@ -235,7 +235,7 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
 
 /// Owner changes still require a legal current plot even if no territory
 /// callback applies (culture flip, levy or recall).
-pub(super) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+pub(crate) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     Member::resolve(r, s, u).is_ok_and(|m| admissible(r, s, u, &m, u.plot))
 }
 
