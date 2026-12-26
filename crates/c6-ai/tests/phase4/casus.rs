@@ -55,6 +55,7 @@ fn generic_war_uses_formal_after_five_turns_and_immediately_for_recipient() {
         )
         .unwrap();
     assert_eq!(early.state().diplomacy().war_cause(A, B), Some(Surprise));
+    assert_eq!(early.state().players().get(A).unwrap().ages.era_score, 0);
     for (a, b, turn) in [(A, B, 15), (B, A, 10)] {
         let mut due = reload(&sim, a, turn);
         due.execute(
@@ -64,6 +65,7 @@ fn generic_war_uses_formal_after_five_turns_and_immediately_for_recipient() {
         .unwrap();
         let d = due.state().diplomacy();
         assert_eq!(d.war_cause(A, B), Some(Formal));
+        assert_eq!(due.state().players().get(a).unwrap().ages.era_score, 0);
         assert_eq!(d.get(a, b).grievances, if a == A { 125 } else { 100 });
         assert_eq!(d.get(A, B).history.denounced_on, None);
     }
@@ -124,6 +126,10 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
         .unwrap();
         assert_eq!(view(&sim).can_declare_war_with_cause(B, GoldenAge), allowed);
         assert_eq!(sim.execute(A, war(GoldenAge)).is_ok(), allowed);
+        assert_eq!(
+            sim.state().players().get(A).unwrap().ages.era_score,
+            2 * u32::from(allowed)
+        );
         if allowed {
             assert_eq!(sim.state().diplomacy().get(A, B).grievances, 50);
             assert!(

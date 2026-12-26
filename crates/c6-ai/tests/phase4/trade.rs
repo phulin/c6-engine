@@ -321,6 +321,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
     )
     .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 5);
     assert!(
         sim.state()
             .cities()
@@ -486,7 +487,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
         sim.execute(A, Command::EndTurn).unwrap();
         sim.execute(B, Command::EndTurn).unwrap();
     }
-    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 1);
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 6); // Quest plus the first worldwide network of posts.
 }
 
 #[test]

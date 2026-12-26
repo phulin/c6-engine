@@ -263,13 +263,13 @@ fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    assert_eq!(score(&w), 6);
+    assert_eq!(score(&w), 9); // Two quest events and first discovery of the wonder.
     w.set_continent(plot(10), 2);
     spawn(&mut w, A, ids.scout, 10);
     for _ in 0..2 {
         let mut rt = SimRuntime::rebuild(w.state());
         c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
-        assert_eq!(score(&w), 9);
+        assert_eq!(score(&w), 16); // Another quest event plus world-first continent discovery.
     }
 }
 

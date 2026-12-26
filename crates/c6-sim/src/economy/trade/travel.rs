@@ -202,9 +202,7 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 1,
             );
             for city in [route.origin, route.destination] {
-                world.edit_city(city, |c| {
-                    c.trading_posts.insert(route.owner.index());
-                });
+                super::establish_post(rules, world, route.owner, city);
             }
         }
     } else {

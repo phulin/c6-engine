@@ -13,6 +13,25 @@ pub(crate) use travel::{annex, apply_establish_route, connect_capital};
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
 
+pub(crate) fn establish_post(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    city: CityId,
+) {
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    if c.trading_posts.contains(actor.index()) {
+        return;
+    }
+    let owner = c.owner;
+    w.edit_city(city, |c| {
+        c.trading_posts.insert(actor.index());
+    });
+    crate::progression::ages::exploration::post(r, w, actor, city, owner);
+}
+
 /// Count of active trade routes currently operated by `actor`.
 pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
     state

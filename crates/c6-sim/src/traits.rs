@@ -246,9 +246,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             }
             (Event::Acquired(city), Grant::TradingPost(_))
             | (Event::Route(city), Grant::TradingPost(_)) => {
-                w.edit_city(city, |c| {
-                    c.trading_posts.insert(owner.index());
-                });
+                crate::economy::trade::establish_post(rules, w, owner, city);
             }
             (Event::Acquired(city), Grant::CapitalRoad) => {
                 crate::economy::trade::connect_capital(rules, w, owner, city)

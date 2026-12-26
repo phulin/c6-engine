@@ -172,8 +172,7 @@ pub(crate) fn publish(
     }
     for i in targets.iter_ones() {
         let paths = &mut rt.sight_paths[i];
-        let mut discoveries =
-            super::Discoveries::start(rules, world.state(), PlayerId::from_index(i));
+        let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
         world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
             // Add the entire batch first so overlaps never lose visibility.
             for ch in changes {
@@ -191,7 +190,7 @@ pub(crate) fn publish(
                         if paths[i].visible == 1 {
                             p.visible.insert(i);
                             if let Some(found) = &mut discoveries {
-                                found.visit(p, b, i);
+                                found.visit(&p.discovered, b, i, true);
                             }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);

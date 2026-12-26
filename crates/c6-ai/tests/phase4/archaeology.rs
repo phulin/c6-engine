@@ -104,7 +104,14 @@ fn purchase_dig_resume_choose_and_theme() {
     let score = sim.state().players().get(A).unwrap().ages.era_score;
     for (i, (x, player)) in [(3, A), (11, B), (10, C)].into_iter().enumerate() {
         if i > 0 {
+            let before = sim.state().players().get(A).unwrap().ages.era_score;
+            assert_eq!(sim.state().diplomacy().has_met(A, B), i > 1);
             sim = relocate(&sim, unit, x);
+            assert!(sim.state().diplomacy().has_met(A, B));
+            assert_eq!(
+                sim.state().players().get(A).unwrap().ages.era_score,
+                before + u32::from(i == 1)
+            );
         }
         assert!(
             PlayerView::from_simulator(&sim, A)
@@ -187,7 +194,7 @@ fn purchase_dig_resume_choose_and_theme() {
     );
     assert_eq!(
         sim.state().players().get(A).unwrap().ages.era_score,
-        score + 6
+        score + 6 + 1 // Three extracts with dedication, plus first contact.
     );
     assert!(sim.state().archaeology().assignments.is_empty());
     assert!(sim.state().units().get(unit).is_none());

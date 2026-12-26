@@ -85,6 +85,7 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         return;
     }
     w.set_met(a, b);
+    super::ages::exploration::contact(r, w, a, b);
     crate::diplomacy::quests::met(r, w, a, b);
     let Some(def) = &r.boosts else { return };
     for (owner, other) in [(a, b), (b, a)] {

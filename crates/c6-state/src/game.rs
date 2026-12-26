@@ -67,6 +67,11 @@ pub enum MomentKey {
     RenewableEnergy,
     SeasideResort,
     MountainTunnel,
+    DiscoveredContinent(u8),
+    DiscoveredWonder(c6_core::NaturalWonderKind),
+    Circumnavigated,
+    ForeignPost(PlayerId),
+    PostInEveryEmpire,
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

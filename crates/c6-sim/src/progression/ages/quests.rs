@@ -1,11 +1,11 @@
 //! Dedication quests award score directly, independently of historic moments.
 use crate::modifiers::{EvalContext, has_flag};
-use c6_core::{EntityId, PlayerId, PlotId, UnitId};
+use c6_core::{PlayerId, UnitId};
 use c6_rules::{
     BuildingDef, CompiledRules, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag,
     UnitClass,
 };
-use c6_state::{Board, GameState, Player, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind, WorldMut};
 
 pub(super) fn active(
     rules: &CompiledRules,
@@ -103,87 +103,5 @@ pub(crate) fn kill(
     }
     if robot {
         award(rules, world, victor, Dedication::AutomatonWarfare, 1);
-    }
-}
-
-/// Track distinct discoveries within a batch before sight is published.
-/// The persistent discovery mask also covers exploration before the quest.
-#[derive(Default)]
-pub(crate) struct Discoveries {
-    quest: bool,
-    found_wonder: bool,
-    found_continent: bool,
-    continents: [u64; 4],
-    wonders: u64,
-    count: u32,
-    initialized: bool,
-}
-impl Discoveries {
-    pub(crate) fn start(rules: &CompiledRules, s: &GameState, actor: PlayerId) -> Option<Self> {
-        let quest = active(rules, s, actor, Dedication::HicSuntDracones);
-        let p = s.players().get(actor)?;
-        let boost = rules.boosts.as_ref().is_some_and(|b| {
-            p.kind == PlayerKind::Major
-                && ((!p.has_tech(b.natural_wonder)
-                    && !p.tech_boosts.contains(b.natural_wonder.index()))
-                    || (!p.has_civic(b.continent) && !p.civic_boosts.contains(b.continent.index())))
-        });
-        (quest || boost).then_some(Self {
-            quest,
-            ..Self::default()
-        })
-    }
-
-    fn mark(&mut self, b: &Board, plot: PlotId) {
-        let c = b.continent(plot) as usize;
-        if c != 0 {
-            let word = &mut self.continents[c / 64];
-            let bit = 1 << (c % 64);
-            let new = *word & bit == 0;
-            self.found_continent |= new;
-            self.count += u32::from(new);
-            *word |= bit;
-        }
-        if let Some(wonder) = b.natural_wonder(plot) {
-            let bit = 1 << wonder.index();
-            let new = self.wonders & bit == 0;
-            self.found_wonder |= new;
-            self.count += u32::from(new);
-            self.wonders |= bit;
-        }
-    }
-
-    pub(crate) fn visit(&mut self, p: &Player, b: &Board, i: usize) {
-        if p.discovered.contains(i) {
-            return;
-        }
-        if !self.initialized {
-            for j in p.discovered.iter_ones() {
-                self.mark(b, PlotId::from_index(j));
-            }
-            self.count = 0;
-            self.found_wonder = false;
-            self.found_continent = false;
-            self.initialized = true;
-        }
-        self.mark(b, PlotId::from_index(i));
-    }
-
-    pub(crate) fn finish(self, rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-        if let Some(b) = &rules.boosts {
-            if self.found_wonder {
-                crate::progression::boost_tech(rules, world, actor, b.natural_wonder);
-            }
-            if self.found_continent
-                && self.continents.iter().map(|v| v.count_ones()).sum::<u32>() > 1
-            {
-                crate::progression::boost_civic(rules, world, actor, b.continent);
-            }
-        }
-        if self.quest && self.count != 0 {
-            world.edit_age(actor, |p| {
-                p.era_score = p.era_score.saturating_add(3 * self.count)
-            });
-        }
     }
 }

@@ -97,7 +97,22 @@ fn begin(
     cause: WarCause,
     events: &mut Vec<GameEvent>,
 ) {
+    let contact = !w.state().diplomacy().has_met(a, b);
     w.begin_war(a, b, cause);
+    if contact {
+        progression::ages::exploration::contact(rules, w, a, b);
+    }
+    if !matches!(
+        cause,
+        WarCause::Formal | WarCause::Surprise | WarCause::DefensivePact | WarCause::Suzerain(_)
+    ) && w
+        .state()
+        .players()
+        .get(b)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        progression::ages::record_with_rules(rules, w, a, progression::ages::Moment::CasusBelli);
+    }
     crate::movement::borders::war_change(rules, w, a, b);
     crate::economy::trade::cancel_routes_between(w, a, b);
     events.push(GameEvent::WarDeclared {

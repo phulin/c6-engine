@@ -1,5 +1,6 @@
 //! Era score is cumulative. Only points earned since the last world-era transition
 //! count toward the next age.
+pub(crate) mod exploration;
 pub mod quests;
 pub(crate) mod settlement;
 use c6_core::{BitMask64, PlayerId};
@@ -24,6 +25,10 @@ pub enum Moment {
     SettledHarshTerrain,
     SettledNewContinent,
     First(MomentKey),
+    NewContinent,
+    MetMajor,
+    MetEveryone { world_first: bool },
+    CasusBelli,
     Pantheon,
     Religion,
     CompleteBeliefs { world_first: bool },
@@ -131,6 +136,16 @@ pub(crate) fn record_with_rules(
         Moment::Wonder(era) => 3 + u32::from(era >= world.state().world_era()),
         Moment::SettledNearRival | Moment::SettledHarshTerrain => 1,
         Moment::SettledNewContinent => 2,
+        Moment::NewContinent => 4,
+        Moment::MetMajor => 1,
+        Moment::MetEveryone { world_first } => {
+            if world_first {
+                5
+            } else {
+                3
+            }
+        }
+        Moment::CasusBelli => 2,
         Moment::First(key) => {
             let (personal, world_bonus) = match key {
                 MomentKey::LargestByThreeCities
@@ -145,6 +160,9 @@ pub(crate) fn record_with_rules(
                 | MomentKey::UniqueDistrict(_)
                 | MomentKey::UniqueImprovement(_) => (4, 0),
                 MomentKey::Canal => (2, 0),
+                MomentKey::DiscoveredWonder(_) => (1, 2),
+                MomentKey::ForeignPost(_) => (1, 0),
+                MomentKey::Circumnavigated | MomentKey::PostInEveryEmpire => (3, 2),
                 MomentKey::Neighborhood
                 | MomentKey::RenewableEnergy
                 | MomentKey::SeasideResort
