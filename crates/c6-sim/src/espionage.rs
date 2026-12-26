@@ -1,6 +1,8 @@
 //! Missions resolve on the owner's activation using only the gameplay RNG.
 //! Spies are private assignments, never occupants of a city's military stack.
+mod escape;
 mod heist;
+pub use escape::routes as escape_routes;
 mod sabotage;
 mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
@@ -12,6 +14,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
+    Escape {
+        spy: u16,
+        route: c6_core::DistrictKind,
+    },
     Dispatch {
         spy: u16,
         city: CityId,
@@ -35,6 +41,8 @@ pub enum Order {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
+    MustEscape,
+    SuccessMustEscape,
     Success,
     Failure,
     Escaped,
@@ -168,7 +176,8 @@ pub fn validate(
 ) -> Result<(), &'static str> {
     let (owner, id) = match order {
         Order::Release { owner, spy } => (owner, spy),
-        Order::Promote { spy, .. }
+        Order::Escape { spy, .. }
+        | Order::Promote { spy, .. }
         | Order::Recall { spy }
         | Order::Operate { spy, .. }
         | Order::Dispatch { spy, .. } => (actor, spy),
@@ -188,6 +197,21 @@ pub fn validate(
     }
     if spy.captured_by.is_some() {
         return Err("spy held prisoner");
+    }
+    if let Order::Escape { route, .. } = order {
+        return escape_routes(rules, state, actor, id)
+            .any(|k| k == route)
+            .then_some(())
+            .ok_or("escape route unavailable");
+    }
+    if spy.escape.is_some() {
+        return Err("choose an escape route");
+    }
+    if spy.station.is_some_and(|s| {
+        s.assignment
+            .is_some_and(|job| job.mission == Mission::Travel)
+    }) {
+        return Err("spy in transit");
     }
     if matches!(order, Order::Recall { .. }) {
         return spy.station.map(|_| ()).ok_or("already home");
@@ -286,12 +310,17 @@ fn mission_duration(
 
 pub(crate) fn apply(
     rules: &CompiledRules,
+    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     order: Order,
+    events: &mut Vec<GameEvent>,
 ) {
     let turn = world.state().turn();
     match order {
+        Order::Escape { spy, route } => {
+            escape::resolve(rules, ids, world, actor, spy, route, events)
+        }
         Order::Promote { spy, promotion } => {
             world.edit_spies(actor, |agents| {
                 if let Some(s) = &mut agents[spy as usize] {
@@ -494,33 +523,10 @@ fn result(
             return Outcome::Captured;
         }
     }
-    let boost = effects(rules, spy)
-        .map(|e| {
-            if let Effect::Escape(n) = e {
-                i32::from(n)
-            } else {
-                0
-            }
-        })
-        .sum::<i32>();
-    let escape =
-        roll(world) + i32::from(spy.rank) + boost - counter.map_or(0, |(a, _)| i32::from(a.rank));
-    if escape < 8 {
-        if success {
-            Outcome::SuccessKilled
-        } else {
-            Outcome::Killed
-        }
-    } else if escape < 10 {
-        if success {
-            Outcome::SuccessCaptured
-        } else {
-            Outcome::Captured
-        }
-    } else if success {
-        Outcome::SuccessEscaped
+    if success {
+        Outcome::SuccessMustEscape
     } else {
-        Outcome::Escaped
+        Outcome::MustEscape
     }
 }
 
@@ -602,6 +608,18 @@ fn reward(
     }
 }
 
+fn offer_promotion(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    ids: StockIds,
+    spy: &mut Spy,
+) {
+    if spy.rank < 3 && spy.choices.count() == 0 {
+        spy.choices = progression::choices::spy(rules, world, actor, ids.spy);
+    }
+}
+
 pub fn settle(
     rules: &CompiledRules,
     ids: StockIds,
@@ -633,6 +651,9 @@ pub fn settle(
                     ..spy
                 })
             });
+            continue;
+        }
+        if spy.escape.is_some() {
             continue;
         }
         let Some(mut s) = spy.station else { continue };
@@ -691,52 +712,48 @@ pub fn settle(
         };
         let outcome = match (mission, outcome) {
             (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
-            (Mission::FabricateScandal, Outcome::SuccessCaptured) => Outcome::SuccessKilled,
             _ => outcome,
         };
-        // Portable loot is delivered only after a successful escape.
-        let delivered = matches!(outcome, Outcome::Success | Outcome::SuccessEscaped)
-            || (matches!(outcome, Outcome::SuccessKilled | Outcome::SuccessCaptured)
-                && !matches!(
-                    mission,
-                    Mission::GreatWorkHeist | Mission::SiphonFunds | Mission::StealTechBoost
-                ));
-        if delivered {
-            reward(rules, world, actor, s, job, spy.rank);
-            if !matches!(
+        let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
+        let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
+        if escaping {
+            spy.escape = Some(escape::pending(
+                rules,
+                world.state(),
+                actor,
+                s,
+                job,
+                success,
+            ));
+            events.push(GameEvent::SpyEscapeRequired {
+                player: actor,
+                spy: index as u16,
+                city: s.city,
                 mission,
-                Mission::GainSources
-                    | Mission::ListeningPost
-                    | Mission::Travel
-                    | Mission::Counterspy
-                    | Mission::GuardDistrict(_)
-            ) {
-                if spy.rank < 3
-                    && spy.choices.count() == 0
-                    && !matches!(outcome, Outcome::Killed | Outcome::SuccessKilled)
-                {
-                    spy.choices = progression::choices::spy(rules, world, actor, ids.spy);
-                }
+                success,
+            });
+        }
+        if success
+            && (spy.escape.is_none() || spy.escape == Some(c6_state::espionage::Escape::Applied))
+        {
+            reward(rules, world, actor, s, job, spy.rank);
+            if mission.base_roll().is_some() {
+                offer_promotion(rules, world, actor, ids, &mut spy);
             }
         }
-        let detected = matches!(
-            outcome,
-            Outcome::Killed
-                | Outcome::Escaped
-                | Outcome::Captured
-                | Outcome::SuccessEscaped
-                | Outcome::SuccessKilled
-                | Outcome::SuccessCaptured
-        );
+        if escaping {
+            world.add_grievances(actor, s.owner, 25);
+            world.edit_spies(actor, |agents| agents[index] = Some(spy));
+            continue;
+        }
+        let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
         if detected {
             world.add_grievances(actor, s.owner, 25);
         }
         spy.station = (!detected).then_some(s);
-        spy.captured_by =
-            matches!(outcome, Outcome::Captured | Outcome::SuccessCaptured).then_some(s.owner);
+        spy.captured_by = matches!(outcome, Outcome::Captured).then_some(s.owner);
         world.edit_spies(actor, |agents| {
-            agents[index] =
-                (!matches!(outcome, Outcome::Killed | Outcome::SuccessKilled)).then_some(spy)
+            agents[index] = (outcome != Outcome::Killed).then_some(spy)
         });
         events.push(GameEvent::SpyMissionResolved {
             player: actor,

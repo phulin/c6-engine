@@ -239,6 +239,7 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Obligation {
+    EscapeSpy(u16),
     Vote(c6_state::congress::Issue),
     ChooseDedication,
     ResolveCapture(CityId),
@@ -363,6 +364,13 @@ pub enum GameEvent {
         player: PlayerId,
         strike: crate::combat::weapons::Strike,
         intercepted: bool,
+    },
+    SpyEscapeRequired {
+        player: PlayerId,
+        spy: u16,
+        city: CityId,
+        mission: c6_state::espionage::Mission,
+        success: bool,
     },
     SpyMissionResolved {
         player: PlayerId,

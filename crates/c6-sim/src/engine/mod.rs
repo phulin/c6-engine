@@ -152,11 +152,20 @@ pub fn iter_obligations<'a>(
                 .chain(civic.then_some(Obligation::ChooseCivic))
                 .chain(production)
         });
+    let escapes = major.into_iter().flat_map(|p| {
+        p.espionage
+            .spies
+            .iter()
+            .enumerate()
+            .filter(|(_, agent)| agent.as_ref().is_some_and(|s| s.escape.is_some()))
+            .map(|(i, _)| Obligation::EscapeSpy(i as u16))
+    });
     let votes = major
         .into_iter()
         .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
     capture
         .into_iter()
+        .chain(escapes)
         .chain(votes)
         .chain(dedication)
         .chain(choices)

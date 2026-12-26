@@ -52,9 +52,36 @@ pub(super) fn transfer(
     station: Station,
 ) {
     if let Some((work, slot)) = target(rules, w.state(), actor, station) {
-        w.edit_works(station.city, |works| {
-            works.retain(|item| item.slot != work.slot)
-        });
-        w.edit_works(slot.city, |works| works.push(Work { slot, ..work }));
+        move_work(w, work, slot);
     }
+}
+
+pub(super) fn deliver(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    work: Work,
+) -> bool {
+    let Some(source) = w.state().cities().get(work.slot.city) else {
+        return false;
+    };
+    if !source.works.contains(&work) {
+        return false;
+    }
+    let Some(slot) = w.state().players().get(actor).and_then(|p| {
+        p.cities
+            .iter()
+            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work.kind))
+    }) else {
+        return false;
+    };
+    move_work(w, work, slot);
+    true
+}
+
+fn move_work(w: &mut WorldMut<'_>, work: Work, slot: Slot) {
+    w.edit_works(work.slot.city, |works| {
+        works.retain(|item| item.slot != work.slot)
+    });
+    w.edit_works(slot.city, |works| works.push(Work { slot, ..work }));
 }

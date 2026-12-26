@@ -699,6 +699,8 @@ pub struct CompiledRules {
     pub modifiers: CompiledModifiers,
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
     pub trainable_units: Vec<UnitKind>,
+    /// Travel routes in definition order for the weighted police draw.
+    pub spy_routes: Vec<DistrictKind>,
     pub embark_tech: Option<TechKind>,
     pub trader_embark_tech: Option<TechKind>,
     pub embark_speed_techs: c6_core::BitMask128,
@@ -732,7 +734,28 @@ impl CompiledRules {
             .filter(|d| d.trainable() && !d.flags.unique)
             .map(|d| d.kind)
             .collect();
+        let mut spy_routes: Vec<_> = rules
+            .districts
+            .iter()
+            .filter(|d| d.spy_travel_turns.is_some_and(|n| n > 0))
+            .map(|d| d.kind)
+            .collect();
+        spy_routes.sort_by_key(|k| {
+            use crate::DistrictRole::*;
+            let d = rules.district(*k);
+            (
+                d.replaces.is_some(),
+                match d.role {
+                    Center => 0,
+                    Harbor => 1,
+                    Aerodrome => 2,
+                    CommercialHub => 3,
+                    _ => 4,
+                },
+            )
+        });
         Ok(Self {
+            spy_routes,
             trainable_units,
             trader_embark_tech: rules
                 .units

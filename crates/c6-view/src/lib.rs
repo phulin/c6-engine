@@ -298,6 +298,10 @@ impl<'a> PlayerView<'a> {
         c6_sim::espionage::capacity(self.rules, self.state, self.player)
     }
 
+    pub fn spy_escape_routes(&self, spy: u16) -> impl Iterator<Item = c6_core::DistrictKind> + '_ {
+        c6_sim::espionage::escape_routes(self.rules, self.state, self.actor, spy)
+    }
+
     pub fn can_order_spy(&self, order: c6_sim::espionage::Order) -> bool {
         c6_sim::espionage::validate(self.rules, self.state, self.actor, order).is_ok()
     }

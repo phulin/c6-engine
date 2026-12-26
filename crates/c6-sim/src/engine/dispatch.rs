@@ -583,7 +583,14 @@ impl Simulator {
             }
             Plan::Espionage(order) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                crate::espionage::apply(&self.rules, &mut world, actor, order);
+                crate::espionage::apply(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
+                    order,
+                    &mut events,
+                );
             }
             Plan::CreatePark(unit, site) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

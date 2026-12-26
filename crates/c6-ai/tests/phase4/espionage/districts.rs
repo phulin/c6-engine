@@ -343,3 +343,206 @@ fn siphon_does_not_sample_the_completion_turn() {
         payout
     );
 }
+
+fn escape(route: c6_core::DistrictKind) -> Command {
+    Command::Espionage(Order::Escape { spy: 0, route })
+}
+
+#[test]
+fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
+    let (sim, city) = siphon_mission();
+    let ids = stock_rules().1;
+    let (sim, _) = advance(sim.snapshot(), 15);
+    let mut s = sim.snapshot();
+    // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
+    *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+        .map(c6_core::Rng::from_seed)
+        .find(|rng| {
+            let mut r = rng.clone();
+            (108..135).contains(&r.below(216))
+                && r.below(3) > 0
+                && (135..160).contains(&r.below(216))
+        })
+        .unwrap();
+    let (mut sim, events) = advance(s, 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyEscapeRequired { success: true, .. }]
+    ));
+    let before = sim.snapshot();
+    let gold = before.players().get(A).unwrap().gold;
+    assert_eq!(before.cities().get(city).unwrap().siphoned_gold, 0);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .spy_escape_routes(0)
+            .collect::<Vec<_>>(),
+        vec![ids.city_center, ids.commercial_hub]
+    );
+    assert!(matches!(
+        sim.validate(A, &Command::EndTurn),
+        Err(CommandError::PendingObligation(Obligation::EscapeSpy(0)))
+    ));
+    for cmd in [
+        escape(ids.harbor),
+        Command::Espionage(Order::Recall { spy: 0 }),
+        operate(Mission::GainSources),
+    ] {
+        assert!(sim.execute(A, cmd).is_err());
+    }
+    assert_eq!(sim.state(), &before);
+    let mut caught = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let report = caught.execute(A, escape(ids.commercial_hub)).unwrap();
+    assert!(report.events.iter().any(|e| matches!(
+        e,
+        GameEvent::SpyMissionResolved {
+            outcome: Outcome::SuccessCaptured,
+            ..
+        }
+    )));
+    assert_eq!(caught.state().players().get(A).unwrap().gold, gold);
+    assert_eq!(caught.state().cities().get(city).unwrap().siphoned_gold, 0);
+    assert_eq!(
+        caught.state().players().get(A).unwrap().espionage.spies[0]
+            .unwrap()
+            .captured_by,
+        Some(B)
+    );
+
+    let report = sim.execute(A, escape(ids.city_center)).unwrap();
+    assert!(report.events.iter().any(|e| matches!(
+        e,
+        GameEvent::SpyMissionResolved {
+            outcome: Outcome::SuccessEscaped,
+            ..
+        }
+    )));
+    let debt = sim.state().cities().get(city).unwrap().siphoned_gold;
+    assert!(debt > 0);
+    assert_eq!(
+        sim.state().players().get(A).unwrap().gold,
+        gold + i64::from(debt) * 100
+    );
+    assert_eq!(completion(&sim), 20);
+    assert!(sim.execute(A, escape(ids.city_center)).is_err());
+    assert!(
+        sim.execute(A, Command::Espionage(Order::Recall { spy: 0 }))
+            .is_err()
+    );
+    let (mut returned, _) = advance(sim.snapshot(), 20);
+    returned.execute(A, operate(Mission::Counterspy)).unwrap();
+}
+
+#[test]
+fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
+    let (mut sim, home, city) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(160..181);
+    let (sim, events) = advance(state, 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyEscapeRequired { success: true, .. }]
+    ));
+    assert_eq!(sim.state().cities().get(city).unwrap().works.len(), 3);
+    assert!(sim.state().cities().get(home).unwrap().works.is_empty());
+    for (range, escaped) in [(181..196, true), (108..135, false)] {
+        let mut restored: GameState =
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+        *restored.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(range);
+        let mut after = Simulator::from_snapshot(restored).with_runtime_verification(true);
+        after
+            .execute(A, escape(stock_rules().1.city_center))
+            .unwrap();
+        assert_eq!(
+            after.state().cities().get(city).unwrap().works.len(),
+            3 - usize::from(escaped)
+        );
+        let works = &after.state().cities().get(home).unwrap().works;
+        if escaped {
+            assert_eq!(works[0].creator, UnitId::new(92));
+        } else {
+            assert!(works.is_empty());
+            assert!(after.state().players().get(A).unwrap().espionage.spies[0].is_none());
+        }
+    }
+}
+
+#[test]
+fn failed_heist_can_require_escape_without_loot_or_promotion() {
+    let (mut sim, home, _) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(81..108);
+    let (sim, events) = advance(state, 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyEscapeRequired { success: false, .. }]
+    ));
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(181..196);
+    let mut after = Simulator::from_snapshot(state);
+    let report = after
+        .execute(A, escape(stock_rules().1.city_center))
+        .unwrap();
+    assert!(report.events.iter().any(|e| matches!(
+        e,
+        GameEvent::SpyMissionResolved {
+            outcome: Outcome::Escaped,
+            ..
+        }
+    )));
+    assert_eq!(
+        after.state().players().get(A).unwrap().espionage.spies[0]
+            .unwrap()
+            .choices
+            .count(),
+        0
+    );
+    assert!(after.state().cities().get(home).unwrap().works.is_empty());
+}
+
+#[test]
+fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
+    let ids = stock_rules().1;
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    sim.execute(A, operate(Mission::SabotageProduction))
+        .unwrap();
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(135..160);
+    let (sim, events) = advance(state, 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyEscapeRequired { success: true, .. }]
+    ));
+    assert!(
+        !sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(ids.factory)
+    );
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(135..160);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, escape(ids.city_center)).unwrap();
+    assert_eq!(
+        sim.state().players().get(A).unwrap().espionage.spies[0]
+            .unwrap()
+            .captured_by,
+        Some(B)
+    );
+    assert!(
+        !sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(ids.factory)
+    );
+}

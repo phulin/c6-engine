@@ -19,8 +19,20 @@ pub struct Station {
     pub assignment: Option<Assignment>,
 }
 
+/// A detected agent must choose a route before another order. Portable
+/// rewards remain identified by the result of the original mission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Escape {
+    FailedMission,
+    Applied,
+    Gold,
+    Tech(c6_core::TechKind),
+    Work(crate::works::Work),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
+    pub escape: Option<Escape>,
     pub rank: u8,
     #[serde(default)]
     pub promotions: c6_core::BitMask192,
