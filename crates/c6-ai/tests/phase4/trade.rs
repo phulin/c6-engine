@@ -421,3 +421,6 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
         }
     }
 }
+
+#[path = "trade/policies.rs"]
+mod policies;

@@ -104,21 +104,13 @@ pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pl
                 && world.state().diplomacy().has_met(actor, id)
         })
         .map(|(id, _)| {
-            // +25% for Open Borders, +25% for active Trade Route to rival.
+            // +25% for Open Borders, +25% for a trade connection in either direction.
             let mut pct = 100i64;
             if world.state().diplomacy().has_open_borders(id, actor) {
                 pct += 25;
             }
-            let has_route = world.state().trade_routes().iter().any(|(_, r)| {
-                r.owner == actor
-                    && world
-                        .state()
-                        .cities()
-                        .get(r.destination)
-                        .is_some_and(|c| c.owner == id)
-            });
-            if has_route {
-                pct += 25;
+            if crate::economy::trade::connected(world.state(), actor, id) {
+                pct += 25 + i64::from(bonus(actor, c6_rules::Channel::TradeTourismPercent));
             }
             let penalty = if religious > 0 {
                 i64::from(bonus(id, c6_rules::Channel::ReligiousTourismPenalty))

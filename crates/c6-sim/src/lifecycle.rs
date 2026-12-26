@@ -11,6 +11,19 @@ use c6_state::{
 
 pub const CITY_MIN_RANGE: u32 = 3;
 
+pub(crate) fn settlement_disabled(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+) -> bool {
+    crate::modifiers::has_flag(
+        rules,
+        state,
+        c6_rules::RuleFlag::SettlementDisabled,
+        &crate::modifiers::EvalContext::for_player(owner),
+    )
+}
+
 pub fn can_found_city(
     rules: &CompiledRules,
     state: &GameState,
@@ -24,6 +37,9 @@ pub fn can_found_city(
     let def = rules.unit(unit.kind);
     if !def.flags.can_found_city {
         return Err("unit cannot found cities");
+    }
+    if settlement_disabled(rules, state, actor) {
+        return Err("city founding disabled");
     }
     if unit.movement.is_zero() || unit.embarked {
         return Err("settler cannot found here");

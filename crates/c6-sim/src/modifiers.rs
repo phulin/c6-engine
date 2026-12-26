@@ -208,6 +208,23 @@ fn predicate_matches(
             .and_then(|p| state.cities().get(p.capital))
             .zip(ctx.combat.map(|f| f.defender_plot).or(ctx.plot))
             .is_some_and(|(c, p)| state.board().continent(p) == state.board().continent(c.plot)),
+        Predicate::AlliedRoute | Predicate::SuzerainRoute | Predicate::CityStateRoute => ctx
+            .plot
+            .and_then(|p| state.board().owner(p))
+            .is_some_and(|other| {
+                other != ctx.player
+                    && match pred {
+                        Predicate::AlliedRoute => state.diplomacy().get(ctx.player, other).alliance,
+                        Predicate::SuzerainRoute => {
+                            state.suzerain(other) == Some(ctx.player)
+                                || state.suzerain(ctx.player) == Some(other)
+                        }
+                        _ => state
+                            .players()
+                            .get(other)
+                            .is_some_and(|p| p.kind == PlayerKind::CityState),
+                    }
+            }),
         Predicate::InternationalRoute => ctx
             .plot
             .and_then(|p| state.board().owner(p))
@@ -724,7 +741,8 @@ impl<'a> YieldBatch<'a> {
                     let count = self.religion.count(rules, state, ctx.player, metric);
                     total += y.scale_percent((count - 1).saturating_mul(100));
                 }
-                ModifierOp::PerDestinationImprovement(kind, y) => {
+                ModifierOp::PerDestinationImprovement(_, y)
+                | ModifierOp::PerDestinationResource(_, y) => {
                     let destination = if channel == Channel::TradeSent {
                         ctx.plot
                             .and_then(|p| state.city_at_plot(p))
@@ -735,10 +753,30 @@ impl<'a> YieldBatch<'a> {
                     if let Some(city) = destination {
                         let board = state.board();
                         for &p in &city.territory {
-                            if board.improvement(p) == Some(kind)
-                                && board.city_owner(p) == Some(city.id)
-                                && board.geometry().distance(city.plot, p) <= 3
+                            if board.city_owner(p) != Some(city.id)
+                                || board.geometry().distance(city.plot, p) > 3
                             {
+                                continue;
+                            }
+                            let applies = match m.def.op {
+                                ModifierOp::PerDestinationImprovement(kind, _) => {
+                                    board.improvement(p) == Some(kind)
+                                }
+                                ModifierOp::PerDestinationResource(class, _) => {
+                                    board.resource(p).is_some_and(|k| {
+                                        let res = rules.resource(k);
+                                        res.class == class
+                                            && res.reveal_tech.is_none_or(|tech| {
+                                                state
+                                                    .players()
+                                                    .get(city.owner)
+                                                    .is_some_and(|owner| owner.has_tech(tech))
+                                            })
+                                    })
+                                }
+                                _ => unreachable!(),
+                            };
+                            if applies {
                                 total += y;
                             }
                         }

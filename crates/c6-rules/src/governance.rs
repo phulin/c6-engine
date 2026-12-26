@@ -1,6 +1,7 @@
 //! Government slots, influence, policy availability and recurring effects.
 //! Preserve the original seven policy and four government IDs.
 mod early;
+mod trade;
 use crate::*;
 use PolicySlotKind::*;
 use c6_core::{GovernmentKind, PolicyKind, Yields};
@@ -909,7 +910,6 @@ fn effects(key: &str) -> Vec<ModifierDef> {
             effect(Player, PillageYieldPercent, Always, AddPercent(50)),
             effect(Unit, PlunderYieldPercent, Always, AddPercent(50)),
         ],
-        "letters_of_marque" => vec![effect(Unit, PlunderYieldPercent, Always, AddPercent(100))],
         "conscription" => vec![effect(Player, MaintenanceDiscount, Always, Add(1))],
         "levee_en_masse" => vec![effect(Player, MaintenanceDiscount, Always, Add(2))],
         "colonization" => vec![production(Settler, 50)],
@@ -971,6 +971,6 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         }
         "praetorium" => vec![effect(City, LoyaltyPerTurn, HasGovernor, Add(2))],
         "logistics" => vec![effect(Unit, MovementAllowance, FriendlyTerritory, Add(1))],
-        _ => Vec::new(),
+        _ => trade::effects(key),
     }
 }

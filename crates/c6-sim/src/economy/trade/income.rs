@@ -56,8 +56,52 @@ pub(super) fn origin_yields(
             };
         }
     }
-    let path_income = transport(rules, state, orig, path, total.gold);
-    total + path_income + route_modifiers(rules, state, orig, dest, Channel::TradeSent)
+    let (path_income, transport_gold_q8) = transport(rules, state, orig, path, total.gold);
+    let sum = total
+        + path_income
+        + route_modifiers(rules, state, orig, dest, Channel::TradeSent)
+        + route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    scale(rules, state, orig, sum, transport_gold_q8)
+}
+
+pub(super) fn destination_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    orig: &City,
+    dest: &City,
+) -> Yields {
+    let sum = route_modifiers(rules, state, dest, orig, Channel::TradeReceived)
+        + route_modifiers(rules, state, orig, dest, Channel::TradeToDestination);
+    scale(rules, state, dest, sum, 0)
+}
+
+fn scale(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    sum: Yields,
+    transport_gold_q8: i32,
+) -> Yields {
+    let pct = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        Channel::TradeYieldPercent,
+        &crate::modifiers::EvalContext::for_player(city.owner),
+    );
+    let mut result = if pct == 0 {
+        sum
+    } else {
+        sum.scale_percent(pct)
+    };
+    // Transport can be fractional. Preserve its Q8 bits through the endpoint
+    // multiplier before converting to the economy's hundredths.
+    if transport_gold_q8 != 0 {
+        let raw = i64::from(sum.gold) * 256 / 100 + i64::from(transport_gold_q8);
+        let factor = i64::from(100 + pct) * 256 / 100;
+        result.gold = (((raw * factor) >> 8) * 100 / 256) as i32;
+    }
+    result
 }
 
 /// XP2 counts features strictly after the origin, but includes both endpoints
@@ -68,9 +112,9 @@ fn transport(
     origin: &City,
     path: &[PlotId],
     base_gold: i32,
-) -> Yields {
+) -> (Yields, i32) {
     if path.len() < 2 {
-        return Yields::ZERO;
+        return (Yields::ZERO, 0);
     }
     let b = state.board();
     let mut bonus = Yields::ZERO;
@@ -98,11 +142,10 @@ fn transport(
         }
     }
     let ratio = (score * 256 / path.len() as i32).min(256);
-    bonus.gold += base_gold * ratio / 256;
-    bonus
+    (bonus, base_gold * ratio / 100)
 }
 
-pub(super) fn route_modifiers(
+fn route_modifiers(
     rules: &CompiledRules,
     state: &GameState,
     city: &c6_state::City,
@@ -133,7 +176,7 @@ pub fn city_trade_route_yields(
             && let (Some(dest), Some(orig)) =
                 (state.cities().get(city_id), state.cities().get(r.origin))
         {
-            total += route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
+            total += destination_yields(rules, state, orig, dest);
         }
     }
     total

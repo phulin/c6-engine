@@ -151,6 +151,8 @@ pub fn can_produce(
             let def = rules.unit(kind);
             if leader.is_some_and(|l| l.unit(kind) != kind)
                 || !def.trainable()
+                || (def.flags.can_found_city
+                    && crate::lifecycle::settlement_disabled(rules, state, city.owner))
                 || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");

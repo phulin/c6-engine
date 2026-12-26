@@ -225,6 +225,12 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             route(Y::whole(0, 0, 4, 0, 0, 0)),
             effect(
                 City,
+                TradeToOrigin,
+                InternationalRoute,
+                AddYields(food + food),
+            ),
+            effect(
+                City,
                 TradeReceived,
                 InternationalRoute,
                 AddYields(gold + gold),

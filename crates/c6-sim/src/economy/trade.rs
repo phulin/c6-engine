@@ -52,11 +52,27 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
     cap
 }
 
-use income::route_modifiers;
 pub use income::{city_trade_route_yields, route_yields};
 
 fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> bool {
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
+}
+
+/// Tourism uses the existence of a connection in either direction.
+pub(crate) fn connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    state.trade_routes().iter().any(|(_, r)| {
+        let other = if r.owner == a {
+            b
+        } else if r.owner == b {
+            a
+        } else {
+            return false;
+        };
+        state
+            .cities()
+            .get(r.destination)
+            .is_some_and(|city| city.owner == other)
+    })
 }
 
 pub fn is_active_trader(state: &GameState, unit: UnitId) -> bool {
@@ -197,13 +213,7 @@ pub(crate) fn plunder_gold(
         )
     {
         let yields = income::origin_yields(rules, state, origin, destination, &route.path)
-            + route_modifiers(
-                rules,
-                state,
-                destination,
-                origin,
-                c6_rules::Channel::TradeReceived,
-            );
+            + income::destination_yields(rules, state, origin, destination);
         let other =
             yields.food + yields.production + yields.science + yields.culture + yields.faith;
         let value = yields.gold + 2 * other;

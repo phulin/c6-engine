@@ -116,6 +116,10 @@ pub enum Channel {
     PillageYieldPercent,
     PlunderYieldPercent,
     TradePost,
+    TradeToDestination,
+    TradeToOrigin,
+    TradeYieldPercent,
+    TradeTourismPercent,
     Triggered,
 }
 
@@ -153,6 +157,8 @@ impl Channel {
             | SpaceProductionPercent
             | PillageYieldPercent
             | PlunderYieldPercent
+            | TradeYieldPercent
+            | TradeTourismPercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }
@@ -173,6 +179,7 @@ pub enum RuleFlag {
     Concealed,
     SeeThroughFeatures,
     AdvancedPillaging,
+    SettlementDisabled,
     AutomaticTheme,
     MissionaryTerrain,
     MonasticIsolation,
@@ -190,7 +197,9 @@ impl RuleFlag {
     pub const fn target(self) -> TargetKind {
         use RuleFlag::*;
         match self {
-            AutomaticTheme | ConvertNewCities | ProtectReligiousTourism => TargetKind::Player,
+            SettlementDisabled | AutomaticTheme | ConvertNewCities | ProtectReligiousTourism => {
+                TargetKind::Player
+            }
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
             }
@@ -276,6 +285,7 @@ pub enum ModifierOp {
     PerSuzerainty(Yields),
     PerTerritoryTerrain(Terrain, Yields),
     PerDestinationImprovement(c6_core::ImprovementKind, Yields),
+    PerDestinationResource(crate::ResourceClass, Yields),
     PoweredBuildingBonus(i32),
     AddPercent(i32),
     SetFlag(RuleFlag),
@@ -288,6 +298,9 @@ pub enum Predicate {
     CommonMilitaryEnemy,
     HomeContinent,
     InternationalRoute,
+    AlliedRoute,
+    SuzerainRoute,
+    CityStateRoute,
     InWonderCity(WonderKind),
     NearWonder(WonderKind, u32),
     Not(Box<Predicate>),
@@ -395,6 +408,8 @@ impl ModifierDef {
                 | TradeSent
                 | TradeReceived
                 | TradePost
+                | TradeToDestination
+                | TradeToOrigin
                 | DistrictAdjacencyFlat
         );
         match self.op {
@@ -407,7 +422,7 @@ impl ModifierDef {
                     && !matches!(self.channel, Triggered | Abilities)
                     && self.op == self.channel.scalar(n)
             }
-            PerDestinationImprovement(..) => {
+            PerDestinationImprovement(..) | PerDestinationResource(..) => {
                 self.target == TargetKind::City && matches!(self.channel, TradeSent | TradeReceived)
             }
             BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..) => {
