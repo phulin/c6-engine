@@ -88,6 +88,13 @@ pub struct DistrictDef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DistrictCopy {
+    ScienceToFaith,
+    GoldToProduction,
+    ProductionToProduction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RegionalBuilding {
     pub group: RegionalGroup,
     pub range: u8,
@@ -162,6 +169,10 @@ pub struct BuildingDef {
     pub power_demand: u16,
     pub plant: Option<PowerPlant>,
     pub grants_trade_route: bool,
+    #[serde(default)]
+    pub trade_route_blocker: Option<BuildingKind>,
+    #[serde(default)]
+    pub district_copy: Option<DistrictCopy>,
     pub tourism: i32,
     pub palace: bool,
     pub kind: BuildingKind,

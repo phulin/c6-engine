@@ -65,11 +65,18 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        // Verified GS rule: max +1 capacity per city from Market OR Lighthouse (not both).
-        let has_trade_bldg = c
-            .buildings
-            .iter_ones()
-            .any(|bi| !c.pillaged_buildings.contains(bi) && rules.buildings[bi].grants_trade_route);
+        // Lighthouse checks market presence, even when the market is pillaged.
+        let has_trade_bldg = c.buildings.iter_ones().any(|bi| {
+            let def = &rules.buildings[bi];
+            !c.pillaged_buildings.contains(bi)
+                && def.grants_trade_route
+                && !def.trade_route_blocker.is_some_and(|market| {
+                    c.has_building(market)
+                        || rules
+                            .leader(p.leader)
+                            .is_some_and(|l| c.has_building(l.building(market)))
+                })
+        });
         if has_trade_bldg {
             cap += 1;
         }

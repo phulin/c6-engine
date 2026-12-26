@@ -78,7 +78,7 @@ pub(super) fn amenities(r: &CompiledRules, s: &GameState, dest: &City) -> i32 {
     best.iter().sum()
 }
 
-pub(super) fn yields(r: &CompiledRules, s: &GameState, dest: &City) -> Yields {
+pub(super) fn yields(r: &CompiledRules, s: &GameState, dest: &City, plant_copy: i32) -> Yields {
     let Some(owner) = s.players().get(dest.owner) else {
         return Yields::ZERO;
     };
@@ -98,6 +98,11 @@ pub(super) fn yields(r: &CompiledRules, s: &GameState, dest: &City) -> Yields {
                 );
         }
         if source.id == dest.id {
+            // Only the host gets GetYieldChange. Its result competes
+            // against incoming power plants before applying stacking.
+            if b.district_copy.is_some() {
+                y.production += plant_copy;
+            }
             if b.plant.is_some()
                 && owner.has_established_promotion(dest.id, Promotion::Industrialist)
             {

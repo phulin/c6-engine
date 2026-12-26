@@ -405,7 +405,7 @@ pub(super) fn opening_for_workers(
         }
     }
 
-    y += super::regional::yields(rules, state, city);
+    let mut plant_copy = 0;
     // Completed unpillaged districts adjacency.
     for &did in &city.districts {
         if let Some(d) = state.districts().get(did)
@@ -507,6 +507,24 @@ pub(super) fn opening_for_workers(
             }
             // Direct district yield changes are separate from mirrored and scaled adjacency.
             adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
+            // Buildings::GetYieldChange copies the full operating district
+            // yield (base plus modified adjacency), before city modifiers.
+            if matches!(role, Campus | IndustrialZone | Harbor) {
+                use c6_rules::DistrictCopy::*;
+                for i in city.buildings.iter_ones() {
+                    let b = &rules.buildings[i];
+                    if let Some(copy) = &b.district_copy
+                        && rules.district(b.district).role == role
+                        && !city.pillaged_buildings.contains(i)
+                    {
+                        match copy {
+                            ScienceToFaith => y.faith += adj.science,
+                            GoldToProduction => y.production += adj.gold,
+                            ProductionToProduction => plant_copy = adj.production,
+                        }
+                    }
+                }
+            }
             if adj.production != 0 {
                 adj.production += adj.production
                     * modifiers::sum_i32(
@@ -533,6 +551,7 @@ pub(super) fn opening_for_workers(
         }
     }
 
+    y += super::regional::yields(rules, state, city, plant_copy);
     // Stock project amounts are Q8. Sum individual credits before
     // converting to the public hundredth-unit city yield.
     if city.project_yields_q8 != [0; 4] {

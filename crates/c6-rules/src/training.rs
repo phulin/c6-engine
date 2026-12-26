@@ -19,11 +19,31 @@ pub enum Training {
     WaterOfLife,
     Lysefjord,
     Basilikoi,
+    Lighthouse,
+    Shipyard,
+    Seaport,
 }
 
 impl Training {
+    pub(crate) fn building(key: &str) -> Option<Self> {
+        Some(match key {
+            "basilikoi_paides" => Self::Basilikoi,
+            "lighthouse" => Self::Lighthouse,
+            "shipyard" => Self::Shipyard,
+            "seaport" => Self::Seaport,
+            _ => return None,
+        })
+    }
+
     pub fn accepts(self, unit: &UnitDef) -> bool {
         match self {
+            Self::Lighthouse | Self::Shipyard | Self::Seaport => matches!(
+                unit.class,
+                UnitClass::NavalMelee
+                    | UnitClass::NavalRanged
+                    | UnitClass::NavalRaider
+                    | UnitClass::NavalCarrier
+            ),
             Self::Basilikoi => {
                 unit.flags.basilikoi_cavalry
                     || matches!(
@@ -83,6 +103,9 @@ impl TrainingFlags {
         [
             (Timur, 25),
             (Basilikoi, 25),
+            (Lighthouse, 25),
+            (Shipyard, 25),
+            (Seaport, 25),
             (JohnMonash, 75),
             (VijayaWimalaratne, 100),
             (SergeyGorshkov, 100),

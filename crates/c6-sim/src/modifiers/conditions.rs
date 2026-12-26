@@ -17,16 +17,23 @@ pub(super) fn predicate_matches(
             .players()
             .get(ctx.player)
             .is_some_and(|p| p.era >= *era),
-        Predicate::OnOrAdjacentToCoast => ctx.plot.is_some_and(|p| {
-            let b = state.board();
-            let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
-            coast(p)
-                || b.geometry()
-                    .neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(c6_core::PlotId::into_option)
-                    .any(coast)
-        }),
+        Predicate::OnOrAdjacentToCoast => ctx
+            .plot
+            .or_else(|| {
+                ctx.city
+                    .and_then(|id| state.cities().get(id))
+                    .map(|c| c.plot)
+            })
+            .is_some_and(|p| {
+                let b = state.board();
+                let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
+                coast(p)
+                    || b.geometry()
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(c6_core::PlotId::into_option)
+                        .any(coast)
+            }),
         Predicate::AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
             p.alive
                 && p.kind == c6_state::PlayerKind::Major

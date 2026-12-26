@@ -244,7 +244,14 @@ pub(crate) fn install(r: &mut Ruleset) {
             let (citizen_slots,citizen_yields)=specialist($key,$worship);
             r.buildings.push(BuildingDef {
                 requires_adjacent_river:matches!($key,"water_mill"|"palgum"),
-                training: ($key=="basilikoi_paides").then_some(crate::training::Training::Basilikoi),
+                training: crate::training::Training::building($key),
+                trade_route_blocker:None,
+                district_copy:match $key {
+                    "madrasa"=>Some(DistrictCopy::ScienceToFaith),
+                    "shipyard"=>Some(DistrictCopy::GoldToProduction),
+                    "coal_power_plant"=>Some(DistrictCopy::ProductionToProduction),
+                    _=>None,
+                },
                 citizen_slots,citizen_yields,
                 envoy:crate::EnvoyBuilding::stock($key,$worship),
                 encampment_building: match $key {
