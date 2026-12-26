@@ -121,7 +121,12 @@ pub fn settle_great_people(
     for class_idx in recruited {
         use GreatPersonClass::*;
         let class = GreatPersonClass::ALL[class_idx];
-        super::ages::record_with_rules(rules, world, actor, super::ages::Moment::GreatPerson);
+        super::ages::record_with_rules(
+            rules,
+            world,
+            actor,
+            super::ages::Moment::GreatPerson(super::ages::Recruitment::Points),
+        );
         world.bump_gp_threshold(class, 4000);
         let bonus = crate::modifiers::sum_i32(
             rules,

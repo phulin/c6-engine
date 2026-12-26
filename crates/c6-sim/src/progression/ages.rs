@@ -3,7 +3,14 @@
 pub mod quests;
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::{Age, Dedication, Era};
-use c6_state::{Player, PlayerKind, WorldMut};
+use c6_state::{MomentKey, Player, PlayerKind, WorldMut};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Recruitment {
+    Points,
+    Gold { percent: u8 },
+    Faith { percent: u8 },
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum Moment {
@@ -16,14 +23,45 @@ pub enum Moment {
     CompleteBeliefs { world_first: bool },
     WartimeConversion,
     HolyCityConversion,
-    GreatPerson,
+    GreatPerson(Recruitment),
+    GovernmentTier(u8),
+    GovernorAppointed,
+    GovernorPromoted(c6_rules::GovernorKind),
     Park { world_first: bool },
-    NewEra,
+    Technology(Era),
+    Civic(Era),
     Eureka,
     Inspiration,
     SpecialtyDistrict,
     Conversion,
     SpaceMilestone { world_first: bool },
+}
+
+// TechCompleted and CivicCompleted use the owned items in the item's era,
+// independently of the player's highest era. Count all players ever in the
+// game, even non-majors and eliminated opponents, when checking world first.
+fn research_score(
+    state: &c6_state::GameState,
+    actor: PlayerId,
+    era: Era,
+    items: impl Iterator<Item = usize>,
+    known: fn(&Player) -> c6_core::BitMask128,
+) -> u32 {
+    if era == Era::Ancient {
+        return 0;
+    }
+    let mut mask = c6_core::BitMask128::EMPTY;
+    for index in items {
+        mask.insert(index);
+    }
+    if (known(state.players().get(actor).unwrap()).0 & mask.0).count_ones() != 1 {
+        return 0;
+    }
+    let world_first = !state
+        .players()
+        .iter()
+        .any(|(id, p)| id != actor && known(p).0 & mask.0 != 0);
+    1 + u32::from(world_first)
 }
 
 pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
@@ -43,6 +81,8 @@ pub(crate) fn record_with_rules(
         return;
     }
     let dedicated = |d| quests::active(rules, world.state(), actor, d);
+    let sky_and_stars =
+        matches!(moment, Moment::GreatPerson(_)) && dedicated(Dedication::SkyAndStars);
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
         // launch. Only the four space missions have a world-first variant.
@@ -82,8 +122,64 @@ pub(crate) fn record_with_rules(
         Moment::Religion if world.state().religions().is_empty() => 3,
         Moment::Religion => 2,
         Moment::Wonder => 4,
-        Moment::GreatPerson if dedicated(Dedication::SkyAndStars) => 2,
-        Moment::GreatPerson | Moment::NewEra => 1,
+        // Both earlier and current/later individuals score one. Patronage
+        // replaces that award at exactly half the recruitment cost.
+        Moment::GreatPerson(
+            Recruitment::Faith { percent: 50.. } | Recruitment::Gold { percent: 50.. },
+        ) => 3,
+        Moment::GreatPerson(_) => 1,
+        Moment::Technology(era) => research_score(
+            world.state(),
+            actor,
+            era,
+            rules
+                .techs
+                .iter()
+                .filter(|t| t.era == era)
+                .map(|t| t.kind.index()),
+            |p| p.techs,
+        ),
+        Moment::Civic(era) => research_score(
+            world.state(),
+            actor,
+            era,
+            rules
+                .civics
+                .iter()
+                .filter(|c| c.era == era)
+                .map(|c| c.kind.index()),
+            |p| p.civics,
+        ),
+        // ObsoleteEra filters by configured start era, never the current
+        // world era. All four tiers and both governor moments allow Ancient starts.
+        Moment::GovernmentTier(tier @ 1..=4) => {
+            let key = MomentKey::GovernmentTier(tier);
+            let first = !world.state().history().iter().any(|&(_, k)| k == key);
+            if !world.remember_moment(actor, key) {
+                return;
+            }
+            2 + u32::from(first)
+        }
+        Moment::GovernorAppointed => {
+            if !c6_rules::GovernorKind::ALL
+                .into_iter()
+                .all(|g| p.has_governor(g))
+                || !world.remember_moment(actor, MomentKey::AllGovernorsAppointed)
+            {
+                return;
+            }
+            1
+        }
+        Moment::GovernorPromoted(g) => {
+            if c6_rules::GovernorPromotion::ALL
+                .iter()
+                .any(|t| t.governor() == g && p.governors.earned[g as usize] & t.bit() == 0)
+                || !world.remember_moment(actor, MomentKey::GovernorFullyPromoted)
+            {
+                return;
+            }
+            1
+        }
         Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,
         Moment::Inspiration if dedicated(Dedication::PenBrushAndVoice) => 1,
         Moment::SpecialtyDistrict if dedicated(Dedication::Monumentality) => 1,
@@ -91,7 +187,10 @@ pub(crate) fn record_with_rules(
         _ => return,
     };
     // Quest points do not count toward the historical moment bonus.
-    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion | Moment::GreatPerson) {
+    if points == 0 {
+        return;
+    }
+    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion) {
         crate::modifiers::sum_i32(
             rules,
             world.state(),
@@ -103,7 +202,7 @@ pub(crate) fn record_with_rules(
     } else {
         0
     };
-    let points = points + bonus;
+    let points = points + bonus + u32::from(sky_and_stars);
     world.edit_age(actor, |p| {
         p.era_score = p.era_score.saturating_add(points);
         if matches!(moment, Moment::Park { .. }) {

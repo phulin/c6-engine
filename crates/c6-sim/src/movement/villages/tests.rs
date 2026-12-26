@@ -236,7 +236,8 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             assert_eq!(p.village_history.count(Category::ALL[group]), 1);
             assert_eq!(
                 p.ages.era_score,
-                u32::from(p.era > before.era),
+                // The free tech draw wins the first Classical technology worldwide.
+                if (group, row) == (4, 0) { 2 } else { 0 },
                 "{group}/{row}"
             );
             let u = s.units().get(id).unwrap();

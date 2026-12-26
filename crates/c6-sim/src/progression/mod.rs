@@ -88,7 +88,6 @@ pub fn boost_tech(
         return false;
     }
     p.tech_boosts.insert(tech.index());
-    let mut new_era = false;
     let slot = &mut p.tech_progress[tech.index()];
     *slot = (*slot + boost).min(cost);
     let completed = *slot >= cost;
@@ -98,18 +97,13 @@ pub fn boost_tech(
         if p.current_tech == Some(tech) {
             p.current_tech = None;
         }
-        if def.era > p.era {
-            p.era = def.era;
-            new_era = true;
-        }
+        p.era = p.era.max(def.era);
     }
     drop(p);
     if completed {
         crate::economy::district_cost::refresh_all(rules, world, actor);
+        ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::traits::researched(rules, world, actor, tech);
-    }
-    if new_era {
-        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     true
@@ -140,7 +134,6 @@ pub fn boost_civic(
         return false;
     }
     p.civic_boosts.insert(civic.index());
-    let mut new_era = false;
     let before = p.civic_progress[civic.index()];
     let progress = before.saturating_add(boost).min(cost);
     p.civic_progress[civic.index()] = progress;
@@ -155,20 +148,15 @@ pub fn boost_civic(
         p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
         p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
         p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
-        if def.era > p.era {
-            p.era = def.era;
-            new_era = true;
-        }
+        p.era = p.era.max(def.era);
     }
     let completed = p.civics.contains(civic.index());
     drop(p);
     if progress > before {
         culture::refresh_departures(world, actor);
     }
-    if new_era {
-        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
-    }
     if completed {
+        ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
     }
@@ -217,7 +205,6 @@ pub fn credit_science(
     };
     let def = rules.tech(tech);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let mut new_era = false;
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = science_hundredths + std::mem::take(&mut p.science_overflow);
@@ -230,17 +217,12 @@ pub fn credit_science(
             p.techs.insert(tech.index());
             p.district_discounts = None;
             p.current_tech = None;
-            if def.era > p.era {
-                p.era = def.era;
-                new_era = true;
-            }
+            p.era = p.era.max(def.era);
             completed = true;
         }
     }
-    if new_era {
-        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
-    }
     if completed {
+        ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
         Some(tech)
@@ -271,7 +253,6 @@ pub fn credit_culture(
     };
     let def = rules.civic(civic);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let mut new_era = false;
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = culture_hundredths.saturating_add(std::mem::take(&mut p.culture_overflow));
@@ -291,18 +272,13 @@ pub fn credit_culture(
             p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
             p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
             p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
-            if def.era > p.era {
-                p.era = def.era;
-                new_era = true;
-            }
+            p.era = p.era.max(def.era);
             completed = true;
         }
     }
     culture::refresh_departures(world, actor);
-    if new_era {
-        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
-    }
     if completed {
+        ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
         Some(civic)

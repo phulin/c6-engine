@@ -122,7 +122,7 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         dedicate(w, Age::Normal, &[SkyAndStars]);
         let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
         complete(w, city, ProductionItem::Building(hangar));
-        ages::record(w, A, ages::Moment::GreatPerson);
+        ages::record(w, A, ages::Moment::GreatPerson(ages::Recruitment::Points));
         assert_eq!(score(w), 6);
         dedicate(w, Age::Normal, &[WishYouWereHere]);
         ages::quests::artifact_extracted(r, w, A);

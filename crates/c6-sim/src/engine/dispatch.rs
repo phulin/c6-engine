@@ -504,11 +504,31 @@ impl Simulator {
                     p.governor_titles -= 1;
                     p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
                 }
+                progression::ages::record_with_rules(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    progression::ages::Moment::GovernorPromoted(promotion.governor()),
+                );
                 diplomacy::levy::settle(&mut world);
             }
             Plan::AssignGovernor { governor, city } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let appointed = !world
+                    .state()
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .has_governor(governor);
                 diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
+                if appointed {
+                    progression::ages::record_with_rules(
+                        &self.rules,
+                        &mut world,
+                        actor,
+                        progression::ages::Moment::GovernorAppointed,
+                    );
+                }
                 diplomacy::levy::settle(&mut world);
             }
             Plan::SetProduction {
@@ -582,6 +602,12 @@ impl Simulator {
                     p.policy_unlocked_this_turn = true;
                     p.active_policies.clear();
                 }
+                progression::ages::record_with_rules(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    progression::ages::Moment::GovernmentTier(self.rules.government(gov).tier),
+                );
             }
             Plan::SetPolicies(policies) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

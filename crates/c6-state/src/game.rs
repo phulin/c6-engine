@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 17;
+pub const SNAPSHOT_VERSION: u32 = 18;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -48,6 +48,9 @@ pub enum MomentKey {
     ReligionFounded(ReligionId, PlotId),
     WartimeConversion(PlotId),
     HolyCityConversion(ReligionId),
+    GovernmentTier(u8),
+    AllGovernorsAppointed,
+    GovernorFullyPromoted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
