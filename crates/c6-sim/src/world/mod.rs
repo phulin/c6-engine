@@ -428,6 +428,7 @@ pub fn generate_with_leaders(
         }
     }
 
+    crate::progression::research::initialize(rules, &mut world);
     state
 }
 

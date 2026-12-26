@@ -346,10 +346,20 @@ pub(crate) fn production_bonus_q8(
 ) -> i32 {
     matching_modifiers(rules, state, TargetKind::City, channel, ctx)
         .map(|m| match m.def.op {
+            ModifierOp::PerTechCompletion(k, pct) => {
+                tech_completions(state, ctx, k) * (pct * 256).div_euclid(100)
+            }
             ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
             _ => 0,
         })
         .sum()
+}
+
+fn tech_completions(s: &GameState, ctx: &EvalContext, k: c6_core::TechKind) -> i32 {
+    s.players()
+        .get(ctx.player)
+        .filter(|p| p.has_tech(k))
+        .map_or(0, |p| 1 + p.repeated_techs as i32)
 }
 
 /// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.
@@ -392,6 +402,7 @@ pub fn sum_i32(
                         .count() as i32;
                 }
             }
+            ModifierOp::PerTechCompletion(k, pct) => total += tech_completions(state, ctx, k) * pct,
             ModifierOp::ParkAmenities => {
                 if let Some(city) = ctx.city {
                     total += crate::progression::parks::amenities(state, city);

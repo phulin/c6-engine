@@ -107,9 +107,9 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
             return;
         }
         let c = choices[w.gameplay_rng().below(choices.len() as u32) as usize];
+        let total = progression::scaled_research_cost(w.state().civic_node(c).cost, c.era, era);
         let mut p = w.player_mut(owner).unwrap();
-        let cost = progression::scaled_research_cost(c.cost, c.era, era)
-            - p.civic_progress[c.kind.index()];
+        let cost = total - p.civic_progress[c.kind.index()];
         let (old, overflow) = (p.current_civic, p.culture_overflow);
         p.current_civic = Some(c.kind);
         p.culture_overflow = 0;

@@ -42,6 +42,7 @@ pub enum Delta {
         tribe: c6_core::TribeId,
     },
     GreatPeopleChanged,
+    ResearchTreeChanged,
     FreshWaterChanged,
     TreasuryChanged {
         player: PlayerId,
@@ -230,6 +231,7 @@ impl DeltaLog {
             | Delta::PlayerChanged { .. }
             | Delta::PlayerAdded { .. }
             | Delta::TradeRoutesChanged
+            | Delta::ResearchTreeChanged
             | Delta::GreatPeopleChanged
             | Delta::FreshWaterChanged
             | Delta::EraChanged => self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS),

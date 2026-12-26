@@ -10,7 +10,7 @@ pub struct PlayerEdit<'a> {
     id: PlayerId,
     cities: &'a c6_core::EntityStore<c6_core::CityId, crate::City>,
     ambassador: Option<(c6_core::CityId, i32)>,
-    research: (BitMask128, BitMask128, BitMask64),
+    research: (BitMask128, BitMask128, BitMask64, u32, u32),
     government: (GovernmentKind, BitMask64),
     policies: BitMask192,
     ages: crate::AgeProgress,
@@ -36,6 +36,11 @@ fn policies(p: &Player) -> BitMask192 {
 }
 
 impl WorldMut<'_> {
+    pub fn set_research(&mut self, tree: crate::research::Research) {
+        self.state.research = Some(tree);
+        self.deltas.push(Delta::ResearchTreeChanged);
+    }
+
     pub fn retire_person(
         &mut self,
         owner: PlayerId,
@@ -84,7 +89,13 @@ impl WorldMut<'_> {
             id,
             cities: &self.state.cities,
             ambassador: player.ambassador(),
-            research: (player.techs, player.civics, player.revealed_resources),
+            research: (
+                player.techs,
+                player.civics,
+                player.revealed_resources,
+                player.repeated_techs,
+                player.repeated_civics,
+            ),
             government: (player.government, player.government_legacies),
             policies: policies(player),
             ages: player.ages,
@@ -147,7 +158,15 @@ impl Drop for PlayerEdit<'_> {
         {
             self.log.push(Delta::PlayerPoliciesChanged { player });
         }
-        if self.research != (p.techs, p.civics, p.revealed_resources) {
+        if self.research
+            != (
+                p.techs,
+                p.civics,
+                p.revealed_resources,
+                p.repeated_techs,
+                p.repeated_civics,
+            )
+        {
             self.log.push(Delta::PlayerResearchChanged { player });
         }
     }

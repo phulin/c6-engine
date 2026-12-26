@@ -54,6 +54,7 @@ impl Simulator {
         stock_ids: StockIds,
         mut state: GameState,
     ) -> Self {
+        progression::research::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
         progression::great_people::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
         let runtime = SimRuntime::rebuild(&state);
         Self {

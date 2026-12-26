@@ -372,6 +372,7 @@ pub enum ReligionMetric {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
+    PerTechCompletion(TechKind, i32),
     Grant(Grant),
     Add(i32),
     BankruptcyAmenities,
@@ -549,6 +550,9 @@ impl ModifierDef {
                 | DistrictAdjacencyFlat
         );
         match self.op {
+            PerTechCompletion(..) => {
+                self.target == TargetKind::City && self.channel == ProjectProductionPercent
+            }
             GreatPersonPoints(..) => {
                 self.target == TargetKind::City && self.channel == GreatPersonFlat
             }

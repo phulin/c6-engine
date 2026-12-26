@@ -18,6 +18,7 @@ pub mod game;
 pub mod governors;
 pub mod great_people;
 mod religion;
+pub mod research;
 pub use religion::CityFaith;
 mod sparse;
 mod tribes;

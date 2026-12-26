@@ -10,6 +10,7 @@ pub mod culture;
 pub mod great_people;
 pub mod parks;
 pub mod religion;
+pub mod research;
 pub mod space;
 pub mod works;
 
@@ -28,7 +29,9 @@ pub fn can_research_tech(
         return false;
     };
     rules.techs.get(tech.index()).is_some_and(|def| {
-        (!p.has_tech(tech) || def.repeatable) && p.techs.is_superset(def.prereqs)
+        (!p.has_tech(tech) || def.repeatable)
+            && (def.era != c6_rules::Era::Future || state.research().is_some())
+            && p.techs.is_superset(state.technology_node(def).prereqs)
     })
 }
 
@@ -43,7 +46,9 @@ pub fn can_research_civic(
         return false;
     };
     rules.civics.get(civic.index()).is_some_and(|def| {
-        (!p.has_civic(civic) || def.repeatable) && p.civics.is_superset(def.prereqs)
+        (!p.has_civic(civic) || def.repeatable)
+            && (def.era != c6_rules::Era::Future || state.research().is_some())
+            && p.civics.is_superset(state.civic_node(def).prereqs)
     })
 }
 
@@ -64,6 +69,30 @@ pub fn scaled_research_cost(
     ((base_cost * mult) / 100).max(1) * 100
 }
 
+fn record_tech(p: &mut c6_state::Player, def: &c6_rules::TechDef) {
+    if def.repeatable && p.has_tech(def.kind) {
+        p.repeated_techs += 1
+    }
+    p.techs.insert(def.kind.index());
+    p.diplomatic_victory_points = p
+        .diplomatic_victory_points
+        .saturating_add(def.victory_points);
+}
+fn record_civic(p: &mut c6_state::Player, def: &c6_rules::CivicDef) {
+    if def.repeatable && p.has_civic(def.kind) {
+        p.repeated_civics += 1
+    }
+    p.civics.insert(def.kind.index());
+    p.policy_unlocked_this_turn = true;
+    p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
+    p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
+    p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
+    p.diplomatic_victory_points = p
+        .diplomatic_victory_points
+        .saturating_add(def.victory_points);
+    p.diplomatic_favor = p.diplomatic_favor.saturating_add(def.favor);
+}
+
 /// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.
 pub fn boost_tech(
     rules: &CompiledRules,
@@ -73,7 +102,7 @@ pub fn boost_tech(
 ) -> bool {
     let world_era = world.state().world_era();
     let def = rules.tech(tech);
-    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
     let extra = crate::modifiers::sum_i32(
         rules,
         world.state(),
@@ -93,7 +122,7 @@ pub fn boost_tech(
     *slot = (*slot + boost).min(cost);
     let completed = *slot >= cost;
     if completed {
-        p.techs.insert(tech.index());
+        record_tech(&mut p, def);
         p.district_discounts = None;
         if p.current_tech == Some(tech) {
             p.current_tech = None;
@@ -119,7 +148,7 @@ pub fn boost_civic(
 ) -> bool {
     let world_era = world.state().world_era();
     let def = rules.civic(civic);
-    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
     let extra = crate::modifiers::sum_i32(
         rules,
         world.state(),
@@ -140,15 +169,12 @@ pub fn boost_civic(
     p.civic_progress[civic.index()] = progress;
     p.lifetime_culture += i64::from((progress - before).max(0));
     if progress >= cost {
-        p.civics.insert(civic.index());
+        record_civic(&mut p, def);
         p.district_discounts = None;
         if p.current_civic == Some(civic) {
             p.current_civic = None;
         }
-        p.policy_unlocked_this_turn = true;
-        p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
-        p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
-        p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
+
         p.era = p.era.max(def.era);
     }
     let completed = p.civics.contains(civic.index());
@@ -178,8 +204,9 @@ pub(crate) fn grant_technology(
 ) {
     let t = rules.tech(kind);
     let era = w.state().world_era();
+    let total = scaled_research_cost(w.state().technology_node(t).cost, t.era, era);
     let mut p = w.player_mut(owner).unwrap();
-    let cost = scaled_research_cost(t.cost, t.era, era) - p.tech_progress[t.kind.index()];
+    let cost = total - p.tech_progress[t.kind.index()];
     let (old, overflow) = (p.current_tech, p.science_overflow);
     p.current_tech = Some(t.kind);
     p.science_overflow = 0;
@@ -209,7 +236,7 @@ pub fn credit_science(
         return None;
     };
     let def = rules.tech(tech);
-    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = science_hundredths + std::mem::take(&mut p.science_overflow);
@@ -219,7 +246,7 @@ pub fn credit_science(
             let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
             p.science_overflow = overflow;
-            p.techs.insert(tech.index());
+            record_tech(&mut p, def);
             p.district_discounts = None;
             p.current_tech = None;
             p.era = p.era.max(def.era);
@@ -257,7 +284,7 @@ pub fn credit_culture(
         return None;
     };
     let def = rules.civic(civic);
-    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = culture_hundredths.saturating_add(std::mem::take(&mut p.culture_overflow));
@@ -270,13 +297,10 @@ pub fn credit_culture(
             let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
             p.culture_overflow = overflow;
-            p.civics.insert(civic.index());
+            record_civic(&mut p, def);
             p.district_discounts = None;
             p.current_civic = None;
-            p.policy_unlocked_this_turn = true;
-            p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
-            p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
-            p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
+
             p.era = p.era.max(def.era);
             completed = true;
         }

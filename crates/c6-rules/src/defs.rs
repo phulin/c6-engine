@@ -674,6 +674,10 @@ pub struct ResourceDef {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
     #[serde(default)]
+    pub random_costs: Option<[i32; 2]>,
+    #[serde(default)]
+    pub victory_points: u16,
+    #[serde(default)]
     pub grants_promotion: Option<PromotionKind>,
     #[serde(default)]
     pub urban_defenses: i16,
@@ -699,6 +703,12 @@ pub struct TechDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CivicDef {
+    #[serde(default)]
+    pub random_costs: Option<[i32; 2]>,
+    #[serde(default)]
+    pub victory_points: u16,
+    #[serde(default)]
+    pub favor: i32,
     #[serde(default)]
     pub has_boost: bool,
     #[serde(default)]

@@ -984,3 +984,5 @@ mod collections;
 
 #[path = "phase4/exchanges.rs"]
 mod exchanges;
+#[path = "phase4/future.rs"]
+mod future;

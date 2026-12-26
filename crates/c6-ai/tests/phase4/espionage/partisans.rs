@@ -64,6 +64,7 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                     }
                 });
             }
+            c6_sim::progression::research::initialize(rules, w);
             c6_sim::progression::great_people::initialize(rules, w);
             *w.gameplay_rng() = roll_seed(206..216);
             city

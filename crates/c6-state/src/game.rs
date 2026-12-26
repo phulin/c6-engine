@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 41;
+pub const SNAPSHOT_VERSION: u32 = 42;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -116,6 +116,7 @@ pub struct GameState {
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
+    pub(crate) research: Option<crate::research::Research>,
     pub(crate) great_people: crate::great_people::GreatPeople,
     #[serde(default)]
     pub(crate) congress: crate::congress::Congress,
@@ -171,6 +172,7 @@ impl GameState {
             trade_routes: EntityStore::new(),
             religions: EntityStore::new(),
             pantheons_claimed: BitMask64::EMPTY,
+            research: None,
             great_people: Default::default(),
             congress: Default::default(),
             diplomacy: DiplomacyMatrix::default(),

@@ -1,5 +1,5 @@
 //! Stock research costs, eras and direct prerequisites. Preserve previously
-//! assigned IDs. The randomized Future era uses one fixed, reachable layout.
+//! assigned IDs. The simulator rolls Future costs and edges once per match.
 //! Edges are resolved after all nodes have been indexed.
 use crate::{CivicDef, Era, Ruleset, TechDef};
 use c6_core::{BitMask128, CivicKind, TechKind};
@@ -121,14 +121,14 @@ const TECHS: &[Node] = &[
     node("robotics", "Robotics", Era::Information, 2155, &["computers", "satellites", "guidance_systems", "lasers"]).at(64),
     node("nanotechnology", "Nanotechnology", Era::Information, 2155, &["composites"]).at(65),
     node("nuclear_fusion", "Nuclear Fusion", Era::Information, 2155, &["lasers"]).at(66),
-    node("seasteads", "Seasteads", Era::Future, 2200, &["satellites"]).at(69),
-    node("advanced_ai", "Advanced AI", Era::Future, 2200, &["robotics"]).at(70),
-    node("advanced_power_cells", "Advanced Power Cells", Era::Future, 2200, &["nuclear_fusion"]).at(71),
-    node("cybernetics", "Cybernetics", Era::Future, 2200, &["advanced_ai"]).at(72),
-    node("smart_materials", "Smart Materials", Era::Future, 2200, &["nanotechnology", "advanced_power_cells"]).at(73),
-    node("predictive_systems", "Predictive Systems", Era::Future, 2200, &["advanced_ai"]).at(74),
-    node("offworld_mission", "Offworld Mission", Era::Future, 2500, &["smart_materials", "predictive_systems"]).at(75),
-    node("future_tech", "Future Tech", Era::Future, 2600, &["offworld_mission", "seasteads", "cybernetics"]).at(76),
+    node("seasteads", "Seasteads", Era::Future, 2200, &[]).at(69),
+    node("advanced_ai", "Advanced AI", Era::Future, 2200, &[]).at(70),
+    node("advanced_power_cells", "Advanced Power Cells", Era::Future, 2200, &[]).at(71),
+    node("cybernetics", "Cybernetics", Era::Future, 2200, &[]).at(72),
+    node("smart_materials", "Smart Materials", Era::Future, 2200, &[]).at(73),
+    node("predictive_systems", "Predictive Systems", Era::Future, 2200, &[]).at(74),
+    node("offworld_mission", "Offworld Mission", Era::Future, 2500, &[]).at(75),
+    node("future_tech", "Future Tech", Era::Future, 2600, &[]).at(76),
 ];
 
 #[rustfmt::skip]
@@ -188,12 +188,12 @@ const CIVICS: &[Node] = &[
     node("digital_democracy", "Digital Democracy", Era::Information, 3000, &["globalization", "social_media"]).at(53),
     node("synthetic_technocracy", "Synthetic Technocracy", Era::Information, 3000, &["globalization", "social_media"]).at(54),
     node("near_future_governance", "Near Future Governance", Era::Information, 3100, &["environmentalism", "globalization"]).at(55),
-    node("global_warming_mitigation", "Global Warming Mitigation", Era::Future, 3200, &["near_future_governance"]).at(56),
-    node("smart_power_doctrine", "Smart Power Doctrine", Era::Future, 3200, &["near_future_governance"]).at(57),
-    node("information_warfare", "Information Warfare", Era::Future, 3200, &["smart_power_doctrine"]).at(58),
-    node("exodus_imperative", "Exodus Imperative", Era::Future, 3200, &["near_future_governance"]).at(59),
-    node("cultural_hegemony", "Cultural Hegemony", Era::Future, 3200, &["smart_power_doctrine"]).at(60),
-    node("future_civic", "Future Civic", Era::Future, 3500, &["cultural_hegemony", "information_warfare", "global_warming_mitigation", "exodus_imperative"]).at(50),
+    node("global_warming_mitigation", "Global Warming Mitigation", Era::Future, 3200, &[]).at(56),
+    node("smart_power_doctrine", "Smart Power Doctrine", Era::Future, 3200, &[]).at(57),
+    node("information_warfare", "Information Warfare", Era::Future, 3200, &[]).at(58),
+    node("exodus_imperative", "Exodus Imperative", Era::Future, 3200, &[]).at(59),
+    node("cultural_hegemony", "Cultural Hegemony", Era::Future, 3200, &[]).at(60),
+    node("future_civic", "Future Civic", Era::Future, 3500, &[]).at(50),
 ];
 
 pub(crate) fn install(r: &mut Ruleset) {
@@ -201,6 +201,8 @@ pub(crate) fn install(r: &mut Ruleset) {
         .iter()
         .enumerate()
         .map(|(i, n)| TechDef {
+            random_costs: (n.era == Era::Future && n.cost == 2200).then_some([2200, 2300]),
+            victory_points: u16::from(n.key == "seasteads"),
             grants_promotion: None,
             urban_defenses: if n.key == "steel" { 400 } else { 0 },
             has_boost: !matches!(
@@ -239,11 +241,23 @@ pub(crate) fn install(r: &mut Ruleset) {
             repeatable: n.key == "future_tech",
         })
         .collect();
+    r.global_modifiers.push(crate::ModifierDef {
+        target: crate::TargetKind::City,
+        channel: crate::Channel::ProjectProductionPercent,
+        predicate: crate::Predicate::Always,
+        op: crate::ModifierOp::PerTechCompletion(
+            r.techs.iter().find(|t| t.repeatable).unwrap().kind,
+            5,
+        ),
+    });
     r.civics = CIVICS
         .iter()
         .enumerate()
         .map(|(i, n)| CivicDef {
             collection_index: n.collection_index,
+            random_costs: (n.era == Era::Future && n.cost == 3200).then_some([3200, 3300]),
+            victory_points: u16::from(n.key == "global_warming_mitigation"),
+            favor: if n.key == "future_civic" { 50 } else { 0 },
             has_boost: n.era != Era::Future && !matches!(n.key, "code_of_laws" | "ideology"),
             kind: CivicKind::new(i as u16),
             key: n.key.into(),
@@ -263,6 +277,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 | "mercenaries" => 1,
                 "colonialism" | "natural_history" | "conservation" | "capitalism"
                 | "nuclear_program" => 2,
+                "near_future_governance" | "global_warming_mitigation" => 3,
                 _ => 0,
             },
             trade_routes: u8::from(n.key == "foreign_trade"),
@@ -280,6 +295,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                     | "mobilization"
                     | "globalization"
                     | "social_media"
+                    | "near_future_governance"
+                    | "future_civic"
             )),
             repeatable: n.key == "future_civic",
             unlocks_formation: match n.key {
@@ -302,7 +319,11 @@ mod tests {
             for _ in 0..count {
                 for (i, n) in nodes.iter().enumerate() {
                     assert!(n.cost > 0);
-                    assert!(n.era == Era::Ancient || !n.requires.is_empty());
+                    if n.era == Era::Future {
+                        assert!(n.requires.is_empty())
+                    } else {
+                        assert!(n.era == Era::Ancient || !n.requires.is_empty())
+                    }
                     assert!(!nodes[..i].iter().any(|a| a.key == n.key));
                     if known.is_superset(edges(nodes, n)) {
                         known.insert(i);

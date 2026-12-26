@@ -359,8 +359,10 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
                 .filter_map(|&cid| state.cities().get(cid))
                 .map(|c| c.population as u32)
                 .sum();
-            let score =
-                (p.cities.len() as u32) * 5 + pop * 2 + p.techs.count() * 2 + p.civics.count() * 2;
+            let score = (p.cities.len() as u32) * 5
+                + pop * 2
+                + (p.techs.count() + p.repeated_techs) * 2
+                + (p.civics.count() + p.repeated_civics) * 2;
             (score, std::cmp::Reverse(pid))
         });
         if let Some(winner) = winner {

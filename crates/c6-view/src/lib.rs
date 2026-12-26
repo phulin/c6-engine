@@ -621,6 +621,41 @@ impl<'a> PlayerView<'a> {
         c6_sim::engine::iter_obligations(self.rules, self.state, self.actor)
     }
 
+    /// Match-specific base cost and prerequisites, once revealed.
+    pub fn technology_node(&self, kind: TechKind) -> Option<c6_state::research::Node> {
+        let d = self.rules.techs.get(kind.index())?;
+        if d.era == c6_rules::Era::Future {
+            self.state.research()?;
+        }
+        let node = self.state.technology_node(d);
+        (d.era != c6_rules::Era::Future || self.player().technology_revealed(kind, node))
+            .then_some(node)
+    }
+    pub fn civic_node(&self, kind: CivicKind) -> Option<c6_state::research::Node> {
+        let d = self.rules.civics.get(kind.index())?;
+        if d.era == c6_rules::Era::Future {
+            self.state.research()?;
+        }
+        let node = self.state.civic_node(d);
+        (d.era != c6_rules::Era::Future || self.player().civic_revealed(kind, node)).then_some(node)
+    }
+    /// Cost in hundredths of science at the current world era.
+    pub fn technology_cost(&self, kind: TechKind) -> Option<i32> {
+        Some(progression::scaled_research_cost(
+            self.technology_node(kind)?.cost,
+            self.rules.tech(kind).era,
+            self.state.world_era(),
+        ))
+    }
+    /// Cost in hundredths of culture at the current world era.
+    pub fn civic_cost(&self, kind: CivicKind) -> Option<i32> {
+        Some(progression::scaled_research_cost(
+            self.civic_node(kind)?.cost,
+            self.rules.civic(kind).era,
+            self.state.world_era(),
+        ))
+    }
+
     pub fn available_techs(&self) -> Vec<TechKind> {
         self.iter_available_techs().collect()
     }
