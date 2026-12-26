@@ -135,7 +135,9 @@ impl NpcDriver {
         let kind = view.player().kind;
         let seat = self.state.seat_mut(view.actor());
         if seat.activation.turn == Some(view.turn())
-            && let Some(cmd) = seat.activation.next_pending(view, &mut self.targets)
+            && let Some(cmd) =
+                seat.activation
+                    .next_pending(view, &mut self.targets, &seat.operations)
         {
             return cmd;
         }

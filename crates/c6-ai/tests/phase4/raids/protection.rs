@@ -312,3 +312,41 @@ fn pillaging_raid_takes_its_assigned_target_before_operation_defense() {
         Command::Combat(CombatOrder::Pillage { unit })
     );
 }
+
+#[test]
+fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
+    let (mut sim, (unit, _)) = exposed(29, false, false);
+    let mut driver = NpcDriver::new();
+    let cmd = choose(&sim, &mut driver);
+    assert!(
+        matches!(&cmd, Command::Movement(MovementOrder::MoveUnit {unit: id, ..} | MovementOrder::MoveVia {unit: id, ..}) if *id == unit)
+    );
+    sim.execute(C, cmd).unwrap();
+    let tribe = sim.state().units().get(unit).unwrap().tribe.unwrap();
+    let saved = bincode::serialize(driver.state()).unwrap();
+    for phase in [
+        Some(ExpeditionProgress::Recruited),
+        Some(ExpeditionProgress::Assembled),
+        None,
+    ] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        w.edit_tribe(tribe, |t| {
+            if let Some(p) = phase {
+                t.expedition.as_mut().unwrap().progress = p;
+            } else {
+                t.expedition = None;
+            }
+        });
+        let sim = resume(state);
+        let mut restored = NpcDriver::from_state(bincode::deserialize(&saved).unwrap());
+        let cmd = choose(&sim, &mut restored);
+        assert_eq!(
+            cmd == Command::Movement(MovementOrder::SkipUnit { unit }),
+            phase == Some(ExpeditionProgress::Recruited),
+            "{phase:?} {cmd:?}"
+        );
+    }
+}

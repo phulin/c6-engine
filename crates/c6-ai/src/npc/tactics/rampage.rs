@@ -96,7 +96,7 @@ impl MinorSeat {
                 command = advance(&mut self.routes, v, q, u, mode, range, plot);
                 if let Some(from) = command.as_ref().and_then(PendingStep::destination) {
                     self.activation.queue(PendingStep::RampageAttack {
-                        unit: id,
+                        unit: PendingActor::for_unit(v, &self.operations, id),
                         from,
                         plot,
                         mode,
@@ -119,7 +119,7 @@ impl MinorSeat {
                         && let Objective::Occupy(target) = goal
                     {
                         self.activation.queue(PendingStep::RampageOccupy {
-                            unit: id,
+                            unit: PendingActor::for_unit(v, &self.operations, id),
                             plot,
                             target,
                         });

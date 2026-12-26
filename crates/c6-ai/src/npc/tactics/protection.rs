@@ -95,7 +95,10 @@ impl MinorSeat {
             // neighbors. Recompute against the post-move board next step.
             self.activation.replan();
             self.activation.done.push(id);
-            self.activation.queue(PendingStep::Retreat { unit: id, to });
+            self.activation.queue(PendingStep::Retreat {
+                unit: PendingActor::for_unit(v, &self.operations, id),
+                to,
+            });
             return Some(cmd);
         }
         None

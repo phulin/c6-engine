@@ -12,7 +12,7 @@ mod operations;
 mod pending;
 mod protection;
 mod rampage;
-use pending::PendingStep;
+use pending::{PendingActor, PendingStep};
 pub(super) mod routes;
 pub(crate) mod workers;
 use super::{Contracts, MinorSeat, TacticalOrder, TacticalOrder::*, orders::Mission};

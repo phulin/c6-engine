@@ -113,7 +113,7 @@ impl MinorSeat {
                         continue;
                     }
                     self.activation.queue(PendingStep::CoastalRaid {
-                        unit,
+                        unit: PendingActor::for_unit(v, &self.operations, unit),
                         from: to,
                         plot,
                     });

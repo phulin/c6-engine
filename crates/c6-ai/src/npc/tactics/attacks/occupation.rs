@@ -161,7 +161,7 @@ impl MinorSeat {
                 self.activation.done.push(id);
                 if !delayed && matches!(cmd, Command::Movement(_)) {
                     self.activation.queue(PendingStep::Occupy {
-                        unit: id,
+                        unit: PendingActor::for_unit(v, &self.operations, id),
                         plot: e.plot,
                         target: e.id,
                     });

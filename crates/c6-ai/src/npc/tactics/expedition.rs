@@ -266,8 +266,10 @@ impl MinorSeat {
         let (unit, to, cmd) = result?;
         self.activation.replan();
         self.activation.done.push(unit);
-        self.activation
-            .queue(PendingStep::ScoutShelter { unit, to });
+        self.activation.queue(PendingStep::ScoutShelter {
+            unit: PendingActor::for_unit(v, &self.operations, unit),
+            to,
+        });
         Some(cmd)
     }
 }

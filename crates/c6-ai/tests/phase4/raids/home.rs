@@ -37,6 +37,25 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
         );
         sim.execute(C, cmd).unwrap();
         assert!(sim.state().tribes()[0].report.is_some());
+        // The scout can lose the report between the shelter move and
+        // its finish. Restoring the old order must not fortify a new team.
+        for cancelled in [true, false] {
+            let mut state = sim.snapshot();
+            let mut log = DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            let tribe = w.state().units().get(scout).unwrap().tribe.unwrap();
+            w.edit_unit(scout, |u| u.movement = MovementPoints::ONE);
+            if cancelled {
+                w.edit_tribe(tribe, |t| t.report = None);
+            }
+            let branch = resume(state);
+            let cmd = choose(&branch, &mut restore(&ai));
+            assert_eq!(
+                cmd == Command::Movement(MovementOrder::FortifyUnit { unit: scout }),
+                !cancelled,
+                "{cmd:?}"
+            );
+        }
         let mut restored = restore(&ai);
         let next = choose(&sim, &mut ai);
         assert_eq!(choose(&resume(sim.snapshot()), &mut restored), next);

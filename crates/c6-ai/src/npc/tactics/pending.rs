@@ -1,47 +1,65 @@
 //! A movement command may request one continuation. Consume it exactly
 //! once, even when the observed state changed between orders or on restore.
 use super::*;
+use crate::npc::NpcOperation;
+
+/// The same unit may reach the expected plot under a different mission.
+/// Only the original assignment can finish the action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct PendingActor {
+    id: UnitId,
+    mission: Option<Mission>,
+}
+
+impl PendingActor {
+    pub(super) fn for_unit(v: &PlayerView<'_>, operations: &[NpcOperation], id: UnitId) -> Self {
+        Self {
+            id,
+            mission: TacticalOrder::for_unit(v, operations, id).and_then(|o| o.key()),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum PendingStep {
     RampageAttack {
-        unit: UnitId,
+        unit: PendingActor,
         from: PlotId,
         plot: PlotId,
         mode: AttackMode,
     },
     RampageOccupy {
-        unit: UnitId,
+        unit: PendingActor,
         plot: PlotId,
         target: UnitId,
     },
     Occupy {
-        unit: UnitId,
+        unit: PendingActor,
         plot: PlotId,
         target: UnitId,
     },
     CoastalRaid {
-        unit: UnitId,
+        unit: PendingActor,
         from: PlotId,
         plot: PlotId,
     },
     Pillage {
-        unit: UnitId,
+        unit: PendingActor,
         plot: PlotId,
         site: attacks::PillageSite,
     },
     ScoutShelter {
-        unit: UnitId,
+        unit: PendingActor,
         to: PlotId,
     },
     Retreat {
-        unit: UnitId,
+        unit: PendingActor,
         to: PlotId,
     },
 }
 
 impl PendingStep {
-    fn actor_and_origin(self) -> (UnitId, PlotId) {
+    fn actor_and_origin(self) -> (PendingActor, PlotId) {
         match self {
             Self::RampageAttack { unit, from, .. } | Self::CoastalRaid { unit, from, .. } => {
                 (unit, from)
@@ -77,11 +95,20 @@ impl Activation {
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
+        operations: &[NpcOperation],
     ) -> Option<Command> {
         use PendingStep::*;
         let step = self.pending.take()?;
-        let (unit, origin) = step.actor_and_origin();
-        let u = v.own_unit(unit).filter(|u| u.plot == origin)?;
+        let (actor, origin) = step.actor_and_origin();
+        let unit = actor.id;
+        let u = v.own_unit(unit)?;
+        if actor != PendingActor::for_unit(v, operations, unit) {
+            self.done.retain(|id| *id != unit);
+            return None;
+        }
+        if u.plot != origin {
+            return None;
+        }
         if matches!(
             step,
             RampageAttack { .. } | RampageOccupy { .. } | Occupy { .. } | Pillage { .. }
@@ -132,16 +159,19 @@ mod tests {
             .find(|(_, u)| !u.movement.is_zero() && v.rules().unit(u.kind).is_combat())
             .unwrap();
         let mut a = Activation::default();
-        a.queue(PendingStep::ScoutShelter { unit, to: u.plot });
+        a.queue(PendingStep::ScoutShelter {
+            unit: PendingActor::for_unit(&v, &[], unit),
+            to: u.plot,
+        });
         a.replan();
         let mut restored: Activation =
             bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
         let mut targets = Targets::default();
         assert_eq!(
-            restored.next_pending(&v, &mut targets),
+            restored.next_pending(&v, &mut targets, &[]),
             Some(Command::Movement(MovementOrder::FortifyUnit { unit }))
         );
-        assert_eq!(restored.next_pending(&v, &mut targets), None);
+        assert_eq!(restored.next_pending(&v, &mut targets, &[]), None);
         assert!(restored.pending.is_none());
     }
 
@@ -161,8 +191,14 @@ mod tests {
             .unwrap();
         let mut a = Activation::default();
         for (actor, to) in [(&v, wrong), (&other, u.plot)] {
-            a.queue(PendingStep::ScoutShelter { unit, to });
-            assert!(a.next_pending(actor, &mut Targets::default()).is_none());
+            a.queue(PendingStep::ScoutShelter {
+                unit: PendingActor::for_unit(&v, &[], unit),
+                to,
+            });
+            assert!(
+                a.next_pending(actor, &mut Targets::default(), &[])
+                    .is_none()
+            );
             assert!(a.pending.is_none());
         }
     }

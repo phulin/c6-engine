@@ -172,13 +172,13 @@ impl MinorSeat {
                 };
                 if order == Objective::Coastal {
                     self.activation.queue(PendingStep::CoastalRaid {
-                        unit,
+                        unit: PendingActor::for_unit(v, &self.operations, unit),
                         from: to,
                         plot: p,
                     });
                 } else {
                     self.activation.queue(PendingStep::Pillage {
-                        unit,
+                        unit: PendingActor::for_unit(v, &self.operations, unit),
                         plot: p,
                         site: kind,
                     });
