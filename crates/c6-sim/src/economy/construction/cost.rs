@@ -197,6 +197,10 @@ pub fn gold_purchase_cost_hundredths(
     item: ProductionItem,
 ) -> Option<i64> {
     match item {
+        ProductionItem::District { kind, plot } => {
+            super::super::purchases::gold_district_cost(rules, state, city_id, kind, plot)
+        }
+        ProductionItem::Building(b) if rules.buildings.get(b.index())?.worship => None,
         ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. }
             if rules
                 .units
@@ -347,20 +351,28 @@ pub fn faith_order_cost(
             return Err("city has no majority religion");
         }
     }
-    let discount = if def.religious_strength > 0 {
-        modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::FaithPurchaseDiscount,
-            &EvalContext::for_city(city.owner, city_id),
-        )
-        .clamp(0, 100)
-    } else {
-        0
-    };
+    if def.tracks_religion()
+        && super::super::placement::religious_origin(rules, state, city, def).is_none()
+    {
+        return Err("Holy Site and city center occupied");
+    }
     let mut ctx = EvalContext::for_city(city.owner, city_id);
     ctx.target_unit_kind = Some(unit_kind);
+    let mut founder_ctx = EvalContext::for_player(city.owner);
+    founder_ctx.target_unit_kind = Some(unit_kind);
+    let discount = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::FaithPurchaseDiscount,
+        &ctx,
+    ) + modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::FaithPurchaseDiscount,
+        &founder_ctx,
+    );
     let discount = discount
         + military_discount(rules, state, city, unit_kind)
         + if def.promotion_class == c6_rules::UnitClass::RockBand {

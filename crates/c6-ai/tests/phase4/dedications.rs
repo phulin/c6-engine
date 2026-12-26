@@ -229,12 +229,26 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, A, 10);
+        // A follows B's religion and is still earning Great Prophet points.
+        let founder_city = found(w, B, 18);
+        let faith = w.insert_religion(c6_state::Religion {
+            id: c6_core::ReligionId::NONE,
+            holy_city: founder_city,
+            founder: B,
+            founder_belief: ids.belief_tithe,
+            follower_belief: ids.belief_work_ethic,
+            worship: None,
+            enhancer: None,
+        });
+        w.edit_city(city, |c| c.add_religion_pressure(faith, 500));
         dedicate(w, Age::Heroic, &[ExodusOfTheEvangelists]);
         let inq = r.units.iter().find(|d| d.key == "inquisitor").unwrap().kind;
-        for kind in [ids.missionary, ids.apostle, inq] {
+        for (x, kind) in [(3, ids.missionary), (4, ids.apostle), (5, inq)] {
             complete(w, city, ProductionItem::Unit(kind));
             let uid = *w.state().players().get(A).unwrap().units.last().unwrap();
+            assert_eq!(w.state().units().get(uid).unwrap().religion, Some(faith));
             assert_eq!(w.state().units().get(uid).unwrap().charges, 5);
+            w.move_unit(uid, plot(x));
             assert_eq!(
                 c6_sim::movement::max_movement(r, w.state(), uid),
                 MovementPoints::from_whole(6)

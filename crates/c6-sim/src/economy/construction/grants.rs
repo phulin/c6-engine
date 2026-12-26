@@ -49,7 +49,8 @@ pub(crate) fn grant_in_city(
         .and_then(|p| rules.leader(p.leader));
     let kind = leader.map_or(kind, |l| l.unit(kind));
     let def = rules.unit(kind);
-    let origin = (def.domain == Domain::Land
+    let origin = (!def.tracks_religion()
+        && def.domain == Domain::Land
         && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
         .then(|| super::super::placement::military_origin(rules, world.state(), city, def));
     if grant_at_origin(
@@ -122,13 +123,17 @@ fn grant_at_origin(
     } else {
         None
     };
-    let city_plot = if def.domain == Domain::Sea {
+    let city_plot = if def.tracks_religion() {
+        super::super::placement::religious_origin(rules, world.state(), city, def)
+            .unwrap_or(city_plot)
+    } else if def.domain == Domain::Sea {
         super::super::placement::naval_origin(rules, world.state(), city)
     } else if def.domain == Domain::Land && def.melee > 0 {
         super::super::placement::military_origin(rules, world.state(), city, def)
     } else {
         city_plot
     };
+    let origin = origin.or_else(|| def.tracks_religion().then_some(city_plot));
     let spawn_plot = origin.unwrap_or_else(|| {
         base.map_or_else(
             || {
@@ -157,24 +162,24 @@ fn grant_at_origin(
     } else if def.flags.can_spread_religion || def.flags.requires_inquisition {
         let mut ctx = EvalContext::for_city(owner, city_id);
         ctx.target_unit_kind = Some(kind);
-        modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::Player,
-            Channel::SpreadCharges,
-            &ctx,
-        )
-        .max(0) as u8
+        [TargetKind::Player, TargetKind::City]
+            .into_iter()
+            .map(|target| {
+                modifiers::sum_i32(rules, world.state(), target, Channel::SpreadCharges, &ctx)
+            })
+            .sum::<i32>()
+            .max(0) as u8
     } else {
         0
     };
     let max_mp = MovementPoints::from_whole(def.base_movement as u32);
-    let unit_religion = if def.religious_strength > 0 {
-        world
-            .state()
-            .cities()
-            .get(city_id)
-            .and_then(|c| c.majority_religion())
+    let unit_religion = if def.tracks_religion() {
+        let p = world.state().players().get(owner)?;
+        Some(
+            city.majority_religion()
+                .or(p.religion)
+                .or_else(|| crate::progression::culture::majority_religion(world.state(), p))?,
+        )
     } else {
         None
     };
@@ -250,16 +255,18 @@ fn grant_at_origin(
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);
     }
+    if def.tracks_religion()
+        && world.state().players().get(owner).is_some_and(|p| {
+            p.has_established_promotion(city_id, c6_rules::GovernorPromotion::PatronSaint)
+        })
+    {
+        world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
+    }
     if matches!(
         def.promotion_class,
         c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
     ) {
         if def.promotion_class == c6_rules::UnitClass::Apostle {
-            if world.state().players().get(owner).is_some_and(|p| {
-                p.has_established_promotion(city_id, c6_rules::GovernorPromotion::PatronSaint)
-            }) {
-                world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
-            }
             crate::progression::choices::new_unit(rules, world, unit);
         }
         crate::progression::choices::offer(rules, world, unit);

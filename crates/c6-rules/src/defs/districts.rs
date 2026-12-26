@@ -156,6 +156,7 @@ pub struct BuildingDef {
     /// Effects with empire-wide recipients even when the target is a city or unit.
     #[serde(default)]
     pub empire_modifiers: Vec<ModifierDef>,
+    pub faith_per_era: i32,
     /// XP2 building collection index, the tiebreaker for equal base costs.
     #[serde(default)]
     pub collection_index: u16,

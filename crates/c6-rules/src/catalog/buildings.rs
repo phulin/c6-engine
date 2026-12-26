@@ -11,6 +11,18 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             predicate: Predicate::CityLoyalty { min: 100, max: 100 },
             op: ModifierOp::AddYields(Yields::whole(0, 0, 0, 0, 1, 0)),
         });
+    for (key, channel) in [
+        ("mosque", Channel::SpreadCharges),
+        ("pagoda", Channel::DiplomaticFavor),
+    ] {
+        let building = r.buildings.iter_mut().find(|b| b.key == key).unwrap();
+        building.modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(1),
+        });
+    }
     let grain = ["wheat", "rice", "maize"]
         .into_iter()
         .map(|key| {

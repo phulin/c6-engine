@@ -28,6 +28,15 @@ impl<'a> PlayerView<'a> {
         .ok()
     }
 
+    pub fn faith_district_cost(
+        &self,
+        city: CityId,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    ) -> Option<i64> {
+        economy::faith_district_cost(self.rules, self.state, self.actor, city, kind, plot)
+    }
+
     pub fn faith_building_cost(
         &self,
         city: CityId,

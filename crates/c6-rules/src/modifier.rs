@@ -233,6 +233,9 @@ pub enum Channel {
     SuzerainUnitStrength,
     FaithOnImprovementPlunder,
     FaithOnDistrictPlunder,
+    WorshipDiscount,
+    FaithOnBuildingPercent,
+    FaithPerDistrict,
 }
 }
 
@@ -262,6 +265,7 @@ impl Channel {
             | EurekaPercent
             | InspirationPercent
             | BorderGrowthPercent
+            | FaithOnBuildingPercent
             | FaithPurchaseDiscount
             | PressurePercent
             | TradePressurePercent

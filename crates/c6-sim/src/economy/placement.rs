@@ -378,6 +378,39 @@ pub(super) fn military_origin(
     }
 }
 
+/// Religious training uses the operating Holy Site before the center.
+/// A purchase needs one of the two origins free on its own unit layer.
+pub(super) fn religious_origin(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    def: &c6_rules::UnitDef,
+) -> Option<PlotId> {
+    let free = |plot| {
+        !s.units().iter().any(|(_, u)| {
+            if u.plot != plot {
+                return false;
+            }
+            let other = r.unit(u.kind);
+            other.stack_bit() == def.stack_bit() && other.domain == def.domain
+        })
+    };
+    c.districts
+        .iter()
+        .rev()
+        .filter_map(|&id| s.districts().get(id))
+        .find(|d| {
+            d.completed
+                && !d.pillaged
+                && r.district(d.kind).role == DistrictRole::HolySite
+                && s.fallout(d.plot) == 0
+                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+                && free(d.plot)
+        })
+        .map(|d| d.plot)
+        .or_else(|| free(c.plot).then_some(c.plot))
+}
+
 pub(super) fn choose_spawn_plot(
     rules: &CompiledRules,
     state: &GameState,

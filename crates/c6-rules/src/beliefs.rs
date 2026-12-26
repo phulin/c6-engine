@@ -378,7 +378,15 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
                 ]
             })
             .collect(),
-        "holy_order" => vec![city(FaithPurchaseDiscount, Always, 30)],
+        "holy_order" => vec![effect(
+            Player,
+            FaithPurchaseDiscount,
+            Any(["apostle", "missionary"]
+                .into_iter()
+                .map(|key| UnitType(r.units.iter().find(|u| u.key == key).unwrap().kind))
+                .collect()),
+            AddPercent(30),
+        )],
         "itinerant_preachers" => vec![effect(Player, PressureRange, Always, Add(3))],
         "scripture" => {
             let printing = r

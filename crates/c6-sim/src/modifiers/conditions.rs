@@ -158,6 +158,17 @@ pub(super) fn predicate_matches(
                         && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
                 })
         }),
+        Predicate::FounderWorshipBuilding => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                c.majority_religion()
+                    .and_then(|id| state.religions().get(id))
+                    .filter(|r| r.founder == c.owner)
+                    .and_then(|r| r.worship)
+                    .and_then(|id| rules.belief(id).worship_building)
+                    .is_some_and(|b| c.has_building(b))
+            }),
         Predicate::HasWorshipBuilding => ctx
             .city
             .and_then(|id| state.cities().get(id))

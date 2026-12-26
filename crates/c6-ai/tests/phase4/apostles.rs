@@ -45,6 +45,13 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
             .set_city_state(Some(CityState::Yerevan));
         w.add_envoys(A, C, 3);
         moksha(w, home, 5);
+        for (owner, x, city, founder, follower) in [
+            (A, 2, home, "tithe", "work_ethic"),
+            (B, 12, rival, "religious_unity", "feed_the_world"),
+        ] {
+            let prophet = spawn(w, owner, ids.great_prophet, x);
+            apply_found_religion(w, owner, prophet, city, belief(founder), belief(follower));
+        }
         let old = spawn(w, A, ids.apostle, 6);
         let kind = r
             .wonders

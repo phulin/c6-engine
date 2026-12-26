@@ -60,6 +60,11 @@ pub enum CityOrder {
         unit: UnitKind,
         rank: c6_rules::MilitaryFormation,
     },
+    PurchaseDistrictFaith {
+        city: CityId,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -69,11 +74,6 @@ pub(in crate::engine) enum Plan {
         to: Option<usize>,
     },
     ResolveCapture(CityId, CaptureDisposition),
-    PurchaseBuildingFaith {
-        city: CityId,
-        building: c6_core::BuildingKind,
-        cost: i64,
-    },
     PurchaseFaith {
         city: CityId,
         item: ProductionItem,
@@ -119,6 +119,30 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::ResolveCapture(*city, *disposition))
             }
+            CityOrder::PurchaseDistrictFaith { city, kind, plot } => {
+                let cost = economy::faith_district_cost(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *city,
+                    *kind,
+                    *plot,
+                )
+                .ok_or_else(|| {
+                    CommandError::Rule("district cannot be purchased with faith".into())
+                })?;
+                if player.faith < cost {
+                    return Err(CommandError::Rule("insufficient faith".into()));
+                }
+                Ok(Plan::PurchaseFaith {
+                    city: *city,
+                    item: ProductionItem::District {
+                        kind: *kind,
+                        plot: *plot,
+                    },
+                    cost,
+                })
+            }
             CityOrder::PurchaseBuildingFaith { city, building } => {
                 let cost = progression::religion::benefits::building_cost(
                     &self.rules,
@@ -131,9 +155,9 @@ impl Simulator {
                 if player.faith < cost {
                     return Err(CommandError::Rule("insufficient faith".into()));
                 }
-                Ok(Plan::PurchaseBuildingFaith {
+                Ok(Plan::PurchaseFaith {
                     city: *city,
-                    building: *building,
+                    item: ProductionItem::Building(*building),
                     cost,
                 })
             }
@@ -329,21 +353,10 @@ impl Simulator {
                     owner: self.state.cities().get(city).map(|c| c.owner),
                 });
             }
-            Plan::PurchaseBuildingFaith {
-                city,
-                building,
-                cost,
-            } => {
-                let item = ProductionItem::Building(building);
-                let mut world = self.state.world_mut(&mut self.deltas);
-                *world.player_mut(actor).unwrap().faith_mut() -= cost;
-                economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
-                events.push(GameEvent::ProductionCompleted { city, item });
-            }
             Plan::PurchaseFaith { city, item, cost } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 *world.player_mut(actor).unwrap().faith_mut() -= cost;
-                economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
+                economy::purchase(&self.rules, &mut world, &self.runtime, city, item);
                 events.push(GameEvent::ProductionCompleted { city, item });
             }
             Plan::SetProduction {
@@ -392,7 +405,7 @@ impl Simulator {
                     if let Some(mut p) = world.player_mut(actor) {
                         *p.gold_mut() -= cost;
                     }
-                    economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
+                    economy::purchase(&self.rules, &mut world, &self.runtime, city, item);
                 }
                 events.push(GameEvent::ProductionCompleted { city, item });
             }

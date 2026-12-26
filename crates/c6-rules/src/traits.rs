@@ -332,6 +332,20 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Saladin => vec![
+            player(WorshipDiscount, 90),
+            effect(
+                City,
+                LocalYieldPercent,
+                FounderWorshipBuilding,
+                AddYields(Y {
+                    science: 10,
+                    culture: 10,
+                    faith: 10,
+                    ..Y::ZERO
+                }),
+            ),
+        ],
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
         Leader::Alexander => vec![
             player(WearinessPercent, -100),

@@ -35,6 +35,7 @@ pub enum Predicate {
     InEscort,
     DistrictNearShallowWater(DistrictKind),
     HasWorshipBuilding,
+    FounderWorshipBuilding,
     CityOnCoast,
     OnRiver,
     NearCoast,

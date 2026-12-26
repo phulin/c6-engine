@@ -134,8 +134,11 @@ fn spread(
         if world.state().board().geometry().distance(center, city.plot) > 6 {
             continue;
         }
+        use crate::progression::religion::benefits::{combat_pressure_allowed, protected_religion};
+        let protected = protected_religion(world.state(), city);
+        let gain = gain.filter(|&faith| combat_pressure_allowed(world.state(), city, faith));
         // Pressure loss can initiate a third religion before the victor's gain.
-        if let Some(loss) = loss {
+        if let Some(loss) = loss.filter(|&faith| Some(faith) != protected) {
             crate::progression::religion::benefits::change(rules, world, id, |c| {
                 c.remove_pressure_q8(loss, amount * 256)
             });

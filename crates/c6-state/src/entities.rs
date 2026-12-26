@@ -613,6 +613,8 @@ pub struct City {
     pub districts: Vec<DistrictId>,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
+    /// Current world era at construction or repair. Ancient is implicit.
+    pub building_eras: Vec<(BuildingKind, Era)>,
     pub queue: Vec<ProductionOrder>,
     /// Off-queue work for items without a physical construction site.
     #[serde(default)]

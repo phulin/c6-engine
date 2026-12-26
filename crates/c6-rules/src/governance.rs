@@ -49,7 +49,24 @@ pub(super) fn populate(r: &mut Ruleset) {
             influence_threshold,
             envoys,
             favor,
-            modifiers: effects(key),
+            modifiers: {
+                let mut m = effects(key);
+                // Government flat purchase bonuses are absent from legacy cards.
+                let discount = match key {
+                    "theocracy" => Some(Channel::FaithPurchaseDiscount),
+                    "democracy" => Some(Channel::PurchaseDiscountPercent),
+                    _ => None,
+                };
+                if let Some(channel) = discount {
+                    m.push(ModifierDef {
+                        target: TargetKind::City,
+                        channel,
+                        predicate: Predicate::Always,
+                        op: ModifierOp::AddPercent(15),
+                    });
+                }
+                m
+            },
         });
     };
     // Slot counts in military, economic, diplomatic, wildcard order.

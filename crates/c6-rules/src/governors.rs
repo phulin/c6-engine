@@ -83,6 +83,13 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         EstablishedPromotion(GrandInquisitor),
         Add(10),
     );
+    add(City, FaithPerDistrict, EstablishedGovernor(Moksha), Add(2));
+    add(
+        City,
+        FaithOnBuildingPercent,
+        EstablishedPromotion(CitadelOfGod),
+        AddPercent(25),
+    );
     add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));
     add(
         City,

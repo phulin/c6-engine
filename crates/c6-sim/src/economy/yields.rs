@@ -413,12 +413,22 @@ pub(super) fn opening_for_workers(
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
-                y += rules.buildings[bi].yields;
+                let def = &rules.buildings[bi];
+                y += def.yields;
+                if def.faith_per_era > 0 {
+                    let built = city
+                        .building_eras
+                        .iter()
+                        .find(|(b, _)| *b == def.kind)
+                        .map_or(0, |(_, era)| *era as i32);
+                    y.faith += 100 * def.faith_per_era * (state.world_era() as i32 - built).max(0);
+                }
             }
         }
     }
 
     let mut plant_copy = 0;
+    let mut specialties = 0;
     // Completed unpillaged districts adjacency.
     for &did in &city.districts {
         if let Some(d) = state.districts().get(did)
@@ -436,6 +446,7 @@ pub(super) fn opening_for_workers(
             );
             let mut adj =
                 super::district_adjacency_yields(rules, state, d.kind, d.plot).scale_percent(pct);
+            specialties += i32::from(rules.district(d.kind).specialty);
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
             ctx.adjacency = match role {
@@ -588,6 +599,17 @@ pub(super) fn opening_for_workers(
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);
     y += batch.sum(TargetKind::City, Channel::YieldFlat, &ctx);
+    if specialties > 0 {
+        y.faith += 100
+            * specialties
+            * modifiers::sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::FaithPerDistrict,
+                &ctx,
+            );
+    }
 
     let (envoys, kilwa) = batch.envoy_yields(city);
     let production = y.production;

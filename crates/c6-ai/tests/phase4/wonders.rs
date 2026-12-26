@@ -891,6 +891,18 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.unit_built_count(i.builder), 1);
         assert_eq!(p.unit_built_count(unit_kind("guru")), 2);
+        // Both religious origins are occupied until one guide moves away.
+        assert!(
+            economy::faith_purchase_cost_hundredths(r, w.state(), city, unit_kind("guru")).is_err()
+        );
+        let guide = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == unit_kind("guru") && u.plot == site)
+            .unwrap()
+            .0;
+        w.move_unit(guide, plot(7));
         // A Guru now costs 120 + 2*12 production. Double it for Faith,
         // then apply Meenakshi's 30 percent discount and round down by 5.
         assert_eq!(

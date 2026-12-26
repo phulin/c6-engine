@@ -122,6 +122,18 @@ pub(super) fn price(
     {
         return first.construction_cost;
     }
+    current(rules, state, owner, kind)
+}
+
+/// District purchases quote the player price, independent of invested
+/// production or a historical reservation price on a district site.
+pub(super) fn current(
+    rules: &CompiledRules,
+    state: &GameState,
+    owner: PlayerId,
+    kind: DistrictKind,
+) -> i32 {
+    let def = rules.district(kind);
     let mut base = def.cost;
     match def.pricing {
         DistrictCost::Fixed => return base.max(1),

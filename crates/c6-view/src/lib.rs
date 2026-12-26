@@ -766,6 +766,10 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn gold_purchase_cost(&self, city: CityId, item: ProductionItem) -> Option<i64> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
         economy::gold_purchase_cost_hundredths(self.rules, self.state, city, item)
     }
 

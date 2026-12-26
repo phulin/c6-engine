@@ -4,6 +4,21 @@ use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
 use c6_state::ProductionItem;
 
+pub(crate) fn protected_religion(s: &GameState, city: &c6_state::City) -> Option<ReligionId> {
+    s.players()
+        .get(city.owner)
+        .filter(|p| p.has_established_promotion(city.id, c6_rules::GovernorPromotion::CitadelOfGod))
+        .and_then(|p| p.religion)
+}
+
+pub(crate) fn combat_pressure_allowed(
+    s: &GameState,
+    city: &c6_state::City,
+    faith: ReligionId,
+) -> bool {
+    protected_religion(s, city).is_none_or(|own| own == faith)
+}
+
 pub(super) fn player_bonus(
     rules: &CompiledRules,
     state: &GameState,
@@ -166,26 +181,35 @@ pub fn building_cost(
     }
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
-    if matches!(
-        rules.district(b.district).role,
-        DistrictRole::Center | DistrictRole::Encampment
-    ) && state.has_city_state_bonus(actor, c6_rules::CityState::Valletta)
-    {
-        // City::Gold uses the definition cost for purchases, even for
-        // Flood Barriers, whose production cost depends on coastal tiles.
-        let price = i64::from(b.cost) * if b.outer_defense_hp > 0 { 1 } else { 2 };
-        return Ok((price - price % 5) * 100);
-    }
-    if !matches!(
-        rules.district(b.district).role,
-        DistrictRole::Campus | DistrictRole::TheaterSquare
-    ) || !modifiers::has_flag(
+    let ctx = EvalContext::for_city(actor, city);
+    let role = rules.district(b.district).role;
+    let mut discount = modifiers::sum_i32(
         rules,
         state,
-        c6_rules::RuleFlag::JesuitEducation,
-        &EvalContext::for_city(actor, city),
-    ) {
+        TargetKind::City,
+        Channel::FaithPurchaseDiscount,
+        &ctx,
+    );
+    if b.worship {
+        // CanConstruct has already matched this building to the majority.
+        // Its founder supplies the discount, even in someone else's city.
+        let founder = c
+            .majority_religion()
+            .and_then(|id| state.religions().get(id))
+            .ok_or("missing majority")?
+            .founder;
+        discount += player_bonus(rules, state, founder, Channel::WorshipDiscount);
+    } else if matches!(role, DistrictRole::Center | DistrictRole::Encampment)
+        && state.has_city_state_bonus(actor, c6_rules::CityState::Valletta)
+    {
+        if b.outer_defense_hp > 0 {
+            discount += 50;
+        }
+    } else if !matches!(role, DistrictRole::Campus | DistrictRole::TheaterSquare)
+        || !modifiers::has_flag(rules, state, c6_rules::RuleFlag::JesuitEducation, &ctx)
+    {
         return Err("faith purchase unavailable");
     }
-    Ok(i64::from(b.cost) * 200)
+    // Purchases use definition cost, even for variable-cost Flood Barriers.
+    Ok(crate::economy::purchases::price(b.cost, false, discount))
 }

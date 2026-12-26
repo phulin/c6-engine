@@ -261,6 +261,9 @@ pub(super) fn check_item(
             Ok(())
         }
         ProductionItem::District { kind, plot } => {
+            if plot.index() >= state.board().plot_count() {
+                return Err("unknown district plot");
+            }
             super::sites::district(rules, state, city, player, kind, Some(plot)).map(|_| ())
         }
         ProductionItem::Wonder { kind, plot } => {
@@ -407,6 +410,17 @@ pub(super) fn finish_funded(
             let first_build = !city.has_building(kind);
             world.add_city_building(city_id, kind);
             if first_build {
+                let faith = modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    TargetKind::City,
+                    Channel::FaithOnBuildingPercent,
+                    &EvalContext::for_city(owner, city_id),
+                );
+                if faith > 0 {
+                    *world.player_mut(owner).unwrap().faith_mut() +=
+                        i64::from(bdef.cost) * i64::from(faith);
+                }
                 if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
                     projects::register(rules, world, city_id, kind);
                 }

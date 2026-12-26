@@ -58,7 +58,18 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
             production(UnitClass(Class::Spy), 50),
             effect(Player, SpyTimePercent, Always, AddPercent(-25)),
         ],
-        "theocracy" => vec![effect(Unit, TheologicalStrength, ReligiousUnit, Add(5))],
+        "theocracy" => vec![
+            effect(Unit, TheologicalStrength, ReligiousUnit, Add(5)),
+            effect(
+                City,
+                YieldFlat,
+                HasGovernor,
+                PerPopulation(Yields {
+                    faith: 50,
+                    ..Yields::ZERO
+                }),
+            ),
+        ],
         "communism" => vec![effect(
             City,
             YieldFlat,

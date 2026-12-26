@@ -86,6 +86,7 @@ impl WorldMut<'_> {
             return;
         };
         if city.buildings.remove(kind.index()) {
+            city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {
                 id,
@@ -97,6 +98,13 @@ impl WorldMut<'_> {
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         let owner = city.owner;
+        if !city.has_operating_building(kind) {
+            let era = self.state.world_era;
+            city.building_eras.retain(|&(id, _)| id != kind);
+            if era != c6_rules::Era::Ancient {
+                city.building_eras.push((kind, era));
+            }
+        }
         city.buildings.insert(kind.index());
         city.pillaged_buildings.remove(kind.index());
         self.deltas

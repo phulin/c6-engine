@@ -362,9 +362,13 @@ impl Simulator {
                     c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
                 ) {
                     progression::choices::selected(&mut world, actor, promotion);
-                    if world.state().unit_grants(unit).stored_promotions > 0 {
-                        world.edit_unit_grants(unit, |g| g.stored_promotions -= 1);
+                }
+                if world.state().unit_grants(unit).stored_promotions > 0 {
+                    world.edit_unit_grants(unit, |g| g.stored_promotions -= 1);
+                    if self.rules.promotion(promotion).unit_class == c6_rules::UnitClass::Apostle {
                         progression::choices::offer(&self.rules, &mut world, unit);
+                    } else {
+                        progression::experience::promote(&self.rules, &mut world, unit);
                     }
                 }
                 // XP2 starts at level one. Unit.level counts earned promotions.

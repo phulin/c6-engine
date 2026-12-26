@@ -407,6 +407,10 @@ pub struct UnitDef {
 }
 
 impl UnitDef {
+    /// Units initialized with the city's religion, including Warrior Monks.
+    pub const fn tracks_religion(&self) -> bool {
+        self.religious_strength > 0 || matches!(self.promotion_class, UnitClass::Monk)
+    }
     // The five primary formation slots share one combat layer. The three
     // other layers each have their own civilian slot.
     pub const PRIMARY: u8 = 0b0001_1111;
