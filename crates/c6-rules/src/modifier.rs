@@ -113,6 +113,7 @@ pub enum Channel {
     SpaceProductionPercent,
     CityPower,
     TourismPercent,
+    PillageYieldPercent,
     Triggered,
 }
 
@@ -148,6 +149,7 @@ impl Channel {
             | ReligiousTourismPenalty
             | ProjectProductionPercent
             | SpaceProductionPercent
+            | PillageYieldPercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }
@@ -167,6 +169,7 @@ pub enum RuleFlag {
     ExertZoneOfControl,
     Concealed,
     SeeThroughFeatures,
+    AdvancedPillaging,
     AutomaticTheme,
     MissionaryTerrain,
     MonasticIsolation,

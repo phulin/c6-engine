@@ -1,0 +1,170 @@
+use super::*;
+use c6_rules::PlunderKind;
+use c6_sim::economy::actions::prepare_pillage;
+
+#[test]
+fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
+    let (r, ids) = stock_rules();
+    let depredation = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "depredation")
+        .unwrap()
+        .kind;
+    let malon = r
+        .units
+        .iter()
+        .find(|u| u.key == "mapuche_malon_raider")
+        .unwrap()
+        .kind;
+    for (kind, promoted, q8, remainder) in [
+        (ids.warrior, false, 512, Some(0)),
+        (ids.warrior, false, 511, None),
+        (ids.horseman, false, 767, None),
+        (ids.horseman, false, 768, Some(0)),
+        (ids.horseman, false, 1024, Some(256)),
+        (ids.horseman, true, 255, None),
+        (ids.horseman, true, 256, Some(0)),
+        (ids.horseman, true, 511, Some(255)),
+        (malon, false, 1024, Some(768)),
+    ] {
+        let (mut sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+            spawn(w, A, ids.settler, 1);
+            spawn(w, B, ids.settler, 20);
+            let id = spawn(w, A, kind, 7);
+            w.edit_unit(id, |u| {
+                u.movement = MovementPoints::from_q8(q8);
+                if promoted {
+                    u.promotions.insert(depredation.index());
+                }
+            });
+            w.set_improvement(plot(7), ids.mine);
+            id
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.can_pillage(id), remainder.is_some(), "{kind:?}, {q8}");
+        let action = Command::Pillage { unit: id };
+        let result = sim.execute(A, action.clone());
+        assert_eq!(result.is_ok(), remainder.is_some());
+        if let Some(left) = remainder {
+            assert_eq!(sim.state().units().get(id).unwrap().movement.q8(), left);
+            assert!(sim.validate(A, &action).is_err());
+        }
+    }
+}
+
+#[test]
+fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
+    let (r, ids) = stock_rules();
+    for card in ["raid", "total_war"] {
+        let policy = r.policies.iter().find(|p| p.key == card).unwrap().kind;
+        for (kind, plunder, expected) in [
+            (ids.mine, PlunderKind::Gold, 81),
+            (ids.camp, PlunderKind::Faith, 40),
+            (ids.farm, PlunderKind::Heal, 75),
+            (ids.fort, PlunderKind::None, 0),
+            (ids.missile_silo, PlunderKind::None, 0),
+        ] {
+            let (mut sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+                spawn(w, A, ids.settler, 1);
+                spawn(w, B, ids.settler, 20);
+                let id = spawn(w, A, ids.warrior, 7);
+                w.edit_unit(id, |u| u.hp = 10);
+                w.set_improvement(plot(7), kind);
+                let mut p = w.player_mut(A).unwrap();
+                p.techs.insert(ids.mining.index());
+                p.active_policies.push(policy);
+                id
+            });
+            let plan = prepare_pillage(r, sim.state(), A, id).unwrap();
+            assert_eq!((plan.plunder, plan.amount), (plunder, expected));
+            let p = sim.state().players().get(A).unwrap();
+            let (gold, faith) = (p.gold, p.faith);
+            sim.execute(A, Command::Pillage { unit: id }).unwrap();
+            let p = sim.state().players().get(A).unwrap();
+            assert!(sim.state().board().is_improvement_pillaged(plot(7)));
+            assert_eq!(
+                p.gold - gold,
+                if plunder == PlunderKind::Gold {
+                    8100
+                } else {
+                    0
+                }
+            );
+            assert_eq!(
+                p.faith - faith,
+                if plunder == PlunderKind::Faith {
+                    4000
+                } else {
+                    0
+                }
+            );
+            assert_eq!(
+                sim.state().units().get(id).unwrap().hp,
+                if plunder == PlunderKind::Heal { 85 } else { 10 }
+            );
+        }
+    }
+}
+
+#[test]
+fn embarked_pillaging_requires_the_unit_ability() {
+    let (r, ids) = stock_rules();
+    let robot = r
+        .units
+        .iter()
+        .find(|u| u.key == "giant_death_robot")
+        .unwrap()
+        .kind;
+    for (kind, allowed) in [(ids.warrior, false), (robot, true)] {
+        let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+            let id = spawn(w, A, kind, 7);
+            w.edit_unit(id, |u| u.embarked = true);
+            w.set_terrain(plot(7), Terrain::Coast, false);
+            w.set_improvement(plot(7), ids.fishing_boats);
+            id
+        });
+        assert_eq!(prepare_pillage(r, sim.state(), A, id).is_ok(), allowed);
+    }
+}
+
+#[test]
+fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() {
+    let (r, ids) = stock_rules();
+    let raid = r.policies.iter().find(|p| p.key == "raid").unwrap().kind;
+    let (mut sim, (unit, city, district)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 10);
+        let district = w.insert_district(c6_state::District {
+            id: c6_core::DistrictId::NONE,
+            city,
+            kind: ids.campus,
+            plot: plot(9),
+            completed: true,
+            pillaged: false,
+            hp: 0,
+            max_hp: 0,
+            outer_hp: 0,
+            outer_max_hp: 0,
+            last_strike_turn: None,
+        });
+        w.add_city_building(city, ids.library);
+        w.add_city_building(city, ids.university);
+        w.set_war(A, B, true);
+        let unit = spawn(w, A, ids.warrior, 9);
+        let mut p = w.player_mut(A).unwrap();
+        p.active_policies.push(raid);
+        p.current_tech = Some(ids.writing);
+        (unit, city, district)
+    });
+    let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
+    assert_eq!(plan.amount, 37);
+    sim.execute(A, Command::Pillage { unit }).unwrap();
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.pillaged_buildings.contains(ids.university.index()));
+    assert!(!c.pillaged_buildings.contains(ids.library.index()));
+    assert!(!sim.state().districts().get(district).unwrap().pillaged);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.tech_progress[ids.writing.index()], 3700);
+    assert_eq!(p.science_overflow, 0);
+}

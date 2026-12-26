@@ -362,7 +362,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
 }
 
 #[test]
-fn unfinished_district_reserves_one_plot_and_repairs_before_resuming() {
+fn district_reservation_requires_completion_before_pillage_and_repair() {
     use c6_state::ProductionItem::*;
     let ids = stock_rules().1;
     let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -415,21 +415,42 @@ fn unfinished_district_reserves_one_plot_and_repairs_before_resuming() {
     let mut log = DeltaLog::new();
     state.world_mut(&mut log).set_active_player(B);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(B, Command::Pillage { unit: raider }).unwrap();
-    assert!(sim.state().districts().get(district).unwrap().pillaged);
-    assert!(sim.state().players().get(B).unwrap().science_overflow > 0);
+    let before = sim.snapshot();
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .can_pillage(raider)
+    );
+    assert!(sim.execute(B, Command::Pillage { unit: raider }).is_err());
+    assert_eq!(sim.state(), &before);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
-    let c = w.state().cities().get(city).unwrap();
-    let cost = c.queue[1].cost;
-    assert_eq!(c.queue[0].cost, cost / 4);
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, cost / 4),
-        Some(RepairDistrict(district))
-    );
+    let cost = w.state().cities().get(city).unwrap().queue[0].cost;
     assert_eq!(
         economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, cost),
         Some(item)
+    );
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(B, Command::Pillage { unit: raider }).unwrap();
+    assert!(sim.state().districts().get(district).unwrap().pillaged);
+    assert_eq!(sim.state().players().get(B).unwrap().science_overflow, 2500);
+    let mut state = sim.snapshot();
+    state.world_mut(&mut log).set_active_player(A);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::SetProduction {
+            city,
+            item: RepairDistrict(district),
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    let repair_cost = w.state().cities().get(city).unwrap().queue[0].cost;
+    assert_eq!(
+        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, repair_cost),
+        Some(RepairDistrict(district))
     );
     let d = w.state().districts().get(district).unwrap();
     assert!(d.completed && !d.pillaged);
@@ -920,3 +941,6 @@ mod space;
 
 #[path = "phase4/sight.rs"]
 mod sight;
+
+#[path = "phase4/pillage.rs"]
+mod pillage;

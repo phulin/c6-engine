@@ -282,7 +282,12 @@ impl Simulator {
             }
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::actions::apply_pillage(&self.rules, &mut world, actor, pp);
+                events.extend(economy::actions::apply_pillage(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    pp,
+                ));
             }
             Plan::EstablishTradeRoute {
                 trader,

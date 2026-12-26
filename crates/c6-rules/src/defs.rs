@@ -281,6 +281,16 @@ pub enum PlunderKind {
     Culture = 5,
 }
 
+impl PlunderKind {
+    pub(crate) const fn stock_amount(self) -> u16 {
+        match self {
+            Self::None => 0,
+            Self::Gold | Self::Heal => 50,
+            Self::Science | Self::Faith | Self::Culture => 25,
+        }
+    }
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BeliefKind {
@@ -372,6 +382,10 @@ pub struct UnitFlags {
     pub concealed: bool,
     #[serde(default)]
     pub detects_concealed: bool,
+    #[serde(default)]
+    pub advanced_pillaging: bool,
+    #[serde(default)]
+    pub fights_embarked: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
     pub can_improve: bool,
@@ -482,9 +496,11 @@ pub enum DistrictRole {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub internal_only: bool,
     pub unique: bool,
     pub role: DistrictRole,
     pub plunder: PlunderKind,
+    pub plunder_amount: u16,
     pub kind: DistrictKind,
     pub key: String,
     pub name: String,
@@ -568,6 +584,7 @@ pub struct ImprovementDef {
     pub housing_hundredths: i32,
     pub defense_bonus: i32,
     pub plunder: PlunderKind,
+    pub plunder_amount: u16,
     pub requires_hills: bool,
     pub water_only: bool,
     pub allowed_terrains: u8, // bitmask of Terrain

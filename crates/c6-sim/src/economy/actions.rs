@@ -114,7 +114,10 @@ pub struct PillagePlan {
     pub target: PillageTarget,
     pub unit: UnitId,
     pub plot: PlotId,
+    pub cost: MovementPoints,
     pub plunder: PlunderKind,
+    /// Whole yields or hit points after game-progress scaling and policies.
+    pub amount: i32,
 }
 
 pub fn prepare_pillage(
@@ -123,68 +126,88 @@ pub fn prepare_pillage(
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<PillagePlan, &'static str> {
+    use crate::modifiers::{self, EvalContext};
+    use c6_rules::{Channel, Domain, RuleFlag, TargetKind};
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
     }
     let def = rules.unit(unit.kind);
-    if !def.is_combat() || unit.movement.is_zero() {
+    if !def.is_combat()
+        || def.domain == Domain::Air
+        || (unit.embarked && !def.flags.fights_embarked)
+        || unit.movement.is_zero()
+    {
         return Err("unit cannot pillage");
     }
-    // Standard pillage costs 3 MP (or full allowance if unmoved).
-    let cost = MovementPoints::from_whole(3);
-    let allowance = if !unit.has_moved {
-        unit.movement_start
-    } else {
-        MovementPoints::MAX
-    };
-    if !unit.movement.can_enter(cost, allowance) {
-        return Err("insufficient movement to pillage");
-    }
+    let plot = unit.plot;
     let b = state.board();
-    let plot_owner = b.owner(unit.plot).ok_or("plot is unowned")?;
-    if !state.is_at_war(actor, plot_owner) {
+    if b.owner(plot)
+        .is_some_and(|owner| !state.is_at_war(actor, owner))
+    {
         return Err("must be at war with plot owner to pillage");
     }
-    if let Some(id) = b.district(unit.plot) {
+    let advanced = def.flags.advanced_pillaging
+        || modifiers::has_ability(rules, state, unit, RuleFlag::AdvancedPillaging);
+    let cost = MovementPoints::from_whole(if advanced { 1 } else { 3 });
+    if unit.movement < cost && unit.movement < crate::movement::max_movement(rules, state, unit_id)
+    {
+        return Err("insufficient movement to pillage");
+    }
+
+    // XP2 Pillage::CanStart tests an improvement first. An asset with
+    // NO_PLUNDER can still be disabled.
+    let (target, plunder, base) = if let Some(imp) = b.improvement(plot) {
+        if b.is_improvement_pillaged(plot) {
+            return Err("improvement already pillaged");
+        }
+        let imp = rules.improvement(imp);
+        (PillageTarget::Improvement, imp.plunder, imp.plunder_amount)
+    } else {
+        let id = b.district(plot).ok_or("nothing pillageable on plot")?;
         let d = state.districts().get(id).ok_or("unknown district")?;
-        let plunder = rules.district(d.kind).plunder;
-        if d.pillaged || plunder == PlunderKind::None {
+        let def = rules.district(d.kind);
+        if !d.completed || d.pillaged || def.internal_only {
             return Err("district cannot be pillaged");
         }
         let city = state.cities().get(d.city).ok_or("unknown city")?;
-        // Raid the most expensive operating building first, then disable the district.
-        let target = city
+        // GetFirstPillagableBuilding skips garrison districts. Equal costs
+        // keep the first building in definition order.
+        let building = city
             .buildings
             .iter_ones()
             .filter(|&i| {
-                !city.pillaged_buildings.contains(i) && rules.buildings[i].district == d.kind
+                d.max_hp <= 0
+                    && !city.pillaged_buildings.contains(i)
+                    && rules.buildings[i].district == d.kind
             })
-            .max_by_key(|&i| rules.buildings[i].cost)
-            .map_or(PillageTarget::District(id), |i| {
-                PillageTarget::Building(d.city, rules.buildings[i].kind)
-            });
-        return Ok(PillagePlan {
-            unit: unit_id,
-            plot: unit.plot,
-            plunder,
-            target,
+            .max_by_key(|&i| (rules.buildings[i].cost, std::cmp::Reverse(i)));
+        let target = building.map_or(PillageTarget::District(id), |i| {
+            PillageTarget::Building(d.city, rules.buildings[i].kind)
         });
+        (target, def.plunder, def.plunder_amount)
+    };
+    // Standard speed. Apply the policy after truncating the progress bonus.
+    let mut amount = i64::from(base);
+    if plunder != PlunderKind::Heal {
+        amount += amount * 9 * progress_percent(rules, state, actor) / 100;
     }
-    if let Some(imp) = b.improvement(unit.plot)
-        && !b.is_improvement_pillaged(unit.plot)
-    {
-        let plunder = rules.improvement(imp).plunder;
-        if plunder != PlunderKind::None {
-            return Ok(PillagePlan {
-                target: PillageTarget::Improvement,
-                unit: unit_id,
-                plot: unit.plot,
-                plunder,
-            });
-        }
-    }
-    Err("nothing pillageable on plot")
+    let bonus = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::PillageYieldPercent,
+        &EvalContext::for_player(actor),
+    );
+    amount = amount * (100 + i64::from(bonus.max(0))) / 100;
+    Ok(PillagePlan {
+        target,
+        unit: unit_id,
+        plot,
+        cost,
+        plunder,
+        amount: amount as i32,
+    })
 }
 
 pub fn apply_pillage(
@@ -192,55 +215,42 @@ pub fn apply_pillage(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: PillagePlan,
-) {
-    // Verified GS scaling: non-heal rewards scale up to 10x with max(%tech, %civic).
-    let progress_pct = progress_percent(rules, world.state(), actor);
-    let scale = |base: i64| -> i64 { (base + (9 * base * progress_pct) / 100) * 100 };
-
+) -> Option<crate::GameEvent> {
     match plan.target {
         PillageTarget::Improvement => world.set_improvement_pillaged(plan.plot, true),
         PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
-        PillageTarget::District(id) => {
-            world.edit_district(id, |d| d.pillaged = true);
-            let city = world.state().districts().get(id).unwrap().city;
-            // Keep invested construction progress. Repairs have to finish first.
-            super::queue::prioritize_repair(rules, world, city, id);
-        }
+        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
     }
     world.edit_unit(plan.unit, |u| {
-        u.movement = u.movement.spend(MovementPoints::from_whole(3));
+        u.movement = u.movement.spend(plan.cost);
         u.acted_this_turn = true;
         if plan.plunder == PlunderKind::Heal {
-            u.hp = (u.hp + 50).min(Unit::MAX_HP);
+            u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
         }
     });
+    let gain = plan.amount * 100;
     match plan.plunder {
-        PlunderKind::Gold => {
-            let gain = scale(50);
-            if let Some(mut p) = world.player_mut(actor) {
-                p.gold += gain;
-            }
-        }
-        PlunderKind::Faith => {
-            let gain = scale(25);
-            if let Some(mut p) = world.player_mut(actor) {
-                p.faith += gain;
-            }
-        }
+        PlunderKind::Gold => world.player_mut(actor)?.gold += i64::from(gain),
+        PlunderKind::Faith => world.player_mut(actor)?.faith += i64::from(gain),
         PlunderKind::Science => {
-            let gain = scale(25) as i32;
-            if let Some(mut p) = world.player_mut(actor) {
-                p.science_overflow += gain;
-            }
+            return crate::progression::credit_science(rules, world, actor, gain).map(|tech| {
+                crate::GameEvent::TechCompleted {
+                    player: actor,
+                    tech,
+                }
+            });
         }
         PlunderKind::Culture => {
-            let gain = scale(25) as i32;
-            if let Some(mut p) = world.player_mut(actor) {
-                p.culture_overflow += gain;
-            }
+            return crate::progression::credit_culture(rules, world, actor, gain).map(|civic| {
+                crate::GameEvent::CivicCompleted {
+                    player: actor,
+                    civic,
+                }
+            });
         }
         PlunderKind::Heal | PlunderKind::None => {}
     }
+    None
 }
 
 fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
