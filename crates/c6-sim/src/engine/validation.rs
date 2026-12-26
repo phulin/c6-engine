@@ -89,6 +89,32 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::ResolveCapture(*city, *disposition))
             }
+            Command::BuildTunnel { engineer, mountain } => {
+                if !movement::infrastructure::can_build_tunnel(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *engineer,
+                    *mountain,
+                ) {
+                    return Err(CommandError::Rule("invalid tunnel site or engineer".into()));
+                }
+                Ok(Plan::ImproveTile {
+                    builder: *engineer,
+                    plot: *mountain,
+                    improvement: self.stock_ids.mountain_tunnel,
+                })
+            }
+            Command::CrossTunnel { unit, to } => {
+                Ok(Plan::Move(movement::infrastructure::crossing(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *unit,
+                    *to,
+                )?))
+            }
             Command::MoveUnit { unit, to } => Ok(Plan::Move(movement::prepare_step(
                 &self.rules,
                 &self.state,

@@ -490,6 +490,9 @@ pub struct BuildingDef {
 pub struct ImprovementDef {
     pub engineer_only: bool,
     pub silo: bool,
+    pub tile_zoc: bool,
+    pub adjacent_zoc: bool,
+    pub tunnel: bool,
     pub requires_resource: bool,
     pub mine: bool,
     pub kind: ImprovementKind,
@@ -602,6 +605,7 @@ pub struct WonderDef {
     pub terrain_mask: u16,
     pub feature_mask: u16,
     pub bridge: bool,
+    pub canal: bool,
     pub coastal: bool,
     pub river: bool,
     pub mountain: bool,

@@ -391,6 +391,10 @@ impl<'a> PlayerView<'a> {
             .ok().map(|plan| plan.yields)
     }
 
+    pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
+        movement::infrastructure::crossing(self.rules,self.state,self.runtime,self.actor,unit,to).is_ok()
+    }
+
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
         movement::can_escort(self.rules, self.state, self.actor, guard, charge)
     }

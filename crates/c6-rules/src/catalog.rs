@@ -101,6 +101,7 @@ pub struct StockIds {
     pub fort: ImprovementKind,
     pub oil_well: ImprovementKind,
     pub missile_silo: ImprovementKind,
+    pub mountain_tunnel: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
@@ -321,7 +322,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
-            engineer_only: key == "missile_silo",
+            engineer_only: matches!(key,"missile_silo"|"mountain_tunnel"),
+            tile_zoc: key == "fort",
+            adjacent_zoc: key == "fort",
+            tunnel: key == "mountain_tunnel",
             silo: key == "missile_silo",
             mine: key == "mine",
             requires_resource: key == "oil_well",
@@ -353,6 +357,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
 
     let oil_well = add_imp("oil_well", "Oil Well", Some(tech("refining")), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
+    let mountain_tunnel = add_imp("mountain_tunnel", "Mountain Tunnel", Some(tech("chemistry")), Yields::ZERO, 0, 0, PlunderKind::None, false, false, 0);
     let missile_silo = add_imp("missile_silo", "Missile Silo", Some(rocketry), Yields::ZERO, 0, 0, PlunderKind::Gold, false, false, land);
 
     let harvest = |tech, food, production, gold| HarvestDef {
@@ -669,6 +674,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         fort,
         oil_well,
         missile_silo,
+        mountain_tunnel,
         wheat,
         cattle,
         stone,

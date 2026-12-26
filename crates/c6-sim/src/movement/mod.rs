@@ -1,6 +1,7 @@
 //! Unified movement domain: step cost rules, Zone of Control, embarkation,
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
+pub mod infrastructure;
 pub mod search;
 
 use crate::modifiers::{self, EvalContext};
@@ -142,8 +143,14 @@ pub fn is_in_enemy_zoc(
     let geom = board.geometry();
     let actor = unit.owner;
 
+    if infrastructure::improvement_zoc(rules, state, actor, dest, false) {
+        return true;
+    }
     for n in geom.neighbors_raw(dest) {
         let Some(n) = n.into_option() else { continue };
+        if infrastructure::improvement_zoc(rules, state, actor, n, true) {
+            return true;
+        }
         // Intact enemy defensible district (City Center / Encampment) projects ZoC across rivers.
         if let Some(did) = board.district(n)
             && let Some(dist) = state.districts().get(did)
@@ -269,7 +276,10 @@ fn individual_step(
         .players()
         .get(unit.owner)
         .ok_or(MoveError::UnknownUnit)?;
-    let to_is_water = to_terrain.is_water();
+    let bridge = to_terrain.is_water()
+        && def.domain == Domain::Land
+        && infrastructure::bridge(rules, state, to);
+    let to_is_water = to_terrain.is_water() && !bridge;
     let to_is_city = state.city_at_plot(to).is_some();
 
     let mut next_embarked = embarked;
@@ -315,7 +325,7 @@ fn individual_step(
             }
         }
         Domain::Sea => {
-            if !to_is_water && !to_is_city {
+            if !to_is_water && !to_is_city && !infrastructure::canal(rules, state, to) {
                 return Err(MoveError::Impassable);
             }
             if to_terrain == Terrain::Ocean
@@ -399,7 +409,9 @@ fn individual_step(
     let mut cost = MovementPoints::from_whole(regular_whole);
 
     // Soft-max caps: cities and roads.
-    if to_is_city {
+    if bridge {
+        cost = MovementPoints::HALF;
+    } else if to_is_city {
         cost = cost.min(MovementPoints::ONE);
     } else if !to_is_water && !embark_transition {
         if let Some(road_cost) = board.route(from).edge_cost(board.route(to), crosses_river) {

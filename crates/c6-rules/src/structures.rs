@@ -110,6 +110,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 era,prereq_tech,prereq_civic,cost:$cost,amenities:$amenities,housing:$housing,
                 terrain_mask:terrain_mask($key),feature_mask:feature_mask($key),
                 bridge:$key == "golden_gate_bridge",
+                canal:$key == "panama_canal",
                 yields:$yields,coastal:$coast,river:$river,mountain:$mountain,
                 adjacent_district:(!$district.is_empty()).then(||district_id($district)),
                 adjacent_resource:r.resources.iter().find(|d|d.key == $resource).map(|d|d.kind),

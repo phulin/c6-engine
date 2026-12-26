@@ -53,6 +53,14 @@ pub enum Command {
         city: CityId,
         disposition: CaptureDisposition,
     },
+    BuildTunnel {
+        engineer: UnitId,
+        mountain: PlotId,
+    },
+    CrossTunnel {
+        unit: UnitId,
+        to: PlotId,
+    },
     MoveUnit {
         unit: UnitId,
         to: PlotId,

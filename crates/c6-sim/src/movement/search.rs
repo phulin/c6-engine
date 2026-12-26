@@ -68,7 +68,9 @@ pub fn reachable_plots(
         let cur_embarked = if cur == start {
             start_embarked
         } else {
-            state.board().terrain(cur).is_water() && def.domain == c6_rules::Domain::Land
+            state.board().terrain(cur).is_water()
+                && def.domain == c6_rules::Domain::Land
+                && !super::infrastructure::bridge(rules, state, cur)
         };
         let neighbors = state.board().geometry().neighbors_raw(cur);
         for n in neighbors {
@@ -174,7 +176,9 @@ pub fn find_path(
         let cur_embarked = if cur == start {
             unit.embarked
         } else {
-            board.terrain(cur).is_water() && def.domain == c6_rules::Domain::Land
+            board.terrain(cur).is_water()
+                && def.domain == c6_rules::Domain::Land
+                && !super::infrastructure::bridge(rules, state, cur)
         };
         for n in geom.neighbors_raw(cur) {
             let Some(next) = n.into_option() else {
