@@ -123,7 +123,7 @@ fn tile<const NATURAL: bool>(
         let revealed = (res.reveal_tech.is_none() && res.reveal_civic.is_none())
             || owner
                 .and_then(|o| state.players().get(o))
-                .is_some_and(|p| p.sees_resource(res));
+                .is_some_and(|p| state.sees_resource(p, res));
         if revealed {
             y += res.yields;
         }

@@ -128,7 +128,7 @@ pub fn district_adjacency_yields(
                 let Some(p) = player else { continue };
                 let revealed = if b.owner(n) == owner || p.visible.contains(n.index()) {
                     b.resource(n)
-                        .filter(|&id| p.sees_resource(rules.resource(id)))
+                        .filter(|&id| state.sees_resource(p, rules.resource(id)))
                 } else {
                     p.remembered
                         .get(n.index())

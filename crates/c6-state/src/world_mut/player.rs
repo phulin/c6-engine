@@ -102,20 +102,28 @@ impl Deref for PlayerEdit<'_> {
 
 impl WorldMut<'_> {
     /// Host cities can belong to distinct players. Publish both relationships
-    /// on a move, just one for Puppeteer, and none for ordinary progress.
+    /// on a move, just one for new envoy or import effects, and none for ordinary progress.
     fn change_posting(&mut self, player: PlayerId, change: impl FnOnce(&mut Player)) -> bool {
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
         };
-        let before = p.ambassador();
+        let posting = |p: &Player| {
+            p.ambassador().map(|(city, multiplier)| {
+                use c6_rules::GovernorPromotion::{Affluence, ForeignInvestor};
+                let imports = p.governors.earned[c6_rules::GovernorKind::Amani as usize]
+                    & (Affluence.bit() | ForeignInvestor.bit());
+                (city, multiplier, imports)
+            })
+        };
+        let before = posting(p);
         change(p);
-        let after = p.ambassador();
+        let after = posting(p);
         self.deltas.push(Delta::PlayerChanged { player });
         if before == after {
             return false;
         }
         let mut previous = None;
-        for (city, _) in [before, after].into_iter().flatten() {
+        for (city, ..) in [before, after].into_iter().flatten() {
             if let Some(c) = self.state.cities.get(city)
                 && c.owner != player
                 && previous != Some(c.owner)
@@ -174,6 +182,15 @@ impl WorldMut<'_> {
 }
 
 impl PlayerEdit<'_> {
+    /// Losing or restoring a major can change the suzerain, imports and
+    /// resource visibility of every minor at once.
+    pub fn set_alive(&mut self, alive: bool) {
+        if self.player.alive != alive {
+            self.player.alive = alive;
+            self.log.push(Delta::FullRebuild);
+        }
+    }
+
     fn research_changed(&mut self) {
         if !self.research_changed {
             self.log.push(Delta::PlayerResearchChanged {
@@ -320,7 +337,7 @@ macro_rules! player_fields {
 }
 player_fields! {
     set {
-        set_alive: alive: bool,
+
         set_surprise_war_turn: surprise_war_turn: Option<u32>,
         set_war_received_turn: war_received_turn: Option<u32>,
         set_barbarians_killed: barbarians_killed: u16,

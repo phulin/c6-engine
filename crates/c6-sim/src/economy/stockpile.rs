@@ -4,7 +4,7 @@
 use super::construction::OrderCheck;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
-use c6_core::{CityId, PlayerId, ResourceKind};
+use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
 use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
 
@@ -202,11 +202,31 @@ pub fn collect_strategic_resources(
         return;
     };
     let gains = accumulation(rules, state, player);
-    if gains.iter().any(|&n| n > 0)
-        && let Some(mut player) = world.player_mut(actor)
-    {
-        for (amount, gain) in player.strategic_stock_mut().iter_mut().zip(gains) {
-            *amount += gain;
+    if !gains.iter().any(|&n| n > 0) {
+        return;
+    }
+    let mut recipients = c6_core::BitMask64::EMPTY;
+    let mut destination = actor;
+    if player.kind == PlayerKind::CityState {
+        // XP2 redirects positive changes when the minor collects them.
+        // Foreign Investor grants an independent copy even to the suzerain.
+        destination = state.suzerain(actor).unwrap_or(actor);
+        for (id, p) in state.players().iter() {
+            if super::luxuries::copies_from(
+                state,
+                p,
+                player,
+                c6_rules::GovernorPromotion::ForeignInvestor,
+            ) {
+                recipients.insert(id.index());
+            }
+        }
+    }
+    for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
+        if let Some(mut player) = world.player_mut(id) {
+            for (amount, gain) in player.strategic_stock_mut().iter_mut().zip(gains) {
+                *amount += gain;
+            }
         }
     }
 }
@@ -214,6 +234,28 @@ pub fn collect_strategic_resources(
 pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
     let actor = player.id;
     let mut gains = extraction(rules, state, player);
+    if state.has_city_state_bonus(actor, c6_rules::CityState::Hattusa) {
+        // Districts can extract stock, but Hattusa checks intact improvements
+        // on visible local resources. Existing stock and imports do not count.
+        let mut improved = c6_core::BitMask64::EMPTY;
+        for &city in &player.cities {
+            improved.0 |= modifiers::improved_types(
+                rules,
+                state,
+                &EvalContext::for_city(actor, city),
+                Some(ResourceClass::Strategic),
+            )
+            .0;
+        }
+        for res in &rules.resources {
+            if res.class == ResourceClass::Strategic
+                && state.sees_resource(player, res)
+                && !improved.contains(res.kind.index())
+            {
+                gains[res.kind.index()] += 2;
+            }
+        }
+    }
     for m in modifiers::matching_modifiers(
         rules,
         state,
@@ -266,7 +308,7 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 continue;
             };
             let def = rules.resource(res);
-            if def.class != ResourceClass::Strategic || !player.sees_resource(def) {
+            if def.class != ResourceClass::Strategic || !state.sees_resource(player, def) {
                 continue;
             }
             let improved = b.improvement(plot) == Some(def.improvement_on(b.terrain(plot)))

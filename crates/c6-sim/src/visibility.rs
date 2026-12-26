@@ -100,10 +100,7 @@ pub fn snapshot_plot_for_player(
         rules,
         state.board(),
         state.districts(),
-        state
-            .players()
-            .get(player_id)
-            .map(Player::resource_knowledge),
+        state.resource_visibility(player_id),
         plot,
     )
 }
@@ -174,7 +171,7 @@ fn snapshot(
     rules: &CompiledRules,
     b: &Board,
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-    p: Option<c6_state::entities::ResourceKnowledge>,
+    p: Option<c6_state::entities::ResourceVisibility>,
     plot: PlotId,
 ) -> RememberedPlot {
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);

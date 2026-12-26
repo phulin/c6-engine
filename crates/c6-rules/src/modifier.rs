@@ -157,6 +157,7 @@ pub enum Channel {
     DistrictProductionYieldPercent,
     BuildingYieldPercent,
     FreeResource,
+    LuxuryImport,
     DiplomaticFavor,
     DiplomaticVoteRefundPercent,
     UpgradeGoldDiscount,
@@ -545,6 +546,7 @@ impl ModifierDef {
             ResourceGrant(..) => {
                 matches!(self.target, TargetKind::City | TargetKind::Player)
                     && self.channel == FreeResource
+                    || self.target == TargetKind::Player && self.channel == LuxuryImport
             }
             Grant(g) => {
                 self.channel == Triggered && self.target == Self::grant(g, Predicate::Always).target
@@ -552,7 +554,10 @@ impl ModifierDef {
             SetFlag(f) => self.channel == Abilities && self.target == f.target(),
             Add(n) | AddPercent(n) => {
                 !yields
-                    && !matches!(self.channel, Triggered | Abilities | FreeResource)
+                    && !matches!(
+                        self.channel,
+                        Triggered | Abilities | FreeResource | LuxuryImport
+                    )
                     && self.op == self.channel.scalar(n)
             }
             PerOriginSpecialtyDistrict(_) | PerOriginResource(..) | PerOriginFollower(_) => {

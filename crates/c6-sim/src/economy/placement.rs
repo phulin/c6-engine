@@ -47,7 +47,7 @@ pub(super) fn clearing(
     let resource = b
         .resource(plot)
         .map(|k| rules.resource(k))
-        .filter(|res| player.sees_resource(res));
+        .filter(|res| state.sees_resource(player, res));
     if let Some(res) = resource
         && (!res.harvest.is_some_and(|h| player.has_tech(h.tech))
             || !super::actions::resource_harvest_allowed(rules, state, player.id))
@@ -259,7 +259,7 @@ pub(super) fn sea_resource_site(
         )
         || board
             .resource(p)
-            .is_some_and(|k| player.sees_resource(r.resource(k)))
+            .is_some_and(|k| s.sees_resource(player, r.resource(k)))
     {
         return Err("requires clear shallow water");
     }
@@ -283,7 +283,7 @@ pub(super) fn sea_resource_site(
             terrain.is_water()
                 && resource.is_some_and(|k| {
                     r.resource(k).class != c6_rules::ResourceClass::Artifact
-                        && player.sees_resource(r.resource(k))
+                        && s.sees_resource(player, r.resource(k))
                 })
         })
     {

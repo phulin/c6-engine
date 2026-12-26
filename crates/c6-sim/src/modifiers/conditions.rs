@@ -32,7 +32,7 @@ pub(super) fn predicate_matches(
                 state
                     .players()
                     .get(ctx.player)
-                    .is_some_and(|p| p.sees_resource(rules.resource(resource)))
+                    .is_some_and(|p| state.sees_resource(p, rules.resource(resource)))
             }),
         Predicate::OwnedFeatureWithinThree(feature) => ctx
             .city
@@ -571,7 +571,7 @@ pub(super) fn predicate_matches(
                             || state
                                 .players()
                                 .get(ctx.player)
-                                .is_some_and(|p| p.sees_resource(res)))
+                                .is_some_and(|p| state.sees_resource(p, res)))
                 })
         }),
         Predicate::MilitaryAbilityClass => ctx

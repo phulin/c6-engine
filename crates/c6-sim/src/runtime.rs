@@ -303,10 +303,20 @@ impl SimRuntime {
                 | Delta::CityTerritoryChanged { owner, .. }
                 | Delta::CityBuildingsChanged { owner, .. }
                 | Delta::SightChanged { owner }
-                | Delta::EspionageChanged { player: owner }
-                | Delta::PlayerResearchChanged { player: owner } => {
+                | Delta::EspionageChanged { player: owner } => {
                     if owner.is_some() {
                         mask.insert(owner.index());
+                    }
+                }
+                Delta::PlayerResearchChanged { player } => {
+                    mask.insert(player.index());
+                    for (id, p) in state.players().iter() {
+                        if p.alive
+                            && p.kind == c6_state::PlayerKind::CityState
+                            && state.suzerain(id) == Some(player)
+                        {
+                            mask.insert(id.index());
+                        }
                     }
                 }
                 Delta::CityOwnerChanged {

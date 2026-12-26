@@ -198,6 +198,32 @@ pub(crate) fn install(r: &mut Ruleset, ids: crate::StockIds) {
             yields,
         });
     }
+    // Zanzibar supplies imports. These have no map distribution or improvement.
+    for (key, name) in [("cinnamon", "Cinnamon"), ("cloves", "Cloves")] {
+        let kind = ResourceKind::new(r.resources.len() as u16);
+        r.resources.push(ResourceDef {
+            kind,
+            key: key.into(),
+            name: name.into(),
+            class: ResourceClass::Luxury,
+            amenities: 6,
+            water_improvement: None,
+            sea_resource: false,
+            co2_per_resource: 0,
+            extraction: 0,
+            harvest: None,
+            reveal_civic: None,
+            reveal_tech: None,
+            improvement: ImprovementKind::NONE,
+            yields: Yields::ZERO,
+        });
+        r.global_modifiers.push(crate::ModifierDef {
+            target: crate::TargetKind::Player,
+            channel: crate::Channel::LuxuryImport,
+            predicate: crate::Predicate::ReceivesCityStateBonus(crate::CityState::Zanzibar),
+            op: crate::ModifierOp::ResourceGrant(kind, 1),
+        });
+    }
     r.distribution = ORDER
         .iter()
         .map(|&(key, frequency, sea_frequency, sites)| Distribution {

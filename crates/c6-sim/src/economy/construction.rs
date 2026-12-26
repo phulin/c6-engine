@@ -636,7 +636,7 @@ pub(crate) fn improvement_site(
     }
     if idef.engineer_only {
         if b.resource(plot)
-            .is_some_and(|k| player.sees_resource(rules.resource(k)))
+            .is_some_and(|k| state.sees_resource(player, rules.resource(k)))
         {
             return Err("resource obstructs construction");
         }
@@ -672,7 +672,7 @@ pub(crate) fn improvement_site(
         && (b.is_hills(plot)
             || b.feature(plot) != c6_rules::Feature::None
             || b.resource(plot)
-                .is_some_and(|k| player.sees_resource(rules.resource(k))))
+                .is_some_and(|k| state.sees_resource(player, rules.resource(k))))
     {
         return Err("requires clear flat land");
     }
@@ -686,7 +686,7 @@ pub(crate) fn improvement_site(
     }
     let matching_resource = b.resource(plot).is_some_and(|k| {
         let resource = rules.resource(k);
-        player.sees_resource(resource) && resource.improvement_on(b.terrain(plot)) == kind
+        state.sees_resource(player, resource) && resource.improvement_on(b.terrain(plot)) == kind
     });
     if idef.requires_resource && !matching_resource {
         return Err("missing resource");
@@ -708,7 +708,7 @@ pub(crate) fn improvement_site(
         && ((b.is_hills(plot) && hills & tbit == 0)
             || b.feature(plot) != c6_rules::Feature::None
             || b.resource(plot)
-                .is_some_and(|k| player.sees_resource(rules.resource(k))))
+                .is_some_and(|k| state.sees_resource(player, rules.resource(k))))
     {
         return Err("improvement requires clear terrain");
     }

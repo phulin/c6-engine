@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 75;
+pub const SNAPSHOT_VERSION: u32 = 76;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -509,6 +509,28 @@ impl GameState {
             })
         };
         always_hostile(a) || always_hostile(b)
+    }
+
+    fn resource_patron(&self, player: &Player) -> Option<&Player> {
+        if player.kind != crate::PlayerKind::CityState {
+            return None;
+        }
+        self.players.get(self.suzerain(player.id)?)
+    }
+
+    pub fn resource_visibility(&self, id: PlayerId) -> Option<crate::entities::ResourceVisibility> {
+        let player = self.players.get(id)?;
+        Some(crate::entities::ResourceVisibility {
+            own: player.resource_knowledge(),
+            patron: self.resource_patron(player).map(Player::resource_knowledge),
+        })
+    }
+
+    pub fn sees_resource(&self, player: &Player, res: &c6_rules::ResourceDef) -> bool {
+        player.sees_resource(res)
+            || self
+                .resource_patron(player)
+                .is_some_and(|p| p.sees_resource(res))
     }
 
     /// XP2 Influence::GetTokensReceived. Virtual envoys never consume a token

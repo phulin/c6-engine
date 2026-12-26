@@ -245,7 +245,7 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
         Channel::OwnedLuxuryAmenities,
         &EvalContext::for_player(pid),
     );
-    let available = super::luxuries::inventory(rules, world.state(), player);
+    let available = super::luxuries::amenities(rules, world.state(), player);
     let mut resources: Vec<_> = rules
         .resources
         .iter()
@@ -253,6 +253,10 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
         .filter_map(|(res, supply)| {
             if !supply.provides_amenities() {
                 return None;
+            }
+            if res.class == c6_rules::ResourceClass::Bonus {
+                // One allocation per domestic type, irrespective of copies.
+                return Some((1, false));
             }
             let copies = match world
                 .state()

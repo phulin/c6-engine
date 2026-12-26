@@ -371,6 +371,19 @@ pub struct ResourceKnowledge {
     revealed: BitMask64,
 }
 
+/// Visibility grants apply separately to each participant's research.
+#[derive(Clone, Copy)]
+pub struct ResourceVisibility {
+    pub(crate) own: ResourceKnowledge,
+    pub(crate) patron: Option<ResourceKnowledge>,
+}
+
+impl ResourceVisibility {
+    pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
+        self.own.sees_resource(res) || self.patron.is_some_and(|p| p.sees_resource(res))
+    }
+}
+
 impl ResourceKnowledge {
     pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
         self.revealed.contains(res.kind.index())

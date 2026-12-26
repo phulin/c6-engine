@@ -7,7 +7,7 @@ use c6_sim::{
 };
 use c6_state::ProductionItem;
 
-fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
+pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], turns: u8) {
     w.edit_governors(A, |gov, posts| {
         posts[g as usize] = city;
         gov.earned[g as usize] = 1;

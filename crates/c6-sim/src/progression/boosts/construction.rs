@@ -151,7 +151,7 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
     let resource = map.resource(plot).filter(|&id| {
         s.players()
             .get(owner)
-            .is_some_and(|p| p.sees_resource(r.resource(id)))
+            .is_some_and(|p| s.sees_resource(p, r.resource(id)))
     });
     for &(required, need, on_resource, reward) in &b.improvement {
         if kind == required && copies >= usize::from(need) && (!on_resource || resource.is_some()) {

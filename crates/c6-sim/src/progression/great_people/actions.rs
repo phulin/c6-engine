@@ -128,7 +128,7 @@ pub fn prepare(
             if (def.domain == c6_rules::Domain::Sea && !b.is_navigable_water(plot))
                 || (b.district(plot).is_some() && b.owner(plot) != Some(actor))
                 || resource.class != c6_rules::ResourceClass::Luxury
-                || !s.players().get(actor)?.sees_resource(resource)
+                || !s.sees_resource(s.players().get(actor)?, resource)
             {
                 return None;
             }

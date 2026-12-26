@@ -562,7 +562,7 @@ pub fn prepare_builder_action(
         }
         let player = state.players().get(actor).ok_or("unknown owner")?;
         if b.resource(plot)
-            .is_some_and(|k| player.sees_resource(rules.resource(k)))
+            .is_some_and(|k| state.sees_resource(player, rules.resource(k)))
         {
             return Err("visible resource");
         }

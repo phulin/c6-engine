@@ -154,6 +154,25 @@ impl Simulator {
                     Delta::FullRebuild => rescan = dirty_vis,
                     Delta::PlayerResearchChanged { player } => {
                         rescan.insert(player.index());
+                        // A patron's new visibility also applies to deposits the
+                        // minor can already see, without adding a sight source.
+                        for (id, p) in self.state.players().iter() {
+                            if p.kind == PlayerKind::CityState && dirty_vis.contains(id.index()) {
+                                rescan.insert(id.index());
+                            }
+                        }
+                    }
+                    Delta::DiplomacyChanged { a, b } => {
+                        for id in [a, b] {
+                            if self
+                                .state
+                                .players()
+                                .get(id)
+                                .is_some_and(|p| p.kind == PlayerKind::CityState)
+                            {
+                                rescan.insert(id.index());
+                            }
+                        }
                     }
                     _ => {}
                 }
