@@ -113,6 +113,10 @@ impl TileNav {
     pub fn tunnel_exit(self) -> bool {
         self.land() && !self.water()
     }
+    pub fn without_rivers(mut self) -> Self {
+        self.rivers &= !0x3f;
+        self
+    }
     pub fn river(self, dir: usize) -> bool {
         self.rivers & (1 << dir) != 0
     }

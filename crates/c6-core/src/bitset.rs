@@ -243,6 +243,18 @@ impl BitSet {
         }
     }
 
+    /// Replace a same-sized mask and visit only the bits that changed
+    /// in either direction, including on a snapshot rollback.
+    pub fn replace_diff(&mut self, other: &Self, mut changed: impl FnMut(usize)) {
+        assert_eq!(self.len, other.len);
+        let differences = self.words.iter_mut().zip(&other.words).map(|(dst, &src)| {
+            let diff = *dst ^ src;
+            *dst = src;
+            diff
+        });
+        Self::indices(differences).for_each(&mut changed);
+    }
+
     /// Unions `other` into `self` and invokes `on_new(index)` for every bit newly set.
     #[inline]
     pub fn union_diff(&mut self, other: &Self, mut on_new: impl FnMut(usize)) {

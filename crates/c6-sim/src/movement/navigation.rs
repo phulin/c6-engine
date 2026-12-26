@@ -501,6 +501,15 @@ impl Navigation {
         self.sea
             .prepare(g, &self.tiles, &mut self.pending, TileNav::sea);
     }
+    /// Reuse labels prepared by an earlier route in this batch. Never
+    /// spend a full flood fill just to narrow the frontier seeds.
+    pub(super) fn labeled_components(&self, profile: &UnitMoveProfile) -> &[u32] {
+        match profile.lead.domain {
+            Domain::Land if !profile.lead.can_embark => self.land.current(),
+            Domain::Sea => self.sea.current(),
+            _ => &[],
+        }
+    }
     pub(super) fn connected(
         &mut self,
         g: &HexGeometry,
@@ -565,11 +574,20 @@ impl Navigation {
         }
     }
 
-    /// The relaxed reverse search needs legality only. No edge cost,
-    /// exit charge or ZoC projection can affect its hop count.
+    /// Ignore the incoming direction when checking the tile itself.
     #[inline]
     pub(super) fn passable(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
         profile.can_enter(self.edge(p, p, 0), self.embarked(p))
+    }
+
+    /// A best-case approach to this plot has the same route, no river
+    /// crossing, and no domain transition. It cannot cost more than any
+    /// real incoming edge. Keep the shared terrain and entry rules.
+    #[inline]
+    pub(super) fn minimum_entry(&self, profile: &UnitMoveProfile, p: PlotId) -> Option<Mp> {
+        let mut edge = self.edge(p, p, 0);
+        edge.from = edge.from.without_rivers();
+        profile.step(edge, self.embarked(p)).map(|s| s.cost)
     }
 
     #[inline(always)]

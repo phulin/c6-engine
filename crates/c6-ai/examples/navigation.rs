@@ -87,6 +87,7 @@ fn main() {
     for x in (13..60).step_by(6) {
         spawn(b, x, 26 + x % 5);
     }
+    scouts(state.clone(), a);
     let mut rt = SimRuntime::rebuild(&state);
     measure("reach", 10000, |_| {
         movement::reachable_plots(rules, &state, &mut rt, unit).len()
@@ -122,4 +123,56 @@ fn main() {
         )
         .map_or(0, |p| p.len())
     });
+}
+
+/// Four scouts share one observer and one search batch per activation.
+/// The mountain column at x=64 isolates the final strip of land.
+fn scouts(mut state: GameState, actor: PlayerId) {
+    let (rules, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut scout = *w.state().units().iter().next().unwrap().1;
+    for i in 0..w.state().units().slot_count() {
+        w.remove_unit(UnitId::new(i as u32));
+    }
+    scout.kind = ids.scout;
+    scout.movement = MovementPoints::from_whole(3);
+    scout.movement_start = scout.movement;
+    let units = [9, 20, 33, 44].map(|y| {
+        scout.plot = PlotId::new(y * 84 + 36);
+        scout.id = UnitId::NONE;
+        w.spawn_unit(scout)
+    });
+    let mut scratch = movement::SpatialScratch::default();
+    for (label, columns) in [
+        ("scouts / near", 42),
+        ("scouts / far", 60),
+        ("scouts / isolated", 72),
+        ("scouts / explored", 84),
+    ] {
+        let mut w = state.world_mut(&mut log);
+        for y in 0..54 {
+            for x in 0..columns {
+                let p = PlotId::new(y * 84 + x);
+                let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), actor, p);
+                w.remember_plot(actor, p, m);
+            }
+        }
+        let rt = SimRuntime::rebuild(&state);
+        measure(label, 100, |_| {
+            let mut q = movement::SpatialQueries::with_scratch(
+                rules,
+                &state,
+                &rt,
+                actor,
+                std::mem::take(&mut scratch),
+            );
+            let mut sum = 0;
+            for id in units {
+                sum += q.frontier(id).map_or(0, |route| route.len() + 1);
+            }
+            scratch = q.into_scratch(None);
+            sum
+        });
+    }
 }

@@ -1,7 +1,7 @@
 //! Turn-aware A* and bounded tactical reach on the same directed edges.
 use super::{
     NavView,
-    frontier::{Frontiers, borders_fog},
+    frontier::{Bound, Frontiers, borders_fog},
     navigation::Navigation,
     profile::UnitMoveProfile,
     queue::{Dial, Heap},
@@ -172,7 +172,7 @@ pub(super) enum Target<'a> {
 }
 
 struct Query<'a> {
-    hops: Option<&'a [u32]>,
+    field: Option<Bound<'a>>,
     tie_bound: Option<u64>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
@@ -207,15 +207,19 @@ impl Query<'_> {
     fn priority(&self, a: Arrival) -> u64 {
         // Optimistically spend the distance lower bound using the largest
         // possible future refill. A fresh minimum move still spends >= min_edge.
-        let distance = match self.hops {
-            Some(hops) => hops[a.plot.index()],
+        let distance = match self.field {
+            Some(field) => field.quarters(a.plot),
             None => self.goal.map_or(0, |g| self.geom.distance(a.plot, g)),
         };
         self.key(a, distance)
     }
 
     fn key(&self, a: Arrival, distance: u32) -> u64 {
-        let h = distance.saturating_mul(self.min_edge);
+        let h = if self.field.is_some() {
+            Mp::from_quarters(distance).q8()
+        } else {
+            distance.saturating_mul(self.min_edge)
+        };
         let left = a.remaining.q8();
         let (turn, remaining) = if h <= left {
             (a.turn, left - h)
@@ -392,23 +396,41 @@ pub(super) fn run<const SINGLE: bool>(
     } else {
         None
     };
-    let hops = match (fields, frontier) {
+    let field = match (fields, frontier) {
         (Some(fields), Some(seen))
             if !nav.has_portals()
                 && !borders_fog(geom, seen, start)
                 && nav.passable(&profile, start) =>
         {
-            let hops = fields.distances(geom, nav, seen, &profile);
-            if hops[start.index()] == u32::MAX {
+            // A full turn always buys at least one ordinary step. Cap the
+            // lower bound at the smallest possible fresh budget, including
+            // territory changes and the actual first-turn allowance.
+            let mut cap = profile
+                .allowance(false, false)
+                .min(profile.allowance(true, false));
+            if profile.lead.can_embark {
+                cap = cap
+                    .min(profile.allowance(false, true))
+                    .min(profile.allowance(true, true));
+            }
+            if fresh && !remaining.is_zero() {
+                cap = cap.min(remaining);
+            }
+            // A same-surface step without a river costs at most three MP.
+            let cap = cap.min(Mp::from_whole(3)).quarters();
+            if fields.boundary(geom, seen).is_none() {
                 return false;
             }
-            Some(hops)
+            let Some(field) = fields.distances(geom, nav, &profile, start, cap) else {
+                return false;
+            };
+            Some(field)
         }
         _ => None,
     };
     let mut q = Query {
         nav,
-        hops,
+        field,
         tie_bound: None,
         geom,
         profile,
@@ -433,7 +455,7 @@ pub(super) fn run<const SINGLE: bool>(
     if !walk::<SINGLE>(&q, s, origin, capacity, frontier, limit) {
         return false;
     }
-    if hops.is_some()
+    if field.is_some()
         && let Some(&end) = s.results.last()
     {
         // A* supplies the exact best cost. Replay only the labels that

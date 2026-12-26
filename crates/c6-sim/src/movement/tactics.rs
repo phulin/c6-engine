@@ -180,15 +180,21 @@ impl<'a> SpatialQueries<'a> {
             self.last_reach = None;
             return Some(&[]);
         }
+        self.last_path = None;
+        if self.scratch.frontiers.boundary(geom, seen).is_none() {
+            self.last_reach = None;
+            return None;
+        }
         // Dial pops the same turn-zero stops in remaining-MP and insertion
         // order. Keep the completed reach available for the caller's fallback.
         if self.search(u, None, Some(1))
+            && let Some(boundary) = self.scratch.frontiers.boundary(geom, seen)
             && let Some(a) = self
                 .scratch
                 .paths
                 .results
                 .iter()
-                .find(|a| borders_fog(geom, seen, a.plot))
+                .find(|a| boundary.contains(a.plot.index()))
             && self.scratch.paths.path_to_stop(a.plot)
         {
             self.last_reach = None;

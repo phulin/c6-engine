@@ -11,69 +11,193 @@ pub(super) fn borders_fog(g: &HexGeometry, seen: &BitSet, p: PlotId) -> bool {
         .any(|n| n.is_some() && !seen.contains(n.index()))
 }
 
+/// The old map is only a comparison key. Both newly discovered and
+/// newly hidden cells matter when scratch crosses observers or snapshots.
+#[derive(Default)]
+struct Boundary {
+    shape: (u16, u16, bool),
+    previous: BitSet,
+    plots: BitSet,
+    count: usize,
+}
+
+impl Boundary {
+    fn sync(&mut self, g: &HexGeometry, seen: &BitSet) {
+        let shape = (g.width(), g.height(), g.wrap_x());
+        let fresh = self.shape != shape;
+        if fresh {
+            self.shape = shape;
+            self.previous = BitSet::new(seen.len());
+            self.plots = BitSet::new(seen.len());
+            self.count = 0;
+        }
+        let plots = &mut self.plots;
+        let count = &mut self.count;
+        let mut update = |p: PlotId| {
+            let i = p.index();
+            if seen.contains(i) && borders_fog(g, seen, p) {
+                *count += usize::from(plots.insert(i));
+            } else {
+                *count -= usize::from(plots.remove(i));
+            }
+        };
+        if fresh {
+            self.previous
+                .union_diff(seen, |i| update(PlotId::new(i as u32)));
+        } else {
+            self.previous.replace_diff(seen, |i| {
+                let p = PlotId::new(i as u32);
+                update(p);
+                for n in g.neighbors_raw(p) {
+                    if n.is_some() {
+                        update(n);
+                    }
+                }
+            });
+        }
+    }
+}
+
+struct Field {
+    lead: Member,
+    escort: Option<Member>,
+    component: Option<u32>,
+    distance: Vec<u32>,
+    queue: Vec<Vec<PlotId>>,
+    head: u32,
+    pending: usize,
+    cap: u32,
+}
+
 #[derive(Default)]
 pub(super) struct Frontiers {
-    fields: Vec<(Member, Option<Member>, Vec<u32>)>,
-    queue: Vec<PlotId>,
+    boundary: Boundary,
+    synced: bool,
+    fields: Vec<Field>,
     used: usize,
+}
+
+/// Settled distances in quarter MP. An undiscovered tile is at least
+/// as distant as the current queue minimum, even if we stop early.
+#[derive(Clone, Copy)]
+pub(super) struct Bound<'a> {
+    distance: &'a [u32],
+    floor: u32,
+}
+impl Bound<'_> {
+    pub fn quarters(self, p: PlotId) -> u32 {
+        self.distance[p.index()].min(self.floor)
+    }
 }
 
 impl Frontiers {
     pub fn clear(&mut self) {
         self.used = 0;
+        self.synced = false;
     }
 
-    /// A batch borrows one immutable snapshot and has one observer. Movement
-    /// allowances only affect the subsequent forward search.
+    pub fn boundary(&mut self, g: &HexGeometry, seen: &BitSet) -> Option<&BitSet> {
+        if !self.synced {
+            self.boundary.sync(g, seen);
+            self.synced = true;
+        }
+        (self.boundary.count != 0).then_some(&self.boundary.plots)
+    }
+
+    /// Resume the shared reverse search up to the requesting scout. Each
+    /// accepted plot enters the queue at most once per profile and batch.
     pub fn distances(
         &mut self,
         g: &HexGeometry,
         nav: &Navigation,
-        seen: &BitSet,
         profile: &UnitMoveProfile,
-    ) -> &[u32] {
-        if let Some(i) = self.fields[..self.used]
-            .iter()
-            .position(|(lead, escort, _)| (*lead, *escort) == (profile.lead, profile.escort))
-        {
-            return &self.fields[i].2;
-        }
-        let i = self.used;
-        self.used += 1;
-        if self.fields.len() == i {
-            self.fields.push((profile.lead, profile.escort, Vec::new()));
-        }
-        let field = &mut self.fields[i];
-        field.0 = profile.lead;
-        field.1 = profile.escort;
-        let hops = &mut field.2;
-        hops.clear();
-        hops.resize(g.plot_count(), u32::MAX);
-        let queue = &mut self.queue;
-        queue.clear();
-        // Test each destination on its own surface. Relaxing incoming
-        // cliffs, MP, ZoC and transit costs can only shorten the bound.
-        let pass = |p| nav.passable(profile, p);
-        for i in seen.iter_ones() {
-            let p = PlotId::new(i as u32);
-            if borders_fog(g, seen, p) && !nav.conflict(profile, p) && pass(p) {
-                hops[i] = 0;
-                queue.push(p);
+        start: PlotId,
+        cap: u32,
+    ) -> Option<Bound<'_>> {
+        let components = nav.labeled_components(profile);
+        let component = components.get(start.index()).copied().filter(|&id| id != 0);
+        let matches = |field: &Field| {
+            (field.component.is_none() || field.component == component)
+                && field.cap == cap
+                && field.lead == profile.lead
+                && field.escort == profile.escort
+        };
+
+        let i = if let Some(i) = self.fields[..self.used].iter().position(matches) {
+            i
+        } else {
+            let i = self.used;
+            self.used += 1;
+            if i == self.fields.len() {
+                self.fields.push(Field {
+                    lead: profile.lead,
+                    escort: profile.escort,
+                    component,
+                    distance: Vec::new(),
+                    queue: Vec::new(),
+                    head: 0,
+                    pending: 0,
+                    cap,
+                });
             }
-        }
-        let mut head = 0;
-        while head < queue.len() {
-            let p = queue[head];
-            head += 1;
-            let distance = hops[p.index()] + 1;
+            let field = &mut self.fields[i];
+            field.lead = profile.lead;
+            field.escort = profile.escort;
+            field.component = component;
+            field.distance.clear();
+            field.distance.resize(g.plot_count(), u32::MAX);
+            field.queue.resize_with(cap as usize + 1, Vec::new);
+            for q in &mut field.queue {
+                q.clear();
+            }
+            field.cap = cap;
+            field.head = 0;
+            field.pending = 0;
+            for j in self.boundary.plots.iter_ones() {
+                let p = PlotId::new(j as u32);
+                if component.is_none_or(|id| components[j] == id) && !nav.conflict(profile, p) {
+                    field.discover(nav, profile, p);
+                }
+            }
+            i
+        };
+        let field = &mut self.fields[i];
+        while field.distance[start.index()] == u32::MAX {
+            if field.pending == 0 {
+                return None;
+            }
+            let bucket = (field.head % (field.cap + 1)) as usize;
+            let Some(p) = field.queue[bucket].pop() else {
+                field.head += 1;
+                continue;
+            };
+            field.pending -= 1;
             for n in g.neighbors_raw(p) {
-                if n.is_some() && hops[n.index()] == u32::MAX && pass(n) {
-                    hops[n.index()] = distance;
-                    queue.push(n);
+                if n.is_some() && field.distance[n.index()] == u32::MAX {
+                    field.discover(nav, profile, n);
                 }
             }
         }
-        hops
+        Some(Bound {
+            distance: &field.distance,
+            floor: field.head,
+        })
+    }
+}
+
+impl Field {
+    /// Schedule p at distance(p) + entry(p). When popped, that is the
+    /// distance offered to *every* predecessor. Offers are nondecreasing,
+    /// so the first one fixes the distance without a decrease-key.
+    #[inline]
+    fn discover(&mut self, nav: &Navigation, profile: &UnitMoveProfile, p: PlotId) {
+        let Some(cost) = nav.minimum_entry(profile, p) else {
+            return;
+        };
+        self.distance[p.index()] = self.head;
+        let due = self.head + cost.quarters().min(self.cap);
+        self.queue[(due % (self.cap + 1)) as usize].push(p);
+        self.pending += 1;
     }
 }
 
@@ -87,16 +211,50 @@ mod tests {
             search::{self, PathScratch, Target},
         },
     };
-    use c6_core::{PlayerId, RouteTier};
+    use c6_core::{Direction, MovementPoints as Mp, PlayerId, RouteTier};
     use c6_rules::{Terrain, stock_rules};
     use c6_state::DeltaLog;
+
+    #[test]
+    fn boundary_tracks_discovery_rollback_and_different_wrapped_maps() {
+        let mut index = Frontiers::default();
+        for (width, height, wrap) in [
+            (12, 8, false),
+            (12, 8, true),
+            (8, 12, true),
+            (16, 10, false),
+        ] {
+            let g = HexGeometry::new(width, height, wrap);
+            let mut seen = BitSet::new(g.plot_count());
+            for step in 0..=2 * g.plot_count() + 1 {
+                if step < g.plot_count() {
+                    seen.insert(step);
+                } else if step == 2 * g.plot_count() + 1 {
+                    for i in (0..g.plot_count()).step_by(3) {
+                        seen.insert(i);
+                    }
+                } else if step > g.plot_count() {
+                    seen.remove(step - 1 - g.plot_count());
+                }
+                index.clear();
+                let actual = index.boundary(&g, &seen);
+                let mut expected = BitSet::new(seen.len());
+                for i in seen.iter_ones() {
+                    if borders_fog(&g, &seen, PlotId::new(i as u32)) {
+                        expected.insert(i);
+                    }
+                }
+                assert_eq!(actual, (expected.count_ones() != 0).then_some(&expected));
+            }
+        }
+    }
 
     #[test]
     fn reverse_bounds_and_dial_match_unbounded_dijkstra_including_waypoints() {
         let (rules, ids) = stock_rules();
         let actor = PlayerId::new(0);
         let mut counts = [0; 4];
-        for seed in 1..=12 {
+        for seed in 1..=24 {
             let sim = Simulator::new_stock(MatchConfig {
                 map_seed: seed,
                 profile: MapProfile::Custom {
@@ -125,8 +283,24 @@ mod tests {
                     .in_radius(center, n)
                     .map(|(p, _)| p)
                     .collect();
+                if seed > 12 && seed % 2 == 1 {
+                    w.player_mut(actor)
+                        .unwrap()
+                        .techs
+                        .insert(ids.shipbuilding.index());
+                }
                 for p in plots {
-                    if seed % 3 == 0 {
+                    if seed > 12 {
+                        if p.index() % 3 == 0 {
+                            w.set_river(p, Direction::East);
+                        }
+                        if p.index() % 5 == 0 {
+                            w.set_cliff(p, Direction::NorthEast);
+                        }
+                        if p.index() % 7 < 3 {
+                            w.set_route(p, RouteTier::Modern);
+                        }
+                    } else if seed % 3 == 0 {
                         w.set_route(p, RouteTier::Railroad);
                     }
                     if seed % 4 == 0 {
@@ -146,6 +320,12 @@ mod tests {
                 for &unit in &units {
                     w.edit_unit(unit, |u| {
                         u.kind = if seed % 4 == 0 { ids.galley } else { ids.scout };
+                        if seed > 12 {
+                            // A fractional fresh pool can still enter an
+                            // expensive first hex. Test below one quarter too.
+                            u.movement = Mp::from_q8(13 + 71 * (seed as u32 % 7));
+                            u.movement_start = u.movement;
+                        }
                     });
                 }
                 let rt = SimRuntime::rebuild(&state);
@@ -164,6 +344,10 @@ mod tests {
                         usize::MAX,
                     );
                     let expected = success.then_some(paths.results.as_slice());
+                    if seed > 12 {
+                        // Prepare component labels before searching.
+                        let _ = q.route(unit, PlotId::new(0));
+                    }
                     let actual = q.frontier(unit);
                     assert_eq!(actual, expected, "seed {seed}, radius {n}, unit {unit:?}");
                     counts[match actual {
