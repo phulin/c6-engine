@@ -269,7 +269,7 @@ impl NpcAiState {
                     owner: actor,
                     unit,
                     camp,
-                    report: None,
+                    report: tribe.report.map(|r| (r.city, r.plot)),
                 });
             }
         }

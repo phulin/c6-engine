@@ -3,8 +3,8 @@
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
-use c6_sim::RaidOrder;
 use c6_sim::{Command, movement::SpatialQueries};
+use c6_sim::{MovementOrder, RaidOrder};
 use c6_state::{Expedition, ExpeditionProgress, ScoutReport, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
@@ -56,16 +56,67 @@ impl RaidPhase {
 
 impl NpcAiState {
     pub(super) fn tribe_command(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+        // An eliminated member or a captured target can invalidate a
+        // batch between *steps*, including after a mid-turn checkpoint.
+        let mut changed = false;
+        self.operations.retain_mut(|op| {
+            let RaidCity {
+                owner,
+                target_city,
+                units,
+                ..
+            } = op
+            else {
+                return true;
+            };
+            if *owner != v.actor() {
+                return true;
+            }
+            let n = units.len();
+            units.retain(|&id| {
+                v.own_unit(id).is_some_and(|u| {
+                    u.tribe.is_none_or(|tribe| {
+                        v.own_tribe(tribe)
+                            .and_then(|t| t.expedition.as_ref())
+                            .is_some_and(|e| {
+                                e.target.city == *target_city && e.members.contains(&id)
+                            })
+                    })
+                })
+            });
+            changed |= units.len() != n;
+            !units.is_empty()
+        });
+        if changed {
+            self.activation.replan();
+        }
         for (id, t) in v.own_tribes() {
-            if let Some(u) = v.own_unit(t.scout)
-                && let Some(Scout { report, .. }) = self
+            if let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) {
+                let live = t.report.map(|r| (r.city, r.plot));
+                if let Some(Scout { report, .. }) = self
                     .operations
                     .iter_mut()
-                    .find(|op| matches!(op, Scout { unit, .. } if *unit == u.id))
-            {
-                let live = t.report.map(|r| (r.city, r.plot));
-                if live != *report {
-                    *report = live;
+                    .find(|op| matches!(op,Scout{unit,..} if *unit==u.id))
+                {
+                    if *report != live {
+                        *report = live;
+                        self.activation.replan();
+                    }
+                } else if live.is_some()
+                    || !t
+                        .expedition
+                        .as_ref()
+                        .is_some_and(|e| e.members.contains(&u.id))
+                {
+                    self.operations.insert(
+                        0,
+                        Scout {
+                            owner: v.actor(),
+                            unit: u.id,
+                            camp: t.camp,
+                            report: live,
+                        },
+                    );
                     self.activation.replan();
                 }
                 if live.is_some() && v.distance(u.plot, t.camp) <= 1 {
@@ -95,6 +146,30 @@ impl NpcAiState {
                     }
                 } else {
                     self.assign(v, e.target, &e.members, phase);
+                }
+                // Make Formation runs at the rally, on the march and
+                // under siege. Its stock melee partner joins the ram.
+                if e.assault {
+                    use c6_rules::barbarians::RecruitTag;
+                    let candidates = |tag| {
+                        e.members
+                            .iter()
+                            .filter_map(|&uid| v.own_unit(uid))
+                            .filter(move |u| {
+                                u.escort.is_none()
+                                    && v.rules().unit(u.kind).recruit_tags.contains(tag)
+                            })
+                    };
+                    if let Some(charge) = candidates(RecruitTag::BatteringRam).next()
+                        && let Some(guard) =
+                            candidates(RecruitTag::Melee).find(|g| v.can_escort(g.id, charge.id))
+                    {
+                        self.activation.replan();
+                        return Some(Command::Movement(MovementOrder::Escort {
+                            guard: guard.id,
+                            charge: charge.id,
+                        }));
+                    }
                 }
                 if v.expedition_at_objective(id) {
                     return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
@@ -145,7 +220,7 @@ impl NpcAiState {
             }
         }
         self.operations
-            .retain(|op| !matches!(op, Scout { unit, .. } if recruits.contains(unit)));
+            .retain(|op| !matches!(op, Scout { unit, report:None, .. } if recruits.contains(unit)));
         self.operations.push(RaidCity {
             owner: v.actor(),
             target_city: target.city,

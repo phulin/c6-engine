@@ -1,6 +1,8 @@
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
 #[path = "raids/rampage.rs"]
 mod rampage;
+#[path = "raids/scouting.rs"]
+mod scouting;
 use super::*;
 use c6_ai::NpcDriver;
 use c6_core::{Rng, TribeId};

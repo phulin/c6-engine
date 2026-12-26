@@ -727,8 +727,20 @@ impl Navigation {
         } else {
             profile.step(self.edge(from, to, dir), embarked)?
         };
-        let sea = step.next_embarked || profile.lead.domain == Domain::Sea;
-        step.triggers_zoc = profile.zoc
+        step.triggers_zoc = self.in_control_zone(profile, to, step.next_embarked);
+        Some(step)
+    }
+
+    #[inline]
+    pub(super) fn in_control_zone(
+        &self,
+        profile: &UnitMoveProfile,
+        to: PlotId,
+        embarked: bool,
+    ) -> bool {
+        let i = to.index();
+        let sea = embarked || profile.lead.domain == Domain::Sea;
+        profile.zoc
             && if profile.lead.stack & c6_rules::UnitDef::PRIMARY == 0 {
                 self.site_zoc.contains(i)
                     || (!sea
@@ -741,8 +753,7 @@ impl Navigation {
                 self.sea_zoc.contains(i)
             } else {
                 self.land_zoc.contains(i)
-            };
-        Some(step)
+            }
     }
 }
 

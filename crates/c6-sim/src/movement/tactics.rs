@@ -199,6 +199,26 @@ impl<'a> SpatialQueries<'a> {
         crate::world::barbarians::raids::advance(self.state, self.actor, id, Some(self))
     }
 
+    /// Current position only, using the same observed control layer as reach.
+    pub fn in_enemy_zone_of_control(&mut self, unit: UnitId) -> bool {
+        let Some(u) = self.own(unit) else {
+            return false;
+        };
+        let Some(profile) = super::profile::UnitMoveProfile::new(self.rules, self.state, u) else {
+            return false;
+        };
+        self.observe();
+        let nav = &mut self.scratch.nav;
+        nav.prepare(
+            self.rules,
+            self.state,
+            self.actor,
+            NavView::Observed(self.actor),
+        )
+        .is_some()
+            && nav.in_control_zone(&profile, u.plot, u.embarked)
+    }
+
     pub fn reach(&mut self, unit: UnitId, turns: u8) -> &[Arrival] {
         let Some(u) = self.own(unit) else {
             return &[];

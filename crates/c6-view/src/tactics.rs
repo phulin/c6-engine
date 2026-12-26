@@ -1,6 +1,11 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    /// Explore the ordinary sight footprint from a known tile using only
+    /// remembered obstructions. This does not reveal or update any plots.
+    pub fn projected_sight(&self, unit: UnitId, from: PlotId, visit: impl FnMut(PlotId)) {
+        c6_sim::visibility::projected_sight(self.rules, self.state, self.actor, unit, from, visit)
+    }
     /// Whether an owned district is cut off from garrison healing by enemy troops.
     pub fn is_besieged(&self, id: c6_core::DistrictId) -> Option<bool> {
         let d = self.state.districts().get(id)?;

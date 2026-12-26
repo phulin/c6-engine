@@ -1,8 +1,10 @@
 //! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
+mod forecast;
 #[cfg(test)]
 mod oracle;
 mod rays;
+pub use forecast::projected_sight;
 pub(crate) mod units;
 use crate::progression::ages::exploration::Discoveries;
 use crate::runtime::SimRuntime;
