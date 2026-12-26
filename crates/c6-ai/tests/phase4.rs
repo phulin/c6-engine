@@ -944,3 +944,6 @@ mod movement;
 
 #[path = "phase4/culture.rs"]
 mod culture;
+
+#[path = "phase4/map.rs"]
+mod map;

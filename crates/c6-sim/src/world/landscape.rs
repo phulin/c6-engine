@@ -1,0 +1,203 @@
+//! Deterministic hydrology, terrain features and start scoring. Only the
+//! map random stream is consumed, before any players are activated.
+use c6_core::{BitSet, EntityId, NaturalWonderKind, PlotId};
+use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_state::{Board, WorldMut};
+
+fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
+    b.geometry()
+        .neighbors_raw(p)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+}
+
+pub fn lakes(world: &mut WorldMut<'_>) {
+    let n = world.state().board().plot_count();
+    let mut inland: Vec<_> = (0..n)
+        .map(PlotId::from_index)
+        .filter(|&p| {
+            let b = world.state().board();
+            b.is_passable_land(p)
+                && !b.is_hills(p)
+                && neighbors(b, p).count() == 6
+                && neighbors(b, p).all(|q| !b.terrain(q).is_water())
+        })
+        .collect();
+    world.map_rng().shuffle(&mut inland);
+    let mut chosen = Vec::new();
+    for p in inland {
+        if chosen.len() >= n / 550 {
+            break;
+        }
+        if chosen
+            .iter()
+            .any(|&q| world.state().board().geometry().distance(p, q) < 6)
+        {
+            continue;
+        }
+        world.set_terrain(p, Terrain::Coast, false);
+        world.set_feature(p, Feature::None);
+        chosen.push(p);
+    }
+    // Include small basins already present in the elevation field.
+    let mut seen = BitSet::new(n);
+    let mut basin = Vec::new();
+    for p in (0..n).map(PlotId::from_index) {
+        let b = world.state().board();
+        if !b.terrain(p).is_water() || !seen.insert(p.index()) {
+            continue;
+        }
+        basin.clear();
+        basin.push(p);
+        let mut i = 0;
+        let mut edge = false;
+        while i < basin.len() {
+            let q = basin[i];
+            edge |= neighbors(b, q).count() < 6;
+            for adjacent in neighbors(b, q) {
+                if b.terrain(adjacent).is_water() && seen.insert(adjacent.index()) {
+                    basin.push(adjacent)
+                }
+            }
+            i += 1;
+        }
+        if !edge && basin.len() <= 10 {
+            for &q in &basin {
+                world.set_terrain(q, Terrain::Coast, false);
+                world.set_feature(q, Feature::Lake);
+            }
+        }
+    }
+}
+
+pub fn features(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+    let n = world.state().board().plot_count();
+    let mut mountains = Vec::new();
+    for p in (0..n).map(PlotId::from_index) {
+        let b = world.state().board();
+        if b.terrain(p) == Terrain::Mountain {
+            mountains.push(p)
+        } else if b.has_any_river(p)
+            && !b.is_hills(p)
+            && matches!(
+                b.terrain(p),
+                Terrain::Grassland | Terrain::Plains | Terrain::Desert
+            )
+            && !matches!(b.feature(p), Feature::Oasis | Feature::Marsh)
+        {
+            world.set_feature(p, Feature::Floodplains);
+        }
+    }
+    world.map_rng().shuffle(&mut mountains);
+    let count = if n >= 3000 {
+        5
+    } else if n >= 900 {
+        2
+    } else {
+        1
+    };
+    let mut wonders = Vec::new();
+    for &p in &mountains {
+        if wonders.len() >= count || wonders.len() >= rules.natural_wonders.len() {
+            break;
+        }
+        let b = world.state().board();
+        if wonders.iter().any(|&q| b.geometry().distance(p, q) < 4) {
+            continue;
+        }
+        let kind = NaturalWonderKind::new(wonders.len() as u16);
+        world.set_natural_wonder(p, kind);
+        if rules.natural_wonders[kind.index()].volcano {
+            world.set_feature(p, Feature::Volcano);
+        }
+        wonders.push(p);
+    }
+    let mut volcanoes = 0;
+    for p in mountains {
+        if volcanoes >= n / 450 {
+            break;
+        }
+        if world.state().board().natural_wonder(p).is_some() {
+            continue;
+        }
+        world.set_feature(p, Feature::Volcano);
+        volcanoes += 1;
+        for q in world
+            .state()
+            .board()
+            .geometry()
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            let b = world.state().board();
+            if b.is_passable_land(q) && b.feature(q) == Feature::None {
+                world.set_feature(q, Feature::VolcanicSoil);
+                break;
+            }
+        }
+    }
+}
+
+fn fertility(b: &Board, plot: PlotId) -> i32 {
+    let mut score = if b.has_fresh_water(plot) {
+        10
+    } else if b.is_coastal_land(plot) {
+        5
+    } else {
+        0
+    };
+    let mut food = 0;
+    let mut production = 0;
+    for p in neighbors(b, plot) {
+        if b.is_passable_land(p) {
+            score += 1;
+            let y = b.terrain(p).base_yields() + b.feature(p).yields_on(b.terrain(p));
+            food += y.food / 100;
+            production += y.production / 100 + i32::from(b.is_hills(p));
+        }
+        score += 2 * i32::from(b.resource(p).is_some());
+        if b.feature(p) == Feature::Volcano {
+            score -= 5;
+        }
+    }
+    score + food.min(10) + production.min(6)
+}
+
+/// Keep the shuffled order for ties and distribute majors across continents.
+/// Relax spacing only when higher-priority placements exhaust candidates.
+pub fn starts(
+    b: &Board,
+    candidates: &[PlotId],
+    majors: usize,
+    total: usize,
+    continents: u8,
+) -> Vec<PlotId> {
+    let mut ranked = candidates.to_vec();
+    ranked.sort_by_cached_key(|&p| std::cmp::Reverse(fertility(b, p)));
+    let mut starts = Vec::with_capacity(total);
+    let g = b.geometry();
+    let sep = (u32::from(g.width().min(g.height())) / 3).clamp(5, 14);
+    for i in 0..total {
+        let desired = 1 + (i % usize::from(continents)) as u8;
+        let spacing = if i < majors { sep } else { 5 };
+        let mut selected = None;
+        for min in (4..=spacing).rev() {
+            let eligible = |p: PlotId| starts.iter().all(|&s| g.distance(p, s) >= min);
+            selected = ranked
+                .iter()
+                .copied()
+                .find(|&p| b.continent(p) == desired && eligible(p))
+                .or_else(|| ranked.iter().copied().find(|&p| eligible(p)));
+            if selected.is_some() {
+                break;
+            }
+        }
+        if let Some(p) = selected {
+            starts.push(p)
+        } else {
+            break;
+        }
+    }
+    starts
+}

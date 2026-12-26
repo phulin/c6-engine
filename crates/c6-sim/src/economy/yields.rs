@@ -22,7 +22,12 @@ pub fn plot_yields(
     if b.is_hills(plot) {
         y.production += 100;
     }
-    y += b.feature(plot).yield_delta();
+    y += b.feature(plot).yields_on(b.terrain(plot));
+    for n in b.geometry().neighbors_raw(plot).into_iter().filter_map(PlotId::into_option) {
+        if let Some(w) = b.natural_wonder(n).and_then(|k|rules.natural_wonders.get(k.index())) {
+            y+=w.adjacent;
+        }
+    }
 
     if let Some(res_kind) = b.resource(plot) {
         let res = rules.resource(res_kind);

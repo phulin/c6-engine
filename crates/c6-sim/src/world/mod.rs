@@ -2,6 +2,8 @@
 //! and world objects (rivers, resources, barbarian camps, tribal villages).
 //! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
 
+mod landscape;
+
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
@@ -10,7 +12,11 @@ use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Un
 pub enum MapProfile {
     DuelPangaea,
     StandardContinents,
-    Custom { width: u16, height: u16, wrap_x: bool },
+    Custom {
+        width: u16,
+        height: u16,
+        wrap_x: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -127,7 +133,13 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
                     Terrain::Plains
                 };
                 world.set_terrain(plot, terrain, is_hills);
-                elevation[idx] = if is_mountain { 4 } else if is_hills { 3 } else { 2 };
+                elevation[idx] = if is_mountain {
+                    4
+                } else if is_hills {
+                    3
+                } else {
+                    2
+                };
 
                 // Place features on passable land.
                 if terrain.is_passable_land() {
@@ -175,13 +187,16 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
         world.set_terrain(p, Terrain::Coast, false);
     }
 
-    // 2. Carve simple deterministic rivers from interior high tiles toward coast.
+    landscape::lakes(&mut world);
+
+    // 2. Trace short river segments from distinct land sources.
+    let mut sources: Vec<_> = (0..plot_count)
+        .map(PlotId::from_index)
+        .filter(|&p| world.state().board().is_passable_land(p))
+        .collect();
+    world.map_rng().shuffle(&mut sources);
     let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
-    for _ in 0..river_count {
-        let mut cur = PlotId::from_index(world.map_rng().below(plot_count as u32) as usize);
-        if !world.state().board().is_passable_land(cur) {
-            continue;
-        }
+    for mut cur in sources.into_iter().take(river_count) {
         for _ in 0..8 {
             let dir = Direction::ALL[world.map_rng().below(6) as usize];
             if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
@@ -193,6 +208,7 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
             }
         }
     }
+    landscape::features(rules, &mut world);
     world.recompute_fresh_water();
 
     // 3. Scatter resources deterministically.
@@ -225,7 +241,6 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
 
     // 4. Create Players: Major Civs, City-States, and Barbarian player.
     let total_settled = cfg.major_players as usize + cfg.city_states as usize;
-    let mut start_plots: Vec<PlotId> = Vec::with_capacity(total_settled);
 
     // Pick well-spaced fertile land start positions.
     let mut candidates: Vec<PlotId> = (0..plot_count)
@@ -237,39 +252,18 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
         .collect();
     world.map_rng().shuffle(&mut candidates);
 
-    let min_major_sep = (width.min(height) as u32 / 3).clamp(5, 14);
-    for &cand in &candidates {
-        if start_plots.len() >= total_settled {
-            break;
-        }
-        let min_sep = if start_plots.len() < cfg.major_players as usize {
-            min_major_sep
-        } else {
-            5
-        };
-        if start_plots
-            .iter()
-            .all(|&s| world.state().board().geometry().distance(s, cand) >= min_sep)
-        {
-            start_plots.push(cand);
-        }
-    }
-    // Fallback if small custom map couldn't satisfy spacing.
-    if start_plots.len() < total_settled {
-        for &cand in &candidates {
-            if start_plots.len() >= total_settled {
-                break;
-            }
-            if start_plots
-                .iter()
-                .all(|&s| world.state().board().geometry().distance(s, cand) >= 4)
-            {
-                start_plots.push(cand);
-            }
-        }
-    }
+    let start_plots = landscape::starts(
+        world.state().board(),
+        &candidates,
+        cfg.major_players as usize,
+        total_settled,
+        continents,
+    );
 
-    let spawn_unit = |world: &mut c6_state::WorldMut<'_>, owner: PlayerId, kind: c6_core::UnitKind, plot: PlotId| {
+    let spawn_unit = |world: &mut c6_state::WorldMut<'_>,
+                      owner: PlayerId,
+                      kind: c6_core::UnitKind,
+                      plot: PlotId| {
         let def = rules.unit(kind);
         let mp = MovementPoints::from_whole(def.base_movement as u32);
         world.spawn_unit(Unit {

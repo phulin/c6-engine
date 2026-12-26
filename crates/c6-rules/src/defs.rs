@@ -190,6 +190,8 @@ pub enum Feature {
     Oasis = 6,
     Reef = 7,
     VolcanicSoil = 8,
+    Lake = 9,
+    Volcano = 10,
 }
 
 impl Feature {
@@ -219,6 +221,14 @@ impl Feature {
     }
 
     #[inline]
+    pub const fn yields_on(self, terrain: Terrain) -> Yields {
+        match (self, terrain) {
+            (Self::Floodplains, Terrain::Grassland | Terrain::Plains) => Yields::ZERO,
+            _ => self.yield_delta(),
+        }
+    }
+
+    #[inline]
     pub const fn yield_delta(self) -> Yields {
         match self {
             Self::Woods => Yields::whole(0, 1, 0, 0, 0, 0),
@@ -228,7 +238,7 @@ impl Feature {
             Self::Oasis => Yields::whole(3, 0, 1, 0, 0, 0),
             Self::Reef => Yields::whole(1, 1, 0, 0, 0, 0),
             Self::VolcanicSoil => Yields::whole(1, 1, 0, 0, 0, 0),
-            Self::None | Self::Ice => Yields::ZERO,
+            Self::None | Self::Ice | Self::Lake | Self::Volcano => Yields::ZERO,
         }
     }
 }
@@ -665,6 +675,8 @@ pub struct ProjectDef {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
     #[serde(default)]
+    pub natural_wonders: Vec<NaturalWonderDef>,
+    #[serde(default)]
     pub global_modifiers: Vec<ModifierDef>,
     pub feature_removal: Vec<(Feature, HarvestDef)>,
     pub name: String,
@@ -782,4 +794,11 @@ impl WorkKind {
             Self::Artifact => (Yields::whole(0,0,0,0,3,0),3),
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NaturalWonderDef {
+    pub name: String,
+    pub volcano: bool,
+    pub adjacent: Yields,
 }

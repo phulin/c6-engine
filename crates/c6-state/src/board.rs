@@ -226,7 +226,7 @@ impl Board {
             .neighbors_raw(plot)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .any(|n| self.terrain(n) == Terrain::Coast)
+            .any(|n| self.terrain(n) == Terrain::Coast && self.feature(n)!=Feature::Lake)
     }
 
     #[inline]
@@ -257,7 +257,7 @@ impl Board {
                 .neighbors_raw(p)
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .any(|n| self.feature[n.index()] == Feature::Oasis);
+                .any(|n| matches!(self.feature[n.index()], Feature::Oasis | Feature::Lake));
             if adj_oasis {
                 self.fresh_water.insert(i);
             }

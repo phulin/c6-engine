@@ -192,6 +192,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut r = Ruleset {
         name: "Gathering Storm Core".into(),
         boost_percent: 40,
+        natural_wonders: [
+            ("Mount Kilimanjaro", true, Yields::whole(2,0,0,0,0,0)),
+            ("Matterhorn", false, Yields::whole(0,0,0,0,1,0)),
+            ("Mount Vesuvius", true, Yields::whole(0,1,0,0,0,0)),
+            ("Mount Everest", false, Yields::whole(0,0,0,0,0,1)),
+            ("Tsingy de Bemaraha", false, Yields::whole(0,0,0,1,1,0)),
+        ].into_iter().map(|(name,volcano,adjacent)|NaturalWonderDef { name:name.into(),volcano,adjacent }).collect(),
         ..Ruleset::default()
     };
 
