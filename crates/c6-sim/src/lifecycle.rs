@@ -1,6 +1,7 @@
 //! Entity lifecycle transitions: city founding, player defeat, and victory evaluation.
 
 pub mod ownership;
+mod structures;
 
 use crate::economy;
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
@@ -81,7 +82,7 @@ pub fn apply_found_city(
         .state()
         .players()
         .get(actor)
-        .is_some_and(|p| p.original_capital.is_none());
+        .is_some_and(|p| p.kind != PlayerKind::FreeCities && p.original_capital.is_none());
 
     // Claim center + unowned ring-1 plots.
     let mut territory = Vec::with_capacity(7);

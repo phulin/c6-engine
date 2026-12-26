@@ -99,6 +99,8 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 
 | Rule | Reference to check | Regression tests |
 | --- | --- | --- |
+| District costs | Player district pricing, specialty counts, cost escalation and build queue repair progress | [Discount refresh, cost locks and repair rounding](crates/c6-ai/tests/phase4/district_cost.rs) |
+| City capture | City transfers, population after conquest and capital relocation | [Districts, buildings, Palace works and population](crates/c6-ai/tests/phase4/city_transfer.rs) |
 | Loyalty and cultural transfers | `City::CulturalIdentity`, `Player::TurnManager`, `City::BuildQueue` and the expansion project tables | [Pressure, rejection, garrisons and Bread and Circuses](crates/c6-ai/tests/phase4/loyalty.rs) |
 | Policy availability | `Player::Culture` and the expansion policy and removal tables. Deleting a type also deletes the corresponding policy. | [Card removals, obsolescence and slots](crates/c6-ai/tests/phase4/policies.rs) |
 | Concealed units | `Unit::Sight::Manager`, player visibility and the `CLASS_REVEAL_STEALTH` tags | [Observer domain and adjacency](crates/c6-ai/tests/phase4/sight.rs) |

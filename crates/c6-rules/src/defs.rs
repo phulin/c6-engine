@@ -567,6 +567,12 @@ pub enum DistrictCost {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
     #[serde(default)]
+    pub replaces: Option<DistrictKind>,
+    #[serde(default)]
+    pub removed_on_capture: bool,
+    #[serde(default)]
+    pub repeatable: bool,
+    #[serde(default)]
     pub pricing: DistrictCost,
     pub internal_only: bool,
     pub unique: bool,
@@ -606,6 +612,8 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    #[serde(default)]
+    pub replaces: Option<BuildingKind>,
     pub work_slots: u8,
     pub work_type: Option<WorkKind>,
     pub person_points: Option<(GreatPersonClass, u8)>,

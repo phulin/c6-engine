@@ -125,44 +125,23 @@ fn transfer_with_identity(
     loyalty: i16,
 ) {
     let old = world.state().cities().get(city).unwrap().owner;
-    let old_capital = world.state().players().get(recipient).unwrap().capital;
+    let lost_capital = world
+        .state()
+        .players()
+        .get(old)
+        .is_some_and(|p| p.capital == city);
+    // Placement refreshes prices before the transferred sites are restored.
+    economy::district_cost::refresh_all(rules, world, recipient);
     world.transfer_city(city, recipient);
-    crate::traits::acquired(rules, world, recipient, city);
+
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
         c.power_supplied = 0;
         c.queue.clear();
         c.production_overflow = 0;
     });
-    // Palaces follow capitals. Recapturing a founding capital can also move
-    // the recipient's palace back from a provisional seat.
-    if let Some(palace) = rules.buildings.iter().find(|b| b.palace).map(|b| b.kind) {
-        for id in [city, old_capital] {
-            if let Some(c) = world.state().cities().get(id)
-                && c.has_building(palace)
-                && world.state().players().get(c.owner).unwrap().capital != id
-            {
-                world.edit_city(id, |c| {
-                    c.buildings.remove(palace.index());
-                    c.pillaged_buildings.remove(palace.index());
-                });
-            }
-        }
-        for owner in [old, recipient] {
-            let p = world.state().players().get(owner).unwrap();
-            if let Some(cap) = world.state().cities().get(p.capital) {
-                if matches!(p.kind, PlayerKind::Major | PlayerKind::CityState) {
-                    if !cap.has_building(palace) {
-                        world.add_city_building(p.capital, palace);
-                    }
-                } else if cap.has_building(palace) {
-                    world.edit_city(p.capital, |c| {
-                        c.buildings.remove(palace.index());
-                    });
-                }
-            }
-        }
-    }
+    super::structures::transfer(rules, world, city, old, lost_capital);
+    crate::traits::acquired(rules, world, recipient, city);
 }
 
 // Displace the former garrison to the nearest legal tile, breaking ties by plot ID.

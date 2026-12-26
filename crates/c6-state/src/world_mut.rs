@@ -4,6 +4,7 @@
 
 mod air;
 mod player;
+mod structures;
 pub use player::PlayerEdit;
 mod orders;
 mod trade;
@@ -16,9 +17,8 @@ use crate::{
     game::GameState,
 };
 use c6_core::{
-    BeliefId, BuildingKind, CityId, Direction, DistrictId, EntityId, ImprovementKind,
-    NaturalWonderKind, PlayerId, PlotId, ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId,
-    UnitId, WonderKind,
+    BeliefId, CityId, Direction, DistrictId, EntityId, ImprovementKind, NaturalWonderKind,
+    PlayerId, PlotId, ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::{Era, Feature, GreatPersonClass, Terrain};
 
@@ -387,12 +387,14 @@ impl<'a> WorldMut<'a> {
         }
         if let Some(p) = self.state.players.get_mut(owner) {
             p.cities.push(id);
-            if p.capital.is_none() {
-                p.capital = id;
-            }
-            if p.original_capital.is_none() {
-                p.original_capital = id;
+            if p.cities.len() == 1 {
                 p.home_continent = Some(self.state.board.continent(plot));
+                if p.kind != crate::PlayerKind::FreeCities {
+                    p.capital = id;
+                    if p.original_capital.is_none() {
+                        p.original_capital = id;
+                    }
+                }
             }
         }
         self.deltas.push(Delta::CityFounded { id, owner, plot });
@@ -444,26 +446,6 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
-    pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
-        let city = self.state.cities.get_mut(city_id).expect("live city");
-        if city.has_operating_building(kind) {
-            city.pillaged_buildings.insert(kind.index());
-            self.deltas.push(Delta::CityBuildingsChanged {
-                id: city_id,
-                owner: city.owner,
-            });
-        }
-    }
-
-    pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
-        let city = self.state.cities.get_mut(city_id).expect("live city");
-        let owner = city.owner;
-        city.buildings.insert(kind.index());
-        city.pillaged_buildings.remove(kind.index());
-        self.deltas
-            .push(Delta::CityBuildingsChanged { id: city_id, owner });
-    }
-
     pub fn set_pending_capture(&mut self, pending: Option<crate::PendingCapture>) {
         if let Some(capture) = pending.or(self.state.pending_capture) {
             self.deltas
@@ -476,7 +458,18 @@ impl<'a> WorldMut<'a> {
         if let Some(p) = self.state.players.get_mut(owner) {
             p.cities.retain(|&cid| cid != city_id);
             if p.capital == city_id {
-                p.capital = p.cities.first().copied().unwrap_or(CityId::NONE);
+                // FindandMovetoNewCapital keeps the first city in a population tie.
+                let mut highest = 0;
+                p.capital = CityId::NONE;
+                for &id in &p.cities {
+                    if let Some(c) = self.state.cities.get(id)
+                        && !c.occupied
+                        && c.population > highest
+                    {
+                        p.capital = id;
+                        highest = c.population;
+                    }
+                }
             }
             for assignment in &mut p.governor_assignments {
                 if *assignment == city_id {
@@ -524,8 +517,11 @@ impl<'a> WorldMut<'a> {
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
             new_p.alive = true;
-            if new_p.capital.is_none() || new_p.original_capital == city_id {
-                new_p.capital = city_id;
+            if new_p.cities.len() == 1 {
+                new_p.home_continent = Some(self.state.board.continent(plot));
+                if new_p.kind != crate::PlayerKind::FreeCities {
+                    new_p.capital = city_id;
+                }
             }
         }
         self.deltas.push(Delta::CityOwnerChanged {
@@ -585,70 +581,6 @@ impl<'a> WorldMut<'a> {
             plot: city.plot,
         });
         Some(city)
-    }
-
-    pub fn insert_district(&mut self, mut district: District) -> DistrictId {
-        let id = DistrictId::from_index(self.state.districts.slot_count());
-        district.id = id;
-        let city_id = district.city;
-        let plot = district.plot;
-        if district.completed {
-            self.deltas.push(Delta::SightGeometryChanged);
-        }
-        let inserted = self.state.districts.insert(district);
-        debug_assert_eq!(id, inserted);
-        self.state.board.district[plot.index()] = id;
-        let owner = {
-            let city = self.state.cities.get_mut(city_id).expect("live city");
-            city.districts.push(id);
-            city.owner
-        };
-        self.deltas.push(Delta::DistrictChanged {
-            id,
-            city: city_id,
-            owner,
-            plot,
-        });
-        id
-    }
-
-    pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
-        if let Some(d) = self.state.districts.get_mut(id) {
-            let city = d.city;
-            let plot = d.plot;
-            let height = (d.kind, d.completed);
-            f(d);
-            if height != (d.kind, d.completed) {
-                self.deltas.push(Delta::SightGeometryChanged);
-            }
-            if d.pillaged {
-                self.destroy_base(Base::Aerodrome(id));
-            }
-            let owner = self
-                .state
-                .cities
-                .get(city)
-                .map_or(PlayerId::NONE, |c| c.owner);
-            self.deltas.push(Delta::DistrictChanged {
-                id,
-                city,
-                owner,
-                plot,
-            });
-        }
-    }
-
-    pub fn complete_wonder(&mut self, kind: WonderKind, city_id: CityId, plot: PlotId) {
-        self.state.wonders_built[kind.index()] = city_id;
-        self.state.board.wonder[plot.index()] = kind;
-        let owner = self
-            .state
-            .cities
-            .get(city_id)
-            .map_or(PlayerId::NONE, |c| c.owner);
-        self.deltas
-            .push(Delta::CityBuildingsChanged { id: city_id, owner });
-        self.deltas.push(Delta::PlotChanged { plot });
     }
 
     // --- Board mutations ---

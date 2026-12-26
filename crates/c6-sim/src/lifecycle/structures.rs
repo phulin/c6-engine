@@ -1,0 +1,215 @@
+//! XP2 city transfers rebuild the new owner's districts and buildings from
+//! completed sites, retaining each surviving site's damage and original price.
+use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId};
+use c6_rules::{CompiledRules, DistrictRole, WorkKind};
+use c6_state::{
+    City, Player, PlayerKind, WorldMut,
+    works::{Slot, Work},
+};
+
+fn acquired_kind(rules: &CompiledRules, p: &Player, kind: DistrictKind) -> Option<DistrictKind> {
+    let d = rules.district(kind);
+    if d.removed_on_capture {
+        return None;
+    }
+    let leader = rules.leader(p.leader);
+    if d.unique && !p.unique_districts.contains(kind.index()) {
+        // An unavailable foreign district falls back to its base only
+        // when the recipient can build the base itself.
+        let base = d.replaces?;
+        return leader
+            .is_none_or(|l| l.district(base) == base)
+            .then_some(base);
+    }
+    Some(leader.map_or(kind, |l| l.district(kind)))
+}
+
+fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    let owner = c.owner;
+    let mut kept = c6_core::BitMask64::EMPTY;
+    for id in c.districts.clone() {
+        let Some(d) = w.state().districts().get(id).copied() else {
+            continue;
+        };
+        if rules.district(d.kind).role == DistrictRole::Center {
+            continue;
+        }
+        let replacement = w
+            .state()
+            .players()
+            .get(owner)
+            .filter(|_| d.completed)
+            .and_then(|p| acquired_kind(rules, p, d.kind))
+            .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
+        if let Some(kind) = replacement {
+            kept.insert(kind.index());
+            w.edit_district(id, |d| {
+                d.kind = kind;
+                d.suspended_progress = 0;
+                d.last_strike_turn = None;
+            });
+        } else {
+            w.remove_district(id);
+        }
+    }
+}
+
+fn building(
+    rules: &CompiledRules,
+    w: &WorldMut<'_>,
+    city: CityId,
+    kind: BuildingKind,
+) -> Option<BuildingKind> {
+    let state = w.state();
+    let c = state.cities().get(city)?;
+    let p = state.players().get(c.owner)?;
+    let def = rules.building(kind);
+    let district = def.district;
+    if rules.district(district).removed_on_capture
+        || !c.districts.iter().any(|&id| {
+            state.districts().get(id).is_some_and(|d| {
+                d.completed
+                    && (d.kind == district || rules.district(d.kind).replaces == Some(district))
+            })
+        })
+    {
+        return None;
+    }
+    let base = def.replaces.unwrap_or(kind);
+    let replacement = rules.leader(p.leader).map_or(base, |l| l.building(base));
+    (!rules.building(replacement).unique || p.unique_buildings.contains(replacement.index()))
+        .then_some(replacement)
+}
+
+fn vacancy(rules: &CompiledRules, c: &City, kind: WorkKind) -> Option<Slot> {
+    for i in c.buildings.iter_ones() {
+        let b = &rules.buildings[i];
+        if b.work_type.is_some_and(|required| required != kind) {
+            continue;
+        }
+        for index in 0..b.work_slots {
+            let slot = Slot {
+                city: c.id,
+                building: b.kind,
+                index,
+            };
+            if !c.works.iter().any(|w| w.slot == slot) {
+                return Some(slot);
+            }
+        }
+    }
+    None
+}
+
+fn relocate(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    from: CityId,
+    building: BuildingKind,
+    targets: &[CityId],
+) {
+    let Some(c) = w.state().cities().get(from) else {
+        return;
+    };
+    if !c.works.iter().any(|work| work.slot.building == building) {
+        return;
+    }
+    let mut moving = Vec::<Work>::new();
+    w.edit_works(from, |works| {
+        works.retain(|work| {
+            if work.slot.building != building {
+                return true;
+            }
+            moving.push(*work);
+            false
+        })
+    });
+    moving.sort_unstable_by_key(|work| work.slot.index);
+    for mut work in moving {
+        if let Some(slot) = targets
+            .iter()
+            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work.kind))
+        {
+            work.slot = slot;
+            w.edit_works(slot.city, |works| works.push(work));
+        }
+    }
+}
+
+fn palaces(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    old: PlayerId,
+    recipient: PlayerId,
+    lost_capital: bool,
+) {
+    let Some(palace) = rules.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
+        return;
+    };
+    w.remove_city_building(city, palace);
+    for pid in [old, recipient] {
+        let Some(p) = w.state().players().get(pid) else {
+            continue;
+        };
+        let capital = p.capital;
+        if matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+            && w.state()
+                .cities()
+                .get(capital)
+                .is_some_and(|c| !c.has_building(palace))
+        {
+            w.add_city_building(capital, palace);
+        }
+        if pid == old && lost_capital {
+            relocate(rules, w, city, palace, &[capital]);
+        }
+    }
+}
+
+pub(super) fn transfer(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    old: PlayerId,
+    lost_capital: bool,
+) {
+    districts(rules, w, city);
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    let owner = c.owner;
+    let buildings = c.buildings;
+    palaces(rules, w, city, old, owner, lost_capital);
+    for i in buildings.iter_ones() {
+        let def = &rules.buildings[i];
+        if def.palace {
+            continue;
+        }
+        let kind = def.kind;
+        let replacement = building(rules, w, city, kind);
+        if replacement == Some(kind) {
+            continue;
+        }
+        w.remove_city_building(city, kind);
+        if let Some(replacement) = replacement {
+            w.add_city_building(city, replacement);
+        }
+        if w.state()
+            .cities()
+            .get(city)
+            .is_some_and(|c| !c.works.is_empty())
+        {
+            let targets = w
+                .state()
+                .players()
+                .get(owner)
+                .map(|p| p.cities.clone())
+                .unwrap_or_default();
+            relocate(rules, w, city, kind, &targets);
+        }
+    }
+}

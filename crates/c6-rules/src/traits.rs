@@ -175,6 +175,9 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             city(BuildingProductionPercent, Always, -30),
         ],
         C::Ottomans => vec![
+            player(ConquestPopulationPercent, 100),
+            city(Amenities, FoundedByAnotherPlayer, 1),
+            city(LoyaltyPerTurn, FoundedByAnotherPlayer, 4),
             city(UnitProductionPercent, UnitClass(U::Siege), 50),
             combat(All(vec![UnitClass(U::Siege), CombatVsCityOrDistrict]), 5),
         ],

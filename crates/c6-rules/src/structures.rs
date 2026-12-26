@@ -40,6 +40,9 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            replaces: None,
+            removed_on_capture: role == DistrictRole::Government,
+            repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
             pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
@@ -105,6 +108,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,None,None),
             };
             r.buildings.push(BuildingDef {
+                replaces: None,
                 work_slots, work_type, person_points,
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
                 government_tier: match $key {

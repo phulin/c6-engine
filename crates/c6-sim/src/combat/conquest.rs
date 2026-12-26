@@ -48,6 +48,16 @@ pub(super) fn take_city(
         }
     }
     if major {
+        // XP2 truncates the surviving population. Trait overrides set the
+        // percentage retained, independent of the city's founder.
+        let retained = crate::modifiers::sum_i32(
+            rules,
+            w.state(),
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::ConquestPopulationPercent,
+            &crate::modifiers::EvalContext::for_player(owner),
+        );
+        let percent = if retained == 0 { 75 } else { retained };
         ownership::transfer(rules, w, city, owner, 50);
         w.set_pending_capture(Some(PendingCapture {
             city,
@@ -55,9 +65,10 @@ pub(super) fn take_city(
         }));
         w.edit_city(city, |c| {
             c.owner_before_occupation = Some(predecessor);
-            c.hp = (c.max_hp / 2).max(50);
+            c.hp = c.max_hp - c.max_hp / 2;
             c.outer_hp = 0;
-            c.population = c.population.saturating_sub(1).max(1);
+            c.population =
+                (i32::from(c.population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         });
         economy::reassign_citizens(rules, w, city);
     } else {

@@ -230,6 +230,7 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
     assert_eq!(sim.state().players().slot_count(), 5);
     let p = sim.state().players().get(free).unwrap();
     assert_eq!(p.kind, PlayerKind::FreeCities);
+    assert_eq!(p.capital, CityId::NONE);
     assert_eq!(p.cities, cities);
     assert!(sim.state().is_at_war(free, C));
     assert_eq!(sim.state().starting_majors(), 3);
@@ -1037,3 +1038,6 @@ mod loyalty;
 
 #[path = "phase4/district_cost.rs"]
 mod district_cost;
+
+#[path = "phase4/city_transfer.rs"]
+mod city_transfer;

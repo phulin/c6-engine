@@ -202,6 +202,10 @@ fn predicate_matches(
                     .iter_ones()
                     .any(|i| rules.buildings[i].worship && !c.pillaged_buildings.contains(i))
             }),
+        Predicate::FoundedByAnotherPlayer => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| c.original_owner != c.owner),
         Predicate::FoundedCoastalHomeContinent => ctx
             .city
             .and_then(|id| state.cities().get(id))
