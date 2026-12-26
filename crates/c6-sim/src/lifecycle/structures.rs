@@ -108,10 +108,11 @@ fn relocate(
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
         if let Some(slot) = targets.iter().find_map(|&id| {
-            crate::progression::works::vacancy(rules, w.state().cities().get(id)?, work.kind)
+            crate::progression::works::vacancy(rules, w.state().cities().get(id)?, work)
         }) {
             work.slot = slot;
             w.edit_works(slot.city, |works| works.push(work));
+            crate::progression::works::inspire_if_themed(rules, w, slot);
         }
     }
 }

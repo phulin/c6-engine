@@ -211,6 +211,7 @@ pub(crate) fn choose(
             .pending = None
     });
     let work = slot.map(|slot| Work {
+        authorship: None,
         artifact: Some(artifact),
         kind: WorkKind::Artifact,
         creator: a.unit,
@@ -220,7 +221,7 @@ pub(crate) fn choose(
     });
     if let Some(work) = work {
         w.edit_works(a.city, |v| v.push(work));
-        inspire_if_themed(r, w, work.slot);
+        super::works::inspire_if_themed(r, w, work.slot);
     }
     if full {
         while let Some(unit) = w
@@ -254,17 +255,4 @@ pub(crate) fn themed(city: &City, museum: BuildingKind) -> bool {
         era = Some(oldest);
     }
     count == 3
-}
-
-pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: Slot) {
-    let Some(def) = r.archaeology else {
-        return;
-    };
-    let Some(c) = w.state().cities().get(slot.city) else {
-        return;
-    };
-    let owner = c.owner;
-    if themed(c, slot.building) || super::works::automatic_theme(r, w.state(), c, slot.building) {
-        super::boost_civic(r, w, owner, def.heritage);
-    }
 }

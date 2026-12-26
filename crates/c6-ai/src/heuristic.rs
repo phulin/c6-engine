@@ -226,9 +226,7 @@ impl Policy for HeuristicPolicy {
                     north,
                 };
             }
-            if def.creates_work.is_some()
-                && let Some(slot) = view.iter_creation_slots(uid).next()
-            {
+            if let Some(slot) = view.iter_creation_slots(uid).next() {
                 return Command::GreatWork(c6_sim::progression::works::Order::Create {
                     creator: uid,
                     slot,

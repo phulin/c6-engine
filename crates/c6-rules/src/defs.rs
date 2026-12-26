@@ -542,7 +542,7 @@ pub struct BuildingDef {
     #[serde(default)]
     pub replaces: Option<BuildingKind>,
     pub work_slots: u8,
-    pub work_type: Option<WorkKind>,
+    pub collection: crate::works::Collection,
     pub person_points: Vec<(GreatPersonClass, u8)>,
     pub air_slots: u8,
     pub government_tier: u8,

@@ -11,7 +11,15 @@ pub struct Slot {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Authorship {
+    pub id: c6_rules::works::WorkId,
+    pub origin: c6_core::PlayerId,
+    pub turn: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Work {
+    pub authorship: Option<Authorship>,
     /// Stock relic definition index (zero based).
     #[serde(default)]
     pub relic: Option<u8>,

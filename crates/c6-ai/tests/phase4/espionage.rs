@@ -516,6 +516,7 @@ fn heist() -> (Simulator, CityId, CityId) {
         ] {
             works.push(Work {
                 relic: None,
+                authorship: None,
                 artifact: None,
                 kind: c6_rules::WorkKind::Writing,
                 creator: UnitId::new(creator),
@@ -577,6 +578,7 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
             w.edit_works(home, |works| {
                 works.push(c6_state::works::Work {
                     relic: None,
+                    authorship: None,
                     artifact: None,
                     kind: c6_rules::WorkKind::Music,
                     creator: UnitId::new(80),

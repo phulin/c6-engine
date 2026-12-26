@@ -149,14 +149,18 @@ pub(crate) fn install(r: &mut Ruleset) {
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
             buildings.push($key);
-            let (work_slots, work_type) = match $key {
-                "palace" => (1, None),
-                "amphitheater" => (2, Some(WorkKind::Writing)),
-                "museum_art" => (3, Some(WorkKind::Art)),
-                "museum_artifact" => (3, Some(WorkKind::Artifact)),
-                "broadcast_center" | "film_studio" => (1, Some(WorkKind::Music)),
-                "temple" | "stave_church" => (1, Some(WorkKind::Relic)),
-                _ => (0,None),
+            use crate::works::Collection::*;
+            let (work_slots, collection) = match $key {
+                "palace" => (1, Open),
+                "amphitheater" => (2, Dedicated(WorkKind::Writing)),
+                "museum_art" => (3, Dedicated(WorkKind::Art)),
+                "museum_artifact" => (3, Dedicated(WorkKind::Artifact)),
+                "broadcast_center" | "film_studio" => (1, Dedicated(WorkKind::Music)),
+                "temple" | "stave_church" => (1, Dedicated(WorkKind::Relic)),
+                "cathedral" => (1, Cathedral),
+                "gov_culture" => (4, Open),
+                "queens_bibliotheque" => (6, Bibliotheque),
+                _ => (0,Open),
             };
             r.buildings.push(BuildingDef {
                 blocks_coastal_flooding: $key == "flood_barrier",
@@ -171,7 +175,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                     _=>0,
                 },
                 replaces: None,
-                work_slots, work_type, person_points: building_points($key),
+                work_slots, collection, person_points: building_points($key),
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,

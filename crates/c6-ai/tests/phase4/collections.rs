@@ -1,0 +1,326 @@
+use super::*;
+use c6_core::{BuildingKind, DistrictId};
+use c6_rules::{
+    great_people::individuals,
+    works::{Artwork::*, Object},
+};
+use c6_sim::progression::works::{self, Order};
+use c6_state::{
+    great_people::Past,
+    works::{Slot, Work},
+};
+
+fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> BuildingKind {
+    let r = stock_rules().0;
+    let b = r.buildings.iter().find(|b| b.key == key).unwrap();
+    w.insert_district(c6_state::District {
+        id: DistrictId::NONE,
+        city,
+        kind: b.district,
+        plot: plot(x),
+        construction_cost: 120,
+        suspended_progress: 0,
+        suspended_fraction: 0,
+        last_strike_turn: None,
+        completed: true,
+        pillaged: false,
+        hp: 100,
+        max_hp: 100,
+        outer_hp: 0,
+        outer_max_hp: 0,
+    });
+    w.add_city_building(city, b.kind);
+    b.kind
+}
+
+fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
+    let (id, d) = individuals().find(|(_, d)| d.key == name).unwrap();
+    let kind = stock_rules().0.great_people_units[d.class as usize].unwrap();
+    let unit = spawn(w, A, kind, x);
+    let turn = w.state().turn();
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            person: id,
+            turn,
+            recipient: Some((A, unit)),
+        })
+    });
+    unit
+}
+
+fn create(s: &mut Simulator, creator: UnitId) -> Work {
+    let work = PlayerView::from_simulator(s, A)
+        .unwrap()
+        .creatable_work(creator)
+        .unwrap();
+    assert!(
+        PlayerView::from_simulator(s, B)
+            .unwrap()
+            .creatable_work(creator)
+            .is_none()
+    );
+    s.execute(
+        A,
+        Command::GreatWork(Order::Create {
+            creator,
+            slot: work.slot,
+        }),
+    )
+    .unwrap();
+    assert!(
+        s.state()
+            .cities()
+            .get(work.slot.city)
+            .unwrap()
+            .works
+            .contains(&work)
+    );
+    work
+}
+
+fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+    let mut state = s.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(turn);
+    edit(&mut w);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    let state = bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap();
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+#[test]
+fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
+    let (mut s, (artist, city, cathedral, museum)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 4);
+        found(w, B, 18);
+        let cathedral = venue(w, city, 5, "cathedral");
+        let museum = venue(w, city, 3, "museum_art");
+        (creator(w, 5, "rembrandt_van_rijn"), city, cathedral, museum)
+    });
+    let t = s.state().turn();
+    let first = create(&mut s, artist);
+    let info = first.authorship.unwrap();
+    assert_eq!(info.turn, t);
+    assert_eq!(info.origin, A);
+    assert_eq!(first.slot.building, cathedral);
+    assert_eq!(info.id.ordinal, 2);
+    assert_eq!(info.id.object(), Some(Object::Art(Religious)));
+    assert_eq!(s.state().units().get(artist).unwrap().charges, 2);
+    s = advance(&s, t + 1, |w| {
+        w.edit_works(city, |works| works.clear());
+        w.edit_unit(artist, |u| u.movement = u.movement_start);
+    });
+    assert!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .creatable_work(artist)
+            .is_none()
+    );
+    s.execute(
+        A,
+        Command::MoveUnit {
+            unit: artist,
+            to: plot(4),
+        },
+    )
+    .unwrap();
+    s.execute(
+        A,
+        Command::MoveUnit {
+            unit: artist,
+            to: plot(3),
+        },
+    )
+    .unwrap();
+    let invalid = Slot {
+        city,
+        building: museum,
+        index: 2,
+    };
+    assert!(
+        s.execute(
+            A,
+            Command::GreatWork(Order::Create {
+                creator: artist,
+                slot: invalid
+            })
+        )
+        .is_err()
+    );
+    let second = create(&mut s, artist);
+    assert_eq!(second.authorship.unwrap().id.ordinal, 0);
+    assert_eq!(second.slot.index, 0);
+    assert!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .creatable_work(artist)
+            .is_none()
+    );
+    s = advance(&s, t + 2, |w| {
+        w.edit_unit(artist, |u| u.movement = u.movement_start)
+    });
+    let last = create(&mut s, artist);
+    assert_eq!(last.authorship.unwrap().id.ordinal, 1);
+    assert_eq!(s.state().great_people().created.len(), 3);
+    assert!(s.state().units().get(artist).is_none());
+    let (y, tourism) = works::output(s.state().cities().get(city).unwrap());
+    assert_eq!((y.culture, tourism), (400, 3));
+    s = advance(&s, t + 12, |_| {});
+    assert!(
+        s.execute(
+            A,
+            Command::GreatWork(Order::Move {
+                from: last.slot,
+                to: first.slot
+            })
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
+    let (mut s, (city, other, first)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        let other = found(w, A, 11);
+        found(w, B, 20);
+        venue(w, city, 4, "museum_art");
+        venue(w, other, 12, "museum_art");
+        (city, other, creator(w, 4, "andrey_rublev"))
+    });
+    let turn = s.state().turn();
+    create(&mut s, first);
+    let mut second = UnitId::NONE;
+    let mut third = UnitId::NONE;
+    let mut fourth = UnitId::NONE;
+    s = advance(&s, turn + 1, |w| {
+        w.move_unit(first, plot(3));
+        second = creator(w, 4, "hieronymus_bosch");
+        fourth = creator(w, 12, "michelangelo");
+    });
+    create(&mut s, second);
+    let replacement = create(&mut s, fourth);
+    s = advance(&s, turn + 2, |w| {
+        w.move_unit(second, plot(5));
+        third = creator(w, 4, "donatello");
+    });
+    let sculpture = create(&mut s, third);
+    let output = |sim: &Simulator| {
+        let (y, t) = works::output(sim.state().cities().get(city).unwrap());
+        (y.culture, t)
+    };
+    assert_eq!(output(&s), (900, 6));
+    let swap = Command::GreatWork(Order::Move {
+        from: replacement.slot,
+        to: sculpture.slot,
+    });
+    s = advance(&s, turn + 11, |_| {});
+    assert!(
+        !PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .can_move_work(replacement.slot, sculpture.slot)
+    );
+    assert!(s.execute(A, swap.clone()).is_err());
+    s = advance(&s, turn + 12, |_| {});
+    assert!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .can_move_work(replacement.slot, sculpture.slot)
+    );
+    assert!(
+        !PlayerView::from_simulator(&s, B)
+            .unwrap()
+            .can_move_work(replacement.slot, sculpture.slot)
+    );
+    s.execute(A, swap.clone()).unwrap();
+    assert_eq!(output(&s), (1800, 12));
+    assert!(
+        s.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .civic_boosts
+            .contains(stock_rules().0.archaeology.unwrap().heritage.index())
+    );
+    assert_eq!(
+        s.state().cities().get(other).unwrap().works[0].authorship,
+        sculpture.authorship
+    );
+    s.execute(A, swap).unwrap();
+    assert_eq!(output(&s), (900, 6));
+}
+
+#[test]
+fn a_general_with_one_writing_and_no_action_charges_can_publish() {
+    let (mut s, (city, general, blocker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 20);
+        (
+            city,
+            creator(w, 3, "sun_tzu"),
+            spawn(w, A, stock_rules().1.builder, 3),
+        )
+    });
+    assert!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .creatable_work(general)
+            .is_none()
+    );
+    s = advance(&s, 4, |w| {
+        w.remove_unit(blocker);
+    });
+    let work = create(&mut s, general);
+    assert_eq!(work.authorship.unwrap().id.object(), Some(Object::Writing));
+    assert!(s.state().units().get(general).is_none());
+    assert_eq!(works::output(s.state().cities().get(city).unwrap()).1, 2);
+}
+
+#[test]
+fn bibliotheque_has_separate_writing_art_and_music_pairs() {
+    for (name, index) in [("homer", 0), ("donatello", 2), ("antonio_vivaldi", 4)] {
+        let (mut s, (city, building, creator)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 20);
+            (
+                city,
+                venue(w, city, 4, "queens_bibliotheque"),
+                creator(w, 4, name),
+            )
+        });
+        let work = create(&mut s, creator);
+        assert_eq!(
+            work.slot,
+            Slot {
+                city,
+                building,
+                index
+            }
+        );
+        if index != 2 {
+            let to = Slot {
+                city,
+                building,
+                index: index + 1,
+            };
+            s.execute(
+                A,
+                Command::GreatWork(Order::Move {
+                    from: work.slot,
+                    to,
+                }),
+            )
+            .unwrap();
+            s.execute(
+                A,
+                Command::GreatWork(Order::Move {
+                    from: to,
+                    to: work.slot,
+                }),
+            )
+            .unwrap();
+        }
+    }
+}

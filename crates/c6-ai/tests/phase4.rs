@@ -966,3 +966,6 @@ mod history;
 mod archaeology;
 #[path = "phase4/great_people.rs"]
 mod great_people;
+
+#[path = "phase4/collections.rs"]
+mod collections;

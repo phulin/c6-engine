@@ -1,9 +1,12 @@
 //! Great Work creation, display, theming and transfers.
-use c6_core::{MovementPoints, PlayerId, UnitId, Yields};
-use c6_rules::{CompiledRules, WorkKind};
+use c6_core::{BuildingKind, MovementPoints, PlayerId, UnitId, Yields};
+use c6_rules::{
+    CompiledRules, WorkKind,
+    works::{Artwork, Collection, Object, WorkId},
+};
 use c6_state::{
     City, GameState, WorldMut,
-    works::{Slot, Work},
+    works::{Authorship, Slot, Work},
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +17,7 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    let (y, t, relics) = output_with_theme(city, 0, |_| false, |_| 0);
+    let (y, t, relics) = output_with_theme(c6_rules::stock_rules().0, city, 0, |_| false, |_| 0);
     (y, t + relics)
 }
 
@@ -45,9 +48,10 @@ pub(super) fn split_output(
         &crate::modifiers::EvalContext::for_city(city.owner, city.id),
     );
     output_with_theme(
+        rules,
         city,
         relic,
-        |building| auto && rules.building(building).work_slots >= 3 && full(rules, city, building),
+        |building| auto && slots(rules, city, building) >= 3 && full(rules, city, building),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
             ctx.work = Some(kind);
@@ -62,12 +66,74 @@ pub(super) fn split_output(
     )
 }
 
+/// Effective capacity of an existing collection, including extra slots.
+pub fn slots(rules: &CompiledRules, city: &City, building: BuildingKind) -> u8 {
+    rules
+        .buildings
+        .get(building.index())
+        .filter(|_| city.has_building(building))
+        .map_or(0, |b| b.work_slots)
+}
+
+fn art(work: &Work) -> Option<Artwork> {
+    match work.authorship?.id.object()? {
+        Object::Art(form) => Some(form),
+        _ => None,
+    }
+}
+
+fn themed(rules: &CompiledRules, city: &City, building: BuildingKind) -> bool {
+    match rules.building(building).collection {
+        Collection::Dedicated(WorkKind::Artifact) => super::archaeology::themed(city, building),
+        Collection::Dedicated(WorkKind::Art) => {
+            if !full(rules, city, building) {
+                return false;
+            }
+            let mut form = None;
+            for work in city.works.iter().filter(|w| w.slot.building == building) {
+                let Some(subtype) = art(work) else {
+                    return false;
+                };
+                if form.is_some_and(|f| f != subtype) || duplicate_artist(city, work) {
+                    return false;
+                }
+                form = Some(subtype);
+            }
+            form.is_some()
+        }
+        _ => false,
+    }
+}
+
+fn duplicate_artist(city: &City, work: &Work) -> bool {
+    let Some(artist) = work.authorship.map(|a| a.id.person) else {
+        return false;
+    };
+    city.works.iter().any(|other| {
+        other.slot.building == work.slot.building
+            && other.slot.index < work.slot.index
+            && other.authorship.is_some_and(|a| a.id.person == artist)
+    })
+}
+
+pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: Slot) {
+    let Some(def) = r.archaeology else {
+        return;
+    };
+    let Some(c) = w.state().cities().get(slot.city) else {
+        return;
+    };
+    if themed(r, c, slot.building) || automatic_theme(r, w.state(), c, slot.building) {
+        super::boost_civic(r, w, c.owner, def.heritage);
+    }
+}
+
 fn full(rules: &CompiledRules, city: &City, building: c6_core::BuildingKind) -> bool {
     city.works
         .iter()
         .filter(|w| w.slot.building == building)
         .count()
-        == rules.building(building).work_slots as usize
+        == slots(rules, city, building) as usize
 }
 
 pub(super) fn automatic_theme(
@@ -76,7 +142,7 @@ pub(super) fn automatic_theme(
     city: &City,
     building: c6_core::BuildingKind,
 ) -> bool {
-    rules.building(building).work_slots >= 3
+    slots(rules, city, building) >= 3
         && full(rules, city, building)
         && crate::modifiers::has_flag(
             rules,
@@ -87,9 +153,10 @@ pub(super) fn automatic_theme(
 }
 
 fn output_with_theme(
+    rules: &CompiledRules,
     city: &City,
     relic: i32,
-    themed: impl Fn(c6_core::BuildingKind) -> bool,
+    automatic: impl Fn(c6_core::BuildingKind) -> bool,
     bonus: impl Fn(WorkKind) -> i32,
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
@@ -105,36 +172,18 @@ fn output_with_theme(
             t = t * (100 + relic) / 100;
         }
         let mut scale = 100 + bonus(work.kind);
-        if themed(work.slot.building)
-            || work.kind == WorkKind::Artifact
-                && super::archaeology::themed(city, work.slot.building)
-        {
+        if automatic(work.slot.building) || themed(rules, city, work.slot.building) {
             y += y;
             scale += 100;
-        } else if work.kind == WorkKind::Art {
-            let mut creators = [UnitId::NONE; 3];
-            let mut count = 0;
-            for w in city
-                .works
-                .iter()
-                .filter(|other| other.slot.building == work.slot.building)
-            {
-                if count < 3 && !creators.contains(&w.creator) {
-                    creators[count] = w.creator;
-                    count += 1;
-                }
-            }
-            if count == 3 {
-                y += y;
-                scale += 100;
-            } else if city.works.iter().any(|w| {
-                w.slot.building == work.slot.building
-                    && w.creator == work.creator
-                    && w.slot.index < work.slot.index
-            }) {
-                y.culture = 100;
-                t = 1;
-            }
+        } else if work.kind == WorkKind::Art && duplicate_artist(city, work) {
+            // Non-unique artist yields use the venue's first slot definition.
+            let repeated = match rules.building(work.slot.building).collection {
+                Collection::Dedicated(WorkKind::Art) => 1,
+                Collection::Open if rules.building(work.slot.building).palace => 1,
+                _ => 0,
+            };
+            y.culture = repeated * 100;
+            t = repeated;
         }
         t = t * scale / 100;
         yields += y;
@@ -147,32 +196,114 @@ fn output_with_theme(
     (yields, tourism, religious)
 }
 
-pub fn compatible(rules: &CompiledRules, city: &City, slot: Slot, kind: WorkKind) -> bool {
-    rules.buildings.get(slot.building.index()).is_some_and(|b| {
-        slot.city == city.id
-            && city.has_operating_building(slot.building)
-            && slot.index < b.work_slots
-            && b.work_type
-                .map_or(kind != WorkKind::Artifact, |k| k == kind)
-    })
+fn accepts(r: &CompiledRules, c: &City, slot: Slot, kind: WorkKind, art: Option<Artwork>) -> bool {
+    slot.city == c.id
+        && slot.index < slots(r, c, slot.building)
+        && r.building(slot.building)
+            .collection
+            .accepts(slot.index, kind, art)
 }
 
-pub(crate) fn vacancy(rules: &CompiledRules, c: &City, kind: WorkKind) -> Option<Slot> {
+pub(crate) fn vacancy(rules: &CompiledRules, c: &City, work: Work) -> Option<Slot> {
     for i in c.buildings.iter_ones() {
-        let b = &rules.buildings[i];
-        if b.work_type
-            .map_or(kind == WorkKind::Artifact, |required| required != kind)
-        {
+        let building = rules.buildings[i].kind;
+        for index in 0..slots(rules, c, building) {
+            let slot = Slot {
+                city: c.id,
+                building,
+                index,
+            };
+            if accepts(rules, c, slot, work.kind, art(&work))
+                && !c.works.iter().any(|w| w.slot == slot)
+            {
+                return Some(slot);
+            }
+        }
+    }
+    None
+}
+
+/// XP2 activates the individual at the current plot. The first free
+/// compatible slot selects the first unused compatible work, which can
+/// skip an earlier artwork when only a religious slot is available.
+pub fn creation(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    creator: UnitId,
+) -> Option<Work> {
+    let unit = s.units().get(creator)?;
+    if unit.owner != actor || unit.movement.is_zero() {
+        return None;
+    }
+    let person = s.great_people().individual(creator)?;
+    let works = person.works();
+    if works.is_empty()
+        || r.great_people_units[person.definition()?.class as usize] != Some(unit.kind)
+    {
+        return None;
+    }
+    let formation = r.unit(unit.kind).formation;
+    if s.players().get(actor)?.units.iter().any(|&other| {
+        other != creator
+            && s.units()
+                .get(other)
+                .is_some_and(|u| u.plot == unit.plot && r.unit(u.kind).formation == formation)
+    }) {
+        return None;
+    }
+    let district = s.districts().get(s.board().district(unit.plot)?)?;
+    let c = s.cities().get(district.city)?;
+    if !district.completed || c.owner != actor {
+        return None;
+    }
+    let turn = s.turn();
+    for i in c.buildings.iter_ones() {
+        let b = &r.buildings[i];
+        if b.district != district.kind && r.district(district.kind).replaces != Some(b.district) {
             continue;
         }
-        for index in 0..b.work_slots {
+        for index in 0..slots(r, c, b.kind) {
             let slot = Slot {
                 city: c.id,
                 building: b.kind,
                 index,
             };
-            if !c.works.iter().any(|w| w.slot == slot) {
-                return Some(slot);
+            if c.works.iter().any(|w| w.slot == slot) {
+                continue;
+            }
+            for (ordinal, &object) in works.iter().enumerate() {
+                let id = WorkId {
+                    person,
+                    ordinal: ordinal as u8,
+                };
+                let kind = object.kind();
+                let form = if let Object::Art(form) = object {
+                    Some(form)
+                } else {
+                    None
+                };
+                if s.great_people().created.contains(&id) || !accepts(r, c, slot, kind, form) {
+                    continue;
+                }
+                let movable_on = if form.is_some() {
+                    turn.saturating_add(10)
+                } else {
+                    turn
+                };
+                return Some(Work {
+                    authorship: Some(Authorship {
+                        id,
+                        origin: actor,
+                        turn,
+                    }),
+                    creator,
+                    kind,
+                    slot,
+                    movable_on,
+                    relic: None,
+                    artifact: None,
+                });
             }
         }
     }
@@ -204,23 +335,8 @@ pub fn validate(
     };
     match order {
         Order::Create { creator, slot } => {
-            let city = owned(slot)?;
-            let u = state
-                .units()
-                .get(creator)
-                .filter(|u| u.owner == actor && !u.movement.is_zero() && u.charges > 0)
-                .ok_or("creator unavailable")?;
-            let kind = rules.unit(u.kind).creates_work.ok_or("not a creator")?;
-            if !compatible(rules, city, slot, kind) || at(state, slot).is_some() {
-                return Err("missing or occupied slot");
-            }
-            let district = rules.building(slot.building).district;
-            if !city.districts.iter().any(|&id| {
-                state.districts().get(id).is_some_and(|d| {
-                    d.plot == u.plot && d.kind == district && d.completed && !d.pillaged
-                })
-            }) {
-                return Err("creator must be at the venue");
+            if creation(rules, state, actor, creator).is_none_or(|work| work.slot != slot) {
+                return Err("no compatible creation here");
             }
         }
         Order::Move { from, to } => {
@@ -233,13 +349,14 @@ pub fn validate(
                 return Err("artifacts require full museums");
             }
             if from == to
-                || work.movable_on > state.turn()
-                || !compatible(rules, dest, to, work.kind)
+                || (work.kind == WorkKind::Art && work.movable_on > state.turn())
+                || !accepts(rules, dest, to, work.kind, art(&work))
             {
                 return Err("cannot move this work");
             }
             if at(state, to).is_some_and(|w| {
-                w.movable_on > state.turn() || !compatible(rules, source, from, w.kind)
+                (w.kind == WorkKind::Art && w.movable_on > state.turn())
+                    || !accepts(rules, source, from, w.kind, art(&w))
             }) {
                 return Err("cannot swap these works");
             }
@@ -249,26 +366,27 @@ pub fn validate(
 }
 
 pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Order) {
-    let movable_on = world.state().turn() + 10;
     match order {
         Order::Create { creator, slot } => {
-            let u = *world.state().units().get(creator).unwrap();
-            let kind = rules.unit(u.kind).creates_work.unwrap();
-            world.edit_works(slot.city, |works| {
-                works.push(Work {
-                    relic: None,
-                    artifact: None,
-                    kind,
-                    creator,
-                    slot,
-                    movable_on,
-                })
-            });
-            if u.charges == 1 {
+            let actor = world.state().units().get(creator).unwrap().owner;
+            let work = creation(rules, world.state(), actor, creator).unwrap();
+            let id = work.authorship.unwrap().id;
+            world.edit_great_people(|g| g.created.push(id));
+            world.edit_works(slot.city, |v| v.push(work));
+            inspire_if_themed(rules, world, slot);
+            let remaining = id.person.works().len()
+                - world
+                    .state()
+                    .great_people()
+                    .created
+                    .iter()
+                    .filter(|created| created.person == id.person)
+                    .count();
+            if remaining == 0 {
                 world.remove_unit(creator);
             } else {
                 world.edit_unit(creator, |u| {
-                    u.charges -= 1;
+                    u.charges = remaining as u8;
                     u.movement = MovementPoints::ZERO;
                     u.acted_this_turn = true;
                 });
@@ -277,34 +395,16 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();
             let b = at(world.state(), to);
-            let movable_on = if a.kind == WorkKind::Artifact {
-                world.state().turn()
-            } else {
-                movable_on
-            };
             world.edit_works(from.city, |v| v.retain(|w| w.slot != from));
             world.edit_works(to.city, |v| {
                 v.retain(|w| w.slot != to);
-                v.push(Work {
-                    slot: to,
-                    movable_on,
-                    ..a
-                });
+                v.push(Work { slot: to, ..a });
             });
             if let Some(b) = b {
-                world.edit_works(from.city, |v| {
-                    v.push(Work {
-                        slot: from,
-                        movable_on,
-                        ..b
-                    })
-                });
+                world.edit_works(from.city, |v| v.push(Work { slot: from, ..b }));
+                inspire_if_themed(rules, world, from);
             }
-            if a.kind == WorkKind::Artifact {
-                for slot in [from, to] {
-                    super::archaeology::inspire_if_themed(rules, world, slot);
-                }
-            }
+            inspire_if_themed(rules, world, to);
         }
     }
 }
@@ -322,7 +422,8 @@ pub(crate) fn relic_slot(
         let city = state.cities().get(id)?;
         for i in city.buildings.iter_ones() {
             let building = &rules.buildings[i];
-            if building.work_slots == 0 || building.work_type.is_some_and(|k| k != WorkKind::Relic)
+            if slots(rules, city, building.kind) == 0
+                || !building.collection.accepts(0, WorkKind::Relic, None)
             {
                 continue;
             }
@@ -339,7 +440,7 @@ pub(crate) fn relic_slot(
             if distance >= best {
                 continue;
             }
-            if let Some(slot) = (0..building.work_slots)
+            if let Some(slot) = (0..slots(rules, city, building.kind))
                 .map(|index| Slot {
                     city: id,
                     building: building.kind,
@@ -380,11 +481,12 @@ pub(crate) fn relic(
     if pool.is_empty() {
         return;
     }
-    let movable_on = state.turn().saturating_add(10);
+    let movable_on = state.turn();
     let draw = world.gameplay_rng().draw_index(pool.count() as usize);
     let relic = pool.iter_ones().nth(draw).unwrap() as u8;
     world.edit_works(slot.city, |works| {
         works.push(Work {
+            authorship: None,
             kind: WorkKind::Relic,
             relic: Some(relic),
             artifact: None,
@@ -393,4 +495,72 @@ pub(crate) fn relic(
             movable_on,
         })
     });
+    inspire_if_themed(rules, world, slot);
+}
+
+#[test]
+fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
+    let (rules, ids) = c6_rules::stock_rules();
+    let mut s = crate::world::generate_game(rules, ids, Default::default());
+    let mut log = c6_state::DeltaLog::new();
+    let mut world = s.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let (settler, plot) = world
+        .state()
+        .units()
+        .iter()
+        .find_map(|(id, u)| (u.owner == actor && u.kind == ids.settler).then_some((id, u.plot)))
+        .unwrap();
+    let city = crate::lifecycle::apply_found_city(
+        rules,
+        ids,
+        &mut world,
+        actor,
+        settler,
+        plot,
+        "Capital".into(),
+    );
+    let building = rules
+        .buildings
+        .iter()
+        .find(|b| b.collection == Collection::Dedicated(WorkKind::Art))
+        .unwrap()
+        .kind;
+    world.add_city_building(city, building);
+    let from = Slot {
+        city,
+        building,
+        index: 0,
+    };
+    let to = Slot {
+        city,
+        building: ids.palace,
+        index: 0,
+    };
+    let turn = world.state().turn();
+    let person = c6_rules::great_people::individuals()
+        .find(|(_, d)| d.class == c6_rules::GreatPersonClass::Artist)
+        .unwrap()
+        .0;
+    let work = Work {
+        authorship: Some(Authorship {
+            id: WorkId { person, ordinal: 0 },
+            origin: actor,
+            turn,
+        }),
+        kind: WorkKind::Art,
+        creator: UnitId::NONE,
+        relic: None,
+        artifact: None,
+        movable_on: turn + 10,
+        slot: from,
+    };
+    world.edit_works(city, |v| v.push(work));
+    world.set_turn(turn + 3);
+    let order = Order::Move { from, to };
+    assert!(validate(rules, world.state(), actor, order).is_err());
+    // MOVE_GREAT_WORK itself simply moves the existing work. Only player
+    // selection applies CanMoveWorkAtAll, so no timestamp changes here.
+    apply(rules, &mut world, order);
+    assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

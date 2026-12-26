@@ -48,10 +48,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     assert_eq!(sim.state().units().get(creator).unwrap().charges, 1);
     assert_eq!(player_tourism_per_turn(r, sim.state(), A), tourism + 2);
     let order = Command::GreatWork(Order::Move { from, to });
-    assert!(sim.execute(A, order.clone()).is_err());
-    let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_turn(11);
-    let mut sim = Simulator::from_snapshot(state);
+    // Only visual art has a post-creation lock.
     sim.execute(A, order).unwrap();
     assert_eq!(works::output(sim.state().cities().get(city).unwrap()).1, 0);
     assert_eq!(

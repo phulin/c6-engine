@@ -306,18 +306,25 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
         "mary_leakey",
         Some(DistrictRole::TheaterSquare),
         |w, city| {
-            let building = r
-                .buildings
-                .iter()
-                .find(|d| d.work_type == Some(WorkKind::Artifact))
-                .unwrap()
-                .kind;
+            let building = r.archaeology.unwrap().museum;
             w.add_city_building(city, building);
             w.edit_city(city, |c| {
                 for index in 0..2 {
                     c.works.push(Work {
                         relic: None,
-                        artifact: None,
+                        authorship: None,
+                        artifact: Some(c6_state::archaeology::Artifact {
+                            kind: index,
+                            origin: A,
+                            turn: 0,
+                            site: c6_state::archaeology::Record {
+                                source: c6_state::archaeology::Source::Battle,
+                                plot: plot(10 + u32::from(index)),
+                                actor: A,
+                                opponent: None,
+                                era: c6_rules::Era::Ancient,
+                            },
+                        }),
                         kind: WorkKind::Artifact,
                         creator: UnitId::NONE,
                         slot: Slot {

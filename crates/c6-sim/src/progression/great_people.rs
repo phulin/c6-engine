@@ -513,10 +513,10 @@ fn grant(
     let def = rules.unit(kind);
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     let depleted = !matches!(method, Recruitment::Points);
-    let charges = if matches!(class, Class::Artist | Class::Writer | Class::Musician) {
-        def.charges
-    } else {
+    let charges = if person.works().is_empty() {
         individual.action_charges
+    } else {
+        person.works().len() as u8
     };
     let unit = world.spawn_unit(Unit {
         id: UnitId::NONE,

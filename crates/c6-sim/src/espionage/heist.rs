@@ -1,7 +1,7 @@
 //! A heist checks the target's buildings in definition order, then slot
 //! order. The victim's works vector can be in any order after swaps.
 use super::{CompiledRules, GameState, Mission, PlayerId, PlayerKind, Station, WorldMut, district};
-use crate::progression::works::vacancy;
+use crate::progression::works::{inspire_if_themed, slots, vacancy};
 use c6_state::works::{Slot, Work};
 
 pub(super) fn target(
@@ -19,13 +19,13 @@ pub(super) fn target(
     let city = state.cities().get(station.city)?;
     for i in city.buildings.iter_ones() {
         let building = &rules.buildings[i];
-        if building.work_slots == 0
+        if slots(rules, city, building.kind) == 0
             || (building.district != theater
                 && rules.district(theater).replaces != Some(building.district))
         {
             continue;
         }
-        for index in 0..building.work_slots {
+        for index in 0..slots(rules, city, building.kind) {
             let Some(&work) = city
                 .works
                 .iter()
@@ -36,7 +36,7 @@ pub(super) fn target(
             if let Some(slot) = player
                 .cities
                 .iter()
-                .find_map(|&id| vacancy(rules, state.cities().get(id)?, work.kind))
+                .find_map(|&id| vacancy(rules, state.cities().get(id)?, work))
             {
                 return Some((work, slot));
             }
@@ -53,6 +53,7 @@ pub(super) fn transfer(
 ) {
     if let Some((work, slot)) = target(rules, w.state(), actor, station) {
         move_work(w, work, slot);
+        inspire_if_themed(rules, w, slot);
     }
 }
 
@@ -71,11 +72,12 @@ pub(super) fn deliver(
     let Some(slot) = w.state().players().get(actor).and_then(|p| {
         p.cities
             .iter()
-            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work.kind))
+            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work))
     }) else {
         return false;
     };
     move_work(w, work, slot);
+    inspire_if_themed(rules, w, slot);
     true
 }
 

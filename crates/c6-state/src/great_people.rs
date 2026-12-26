@@ -25,6 +25,8 @@ pub struct GreatPeople {
     pub initialized: bool,
     pub current: [Option<Offer>; GreatPersonClass::COUNT],
     pub past: Vec<Past>,
+    /// Stays reserved even when the last venue is destroyed.
+    pub created: Vec<c6_rules::works::WorkId>,
 }
 
 impl GreatPeople {

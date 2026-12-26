@@ -327,27 +327,24 @@ impl<'a> PlayerView<'a> {
         &self,
         creator: UnitId,
     ) -> impl Iterator<Item = c6_state::works::Slot> + '_ {
-        use c6_state::works::Slot;
-        self.owned_cities()
-            .flat_map(move |(city, c)| {
-                c.buildings.iter_ones().flat_map(move |i| {
-                    let b = &self.rules.buildings[i];
-                    (0..b.work_slots).map(move |index| Slot {
-                        city,
-                        building: b.kind,
-                        index,
-                    })
-                })
-            })
-            .filter(move |&slot| {
-                progression::works::validate(
-                    self.rules,
-                    self.state,
-                    self.actor,
-                    progression::works::Order::Create { creator, slot },
-                )
-                .is_ok()
-            })
+        self.creatable_work(creator)
+            .map(|work| work.slot)
+            .into_iter()
+    }
+
+    pub fn creatable_work(&self, creator: UnitId) -> Option<c6_state::works::Work> {
+        progression::works::creation(self.rules, self.state, self.actor, creator)
+    }
+
+    /// Stock player choices include the art creation lock on both sides of a swap.
+    pub fn can_move_work(&self, from: c6_state::works::Slot, to: c6_state::works::Slot) -> bool {
+        progression::works::validate(
+            self.rules,
+            self.state,
+            self.actor,
+            progression::works::Order::Move { from, to },
+        )
+        .is_ok()
     }
 
     pub fn domestic_tourists(&self) -> i64 {
