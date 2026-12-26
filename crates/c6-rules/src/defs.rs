@@ -567,6 +567,12 @@ pub enum DistrictCost {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
     #[serde(default)]
+    pub hills: Option<bool>,
+    #[serde(default)]
+    pub requires_forest: bool,
+    #[serde(default)]
+    pub exclusive_with: Option<DistrictKind>,
+    #[serde(default)]
     pub replaces: Option<DistrictKind>,
     #[serde(default)]
     pub removed_on_capture: bool,

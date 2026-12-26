@@ -154,6 +154,7 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             ),
         ],
         C::Maori => vec![
+            crate::ModifierDef::flag(crate::RuleFlag::PreventResourceHarvest, Always),
             plot(
                 All(vec![
                     HasNotImproved,

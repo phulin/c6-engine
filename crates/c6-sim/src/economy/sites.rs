@@ -68,24 +68,46 @@ pub(super) fn district(
         return Err("protected national park");
     }
     unlocked(rules, player, kind)?;
-    let existing = city
+    for d in city
         .districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
-        .find(|d| d.kind == kind);
-    if let Some(d) = existing {
-        if !d.completed
-            && !d.pillaged
+    {
+        if def.exclusive_with == Some(d.kind) {
+            return Err("mutually exclusive district");
+        }
+        if d.kind != kind {
+            continue;
+        }
+        if d.completed {
+            if !def.repeatable {
+                return Err("district already exists in city");
+            }
+            continue;
+        }
+        if !d.pillaged
             && d.city == city_id
             && state.board().district(d.plot) == Some(d.id)
-            && requested.map_or_else(
-                || city.territory.contains(&d.plot) && !state.in_park(d.plot),
-                |p| p == d.plot,
-            )
+            && requested.is_none_or(|p| p == d.plot)
+            && city.territory.contains(&d.plot)
+            && !state.in_park(d.plot)
+            && super::placement::can_resume(rules, state, d, player.id)
         {
             return Ok(d.plot);
         }
-        return Err("district already exists in city");
+        if !def.repeatable {
+            return Err("district already under construction");
+        }
+    }
+    if def.role == c6_rules::DistrictRole::Government
+        && player
+            .cities
+            .iter()
+            .filter_map(|&c| state.cities().get(c))
+            .flat_map(|c| &c.districts)
+            .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
+    {
+        return Err("one government plaza per empire");
     }
     if def.specialty {
         let extra = modifiers::sum_i32(
@@ -129,59 +151,7 @@ pub(super) fn district(
         if state.board().natural_wonder(plot).is_some() {
             return Err("natural wonder tile");
         }
-        use c6_rules::DistrictRole;
-        let b = state.board();
-        let adj = b.geometry().is_adjacent(city.plot, plot);
-        match def.role {
-            DistrictRole::Encampment if adj => return Err("encampment adjacent to center"),
-            DistrictRole::Aqueduct
-                if !adj
-                    || !(b.has_fresh_water(plot)
-                        || b.geometry()
-                            .neighbors_raw(plot)
-                            .into_iter()
-                            .filter_map(PlotId::into_option)
-                            .any(|n| b.terrain(n) == Terrain::Mountain)) =>
-            {
-                return Err("aqueduct needs water and city center");
-            }
-            DistrictRole::Dam
-                if b.feature(plot) != c6_rules::Feature::Floodplains || !b.has_any_river(plot) =>
-            {
-                return Err("dam requires river floodplains");
-            }
-            DistrictRole::Canal
-                if b.is_hills(plot)
-                    || b.geometry()
-                        .neighbors_raw(plot)
-                        .into_iter()
-                        .filter_map(PlotId::into_option)
-                        .filter(|&n| b.is_navigable_water(n) || state.city_at_plot(n).is_some())
-                        .count()
-                        < 2 =>
-            {
-                return Err("canal needs two water or city neighbors");
-            }
-            DistrictRole::Government
-                if player
-                    .cities
-                    .iter()
-                    .filter_map(|&c| state.cities().get(c))
-                    .flat_map(|c| &c.districts)
-                    .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind)) =>
-            {
-                return Err("one government plaza per empire");
-            }
-            _ => {}
-        }
-        if def.coastal_only {
-            if state.board().terrain(plot) != Terrain::Coast {
-                return Err("coastal district must be placed on Coast");
-            }
-        } else if !state.board().is_passable_land(plot) {
-            return Err("district requires passable land");
-        }
-        Ok(())
+        super::placement::valid(rules, state, city, player, def, plot)
     })
 }
 

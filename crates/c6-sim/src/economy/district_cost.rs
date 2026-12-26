@@ -104,6 +104,24 @@ pub(super) fn price(
         return d.construction_cost;
     }
     let def = rules.district(kind);
+    // The build queue checks the city's first district of this type before
+    // asking the player for a fresh price, including for repeatable districts.
+    if def.repeatable
+        && plot.index() < state.board().plot_count()
+        && let Some(city) = state
+            .board()
+            .city_owner(plot)
+            .and_then(|id| state.cities().get(id))
+        && city.owner == owner
+        && let Some(first) = city
+            .districts
+            .iter()
+            .filter_map(|&id| state.districts().get(id))
+            .find(|d| d.kind == kind)
+        && first.construction_cost > 0
+    {
+        return first.construction_cost;
+    }
     let mut base = def.cost;
     match def.pricing {
         DistrictCost::Fixed => return base.max(1),

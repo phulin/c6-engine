@@ -42,6 +42,13 @@ pub(crate) fn install(r: &mut Ruleset) {
         r.districts.push(DistrictDef {
             replaces: None,
             removed_on_capture: role == DistrictRole::Government,
+            exclusive_with: None,
+            hills: match key {
+                "acropolis" | "seowon" => Some(true),
+                "aerodrome" | "spaceport" | "canal" => Some(false),
+                _ => None,
+            },
+            requires_forest: key == "mbanza",
             repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
             pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
@@ -326,6 +333,15 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("orszaghaz", "Orszaghaz", Tech("sanitation"), 920, 0, 0, Yields::whole(0, 0, 0, 0, 4, 0), false, true, false, "", "", "", &[]);
     wonder!("panama_canal", "Panama Canal", Tech("steam_power"), 920, 0, 0, Yields::whole(0, 0, 10, 0, 0, 0), false, false, false, "", "", "", &[]);
     wonder!("golden_gate_bridge", "Golden Gate Bridge", Tech("combustion"), 1620, 3, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+
+    let exclusions = [
+        ("entertainment_complex", "water_entertainment_complex"),
+        ("street_carnival", "water_street_carnival"),
+    ].map(|(land, water)| (district_id(land), district_id(water)));
+    for (land, water) in exclusions {
+        r.districts[land.index()].exclusive_with = Some(water);
+        r.districts[water.index()].exclusive_with = Some(land);
+    }
 }
 fn terrain_mask(key: &str) -> u16 {
     match key {

@@ -33,6 +33,7 @@ pub(super) fn reserve_district(
     } else {
         0
     };
+    super::placement::clear_site(rules, world, owner, kind, plot);
     world.set_improvement(plot, ImprovementKind::NONE);
     let id = world.insert_district(District {
         construction_cost,

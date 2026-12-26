@@ -113,15 +113,22 @@ pub fn can_produce(
             Err("unknown project")
         }
         ProductionItem::RepairDistrict(id) => {
-            if state
+            let d = state
                 .districts()
                 .get(id)
-                .is_some_and(|d| d.city == city_id && d.pillaged)
-            {
-                Ok(())
-            } else {
-                Err("no pillaged district in this city")
+                .filter(|d| d.city == city_id && d.pillaged)
+                .ok_or("no pillaged district in this city")?;
+            if state.fallout(d.plot) > 0 {
+                return Err("contaminated district");
             }
+            if state
+                .units()
+                .iter()
+                .any(|(_, u)| u.plot == d.plot && state.is_at_war(player.id, u.owner))
+            {
+                return Err("district occupied by enemy");
+            }
+            Ok(())
         }
         ProductionItem::RepairBuilding(kind) => {
             let def = rules

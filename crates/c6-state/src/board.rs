@@ -48,6 +48,14 @@ impl RememberedPlot {
     }
 }
 
+/// The named river assigned to a floodplain, and only its own bordering edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Floodplain {
+    pub plot: PlotId,
+    pub river: u32,
+    pub edges: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Board {
     pub(crate) geometry: HexGeometry,
@@ -75,6 +83,8 @@ pub struct Board {
     pub(crate) route: Vec<RouteTier>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(crate) river_mask: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) floodplains: Vec<Floodplain>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a cliff lies along that hex edge.
     pub(crate) cliff_mask: Vec<u8>,
     /// One-based camp region at map creation. Zero excludes small areas
@@ -107,6 +117,7 @@ impl Board {
             wonder: vec![WonderKind::NONE; n],
             route: vec![RouteTier::None; n],
             river_mask: vec![0u8; n],
+            floodplains: Vec::new(),
             cliff_mask: vec![0u8; n],
             continent: vec![0u8; n],
             fresh_water: BitSet::new(n),
@@ -192,6 +203,15 @@ impl Board {
     #[inline]
     pub fn edge_masks(&self, plot: PlotId) -> (u8, u8) {
         (self.river_mask[plot.index()], self.cliff_mask[plot.index()])
+    }
+
+    #[inline]
+    pub fn floodplain(&self, plot: PlotId) -> Option<Floodplain> {
+        let i = self
+            .floodplains
+            .binary_search_by_key(&plot.index(), |entry| entry.plot.index())
+            .ok()?;
+        Some(self.floodplains[i])
     }
 
     #[inline]

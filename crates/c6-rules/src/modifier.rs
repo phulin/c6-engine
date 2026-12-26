@@ -195,6 +195,7 @@ pub enum RuleFlag {
     ProphetSite,
     DoubleNavalTraining,
     Martyr,
+    PreventResourceHarvest,
     SkipFreeCity,
     ProtectReligiousTourism,
 }
@@ -206,6 +207,7 @@ impl RuleFlag {
             SettlementDisabled
             | AutomaticTheme
             | ConvertNewCities
+            | PreventResourceHarvest
             | SkipFreeCity
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {

@@ -656,6 +656,25 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
+    /// Associate a floodplain with a named river. Unassigned floodplains
+    /// cannot flood and are ineligible for Dams.
+    pub fn set_floodplain(&mut self, plot: PlotId, river: u32, edges: u8) {
+        let board = &mut self.state.board;
+        let record = crate::board::Floodplain {
+            plot,
+            river,
+            edges: edges & board.river_mask[plot.index()],
+        };
+        match board
+            .floodplains
+            .binary_search_by_key(&plot.index(), |entry| entry.plot.index())
+        {
+            Ok(i) => board.floodplains[i] = record,
+            Err(i) => board.floodplains.insert(i, record),
+        }
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
         if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
             self.state.board.river_mask[a.index()] |= dir.bit();

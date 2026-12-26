@@ -288,6 +288,19 @@ pub struct BuilderPlan {
     pub yields: c6_core::Yields,
 }
 
+pub(super) fn resource_harvest_allowed(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+) -> bool {
+    !crate::modifiers::has_flag(
+        rules,
+        state,
+        c6_rules::RuleFlag::PreventResourceHarvest,
+        &crate::modifiers::EvalContext::for_player(actor),
+    )
+}
+
 pub fn prepare_builder_action(
     rules: &CompiledRules,
     state: &GameState,
@@ -333,6 +346,12 @@ pub fn prepare_builder_action(
     }
     if b.improvement(plot).is_some() {
         return Err("remove improvement first");
+    }
+    if state.fallout(plot) > 0 {
+        return Err("fallout prevents harvesting");
+    }
+    if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
+        return Err("resource harvest prohibited");
     }
     let harvest = if action == BuilderAction::RemoveFeature {
         rules

@@ -365,102 +365,6 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
 }
 
 #[test]
-fn district_reservation_requires_completion_before_pillage_and_repair() {
-    use c6_state::ProductionItem::*;
-    let ids = stock_rules().1;
-    let (mut sim, (city, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
-        let city = found(w, A, 2);
-        found(w, B, 14);
-        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
-        w.set_war(A, B, true);
-        (city, spawn(w, B, ids.warrior, 3))
-    });
-    let item = District {
-        kind: ids.campus,
-        plot: plot(3),
-    };
-    sim.execute(A, Command::SetProduction { city, item })
-        .unwrap();
-    let district = sim.state().board().district(plot(3)).unwrap();
-    assert!(!sim.state().districts().get(district).unwrap().completed);
-    assert!(
-        !sim.state()
-            .cities()
-            .get(city)
-            .unwrap()
-            .worked_plots
-            .contains(&plot(3))
-    );
-    sim.execute(
-        A,
-        Command::QueueProduction {
-            city,
-            item: Unit(ids.scout),
-        },
-    )
-    .unwrap();
-    sim.execute(
-        A,
-        Command::MoveProduction {
-            city,
-            from: 1,
-            to: 0,
-        },
-    )
-    .unwrap();
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
-    assert!(
-        sim.validate(A, &Command::CancelProduction { city, index: 1 })
-            .is_err()
-    );
-    let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).set_active_player(B);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let before = sim.snapshot();
-    assert!(
-        !PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .can_pillage(raider)
-    );
-    assert!(sim.execute(B, Command::Pillage { unit: raider }).is_err());
-    assert_eq!(sim.state(), &before);
-    let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
-    let cost = w.state().cities().get(city).unwrap().queue[0].cost;
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, cost),
-        Some(item)
-    );
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(B, Command::Pillage { unit: raider }).unwrap();
-    assert!(sim.state().districts().get(district).unwrap().pillaged);
-    assert_eq!(sim.state().players().get(B).unwrap().science_overflow, 2500);
-    let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(A);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(
-        A,
-        Command::SetProduction {
-            city,
-            item: RepairDistrict(district),
-        },
-    )
-    .unwrap();
-    let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
-    let repair_cost = w.state().cities().get(city).unwrap().queue[0].cost;
-    assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, repair_cost),
-        Some(RepairDistrict(district))
-    );
-    let d = w.state().districts().get(district).unwrap();
-    assert!(d.completed && !d.pillaged);
-    assert_eq!(w.state().cities().get(city).unwrap().districts.len(), 2);
-}
-
-#[test]
 fn lazy_actions_respect_ownership_and_visibility() {
     let ids = stock_rules().1;
     let (sim, (home, away, warrior, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -1041,3 +945,6 @@ mod district_cost;
 
 #[path = "phase4/city_transfer.rs"]
 mod city_transfer;
+
+#[path = "phase4/placement.rs"]
+mod placement;

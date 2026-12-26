@@ -212,19 +212,38 @@ pub fn generate_with_leaders(
         .collect();
     world.map_rng().shuffle(&mut sources);
     let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
-    for mut cur in sources.into_iter().take(river_count) {
+    let mut river_edges = Vec::with_capacity(river_count * 16);
+    for (river, mut cur) in sources.into_iter().take(river_count).enumerate() {
         for _ in 0..8 {
             let dir = Direction::ALL[world.map_rng().below(6) as usize];
             if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
                 if world.state().board().terrain(next).is_water() {
                     break;
                 }
+                let new_edge = !world.state().board().has_river_edge(cur, dir);
                 world.set_river(cur, dir);
+                if new_edge {
+                    river_edges.push((cur, river as u32, dir.bit()));
+                    river_edges.push((next, river as u32, dir.opposite().bit()));
+                }
                 cur = next;
             }
         }
     }
     landscape::features(rules, &mut world);
+    // Keep the source that first reached each floodplain. At confluences
+    // another river's edges must not count toward the Dam requirement.
+    for (plot, river, edge) in river_edges {
+        let board = world.state().board();
+        if board.feature(plot) != Feature::Floodplains {
+            continue;
+        }
+        let previous = board.floodplain(plot);
+        if previous.is_none_or(|f| f.river == river) {
+            let mask = previous.map_or(0, |f| f.edges) | edge;
+            world.set_floodplain(plot, river, mask);
+        }
+    }
     if let Some(cuts) = preliminary {
         regions::assign(&mut world, cuts);
     }
