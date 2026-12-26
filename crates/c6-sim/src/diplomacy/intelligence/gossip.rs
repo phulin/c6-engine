@@ -9,7 +9,7 @@ use c6_state::{
 
 fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
     if id == item.subject
-        || item.other == Some(id)
+        || (item.kind.bilateral() && item.other == Some(id))
         || !s
             .players()
             .get(id)
@@ -84,7 +84,7 @@ pub(crate) fn flush(w: &mut WorldMut<'_>) {
                     .reports(id)
                     .iter()
                     .filter(|r| {
-                        r.kind == item.kind
+                        std::mem::discriminant(&r.kind) == std::mem::discriminant(&item.kind)
                             && (r.subject == Some(item.subject)
                                 || (r.kind.bilateral() && r.other == Some(item.subject)))
                     })
@@ -96,4 +96,66 @@ pub(crate) fn flush(w: &mut WorldMut<'_>) {
         }
     }
     w.edit_intelligence(|intel| intel.pending.clear());
+}
+
+/// ErasUntilObsolete is one on all six age-filtered rows. A definition
+/// without a prerequisite has the native invalid era, before Ancient.
+pub(crate) fn current(
+    r: &c6_rules::CompiledRules,
+    s: &GameState,
+    player: PlayerId,
+    tech: Option<c6_core::TechKind>,
+    civic: Option<c6_core::CivicKind>,
+) -> bool {
+    let Some(p) = s.players().get(player) else {
+        return false;
+    };
+    p.kind == PlayerKind::Major
+        && (tech.is_some_and(|k| r.tech(k).era >= p.era)
+            || civic.is_some_and(|k| r.civic(k).era >= p.era))
+}
+pub(crate) fn research(w: &mut WorldMut<'_>, actor: PlayerId, era: c6_rules::Era, kind: Gossip) {
+    if w.state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.kind == PlayerKind::Major && era >= p.era)
+    {
+        notify(w, kind, actor, None);
+    }
+}
+pub(crate) fn promoted(
+    r: &c6_rules::CompiledRules,
+    w: &mut WorldMut<'_>,
+    unit: c6_core::UnitId,
+    promotion: c6_core::PromotionKind,
+) {
+    let u = w.state().units().get(unit).unwrap();
+    // SetPromotion signals before level increments. XP2 starts at level
+    // one, while Unit.level counts prior earned promotions.
+    if u.level < 2 {
+        return;
+    }
+    let kind = match r.unit(u.kind).domain {
+        c6_rules::Domain::Land => Gossip::LandPromotion(u.kind, promotion),
+        c6_rules::Domain::Sea => Gossip::NavalPromotion(u.kind, promotion),
+        c6_rules::Domain::Air => return,
+    };
+    let owner = u.owner;
+    notify(w, kind, owner, None);
+}
+pub(crate) fn majority(w: &mut WorldMut<'_>, city: c6_core::CityId) {
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let Some(rel) = c.majority_religion() else {
+        return;
+    };
+    let owner = c.owner;
+    let cities = &s.players().get(owner).unwrap().cities;
+    let following = cities
+        .iter()
+        .filter(|&&id| s.cities().get(id).and_then(|city| city.majority_religion()) == Some(rel))
+        .count();
+    if following == cities.len() / 2 + 1 {
+        notify(w, Gossip::Majority(rel), owner, None);
+    }
 }

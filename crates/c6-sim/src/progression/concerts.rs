@@ -1,4 +1,5 @@
 //! Concert offers, 3d6 outcome weights and one-time tourism.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{GameEvent, modifiers};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, UnitClass, Venue};
@@ -146,6 +147,12 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         roll -= weights[index];
         index += 1;
     }
+    gossip::notify(
+        w,
+        Gossip::Concert(city, 6 - index as u8),
+        target,
+        Some(owner),
+    );
     let mut tourism = (100 + sales + [200, 0, 150, -25, 100, -25][index]) * base_tourism / 100;
     let u = *w.state().units().get(unit).expect("validated concert");
     let s = w.state();

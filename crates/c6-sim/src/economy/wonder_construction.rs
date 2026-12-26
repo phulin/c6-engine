@@ -1,6 +1,7 @@
 //! A wonder reserves its plot separately from the district roster. The board
 //! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, ImprovementKind, PlotId, WonderKind};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, Player, ProductionItem, WonderSite, WorldMut};
@@ -43,6 +44,7 @@ pub(super) fn start(
             Some(queue::reserve_district(rules, w, host, canal, n))
         });
     }
+    gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
     super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
     w.set_improvement(plot, ImprovementKind::NONE);
     w.place_wonder_site(WonderSite {

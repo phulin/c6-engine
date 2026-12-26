@@ -1,3 +1,5 @@
+#[path = "reports.rs"]
+mod reports;
 use crate::pacts::reload;
 use crate::*;
 use c6_rules::Leader;

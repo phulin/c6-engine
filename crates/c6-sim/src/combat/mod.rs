@@ -669,7 +669,9 @@ pub fn apply_unit_attack(
                     c.hp = c.hp.saturating_sub(nums.defender_damage as i16).max(0);
                 }),
                 CombatTarget::District(id) => district::apply(world, id, &nums),
-                CombatTarget::Location(plot) if nums.pillaged => air::pillage(rules, world, plot),
+                CombatTarget::Location(plot) if nums.pillaged => {
+                    air::pillage(rules, world, plan.attacker, plot)
+                }
                 _ => {}
             }
             let mut atk_hp_after = 0i16;

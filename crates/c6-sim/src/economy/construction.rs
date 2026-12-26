@@ -2,6 +2,7 @@
 
 mod projects;
 use super::{queue, reassign_citizens, stockpile};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{
@@ -387,7 +388,17 @@ pub(crate) fn create_building(
 ) {
     let c = world.state().cities().get(city).unwrap();
     let owner = c.owner;
-    if !c.has_building(kind)
+    let d = rules.building(kind);
+    let new = !c.has_building(kind);
+    if new && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic) {
+        gossip::notify(
+            world,
+            Gossip::Building(city, c6_state::works::Venue::Building(kind)),
+            owner,
+            None,
+        );
+    }
+    if new
         && world
             .state()
             .has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya)
@@ -481,6 +492,12 @@ pub(super) fn finish_funded(
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
             });
+            let d = rules.district(kind);
+            if d.role != c6_rules::DistrictRole::Center
+                && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic)
+            {
+                gossip::notify(world, Gossip::District(city_id, kind), owner, None);
+            }
             if rules.district(kind).role == c6_rules::DistrictRole::Government
                 && let Some(mut p) = world.player_mut(owner)
             {
@@ -521,6 +538,21 @@ pub(super) fn finish_funded(
         }
         ProductionItem::Wonder { kind, plot } => {
             super::wonder_construction::finish(rules, world, city_id, kind, plot);
+            let def = rules.wonder(kind);
+            if gossip::current(
+                rules,
+                world.state(),
+                owner,
+                def.prereq_tech,
+                def.prereq_civic,
+            ) {
+                gossip::notify(
+                    world,
+                    Gossip::Building(city_id, c6_state::works::Venue::Wonder(kind)),
+                    owner,
+                    None,
+                );
+            }
             crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
             super::wonders::reward(rules, world, runtime, city_id, kind, plot);
             reassign_citizens(rules, world, city_id);
@@ -828,6 +860,21 @@ pub(crate) fn record_training(
     kind: UnitKind,
 ) {
     let def = rules.unit(kind);
+    // XP2 counts the first construction globally, not the first per player.
+    if gossip::current(
+        rules,
+        world.state(),
+        owner,
+        def.prereq_tech,
+        def.prereq_civic,
+    ) && !world
+        .state()
+        .players()
+        .iter()
+        .any(|(_, p)| p.unit_built_count(kind) != 0)
+    {
+        gossip::notify(world, Gossip::Trained(kind), owner, None);
+    }
     let melee =
         def.melee + crate::combat::melee_base_bonus(rules, world.state(), owner, def) as i16;
     if let Some(mut p) = world.player_mut(owner) {

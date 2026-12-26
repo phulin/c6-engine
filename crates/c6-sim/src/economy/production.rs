@@ -1,4 +1,5 @@
 //! Production accounting for turn yields, chops and harvests.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
@@ -186,6 +187,12 @@ pub(super) fn invest(
     };
     if progress == 0 && credit > 0 {
         super::stockpile::spend(rules, w, owner, id, item);
+        // Only a first investment starts a MaxPlayerInstances project.
+        if let ProductionItem::Project(kind) = item
+            && rules.project(kind).once_per_player
+        {
+            gossip::notify(w, Gossip::Project(kind), owner, None);
+        }
     }
     let cost = if repair && !completed {
         super::defenses::cost(w.state(), w.state().cities().get(id).unwrap())

@@ -130,9 +130,14 @@ pub(super) fn pillage_target(
 }
 
 // Air bombardment disables the asset without a ground pillager's plunder.
-pub(in crate::combat) fn pillage(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(in crate::combat) fn pillage(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    attacker: c6_core::UnitId,
+    plot: PlotId,
+) {
     if let Some(target) = pillage_target(rules, w.state(), plot) {
-        actions::disable_target(w, plot, target);
+        actions::unit_pillage(w, attacker, plot, target);
     }
 }
 

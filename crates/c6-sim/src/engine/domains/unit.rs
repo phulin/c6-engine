@@ -1,3 +1,4 @@
+use crate::diplomacy::intelligence::gossip;
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, PromotionKind, UnitId};
@@ -372,6 +373,12 @@ impl Simulator {
                 });
                 // SetPromotion updates sight before Promote releases the XP
                 // lock. Reveals from the new sight cannot earn the next level.
+                gossip::promoted(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                    promotion,
+                );
                 if self.rules.promotion(promotion).unit_class == c6_rules::UnitClass::Recon {
                     self.publish_sight();
                 }

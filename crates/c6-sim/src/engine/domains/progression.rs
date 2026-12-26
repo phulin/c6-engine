@@ -1,4 +1,5 @@
 use crate::diplomacy::influence::Influence;
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
 use crate::{diplomacy, movement, progression};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
@@ -180,6 +181,7 @@ impl Simulator {
                     p.set_last_policy_change(None);
                     p.set_policy_unlocked_this_turn(true);
                     p.active_policies_mut().clear();
+                    gossip::notify(&mut world, Gossip::Government(gov), actor, None);
                 }
                 movement::borders::policies(&self.rules, &mut world, actor);
                 progression::ages::record_with_rules(
@@ -198,6 +200,25 @@ impl Simulator {
             Plan::SetPolicies(policies, price) => {
                 let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
+                for &kind in &policies {
+                    if !world
+                        .state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .active_policies
+                        .contains(&kind)
+                        && gossip::current(
+                            &self.rules,
+                            world.state(),
+                            actor,
+                            None,
+                            self.rules.policy(kind).prereq_civic,
+                        )
+                    {
+                        gossip::notify(&mut world, Gossip::Policy(kind), actor, None);
+                    }
+                }
                 if let Some(mut p) = world.player_mut(actor) {
                     if p.active_policies != policies {
                         if price > 0 {

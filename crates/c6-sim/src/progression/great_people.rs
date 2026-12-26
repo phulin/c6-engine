@@ -4,6 +4,7 @@ pub mod actions;
 pub(crate) mod military;
 mod pool;
 use super::ages::Recruitment;
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{
@@ -651,6 +652,7 @@ fn grant(
         religion: None,
     });
     super::unit_created(rules, world, unit);
+    gossip::notify(world, Gossip::GreatPerson(person), actor, None);
     pool::replace(rules, world, person, Some((actor, unit)));
     crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);

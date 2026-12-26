@@ -1,4 +1,5 @@
 //! XP2 building costs are paid on project completion.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::runtime::SimRuntime;
 use c6_core::{BuildingKind, CityId, PlayerId, ProjectKind};
 use c6_rules::{CompiledRules, PlantProject};
@@ -83,12 +84,17 @@ pub(super) fn finish(
             }
         });
     }
+    if matches!(pdef.weapon, Some(c6_rules::WeaponProject::Produce(..))) {
+        // AdjustPlayerWMDCount reports the grant, never the stockpile.
+        gossip::notify(world, Gossip::WeaponBuilt(1), owner, None);
+    }
     if pdef.completion_loyalty != 0 {
         world.edit_city(city_id, |c| {
             c.set_loyalty_q8(c.loyalty_q8() + i32::from(pdef.completion_loyalty) * 256)
         });
     }
     if let Some(mission) = pdef.space {
+        gossip::notify(world, Gossip::SpaceProject(kind), owner, None);
         crate::progression::space::complete(rules, world, city_id, mission);
     }
     if let Some(plant) = pdef.plant {

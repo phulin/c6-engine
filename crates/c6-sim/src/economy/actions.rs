@@ -1,6 +1,7 @@
 //! Unit upgrades (gold + strategic resource inside friendly territory) and tile/district pillaging.
 
 use crate::climate::{Usage, consume};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
 use c6_state::{GameState, Unit, WorldMut};
@@ -375,13 +376,32 @@ pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: Pil
     }
 }
 
+pub(crate) fn unit_pillage(
+    world: &mut WorldMut<'_>,
+    unit: UnitId,
+    plot: PlotId,
+    target: PillageTarget,
+) {
+    use c6_state::intelligence::Pillaged;
+    let s = world.state();
+    let unit = s.units().get(unit).unwrap();
+    let (actor, kind) = (unit.owner, unit.kind);
+    let payload = match target {
+        PillageTarget::Improvement => Pillaged::Improvement(s.board().improvement(plot).unwrap()),
+        PillageTarget::District(id) => Pillaged::District(s.districts().get(id).unwrap().kind),
+        PillageTarget::Building(_, kind) => Pillaged::Building(kind),
+    };
+    disable_target(world, plot, target);
+    gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
+}
+
 pub fn apply_pillage(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: PillagePlan,
 ) -> Option<crate::GameEvent> {
-    disable_target(world, plan.plot, plan.target);
+    unit_pillage(world, plan.unit, plan.plot, plan.target);
     world.edit_unit(plan.unit, |u| {
         u.movement = u.movement.spend(plan.cost);
         u.acted_this_turn = true;

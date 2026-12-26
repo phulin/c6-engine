@@ -1,4 +1,5 @@
 //! Appeal, legal four-tile sites, visitor output and nearby amenities.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{GameState, WorldMut, works::Park};
@@ -166,6 +167,7 @@ pub(crate) fn apply(
     unit: UnitId,
     park: Park,
 ) {
+    gossip::notify(world, Gossip::Park, actor, None);
     // An older snapshot may have existing parks but no recorded moment.
     let world_first = world.state().parks().is_empty()
         && !world

@@ -1,5 +1,6 @@
 //! Contacts, discoveries and commercial networks.
 use super::{Moment, record_with_rules as record};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
@@ -170,6 +171,7 @@ impl Discoveries {
             let wonder = NaturalWonderKind::new(i as u16);
             let key = MomentKey::DiscoveredWonder(wonder);
             if !w.state().history().contains(&(actor, key)) {
+                gossip::notify(w, Gossip::Discovery(wonder), actor, None);
                 record(r, w, actor, Moment::First(key));
                 count += 1;
                 if let Some(b) = &r.boosts {

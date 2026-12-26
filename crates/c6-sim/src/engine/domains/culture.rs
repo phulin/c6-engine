@@ -1,3 +1,4 @@
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::progression;
 use c6_core::{PlayerId, PlotId, UnitId};
@@ -89,6 +90,12 @@ impl Simulator {
                     actor,
                     unit,
                     site,
+                );
+                gossip::notify(
+                    &mut self.state.world_mut(&mut self.deltas),
+                    Gossip::Artifact(artifact.kind),
+                    actor,
+                    None,
                 );
                 events.push(GameEvent::ArtifactExtracted { unit, artifact });
             }

@@ -1,5 +1,6 @@
 //! XP2 rolls each damage row across all plots before advancing to the next.
 //! The extended eruption ring instead rolls the whole table on each plot.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{ImprovementKind, PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
@@ -27,9 +28,13 @@ impl Impact {
         }
     }
 
-    pub(super) fn report(mut self, w: &mut WorldMut<'_>) {
+    pub(super) fn report(mut self, w: &mut WorldMut<'_>, source: Source, severity: Severity) {
         self.0.sort_unstable_by_key(|(id, _)| id.index());
         for (id, amount) in self.0 {
+            // The gossip handler uses a strict comparison, unlike aid.
+            if amount > 8 {
+                gossip::notify(w, Gossip::Disaster(source, severity), id, None);
+            }
             crate::diplomacy::congress::emergency::disaster(w, id, amount);
         }
     }

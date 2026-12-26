@@ -1,3 +1,4 @@
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
 use crate::{economy, progression};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, UnitId};
@@ -182,6 +183,9 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
                     p.set_launched_inquisition(true);
+                    if let Some(rel) = p.religion {
+                        gossip::notify(&mut world, Gossip::Inquisition(rel), actor, None);
+                    }
                 }
                 crate::progression::ages::record_with_rules(
                     &self.rules,

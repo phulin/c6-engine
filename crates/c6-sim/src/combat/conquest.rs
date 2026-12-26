@@ -1,4 +1,5 @@
 //! XP2 melee overkill, city-center destruction and transfer.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{SimRuntime, economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
 use c6_rules::CompiledRules;
@@ -84,6 +85,7 @@ pub(super) fn take_city(
             crate::traits::conquered(rules, w, owner, city);
         }
         economy::reassign_citizens(rules, w, city);
+        gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
         crate::diplomacy::congress::emergency::hostile::captured(rules, w, city, previous_owner);
     } else {
         economy::wonder_construction::abandon(rules, w, city);

@@ -3,6 +3,7 @@
 mod blast;
 mod delivery;
 use super::air::{self, required_hp};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{SimRuntime, diplomacy};
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Device, Domain};
@@ -151,6 +152,8 @@ pub(crate) fn apply(
     if let Some(b) = battle {
         b.apply(rules, world, result.launcher_destroyed, false);
     }
+    // The strike signal follows the attempt, including interception.
+    gossip::notify(world, Gossip::Strike(strike.device), actor, None);
     result.intercepted
 }
 

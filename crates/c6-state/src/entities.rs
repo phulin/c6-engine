@@ -653,6 +653,7 @@ pub struct City {
     #[serde(default)]
     pub identity: CityIdentity,
     #[serde(default)]
+    pub ever_generated_power: bool,
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,

@@ -62,7 +62,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
             _ => super::damage::apply(r, w, p, effect, 20, &mut record, &mut impact),
         }
     }
-    impact.report(w);
+    impact.report(w, record.source, record.severity);
     crate::economy::reassign_citizens(r, w, reactor.city);
     w.edit_climate(|c| c.disasters.history.push(record));
     record

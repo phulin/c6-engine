@@ -1,6 +1,7 @@
 //! Pay military upkeep before dispatching regional power plants. A plant's
 //! leftover generation can supply other eligible cities during this activation.
 use crate::climate::{Usage, consume};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
@@ -112,6 +113,7 @@ struct Load {
     center: c6_core::PlotId,
     demand: u16,
     supplied: u16,
+    first_free: bool,
     industrialist: bool,
     project: bool,
 }
@@ -237,15 +239,22 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
                 }
             }
         }
-        if demand == 0 && c.power_demand == 0 {
+        // Even a city without consumers can generate its first free power.
+        let idle = demand == 0 && c.power_demand == 0;
+        if idle && c.ever_generated_power {
             continue;
         }
-        let local = free_power(rules, state, c).clamp(0, i32::from(demand)) as u16;
+        let free = free_power(rules, state, c);
+        if idle && free <= 0 {
+            continue;
+        }
+        let local = free.clamp(0, i32::from(demand)) as u16;
         loads.push(Load {
             city,
             center: c.plot,
             demand,
             supplied: local,
+            first_free: free > 0 && !c.ever_generated_power,
             industrialist: player
                 .has_established_promotion(city, c6_rules::GovernorPromotion::Industrialist),
             project: c.powered_by_project(rules),
@@ -336,7 +345,19 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
         );
     }
     for load in loads {
+        let first = load.first_free
+            || (load.supplied > 0
+                && !world
+                    .state()
+                    .cities()
+                    .get(load.city)
+                    .unwrap()
+                    .ever_generated_power);
+        if first {
+            gossip::notify(world, Gossip::Power(load.city), actor, None);
+        }
         world.edit_city(load.city, |c| {
+            c.ever_generated_power |= first;
             c.power_demand = load.demand;
             c.power_supplied = load.supplied;
         });

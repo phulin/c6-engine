@@ -1,5 +1,6 @@
 //! Apply the event-driven part of beliefs through the normal modifier sources.
 use super::*;
+use crate::diplomacy::intelligence::gossip;
 use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
 use c6_state::ProductionItem;
@@ -136,6 +137,7 @@ pub(crate) fn change(
     }
     let c = w.state().cities().get(city)?;
     if before != c.majority_religion() {
+        gossip::majority(w, city);
         crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
     }
     let c = w.state().cities().get(city)?;

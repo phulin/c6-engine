@@ -15,6 +15,7 @@ pub mod research;
 pub mod space;
 pub mod works;
 
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
 use c6_state::{GameState, WorldMut};
@@ -68,6 +69,14 @@ pub(crate) fn creation_effects(
     {
         w.edit_unit_grants(id, |g| g.training.insert(t));
     }
+    if r.unit(kind).flags.can_found_city
+        && w.state()
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+    {
+        gossip::notify(w, Gossip::Settler(kind), owner, None);
+    }
     boosts::unit_created(r, w, owner, kind);
 }
 
@@ -78,6 +87,13 @@ pub(crate) fn constructed_improvement(
     w: &mut WorldMut<'_>,
     plot: c6_core::PlotId,
 ) {
+    let b = w.state().board();
+    if b.improvement(plot)
+        .is_some_and(|kind| rules.improvement(kind).seaside_resort)
+        && let Some(owner) = b.improvement_owner(plot)
+    {
+        gossip::notify(w, Gossip::Resort, owner, None);
+    }
     ages::settlement::improvement(rules, w, plot);
     boosts::improvement(rules, w, plot, true);
 }
@@ -237,6 +253,7 @@ pub fn boost_tech(
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     if completed {
         crate::economy::district_cost::refresh_all(rules, world, actor);
+        gossip::research(world, actor, def.era, Gossip::Technology(tech));
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::traits::researched(rules, world, actor, tech);
         teammate_boosts(world, actor, |world, other| {
@@ -308,6 +325,7 @@ pub fn boost_civic(
         culture::refresh_departures(world, actor);
     }
     if completed {
+        gossip::research(world, actor, def.era, Gossip::Civic(civic));
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
         teammate_boosts(world, actor, |world, other| {
@@ -409,6 +427,7 @@ pub fn credit_science(
     }
     if completed {
         advance_era(rules, world, actor, def.era);
+        gossip::research(world, actor, def.era, Gossip::Technology(tech));
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
@@ -467,6 +486,7 @@ pub fn credit_culture(
     }
     culture::refresh_departures(world, actor);
     if completed {
+        gossip::research(world, actor, def.era, Gossip::Civic(civic));
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
         teammate_boosts(world, actor, |world, other| {

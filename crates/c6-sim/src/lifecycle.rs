@@ -3,6 +3,7 @@
 pub mod ownership;
 mod structures;
 
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
@@ -146,6 +147,7 @@ pub fn apply_found_city(
         culture_border_count: 0,
         loyalty: 100,
         identity: Default::default(),
+        ever_generated_power: false,
         power_demand: 0,
         terrestrial_lasers: 0,
         power_supplied: 0,
@@ -225,6 +227,7 @@ pub fn apply_found_city(
             c.add_pressure_q8(rel, amount);
         });
     }
+    gossip::notify(world, Gossip::Settled(city_id), actor, None);
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
     crate::progression::ages::settlement::founded(rules, world, actor, plot);

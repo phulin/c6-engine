@@ -1,6 +1,7 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
 use super::{GameEvent, Simulator};
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, UnitId};
@@ -434,6 +435,13 @@ impl Simulator {
         // Garrison healing is per district. Outer defenses are repaired
         // separately, and neither a siege nor fallout permits recovery.
         let mut heal = Vec::new();
+        let mut sieges = Vec::new();
+        let reports = self.state.players().iter().any(|(p, _)| {
+            self.state
+                .intelligence()
+                .contact(p, actor)
+                .is_some_and(|c| c.level >= 1)
+        });
         for &city in &self.state.players().get(actor).unwrap().cities {
             let Some(c) = self.state.cities().get(city) else {
                 continue;
@@ -448,17 +456,25 @@ impl Simulator {
                 } else {
                     d.hp < d.max_hp
                 };
-                if damaged
-                    && d.completed
-                    && !d.pillaged
-                    && self.state.fallout(d.plot) == 0
-                    && !crate::combat::besieged(&self.rules, &self.state, &self.runtime, id)
-                {
+                let eligible =
+                    damaged && d.completed && !d.pillaged && self.state.fallout(d.plot) == 0;
+                // The city-center signal also fires at full health.
+                if !eligible && !(center && reports) {
+                    continue;
+                }
+                if crate::combat::besieged(&self.rules, &self.state, &self.runtime, id) {
+                    if center {
+                        sieges.push(city);
+                    }
+                } else if eligible {
                     heal.push((id, center.then_some(city)));
                 }
             }
         }
         let mut world = self.state.world_mut(&mut self.deltas);
+        for city in sieges {
+            gossip::notify(&mut world, Gossip::Besieged(city), actor, None);
+        }
         for (id, city) in heal {
             if let Some(city) = city {
                 world.edit_city(city, |c| c.hp = (c.hp + 20).min(c.max_hp));

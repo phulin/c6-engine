@@ -6,6 +6,7 @@ mod recruitment;
 pub(crate) use placement::CampMap;
 #[cfg(test)]
 mod scenarios;
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
 use c6_state::{PlayerKind, WorldMut};
@@ -98,6 +99,12 @@ pub(super) fn disperse(
     }
     if let Some(mut p) = world.player_mut(actor) {
         *p.gold_mut() += 100 * gold;
+    }
+    if let Some(kind) = unit
+        .and_then(|id| world.state().units().get(id))
+        .map(|u| u.kind)
+    {
+        gossip::notify(world, Gossip::CampCleared(kind), actor, None);
     }
     crate::traits::camp(rules, world, actor, plot, unit);
     // OnImprovementDestroyedByUnit measures from the ship during a raid.

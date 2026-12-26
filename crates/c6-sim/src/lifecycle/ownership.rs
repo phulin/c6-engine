@@ -1,4 +1,5 @@
 //! City ownership changes shared by combat, liberation and loyalty rebellions.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
@@ -227,6 +228,7 @@ pub(crate) fn resolve(
         }
         CaptureDisposition::Raze => {
             let previous = predecessor(world.state(), world.state().cities().get(city).unwrap());
+            gossip::notify(world, Gossip::Razed, actor, Some(previous));
             conquest::capture(rules, world, city, previous, true);
             crate::combat::air::evacuate_city(rules, world, city);
             crate::progression::great_people::transfer_wonders(rules, world, city, None);
@@ -246,6 +248,7 @@ pub(crate) fn resolve(
             });
             crate::progression::boosts::met(rules, world, actor, recipient);
             movement::borders::liberated(rules, world, city, actor);
+            gossip::notify(world, Gossip::Liberated(city), actor, Some(recipient));
             conquest::liberate(rules, world, city, actor);
             economy::reassign_citizens(rules, world, city);
         }

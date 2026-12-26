@@ -18,6 +18,7 @@ pub fn can_religious_heal(
 mod pressure;
 pub use pressure::settle_pressure;
 
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
@@ -67,6 +68,7 @@ pub(crate) fn found_pantheon(
         p.set_faith(p.faith.saturating_sub(cost));
     }
     world.claim_pantheon(actor, belief);
+    gossip::notify(world, Gossip::Pantheon(belief), actor, None);
     if let Some(b) = &rules.boosts {
         super::boost_civic(rules, world, actor, b.pantheon);
     }
@@ -314,6 +316,7 @@ pub(crate) fn found(
     };
     choose_secondary(rules, &mut religion, founder_belief);
     let id = world.register_religion(religion);
+    gossip::notify(world, Gossip::ReligionFounded(id), actor, None);
     if let Some(b) = &rules.boosts {
         super::boost_civic(rules, world, actor, b.religion);
     }

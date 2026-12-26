@@ -1,5 +1,14 @@
 //! Private reports retain the identities known at delivery.
-use c6_core::PlayerId;
+use c6_core::{
+    BeliefId, BuildingKind, CityId, CivicKind, DistrictKind, GovernmentKind, ImprovementKind,
+    NaturalWonderKind, PlayerId, PolicyKind, ProjectKind, PromotionKind, ReligionId, TechKind,
+    UnitKind, WonderKind,
+};
+use c6_rules::{
+    Device,
+    disasters::{Severity, Source as Disaster},
+    great_people::IndividualId,
+};
 use serde::{Deserialize, Serialize};
 /// Civilization-local row index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +63,15 @@ pub struct Contact {
     pub citizen: Option<CitizenId>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pillaged {
+    Improvement(ImprovementKind),
+    District(DistrictKind),
+    Building(BuildingKind),
+}
+/// A report carries the definition or city identity from the incident.
+/// Player identities are stored separately so delivery can redact them.
+/// No plot, unit handle, pressure total or private queue is disclosed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gossip {
     DeclaredWar,
     ReceivedWar,
@@ -75,34 +93,114 @@ pub enum Gossip {
     SabotageProduction,
     SiphonFunds,
     StealTechBoost,
+    Conquered(CityId),
+    Pantheon(BeliefId),
+    ReligionFounded(ReligionId),
+    Strike(Device),
+    SpaceProject(ProjectKind),
+    Government(GovernmentKind),
+    Besieged(CityId),
+    Liberated(CityId),
+    Razed,
+    CampCleared(UnitKind),
+    Settled(CityId),
+    Pillage(UnitKind, Pillaged),
+    Trained(UnitKind),
+    Artifact(u8),
+    Invasion(CityId),
+    Raid(CityId),
+    Resort,
+    Building(CityId, crate::works::Venue),
+    District(CityId, DistrictKind),
+    Discovery(NaturalWonderKind),
+    GreatPerson(IndividualId),
+    Inquisition(ReligionId),
+    Park,
+    Policy(PolicyKind),
+    Relic(u8),
+    Wonder(CityId, WonderKind),
+    Power(CityId),
+    Disaster(Disaster, Severity),
+    Concert(CityId, u8),
+    Civic(CivicKind),
+    LandPromotion(UnitKind, PromotionKind),
+    NavalPromotion(UnitKind, PromotionKind),
+    Majority(ReligionId),
+    Technology(TechKind),
+    Settler(UnitKind),
+    WeaponBuilt(u32),
+    Project(ProjectKind),
 }
 impl Gossip {
     pub const fn level(self) -> u8 {
         match self {
-            Self::DeclaredWar | Self::ReceivedWar => 0,
+            Self::DeclaredWar
+            | Self::ReceivedWar
+            | Self::Conquered(_)
+            | Self::Pantheon(_)
+            | Self::ReligionFounded(_)
+            | Self::Strike(_)
+            | Self::SpaceProject(_) => 0,
             Self::Alliance
             | Self::Friendship
             | Self::Delegation
             | Self::Denounced
             | Self::Deal
-            | Self::Renege => 1,
-            Self::Embassy | Self::SpyCaptured => 2,
+            | Self::Renege
+            | Self::Government(_)
+            | Self::Besieged(_)
+            | Self::Liberated(_)
+            | Self::Razed
+            | Self::CampCleared(_)
+            | Self::Settled(_)
+            | Self::Pillage(..)
+            | Self::Trained(_) => 1,
+            Self::Embassy
+            | Self::SpyCaptured
+            | Self::Artifact(_)
+            | Self::Invasion(_)
+            | Self::Raid(_)
+            | Self::Resort
+            | Self::Building(..)
+            | Self::District(..)
+            | Self::Discovery(_)
+            | Self::GreatPerson(_)
+            | Self::Inquisition(_)
+            | Self::Park
+            | Self::Policy(_)
+            | Self::Relic(_)
+            | Self::Wonder(..)
+            | Self::Power(_)
+            | Self::Disaster(..)
+            | Self::Concert(..) => 2,
             Self::Influence
             | Self::BreachDam
             | Self::DisruptRocketry
             | Self::FomentUnrest
             | Self::GreatWorkHeist
             | Self::NeutralizeGovernor
-            | Self::SabotageProduction => 3,
-            Self::RecruitPartisans | Self::SiphonFunds | Self::StealTechBoost => 4,
+            | Self::SabotageProduction
+            | Self::Civic(_)
+            | Self::LandPromotion(..)
+            | Self::NavalPromotion(..)
+            | Self::Majority(_)
+            | Self::Technology(_)
+            | Self::Settler(_) => 3,
+            Self::RecruitPartisans
+            | Self::SiphonFunds
+            | Self::StealTechBoost
+            | Self::WeaponBuilt(_)
+            | Self::Project(_) => 4,
         }
     }
-    /// Only the two-party diplomatic incidents use both parties' contacts.
+    /// Razing uses both contacts. Conquest and liberation name a second player
+    /// but only the conqueror or liberator supplies visibility.
     /// Espionage and city-state reports have a single diplomatic subject.
     pub const fn bilateral(self) -> bool {
         matches!(
             self,
             Self::DeclaredWar
+                | Self::Razed
                 | Self::ReceivedWar
                 | Self::Alliance
                 | Self::Friendship
@@ -113,7 +211,18 @@ impl Gossip {
         )
     }
     pub const fn filtered(self) -> bool {
-        !matches!(self, Self::DeclaredWar | Self::Alliance | Self::Denounced)
+        !matches!(
+            self,
+            Self::DeclaredWar
+                | Self::Alliance
+                | Self::Denounced
+                | Self::Pantheon(_)
+                | Self::ReligionFounded(_)
+                | Self::Strike(_)
+                | Self::SpaceProject(_)
+                | Self::Government(_)
+                | Self::WeaponBuilt(_)
+        )
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,4 +1,5 @@
 //! Scout sightings, delivery and recruitment for barbarian outposts.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 use c6_state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport, WorldMut};
 
@@ -137,6 +138,7 @@ pub(crate) fn deficits(
 
 pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], members: Vec<UnitId>) {
     let turn = w.state().turn();
+    let mut start = None;
     w.edit_tribe(id, |t| {
         t.last_recruit = Some(turn);
         let Some(m) = t.muster.take().or_else(|| {
@@ -148,6 +150,7 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
                 t.raid_score = 0;
                 target
             };
+            start = Some((target, assault));
             Some(c6_state::Muster {
                 target,
                 started: turn,
@@ -173,6 +176,14 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
             }
         }
     });
+    if let Some((target, assault)) = start {
+        let kind = if assault {
+            Gossip::Invasion(target.city)
+        } else {
+            Gossip::Raid(target.city)
+        };
+        gossip::notify(w, kind, target.owner, None);
+    }
 }
 
 /// Check position alone before the driver plans any movement.

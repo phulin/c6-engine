@@ -1,4 +1,5 @@
 //! Great Work creation, display, theming and transfers.
+use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BuildingKind, MovementPoints, PlayerId, UnitId, Yields};
 use c6_rules::{
     CompiledRules, WorkKind,
@@ -618,6 +619,7 @@ pub(crate) fn relic(
     let movable_on = state.turn();
     let draw = world.gameplay_rng().draw_index(pool.count() as usize);
     let relic = pool.iter_ones().nth(draw).unwrap() as u8;
+    gossip::notify(world, Gossip::Relic(relic), owner, None);
     world.edit_works(slot.city, |works| {
         works.push(Work {
             authorship: None,
