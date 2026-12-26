@@ -66,6 +66,13 @@ impl WorldMut<'_> {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
+        for site in &mut self.state.board.wonder_sites {
+            for link in &mut site.connections {
+                if *link == Some(id) {
+                    *link = None;
+                }
+            }
+        }
         self.destroy_base(Base::Aerodrome(id));
         if self.state.board.district[d.plot.index()] == id {
             self.state.board.district[d.plot.index()] = DistrictId::NONE;
@@ -92,6 +99,13 @@ impl WorldMut<'_> {
                 self.deltas.push(Delta::SightGeometryChanged);
             }
             if d.pillaged {
+                for site in &mut self.state.board.wonder_sites {
+                    for link in &mut site.connections {
+                        if *link == Some(id) {
+                            *link = None;
+                        }
+                    }
+                }
                 self.destroy_base(Base::Aerodrome(id));
             }
             let owner = self
@@ -105,6 +119,36 @@ impl WorldMut<'_> {
                 owner,
                 plot,
             });
+        }
+    }
+
+    pub fn place_wonder_site(&mut self, site: crate::WonderSite) {
+        debug_assert!(!self.state.board.has_structure(site.plot));
+        self.state.board.wonder_sites.push(site);
+        self.deltas.push(Delta::PlotChanged { plot: site.plot });
+    }
+
+    pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::WonderSite> {
+        let sites = &mut self.state.board.wonder_sites;
+        let i = sites.iter().position(|s| s.plot == plot)?;
+        self.deltas.push(Delta::PlotChanged { plot });
+        Some(sites.swap_remove(i))
+    }
+
+    pub(super) fn discard_city_sites(&mut self, city: CityId) {
+        while let Some(plot) = self
+            .state
+            .board
+            .wonder_sites
+            .iter()
+            .find(|s| s.city == city)
+            .map(|s| s.plot)
+        {
+            if let Some(site) = self.take_wonder_site(plot) {
+                for id in site.connections.into_iter().flatten() {
+                    self.remove_district(id);
+                }
+            }
         }
     }
 

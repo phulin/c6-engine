@@ -59,7 +59,7 @@ Simulation callers can use `movement::route` and `movement::tactical_reach` with
 
 `NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. Callers with a planned leg can issue `MoveVia` to reuse its intermediate plots. It applies the same live checks and falls back to replanning if the route is blocked. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
 
-The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Older JSON snapshots lack remembered edge masks and district status until those plots are seen again.
+The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Snapshot schema 2 supports JSON and bincode 1.3. Version 1 snapshots are incompatible because district IDs changed and player subsystems are now nested.
 
 ## Architecture
 
@@ -91,7 +91,7 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts and minor homeland defense |
 | Barbarians | Regional camp placement, land and naval tribe recruitment, scout reports, pillage scores, regrouping and city assault recruitment |
 
-The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 buildings, 44 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
+The catalog has 77 technologies, 61 civics, 124 units, 29 district entries, 72 buildings, 44 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
 
 ### Checking Gathering Storm rules
 

@@ -109,10 +109,21 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     .unwrap();
     let s = sim.state();
     let b = s.board();
-    let id = b.district(plot(3)).unwrap();
+    assert_eq!(b.wonder_site(plot(3)).unwrap().kind, k);
+    assert!(b.district(plot(3)).is_none());
+    // This campus would count the city center and a second district if
+    // the reserved wonder leaked into district adjacency.
+    let neighbors = |x| b.geometry().neighbors_raw(plot(x));
+    let campus = neighbors(2)
+        .into_iter()
+        .find(|n| neighbors(3).contains(n))
+        .unwrap();
+    assert_eq!(
+        economy::district_adjacency_yields(rules, s, ids.campus, campus).science,
+        0
+    );
     assert!(b.resource(plot(3)).is_none());
     assert_eq!(b.feature(plot(3)), Feature::None);
-    assert!(!s.districts().get(id).unwrap().completed);
     assert!(s.wonder_city(k).is_none() && b.wonder(plot(3)).is_none());
     assert!(
         !s.cities()
@@ -139,7 +150,10 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         Simulator::from_snapshot(credit(&sim, city, 1234)).with_runtime_verification(true);
     sim.execute(A, Command::CancelProduction { city, index: 0 })
         .unwrap();
-    let saved = serde_json::to_vec(sim.state()).unwrap();
+    let binary = bincode::serialize(sim.state()).unwrap();
+    let restored: GameState = bincode::deserialize(&binary).unwrap();
+    assert_eq!(&restored, sim.state());
+    let saved = serde_json::to_vec(&restored).unwrap();
     let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);
     assert!(!legal(sim.state(), other, k, 10));
@@ -150,7 +164,8 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     );
     let s = credit(&sim, city, 18000 - 1234);
     assert_eq!(s.wonder_city(k), Some(city));
-    assert!(s.districts().get(id).unwrap().completed);
+    assert!(s.board().wonder_site(plot(3)).is_none());
+    assert!(s.board().district(plot(3)).is_none());
     assert_eq!(s.board().wonder(plot(3)), Some(k));
 }
 
@@ -185,7 +200,8 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         set(&mut sim, rival, site(k, 18));
         let mut state = credit(&sim, rival, 29000);
         assert_eq!(state.wonder_city(k), Some(rival));
-        assert_eq!(state.board().district(plot(3)), None);
+        assert_eq!(state.board().wonder_site(plot(3)), None);
+        assert!(state.cities().get(city).unwrap().suspended.is_empty());
         let c = state.cities().get(city).unwrap();
         assert_eq!(c.production_salvage, 550);
         assert_eq!(c.production_overflow, 0);

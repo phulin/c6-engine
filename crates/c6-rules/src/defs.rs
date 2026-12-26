@@ -594,7 +594,6 @@ pub struct DistrictDef {
     pub repeatable: bool,
     #[serde(default)]
     pub pricing: DistrictCost,
-    pub internal_only: bool,
     pub unique: bool,
     pub role: DistrictRole,
     pub plunder: PlunderKind,

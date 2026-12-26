@@ -142,10 +142,7 @@ pub(super) fn district(
         {
             return Err("plot outside city workable range");
         }
-        if plot == city.plot
-            || state.board().district(plot).is_some()
-            || state.board().wonder(plot).is_some()
-        {
+        if plot == city.plot || state.board().has_structure(plot) {
             return Err("plot already occupied");
         }
         if state.board().natural_wonder(plot).is_some() {
@@ -186,12 +183,11 @@ pub(super) fn wonder(
         return Err("missing prerequisite civic");
     }
 
-    if let Some(site) = super::wonder_construction::started(rules, state, player, kind) {
+    if let Some(site) = super::wonder_construction::started(state, player, kind) {
         if site.city != city.id || requested.is_some_and(|p| p != site.plot) {
             return Err("wonder already placed elsewhere");
         }
-        if site.pillaged
-            || state.fallout(site.plot) > 0
+        if state.fallout(site.plot) > 0
             || super::wonder_sites::occupied(rules, state, player.id, site.plot)
         {
             return Err("wonder construction blocked");

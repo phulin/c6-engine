@@ -55,8 +55,7 @@ pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
         let board = w.state().board();
         if board.geometry().distance(center, p) > 3
             || board.owner(p) == Some(owner)
-            || board.district(p).is_some()
-            || board.wonder(p).is_some()
+            || board.has_structure(p)
             || w.state().in_park(p)
         {
             continue;

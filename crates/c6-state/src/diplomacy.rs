@@ -19,15 +19,15 @@ pub struct Relation {
     pub war_declared_turn: u32,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default)]
     pub conversion_rewarded: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) levies: Vec<Levy>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) deals: Vec<Deal>,
     stride: usize,
     cells: Vec<Relation>,

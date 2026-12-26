@@ -291,7 +291,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
             serde_json::to_value(host.state())
                 .unwrap()
                 .get("waypoints")
-                .is_none()
+                .is_some_and(|v| v == &serde_json::json!([]))
         );
     }
     assert_eq!(sim.state(), restored.state());
@@ -494,7 +494,7 @@ fn move_to_stops_at_new_enemy_and_clears_the_route() {
             serde_json::to_value(sim.state())
                 .unwrap()
                 .get("waypoints")
-                .is_none()
+                .is_some_and(|v| v == &serde_json::json!([]))
         );
     }
 }

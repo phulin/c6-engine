@@ -10,7 +10,7 @@ pub struct Tribe {
     pub camp: PlotId,
     pub alive: bool,
     /// Owner of the first non-barbarian unit on the destroyed camp.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rampage_target: Option<PlayerId>,
     pub defender: UnitId,
     pub scout: UnitId,
@@ -20,7 +20,7 @@ pub struct Tribe {
     pub scout_turns: u8,
     #[serde(default)]
     pub report: Option<ScoutReport>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub delivered: Vec<ScoutReport>,
     #[serde(default)]
     pub muster: Option<Muster>,
@@ -30,9 +30,9 @@ pub struct Tribe {
     pub last_recruit: Option<u32>,
     #[serde(default)]
     pub raid_score: i32,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub raided: Vec<ScoutReport>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub expedition: Option<Expedition>,
 }
 

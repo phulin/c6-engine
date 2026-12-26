@@ -141,7 +141,7 @@ pub struct TourismFlow {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TourismProgress {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub bands: Vec<crate::works::Band>,
     pub from: Vec<TourismFlow>,
     pub departed: i32,
@@ -154,7 +154,7 @@ pub struct Player {
     pub name: String,
     pub kind: PlayerKind,
     /// None for computer-controlled seats, including default self-play.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub human_difficulty: Option<c6_rules::Difficulty>,
     pub alive: bool,
     pub capital: CityId,
@@ -165,16 +165,14 @@ pub struct Player {
     pub gold: i64,
     #[serde(default)]
     pub bankruptcy_amenities: u16,
-    #[serde(flatten)]
     pub arsenal: Arsenal,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub spies: Vec<Option<crate::espionage::Spy>>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub promotion_history: Vec<(c6_core::PromotionKind, u32)>,
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
-    #[serde(flatten)]
     pub ages: AgeProgress,
     pub government: GovernmentKind,
     #[serde(default)]
@@ -201,7 +199,7 @@ pub struct Player {
     pub unique_districts: BitMask64,
     /// Eligibility at the last pricing event. Completing one type need
     /// not change the quoted price of a different type until research.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub district_discounts: Option<BitMask64>,
     #[serde(default)]
     pub unique_buildings: BitMask128,
@@ -213,7 +211,6 @@ pub struct Player {
     pub highest_ranged_strength: i16,
     pub envoys_available: u16,
     pub influence_points: i32,
-    #[serde(flatten)]
     pub space: SpaceProgress,
     pub diplomatic_victory_points: u16,
     /// Pantheon belief claimed by this player (if any).
@@ -373,13 +370,13 @@ pub struct CityIdentity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub works: Vec<crate::works::Work>,
     pub id: CityId,
     pub owner: PlayerId,
     pub original_owner: PlayerId,
     /// A chain of wartime captures preserves the last owner before occupation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub owner_before_occupation: Option<PlayerId>,
     #[serde(default)]
     pub occupied: bool,
@@ -418,7 +415,7 @@ pub struct City {
     pub pillaged_buildings: BitMask128,
     pub queue: Vec<ProductionOrder>,
     /// Off-queue work for items without a physical construction site.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub suspended: Vec<ProductionOrder>,
     pub production_overflow: i32,
     #[serde(default)]
@@ -516,9 +513,6 @@ impl City {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
-    /// Construction association for the wonder footprint and any free Canal extensions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wonder: Option<WonderKind>,
     /// Whole production fixed at placement, including for later repairs.
     #[serde(default)]
     pub construction_cost: i32,
@@ -543,7 +537,7 @@ pub struct District {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unit {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub tribe: Option<c6_core::TribeId>,
     pub id: UnitId,
     pub owner: PlayerId,
@@ -553,9 +547,9 @@ pub struct Unit {
     pub movement: MovementPoints,
     pub movement_start: MovementPoints,
     /// Extra cost paid when leaving a domain transition tile this turn.
-    #[serde(default, skip_serializing_if = "zero_movement")]
+    #[serde(default)]
     pub exit_cost: MovementPoints,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub escort: Option<UnitId>,
     pub has_moved: bool,
     pub attacks_remaining: u8,
@@ -563,7 +557,7 @@ pub struct Unit {
     pub xp: u16,
     pub level: u8,
     pub promotions: c6_core::BitMask192,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub promotion_choices: Option<[c6_core::PromotionKind; 3]>,
     #[serde(default)]
     pub formation: c6_rules::MilitaryFormation,
@@ -573,10 +567,6 @@ pub struct Unit {
     pub acted_this_turn: bool,
     /// Religion carried by religious units (Missionary/Apostle).
     pub religion: Option<ReligionId>,
-}
-
-fn zero_movement(mp: &MovementPoints) -> bool {
-    mp.is_zero()
 }
 
 impl Unit {

@@ -220,7 +220,7 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
                     let rdef = rules.resource(res);
                     if rdef.class == ResourceClass::Luxury
                         && (p == c.plot
-                            || b.district(p).is_some()
+                            || b.has_structure(p)
                             || (b.improvement(p) == Some(rdef.improvement)
                                 && !b.is_improvement_pillaged(p)))
                     {

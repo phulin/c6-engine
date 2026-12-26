@@ -72,11 +72,10 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => None,
             },
             requires_forest: key == "mbanza",
-            repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam" | "wonder"),
+            repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
             pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
-            internal_only: key == "wonder",
             // The Dam specifies healing but leaves PlunderAmount at the schema default.
             plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
@@ -97,7 +96,6 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("aerodrome", "Aerodrome", Tech("flight"), DistrictRole::Aerodrome, PlunderKind::Gold, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("neighborhood", "Neighborhood", Civic("urbanization"), DistrictRole::Neighborhood, PlunderKind::Gold, false, true, false, false, 54, 0, 4, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("aqueduct", "Aqueduct", Tech("engineering"), DistrictRole::Aqueduct, PlunderKind::Gold, false, false, false, false, 36, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
-    district("wonder", "Wonder", Start, DistrictRole::General, PlunderKind::None, false, false, false, false, 0, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("acropolis", "Acropolis", Civic("drama_and_poetry"), DistrictRole::General, PlunderKind::Culture, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), None);
     district("bath", "Bath", Tech("engineering"), DistrictRole::General, PlunderKind::Gold, false, false, false, true, 18, 0, 2, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("hansa", "Hansa", Tech("apprenticeship"), DistrictRole::General, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);

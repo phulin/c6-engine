@@ -1,24 +1,20 @@
-//! A placed wonder uses the internal Wonder district. The board's wonder
-//! index only contains completed wonders, so unfinished sites cannot confer
-//! yields, tourism, a bridge or a navigable canal.
+//! A wonder reserves its plot separately from the district roster. The board
+//! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
-use c6_core::{CityId, EntityId, PlotId, WonderKind};
-use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{District, GameState, Player, ProductionItem, WorldMut};
+use c6_core::{CityId, ImprovementKind, PlotId, WonderKind};
+use c6_rules::CompiledRules;
+use c6_state::{GameState, Player, ProductionItem, WonderSite, WorldMut};
 
 pub(super) fn started<'a>(
-    rules: &CompiledRules,
     state: &'a GameState,
     player: &Player,
     kind: WonderKind,
-) -> Option<&'a District> {
-    player
-        .cities
+) -> Option<&'a WonderSite> {
+    state
+        .board()
+        .wonder_sites()
         .iter()
-        .filter_map(|&id| state.cities().get(id))
-        .flat_map(|c| &c.districts)
-        .filter_map(|&id| state.districts().get(id))
-        .find(|d| !d.completed && d.wonder == Some(kind) && rules.district(d.kind).internal_only)
+        .find(|s| s.kind == kind && player.cities.contains(&s.city))
 }
 
 pub(super) fn start(
@@ -29,93 +25,63 @@ pub(super) fn start(
     plot: PlotId,
 ) {
     let state = w.state();
-    if state.board().district(plot).is_some() {
+    if state.board().has_structure(plot) {
         return;
     }
-    let Some(center) = rules.districts.iter().find(|d| d.internal_only) else {
+    let Some(owner) = state.cities().get(city).map(|c| c.owner) else {
         return;
     };
-    if rules.wonder(kind).canal
-        && let Some(p) = state
-            .cities()
-            .get(city)
-            .and_then(|c| state.players().get(c.owner))
-        && let Some((canal, connections)) = wonder_sites::panama(rules, state, p, plot)
+    let def = rules.wonder(kind);
+    let mut connections = [None; 2];
+    if def.canal
+        && let Some(p) = state.players().get(owner)
+        && let Some((canal, sides)) = wonder_sites::panama(rules, state, p, plot)
     {
-        for n in connections.into_iter().flatten() {
-            if let Some(host) = w.state().board().city_owner(n) {
-                queue::reserve_site(rules, w, host, canal, n, Some(kind));
-            }
-        }
+        connections = sides.map(|side| {
+            let n = side?;
+            let host = w.state().board().city_owner(n)?;
+            Some(queue::reserve_district(rules, w, host, canal, n))
+        });
     }
-    queue::reserve_site(rules, w, city, center.kind, plot, Some(kind));
+    super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
+    w.set_improvement(plot, ImprovementKind::NONE);
+    w.place_wonder_site(WonderSite {
+        kind,
+        city,
+        plot,
+        connections,
+    });
+    reassign_citizens(rules, w, city);
 }
 
-fn connections(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: PlotId,
-    kind: WonderKind,
-    complete: bool,
-) {
-    if !rules.wonder(kind).canal {
+fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, complete: bool) {
+    let Some(site) = w.take_wonder_site(plot) else {
         return;
-    }
-    for n in w
-        .state()
-        .board()
-        .geometry()
-        .neighbors_raw(plot)
-        .into_iter()
-        .filter_map(PlotId::into_option)
-    {
-        let s = w.state();
-        let Some(d) = s
-            .board()
-            .district(n)
-            .and_then(|id| s.districts().get(id))
-            .copied()
-        else {
+    };
+    for id in site.connections.into_iter().flatten() {
+        let Some(host) = w.state().districts().get(id).map(|d| d.city) else {
             continue;
         };
-        if d.wonder != Some(kind)
-            || d.completed
-            || rules.district(d.kind).role != DistrictRole::Canal
-            || s.board().owner(n) != s.board().owner(plot)
-        {
-            continue;
-        }
         if complete {
-            w.edit_district(d.id, |d| {
-                d.completed = true;
-                d.wonder = None;
-            });
+            w.edit_district(id, |d| d.completed = true);
         } else {
-            w.remove_district(d.id);
+            w.remove_district(id);
         }
-        reassign_citizens(rules, w, d.city);
+        reassign_citizens(rules, w, host);
     }
 }
 
-/// The construction plot is destroyed on city transfer even if a canal
-/// extension was placed on the far side of a city boundary.
+/// A canal extension may occupy a plot on the far side of a city boundary.
 pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    let Some(c) = w.state().cities().get(city) else {
-        return;
-    };
-    let site = c
-        .districts
+    while let Some(plot) = w
+        .state()
+        .board()
+        .wonder_sites()
         .iter()
-        .filter_map(|&id| w.state().districts().get(id))
-        .find_map(|d| {
-            d.wonder
-                .filter(|&k| {
-                    !d.completed && rules.district(d.kind).internal_only && rules.wonder(k).canal
-                })
-                .map(|k| (d.plot, k))
-        });
-    if let Some((plot, kind)) = site {
-        connections(rules, w, plot, kind, false);
+        .find(|s| s.city == city)
+        .map(|s| s.plot)
+    {
+        resolve_site(rules, w, plot, false);
     }
 }
 
@@ -127,23 +93,11 @@ pub(super) fn finish(
     plot: PlotId,
 ) {
     start(rules, w, city, kind, plot);
-    if let Some(id) = w.state().board().district(plot)
-        && w.state()
-            .districts()
-            .get(id)
-            .is_some_and(|d| d.wonder == Some(kind))
-    {
-        w.edit_district(id, |d| {
-            d.completed = true;
-            d.suspended_progress = 0;
-            d.suspended_fraction = 0;
-        });
-    }
-    connections(rules, w, plot, kind, true);
+    resolve_site(rules, w, plot, true);
     w.complete_wonder(kind, city, plot);
 
-    // Resolve all rival starts now, including suspended sites. Orders still
-    // waiting behind another item are removed without earning a refund.
+    // Orders waiting behind another item have not reserved a site. A
+    // suspended order retains its investment even if queued again later.
     let same = |item| matches!(item, ProductionItem::Wonder { kind: k, .. } if k == kind);
     let rivals: Vec<_> = w
         .state()
@@ -151,35 +105,39 @@ pub(super) fn finish(
         .iter()
         .filter(|(id, _)| *id != city)
         .filter_map(|(id, c)| {
-            let site = c
-                .districts
+            let plot = w
+                .state()
+                .board()
+                .wonder_sites()
                 .iter()
-                .filter_map(|&did| w.state().districts().get(did))
-                .find(|d| {
-                    d.wonder == Some(kind) && !d.completed && rules.district(d.kind).internal_only
-                })
-                .copied();
-            let order = c.queue.iter().find(|o| same(o.item));
-            (site.is_some() || order.is_some()).then_some((id, site, order.map(|o| o.progress)))
+                .find(|s| s.city == id && s.kind == kind)
+                .map(|s| s.plot);
+            let progress = c
+                .queue
+                .iter()
+                .chain(&c.suspended)
+                .filter(|o| same(o.item))
+                .map(|o| o.progress)
+                .max();
+            (plot.is_some() || progress.is_some()).then_some((
+                id,
+                plot,
+                progress.unwrap_or(0),
+                c.active_order().is_some_and(|o| same(o.item)),
+            ))
         })
         .collect();
-    for (id, site, progress) in rivals {
+    for (id, site, progress, changed) in rivals {
         let mut salvage = 0;
-        if let Some(d) = site {
+        if let Some(plot) = site {
             // BuildQueue reads the whole progress before multiplying by 50%.
-            salvage = progress.unwrap_or(d.suspended_progress) / 100 * 50;
-            connections(rules, w, d.plot, kind, false);
-            w.remove_district(d.id);
+            salvage = progress / 100 * 50;
+            resolve_site(rules, w, plot, false);
             reassign_citizens(rules, w, id);
         }
-        let changed = w
-            .state()
-            .cities()
-            .get(id)
-            .and_then(|c| c.active_order())
-            .is_some_and(|o| same(o.item));
         w.edit_city(id, |c| {
             c.queue.retain(|order| !same(order.item));
+            c.suspended.retain(|order| !same(order.item));
             c.production_salvage = c.production_salvage.saturating_add(salvage);
         });
         if changed {

@@ -456,6 +456,7 @@ impl<'a> WorldMut<'a> {
     }
 
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId) {
+        self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.cities.retain(|&cid| cid != city_id);
             if p.capital == city_id {

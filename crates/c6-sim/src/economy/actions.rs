@@ -182,7 +182,7 @@ pub fn prepare_pillage(
         let id = b.district(plot).ok_or("nothing pillageable on plot")?;
         let d = state.districts().get(id).ok_or("unknown district")?;
         let def = rules.district(d.kind);
-        if !d.completed || d.pillaged || def.internal_only {
+        if !d.completed || d.pillaged {
             return Err("district cannot be pillaged");
         }
         let city = state.cities().get(d.city).ok_or("unknown city")?;
@@ -337,7 +337,7 @@ pub fn prepare_builder_action(
         return Err("protected national park");
     }
     let city = b.city_owner(plot).ok_or("unowned plot")?;
-    if b.owner(plot) != Some(actor) || b.district(plot).is_some() || b.wonder(plot).is_some() {
+    if b.owner(plot) != Some(actor) || b.has_structure(plot) {
         return Err("requires an owned plot without a district or wonder");
     }
     let mut plan = BuilderPlan {

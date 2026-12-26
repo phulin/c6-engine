@@ -511,8 +511,7 @@ pub fn reassign_citizens(rules: &CompiledRules, world: &mut WorldMut<'_>, city_i
             p != center
                 && geom.distance(center, p) <= CITY_WORK_RADIUS
                 && world.state().board().terrain(p) != Terrain::Mountain
-                && world.state().board().district(p).is_none()
-                && world.state().board().wonder(p).is_none()
+                && !world.state().board().has_structure(p)
         })
         .map(|p| {
             let y = plot_yields(rules, world.state(), p, Some(owner));

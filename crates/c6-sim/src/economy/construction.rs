@@ -804,7 +804,7 @@ pub fn can_build_improvement(
     if b.owner(plot) != Some(actor) {
         return Err("plot must be inside own territory");
     }
-    if b.district(plot).is_some() || b.wonder(plot).is_some() || b.improvement(plot).is_some() {
+    if b.has_structure(plot) || b.improvement(plot).is_some() {
         return Err("plot already has improvement or district");
     }
     if idef.seaside_resort

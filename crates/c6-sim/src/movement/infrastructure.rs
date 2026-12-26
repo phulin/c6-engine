@@ -63,8 +63,7 @@ pub fn can_build_tunnel(
         && b.terrain(plot) == Terrain::Mountain
         && b.natural_wonder(plot).is_none()
         && b.improvement(plot).is_none()
-        && b.district(plot).is_none()
-        && b.wonder(plot).is_none()
+        && !b.has_structure(plot)
         && rules
             .improvements
             .iter()

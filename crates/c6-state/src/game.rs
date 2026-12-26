@@ -23,7 +23,17 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 1;
+pub const SNAPSHOT_VERSION: u32 = 2;
+
+fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    let version = u32::deserialize(input)?;
+    if version != SNAPSHOT_VERSION {
+        return Err(serde::de::Error::custom(format!(
+            "unsupported snapshot version {version}, expected {SNAPSHOT_VERSION}"
+        )));
+    }
+    Ok(version)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingCapture {
@@ -33,6 +43,7 @@ pub struct PendingCapture {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
+    #[serde(deserialize_with = "read_version")]
     pub(crate) schema_version: u32,
     pub(crate) seed: u64,
     pub(crate) map_seed: u64,
@@ -44,19 +55,19 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) pending_capture: Option<PendingCapture>,
     pub(crate) victory: Option<Victory>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) fallout: Vec<(PlotId, u32)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) fired_silos: Vec<PlotId>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) parks: Vec<crate::works::Park>,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
     pub(crate) cities: EntityStore<CityId, City>,
     pub(crate) districts: EntityStore<DistrictId, District>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) flights: Vec<crate::air::Flight>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
@@ -68,9 +79,9 @@ pub struct GameState {
     pub(crate) congress: crate::congress::Congress,
     pub(crate) diplomacy: DiplomacyMatrix,
     pub(crate) camps: Vec<BarbarianCamp>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) tribes: Vec<crate::Tribe>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) raid_cooldowns: Vec<u32>,
     /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
     pub(crate) wonders_built: Vec<CityId>,

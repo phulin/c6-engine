@@ -149,7 +149,12 @@ pub(super) fn can_resume(
     d: &District,
     owner: PlayerId,
 ) -> bool {
-    if d.wonder.is_some() {
+    if state
+        .board()
+        .wonder_sites()
+        .iter()
+        .any(|site| site.connections.contains(&Some(d.id)))
+    {
         return false;
     }
     let def = rules.district(d.kind);

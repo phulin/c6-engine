@@ -163,7 +163,6 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
             outer_hp: 0,
             outer_max_hp: 0,
             construction_cost: 0,
-            wonder: None,
             suspended_progress: 0,
             suspended_fraction: 0,
             last_strike_turn: None,

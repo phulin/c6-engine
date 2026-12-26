@@ -97,9 +97,8 @@ pub fn prepare(
             b.city_owner(p) != Some(city)
                 || b.owner(p) != Some(actor)
                 || state.in_park(p)
-                || b.district(p).is_some()
+                || b.has_structure(p)
                 || b.improvement(p).is_some()
-                || b.wonder(p).is_some()
                 || state.fallout(p) > 0
                 || (b.terrain(p).is_water() && b.natural_wonder(p).is_none())
                 || appeal(rules, state, p) < 2

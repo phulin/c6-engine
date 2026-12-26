@@ -40,28 +40,32 @@ fn self_play_is_bit_deterministic_and_runtime_oracle_holds() {
 }
 
 #[test]
-fn mid_match_json_snapshot_resume_matches_uninterrupted_run() {
+fn mid_match_binary_and_json_snapshot_resume_matches_uninterrupted_run() {
     let mut continuous = make_runner(123, false);
     continuous.run_until(30).unwrap();
 
-    // Run first half, serialize snapshot to JSON, reconstruct from scratch, run second half.
+    // Resume the same mid-match state through both wire formats.
     let mut split = make_runner(123, false);
     split.run_until(15).unwrap();
     let json = serde_json::to_string(&split.snapshot()).unwrap();
-    let restored: MatchSnapshot = serde_json::from_str(&json).unwrap();
+    let binary = bincode::serialize(&split.snapshot()).unwrap();
+    for restored in [
+        serde_json::from_str::<MatchSnapshot>(&json).unwrap(),
+        bincode::deserialize(&binary).unwrap(),
+    ] {
+        let mut resumed = MatchRunner::from_snapshot(
+            restored,
+            vec![
+                Box::new(HeuristicPolicy::new()),
+                Box::new(HeuristicPolicy::new()),
+            ],
+            true,
+        );
+        resumed.run_until(30).unwrap();
 
-    let mut resumed = MatchRunner::from_snapshot(
-        restored,
-        vec![
-            Box::new(HeuristicPolicy::new()),
-            Box::new(HeuristicPolicy::new()),
-        ],
-        true,
-    );
-    resumed.run_until(30).unwrap();
-
-    assert_eq!(resumed.sim.state(), continuous.sim.state());
-    assert_eq!(resumed.npc_driver.state(), continuous.npc_driver.state());
+        assert_eq!(resumed.sim.state(), continuous.sim.state());
+        assert_eq!(resumed.npc_driver.state(), continuous.npc_driver.state());
+    }
 }
 
 #[test]
@@ -341,7 +345,6 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             .unwrap();
         w.insert_district(District {
             construction_cost: 0,
-            wonder: None,
             suspended_progress: 0,
             suspended_fraction: 0,
             last_strike_turn: None,

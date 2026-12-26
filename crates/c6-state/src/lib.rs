@@ -19,7 +19,7 @@ pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};
 pub mod works;
 pub mod world_mut;
 
-pub use board::{Board, RememberedPlot};
+pub use board::{Board, RememberedPlot, WonderSite};
 pub use delta::{Delta, DeltaLog, DirtyMask};
 pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{

@@ -28,8 +28,7 @@ fn score(s: &GameState, p: PlotId, human_min: u32) -> Option<u32> {
     let b = s.board();
     if !b.is_passable_land(p)
         || b.owner(p).is_some()
-        || b.district(p).is_some()
-        || b.wonder(p).is_some()
+        || b.has_structure(p)
         || b.improvement(p).is_some()
         || b.has_village(p)
         || b.natural_wonder(p).is_some()

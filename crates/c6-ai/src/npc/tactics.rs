@@ -20,14 +20,14 @@ pub struct Activation {
     // Reversed for pop(). A step is valid only from its expected origin.
     steps: Vec<(UnitId, PlotId, PlotId)>,
     // Sparse routes keyed by the number of steps left after popping.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
     #[serde(default)]
     rampage_complete: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     follow_up: Option<(UnitId, PlotId, AttackMode)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     occupation: Option<(UnitId, UnitId)>,
 }
 

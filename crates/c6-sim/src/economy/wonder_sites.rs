@@ -34,8 +34,7 @@ pub(super) fn valid(
         || plot == city.plot
         || b.geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
         || b.natural_wonder(plot).is_some()
-        || b.district(plot).is_some()
-        || b.wonder(plot).is_some()
+        || b.has_structure(plot)
         || state.in_park(plot)
         || state.fallout(plot) > 0
     {
@@ -155,8 +154,7 @@ pub(super) fn panama(
                 && (state.city_at_plot(p).is_some()
                     || (b.is_passable_land(p)
                         && !b.is_hills(p)
-                        && b.district(p).is_none()
-                        && b.wonder(p).is_none()
+                        && !b.has_structure(p)
                         && b.natural_wonder(p).is_none()
                         && b.city_owner(p).is_some()
                         && placement::clearing(rules, state, player, 0, p).is_ok()

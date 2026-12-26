@@ -18,9 +18,7 @@ impl Sightings {
             return;
         };
         if s.turn() < s.raid_allowed_turn(owner)
-            || (b.improvement(p).is_none()
-                && b.district(p).is_none()
-                && s.city_at_plot(p).is_none())
+            || (b.improvement(p).is_none() && !b.has_structure(p) && s.city_at_plot(p).is_none())
         {
             return;
         }

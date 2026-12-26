@@ -149,7 +149,6 @@ pub fn apply_found_city(
     world.set_route(plot, c6_core::RouteTier::Ancient);
     world.insert_district(District {
         construction_cost: 0,
-        wonder: None,
         suspended_progress: 0,
         suspended_fraction: 0,
         last_strike_turn: None,

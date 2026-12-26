@@ -218,7 +218,7 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
 }
 
 #[test]
-fn scoped_player_edits_emit_specific_deltas_and_preserve_flat_snapshots() {
+fn scoped_player_edits_emit_specific_deltas_and_serialize_nested_subsystems() {
     use c6_state::Delta;
     let ids = stock_rules().1;
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
@@ -244,8 +244,21 @@ fn scoped_player_edits_emit_specific_deltas_and_preserve_flat_snapshots() {
     let player = state.players().get(A).unwrap();
     let bytes = serde_json::to_vec(player).unwrap();
     assert_eq!(serde_json::from_slice::<Player>(&bytes).unwrap(), *player);
-    let json = std::str::from_utf8(&bytes).unwrap();
-    for name in ["era_score", "space_stage", "weapons"] {
-        assert!(json.contains(&format!("\"{name}\":")));
-    }
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["ages"]["era_score"], 25);
+    assert_eq!(json["space"]["space_stage"], 2);
+    assert_eq!(json["arsenal"]["weapons"][0], 1);
+}
+
+#[test]
+fn obsolete_checkpoint_version_is_rejected_before_loading_catalog_ids() {
+    let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
+    let mut bytes = bincode::serialize(sim.state()).unwrap();
+    bytes[..4].copy_from_slice(&1u32.to_le_bytes());
+    assert!(
+        bincode::deserialize::<GameState>(&bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported snapshot version 1")
+    );
 }

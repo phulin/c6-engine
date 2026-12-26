@@ -124,7 +124,7 @@ impl Activation<'_> {
                 Domain::Land => board.is_passable_land(plot),
                 Domain::Air => false,
             };
-            passable && board.district(plot).is_none() && !self.runtime.has_any_unit(plot)
+            passable && !board.has_structure(plot) && !self.runtime.has_any_unit(plot)
         })?;
         let id = super::super::spawn_unit(
             self.rules,

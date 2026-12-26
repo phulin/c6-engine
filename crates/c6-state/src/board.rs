@@ -7,6 +7,16 @@ use c6_core::{
 use c6_rules::{Feature, Terrain};
 use serde::{Deserialize, Serialize};
 
+/// Only active or suspended wonders reserve land. Panama can also reserve
+/// real canal districts in neighboring cities until the wonder race ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WonderSite {
+    pub kind: WonderKind,
+    pub city: CityId,
+    pub plot: PlotId,
+    pub connections: [Option<DistrictId>; 2],
+}
+
 /// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedPlot {
@@ -77,19 +87,20 @@ pub struct Board {
     #[serde(with = "crate::sparse")]
     pub(crate) improvement: Vec<ImprovementKind>,
     pub(crate) improvement_pillaged: BitSet,
+    pub(crate) wonder_sites: Vec<WonderSite>,
     #[serde(with = "crate::sparse")]
     pub(crate) wonder: Vec<WonderKind>,
     #[serde(with = "crate::sparse")]
     pub(crate) route: Vec<RouteTier>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(crate) river_mask: Vec<u8>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) floodplains: Vec<Floodplain>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a cliff lies along that hex edge.
     pub(crate) cliff_mask: Vec<u8>,
     /// One-based camp region at map creation. Zero excludes small areas
     /// and obstacles. Scenario boards may defer analysis until activation.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub(crate) camp_regions: Vec<u16>,
     pub(crate) continent: Vec<u8>,
     pub(crate) fresh_water: BitSet,
@@ -114,6 +125,7 @@ impl Board {
             district: vec![DistrictId::NONE; n],
             improvement: vec![ImprovementKind::NONE; n],
             improvement_pillaged: BitSet::new(n),
+            wonder_sites: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
             route: vec![RouteTier::None; n],
             river_mask: vec![0u8; n],
@@ -190,6 +202,20 @@ impl Board {
     }
 
     #[inline]
+    pub fn wonder_sites(&self) -> &[WonderSite] {
+        &self.wonder_sites
+    }
+
+    pub fn wonder_site(&self, plot: PlotId) -> Option<&WonderSite> {
+        self.wonder_sites.iter().find(|s| s.plot == plot)
+    }
+
+    pub fn has_structure(&self, plot: PlotId) -> bool {
+        self.district(plot).is_some()
+            || self.wonder(plot).is_some()
+            || self.wonder_site(plot).is_some()
+    }
+
     pub fn wonder(&self, plot: PlotId) -> Option<WonderKind> {
         let k = self.wonder[plot.index()];
         k.is_some().then_some(k)
