@@ -42,6 +42,22 @@ impl Simulator {
             let mut world = self.state.world_mut(&mut self.deltas);
             lifecycle::reconcile_defeats(&self.rules, &mut world)
         };
+        // Envoys, governor assignments, and elimination can all change the
+        // suzerain of a city-state without a declaration of war.
+        let minor_diplomacy = |delta: &c6_state::Delta| {
+            let c6_state::Delta::DiplomacyChanged { a, b } = *delta else {
+                return false;
+            };
+            [a, b].into_iter().any(|id| {
+                self.state
+                    .players()
+                    .get(id)
+                    .is_some_and(|p| p.kind == PlayerKind::CityState)
+            })
+        };
+        if !defeated.is_empty() || self.deltas.entries().iter().any(minor_diplomacy) {
+            diplomacy::war::align_minors(&mut self.state.world_mut(&mut self.deltas), events);
+        }
         for pid in defeated {
             events.push(GameEvent::PlayerEliminated { player: pid });
         }

@@ -11,71 +11,8 @@ pub mod weariness;
 use c6_core::PlayerId;
 use c6_state::{GameState, PlayerKind, WorldMut};
 
-pub fn can_declare_war(
-    state: &GameState,
-    actor: PlayerId,
-    target: PlayerId,
-) -> Result<(), &'static str> {
-    if actor == target {
-        return Err("cannot declare war on self");
-    }
-    let a = state.players().get(actor).ok_or("unknown actor")?;
-    let b = state.players().get(target).ok_or("unknown target")?;
-    if !a.alive || !b.alive {
-        return Err("player eliminated");
-    }
-    if !state.diplomacy().has_met(actor, target) {
-        return Err("have not met target");
-    }
-    if state.is_at_war(actor, target) {
-        return Err("already at war");
-    }
-    let rel = state.diplomacy().get(actor, target);
-    if rel.friendship || rel.alliance {
-        return Err("active friendship or alliance");
-    }
-    if state.turn() < rel.peace_until {
-        return Err("peace treaty still active");
-    }
-    Ok(())
-}
-
-pub fn apply_declare_war(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
-    world.set_war(actor, target, true);
-    crate::diplomacy::levy::settle(world);
-    world.add_grievances(actor, target, 100);
-    crate::economy::trade::cancel_routes_between(world, actor, target);
-}
-
-pub fn can_make_peace(
-    state: &GameState,
-    actor: PlayerId,
-    target: PlayerId,
-) -> Result<(), &'static str> {
-    if actor == target {
-        return Err("cannot make peace with self");
-    }
-    let b = state.players().get(target).ok_or("unknown target")?;
-    if matches!(b.kind, PlayerKind::Barbarian | PlayerKind::FreeCities) {
-        return Err("cannot make peace with barbarians or free cities");
-    }
-    let rel = state.diplomacy().get(actor, target);
-    if !rel.at_war {
-        return Err("not at war");
-    }
-    if state.turn() < rel.war_declared_turn + 10 {
-        return Err("war must last at least 10 turns before peace");
-    }
-    Ok(())
-}
-
-pub fn apply_make_peace(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
-    world.set_war(actor, target, false);
-    world.change_weariness(actor, target, -2000);
-    world.change_weariness(target, actor, -2000);
-    crate::lifecycle::ownership::reset_occupation(world, actor, Some(target));
-    crate::lifecycle::ownership::reset_occupation(world, target, Some(actor));
-}
+pub(crate) mod war;
+pub use war::{apply_declare_war, apply_make_peace, can_declare_war, can_make_peace};
 
 pub fn can_send_envoy(
     state: &GameState,
@@ -104,6 +41,7 @@ pub fn can_send_envoy(
 
 pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     send_envoy(c6_rules::stock_rules().0, world, actor, city_state);
+    war::align_minors(world, &mut Vec::new());
 }
 
 pub(crate) fn send_envoy(

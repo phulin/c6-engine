@@ -629,24 +629,19 @@ impl Simulator {
                 ));
             }
             Plan::DeclareWar(target) => {
-                {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    diplomacy::apply_declare_war(&mut world, actor, target);
-                }
-                events.push(GameEvent::WarDeclared {
-                    aggressor: actor,
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::war::declare(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
                     target,
-                });
+                    &mut events,
+                );
             }
             Plan::MakePeace(target) => {
-                {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    diplomacy::apply_make_peace(&mut world, actor, target);
-                }
-                events.push(GameEvent::PeaceMade {
-                    a: actor,
-                    b: target,
-                });
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::war::peace(&mut world, actor, target, &mut events);
             }
             Plan::Levy(cs, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

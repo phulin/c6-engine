@@ -95,6 +95,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let c_medieval_faires = civic("medieval_faires");
     let c_military_tradition = civic("military_tradition");
     let c_state_workforce = civic("state_workforce");
+    let c_defensive_tactics = civic("defensive_tactics");
     let c_civil_service = civic("civil_service");
     let c_early_empire = civic("early_empire");
     let c_mysticism = civic("mysticism");
@@ -750,6 +751,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         c_medieval_faires,
         c_military_tradition,
         c_state_workforce,
+        c_defensive_tactics,
         c_civil_service,
         c_early_empire,
         c_mysticism,

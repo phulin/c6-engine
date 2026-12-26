@@ -1,0 +1,308 @@
+use super::*;
+use c6_rules::Alliance;
+use c6_sim::diplomacy;
+use c6_state::{
+    TradeRoute,
+    diplomacy::{Deal, Payment, Terms, WarCause},
+};
+
+const D: PlayerId = PlayerId::new(3);
+const E: PlayerId = PlayerId::new(4);
+const F: PlayerId = PlayerId::new(5);
+const MAJOR: PlayerKind = PlayerKind::Major;
+const MINOR: PlayerKind = PlayerKind::CityState;
+
+fn agreement(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, kind: Option<Alliance>) {
+    w.set_met(a, b);
+    w.add_deal(Deal {
+        from: a,
+        to: b,
+        active: true,
+        expires: 31,
+        terms: Terms {
+            friendship: kind.is_none(),
+            alliance: kind,
+            ..Default::default()
+        },
+    });
+}
+fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
+    let mut state: GameState =
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(turn);
+    w.set_active_player(actor);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+fn wars(sim: &mut Simulator, target: PlayerId) -> Vec<(PlayerId, PlayerId)> {
+    sim.execute(A, Command::DeclareWar { target })
+        .unwrap()
+        .events
+        .into_iter()
+        .filter_map(|e| match e {
+            GameEvent::WarDeclared { aggressor, target } => Some((aggressor, target)),
+            _ => None,
+        })
+        .collect()
+}
+fn four(w: &mut WorldMut<'_>) -> [CityId; 4] {
+    w.set_met(A, B);
+    [
+        found(w, A, 2),
+        found(w, B, 8),
+        found(w, C, 14),
+        found(w, D, 21),
+    ]
+}
+
+#[test]
+fn pact_defenders_join_once_force_contact_and_do_not_chain() {
+    let (mut sim, _) = scenario(&[MAJOR; 4], |w| {
+        four(w);
+        agreement(w, B, C, Some(Alliance::Research));
+        agreement(w, C, D, Some(Alliance::Cultural));
+        agreement(w, A, D, Some(Alliance::Military));
+    });
+    assert!(!sim.state().diplomacy().has_met(A, C));
+    assert_eq!(wars(&mut sim, B), [(A, B), (C, A)]);
+    let s = sim.state();
+    let d = s.diplomacy();
+    assert_eq!(d.get(A, B).initiated_war, Some(WarCause::Formal));
+    assert_eq!(d.get(A, C).initiated_war, None);
+    assert_eq!(d.get(C, A).initiated_war, Some(WarCause::DefensivePact));
+    assert!(d.has_met(A, C));
+    assert!(!s.is_at_war(D, B));
+    assert!(!s.is_at_war(D, C));
+    assert_eq!(d.get(A, B).grievances, 100);
+    assert_eq!(d.get(A, C).grievances, 50);
+    assert_eq!(d.get(C, A).grievances, 0);
+    for id in [A, B] {
+        assert!(
+            s.players()
+                .get(id)
+                .unwrap()
+                .civic_boosts
+                .contains(sim.stock_ids().c_defensive_tactics.index())
+        );
+    }
+    for id in [A, C] {
+        assert!(
+            s.players()
+                .get(id)
+                .unwrap()
+                .tech_boosts
+                .contains(sim.stock_ids().writing.index())
+        );
+    }
+    let mut early = reload(&sim, A, 10);
+    assert!(early.execute(A, Command::MakePeace { target: C }).is_err());
+    let mut ready = reload(&sim, A, 11);
+    ready.execute(A, Command::MakePeace { target: B }).unwrap();
+    assert!(ready.state().is_at_war(A, C));
+    assert!(!ready.state().is_at_war(A, B));
+    assert!(ready.execute(A, Command::DeclareWar { target: B }).is_err());
+}
+
+#[test]
+fn pact_respects_friendship_alliance_peace_and_existing_war() {
+    for mode in 0..4 {
+        let (mut sim, _) = scenario(&[MAJOR; 4], |w| {
+            four(w);
+            agreement(w, B, C, Some(Alliance::Military));
+            agreement(w, B, D, None);
+            w.set_met(A, D);
+            w.set_met(A, C);
+            match mode {
+                0 => agreement(w, A, C, None),
+                1 => agreement(w, A, C, Some(Alliance::Religious)),
+                2 => {
+                    w.set_war(A, C, true);
+                    w.set_war(A, C, false);
+                }
+                _ => w.set_war(A, C, true),
+            }
+            w.set_turn(5);
+        });
+        assert_eq!(wars(&mut sim, B), [(A, B)]);
+        let d = sim.state().diplomacy();
+        assert_eq!(d.at_war(A, C), mode == 3);
+        if mode == 3 {
+            assert_eq!(d.get(A, C).war_declared_turn, 1);
+        }
+        assert!(!d.at_war(A, D));
+        assert_eq!(d.get(A, D).grievances, 25);
+        assert_eq!(d.get(A, C).grievances, 50);
+    }
+}
+
+#[test]
+fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
+    let (mut sim, trader) = scenario(&[MAJOR; 4], |w| {
+        let [a, _, c, _] = four(w);
+        agreement(w, B, C, Some(Alliance::Economic));
+        let trader = spawn(w, C, stock_rules().1.trader, 12);
+        w.add_trade_route(TradeRoute {
+            owner: C,
+            origin: c,
+            destination: a,
+            path: vec![],
+            started_turn: 1,
+            turns_remaining: 15,
+            trader_unit: trader,
+        });
+        for active in [true, false] {
+            w.add_deal(Deal {
+                from: C,
+                to: A,
+                active,
+                expires: 21,
+                terms: Terms {
+                    give: Payment {
+                        open_borders: true,
+                        gold_per_turn: 5,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            });
+        }
+        trader
+    });
+    assert!(sim.state().diplomacy().has_open_borders(C, A));
+    wars(&mut sim, B);
+    let s = sim.state();
+    assert_eq!(s.diplomacy().deals().len(), 1);
+    assert!(s.diplomacy().get(C, B).alliance);
+    assert!(!s.diplomacy().has_open_borders(C, A));
+    assert!(s.trade_routes().is_empty());
+    assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
+}
+
+#[test]
+fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
+    let (mut sim, _) = scenario(&[MAJOR, MAJOR, MINOR, MINOR], |w| {
+        four(w);
+        w.add_envoys(A, C, 3);
+        w.add_envoys(B, D, 3);
+        w.add_envoys(A, D, 2);
+        w.set_war(C, B, true);
+        w.set_war(C, B, false);
+    });
+    let edges = wars(&mut sim, B);
+    assert_eq!(edges.len(), 4);
+    let d = sim.state().diplomacy();
+    for (a, b) in [(A, B), (C, B), (D, A), (C, D)] {
+        assert!(d.at_war(a, b));
+    }
+    assert_eq!(d.war_cause(B, C), Some(WarCause::Suzerain(A)));
+    assert_eq!(d.get(A, D).envoys_sent, 2);
+    assert_eq!(d.get(A, D).grievances, 0);
+    let mut sim = reload(&sim, A, 11);
+    assert!(sim.execute(A, Command::MakePeace { target: D }).is_err());
+    let events = sim
+        .execute(A, Command::MakePeace { target: B })
+        .unwrap()
+        .events;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::PeaceMade { .. }))
+            .count(),
+        4
+    );
+    for id in [A, B, C, D] {
+        assert!(sim.state().diplomacy().war_mask(id).is_empty());
+    }
+}
+
+#[test]
+fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
+    let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR, MAJOR, MINOR], |w| {
+        four(w);
+        spawn(w, E, stock_rules().1.settler, 17);
+        spawn(w, F, stock_rules().1.settler, 19);
+        for minor in [D, F] {
+            w.set_met(C, minor);
+            w.set_met(A, minor);
+            w.add_envoys(B, minor, 3);
+            w.add_envoys(C, minor, 2);
+        }
+        w.player_mut(C).unwrap().envoys_available = 3;
+        w.set_war(C, E, true);
+    });
+    wars(&mut sim, F);
+    wars(&mut sim, B);
+    assert!(sim.state().is_at_war(A, D));
+    let mut sim = reload(&sim, C, 2);
+    for minor in [D, F] {
+        sim.execute(C, Command::SendEnvoy { city_state: minor })
+            .unwrap();
+        assert_eq!(sim.state().suzerain(minor), None);
+    }
+    let d = sim.state().diplomacy();
+    assert_eq!(d.get(A, D).peace_until, 0);
+    assert!(!d.at_war(A, D));
+    assert!(d.at_war(A, F));
+    assert!(diplomacy::can_declare_war(sim.state(), A, D).is_ok());
+    sim.execute(C, Command::SendEnvoy { city_state: D })
+        .unwrap();
+    assert_eq!(sim.state().suzerain(D), Some(C));
+    assert_eq!(
+        sim.state().diplomacy().war_cause(D, E),
+        Some(WarCause::Suzerain(C))
+    );
+}
+
+#[test]
+fn attack_on_minor_removes_attackers_envoys_and_grieves_met_stakeholders() {
+    let (mut sim, _) = scenario(&[MAJOR, MAJOR, MAJOR, MINOR], |w| {
+        four(w);
+        w.set_met(A, C);
+        w.set_met(A, D);
+        w.add_envoys(A, D, 2);
+        w.add_envoys(B, D, 3);
+        w.add_envoys(C, D, 1);
+    });
+    assert_eq!(wars(&mut sim, D), [(A, D)]);
+    let d = sim.state().diplomacy();
+    assert_eq!(d.get(A, D).envoys_sent, 0);
+    assert_eq!(d.get(A, B).grievances, 100);
+    assert_eq!(d.get(A, C).grievances, 50);
+    assert_eq!(d.war_cause(A, D), Some(WarCause::Surprise));
+    assert!(!d.at_war(A, B));
+}
+
+#[test]
+fn defensive_pact_weariness_uses_zero_declaration_modifier_on_both_sides() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
+        four(w);
+        agreement(w, B, C, Some(Alliance::Military));
+        w.set_world_era(c6_rules::Era::Medieval);
+        spawn(w, C, ids.warrior, 5);
+        spawn(w, A, ids.warrior, 4)
+    });
+    wars(&mut sim, B);
+    let mut sim = reload(&sim, A, 2);
+    attack(&mut sim, unit, 5);
+    let d = sim.state().diplomacy();
+    assert_eq!(d.get(A, C).weariness, 32);
+    assert_eq!(d.get(C, A).weariness, 32);
+}
+
+#[test]
+fn defensive_grievance_share_truncates_before_alliance_and_friendship_percentages() {
+    let (mut sim, _) = scenario(&[MAJOR; 4], |w| {
+        four(w);
+        w.set_met(A, D);
+        agreement(w, B, C, Some(Alliance::Military));
+        agreement(w, B, D, None);
+        w.add_grievances(A, B, 10);
+    });
+    wars(&mut sim, B);
+    let d = sim.state().diplomacy();
+    assert_eq!(d.get(A, B).grievances, 110);
+    assert_eq!(d.get(A, C).grievances, 12);
+    assert_eq!(d.get(A, D).grievances, 6);
+}

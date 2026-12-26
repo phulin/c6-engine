@@ -143,6 +143,7 @@ pub struct StockIds {
     pub c_medieval_faires: CivicKind,
     pub c_military_tradition: CivicKind,
     pub c_state_workforce: CivicKind,
+    pub c_defensive_tactics: CivicKind,
     pub c_civil_service: CivicKind,
     pub c_early_empire: CivicKind,
     pub c_mysticism: CivicKind,

@@ -10,6 +10,7 @@ pub use player::PlayerEdit;
 mod orders;
 mod trade;
 mod tribes;
+mod war;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
@@ -939,34 +940,6 @@ impl<'a> WorldMut<'a> {
             self.state.diplomacy.set_met(a, b);
             self.deltas.push(Delta::DiplomacyChanged { a, b });
         }
-    }
-
-    pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
-        let turn = self.state.turn;
-        if at_war {
-            for (sender, host) in [(a, b), (b, a)] {
-                if let Some(p) = self.state.players.get(sender) {
-                    let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
-                    if site.is_some()
-                        && self.state.cities.get(site).is_some_and(|c| c.owner == host)
-                        && let Some(mut p) = self.player_mut(sender)
-                    {
-                        p.unassign_governor(site);
-                    }
-                }
-            }
-            // The attacked City-State blocks influence from the aggressor.
-            if self
-                .state
-                .players
-                .get(b)
-                .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
-            {
-                self.state.diplomacy.remove_envoys(a, b, u16::MAX);
-            }
-        }
-        self.state.diplomacy.set_war(a, b, at_war, turn);
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
 
     pub fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {

@@ -85,9 +85,12 @@ impl Battle {
         defender_dead: bool,
     ) {
         let (a, d) = (self.attacker, self.defender);
-        // DeclareWar currently declares formal war (100%). The XP2 defender
-        // subtracts the raw percentage, without applying era scaling.
-        let war = if w.state().is_at_war(a, d) { 100 } else { 0 };
+        // The defender subtracts the raw percentage without era scaling.
+        let war = w
+            .state()
+            .diplomacy()
+            .war_cause(a, d)
+            .map_or(0, |cause| cause.warmonger_percent());
         let era = (w.state().world_era() as i32).min(4) * 6;
         for (player, opponent, home, dead, multiplier, nuclear) in [
             (

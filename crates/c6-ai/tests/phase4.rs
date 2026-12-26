@@ -799,6 +799,8 @@ mod strikes;
 mod alliances;
 #[path = "phase4/deals.rs"]
 mod deals;
+#[path = "phase4/pacts.rs"]
+mod pacts;
 
 #[path = "phase4/congress.rs"]
 mod congress;

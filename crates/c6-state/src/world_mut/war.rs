@@ -1,0 +1,50 @@
+use super::{Delta, PlayerId, WorldMut};
+use crate::diplomacy::WarCause;
+
+impl WorldMut<'_> {
+    pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
+        if at_war {
+            self.begin_war(a, b, WarCause::Formal);
+        } else {
+            self.end_war(a, b, true);
+        }
+    }
+
+    pub fn end_war(&mut self, a: PlayerId, b: PlayerId, treaty: bool) {
+        self.state
+            .diplomacy
+            .set_war(a, b, None, self.state.turn, if treaty { 10 } else { 0 });
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
+    pub fn begin_war(&mut self, a: PlayerId, b: PlayerId, cause: WarCause) {
+        if self.state.diplomacy.at_war(a, b) || a == b {
+            return;
+        }
+
+        for (sender, host) in [(a, b), (b, a)] {
+            if let Some(p) = self.state.players.get(sender) {
+                let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
+                if site.is_some()
+                    && self.state.cities.get(site).is_some_and(|c| c.owner == host)
+                    && let Some(mut p) = self.player_mut(sender)
+                {
+                    p.unassign_governor(site);
+                }
+            }
+        }
+        // The attacked City-State blocks influence from the aggressor.
+        if self
+            .state
+            .players
+            .get(b)
+            .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
+        {
+            self.state.diplomacy.remove_envoys(a, b, u16::MAX);
+        }
+        self.state
+            .diplomacy
+            .set_war(a, b, Some(cause), self.state.turn, 0);
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+}

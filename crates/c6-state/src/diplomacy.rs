@@ -3,6 +3,26 @@
 use c6_core::{BitMask64, PlayerId};
 use serde::{Deserialize, Serialize};
 
+/// The initiating direction records the cause. An inherited city-state war
+/// remembers its sponsor so that losing suzerainty can dissolve the right pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WarCause {
+    Formal,
+    Surprise,
+    DefensivePact,
+    Suzerain(PlayerId),
+}
+
+impl WarCause {
+    pub const fn warmonger_percent(self) -> i32 {
+        match self {
+            Self::Formal => 100,
+            Self::Surprise => 150,
+            Self::DefensivePact | Self::Suzerain(_) => 0,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Relation {
     pub met: bool,
@@ -20,6 +40,8 @@ pub struct Relation {
     pub weariness: i32,
     pub peace_until: u32,
     pub war_declared_turn: u32,
+    #[serde(default)]
+    pub initiated_war: Option<WarCause>,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
 }
@@ -222,7 +244,20 @@ impl DiplomacyMatrix {
         self.met_masks[b.index()].insert(a.index());
     }
 
-    pub(crate) fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool, turn: u32) {
+    pub fn war_cause(&self, a: PlayerId, b: PlayerId) -> Option<WarCause> {
+        self.get(a, b)
+            .initiated_war
+            .or_else(|| self.get(b, a).initiated_war)
+    }
+
+    pub(crate) fn set_war(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        cause: Option<WarCause>,
+        turn: u32,
+        treaty_turns: u32,
+    ) {
         if a == b {
             return;
         }
@@ -230,6 +265,9 @@ impl DiplomacyMatrix {
         self.ensure_player(b);
         let ab = self.idx(a, b);
         let ba = self.idx(b, a);
+        let at_war = cause.is_some();
+        self.cells[ab].initiated_war = cause;
+        self.cells[ba].initiated_war = None;
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
@@ -253,8 +291,13 @@ impl DiplomacyMatrix {
             self.open_borders_masks[a.index()].remove(b.index());
             self.open_borders_masks[b.index()].remove(a.index());
         } else {
-            self.cells[ab].peace_until = turn + 10;
-            self.cells[ba].peace_until = turn + 10;
+            let until = if treaty_turns == 0 {
+                0
+            } else {
+                turn + treaty_turns
+            };
+            self.cells[ab].peace_until = until;
+            self.cells[ba].peace_until = until;
             self.war_masks[a.index()].remove(b.index());
             self.war_masks[b.index()].remove(a.index());
         }
