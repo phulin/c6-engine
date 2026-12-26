@@ -339,6 +339,10 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
+        combat::formations::prepare(self.rules, self.state, self.actor, primary, reinforcement).is_ok()
+    }
+
     pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
         movement::prepare_swap(self.rules, self.state, self.runtime, self.actor, first, second).is_ok()
     }

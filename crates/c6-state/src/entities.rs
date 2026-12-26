@@ -391,6 +391,8 @@ pub struct Unit {
     pub xp: u16,
     pub level: u8,
     pub promotions: c6_core::BitMask192,
+    #[serde(default)]
+    pub formation: c6_rules::MilitaryFormation,
     pub fortified_turns: u8,
     pub embarked: bool,
     pub standing_order: StandingOrder,

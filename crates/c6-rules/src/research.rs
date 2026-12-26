@@ -238,6 +238,11 @@ pub(crate) fn install(r: &mut Ruleset) {
                     | "social_media"
             )),
             repeatable: n.key == "future_civic",
+            unlocks_formation: match n.key {
+                "nationalism" => Some(crate::MilitaryFormation::Corps),
+                "mobilization" => Some(crate::MilitaryFormation::Army),
+                _ => None,
+            },
         })
         .collect();
 }

@@ -414,6 +414,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     for (kind, fuel, output_per_fuel) in [(coal_plant, coal, 4), (oil_plant, oil, 4), (nuclear_plant, uranium, 16)] {
         r.buildings[kind.index()].plant = Some(PowerPlant {fuel, output_per_fuel, range: 6});
     }
+    for (rank, bonus) in [(MilitaryFormation::Corps, 10), (MilitaryFormation::Army, 17)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Combat, channel: Channel::CombatStrength,
+            predicate: Predicate::Formation(rank), op: ModifierOp::Add(bonus),
+        });
+    }
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::Combat, channel: Channel::CombatStrength,
         predicate: Predicate::ResourceShortage, op: ModifierOp::Add(-5),

@@ -108,6 +108,7 @@ pub enum Predicate {
     FriendlyTerritory,
     SpreadsReligion,
     ResourceShortage,
+    Formation(crate::MilitaryFormation),
     CityLoyalty { min: i16, max: i16 },
     AtWar,
     HasDistrict(DistrictKind),

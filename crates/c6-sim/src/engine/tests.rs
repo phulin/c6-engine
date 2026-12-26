@@ -153,6 +153,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             xp: 0,
             level: 0,
             promotions: Default::default(),
+            formation: Default::default(),
             fortified_turns: 0,
             embarked: false,
             standing_order: StandingOrder::None,

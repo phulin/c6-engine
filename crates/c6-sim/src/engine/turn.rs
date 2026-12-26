@@ -368,6 +368,7 @@ impl Simulator {
                             xp: 0,
                             level: 0,
                             promotions: Default::default(),
+                            formation: Default::default(),
                             fortified_turns: 0,
                             embarked: false,
                             standing_order: StandingOrder::None,
@@ -440,7 +441,11 @@ impl Simulator {
                 .into_iter()
                 .flat_map(|p| p.units.iter())
                 .filter_map(|&uid| self.state.units().get(uid))
-                .map(|u| (self.rules.unit(u.kind).maintenance - unit_disc).max(0))
+                .map(|u| {
+                    (self.rules.unit(u.kind).maintenance * u.formation.cost_percent() / 100
+                        - unit_disc)
+                        .max(0)
+                })
                 .sum();
 
             // 1. Science.

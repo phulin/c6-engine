@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    MergeUnits {
+        primary: UnitId,
+        reinforcement: UnitId,
+    },
     ChooseDedication {
         dedication: c6_rules::Dedication,
     },
@@ -176,6 +180,11 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    UnitsMerged {
+        primary: UnitId,
+        reinforcement: UnitId,
+        formation: c6_rules::MilitaryFormation,
+    },
     AgeStarted {
         player: PlayerId,
         age: c6_rules::Age,
@@ -259,6 +268,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
+    Merge(combat::formations::Merge),
     ChooseDedication(c6_rules::Dedication),
     EditQueue {
         city: CityId,

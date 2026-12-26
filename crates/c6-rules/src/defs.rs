@@ -56,6 +56,21 @@ pub enum Era {
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MilitaryFormation {
+    #[default]
+    Single,
+    Corps,
+    Army,
+}
+
+impl MilitaryFormation {
+    pub const fn cost_percent(self) -> i32 {
+        match self { Self::Single => 100, Self::Corps => 150, Self::Army => 200 }
+    }
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Domain {
     #[default]
     Land = 0,
@@ -517,6 +532,7 @@ pub struct CivicDef {
     pub prereqs: BitMask128,
     pub repeatable: bool,
     pub unlocks_flanking: bool,
+    pub unlocks_formation: Option<MilitaryFormation>,
     pub envoy_grant: u8,
     pub trade_routes: u8,
     pub governor_titles: u8,

@@ -4,6 +4,8 @@
 //! Architectural guarantee: forecasts and live execution call the EXACT SAME
 //! `evaluate_unit_strength`, `evaluate_city_defense`, and `compute_damage` functions.
 
+pub mod formations;
+
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
@@ -158,6 +160,9 @@ pub fn evaluate_unit_strength(
             AttackMode::Ranged => def.ranged as i32,
             AttackMode::Bombard => def.bombard as i32,
         }
+    } else if unit.embarked {
+        let era = state.players().get(unit.owner).map_or(state.world_era(), |p| p.era);
+        [10, 15, 15, 30, 35, 50, 55, 55, 55][era as usize]
     } else {
         def.melee as i32
     };
@@ -565,19 +570,9 @@ fn simulate_numbers(
             let city = state.cities().get(city_id).unwrap();
             let def_str = evaluate_city_defense(rules, state, runtime, city_id);
             let raw_garrison = compute_damage(atk_str, def_str, atk_roll, city.max_hp as i32);
-            let (garrison_dmg, wall_dmg) = if city.outer_hp > 0 && city.outer_max_hp > 0 {
-                let wall_pct = match plan.mode {
-                    AttackMode::Melee => 15,
-                    AttackMode::Ranged => 50,
-                    AttackMode::Bombard => 100,
-                };
-                let w_dmg = ((raw_garrison * wall_pct) / 100).max(1);
-                let g_dmg = (raw_garrison * (city.outer_max_hp - city.outer_hp) as i32)
-                    / city.outer_max_hp as i32;
-                (g_dmg.max(1), w_dmg)
-            } else {
-                (raw_garrison, 0)
-            };
+            let (garrison_dmg, wall_dmg) = formations::siege_damage(
+                rules, state, runtime, attacker, city, plan.mode, raw_garrison,
+            );
             let atk_dmg = if plan.mode == AttackMode::Melee {
                 compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
             } else {

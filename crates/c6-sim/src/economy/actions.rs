@@ -44,7 +44,7 @@ pub fn prepare_upgrade(
     }
     let diff = (new_def.cost - old_def.cost).max(0);
     // Verified GS formula: base(10) + 2 * prod_diff, floor at 15, round down to multiple of 5.
-    let raw_gold = (10 + 2 * diff).max(15);
+    let raw_gold = (10 + 2 * diff).max(15) * unit.formation.cost_percent() / 100;
     let gold_whole = raw_gold - (raw_gold % 5);
     let gold_cost = (gold_whole as i64) * 100;
     if player.gold < gold_cost {

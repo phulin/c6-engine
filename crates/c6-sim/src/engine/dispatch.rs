@@ -25,6 +25,15 @@ impl Simulator {
         let mut events = Vec::new();
 
         match plan {
+            Plan::Merge(merge) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                combat::formations::apply(&mut world, merge);
+                events.push(GameEvent::UnitsMerged {
+                    primary: merge.primary,
+                    reinforcement: merge.reinforcement,
+                    formation: merge.formation,
+                });
+            }
             Plan::ChooseDedication(d) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_age(actor, |p| {
@@ -462,6 +471,18 @@ impl Simulator {
             )));
         }
         match command {
+            Command::MergeUnits {
+                primary,
+                reinforcement,
+            } => combat::formations::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                *primary,
+                *reinforcement,
+            )
+            .map(Plan::Merge)
+            .map_err(|e| CommandError::Rule(e.into())),
             Command::ChooseDedication { dedication } => {
                 if !progression::ages::available(player).any(|d| d == *dedication) {
                     return Err(CommandError::Rule("dedication unavailable".into()));

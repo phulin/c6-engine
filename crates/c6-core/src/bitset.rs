@@ -159,6 +159,11 @@ impl BitMask192 {
     }
 
     #[inline]
+    pub fn union_with(&mut self, other: &Self) {
+        for (word, mask) in self.0.iter_mut().zip(other.0) { *word |= mask; }
+    }
+
+    #[inline]
     pub fn intersects(&self, other: &Self) -> bool {
         (self.0[0] & other.0[0]) | (self.0[1] & other.0[1]) | (self.0[2] & other.0[2]) != 0
     }
