@@ -161,7 +161,9 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
         };
         match (event, grant) {
             (Event::Start, Grant::StartTech(k)) => {
-                w.player_mut(owner).unwrap().techs.insert(k.index());
+                let mut p = w.player_mut(owner).unwrap();
+                p.techs.insert(k.index());
+                p.district_discounts = None;
             }
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);
@@ -186,8 +188,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         .get(owner)
                         .and_then(|p| p.capital.into_option())
                 {
-                    let runtime = crate::SimRuntime::rebuild(w.state());
-                    crate::economy::construction::grant_unit(rules, w, &runtime, capital, kind);
+                    crate::economy::construction::grant_unit(rules, w, None, capital, kind);
                 }
             }
             (Event::Found(city, _), Grant::FoundBuilding(b)) => w.add_city_building(city, b),
@@ -195,8 +196,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 w.edit_city(city, |c| c.population += n)
             }
             (Event::Found(city, true), Grant::CapitalUnit(kind)) => {
-                let runtime = crate::SimRuntime::rebuild(w.state());
-                crate::economy::construction::grant_unit(rules, w, &runtime, city, kind);
+                crate::economy::construction::grant_unit(rules, w, None, city, kind);
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(_)) => {}
             (Event::Kill(unit, ..), Grant::HealOnKill(amount))

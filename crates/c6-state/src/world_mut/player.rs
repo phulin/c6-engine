@@ -14,9 +14,15 @@ pub struct PlayerEdit<'a> {
     ages: crate::AgeProgress,
     arsenal: crate::Arsenal,
     #[cfg(debug_assertions)]
-    sight: (c6_core::BitSet, c6_core::BitSet),
-    #[cfg(debug_assertions)]
-    roster: (Vec<c6_core::UnitId>, Vec<c6_core::CityId>),
+    protected: u64,
+}
+
+#[cfg(debug_assertions)]
+fn protected_fields(p: &Player) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    (&p.visible, &p.discovered, &p.units, &p.cities).hash(&mut hash);
+    hash.finish()
 }
 
 fn policies(p: &Player) -> BitMask192 {
@@ -39,9 +45,7 @@ impl WorldMut<'_> {
             ages: player.ages,
             arsenal: player.arsenal,
             #[cfg(debug_assertions)]
-            sight: (player.visible.clone(), player.discovered.clone()),
-            #[cfg(debug_assertions)]
-            roster: (player.units.clone(), player.cities.clone()),
+            protected: protected_fields(player),
             player,
             log: self.deltas,
         })
@@ -66,12 +70,11 @@ impl Drop for PlayerEdit<'_> {
         let p = &*self.player;
         debug_assert_eq!(p.id, self.id);
         #[cfg(debug_assertions)]
-        {
-            debug_assert_eq!(p.visible, self.sight.0, "use update_player_sight");
-            debug_assert_eq!(p.discovered, self.sight.1, "use update_player_sight");
-            debug_assert_eq!(p.units, self.roster.0, "use the WorldMut unit operations");
-            debug_assert_eq!(p.cities, self.roster.1, "use the WorldMut city operations");
-        }
+        debug_assert_eq!(
+            protected_fields(p),
+            self.protected,
+            "use the WorldMut sight and roster operations"
+        );
         let player = self.id;
         if self.ages != p.ages {
             self.log.push(Delta::AgeChanged { player });
@@ -84,7 +87,6 @@ impl Drop for PlayerEdit<'_> {
             self.log.push(Delta::PlayerPoliciesChanged { player });
         }
         if self.research != (p.techs, p.civics) {
-            self.player.district_discounts = None;
             self.log.push(Delta::PlayerResearchChanged { player });
         }
     }

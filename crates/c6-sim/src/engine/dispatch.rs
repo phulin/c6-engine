@@ -419,7 +419,7 @@ impl Simulator {
                 progression::religion::apply_found_pantheon(&mut world, actor, belief);
                 if let Some(kind) = self.rules.belief(belief).free_unit {
                     let city = world.state().players().get(actor).unwrap().capital;
-                    economy::grant_unit(&self.rules, &mut world, &self.runtime, city, kind);
+                    economy::grant_unit(&self.rules, &mut world, Some(&self.runtime), city, kind);
                 }
             }
             Plan::FoundReligion {

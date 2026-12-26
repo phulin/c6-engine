@@ -1,5 +1,5 @@
 //! Construction-only grants. Capturing an existing wonder never repeats them.
-use crate::{SimRuntime, progression};
+use crate::progression;
 use c6_core::{CityId, PlayerId, WonderKind};
 use c6_rules::{CompiledRules, WonderReward::*};
 use c6_state::WorldMut;
@@ -16,8 +16,7 @@ pub(super) fn reward(
             Units(k, n) => {
                 for _ in 0..n {
                     // Previous rewards in this batch may have filled the city center.
-                    let runtime = SimRuntime::rebuild(world.state());
-                    super::construction::grant_unit(rules, world, &runtime, city, k);
+                    super::construction::grant_unit(rules, world, None, city, k);
                 }
             }
             GoldPercent(pct) => {

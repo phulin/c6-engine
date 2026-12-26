@@ -510,7 +510,7 @@ pub(super) fn finish_funded(
                         .max(1);
                 });
             }
-            grant_unit(rules, world, runtime, city_id, kind);
+            grant_unit(rules, world, Some(runtime), city_id, kind);
             if let Some(mut p) = world.player_mut(owner) {
                 if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
                     *slot = slot.saturating_add(1);
@@ -616,7 +616,7 @@ pub(super) fn finish_funded(
 pub(crate) fn grant_unit(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+    runtime: Option<&SimRuntime>,
     city_id: CityId,
     kind: UnitKind,
 ) {
@@ -720,7 +720,7 @@ pub(crate) fn grant_unit(
 fn choose_spawn_plot(
     rules: &CompiledRules,
     state: &GameState,
-    runtime: &SimRuntime,
+    runtime: Option<&SimRuntime>,
     owner: PlayerId,
     kind: UnitKind,
     city_plot: PlotId,
@@ -733,9 +733,19 @@ fn choose_spawn_plot(
             Domain::Air => true,
         };
         terrain_ok
-            && !movement::has_friendly_formation_conflict(
-                rules, state, runtime, owner, def, p, None,
-            )
+            && !match runtime {
+                Some(index) => movement::has_friendly_formation_conflict(
+                    rules, state, index, owner, def, p, None,
+                ),
+                // A chain of rewards can spawn several units before the spatial sync.
+                None => state.players().get(owner).is_some_and(|player| {
+                    player
+                        .units
+                        .iter()
+                        .filter_map(|&id| state.units().get(id))
+                        .any(|u| u.plot == p && rules.unit(u.kind).stack_bit() == def.stack_bit())
+                }),
+            }
     };
     if can_stand(city_plot) {
         return city_plot;

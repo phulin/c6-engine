@@ -298,8 +298,7 @@ fn apply_production(
                 &EvalContext::for_city(city.owner, city_id),
             )
         {
-            let updated = SimRuntime::rebuild(world.state());
-            super::construction::grant_unit(rules, world, &updated, city_id, kind);
+            super::construction::grant_unit(rules, world, None, city_id, kind);
         }
     }
     finished

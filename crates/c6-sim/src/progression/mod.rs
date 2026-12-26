@@ -94,6 +94,7 @@ pub fn boost_tech(
     let completed = *slot >= cost;
     if completed {
         p.techs.insert(tech.index());
+        p.district_discounts = None;
         if p.current_tech == Some(tech) {
             p.current_tech = None;
         }
@@ -146,6 +147,7 @@ pub fn boost_civic(
     p.lifetime_culture += i64::from((progress - before).max(0));
     if progress >= cost {
         p.civics.insert(civic.index());
+        p.district_discounts = None;
         if p.current_civic == Some(civic) {
             p.current_civic = None;
         }
@@ -205,6 +207,7 @@ pub fn credit_science(
             *prog = if def.repeatable { 0 } else { cost };
             p.science_overflow = overflow;
             p.techs.insert(tech.index());
+            p.district_discounts = None;
             p.current_tech = None;
             if def.era > p.era {
                 p.era = def.era;
@@ -261,6 +264,7 @@ pub fn credit_culture(
             *prog = if def.repeatable { 0 } else { cost };
             p.culture_overflow = overflow;
             p.civics.insert(civic.index());
+            p.district_discounts = None;
             p.current_civic = None;
             p.policy_unlocked_this_turn = true;
             p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);

@@ -168,6 +168,7 @@ mod tests {
             p.alive = id != dead;
             p.techs.insert(ids.writing.index());
             p.civics.insert(ids.c_foreign_trade.index());
+            p.district_discounts = None;
         }
         share_research(r, &mut w, barb);
         let p = w.state().players().get(barb).unwrap();
