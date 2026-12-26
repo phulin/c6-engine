@@ -10,6 +10,7 @@ pub enum Moment {
     Wonder,
     Religion,
     GreatPerson,
+    Park,
     NewEra,
     Eureka,
     Inspiration,
@@ -26,7 +27,7 @@ pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
     }
     let dedicated = |d: Dedication| !p.age.is_golden() && p.dedications.contains(d as usize);
     let points = match moment {
-        Moment::Camp => 2,
+        Moment::Camp | Moment::Park => 2,
         Moment::Wonder | Moment::Religion => 4,
         Moment::GreatPerson | Moment::NewEra => 1,
         Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,

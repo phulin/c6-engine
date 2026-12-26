@@ -40,6 +40,8 @@ pub struct GameState {
     pub(crate) fallout: Vec<(PlotId, u32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) fired_silos: Vec<PlotId>,
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub(crate) parks: Vec<crate::works::Park>,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
     pub(crate) cities: EntityStore<CityId, City>,
@@ -83,6 +85,7 @@ impl GameState {
             victory: None,
             fallout: Vec::new(),
             fired_silos: Vec::new(),
+            parks: Vec::new(),
             board,
             players: EntityStore::new(),
             cities: EntityStore::new(),
@@ -160,6 +163,12 @@ impl GameState {
     pub fn has_fallout(&self) -> bool { !self.fallout.is_empty() }
 
     pub fn silo_fired(&self, plot: PlotId) -> bool { self.fired_silos.contains(&plot) }
+
+    pub fn parks(&self) -> &[crate::works::Park] { &self.parks }
+
+    pub fn in_park(&self, plot: PlotId) -> bool {
+        self.parks.iter().any(|park|park.plots.contains(&plot))
+    }
 
     pub fn board(&self) -> &Board {
         &self.board

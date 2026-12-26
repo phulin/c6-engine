@@ -173,6 +173,9 @@ impl Policy for HeuristicPolicy {
             }
             let def = view.rules().unit(u.kind);
 
+            if def.flags.can_create_park && let Some(north)=view.iter_park_sites(uid).next() {
+                return Command::CreatePark{naturalist:uid,north};
+            }
             if def.creates_work.is_some() && let Some(slot)=view.iter_creation_slots(uid).next() {
                 return Command::GreatWork(c6_sim::progression::works::Order::Create{creator:uid,slot});
             }

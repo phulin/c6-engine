@@ -170,6 +170,11 @@ impl<'a> PlayerView<'a> {
         combat::air::prepare(self.rules, self.state, self.actor, order).is_ok()
     }
 
+    pub fn iter_park_sites(&self, unit: UnitId) -> impl Iterator<Item=PlotId> + '_ {
+        self.owned_cities().flat_map(|(_,c)|c.territory.iter().copied()).filter(move |&north|
+            progression::parks::prepare(self.rules,self.state,self.actor,unit,north).is_some())
+    }
+
     pub fn iter_creation_slots(&self, creator: UnitId) -> impl Iterator<Item=c6_state::works::Slot> + '_ {
         use c6_state::works::Slot;
         self.owned_cities().flat_map(move |(city,c)| {

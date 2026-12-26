@@ -282,6 +282,7 @@ pub fn prepare_builder_action(
     }
     let b = state.board();
     let plot = u.plot;
+    if state.in_park(plot) && action != BuilderAction::CleanFallout {return Err("protected national park");}
     let city = b.city_owner(plot).ok_or("unowned plot")?;
     if b.owner(plot) != Some(actor) || b.district(plot).is_some() || b.wonder(plot).is_some() {
         return Err("requires an owned plot without a district or wonder");

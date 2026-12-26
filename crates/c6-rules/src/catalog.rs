@@ -203,6 +203,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         target: TargetKind::City, channel: Channel::YieldFlat, predicate: Predicate::Always,
         op: ModifierOp::GreatWorks,
     });
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::City, channel: Channel::Amenities, predicate: Predicate::Always,
+        op: ModifierOp::ParkAmenities,
+    });
     for (support, sign) in [(true,1), (false,-1)] {
         r.global_modifiers.push(ModifierDef {
             target: TargetKind::Combat, channel: Channel::CombatStrength,

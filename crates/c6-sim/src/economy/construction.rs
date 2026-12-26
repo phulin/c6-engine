@@ -260,6 +260,7 @@ pub fn can_produce(
         }
         ProductionItem::District { kind, plot } => {
             let def = rules.district(kind);
+            if state.in_park(plot) {return Err("protected national park");}
             if def.unique && !player.unique_districts.contains(kind.index()) {
                 return Err("unique district unavailable");
             }
@@ -380,6 +381,7 @@ pub fn can_produce(
         }
         ProductionItem::Wonder { kind, plot } => {
             let def = rules.wonder(kind);
+            if state.in_park(plot) {return Err("protected national park");}
             if state.wonder_city(kind).is_some() {
                 return Err("wonder already built");
             }
@@ -786,6 +788,7 @@ pub fn can_build_improvement(
     }
     let plot = unit.plot;
     let b = state.board();
+    if state.in_park(plot) {return Err("protected national park");}
     if b.owner(plot) != Some(actor) {
         return Err("plot must be inside own territory");
     }

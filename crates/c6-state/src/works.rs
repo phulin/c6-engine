@@ -39,3 +39,9 @@ pub(crate) fn points<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, 
 pub(crate) fn thresholds<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Points, D::Error> {
     read(de, 6000)
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Park {
+    pub city: CityId,
+    pub plots: [c6_core::PlotId; 4],
+}

@@ -11,6 +11,12 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
     };
     let mut tourism = 0i32;
 
+    for park in state.parks() {
+        if state.cities().get(park.city).is_some_and(|c|c.owner==actor) {
+            tourism+=park.plots.iter().map(|&plot|super::parks::appeal(rules,state,plot).max(0)).sum::<i32>();
+        }
+    }
+
     // Completed World Wonders: +2 base + 1 per era after wonder's era.
     for w in &rules.wonders {
         if let Some(cid) = state.wonder_city(w.kind)

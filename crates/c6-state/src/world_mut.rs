@@ -342,6 +342,13 @@ impl<'a> WorldMut<'a> {
     }
 
     #[inline]
+    pub fn create_park(&mut self, park:crate::works::Park) {
+        self.state.parks.push(park);
+        for plot in park.plots {
+            self.deltas.push(Delta::PlotChanged { plot });
+        }
+    }
+
     pub fn edit_works(&mut self, city:CityId, edit:impl FnOnce(&mut Vec<crate::works::Work>)) {
         edit(&mut self.state.cities.get_mut(city).unwrap().works);
         self.deltas.push(Delta::WorksChanged { city });
@@ -459,6 +466,7 @@ impl<'a> WorldMut<'a> {
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
         self.destroy_city_air_bases(city_id);
         let city = self.state.cities.remove(city_id)?;
+        self.state.parks.retain(|p|p.city!=city_id);
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
                 self.state.board.owner[p.index()] = PlayerId::NONE;

@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    CreatePark {
+        naturalist: UnitId,
+        north: PlotId,
+    },
     MergeUnits {
         primary: UnitId,
         reinforcement: UnitId,
@@ -326,6 +330,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
+    CreatePark(UnitId, c6_state::works::Park),
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Plan),
     Merge(combat::formations::Merge),

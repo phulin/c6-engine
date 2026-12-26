@@ -474,6 +474,11 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Espionage(*order))
             }
+            Command::CreatePark { naturalist, north } => {
+                progression::parks::prepare(&self.rules, &self.state, actor, *naturalist, *north)
+                    .map(|site| Plan::CreatePark(*naturalist, site))
+                    .ok_or_else(|| CommandError::Rule("invalid park".into()))
+            }
             Command::GreatWork(order) => {
                 progression::works::validate(&self.rules, &self.state, actor, *order)
                     .map_err(|m| CommandError::Rule(m.into()))?;

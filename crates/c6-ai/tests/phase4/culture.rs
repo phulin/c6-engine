@@ -77,3 +77,57 @@ fn legacy_person_points_extend_with_initial_thresholds() {
     let restored: GameState = serde_json::from_value(old).unwrap();
     assert_eq!(restored.gp_thresholds(), [6000; 9]);
 }
+
+#[test]
+fn parks_require_a_single_owner_and_protect_the_diamond() {
+    use c6_sim::progression::parks;
+    let (r, ids) = stock_rules();
+    let north = plot(7);
+    let (mut sim, (home, nearby, naturalist, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 5);
+        let nearby = found(w, A, 12);
+        found(w, B, 21);
+        for p in parks::site(w.state(), north).unwrap() {
+            w.claim_plot_for_city(home, p);
+            w.set_feature(p, c6_rules::Feature::Woods);
+        }
+        (
+            home,
+            nearby,
+            spawn(w, A, ids.naturalist, 7),
+            spawn(w, A, ids.builder, 7),
+        )
+    });
+    let base = player_tourism_per_turn(r, sim.state(), A);
+    let order = Command::CreatePark { naturalist, north };
+    let mut invalid = sim.snapshot();
+    invalid
+        .world_mut(&mut DeltaLog::new())
+        .claim_plot_for_city(nearby, north);
+    assert!(
+        Simulator::from_snapshot(invalid)
+            .execute(A, order.clone())
+            .is_err()
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_park_sites(naturalist)
+            .any(|p| p == north)
+    );
+    sim.execute(A, order).unwrap();
+    assert!(sim.state().units().get(naturalist).is_none());
+    assert_eq!(parks::amenities(sim.state(), home), 2);
+    assert_eq!(parks::amenities(sim.state(), nearby), 1);
+    assert_eq!(player_tourism_per_turn(r, sim.state(), A), base + 10);
+    assert!(
+        sim.execute(
+            A,
+            Command::ImproveTile {
+                builder,
+                improvement: ids.farm
+            }
+        )
+        .is_err()
+    );
+}

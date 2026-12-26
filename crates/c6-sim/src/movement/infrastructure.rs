@@ -68,6 +68,7 @@ pub fn can_build_tunnel(
         && plot.index() < b.plot_count()
         && b.geometry().is_adjacent(u.plot, plot)
         && b.owner(plot) == Some(actor)
+        && !state.in_park(plot)
         && b.terrain(plot) == Terrain::Mountain
         && b.natural_wonder(plot).is_none()
         && b.improvement(plot).is_none()
