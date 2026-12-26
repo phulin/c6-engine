@@ -111,6 +111,9 @@ impl NpcAiState {
         if changed {
             self.activation.replan();
         }
+        if let Some(cmd) = self.protect_expedition(v, true) {
+            return Some(cmd);
+        }
         for (id, t) in v.own_tribes() {
             if let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) {
                 let live = t.report.map(|r| (r.city, r.plot));

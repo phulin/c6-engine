@@ -3,7 +3,7 @@
 //! Map generation uses the map stream. City-state setup uses the sync stream.
 
 pub(crate) mod barbarians;
-pub use barbarians::raids::at_objective as expedition_at_objective;
+pub use barbarians::raids::{at_objective as expedition_at_objective, can_release_raider};
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
 mod features;

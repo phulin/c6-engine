@@ -5,6 +5,7 @@ mod attacks;
 pub(super) use attacks::defensive_strike;
 mod expedition;
 mod exploration;
+mod operations;
 mod rampage;
 mod routes;
 pub(crate) mod workers;
@@ -44,6 +45,8 @@ pub struct Activation {
     volley: attacks::Volley,
     #[serde(default)]
     exploration: exploration::Exploration,
+    #[serde(default)]
+    coastal_follow_up: Option<(UnitId, PlotId)>,
 }
 
 impl Activation {
@@ -61,6 +64,7 @@ impl Activation {
         self.replan();
         self.done.clear();
         self.exploration.reset();
+        self.coastal_follow_up = None;
         self.rampage_complete = false;
         self.follow_up = None;
         self.occupation = None;
@@ -167,6 +171,11 @@ impl NpcAiState {
             && let Some(command) = self.activation.rampage(v, targets, scratch)
         {
             return command;
+        }
+        if let Some((unit, plot)) = self.activation.coastal_follow_up.take()
+            && v.iter_coastal_raid_targets(unit).any(|p| p == plot)
+        {
+            return Command::Combat(CombatOrder::CoastalRaid { unit, plot });
         }
         if let Some(command) = self.choose_action(v, targets, scratch) {
             return command;

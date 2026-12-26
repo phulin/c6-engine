@@ -291,6 +291,9 @@ impl NpcAiState {
         if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
             return Some(cmd);
         }
+        if let Some(cmd) = self.operation_pillage(v, targets, q, false) {
+            return Some(cmd);
+        }
         if let Some(cmd) = self
             .activation
             .volley
@@ -339,32 +342,6 @@ impl NpcAiState {
             {
                 continue;
             }
-            let pillage = match order {
-                Some(RaidCity {
-                    target_city, phase, ..
-                }) if phase.pillages() => Some(target_city),
-                Some(FreeCityAssault { target_city, .. }) => Some(target_city),
-                _ => None,
-            };
-            if let Some(target_city) = pillage
-                && def.bombard == 0
-                && u.escort.is_none()
-                && v.visible_owning_city(u.plot) == Some(*target_city)
-                && v.can_pillage(id)
-            {
-                if matches!(
-                    order,
-                    Some(RaidCity {
-                        phase: RaidPhase::Siege,
-                        ..
-                    })
-                ) {
-                    alternative = Some((id, Command::Combat(CombatOrder::Pillage { unit: id })));
-                } else {
-                    self.activation.done.push(id);
-                    return Some(Command::Combat(CombatOrder::Pillage { unit: id }));
-                }
-            }
             if v.player().kind != PlayerKind::Barbarian
                 && tier > Priority::Promotion
                 && let Some(promotion) = v.iter_legal_promotions(id).next()
@@ -404,6 +381,12 @@ impl NpcAiState {
         }
         self.activation.volley.plan(v, shots, tier);
         if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
+            return Some(cmd);
+        }
+        if let Some(cmd) = self
+            .operation_pillage(v, targets, q, true)
+            .or_else(|| self.protect_expedition(v, false))
+        {
             return Some(cmd);
         }
         let (unit, cmd) = alternative?;

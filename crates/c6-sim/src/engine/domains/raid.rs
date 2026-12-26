@@ -22,9 +22,14 @@ pub enum RaidOrder {
         city: CityId,
         units: Vec<UnitId>,
     },
+    ReleaseRaider {
+        tribe: c6_core::TribeId,
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
+    ReleaseRaider(c6_core::TribeId, UnitId),
     DeliverScoutReport(c6_core::TribeId),
     AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
     ReturnRaid(c6_core::TribeId),
@@ -39,6 +44,11 @@ impl Simulator {
         command: &RaidOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            RaidOrder::ReleaseRaider { tribe, unit } => {
+                crate::world::can_release_raider(&self.rules, &self.state, actor, *tribe, *unit)
+                    .then_some(Plan::ReleaseRaider(*tribe, *unit))
+                    .ok_or_else(|| CommandError::Rule("unit cannot leave this expedition".into()))
+            }
             RaidOrder::MobilizeFreeCity { city, units } => {
                 crate::lifecycle::free_cities::can_mobilize(
                     &self.rules,
@@ -100,6 +110,16 @@ impl Simulator {
 
     pub(in crate::engine) fn apply_raid(&mut self, plan: Plan) {
         match plan {
+            Plan::ReleaseRaider(id, unit) => {
+                self.state.world_mut(&mut self.deltas).edit_tribe(id, |t| {
+                    if let Some(e) = &mut t.expedition {
+                        e.members.retain(|&u| u != unit);
+                        if e.members.is_empty() {
+                            t.expedition = None;
+                        }
+                    }
+                })
+            }
             Plan::Mobilize(city, units) => {
                 self.state.world_mut(&mut self.deltas).edit_city(city, |c| {
                     c.identity

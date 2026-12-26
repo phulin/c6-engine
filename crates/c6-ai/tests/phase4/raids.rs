@@ -1,6 +1,8 @@
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
 #[path = "raids/deployment.rs"]
 mod deployment;
+#[path = "raids/protection.rs"]
+mod protection;
 #[path = "raids/rampage.rs"]
 mod rampage;
 #[path = "raids/scouting.rs"]
@@ -309,7 +311,9 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
         Command::Raid(RaidOrder::AdvanceExpedition { tribe: id })
     );
     sim.execute(C, arrival).unwrap();
-    for (i, unit) in members[..2].iter().enumerate() {
+    // Targets::Update enumerates improvements in plot order, x=2
+    // before x=4, independent of the order in which warriors spawned.
+    for (i, unit) in members[..2].iter().rev().enumerate() {
         let cmd = choose(&sim, &mut driver);
         assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit: *unit }));
         sim.execute(C, cmd).unwrap();

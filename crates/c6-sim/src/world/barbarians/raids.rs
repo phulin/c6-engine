@@ -186,6 +186,32 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
     }
 }
 
+/// A protected ship outside friendly waters leaves its operation.
+pub fn can_release_raider(
+    r: &c6_rules::CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: TribeId,
+    unit: UnitId,
+) -> bool {
+    use crate::movement::borders::{Territory, territory};
+    let Some(u) = s.units().get(unit) else {
+        return false;
+    };
+    let def = r.unit(u.kind);
+    u.owner == actor
+        && u.tribe == Some(id)
+        && s.players()
+            .get(actor)
+            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+        && def.domain == c6_rules::Domain::Sea
+        && def.bombard == 0
+        && s.tribes()
+            .get(id.index())
+            .is_some_and(|t| t.protects_raider(s.turn(), u))
+        && territory(s, actor, u.plot) != Territory::Friendly
+}
+
 /// Check position alone before the driver plans any movement.
 pub fn at_objective(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
     advance(s, actor, id, None).is_some()

@@ -88,6 +88,25 @@ impl Tribe {
         })
     }
 
+    /// Operation Defend Units runs throughout Barbarian City Attack,
+    /// but only during the pillaging stage of Raid City. Percentages
+    /// denote damage sustained, inclusive of the configured threshold.
+    pub fn protects_raider(&self, turn: u32, u: &crate::Unit) -> bool {
+        let Some(e) = &self.expedition else {
+            return false;
+        };
+        self.alive
+            && u.hp > 0
+            && !u.movement.is_zero()
+            && e.members.contains(&u.id)
+            && !(self.scout == u.id && self.report.is_some())
+            && (e.assault
+                || matches!(e.progress, ExpeditionProgress::AtTarget { .. })
+                    && !self.raid_return_due(turn))
+            && 100 * (crate::Unit::MAX_HP - u.hp)
+                >= crate::Unit::MAX_HP * if e.assault { 66 } else { 33 }
+    }
+
     pub fn assembling_assault(&self) -> bool {
         self.muster.map_or(!self.raided.is_empty(), |m| m.assault)
     }

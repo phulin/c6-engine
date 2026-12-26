@@ -1,6 +1,29 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    pub fn can_release_raider(&self, tribe: c6_core::TribeId, unit: UnitId) -> bool {
+        c6_sim::world::can_release_raider(self.rules, self.state, self.actor, tribe, unit)
+    }
+    /// Yield or recovery offered by the active unit's current plot.
+    pub fn pillage_amount(&self, unit: UnitId) -> Option<i32> {
+        economy::actions::prepare_pillage(self.rules, self.state, self.actor, unit)
+            .ok()
+            .map(|p| p.amount)
+    }
+    /// Whether the ship has the coastal raiding ability, even on a
+    /// turn when there are no legal adjacent targets.
+    pub fn conducts_coastal_raids(&self, unit: UnitId) -> bool {
+        self.own_unit(unit).is_some_and(|u| {
+            self.rules.unit(u.kind).domain == c6_rules::Domain::Sea
+                && c6_sim::modifiers::has_ability(
+                    self.rules,
+                    self.state,
+                    u,
+                    c6_rules::RuleFlag::ConductCoastalRaid,
+                )
+        })
+    }
+
     /// Explore the ordinary sight footprint from a known tile using only
     /// remembered obstructions. This does not reveal or update any plots.
     pub fn projected_sight(&self, unit: UnitId, from: PlotId, visit: impl FnMut(PlotId)) {
