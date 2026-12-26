@@ -273,14 +273,15 @@ pub fn validate(
     }
     match order {
         Order::Promote { promotion, .. } => {
-            if spy.rank >= 3
-                || !rules.promotions.get(promotion.index()).is_some_and(|p| {
-                    p.unit_class == c6_rules::UnitClass::Spy
-                        && (p.parents.is_empty()
-                            || p.parents.iter().any(|k| spy.promotions.contains(k.index())))
-                })
-                || !spy.choices.contains(promotion.index())
-                || spy.promotions.contains(promotion.index())
+            // The rank cap limits mission rewards. The Terracotta Army
+            // can independently grant experience to an on-map master spy.
+            if !spy.choices.contains(promotion.index())
+                || !progression::choices::eligible(
+                    rules,
+                    c6_rules::UnitClass::Spy,
+                    &spy.promotions,
+                    promotion,
+                )
             {
                 return Err("spy promotion unavailable");
             }
@@ -487,9 +488,14 @@ pub(crate) fn apply(
         Order::Recall { spy } => world.edit_spies(actor, |agents| {
             agents[spy as usize].as_mut().unwrap().station = None
         }),
-        Order::Release { owner, spy } => world.edit_spies(owner, |agents| {
-            agents[spy as usize].as_mut().unwrap().captured_by = None
-        }),
+        Order::Release { owner, spy } => {
+            let agent =
+                world.state().players().get(owner).unwrap().espionage.spies[spy as usize].unwrap();
+            restore_promotions(world, owner, agent);
+            world.edit_spies(owner, |agents| {
+                agents[spy as usize].as_mut().unwrap().captured_by = None
+            });
+        }
     }
 }
 
@@ -591,6 +597,52 @@ fn reward(
     }
 }
 
+/// The roster excludes off-map records. A travelling agent is restored at
+/// its destination and a captive when released by the holding player.
+pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(kind) = rules
+        .units
+        .iter()
+        .find(|u| u.flags.spy && u.earns_experience())
+        .map(|u| u.kind)
+    else {
+        return;
+    };
+    for index in 0..world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .espionage
+        .spies
+        .len()
+    {
+        let Some(spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
+            continue;
+        };
+        if spy.captured_by.is_some()
+            || spy.choices.count() != 0
+            || spy
+                .station
+                .and_then(|s| s.assignment)
+                .is_some_and(|a| a.mission == Mission::Travel)
+        {
+            continue;
+        }
+        let choices = progression::choices::spy(rules, world, actor, kind);
+        world.edit_spies(actor, |agents| {
+            agents[index].as_mut().unwrap().choices = choices
+        });
+    }
+}
+
+/// AddReturningSpy grants existing promotions without replacing a pending offer.
+fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
+    for p in spy.promotions.iter_ones() {
+        progression::choices::selected(world, owner, c6_core::PromotionKind::new(p as u16));
+    }
+}
+
 fn offer_promotion(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -628,6 +680,7 @@ pub fn settle(
         if let Some(jailer) = spy.captured_by
             && !world.state().players().get(jailer).is_some_and(|p| p.alive)
         {
+            restore_promotions(world, actor, spy);
             world.edit_spies(actor, |agents| {
                 agents[index] = Some(Spy {
                     captured_by: None,
@@ -640,12 +693,16 @@ pub fn settle(
             continue;
         }
         let Some(mut s) = spy.station else { continue };
+        let travel = s.assignment.filter(|a| a.mission == Mission::Travel);
         let valid = world
             .state()
             .cities()
             .get(s.city)
             .is_some_and(|c| c.owner == s.owner)
             && !world.state().diplomacy().get(actor, s.owner).alliance;
+        if travel.is_some_and(|a| !valid || a.completes <= turn) {
+            restore_promotions(world, actor, spy);
+        }
         if !valid {
             let capital = world
                 .state()

@@ -7,6 +7,7 @@ pub mod boosts;
 pub(crate) mod choices;
 pub mod concerts;
 pub mod culture;
+pub(crate) mod experience;
 pub mod great_people;
 pub mod parks;
 pub mod religion;
@@ -43,7 +44,7 @@ pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core:
     let (owner, kind) = (u.owner, u.kind);
     if !s.diplomacy().is_levied(id) {
         if r.unit(kind).flags.free_promotion {
-            w.edit_unit(id, |u| u.xp = u.xp_for_next_level());
+            experience::promote(r, w, id);
         }
         ages::military::created(r, w, owner, kind);
     }
@@ -424,18 +425,14 @@ pub fn can_promote(
     unit: &c6_state::Unit,
     promotion: c6_core::PromotionKind,
 ) -> bool {
-    let Some(def) = rules.promotions.get(promotion.index()) else {
-        return false;
-    };
+    let class = rules.unit(unit.kind).promotion_class;
     !unit.movement.is_zero()
         && unit.can_promote()
+        && class != c6_rules::UnitClass::GiantDeathRobot
         && unit
             .promotion_choices
             .is_none_or(|set| set.contains(&promotion))
-        && !unit.has_promotion(promotion)
-        && rules.unit(unit.kind).promotion_class == def.unit_class
-        && def.unit_class != c6_rules::UnitClass::GiantDeathRobot
-        && (def.parents.is_empty() || def.parents.iter().any(|&k| unit.has_promotion(k)))
+        && choices::eligible(rules, class, &unit.promotions, promotion)
 }
 
 /// Slot-independent availability, shared by the view and command validation.

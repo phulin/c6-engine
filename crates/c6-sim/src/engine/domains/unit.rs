@@ -223,7 +223,7 @@ impl Simulator {
         match plan {
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                combat::formations::apply(&mut world, merge);
+                combat::formations::apply(&self.rules, &mut world, merge);
                 progression::ages::military::formed(&self.rules, &mut world, merge.primary);
                 progression::boosts::formations(
                     &self.rules,
@@ -321,21 +321,25 @@ impl Simulator {
                 progression::constructed_improvement(&self.rules, &mut world, plot);
             }
             Plan::Promote { unit, promotion } => {
-                let charges = |state: &c6_state::GameState, channel| {
-                    modifiers::unit_bonus(
-                        &self.rules,
-                        state,
-                        state.units().get(unit).unwrap(),
-                        channel,
-                    )
+                let charges = |rules: &c6_rules::CompiledRules,
+                               state: &c6_state::GameState,
+                               channel| {
+                    modifiers::unit_bonus(rules, state, state.units().get(unit).unwrap(), channel)
                 };
                 use c6_rules::Channel::{DeferredSpreadCharges, SpreadCharges};
-                let old = charges(&self.state, SpreadCharges);
-                let deferred = charges(&self.state, DeferredSpreadCharges);
+                let old = charges(&self.rules, &self.state, SpreadCharges);
+                let deferred = charges(&self.rules, &self.state, DeferredSpreadCharges);
+                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                    u.promotions.insert(promotion.index());
+                });
+                // SetPromotion updates sight before Promote releases the XP
+                // lock. Reveals from the new sight cannot earn the next level.
+                if self.rules.promotion(promotion).unit_class == c6_rules::UnitClass::Recon {
+                    self.publish_sight();
+                }
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
                     u.promotion_choices = None;
-                    u.promotions.insert(promotion.index());
                     u.level = u.level.saturating_add(1);
                     if self.rules.unit(u.kind).is_combat() {
                         u.hp = (u.hp + 50).min(Unit::MAX_HP);
@@ -362,13 +366,13 @@ impl Simulator {
                         progression::ages::Moment::Veteran,
                     );
                 }
-                let earned = charges(world.state(), DeferredSpreadCharges) - deferred;
+                let earned = charges(&self.rules, world.state(), DeferredSpreadCharges) - deferred;
                 if earned > 0 {
                     world.edit_unit_grants(unit, |g| {
                         g.deferred_charges = g.deferred_charges.saturating_add(earned as u8)
                     });
                 }
-                let extra = charges(world.state(), SpreadCharges) - old;
+                let extra = charges(&self.rules, world.state(), SpreadCharges) - old;
                 if extra > 0 {
                     world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));
                 }

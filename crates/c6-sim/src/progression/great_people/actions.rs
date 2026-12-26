@@ -83,7 +83,7 @@ pub fn prepare(
                                 u.formation == c6_rules::MilitaryFormation::Single
                                     && d.can_form_military_formation()
                             } else {
-                                d.earns_experience() && !u.can_promote()
+                                progression::experience::eligible(r, u)
                             }
                     })?
                     .id,
@@ -425,7 +425,7 @@ impl Activation {
                     progression::ages::military::formed(r, w, unit);
                     crate::progression::boosts::formations(r, w, actor, Some(rank));
                 }
-                Promote => w.edit_unit(self.target.unwrap(), |u| u.xp = u.xp_for_next_level()),
+                Promote => progression::experience::promote(r, w, self.target.unwrap()),
                 ExperienceBonus(amount) => {
                     w.edit_unit_grants(self.target.unwrap(), |g| g.experience_percent += amount)
                 }

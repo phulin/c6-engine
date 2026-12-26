@@ -1,13 +1,11 @@
 //! Combat awards use unmodified weapon strengths and round twice. Joint war
 //! partners receive the award before the recipient's promotion cap.
 use super::*;
-use c6_rules::MilitaryFormation;
-use c6_rules::{CityState, GreatPersonClass};
+use crate::progression::experience::{change, multiplier_q8};
+use c6_rules::{CityState, GreatPersonClass, MilitaryFormation};
 use c6_state::PlayerKind;
 
-pub(super) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
-    r.unit(u.kind).earns_experience() && !u.can_promote()
-}
+pub(super) use crate::progression::experience::eligible;
 
 pub(super) fn modified(
     r: &CompiledRules,
@@ -16,11 +14,7 @@ pub(super) fn modified(
     raw: i32,
     attacking: bool,
 ) -> u16 {
-    let mut percent = 100 + modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent);
-    if attacking && s.has_city_state_bonus(u.owner, CityState::Kabul) {
-        percent += 100;
-    }
-    let multiplier = percent.max(0) * 256 / 100;
+    let multiplier = multiplier_q8(r, s, u, attacking);
     ((raw * multiplier + 255) / 256) as u16
 }
 
@@ -84,21 +78,6 @@ pub(super) fn versus_unit(
     let base = if method == AttackMode::Melee { 2 } else { 1 };
     let raw = base + i32::from(attacking) + (ratio + 255) / 256;
     modified(r, s, unit, raw, attacking).min(8)
-}
-
-fn change(w: &mut WorldMut<'_>, id: UnitId, xp: u16) {
-    if w.state().units().get(id).is_some_and(|u| {
-        u.hp > 0
-            && !u.can_promote()
-            && w.state()
-                .players()
-                .get(u.owner)
-                .is_some_and(|p| p.kind != PlayerKind::Barbarian)
-    }) {
-        w.edit_unit(id, |u| {
-            u.xp = u.xp.saturating_add(xp).min(u.xp_for_next_level())
-        });
-    }
 }
 
 pub(super) fn award(

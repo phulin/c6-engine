@@ -142,7 +142,10 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
         sim.state().units().get(primary).unwrap().formation,
         MilitaryFormation::Corps
     );
-    assert_eq!(sim.state().unit_grants(primary), grants);
+    let upgraded = sim.state().unit_grants(primary);
+    assert_eq!(upgraded.training, grants.training);
+    // Original multiplier 1 + 100% permanent + 25% direct gives 2 whole points.
+    assert_eq!(upgraded.experience_percent, 2);
     let mut state = sim.snapshot();
     state
         .world_mut(&mut DeltaLog::new())

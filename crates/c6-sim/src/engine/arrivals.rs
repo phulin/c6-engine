@@ -20,7 +20,6 @@ impl Simulator {
             next.insert(grant);
         }
         let teleport = site.is_some_and(|s| s.teleport);
-        let earns_xp = def.earns_experience();
         for n in b
             .geometry()
             .neighbors_raw(plot)
@@ -45,8 +44,8 @@ impl Simulator {
             use c6_rules::training::Training::Lysefjord;
             let mut w = self.state.world_mut(&mut self.deltas);
             w.edit_unit_grants(id, |g| g.training = next);
-            if earns_xp && next.has(Lysefjord) && !current.has(Lysefjord) {
-                w.edit_unit(id, |u| u.xp = u.xp.max(u.xp_for_next_level()));
+            if next.has(Lysefjord) && !current.has(Lysefjord) {
+                crate::progression::experience::promote(&self.rules, &mut w, id);
             }
         }
         if teleport {

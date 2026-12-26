@@ -81,7 +81,7 @@ pub fn prepare(
     })
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Merge) {
+pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge) {
     let other = world.state().unit_grants(plan.reinforcement);
     world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
     let b = world
@@ -89,7 +89,13 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Merge) {
         .expect("validated reinforcement");
     world.edit_unit(plan.primary, |a| {
         a.formation = plan.formation;
-        a.promotions.union_with(&b.promotions);
+        let class = rules.unit(a.kind).promotion_class;
+        for i in b.promotions.iter_ones() {
+            let k = c6_core::PromotionKind::new(i as u16);
+            if crate::progression::choices::eligible(rules, class, &a.promotions, k) {
+                a.promotions.insert(i);
+            }
+        }
         a.level = a.level.max(b.level);
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;

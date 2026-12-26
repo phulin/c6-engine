@@ -5,6 +5,21 @@ use c6_core::{BitMask192, PlayerId, PromotionKind, UnitId, UnitKind};
 use c6_rules::{CompiledRules, RuleFlag};
 use c6_state::WorldMut;
 
+/// Class, duplication and any-parent checks apply to both choices and
+/// direct grants, including promotions inherited when combining units.
+pub(crate) fn eligible(
+    r: &CompiledRules,
+    class: c6_rules::UnitClass,
+    earned: &BitMask192,
+    id: PromotionKind,
+) -> bool {
+    r.promotions.get(id.index()).is_some_and(|p| {
+        p.unit_class == class
+            && !earned.contains(id.index())
+            && (p.parents.is_empty() || p.parents.iter().any(|k| earned.contains(k.index())))
+    })
+}
+
 fn draw(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -91,7 +106,7 @@ fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) 
     let Some(u) = w.state().units().get(id) else {
         return;
     };
-    if r.unit(u.kind).promotion_class != r.promotion(p).unit_class || u.has_promotion(p) {
+    if !eligible(r, r.unit(u.kind).promotion_class, &u.promotions, p) {
         return;
     }
     selected(w, u.owner, p);

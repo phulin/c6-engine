@@ -191,6 +191,13 @@ pub(crate) fn publish(
                         if paths[i].visible == 1 {
                             p.visible.insert(i);
                             if let Some(found) = &mut discoveries {
+                                let plot = PlotId::from_index(i);
+                                if src.owner == p.id
+                                    && !p.discovered.contains(i)
+                                    && let Some(k) = b.natural_wonder(plot)
+                                {
+                                    found.witness(k, ch.id);
+                                }
                                 found.visit(p.discovered, b, i, true);
                             }
                             p.discovered.insert(i);

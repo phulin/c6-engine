@@ -2,12 +2,11 @@
 //! an exhausted research tree does not invalidate a science or culture roll.
 use crate::{
     economy::{construction, stockpile, trade},
-    modifiers,
-    progression::{self, ages, works},
+    progression::{self, ages, experience, works},
 };
 use c6_core::{CityId, PlayerId, PlotId, ResourceKind, UnitId};
 use c6_rules::{
-    Channel, CompiledRules, UnitClass,
+    CompiledRules,
     villages::{Category, Choice, Reward, Villages},
 };
 use c6_state::{GameState, Player, PlayerKind, Unit, WorldMut};
@@ -52,7 +51,7 @@ impl Visit<'_> {
         };
         match c.reward {
             Reward::Relic => works::relic_slot(r, s, p.id, u.plot).is_some(),
-            Reward::Experience(_) => r.unit(u.kind).earns_experience() && !u.can_promote(),
+            Reward::Experience(_) => experience::eligible(r, u),
             Reward::Heal { divisor, .. } => Unit::MAX_HP - u.hp >= Unit::MAX_HP / divisor,
             Reward::Trader(_) => {
                 trade::trade_capacity(r, s, p.id) > trade::active_route_count(s, p.id)
@@ -162,26 +161,12 @@ fn activate(
         );
         if let Some(unit) = unit
             && human
-            && r.unit(unit.kind).promotion_class == UnitClass::Recon
         {
-            let bonus = modifiers::unit_bonus(r, w.state(), &unit, Channel::ExperiencePercent);
-            experience(
-                w,
-                unit.id,
-                (i32::from(table.recon_experience) * (100 + bonus).max(0) / 100) as u16,
-            );
+            experience::recon(r, w, unit.id, table.recon_experience);
         }
         apply(r, w, owner, unit.as_ref(), resource, reward);
     }
     w.take_village(plot)
-}
-
-fn experience(w: &mut WorldMut<'_>, id: UnitId, n: u16) {
-    w.edit_unit(id, |u| {
-        if !u.can_promote() {
-            u.xp = u.xp.saturating_add(n).min(u.xp_for_next_level());
-        }
-    });
 }
 
 fn nearest(s: &GameState, unit: &Unit) -> CityId {
@@ -228,7 +213,7 @@ fn apply(
                     i32::from(n);
             }
         }
-        Reward::Experience(n) => experience(w, required_unit().id, n),
+        Reward::Experience(n) => experience::change(w, required_unit().id, n),
         Reward::Heal { amount, .. } => w.edit_unit(required_unit().id, |u| {
             u.hp = (u.hp + amount).min(Unit::MAX_HP)
         }),

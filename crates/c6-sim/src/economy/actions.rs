@@ -141,7 +141,12 @@ pub fn apply_upgrade(
     // XP2 destroys the old unit and creates its successor. Preserve the
     // military rank and permanent grants, but discard movement orders and
     // escort membership. A based aircraft keeps its parent, not its patrol.
-    let grants = world.state().unit_grants(plan.unit);
+    let mut grants = world.state().unit_grants(plan.unit);
+    // XP2 feeds the whole part of the old multiplier to a percent
+    // adjustment on the fresh unit. Permanent abilities reapply separately.
+    let source = world.state().units().get(plan.unit).unwrap();
+    grants.experience_percent =
+        crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
     let base = world.state().flight(plan.unit).map(|flight| flight.base);
     let original = world.state().captured_from(plan.unit);
     let old = world

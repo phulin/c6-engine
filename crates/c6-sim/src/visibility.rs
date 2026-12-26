@@ -518,11 +518,21 @@ fn rebuild_paths(
     visible: &mut BitSet,
     detection: &mut BitSet,
     sources: Option<&mut [Option<units::Source>]>,
-) {
+) -> Option<Discoveries> {
+    let mut discoveries = sources
+        .as_ref()
+        .and_then(|_| Discoveries::start(state, player.id));
     paths.fill(SightCount::default());
     visible.clear();
     detection.clear();
-    let mut add = |i: usize, detect: bool| {
+    let mut add = |i: usize, detect: bool, unit: Option<c6_core::UnitId>| {
+        if let (Some(found), Some(id)) = (&mut discoveries, unit)
+            && paths[i].visible == 0
+            && !player.discovered.contains(i)
+            && let Some(k) = state.board().natural_wonder(PlotId::from_index(i))
+        {
+            found.witness(k, id);
+        }
         paths[i].visible += 1;
         visible.insert(i);
         if detect {
@@ -546,6 +556,7 @@ fn rebuild_paths(
             }
         }
     }
+    discoveries
 }
 
 fn add_sources(
@@ -553,7 +564,7 @@ fn add_sources(
     state: &GameState,
     player: &Player,
     mut sources: Option<&mut [Option<units::Source>]>,
-    mut add: impl FnMut(usize, bool),
+    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>),
 ) {
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
@@ -561,9 +572,15 @@ fn add_sources(
             if let Some(index) = &mut sources {
                 index[id.index()] = Some(source);
             }
-            source.visit(rules, state.board(), state.districts(), &mut add);
+            // Only the direct observer earns experience. Shared vision still
+            // counts toward exploration, regardless of the unit's owner.
+            let unit = sources.is_some().then_some(id);
+            source.visit(rules, state.board(), state.districts(), |i, detect| {
+                add(i, detect, unit)
+            });
         }
     }
+    let mut add = |i, detect| add(i, detect, None);
     for flight in state.flights() {
         if let Some(plot) = flight.patrol
             && state
@@ -729,7 +746,7 @@ pub(crate) fn refresh_changed(
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
-        rebuild_paths(
+        let mut discoveries = rebuild_paths(
             rules,
             world.state(),
             player,
@@ -738,7 +755,6 @@ pub(crate) fn refresh_changed(
             detection,
             Some(&mut runtime.unit_sight),
         );
-        let mut discoveries = Discoveries::start(world.state(), pid);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 *p.detection = BitSet::new(plots);
@@ -800,7 +816,7 @@ pub(crate) fn verify_sight(
         let Some(player) = state.players().get(pid).filter(|p| p.alive) else {
             continue;
         };
-        rebuild_paths(
+        let _ = rebuild_paths(
             rules,
             state,
             player,

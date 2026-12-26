@@ -138,12 +138,9 @@ pub(super) fn reward(
             PromoteArmy => {
                 let units = world.state().players().get(owner).unwrap().units.clone();
                 for id in units {
-                    world.edit_unit(id, |u| {
-                        if rules.unit(u.kind).earns_experience() && !u.can_promote() {
-                            u.xp = u.xp.max(u.xp_for_next_level());
-                        }
-                    });
+                    progression::experience::promote(rules, world, id);
                 }
+                crate::espionage::promote_roster(rules, world, owner);
             }
             Inspiration(era) => {
                 let p = world.state().players().get(owner).unwrap();

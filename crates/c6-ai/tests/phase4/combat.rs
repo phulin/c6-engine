@@ -215,3 +215,6 @@ mod suzerains;
 
 #[path = "combat/naval_promotions.rs"]
 mod naval_promotions;
+
+#[path = "combat/promotion_grants.rs"]
+mod promotion_grants;

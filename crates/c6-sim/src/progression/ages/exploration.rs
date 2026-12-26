@@ -1,6 +1,6 @@
 //! Contacts, discoveries and commercial networks.
 use super::{Moment, record_with_rules as record};
-use c6_core::{BitMask64, CityId, PlayerId};
+use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
 
@@ -91,6 +91,8 @@ pub(crate) fn post(
 #[derive(Default)]
 pub(crate) struct Discoveries {
     wonders: BitMask64,
+    // Sparse because most sight batches reveal no natural wonders.
+    witnesses: Vec<(NaturalWonderKind, UnitId)>,
     continents: [BitMask64; 4],
     first_continent: Option<u8>,
     new_visible: bool,
@@ -98,6 +100,12 @@ pub(crate) struct Discoveries {
 impl Discoveries {
     pub(crate) fn start(s: &GameState, actor: PlayerId) -> Option<Self> {
         major(s, actor).then(Self::default)
+    }
+
+    pub(crate) fn witness(&mut self, wonder: NaturalWonderKind, unit: UnitId) {
+        if !self.witnesses.iter().any(|&(k, _)| k == wonder) {
+            self.witnesses.push((wonder, unit));
+        }
     }
 
     pub(crate) fn visit(
@@ -159,12 +167,16 @@ impl Discoveries {
             }
         }
         for i in self.wonders.iter_ones() {
-            let key = MomentKey::DiscoveredWonder(c6_core::NaturalWonderKind::new(i as u16));
+            let wonder = NaturalWonderKind::new(i as u16);
+            let key = MomentKey::DiscoveredWonder(wonder);
             if !w.state().history().contains(&(actor, key)) {
                 record(r, w, actor, Moment::First(key));
                 count += 1;
                 if let Some(b) = &r.boosts {
                     crate::progression::boost_tech(r, w, actor, b.natural_wonder);
+                }
+                if let Some(&(_, unit)) = self.witnesses.iter().find(|&&(k, _)| k == wonder) {
+                    crate::progression::experience::recon(r, w, unit, 10);
                 }
             }
         }

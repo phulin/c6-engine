@@ -244,8 +244,8 @@ fn grant_at_origin(
     crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::world::activate_site(rules, world, spawn_plot, Some(unit));
-    if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {
-        world.edit_unit(unit, |u| u.xp = u.xp_for_next_level());
+    if promotion {
+        crate::progression::experience::promote(rules, world, unit);
     }
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);

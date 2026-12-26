@@ -4,7 +4,7 @@ use c6_rules::training::TrainingFlags;
 use serde::{Deserialize, Serialize};
 
 /// Direct XP modifiers and permanent ability grants have separate lifetime
-/// rules. Both transfer on upgrade. Only abilities transfer from a reinforcement.
+/// rules. Only abilities transfer unchanged on upgrade or from a reinforcement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitGrants {
     pub experience_percent: i32,

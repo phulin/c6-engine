@@ -272,13 +272,15 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let mut cap = sim.snapshot();
     cap.world_mut(&mut DeltaLog::new())
         .edit_spies(C, |s| s[0].as_mut().unwrap().rank = 3);
-    assert!(
+    // ESPIONAGE_MAX_LEVEL gates new mission awards in LevelUpSpy. An
+    // external XP grant can still supply a valid offer at this rank.
+    assert_eq!(
         view(&Simulator::from_snapshot(cap), C)
             .spy_promotions(0)
-            .next()
-            .is_none()
+            .collect::<Vec<_>>(),
+        [demolition]
     );
-    for trained in [false, true] {
+    for (trained, rank) in [(false, 1), (true, 1), (true, 3)] {
         let mut branch = reload(&sim, C, 1);
         if trained {
             branch
@@ -291,7 +293,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         let city = w.state().players().get(B).unwrap().capital;
         w.edit_spies(C, |spies| {
             let spy = spies[0].as_mut().unwrap();
-            spy.rank = 1;
+            spy.rank = rank;
             spy.choices = Default::default();
             spy.station = Some(Station {
                 owner: B,
@@ -307,6 +309,8 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         let mut events = Vec::new();
         c6_sim::espionage::settle(r, ids, &mut w, C, &mut events);
         if trained {
+            let spy = w.state().players().get(C).unwrap().espionage.spies[0].unwrap();
+            assert_eq!(spy.choices.count(), if rank == 3 { 0 } else { 3 });
             assert!(matches!(
                 events.first(),
                 Some(GameEvent::SpyMissionResolved {
