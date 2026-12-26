@@ -160,6 +160,16 @@ impl Simulator {
                     *to,
                 )?))
             }
+            Command::TransferToCity { unit, to } => {
+                Ok(Plan::Transfer(movement::transfer::prepare(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *unit,
+                    *to,
+                )?))
+            }
             Command::MoveUnit { unit, to } => Ok(Plan::Move(movement::prepare_step(
                 &self.rules,
                 &self.state,

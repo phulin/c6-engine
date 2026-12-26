@@ -8,6 +8,7 @@ mod profile;
 mod queue;
 pub mod search;
 mod tactics;
+pub mod transfer;
 mod zoc;
 pub use navigation::NavView;
 pub use tactics::{SpatialQueries, SpatialScratch};
@@ -113,6 +114,7 @@ pub enum MoveError {
     NotOwned,
     NotAdjacent,
     InvalidSwap,
+    InvalidTransfer,
     InvalidEscort,
     NoMovement,
     Impassable,

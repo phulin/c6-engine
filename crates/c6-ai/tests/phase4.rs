@@ -1023,3 +1023,6 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
 
 #[path = "phase4/trade.rs"]
 mod trade;
+
+#[path = "phase4/transfers.rs"]
+mod transfers;

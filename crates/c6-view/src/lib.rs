@@ -887,6 +887,10 @@ impl<'a> PlayerView<'a> {
         economy::actions::prepare_pillage(self.rules, self.state, self.actor, unit).is_ok()
     }
 
+    pub fn iter_transfer_destinations(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        movement::transfer::destinations(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
     pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
         economy::trade::legal_destinations(self.rules, self.state, self.actor, trader)
     }

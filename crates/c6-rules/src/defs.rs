@@ -417,6 +417,8 @@ pub struct UnitFlags {
     pub can_enter_ocean: bool,
     pub is_trader: bool,
     #[serde(default)]
+    pub can_transfer_to_city: bool,
+    #[serde(default)]
     pub protects_traders: bool,
     pub can_spread_religion: bool,
     pub theological_attack: bool,

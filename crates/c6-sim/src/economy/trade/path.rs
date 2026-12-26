@@ -1,7 +1,7 @@
 //! Trade routes use district refueling and tile costs independent of ordinary
 //! movement points, military occupation, and open borders.
 use super::{LAND_TRADE_RANGE, SEA_TRADE_RANGE};
-use crate::movement::infrastructure::{bridge, canal};
+use crate::movement::infrastructure::dual_domain;
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
@@ -136,23 +136,16 @@ impl<'a> Search<'a> {
                 .free_embark
                 .then_some(district.city)
         });
-        let coastal = center.is_some()
-            && b.geometry()
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|n| b.terrain(n).is_water());
-        let domain =
-            if coastal || canal(self.rules, self.state, p) || bridge(self.rules, self.state, p) {
-                Domain::Both
-            } else if t.is_water() {
-                if !self.water {
-                    return None;
-                }
-                Domain::Water
-            } else {
-                Domain::Land
-            };
+        let domain = if dual_domain(self.rules, self.state, p) {
+            Domain::Both
+        } else if t.is_water() {
+            if !self.water {
+                return None;
+            }
+            Domain::Water
+        } else {
+            Domain::Land
+        };
         let surcharge = if center.is_some() || tunnel || domain == Domain::Both {
             0
         } else if b.route(p) == RouteTier::Railroad {

@@ -27,7 +27,12 @@ impl Simulator {
 
         let unit_order = matches!(
             plan,
-            Plan::Move(_) | Plan::MoveTo { .. } | Plan::Skip(_) | Plan::Fortify(_) | Plan::Swap(_)
+            Plan::Transfer(_)
+                | Plan::Move(_)
+                | Plan::MoveTo { .. }
+                | Plan::Skip(_)
+                | Plan::Fortify(_)
+                | Plan::Swap(_)
         );
         match plan {
             Plan::DeliverScoutReport(id) => crate::world::barbarians::raids::deliver(
@@ -137,6 +142,14 @@ impl Simulator {
                     city,
                     disposition,
                     owner: self.state.cities().get(city).map(|c| c.owner),
+                });
+            }
+            Plan::Transfer(plan) => {
+                plan.apply(&mut self.state.world_mut(&mut self.deltas));
+                events.push(GameEvent::UnitMoved {
+                    unit: plan.unit,
+                    from: plan.from,
+                    to: plan.to,
                 });
             }
             Plan::Move(step) => {

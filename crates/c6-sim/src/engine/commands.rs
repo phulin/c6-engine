@@ -210,6 +210,11 @@ pub enum Command {
         city_state: PlayerId,
     },
     EndTurn,
+    /// Transfer an eligible unit between cities or to a naval district.
+    TransferToCity {
+        unit: UnitId,
+        to: PlotId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,6 +403,7 @@ pub(super) enum Plan {
     BuilderAction(economy::actions::BuilderPlan),
     ResolveCapture(CityId, CaptureDisposition),
     Move(movement::StepPlan),
+    Transfer(movement::transfer::Transfer),
     MoveTo {
         unit: UnitId,
         destination: PlotId,

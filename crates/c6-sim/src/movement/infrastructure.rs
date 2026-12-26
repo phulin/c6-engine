@@ -5,6 +5,19 @@ use c6_core::{BitSet, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Domain, Terrain};
 use c6_state::GameState;
 
+/// Coastal city centers admit both domains even on a one-tile lake.
+pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
+    let b = state.board();
+    (state.city_at_plot(plot).is_some()
+        && b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|n| b.terrain(n).is_water()))
+        || canal(rules, state, plot)
+        || bridge(rules, state, plot)
+}
+
 #[inline]
 pub fn bridge(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
     state
