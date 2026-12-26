@@ -9,6 +9,7 @@ pub use captives::Captive;
 mod expedition;
 mod exploration;
 mod operations;
+mod protection;
 mod rampage;
 mod routes;
 pub(crate) mod workers;
@@ -56,6 +57,8 @@ pub struct Activation {
     coastal_follow_up: Option<(UnitId, PlotId)>,
     #[serde(default)]
     scout_shelter: Option<(UnitId, PlotId)>,
+    #[serde(default)]
+    retreat: Option<(UnitId, PlotId)>,
 }
 
 impl Activation {
@@ -75,6 +78,7 @@ impl Activation {
         self.sheltered.clear();
         self.exploration.reset();
         self.scout_shelter = None;
+        self.retreat = None;
         self.coastal_follow_up = None;
         self.rampage_complete = false;
         self.follow_up = None;

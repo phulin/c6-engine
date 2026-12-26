@@ -155,14 +155,24 @@ impl NpcAiState {
         if changed {
             self.activation.replan();
         }
+        if let Some(cmd) = self.finish_retreat(v) {
+            return Some(cmd);
+        }
         if let Some(cmd) = self.protect_report(v, scratch) {
             return Some(cmd);
         }
         if let Some(cmd) = self.escort_captives(v, scratch) {
             return Some(cmd);
         }
-        if let Some(cmd) = self.protect_expedition(v, true) {
-            return Some(cmd);
+        if v.own_tribes()
+            .any(|(_, t)| t.expedition.as_ref().is_some_and(|e| e.assault))
+        {
+            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let cmd = self.protect_expedition(v, true, &mut q);
+            *scratch = q.into_scratch(None);
+            if let Some(cmd) = cmd {
+                return Some(cmd);
+            }
         }
         for (id, t) in v.own_tribes() {
             if let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) {

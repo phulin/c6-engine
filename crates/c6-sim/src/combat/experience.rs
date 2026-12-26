@@ -18,6 +18,31 @@ pub(super) fn modified(
     ((raw * multiplier + 255) / 256) as u16
 }
 
+/// Intrinsic weapon rating, including formation but excluding contextual
+/// bonuses and wounds. Used for XP awards and operation threat estimates.
+pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: AttackMode) -> i32 {
+    let d = r.unit(a.kind);
+    match method {
+        AttackMode::Melee => air::combat_base(r, s, a),
+        AttackMode::Ranged | AttackMode::Bombard => {
+            let base = i32::from(if method == AttackMode::Ranged {
+                d.ranged
+            } else {
+                d.bombard
+            });
+            if base == 0 {
+                return 0;
+            }
+            base + match a.formation {
+                MilitaryFormation::Single => 0,
+                MilitaryFormation::Corps => 10,
+                MilitaryFormation::Army => 17,
+            }
+        }
+        AttackMode::Theological => 0,
+    }
+}
+
 pub(super) fn versus_unit(
     r: &CompiledRules,
     s: &GameState,
@@ -45,26 +70,7 @@ pub(super) fn versus_unit(
     } else {
         (opponent, unit)
     };
-    let d = r.unit(a.kind);
-    let attack = match method {
-        AttackMode::Melee => air::combat_base(r, s, a),
-        AttackMode::Ranged | AttackMode::Bombard => {
-            let base = i32::from(if method == AttackMode::Ranged {
-                d.ranged
-            } else {
-                d.bombard
-            });
-            if base == 0 {
-                return 0;
-            }
-            base + match a.formation {
-                MilitaryFormation::Single => 0,
-                MilitaryFormation::Corps => 10,
-                MilitaryFormation::Army => 17,
-            }
-        }
-        AttackMode::Theological => unreachable!(),
-    };
+    let attack = weapon_strength(r, s, a, method);
     let defense = air::combat_base(r, s, b);
     if attack <= 0 || defense <= 0 {
         return 0;

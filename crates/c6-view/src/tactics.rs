@@ -616,3 +616,45 @@ impl PlayerView<'_> {
             .is_some_and(|u| movement::exerts_control(self.rules, self.state, u))
     }
 }
+
+impl PlayerView<'_> {
+    /// Raw unit ratings only. Operation team estimates omit exchange
+    /// modifiers, fortification, injuries and terrain.
+    pub fn observed_weapon(&self, id: UnitId, method: AttackMode) -> Option<i32> {
+        let u = self.state.units().get(id)?;
+        (u.owner == self.actor || combatant_visible(self, u))
+            .then(|| combat::weapon_strength(self.rules, self.state, u, method))
+    }
+
+    /// Current wall batteries in range of an owned unit. A prediction
+    /// for the next attack ignores line of fire and spent shots.
+    pub fn threatening_batteries(&self, id: UnitId) -> impl Iterator<Item = i32> + '_ {
+        self.own_unit(id)
+            .into_iter()
+            .flat_map(|u| self.state.board().geometry().in_radius(u.plot, 2).skip(1))
+            .filter_map(|(p, _)| {
+                let site = self.assault_site(p)?;
+                site.armed.then_some(site.strike_strength)
+            })
+    }
+
+    pub fn own_layer_support(&self, id: UnitId) -> bool {
+        let Some(u) = self.own_unit(id) else {
+            return false;
+        };
+        let layer = self.rules.unit(u.kind).layer_mask();
+        self.neighbors(u.plot)
+            .into_iter()
+            .filter(|p| p.is_some())
+            .any(|p| {
+                self.runtime.units_at(p).any(|id| {
+                    self.own_unit(id)
+                        .is_some_and(|a| self.rules.unit(a.kind).layer_mask() == layer)
+                })
+            })
+    }
+}
+
+fn combatant_visible(v: &PlayerView<'_>, u: &Unit) -> bool {
+    v.is_at_war(u.owner) && c6_sim::visibility::sees_unit(v.rules, v.state, v.player, u)
+}

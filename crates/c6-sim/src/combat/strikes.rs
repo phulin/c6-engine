@@ -261,6 +261,7 @@ pub struct AssaultSite {
     pub target: CombatTarget,
     pub max_hp: i16,
     pub armed: bool,
+    pub strike_strength: i32,
     pub allows_support: bool,
 }
 
@@ -285,8 +286,9 @@ pub fn assault_site(
         _ => return None,
     };
     let c = s.cities().get(city)?;
-    let armed =
-        origin_for(r, s, c.owner, site, true).is_some() && city_strike_strength(r, s, city) > 0;
+    let strike_strength =
+        origin_for(r, s, c.owner, site, true).map_or(0, |_| city_strike_strength(r, s, city));
+    let armed = strike_strength > 0;
     if matches!(target, CombatTarget::District(_)) && !armed {
         return None;
     }
@@ -299,6 +301,7 @@ pub fn assault_site(
         target,
         max_hp,
         armed,
+        strike_strength,
         allows_support,
     })
 }

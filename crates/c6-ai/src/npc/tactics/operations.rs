@@ -1,5 +1,5 @@
 //! XP2 Operation Defend Units and Operation Pillage.
-//! Both act on the unit's current plot. Only pillage is city-scoped.
+//! Only pillage is city-scoped. Protection checks threats before wounds.
 use super::*;
 use crate::npc::RaidPhase;
 use c6_core::MovementPoints;
@@ -13,14 +13,19 @@ impl NpcAiState {
         &mut self,
         v: &PlayerView<'_>,
         assault: bool,
+        q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         if v.player().kind != c6_state::PlayerKind::Barbarian {
             return None;
         }
+        let mut danger = None;
         for (tribe, t) in v.own_tribes() {
             let Some(e) = t.expedition.as_ref().filter(|e| e.assault == assault) else {
                 continue;
             };
+            if let Some(cmd) = self.evacuate(v, t, e, q, &mut danger) {
+                return Some(cmd);
+            }
             for &unit in &e.members {
                 let Some(u) = v.own_unit(unit) else { continue };
                 if !self.activation.available(unit) || !t.protects_raider(v.turn(), u) {

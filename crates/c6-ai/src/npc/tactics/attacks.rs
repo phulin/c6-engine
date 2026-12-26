@@ -91,6 +91,28 @@ pub(super) fn low_priority(v: &PlayerView<'_>, targets: &Targets, id: UnitId) ->
         .is_some_and(|t| priority(v, targets, t) == Priority::Low)
 }
 
+fn near_site(v: &PlayerView<'_>, t: VisibleThreat, p: PlotId) -> bool {
+    let barb = v.player().kind == PlayerKind::Barbarian;
+    let enemy = t.unit;
+    let distance = v.distance(enemy.plot, p);
+    if barb {
+        distance <= 4 || t.reach.is_some_and(|r| distance <= r + 1)
+    } else if let Some(range) = t.reach {
+        distance <= range
+    } else {
+        c6_core::MovementPoints::from_whole(distance).q8() < 2 * t.max_movement.q8()
+    }
+}
+pub(super) fn high_priority(v: &PlayerView<'_>, t: VisibleThreat) -> bool {
+    let barb = v.player().kind == PlayerKind::Barbarian;
+    let near = |p| near_site(v, t, p);
+    if barb {
+        v.own_camps().any(near)
+    } else {
+        v.owned_district_plots().any(near)
+    }
+}
+
 fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;
@@ -101,23 +123,11 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
             Priority::Capture
         };
     }
-    let near = |p| {
-        let distance = v.distance(enemy.plot, p);
-        if barb {
-            distance <= 4 || t.reach.is_some_and(|r| distance <= r + 1)
-        } else if let Some(range) = t.reach {
-            distance <= range
-        } else {
-            c6_core::MovementPoints::from_whole(distance).q8() < 2 * t.max_movement.q8()
-        }
-    };
-    if if barb {
-        v.own_camps().any(near)
-    } else {
-        v.owned_district_plots().any(near)
-    } {
+    if high_priority(v, t) {
         Priority::High
-    } else if (!barb && v.visible_allied_district_plots().any(near))
+    } else if (!barb
+        && v.visible_allied_district_plots()
+            .any(|p| near_site(v, t, p)))
         || targets.enemies.iter().any(|other| {
             let def = v.rules().unit(other.kind);
             other.plot == enemy.plot && def.on_primary_layer() && !def.is_combat()
@@ -467,7 +477,7 @@ impl NpcAiState {
         }
         if let Some(cmd) = self
             .operation_pillage(v, targets, q, true)
-            .or_else(|| self.protect_expedition(v, false))
+            .or_else(|| self.protect_expedition(v, false, q))
         {
             return Some(cmd);
         }

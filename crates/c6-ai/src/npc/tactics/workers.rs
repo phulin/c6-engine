@@ -41,13 +41,15 @@ struct Shelter {
     friendly: bool,
     defended: bool,
     distance: u32,
+    goal_distance: Option<u32>,
+    water: bool,
 }
 
 impl Shelter {
     // InfluenceMap::GetSafestMovePlotFor has asymmetric comparisons.
     // In particular, two safe stops prefer spending more movement.
-    fn beats(self, last: Self, alone: bool) -> bool {
-        if alone && !last.arrival.embarked && self.arrival.embarked && self.danger > 0 {
+    fn beats(self, last: Self, unguarded: bool, fighter: bool) -> bool {
+        if unguarded && !last.water && self.water && self.danger > 0 {
             return false;
         }
         if self.defended {
@@ -63,6 +65,12 @@ impl Shelter {
                 && (!last.friendly
                     || self.danger < last.danger
                     || self.danger == last.danger && fewer);
+        }
+        if let (Some(to), Some(previous)) = (self.goal_distance, last.goal_distance)
+            && to < previous
+            && (fighter || to > 0)
+        {
+            return true;
         }
         self.danger < last.danger || (self.danger == last.danger && self.distance > last.distance)
     }
@@ -84,6 +92,19 @@ pub(super) fn safest_plot(
     danger: &[u16],
     used: &[PlotId],
 ) -> Option<PlotId> {
+    safest_towards(v, u, q, danger, used, None)
+}
+
+pub(super) fn safest_towards(
+    v: &PlayerView<'_>,
+    u: &Unit,
+    q: &mut SpatialQueries<'_>,
+    danger: &[u16],
+    used: &[PlotId],
+    goal: Option<PlotId>,
+) -> Option<PlotId> {
+    let fighter = v.observed_weapon(u.id, AttackMode::Melee).unwrap_or(0) > 0;
+    let unguarded = u.escort.is_none() && v.rules().unit(u.kind).melee == 0;
     let mut best = None;
     for &arrival in q.reach(u.id, 1) {
         let p = arrival.plot;
@@ -108,8 +129,10 @@ pub(super) fn safest_plot(
             friendly,
             defended,
             distance: v.distance(u.plot, p),
+            goal_distance: goal.map(|g| v.distance(p, g)),
+            water: m.terrain.is_water(),
         };
-        if best.is_none_or(|old| candidate.beats(old, u.escort.is_none())) {
+        if best.is_none_or(|old| candidate.beats(old, unguarded, fighter)) {
             best = Some(candidate)
         }
     }

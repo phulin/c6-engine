@@ -197,3 +197,118 @@ fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_res
     ));
     assert!(!sim.state().board().is_improvement_pillaged(plot(4)));
 }
+
+fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option<UnitId>)) {
+    let ids = stock_rules().1;
+    scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        let south = found(w, B, 9);
+        w.set_improvement(plot(10), ids.farm);
+        if battery {
+            w.edit_city(south, |c| {
+                c.outer_hp = 100;
+                c.outer_max_hp = 100;
+                c.ranged_attack_used = true;
+            });
+            w.player_mut(B).unwrap().set_highest_ranged_strength(20);
+        }
+        let unit = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(unit, |u| u.hp = hp);
+        operation(w, unit, city, true);
+        spawn(w, A, ids.warrior, 11);
+        let ally = support.then(|| spawn(w, C, ids.builder, 10 + 24));
+        (unit, ally)
+    })
+}
+
+#[test]
+fn forecast_must_exceed_remaining_health_before_it_preempts_plunder() {
+    for hp in [29, 30] {
+        let (mut sim, (unit, _)) = exposed(hp, false, false);
+        let mut ai = NpcDriver::new();
+        let cmd = choose(&sim, &mut ai);
+        if hp == 30 {
+            assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
+            continue;
+        }
+        assert!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+        assert!(!sim.state().board().is_improvement_pillaged(plot(10)));
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        let next = choose(&sim, &mut ai);
+        assert_eq!(next, choose(&resume(sim.snapshot()), &mut restored));
+        assert_eq!(ai.state(), restored.state());
+        if !sim.state().units().get(unit).unwrap().movement.is_zero() {
+            assert_eq!(next, Command::Movement(MovementOrder::SkipUnit { unit }));
+        }
+    }
+}
+
+#[test]
+fn neighboring_civilian_suppresses_unit_damage_only_while_present() {
+    let (sim, (unit, ally)) = exposed(29, true, false);
+    let mut ai = NpcDriver::new();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.own_layer_support(unit));
+    assert_eq!(
+        choose(&sim, &mut ai),
+        Command::Combat(CombatOrder::Pillage { unit })
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(ally.unwrap(), plot(10 + 48));
+    w.edit_unit(ally.unwrap(), |u| u.has_moved = true);
+    let sim = resume(s);
+    assert!(
+        !PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .own_layer_support(unit)
+    );
+    let cmd = choose(&sim, &mut ai);
+    assert!(
+        matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
+        "{cmd:?}"
+    );
+}
+
+#[test]
+fn battery_still_counts_next_attack_despite_support_and_spent_shot() {
+    for (support, hp, retreat) in [(true, 29, true), (true, 30, false), (false, 30, true)] {
+        let (sim, (unit, _)) = exposed(hp, support, true);
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(v.threatening_batteries(unit).collect::<Vec<_>>(), [20]);
+        let cmd = choose(&sim, &mut NpcDriver::new());
+        assert_eq!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
+            retreat,
+            "{cmd:?}"
+        );
+    }
+}
+
+#[test]
+fn pillaging_raid_takes_its_assigned_target_before_operation_defense() {
+    let ids = stock_rules().1;
+    let (sim, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        w.set_improvement(plot(4), ids.farm);
+        let unit = spawn(w, C, ids.warrior, 4);
+        w.edit_unit(unit, |u| u.hp = 10);
+        operation(w, unit, city, false);
+        spawn(w, A, ids.warrior, 5);
+        unit
+    });
+    assert_eq!(
+        choose(&sim, &mut NpcDriver::new()),
+        Command::Combat(CombatOrder::Pillage { unit })
+    );
+}
