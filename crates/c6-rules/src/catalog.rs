@@ -665,7 +665,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             op: ModifierOp::Add(1),
         });
     }
+    // Existing saves contain archaeology resources immediately after
+    // the original catalog. Append new resources without renumbering them.
+    crate::archaeology::install(&mut r);
+    let [copper, deer] = tiles::production_resources(&mut r, mine, camp, mining, animal_husbandry);
     let ids = StockIds {
+        copper,
+        deer,
         settler,
         builder,
         scout,
@@ -855,7 +861,6 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     };
 
     crate::boosts::install(&mut r, ids);
-    crate::archaeology::install(&mut r);
     r.villages = Some(crate::villages::Villages::stock(ids));
     r.camp_inspiration = Some(ids.c_military_tradition);
     crate::leaders::populate(&mut r, ids);

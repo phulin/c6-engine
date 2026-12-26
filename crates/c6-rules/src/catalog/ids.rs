@@ -103,6 +103,8 @@ pub struct StockIds {
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
     pub stone: ResourceKind,
+    pub copper: ResourceKind,
+    pub deer: ResourceKind,
     pub iron: ResourceKind,
     pub horses: ResourceKind,
     pub niter: ResourceKind,

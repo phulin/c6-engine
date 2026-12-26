@@ -225,5 +225,7 @@ mod projects;
 #[path = "production/stockpile.rs"]
 mod stockpile;
 
+#[path = "production/bonus.rs"]
+mod bonus;
 #[path = "production/natural.rs"]
 mod natural;

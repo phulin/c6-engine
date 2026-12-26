@@ -108,7 +108,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             tunnel: key == "mountain_tunnel",
             silo: key == "missile_silo",
             mine: key == "mine",
-            requires_resource: key == "oil_well",
+            requires_resource: matches!(key, "oil_well" | "camp"),
             kind,
             key: key.into(),
             name: name.into(),
@@ -179,7 +179,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         "camp",
         "Camp",
         Some(animal_husbandry),
-        Yields::whole(0, 0, 1, 0, 0, 0),
+        Yields::whole(0, 0, 2, 0, 0, 0),
         50,
         0,
         PlunderKind::Faith,
@@ -377,11 +377,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             harvest: match key {
                 "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
                 "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
-                "deer" => Some(harvest(animal_husbandry, 0, 20, 0)),
                 "stone" => Some(harvest(masonry, 0, 20, 0)),
                 "fish" => Some(harvest(celestial_navigation, 20, 0, 0)),
                 "crabs" => Some(harvest(celestial_navigation, 0, 0, 40)),
-                "copper" => Some(harvest(mining, 0, 0, 40)),
                 "bananas" => Some(harvest(irrigation, 20, 0, 0)),
                 _ => None,
             },
@@ -584,4 +582,83 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         cosmetics,
         perfume,
     }
+}
+
+/// The production bonus pool also includes Stone, already in the base catalog.
+pub(super) fn production_resources(
+    r: &mut Ruleset,
+    mine: ImprovementKind,
+    camp: ImprovementKind,
+    mining: TechKind,
+    animal_husbandry: TechKind,
+) -> [ResourceKind; 2] {
+    let mercantilism = r
+        .civics
+        .iter()
+        .find(|c| c.key == "mercantilism")
+        .unwrap()
+        .kind;
+    let synthetic = r
+        .techs
+        .iter()
+        .find(|t| t.key == "synthetic_materials")
+        .unwrap()
+        .kind;
+    for (predicate, yields) in [
+        (
+            Predicate::HasCivic(mercantilism),
+            Yields::whole(1, 1, 0, 0, 0, 0),
+        ),
+        (
+            Predicate::HasTech(synthetic),
+            Yields::whole(0, 0, 2, 0, 0, 0),
+        ),
+    ] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Plot,
+            channel: Channel::YieldFlat,
+            predicate: Predicate::All(vec![Predicate::Improvement(camp), predicate]),
+            op: ModifierOp::AddYields(yields),
+        });
+    }
+    [
+        (
+            "copper",
+            "Copper",
+            mine,
+            Yields::whole(0, 0, 2, 0, 0, 0),
+            mining,
+            Yields::whole(0, 0, 40, 0, 0, 0),
+        ),
+        (
+            "deer",
+            "Deer",
+            camp,
+            Yields::whole(0, 1, 0, 0, 0, 0),
+            animal_husbandry,
+            Yields::whole(0, 20, 0, 0, 0, 0),
+        ),
+    ]
+    .map(|(key, name, improvement, yields, tech, harvest)| {
+        let kind = ResourceKind::new(r.resources.len() as u16);
+        r.resources.push(ResourceDef {
+            kind,
+            key: key.into(),
+            name: name.into(),
+            class: ResourceClass::Bonus,
+            sea_resource: false,
+            co2_per_resource: 0,
+            extraction: 0,
+            amenities: 0,
+            reveal_tech: None,
+            reveal_civic: None,
+            improvement,
+            yields,
+            harvest: Some(HarvestDef {
+                tech,
+                yields: harvest,
+            }),
+        });
+        kind
+    })
 }

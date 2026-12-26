@@ -704,21 +704,15 @@ pub(super) fn improvement_site(
     {
         return Err("requires flat breathtaking coast");
     }
-    if idef.requires_resource
-        && !b
-            .resource(plot)
-            .is_some_and(|r| rules.resource(r).improvement == kind)
-    {
+    let matching_resource = b.resource(plot).is_some_and(|k| {
+        let resource = rules.resource(k);
+        player.sees_resource(resource) && resource.improvement == kind
+    });
+    if idef.requires_resource && !matching_resource {
         return Err("missing resource");
     }
-    if idef.requires_hills && !b.is_hills(plot) {
-        // Mines can also be built on flat tiles if the tile has a mine resource (iron/diamonds).
-        let res_ok = b
-            .resource(plot)
-            .is_some_and(|rk| rules.resource(rk).improvement == kind);
-        if !res_ok {
-            return Err("improvement requires hills");
-        }
+    if idef.requires_hills && !b.is_hills(plot) && !matching_resource {
+        return Err("improvement requires hills");
     }
     let tbit = 1u8 << (b.terrain(plot) as u8);
     if (idef.allowed_terrains & tbit) == 0 {
