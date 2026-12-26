@@ -16,6 +16,7 @@ fn major(state: &GameState, id: PlayerId) -> bool {
 }
 
 pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
+    let player = state.players().get(actor).ok_or("unknown voter")?;
     if !major(state, actor)
         || !state
             .congress()
@@ -24,7 +25,7 @@ pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'
     {
         return Err("no pending vote on this issue");
     }
-    if vote.votes == 0 || vote.cost() > state.players().get(actor).unwrap().diplomatic_favor {
+    if vote.votes == 0 || vote.cost() > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");
     }
     match vote.choice.target {

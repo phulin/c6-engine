@@ -57,7 +57,13 @@ pub struct AttackOption {
 
 impl<'a> PlayerView<'a> {
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
-        Self::new(sim.rules(), sim.stock_ids(), sim.state(), sim.runtime(), actor)
+        Self::new(
+            sim.rules(),
+            sim.stock_ids(),
+            sim.state(),
+            sim.runtime(),
+            actor,
+        )
     }
 
     pub fn new(
@@ -150,7 +156,9 @@ impl<'a> PlayerView<'a> {
 
     #[inline]
     pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {
-        self.state.camps().iter()
+        self.state
+            .camps()
+            .iter()
             .filter(|_| self.player.kind == PlayerKind::Barbarian)
             .map(|camp| camp.plot)
     }
@@ -167,11 +175,14 @@ impl<'a> PlayerView<'a> {
 
     #[inline]
     pub fn fallout(&self, plot: PlotId) -> Option<u32> {
-        self.is_visible(plot).then(||self.state.fallout(plot))
+        self.is_visible(plot).then(|| self.state.fallout(plot))
     }
 
     pub fn flight(&self, unit: UnitId) -> Option<&'a c6_state::air::Flight> {
-        self.state.units().get(unit).filter(|u|u.owner == self.actor)?;
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor)?;
         self.state.flight(unit)
     }
 
@@ -179,20 +190,40 @@ impl<'a> PlayerView<'a> {
         combat::air::prepare(self.rules, self.state, self.actor, order).is_ok()
     }
 
-    pub fn iter_park_sites(&self, unit: UnitId) -> impl Iterator<Item=PlotId> + '_ {
-        self.owned_cities().flat_map(|(_,c)|c.territory.iter().copied()).filter(move |&north|
-            progression::parks::prepare(self.rules,self.state,self.actor,unit,north).is_some())
+    pub fn iter_park_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        self.owned_cities()
+            .flat_map(|(_, c)| c.territory.iter().copied())
+            .filter(move |&north| {
+                progression::parks::prepare(self.rules, self.state, self.actor, unit, north)
+                    .is_some()
+            })
     }
 
-    pub fn iter_creation_slots(&self, creator: UnitId) -> impl Iterator<Item=c6_state::works::Slot> + '_ {
+    pub fn iter_creation_slots(
+        &self,
+        creator: UnitId,
+    ) -> impl Iterator<Item = c6_state::works::Slot> + '_ {
         use c6_state::works::Slot;
-        self.owned_cities().flat_map(move |(city,c)| {
-            c.buildings.iter_ones().flat_map(move |i| {
-                let b=&self.rules.buildings[i];
-                (0..b.work_slots).map(move |index| Slot {city,building:b.kind,index})
+        self.owned_cities()
+            .flat_map(move |(city, c)| {
+                c.buildings.iter_ones().flat_map(move |i| {
+                    let b = &self.rules.buildings[i];
+                    (0..b.work_slots).map(move |index| Slot {
+                        city,
+                        building: b.kind,
+                        index,
+                    })
+                })
             })
-        }).filter(move |&slot| progression::works::validate(self.rules,self.state,self.actor,
-            progression::works::Order::Create{creator,slot}).is_ok())
+            .filter(move |&slot| {
+                progression::works::validate(
+                    self.rules,
+                    self.state,
+                    self.actor,
+                    progression::works::Order::Create { creator, slot },
+                )
+                .is_ok()
+            })
     }
 
     pub fn spy_capacity(&self) -> usize {
@@ -218,11 +249,16 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
-        self.state.diplomacy().deals().iter().filter(|d| d.partner(self.actor).is_some())
+        self.state
+            .diplomacy()
+            .deals()
+            .iter()
+            .filter(|d| d.partner(self.actor).is_some())
     }
 
     pub fn relation(&self, other: PlayerId) -> Option<c6_state::Relation> {
-        self.has_met(other).then(|| self.state.diplomacy().get(self.actor, other))
+        self.has_met(other)
+            .then(|| self.state.diplomacy().get(self.actor, other))
     }
 
     pub fn is_at_war(&self, other: PlayerId) -> bool {
@@ -268,11 +304,16 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        self.runtime.visible_units(&self.player.visible)
+        self.runtime
+            .visible_units(&self.player.visible)
             .filter_map(|id| {
                 let u = self.state.units().get(id)?;
                 (u.owner != self.actor).then_some(VisibleUnit {
-                    id, owner: u.owner, kind: u.kind, plot: u.plot, hp: u.hp,
+                    id,
+                    owner: u.owner,
+                    kind: u.kind,
+                    plot: u.plot,
+                    hp: u.hp,
                 })
             })
     }
@@ -283,7 +324,9 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_visible_foreign_cities(&self) -> impl Iterator<Item = VisibleCity> + '_ {
-        self.state.cities().iter()
+        self.state
+            .cities()
+            .iter()
             .filter(|(_, c)| c.owner != self.actor && self.is_visible(c.plot))
             .map(|(id, c)| VisibleCity {
                 id,
@@ -298,11 +341,18 @@ impl<'a> PlayerView<'a> {
 
     /// Owning city is live intelligence only on currently visible plots.
     pub fn visible_owning_city(&self, plot: PlotId) -> Option<CityId> {
-        self.is_visible(plot).then(|| self.state.board().city_owner(plot)).flatten()
+        self.is_visible(plot)
+            .then(|| self.state.board().city_owner(plot))
+            .flatten()
     }
 
     pub fn city_yields(&self, city: CityId) -> Yields {
-        if self.state.cities().get(city).is_some_and(|c| c.owner == self.actor) {
+        if self
+            .state
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.owner == self.actor)
+        {
             economy::city_yields(self.rules, self.state, city)
         } else {
             Yields::ZERO
@@ -310,12 +360,16 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn pending_capture(&self) -> Option<CityId> {
-        self.state.pending_capture()
+        self.state
+            .pending_capture()
             .filter(|_| self.state.active_player() == self.actor)
             .map(|capture| capture.city)
     }
 
-    pub fn legal_dispositions(&self, city: CityId) -> impl Iterator<Item = c6_sim::CaptureDisposition> + '_ {
+    pub fn legal_dispositions(
+        &self,
+        city: CityId,
+    ) -> impl Iterator<Item = c6_sim::CaptureDisposition> + '_ {
         use c6_sim::CaptureDisposition::*;
         [Keep, Raze, Liberate].into_iter().filter(move |&choice| {
             lifecycle::ownership::validate_disposition(self.state, self.actor, city, choice).is_ok()
@@ -367,7 +421,10 @@ impl<'a> PlayerView<'a> {
         self.rules
             .governments
             .iter()
-            .filter(|g| progression::can_adopt_government(self.rules, self.state, self.actor, g.kind).is_ok())
+            .filter(|g| {
+                progression::can_adopt_government(self.rules, self.state, self.actor, g.kind)
+                    .is_ok()
+            })
             .map(|g| g.kind)
             .collect()
     }
@@ -381,8 +438,15 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
-    pub fn faith_building_cost(&self,city:CityId,building:c6_core::BuildingKind)->Option<i64>{
-        progression::religion::benefits::building_cost(self.rules,self.state,self.actor,city,building).ok()
+    pub fn faith_building_cost(
+        &self,
+        city: CityId,
+        building: c6_core::BuildingKind,
+    ) -> Option<i64> {
+        progression::religion::benefits::building_cost(
+            self.rules, self.state, self.actor, city, building,
+        )
+        .ok()
     }
 
     pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
@@ -392,51 +456,109 @@ impl<'a> PlayerView<'a> {
     /// One representative legal site per district, matching the Vec interface.
     pub fn iter_producible_items(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
         use ProductionItem::*;
-        self.state.cities().get(city).filter(|c| c.owner == self.actor)
-            .into_iter().flat_map(move |c| {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(move |c| {
                 let allowed = move |item: &ProductionItem| {
                     economy::can_produce(self.rules, self.state, city, *item).is_ok()
                 };
-                let repairs = c.districts.iter().copied().map(RepairDistrict)
-                    .chain(c.pillaged_buildings.iter_ones()
-                        .map(|i| RepairBuilding(self.rules.buildings[i].kind)));
-                let districts = self.rules.districts.iter().filter(|d| d.cost > 0)
-                    .filter_map(move |d| c.territory.iter()
-                        .map(|&plot| District { kind: d.kind, plot }).find(allowed));
-                let uniques = self.player.unique_units.iter_ones()
+                let repairs = c.districts.iter().copied().map(RepairDistrict).chain(
+                    c.pillaged_buildings
+                        .iter_ones()
+                        .map(|i| RepairBuilding(self.rules.buildings[i].kind)),
+                );
+                let districts = self
+                    .rules
+                    .districts
+                    .iter()
+                    .filter(|d| d.cost > 0)
+                    .filter_map(move |d| {
+                        c.territory
+                            .iter()
+                            .map(|&plot| District { kind: d.kind, plot })
+                            .find(allowed)
+                    });
+                let uniques = self
+                    .player
+                    .unique_units
+                    .iter_ones()
                     .filter_map(|i| self.rules.units.get(i))
                     .filter(|d| d.flags.unique && d.trainable())
                     .map(|d| d.kind);
                 let units = self.rules.trainable_units.iter().copied().chain(uniques);
-                repairs.chain(units.map(Unit))
+                repairs
+                    .chain(units.map(Unit))
                     .chain(self.rules.buildings.iter().map(|b| Building(b.kind)))
                     .filter(allowed)
                     .chain(districts)
-                    .chain(self.rules.wonders.iter()
-                        .filter(move |w| w.prereq_tech.is_none_or(|t| self.player.has_tech(t))
-                            && w.prereq_civic.is_none_or(|v| self.player.has_civic(v)))
-                        .filter_map(move |w| c.territory.iter()
-                            .map(|&plot| Wonder {kind: w.kind, plot}).find(allowed)))
-                    .chain(self.rules.projects.iter().map(|p| Project(p.kind)).filter(allowed))
+                    .chain(
+                        self.rules
+                            .wonders
+                            .iter()
+                            .filter(move |w| {
+                                w.prereq_tech.is_none_or(|t| self.player.has_tech(t))
+                                    && w.prereq_civic.is_none_or(|v| self.player.has_civic(v))
+                            })
+                            .filter_map(move |w| {
+                                c.territory
+                                    .iter()
+                                    .map(|&plot| Wonder { kind: w.kind, plot })
+                                    .find(allowed)
+                            }),
+                    )
+                    .chain(
+                        self.rules
+                            .projects
+                            .iter()
+                            .map(|p| Project(p.kind))
+                            .filter(allowed),
+                    )
             })
     }
 
     pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
-        combat::formations::prepare(self.rules, self.state, self.actor, primary, reinforcement).is_ok()
+        combat::formations::prepare(self.rules, self.state, self.actor, primary, reinforcement)
+            .is_ok()
     }
 
     pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
-        movement::prepare_swap(self.rules, self.state, self.runtime, self.actor, first, second).is_ok()
+        movement::prepare_swap(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            first,
+            second,
+        )
+        .is_ok()
     }
 
     /// Returns the immediate harvest reward, or None when the action is unavailable.
-    pub fn builder_action_yields(&self, builder: UnitId, action: c6_sim::BuilderAction) -> Option<Yields> {
-        economy::actions::prepare_builder_action(self.rules, self.state, self.actor, builder, action)
-            .ok().map(|plan| plan.yields)
+    pub fn builder_action_yields(
+        &self,
+        builder: UnitId,
+        action: c6_sim::BuilderAction,
+    ) -> Option<Yields> {
+        economy::actions::prepare_builder_action(
+            self.rules, self.state, self.actor, builder, action,
+        )
+        .ok()
+        .map(|plan| plan.yields)
     }
 
     pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::infrastructure::crossing(self.rules,self.state,self.runtime,self.actor,unit,to).is_ok()
+        movement::infrastructure::crossing(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+            to,
+        )
+        .is_ok()
     }
 
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
@@ -453,12 +575,16 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_step_moves(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
-        self.state.units().get(unit)
-            .filter(|u| u.owner == self.actor && !u.movement.is_zero()).into_iter()
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor && !u.movement.is_zero())
+            .into_iter()
             .flat_map(|u| self.state.board().geometry().neighbors_raw(u.plot))
             .filter_map(PlotId::into_option)
             .filter(move |&to| {
-                movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
+                movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to)
+                    .is_ok()
             })
     }
 
@@ -467,32 +593,62 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
-        self.state.units().get(unit)
+        self.state
+            .units()
+            .get(unit)
             .filter(|u| u.owner == self.actor && u.attacks_remaining > 0 && !u.movement.is_zero())
-            .into_iter().flat_map(move |u| {
+            .into_iter()
+            .flat_map(move |u| {
                 let def = self.rules.unit(u.kind);
-                [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard, AttackMode::Theological].into_iter()
-                    .filter(move |&mode| def.supports_attack_mode(mode))
-                    .flat_map(move |mode| {
-                        let range = combat::attack_range(self.rules, self.state, u, mode);
-                        self.state.board().geometry().in_radius(u.plot, range).skip(1)
-                            .filter_map(move |(plot, _)| {
-                                if !self.runtime.has_any_unit(plot) && self.state.city_at_plot(plot).is_none() {
-                                    return None;
-                                }
-                                let plan = combat::prepare_unit_attack(self.rules, self.state,
-                                    self.runtime, self.actor, unit, mode, plot).ok()?;
-                                let target_hp = match plan.target {
-                                    combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
-                                    combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
-                                };
-                                Some(AttackOption {
-                                    target: plan.target, target_hp,
-                                    mode, target_plot: plot,
-                                    forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
-                                })
+                [
+                    AttackMode::Melee,
+                    AttackMode::Ranged,
+                    AttackMode::Bombard,
+                    AttackMode::Theological,
+                ]
+                .into_iter()
+                .filter(move |&mode| def.supports_attack_mode(mode))
+                .flat_map(move |mode| {
+                    let range = combat::attack_range(self.rules, self.state, u, mode);
+                    self.state
+                        .board()
+                        .geometry()
+                        .in_radius(u.plot, range)
+                        .skip(1)
+                        .filter_map(move |(plot, _)| {
+                            if !self.runtime.has_any_unit(plot)
+                                && self.state.city_at_plot(plot).is_none()
+                            {
+                                return None;
+                            }
+                            let plan = combat::prepare_unit_attack(
+                                self.rules,
+                                self.state,
+                                self.runtime,
+                                self.actor,
+                                unit,
+                                mode,
+                                plot,
+                            )
+                            .ok()?;
+                            let target_hp = match plan.target {
+                                combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
+                                combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+                            };
+                            Some(AttackOption {
+                                target: plan.target,
+                                target_hp,
+                                mode,
+                                target_plot: plot,
+                                forecast: combat::forecast_attack(
+                                    self.rules,
+                                    self.state,
+                                    self.runtime,
+                                    plan,
+                                ),
                             })
-                    })
+                        })
+                })
             })
     }
 
@@ -504,21 +660,37 @@ impl<'a> PlayerView<'a> {
         self.iter_site_strikes(combat::strikes::Site::City(city))
     }
 
-    pub fn iter_legal_district_strikes(&self, district: c6_core::DistrictId) -> impl Iterator<Item = UnitId> + '_ {
+    pub fn iter_legal_district_strikes(
+        &self,
+        district: c6_core::DistrictId,
+    ) -> impl Iterator<Item = UnitId> + '_ {
         self.iter_site_strikes(combat::strikes::Site::District(district))
     }
 
     fn iter_site_strikes(&self, site: combat::strikes::Site) -> impl Iterator<Item = UnitId> + '_ {
-        combat::strikes::origin(self.rules, self.state, self.actor, site).into_iter()
+        combat::strikes::origin(self.rules, self.state, self.actor, site)
+            .into_iter()
             .flat_map(|(_, plot)| self.state.board().geometry().in_radius(plot, 2).skip(1))
             .filter(|&(plot, _)| self.is_visible(plot))
             .flat_map(|(plot, _)| self.runtime.units_at(plot))
-            .filter(move |&id| combat::strikes::prepare(self.rules,self.state,self.actor,site,id).is_ok())
+            .filter(move |&id| {
+                combat::strikes::prepare(self.rules, self.state, self.actor, site, id).is_ok()
+            })
     }
 
-    pub fn forecast_strike(&self, site: combat::strikes::Site, target: UnitId) -> Option<CombatForecast> {
-        let plan = combat::strikes::prepare(self.rules,self.state,self.actor,site,target).ok()?;
-        Some(combat::strikes::forecast(self.rules,self.state,self.runtime,plan))
+    pub fn forecast_strike(
+        &self,
+        site: combat::strikes::Site,
+        target: UnitId,
+    ) -> Option<CombatForecast> {
+        let plan =
+            combat::strikes::prepare(self.rules, self.state, self.actor, site, target).ok()?;
+        Some(combat::strikes::forecast(
+            self.rules,
+            self.state,
+            self.runtime,
+            plan,
+        ))
     }
 
     pub fn can_found_city(&self, settler: UnitId) -> bool {
@@ -531,11 +703,7 @@ impl<'a> PlayerView<'a> {
             .iter()
             .filter(|imp| {
                 economy::can_build_improvement(
-                    self.rules,
-                    self.state,
-                    self.actor,
-                    builder,
-                    imp.kind,
+                    self.rules, self.state, self.actor, builder, imp.kind,
                 )
                 .is_ok()
             })
@@ -548,10 +716,18 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
-        self.state.units().get(unit).filter(|u| u.owner == self.actor && u.can_promote() && !u.movement.is_zero())
-            .into_iter().flat_map(move |u| self.rules.promotions.iter()
-                .filter(move |p| progression::can_promote(self.rules, u, p.kind))
-                .map(|p| p.kind))
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor && u.can_promote() && !u.movement.is_zero())
+            .into_iter()
+            .flat_map(move |u| {
+                self.rules
+                    .promotions
+                    .iter()
+                    .filter(move |p| progression::can_promote(self.rules, u, p.kind))
+                    .map(|p| p.kind)
+            })
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
@@ -586,8 +762,10 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn evangelizable_beliefs(&self, apostle: UnitId) -> impl Iterator<Item = BeliefId> + '_ {
-        self.rules.beliefs.iter().map(|b|b.id).filter(move |&id|
-            progression::religion::can_evangelize(self.rules,self.state,self.actor,apostle,id).is_ok())
+        self.rules.beliefs.iter().map(|b| b.id).filter(move |&id| {
+            progression::religion::can_evangelize(self.rules, self.state, self.actor, apostle, id)
+                .is_ok()
+        })
     }
 
     pub fn available_pantheons(&self) -> Vec<BeliefId> {

@@ -57,7 +57,9 @@ impl Simulator {
 
         self.publish_sight();
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
-        self.state.world_mut(&mut self.deltas).invalidate_waypoints();
+        self.state
+            .world_mut(&mut self.deltas)
+            .invalidate_waypoints();
         self.reconciled = self.state.pending_capture().is_none();
 
         // 6. Victory check.
@@ -215,7 +217,12 @@ impl Simulator {
                     }
                 }
             };
-            let heal=heal.saturating_add(modifiers::unit_bonus(&self.rules,&self.state,u,Channel::Healing) as i16);
+            let heal = heal.saturating_add(modifiers::unit_bonus(
+                &self.rules,
+                &self.state,
+                u,
+                Channel::Healing,
+            ) as i16);
             if heal > 0 {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(uid, |u| {
@@ -347,17 +354,16 @@ impl Simulator {
         };
 
         if player_kind != PlayerKind::Barbarian {
-            if !self.state.players().get(actor).unwrap().spies.is_empty() {
+            if self
+                .state
+                .players()
+                .get(actor)
+                .is_some_and(|p| !p.spies.is_empty())
+            {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 crate::espionage::settle(&self.rules, self.stock_ids, &mut world, actor, events);
             }
             // Aggregate empire opening yields across all owned cities.
-            let cities: Vec<CityId> = self
-                .state
-                .players()
-                .get(actor)
-                .map(|p| p.cities.clone())
-                .unwrap_or_default();
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
@@ -372,8 +378,15 @@ impl Simulator {
                 &EvalContext::for_player(actor),
             );
             let mut bldg_maint = 0i32;
-            for &cid in &cities {
-                total += economy::city_yields(&self.rules, &self.state, cid);
+            let Some(player) = self.state.players().get(actor) else {
+                return;
+            };
+            let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
+            cities.clear();
+            for &cid in &player.cities {
+                let opening = economy::opening_yields(&self.rules, &self.state, cid);
+                cities.push((cid, opening));
+                total += opening.yields;
                 if let Some(c) = self.state.cities().get(cid) {
                     for bi in c.buildings.iter_ones() {
                         if !c.pillaged_buildings.contains(bi) {
@@ -397,30 +410,17 @@ impl Simulator {
                 Channel::MaintenanceDiscount,
                 &EvalContext::for_player(actor),
             );
-            let unit_maint: i32 = self
-                .state
-                .players()
-                .get(actor)
-                .into_iter()
-                .flat_map(|p| p.units.iter())
+            let unit_maint: i32 = player
+                .units
+                .iter()
                 .filter_map(|&uid| self.state.units().get(uid))
                 .map(|u| economy::treasury::upkeep(&self.rules, u, unit_disc))
                 .sum();
-
-            let agents = self
-                .state
-                .players()
-                .get(actor)
-                .unwrap()
-                .spies
-                .iter()
-                .flatten()
-                .count() as i32;
+            let agents = player.spies.iter().flatten().count() as i32;
             let unit_maint = unit_maint
                 + agents * (self.rules.unit(self.stock_ids.spy).maintenance - unit_disc).max(0);
 
-            let unit_maint = unit_maint
-                + crate::combat::weapons::maintenance(self.state.players().get(actor).unwrap());
+            let unit_maint = unit_maint + crate::combat::weapons::maintenance(player);
 
             // 1. Science.
             let completed_tech = {
@@ -479,14 +479,15 @@ impl Simulator {
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
             // 5. Per-city settlement (Production -> Growth -> Borders -> Loyalty -> Citizens -> Combat Restore).
-            for cid in cities {
+            for (cid, opening) in cities.drain(..) {
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    let item = economy::settle_city_activation(
+                    let item = economy::settle_opening(
                         &self.rules,
                         &mut world,
                         &self.runtime,
                         cid,
+                        opening,
                     );
                     if let Some(it) = item {
                         progression::boosts::on_production_completed(
@@ -531,6 +532,7 @@ impl Simulator {
                     self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
             }
+            self.runtime.scratch.opening = cities;
         }
 
         // 6. Units readiness restore.

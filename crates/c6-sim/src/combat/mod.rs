@@ -4,11 +4,11 @@
 //! Architectural guarantee: forecasts and live execution call the EXACT SAME
 //! `evaluate_unit_strength`, `evaluate_city_defense`, and `compute_damage` functions.
 
-pub mod formations;
-mod theology;
 pub mod air;
-pub mod weapons;
+pub mod formations;
 pub mod strikes;
+mod theology;
+pub mod weapons;
 pub use strikes::apply_city_strike;
 
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
@@ -62,21 +62,8 @@ pub enum CombatError {
     CityCannotStrike,
 }
 
-/// Core Civ VI Gathering Storm combat damage formula:
-/// `floor((24 + roll) * exp(0.04 * (atk - def)) + 0.5)`, clamped to `[1, max_hp]`.
-#[inline]
-pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i32) -> i32 {
-    if attacker_str <= 0 {
-        return 1;
-    }
-    if defender_str <= 0 {
-        return max_hp;
-    }
-    let diff = (attacker_str - defender_str) as f64;
-    let raw = ((COMBAT_BASE_DAMAGE + roll) as f64 * (COMBAT_POWER_SCALING * diff).exp() + 0.5)
-        .floor() as i32;
-    raw.clamp(1, max_hp)
-}
+mod damage;
+pub use damage::compute_damage;
 
 /// Health damage penalty: up to `-10` CS linearly with missing HP.
 #[inline]
@@ -170,11 +157,16 @@ pub fn evaluate_unit_strength(
             AttackMode::Bombard => def.bombard as i32,
             AttackMode::Theological => unreachable!(),
         }
-    } else if def.anti_air > 0 && matches!(opponent, Some(CombatTarget::Unit(id))
-        if state.units().get(id).is_some_and(|u| rules.unit(u.kind).domain == Domain::Air)) {
+    } else if def.anti_air > 0
+        && matches!(opponent, Some(CombatTarget::Unit(id))
+        if state.units().get(id).is_some_and(|u| rules.unit(u.kind).domain == Domain::Air))
+    {
         def.anti_air.max(def.melee) as i32
     } else if unit.embarked {
-        let era = state.players().get(unit.owner).map_or(state.world_era(), |p| p.era);
+        let era = state
+            .players()
+            .get(unit.owner)
+            .map_or(state.world_era(), |p| p.era);
         [10, 15, 15, 30, 35, 50, 55, 55, 55][era as usize]
     } else {
         def.melee as i32
@@ -211,7 +203,7 @@ pub fn evaluate_unit_strength(
             opponent_owner: opp_owner,
             opponent_class: opp_class,
             opponent_domain: opp_def.map(|d| d.domain),
-            opponent_fortified: opp_unit.is_some_and(|u|u.fortified_turns > 0),
+            opponent_fortified: opp_unit.is_some_and(|u| u.fortified_turns > 0),
             opponent_is_barbarian: opp_owner
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
             opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
@@ -240,14 +232,15 @@ pub fn evaluate_unit_strength(
         }
     }
     if attacking {
-        if method == AttackMode::Melee && unit.embarked
-            && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::IgnoresRiverPenalty) {
+        if method == AttackMode::Melee
+            && unit.embarked
+            && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoresRiverPenalty)
+        {
             total -= 10;
         }
         if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
             if opp_is_site
-                || (def.domain == Domain::Land
-                    && opp_def.is_some_and(|d| d.domain == Domain::Sea))
+                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea))
             {
                 total -= 17;
             }
@@ -264,8 +257,11 @@ pub fn evaluate_unit_strength(
             total += terrain_defense_bonus(rules, state, defender_plot);
             total += (unit.fortified_turns.min(2) as i32) * 3;
         }
-        if method == AttackMode::Melee && state.board().crosses_river(attacker_plot, defender_plot)
-            && !opp_unit.is_some_and(|u|modifiers::has_ability(rules,state,u,c6_rules::RuleFlag::IgnoresRiverPenalty))
+        if method == AttackMode::Melee
+            && state.board().crosses_river(attacker_plot, defender_plot)
+            && !opp_unit.is_some_and(|u| {
+                modifiers::has_ability(rules, state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+            })
         {
             total += 5;
         }
@@ -416,8 +412,16 @@ pub fn resolve_target_on_plot(
     plot: PlotId,
 ) -> Option<CombatTarget> {
     if mode == AttackMode::Theological {
-        return runtime.units_at(plot).find(|&id| state.units().get(id).is_some_and(|u|
-            u.owner != actor && u.religion.is_some() && !u.embarked && rules.unit(u.kind).religious_strength > 0))
+        return runtime
+            .units_at(plot)
+            .find(|&id| {
+                state.units().get(id).is_some_and(|u| {
+                    u.owner != actor
+                        && u.religion.is_some()
+                        && !u.embarked
+                        && rules.unit(u.kind).religious_strength > 0
+                })
+            })
             .map(CombatTarget::Unit);
     }
     if let Some((cid, city)) = state.city_at_plot(plot)
@@ -435,7 +439,9 @@ pub fn resolve_target_on_plot(
             continue;
         }
         let def = rules.unit(u.kind);
-        if def.domain == Domain::Air {continue;}
+        if def.domain == Domain::Air {
+            continue;
+        }
         if def.is_combat() {
             return Some(CombatTarget::Unit(uid));
         } else if def.anti_air > 0 {
@@ -447,15 +453,28 @@ pub fn resolve_target_on_plot(
     best_civilian
 }
 
-pub fn attack_range(rules: &CompiledRules, state: &GameState, unit: &Unit, mode: AttackMode) -> u32 {
-    if matches!(mode, AttackMode::Melee | AttackMode::Theological) { return 1; }
-    (rules.unit(unit.kind).range as i32 + modifiers::unit_bonus(rules, state, unit, Channel::AttackRange)).max(0) as u32
+pub fn attack_range(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &Unit,
+    mode: AttackMode,
+) -> u32 {
+    if matches!(mode, AttackMode::Melee | AttackMode::Theological) {
+        return 1;
+    }
+    (rules.unit(unit.kind).range as i32
+        + modifiers::unit_bonus(rules, state, unit, Channel::AttackRange))
+    .max(0) as u32
 }
 
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
-    if rules.unit(u.kind).flags.theological_attack { return 1; }
-    if !rules.unit(u.kind).is_combat() { return 0; }
-    (1 + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks)).clamp(0,255) as u8
+    if rules.unit(u.kind).flags.theological_attack {
+        return 1;
+    }
+    if !rules.unit(u.kind).is_combat() {
+        return 0;
+    }
+    (1 + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks)).clamp(0, 255) as u8
 }
 
 pub fn prepare_unit_attack(
@@ -467,8 +486,11 @@ pub fn prepare_unit_attack(
     mode: AttackMode,
     target_plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
-    let unit = state.units().get(attacker_id).ok_or(CombatError::UnknownUnit)?;
-    prepare_attack_from(rules,state,runtime,actor,unit,mode,target_plot)
+    let unit = state
+        .units()
+        .get(attacker_id)
+        .ok_or(CombatError::UnknownUnit)?;
+    prepare_attack_from(rules, state, runtime, actor, unit, mode, target_plot)
 }
 
 pub(crate) fn check_attack_readiness(
@@ -482,14 +504,17 @@ pub(crate) fn check_attack_readiness(
         return Err(CombatError::CannotAttack);
     }
     let def = rules.unit(unit.kind);
-    if def.domain == Domain::Air && state.flight(attacker_id).is_none_or(|f|f.patrol.is_some()) {
+    if def.domain == Domain::Air && state.flight(attacker_id).is_none_or(|f| f.patrol.is_some()) {
         return Err(CombatError::CannotAttack);
     }
     if !def.supports_attack_mode(mode) {
         return Err(CombatError::UnsupportedMode);
     }
-    if matches!(mode, AttackMode::Bombard | AttackMode::Ranged) && unit.has_moved && !def.flags.can_attack_after_moving
-        && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::AttackAfterMoving) {
+    if matches!(mode, AttackMode::Bombard | AttackMode::Ranged)
+        && unit.has_moved
+        && !def.flags.can_attack_after_moving
+        && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::AttackAfterMoving)
+    {
         return Err(CombatError::CannotAttack);
     }
     Ok(())
@@ -508,14 +533,14 @@ pub(crate) fn prepare_attack_from(
     if unit.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    check_attack_readiness(rules,state,unit,mode)?;
-    let def=rules.unit(unit.kind);
+    check_attack_readiness(rules, state, unit, mode)?;
+    let def = rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
     if !player.visible.contains(target_plot.index()) {
         return Err(CombatError::NotVisible);
     }
     let dist = state.board().geometry().distance(unit.plot, target_plot);
-    let max_range = attack_range(rules,state,unit,mode);
+    let max_range = attack_range(rules, state, unit, mode);
     if dist == 0 || dist > max_range {
         return Err(CombatError::OutOfRange);
     }
@@ -525,7 +550,9 @@ pub(crate) fn prepare_attack_from(
 
     if mode == AttackMode::Theological
         && let CombatTarget::Unit(id) = target
-        && (unit.religion.is_none() || unit.embarked || state.units().get(id).unwrap().religion == unit.religion)
+        && (unit.religion.is_none()
+            || unit.embarked
+            || state.units().get(id).unwrap().religion == unit.religion)
     {
         return Err(CombatError::NoValidTarget);
     }
@@ -539,8 +566,10 @@ pub(crate) fn prepare_attack_from(
 
     Ok(AttackPlan {
         interception: if def.domain == Domain::Air {
-            air::intercept(rules,state,runtime,unit,target_plot)
-        } else {None},
+            air::intercept(rules, state, runtime, unit, target_plot)
+        } else {
+            None
+        },
         attacker: attacker_id,
         mode,
         target,
@@ -555,7 +584,14 @@ pub fn forecast_attack(
     runtime: &SimRuntime,
     plan: AttackPlan,
 ) -> CombatForecast {
-    simulate_numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL, COMBAT_FORECAST_ROLL)
+    simulate_numbers(
+        rules,
+        state,
+        runtime,
+        plan,
+        COMBAT_FORECAST_ROLL,
+        COMBAT_FORECAST_ROLL,
+    )
 }
 
 fn simulate_numbers(
@@ -580,14 +616,16 @@ fn simulate_numbers(
     );
 
     let interception_damage = plan.interception.map_or(0, |i| {
-        let defense = i32::from(rules.unit(attacker.kind).melee) + health_penalty(attacker.hp, Unit::MAX_HP);
+        let defense =
+            i32::from(rules.unit(attacker.kind).melee) + health_penalty(attacker.hp, Unit::MAX_HP);
         compute_damage(i.strength, defense, ret_roll, Unit::MAX_HP as i32)
     });
     let mut forecast = match plan.target {
         CombatTarget::Unit(def_id) => {
             let defender = state.units().get(def_id).unwrap();
             let def_def = rules.unit(defender.kind);
-            if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological {
+            if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological
+            {
                 return CombatForecast {
                     attacker_strength: atk_str,
                     defender_strength: 0,
@@ -608,13 +646,15 @@ fn simulate_numbers(
                 defender.plot,
             );
             let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
-            let mut atk_dmg = if matches!(plan.mode,AttackMode::Melee | AttackMode::Theological) && !defender.embarked {
+            let mut atk_dmg = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological)
+                && !defender.embarked
+            {
                 compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
             } else {
                 0
             };
             // Mutually lethal melee tie-break: less overkill survives at 1 HP (ties favor attacker).
-            if matches!(plan.mode,AttackMode::Melee | AttackMode::Theological)
+            if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological)
                 && def_dmg >= defender.hp as i32
                 && atk_dmg >= attacker.hp as i32
             {
@@ -639,7 +679,13 @@ fn simulate_numbers(
             let def_str = evaluate_city_defense(rules, state, runtime, city_id);
             let raw_garrison = compute_damage(atk_str, def_str, atk_roll, city.max_hp as i32);
             let (garrison_dmg, wall_dmg) = formations::siege_damage(
-                rules, state, runtime, attacker, city, plan.mode, raw_garrison,
+                rules,
+                state,
+                runtime,
+                attacker,
+                city,
+                plan.mode,
+                raw_garrison,
             );
             let atk_dmg = if plan.mode == AttackMode::Melee {
                 compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
@@ -672,7 +718,9 @@ pub fn apply_unit_attack(
     plan: AttackPlan,
 ) -> CombatOutcome {
     let atk_roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let ret_roll = if plan.interception.is_some() || matches!(plan.mode,AttackMode::Melee | AttackMode::Theological) {
+    let ret_roll = if plan.interception.is_some()
+        || matches!(plan.mode, AttackMode::Melee | AttackMode::Theological)
+    {
         world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     } else {
         0
@@ -680,7 +728,7 @@ pub fn apply_unit_attack(
     let nums = simulate_numbers(rules, world.state(), runtime, plan, atk_roll, ret_roll);
     if let Some(interceptor) = plan.interception {
         world.record_interception(interceptor.unit);
-        world.edit_unit(interceptor.unit, |u|u.xp=u.xp.saturating_add(2));
+        world.edit_unit(interceptor.unit, |u| u.xp = u.xp.saturating_add(2));
     }
 
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
@@ -690,11 +738,23 @@ pub fn apply_unit_attack(
 
     // Spend attacker's attack & movement.
     let unit = world.state().units().get(plan.attacker).unwrap();
-    let move_after = modifiers::has_ability(rules,world.state(),unit,c6_rules::RuleFlag::MoveAfterAttack);
-    let stationary = modifiers::has_ability(rules,world.state(),unit,c6_rules::RuleFlag::StationaryExtraAttack);
+    let move_after = modifiers::has_ability(
+        rules,
+        world.state(),
+        unit,
+        c6_rules::RuleFlag::MoveAfterAttack,
+    );
+    let stationary = modifiers::has_ability(
+        rules,
+        world.state(),
+        unit,
+        c6_rules::RuleFlag::StationaryExtraAttack,
+    );
     world.edit_unit(plan.attacker, |u| {
         u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
-        if stationary && u.has_moved { u.attacks_remaining = 0; }
+        if stationary && u.has_moved {
+            u.attacks_remaining = 0;
+        }
         u.movement = if move_after || u.attacks_remaining > 0 {
             u.movement.spend(MovementPoints::ONE)
         } else {
@@ -752,18 +812,23 @@ pub fn apply_unit_attack(
                 rem
             };
 
-            if plan.mode == AttackMode::Theological && (def_remaining_hp <= 0 || atk_remaining_hp <= 0) {
+            if plan.mode == AttackMode::Theological
+                && (def_remaining_hp <= 0 || atk_remaining_hp <= 0)
+            {
                 let (winner, loser) = if def_remaining_hp <= 0 {
                     (plan.attacker, def_id)
                 } else {
                     (def_id, plan.attacker)
                 };
-                theology::victory(rules,world, winner, loser);
+                theology::victory(rules, world, winner, loser);
             }
             if plan.mode != AttackMode::Theological {
                 if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
                     crate::traits::kill(rules, world, plan.attacker, def_id);
-                } else if atk_remaining_hp <= 0 && def_remaining_hp > 0 && plan.interception.is_none() {
+                } else if atk_remaining_hp <= 0
+                    && def_remaining_hp > 0
+                    && plan.interception.is_none()
+                {
                     crate::traits::kill(rules, world, def_id, plan.attacker);
                 }
             }
@@ -790,7 +855,12 @@ pub fn apply_unit_attack(
                         && world.state().board().has_camp(plan.target_plot)
                         && world.remove_camp(plan.target_plot)
                     {
-                        crate::progression::boosts::reward_camp(rules,world,attacker_owner,plan.attacker);
+                        crate::progression::boosts::reward_camp(
+                            rules,
+                            world,
+                            attacker_owner,
+                            plan.attacker,
+                        );
                     }
                 }
             }
@@ -819,7 +889,10 @@ pub fn apply_unit_attack(
                 let city_plot = world.state().cities().get(city_id).unwrap().plot;
                 let previous_owner = world.state().cities().get(city_id).unwrap().owner;
                 crate::lifecycle::ownership::transfer(rules, world, city_id, attacker_owner, 50);
-                world.set_pending_capture(Some(c6_state::PendingCapture { city: city_id, previous_owner }));
+                world.set_pending_capture(Some(c6_state::PendingCapture {
+                    city: city_id,
+                    previous_owner,
+                }));
                 world.edit_city(city_id, |c| {
                     c.hp = (c.max_hp / 2).max(50);
                     c.outer_hp = 0;

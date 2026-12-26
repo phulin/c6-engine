@@ -10,6 +10,7 @@ use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
+    pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
@@ -20,6 +21,7 @@ impl SearchScratch {
     pub fn new(plot_count: usize) -> Self {
         Self {
             paths: Default::default(),
+            opening: Vec::new(),
             spotted: Vec::new(),
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),

@@ -90,15 +90,13 @@ pub fn can_produce(
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
     let leader = rules.leader(player.leader);
-    let has_building = |b| city.has_operating_building(b)
-        || leader.is_some_and(|l| city.has_operating_building(l.building(b)));
+    let has_building = |b| {
+        city.has_operating_building(b)
+            || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
+    };
     let prerequisites_met = |def: &c6_rules::BuildingDef| {
         def.prereq_building.is_none_or(|b| {
-            has_building(b)
-                || def
-                    .alternative_prereqs
-                    .iter()
-                    .any(|&k| has_building(k))
+            has_building(b) || def.alternative_prereqs.iter().any(|&k| has_building(k))
         })
     };
     match item {
@@ -135,10 +133,12 @@ pub fn can_produce(
                 return Err("building is not pillaged");
             }
             if !city.districts.iter().any(|&id| {
-                state
-                    .districts()
-                    .get(id)
-                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
+                state.districts().get(id).is_some_and(|d| {
+                    (d.kind == def.district
+                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
+                        && d.completed
+                        && !d.pillaged
+                })
             }) {
                 return Err("repair district first");
             }
@@ -149,7 +149,9 @@ pub fn can_produce(
         }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
-            if leader.is_some_and(|l|l.unit(kind)!=kind) || !def.trainable() || (def.flags.unique && !player.unique_units.contains(kind.index()))
+            if leader.is_some_and(|l| l.unit(kind) != kind)
+                || !def.trainable()
+                || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");
             }
@@ -163,7 +165,10 @@ pub fn can_produce(
             {
                 return Err("missing prerequisite civic");
             }
-            if def.flags.spy && player.spies.iter().flatten().count() >= crate::espionage::capacity(rules, player) {
+            if def.flags.spy
+                && player.spies.iter().flatten().count()
+                    >= crate::espionage::capacity(rules, player)
+            {
                 return Err("no available spy slot");
             }
             if let Some(obs) = def.obsolete_tech
@@ -180,7 +185,9 @@ pub fn can_produce(
             {
                 return Err("insufficient strategic resource");
             }
-            if def.domain == Domain::Air && crate::combat::air::production_base(rules, state, city_id).is_none() {
+            if def.domain == Domain::Air
+                && crate::combat::air::production_base(rules, state, city_id).is_none()
+            {
                 return Err("no available aircraft base");
             }
             if def.domain == Domain::Sea {
@@ -202,7 +209,9 @@ pub fn can_produce(
             if def.government_tier > rules.government(player.government).tier {
                 return Err("higher government tier required");
             }
-            if leader.is_some_and(|l|l.building(kind)!=kind) {return Err("replaced by civilization unique");}
+            if leader.is_some_and(|l| l.building(kind) != kind) {
+                return Err("replaced by civilization unique");
+            }
             if def.unique && !player.unique_buildings.contains(kind.index()) {
                 return Err("unique building unavailable");
             }
@@ -252,10 +261,12 @@ pub fn can_produce(
                 return Err("missing prerequisite building");
             }
             let has_dist = city.districts.iter().any(|&did| {
-                state
-                    .districts()
-                    .get(did)
-                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
+                state.districts().get(did).is_some_and(|d| {
+                    (d.kind == def.district
+                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
+                        && d.completed
+                        && !d.pillaged
+                })
             });
             if !has_dist {
                 return Err("missing required district");
@@ -264,8 +275,12 @@ pub fn can_produce(
         }
         ProductionItem::District { kind, plot } => {
             let def = rules.district(kind);
-            if state.in_park(plot) {return Err("protected national park");}
-            if leader.is_some_and(|l|l.district(kind)!=kind) {return Err("replaced by civilization unique");}
+            if state.in_park(plot) {
+                return Err("protected national park");
+            }
+            if leader.is_some_and(|l| l.district(kind) != kind) {
+                return Err("replaced by civilization unique");
+            }
             if def.unique && !player.unique_districts.contains(kind.index()) {
                 return Err("unique district unavailable");
             }
@@ -300,8 +315,15 @@ pub fn can_produce(
                 return Err("district already exists in city");
             }
             if def.specialty {
-                let extra = modifiers::sum_i32(rules,state,TargetKind::City,Channel::DistrictCapacity,&EvalContext::for_city(city.owner,city_id));
-                let cap = 1 + (city.population.saturating_sub(1) as usize) / 3 + extra.max(0) as usize;
+                let extra = modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::City,
+                    Channel::DistrictCapacity,
+                    &EvalContext::for_city(city.owner, city_id),
+                );
+                let cap =
+                    1 + (city.population.saturating_sub(1) as usize) / 3 + extra.max(0) as usize;
                 let existing = city
                     .districts
                     .iter()
@@ -387,7 +409,9 @@ pub fn can_produce(
         }
         ProductionItem::Wonder { kind, plot } => {
             let def = rules.wonder(kind);
-            if state.in_park(plot) {return Err("protected national park");}
+            if state.in_park(plot) {
+                return Err("protected national park");
+            }
             if state.wonder_city(kind).is_some() {
                 return Err("wonder already built");
             }
@@ -417,10 +441,7 @@ pub fn can_produce(
                 || (def.feature_mask != 0 && def.feature_mask & (1 << b.feature(plot) as u8) == 0)
                 || (def.coastal && !b.is_coastal_land(plot))
                 || (def.river && !b.has_any_river(plot))
-                || def
-                    .requires
-                    .iter()
-                    .any(|&building| !has_building(building))
+                || def.requires.iter().any(|&building| !has_building(building))
             {
                 return Err("wonder site requirements not met");
             }
@@ -457,10 +478,12 @@ pub fn can_produce(
                 return Err("missing prerequisite technology");
             }
             let has_dist = city.districts.iter().any(|&did| {
-                state
-                    .districts()
-                    .get(did)
-                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
+                state.districts().get(did).is_some_and(|d| {
+                    (d.kind == def.district
+                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
+                        && d.completed
+                        && !d.pillaged
+                })
             });
             if !has_dist {
                 return Err("missing required district for project");
@@ -468,8 +491,13 @@ pub fn can_produce(
             if let Some(weapon) = def.weapon {
                 use c6_rules::WeaponProject::*;
                 match weapon {
-                    Unlock(d) if player.weapon_programs[d as usize] => return Err("program already completed"),
-                    Produce(d,resource) if !player.weapon_programs[d as usize] || player.strategic_amount(resource)<d.cost() => {
+                    Unlock(d) if player.weapon_programs[d as usize] => {
+                        return Err("program already completed");
+                    }
+                    Produce(d, resource)
+                        if !player.weapon_programs[d as usize]
+                            || player.strategic_amount(resource) < d.cost() =>
+                    {
                         return Err("missing program or uranium");
                     }
                     _ => {}
@@ -502,10 +530,10 @@ pub fn faith_purchase_cost_hundredths(
     {
         return Err("missing faith purchase prerequisite");
     }
-    if def.promotion_class==c6_rules::UnitClass::Monk {
-        let mut ctx=EvalContext::for_city(city.owner,city_id);
-        ctx.target_unit_kind=Some(unit_kind);
-        if modifiers::sum_i32(rules,state,TargetKind::City,Channel::FaithUnit,&ctx)==0 {
+    if def.promotion_class == c6_rules::UnitClass::Monk {
+        let mut ctx = EvalContext::for_city(city.owner, city_id);
+        ctx.target_unit_kind = Some(unit_kind);
+        if modifiers::sum_i32(rules, state, TargetKind::City, Channel::FaithUnit, &ctx) == 0 {
             return Err("monastery requires Warrior Monks and a Temple");
         }
     }
@@ -612,8 +640,8 @@ pub fn complete_item(
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
             world.edit_district(id, |d| d.completed = true);
-            if rules.district(kind).role==c6_rules::DistrictRole::HolySite {
-                crate::progression::religion::benefits::holy_site(rules,world,city_id,plot);
+            if rules.district(kind).role == c6_rules::DistrictRole::HolySite {
+                crate::progression::religion::benefits::holy_site(rules, world, city_id, plot);
             }
             if rules.district(kind).specialty {
                 crate::progression::ages::record_with_rules(
@@ -640,7 +668,9 @@ pub fn complete_item(
             let pdef = rules.project(kind);
             if let Some(project) = pdef.weapon {
                 world.edit_arsenal(owner, |p| match project {
-                    c6_rules::WeaponProject::Unlock(device) => p.weapon_programs[device as usize]=true,
+                    c6_rules::WeaponProject::Unlock(device) => {
+                        p.weapon_programs[device as usize] = true
+                    }
                     c6_rules::WeaponProject::Produce(device, resource) => {
                         p.strategic_stock[resource.index()] -= device.cost();
                         p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
@@ -678,12 +708,16 @@ pub(crate) fn grant_unit(
         return;
     }
     let base = if def.domain == Domain::Air {
-        let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else { return; };
+        let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else {
+            return;
+        };
         Some(base)
-    } else {None};
+    } else {
+        None
+    };
     let spawn_plot = base.map_or_else(
         || choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot),
-        |(_,plot)|plot,
+        |(_, plot)| plot,
     );
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_player(owner);
@@ -696,9 +730,16 @@ pub(crate) fn grant_unit(
         )
         .max(0) as u8
     } else if def.flags.can_spread_religion {
-        let mut ctx = EvalContext::for_city(owner,city_id);
-        ctx.target_unit_kind=Some(kind);
-        modifiers::sum_i32(rules,world.state(),TargetKind::Player,Channel::SpreadCharges,&ctx).max(0) as u8
+        let mut ctx = EvalContext::for_city(owner, city_id);
+        ctx.target_unit_kind = Some(kind);
+        modifiers::sum_i32(
+            rules,
+            world.state(),
+            TargetKind::Player,
+            Channel::SpreadCharges,
+            &ctx,
+        )
+        .max(0) as u8
     } else {
         0
     };
@@ -735,7 +776,9 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
-    if let Some((base,_))=base {world.base_aircraft(unit,base);}
+    if let Some((base, _)) = base {
+        world.base_aircraft(unit, base);
+    }
 }
 
 fn choose_spawn_plot(
@@ -790,8 +833,15 @@ pub fn can_build_improvement(
         return Err("unit not owned");
     }
     let udef = rules.unit(unit.kind);
-    let idef = rules.improvements.get(kind.index()).ok_or("unknown improvement")?;
-    let capable = if idef.engineer_only { udef.flags.engineer } else { udef.flags.can_improve };
+    let idef = rules
+        .improvements
+        .get(kind.index())
+        .ok_or("unknown improvement")?;
+    let capable = if idef.engineer_only {
+        udef.flags.engineer
+    } else {
+        udef.flags.can_improve
+    };
     if !capable || unit.charges == 0 || unit.movement.is_zero() {
         return Err("unit cannot build improvement");
     }
@@ -808,7 +858,9 @@ pub fn can_build_improvement(
     }
     let plot = unit.plot;
     let b = state.board();
-    if state.in_park(plot) {return Err("protected national park");}
+    if state.in_park(plot) {
+        return Err("protected national park");
+    }
     if b.owner(plot) != Some(actor) {
         return Err("plot must be inside own territory");
     }

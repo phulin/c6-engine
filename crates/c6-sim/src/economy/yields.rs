@@ -286,8 +286,22 @@ pub fn district_adjacency_yields(
 
 /// Complete recurring yields for `city_id` (in hundredths).
 pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
+    opening_yields(rules, state, city_id).yields
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct OpeningYields {
+    pub yields: Yields,
+    pub amenities: i32,
+}
+
+pub(crate) fn opening_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+) -> OpeningYields {
     let Some(city) = state.cities().get(city_id) else {
-        return Yields::ZERO;
+        return OpeningYields::default();
     };
     let mut y = city_center_yields(rules, state, city.plot, city.owner);
 
@@ -378,7 +392,8 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
     }
 
     // Happiness and loyalty are additive percentage points on non-food yields.
-    let (_, amenity_pct) = amenity_modifiers(city_net_amenities(rules, state, city_id));
+    let amenities = city_net_amenities(rules, state, city_id);
+    let (_, amenity_pct) = amenity_modifiers(amenities);
     let non_food_pct = (amenity_pct
         + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx))
     .max(-100);
@@ -388,7 +403,10 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
         y.food = food;
     }
 
-    y
+    OpeningYields {
+        yields: y,
+        amenities,
+    }
 }
 
 /// Assign up to `city.population` best workable plots within radius 3.

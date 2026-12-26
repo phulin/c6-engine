@@ -1,7 +1,7 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
 use super::{
-    amenity_modifiers, can_produce, city_housing, city_net_amenities, city_yields, complete_item,
+    amenity_modifiers, can_produce, city_housing, city_net_amenities, complete_item,
     housing_growth_percent, plot_yields, reassign_citizens,
 };
 use crate::modifiers::{self, EvalContext};
@@ -36,7 +36,20 @@ pub fn settle_city_activation(
     runtime: &SimRuntime,
     city_id: CityId,
 ) -> Option<ProductionItem> {
-    let yields = city_yields(rules, world.state(), city_id);
+    let opening = super::opening_yields(rules, world.state(), city_id);
+    settle_opening(rules, world, runtime, city_id, opening)
+}
+
+/// Use the same pre-research yields that were credited to the empire.
+/// Completed production can still change housing and population before growth.
+pub(crate) fn settle_opening(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    opening: super::OpeningYields,
+) -> Option<ProductionItem> {
+    let yields = opening.yields;
     let owner = world.state().cities().get(city_id)?.owner;
     let mut completed_item = None;
 
@@ -60,12 +73,17 @@ pub fn settle_city_activation(
             ProductionItem::Wonder { .. } => Some(Channel::WonderProductionPercent),
             ProductionItem::Project(kind) => {
                 if rules.project(kind).space.is_some() {
-                    item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, Channel::SpaceProductionPercent, &ctx);
+                    item_pct += modifiers::sum_i32(
+                        rules,
+                        world.state(),
+                        TargetKind::City,
+                        Channel::SpaceProductionPercent,
+                        &ctx,
+                    );
                 }
                 Some(Channel::ProjectProductionPercent)
             }
-            ProductionItem::RepairDistrict(_)
-            | ProductionItem::RepairBuilding(_) => None,
+            ProductionItem::RepairDistrict(_) | ProductionItem::RepairBuilding(_) => None,
         };
         if let Some(ch) = channel {
             item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, ch, &ctx);
@@ -76,11 +94,15 @@ pub fn settle_city_activation(
 
     // (b) Growth (re-read housing/amenities after any building completion).
     let (pop, housing, net_amen) = {
-        let c = world.state().cities().get(city_id).unwrap();
+        let c = world.state().cities().get(city_id)?;
         (
             c.population,
             city_housing(rules, world.state(), city_id),
-            city_net_amenities(rules, world.state(), city_id),
+            if completed_item.is_some() {
+                city_net_amenities(rules, world.state(), city_id)
+            } else {
+                opening.amenities
+            },
         )
     };
     let surplus = yields.food - (pop as i32) * 200;
@@ -340,12 +362,19 @@ fn apply_production(
     });
     if let Some(item) = finished {
         complete_item(rules, world, runtime, city_id, item);
-        if let ProductionItem::Unit(kind)=item && rules.unit(kind).domain==c6_rules::Domain::Sea
-            && let Some(city)=world.state().cities().get(city_id)
-            && modifiers::sum_i32(rules,world.state(),TargetKind::City,Channel::DoubleNavalTraining,
-                &EvalContext::for_city(city.owner,city_id))>0 {
-            let updated=SimRuntime::rebuild(world.state());
-            super::construction::grant_unit(rules,world,&updated,city_id,kind);
+        if let ProductionItem::Unit(kind) = item
+            && rules.unit(kind).domain == c6_rules::Domain::Sea
+            && let Some(city) = world.state().cities().get(city_id)
+            && modifiers::sum_i32(
+                rules,
+                world.state(),
+                TargetKind::City,
+                Channel::DoubleNavalTraining,
+                &EvalContext::for_city(city.owner, city_id),
+            ) > 0
+        {
+            let updated = SimRuntime::rebuild(world.state());
+            super::construction::grant_unit(rules, world, &updated, city_id, kind);
         }
     }
     finished
