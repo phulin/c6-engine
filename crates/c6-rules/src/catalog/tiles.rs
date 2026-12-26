@@ -70,6 +70,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            seaside_resort: key == "beach_resort",
             engineer_only: matches!(key, "missile_silo" | "mountain_tunnel"),
             tile_zoc: key == "fort",
             adjacent_zoc: key == "fort",
@@ -241,6 +242,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         land,
     );
 
+    add_imp(
+        "beach_resort",
+        "Seaside Resort",
+        Some(tech("radio")),
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        fertile,
+    );
     let harvest = |tech, food, production, gold| HarvestDef {
         tech,
         yields: Yields::whole(food, production, gold, 0, 0, 0),

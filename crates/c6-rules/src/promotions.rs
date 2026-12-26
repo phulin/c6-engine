@@ -17,6 +17,7 @@ pub(super) fn populate(r: &mut Ruleset) {
             .collect::<Vec<_>>()
             .join(" ");
         r.promotions.push(PromotionDef {
+            concert: ConcertEffect::stock(key),
             kind,
             key: key.into(),
             name,
@@ -380,6 +381,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "caparison" => vec![bonus(CombatVsUnitClass(Class::AntiCavalry), 5)],
         "coursers" => vec![bonus(versus(&[Class::Ranged, Class::Siege]), 5)],
         "spiking_the_guns" => vec![bonus(CombatVsUnitClass(Class::Siege), 7)],
+        "roadies" => vec![stat(MovementAllowance, 4)],
         "pursuit" => vec![stat(MovementAllowance, 1)],
         "charge" => vec![bonus(All(vec![CombatAttacking, CombatVsFortified]), 10)],
         "marauding" => vec![bonus(CombatOnDistrictOrCity, 7)],

@@ -579,6 +579,7 @@ pub enum DistrictCost {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub venue: Option<crate::Venue>,
     #[serde(default)]
     pub hills: Option<bool>,
     #[serde(default)]
@@ -631,6 +632,7 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub concert_tourism: i32,
     #[serde(default)]
     pub replaces: Option<BuildingKind>,
     pub work_slots: u8,
@@ -666,6 +668,7 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub seaside_resort: bool,
     pub engineer_only: bool,
     pub silo: bool,
     pub tile_zoc: bool,
@@ -822,6 +825,7 @@ pub struct WonderDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromotionDef {
+    pub concert: Option<crate::ConcertEffect>,
     /// At least one parent must be learned. Empty for roots.
     pub parents: Vec<PromotionKind>,
     pub kind: PromotionKind,

@@ -112,7 +112,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
     assert!(economy::can_produce(r, sim.state(), home, other).is_err());
     assert_eq!(
         economy::faith_purchase_cost_hundredths(r, sim.state(), home, ids.missionary),
-        Ok(5250)
+        Ok(10500)
     );
     let restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();

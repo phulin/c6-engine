@@ -66,7 +66,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 faith_building:match $key {"missionary"=>Some("shrine"),"apostle"|"inquisitor"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("faith prerequisite").kind),
                 charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
-                faith_cost: if flags.faith_purchase { $cost } else { 0 },
+                faith_cost: if flags.faith_purchase { 2*$cost } else { 0 },
                 prereq_tech, prereq_civic,
                 prereq_resource: (!$res.is_empty()).then(|| r.resources.iter()
                     .find(|res| res.key == $res).expect("unit resource").kind),

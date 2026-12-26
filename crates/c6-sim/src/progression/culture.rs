@@ -66,6 +66,15 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             continue;
         };
         let (_, mut regular, mut religious) = super::works::split_output(r, s, city);
+        for &plot in &city.territory {
+            if s.board()
+                .improvement(plot)
+                .is_some_and(|k| r.improvement(k).seaside_resort)
+                && !s.board().is_improvement_pillaged(plot)
+            {
+                regular += super::parks::appeal(r, s, plot).max(0);
+            }
+        }
         if holy_city == Some(id) {
             religious += 8;
         }
@@ -252,31 +261,8 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
             continue;
         };
-        let prev = p.tourism.from.get(i).copied().unwrap_or_default();
         let gain = gain_q8(r, s, p, other, &out, protected);
-        let raw = gain + i64::from(prev.fraction_q8);
-        let whole = p.cumulative_tourism[i] + raw / 256;
-        if gain == 0 && whole == 0 && prev.visitors == 0 {
-            continue;
-        }
-        let desired = whole / 200 / i64::from(s.starting_majors().max(1));
-        let visitors = allocated(s, other, actor, desired);
-        if (gain != 0 || visitors != prev.visitors)
-            && let Some(mut p) = world.player_mut(actor)
-        {
-            p.cumulative_tourism[i] = whole;
-            let n = p.cumulative_tourism.len();
-            p.tourism.from.resize(n, Default::default());
-            p.tourism.from[i] = c6_state::entities::TourismFlow {
-                fraction_q8: raw as u8,
-                visitors,
-            };
-        }
-        if visitors != prev.visitors
-            && let Some(mut source) = world.player_mut(id)
-        {
-            source.tourism.departed += visitors - prev.visitors;
-        }
+        credit(world, actor, id, gain);
     }
     let s = world.state();
     let visitors = visiting_tourists(s, actor);
@@ -296,6 +282,38 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         && let Some(mut p) = world.player_mut(actor)
     {
         p.tourism.dominant_over = mask;
+    }
+}
+
+pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, gain: i64) {
+    let s = world.state();
+    let i = id.index();
+    let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
+        return;
+    };
+    let prev = p.tourism.from.get(i).copied().unwrap_or_default();
+    let raw = gain + i64::from(prev.fraction_q8);
+    let whole = p.cumulative_tourism[i] + raw / 256;
+    if gain == 0 && whole == 0 && prev.visitors == 0 {
+        return;
+    }
+    let desired = whole / 200 / i64::from(s.starting_majors().max(1));
+    let visitors = allocated(s, other, actor, desired);
+    if (gain != 0 || visitors != prev.visitors)
+        && let Some(mut p) = world.player_mut(actor)
+    {
+        p.cumulative_tourism[i] = whole;
+        let n = p.cumulative_tourism.len();
+        p.tourism.from.resize(n, Default::default());
+        p.tourism.from[i] = c6_state::entities::TourismFlow {
+            fraction_q8: raw as u8,
+            visitors,
+        };
+    }
+    if visitors != prev.visitors
+        && let Some(mut source) = world.player_mut(id)
+    {
+        source.tourism.departed += visitors - prev.visitors;
     }
 }
 

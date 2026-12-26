@@ -362,6 +362,7 @@ impl<'a> WorldMut<'a> {
         }
         if let Some(p) = self.state.players.get_mut(unit.owner) {
             p.units.retain(|&uid| uid != id);
+            p.tourism.bands.retain(|b| b.unit != id);
         }
         self.deltas.push(Delta::UnitRemoved {
             id,

@@ -4,7 +4,9 @@
 pub mod barbarians;
 mod beliefs;
 pub mod catalog;
+mod concerts;
 pub mod defs;
+pub use concerts::{ConcertEffect, Venue};
 mod governors;
 pub use governors::GovernorPromotion;
 mod governance;

@@ -488,6 +488,20 @@ pub(super) fn attach(r: &mut Ruleset) {
             )],
         );
     }
+    add(
+        "flower_power",
+        vec![
+            m(City, UnitPurchaseDiscount, Always, AddPercent(-100)),
+            m(
+                City,
+                UnitPurchaseDiscount,
+                unit("rock_band"),
+                AddPercent(100),
+            ),
+            m(City, UnitProductionPercent, Always, AddPercent(-100)),
+            m(Unit, PeaceConcertPercent, unit("rock_band"), AddPercent(50)),
+        ],
+    );
     let plot_discount = || m(City, PlotCostPercent, Always, AddPercent(-20));
     add("land_surveyors", vec![plot_discount()]);
     add(

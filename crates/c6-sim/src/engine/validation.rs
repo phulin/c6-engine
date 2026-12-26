@@ -304,6 +304,19 @@ impl Simulator {
                 }
                 Ok(Plan::Skip(*unit))
             }
+            Command::NameBand { unit, name } => {
+                if !progression::concerts::can_name(&self.rules, &self.state, actor, *unit)
+                    || name.trim().is_empty()
+                {
+                    return Err(CommandError::Rule("cannot name this band".into()));
+                }
+                Ok(Plan::NameBand(*unit, name.clone()))
+            }
+            Command::PerformConcert { unit } => {
+                progression::concerts::prepare(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::PerformConcert)
+                    .ok_or_else(|| CommandError::Rule("concert unavailable".into()))
+            }
             Command::PromoteUnit { unit, promotion } => {
                 let u = self
                     .state

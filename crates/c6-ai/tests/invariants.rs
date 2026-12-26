@@ -401,7 +401,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         Some(rel_id)
     );
 
-    // 3. Purchase Missionary with Faith (75 Faith = 7500), walk to Paris, Spread Religion -> Religious Victory!
+    // 3. Purchase Missionary with Faith (150 Faith = 15000), walk to Paris, Spread Religion -> Religious Victory!
     sim.execute(
         p0,
         Command::PurchaseFaith {

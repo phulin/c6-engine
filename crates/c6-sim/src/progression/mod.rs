@@ -4,6 +4,7 @@
 pub mod ages;
 pub mod boosts;
 pub(crate) mod choices;
+pub mod concerts;
 pub mod culture;
 pub mod great_people;
 pub mod parks;

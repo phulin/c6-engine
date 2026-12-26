@@ -534,3 +534,105 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         vec![(limited[0], 1)]
     );
 }
+
+#[test]
+fn every_available_card_has_a_compiled_effect() {
+    let (r, _) = stock_rules();
+    for def in &r.policies {
+        if def.restriction != PolicyRestriction::Removed {
+            assert!(!def.modifiers.is_empty(), "{}", def.key);
+        }
+    }
+}
+
+#[test]
+fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
+    let (r, ids) = stock_rules();
+    let band = r
+        .units
+        .iter()
+        .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
+        .unwrap();
+    for war in [false, true] {
+        let (mut sim, (home, unit)) = scenario(&[PlayerKind::Major; 3], |w| {
+            let home = found(w, A, 2);
+            let venue = found(w, B, 10);
+            found(w, C, 18);
+            slot(w, &["flower_power"]);
+            w.set_met(A, B);
+            if war {
+                w.set_war(B, C, true);
+            }
+            w.player_mut(A)
+                .unwrap()
+                .civics
+                .insert(band.prereq_civic.unwrap().index());
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                venue,
+                c6_state::ProductionItem::District {
+                    kind: ids.campus,
+                    plot: plot(9),
+                },
+            );
+            w.add_city_building(venue, ids.university);
+            (home, spawn(w, A, band.kind, 9))
+        });
+        assert_eq!(
+            economy::gold_purchase_cost_hundredths(
+                r,
+                sim.state(),
+                home,
+                c6_state::ProductionItem::Unit(ids.warrior)
+            ),
+            Some(32000)
+        );
+        assert_eq!(
+            economy::faith_purchase_cost_hundredths(r, sim.state(), home, band.kind),
+            Ok(60000)
+        );
+        let play = Command::PerformConcert { unit };
+        assert!(sim.validate(A, &play).is_err());
+        sim.execute(
+            A,
+            Command::NameBand {
+                unit,
+                name: "The Dial Queues".into(),
+            },
+        )
+        .unwrap();
+        let quote = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .concert(unit)
+            .unwrap();
+        assert_eq!(quote.base_tourism, 500);
+        assert_eq!(quote.weights, [4, 16, 36, 52, 52, 36]);
+        let save = serde_json::to_vec(sim.state()).unwrap();
+        let mut restored = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
+        let events = sim.execute(A, play.clone()).unwrap().events;
+        assert_eq!(events, restored.execute(A, play.clone()).unwrap().events);
+        let (stars, tourism, retired) = events
+            .iter()
+            .find_map(|e| match e {
+                GameEvent::ConcertPerformed {
+                    stars,
+                    tourism,
+                    retired,
+                    ..
+                } => Some((*stars, *tourism, *retired)),
+                _ => None,
+            })
+            .unwrap();
+        let base = [0, 375, 1000, 375, 1250, 500, 1500][stars as usize];
+        assert_eq!(tourism, if war { base } else { base * 3 / 2 });
+        assert_eq!(
+            sim.state().players().get(A).unwrap().cumulative_tourism[B.index()],
+            i64::from(tourism)
+        );
+        assert_eq!(sim.state().units().get(unit).is_none(), retired);
+        assert!(sim.validate(A, &play).is_err());
+    }
+}

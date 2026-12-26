@@ -290,6 +290,10 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    pub fn concert(&self, unit: UnitId) -> Option<progression::concerts::Concert> {
+        progression::concerts::prepare(self.rules, self.state, self.actor, unit)
+    }
+
     pub fn spy_capacity(&self) -> usize {
         c6_sim::espionage::capacity(self.rules, self.player)
     }

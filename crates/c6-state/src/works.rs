@@ -45,3 +45,12 @@ pub struct Park {
     pub city: CityId,
     pub plots: [c6_core::PlotId; 4],
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Band {
+    pub unit: UnitId,
+    pub name: String,
+    pub level: i32,
+    pub sales: i32,
+    pub played: Vec<c6_core::PlotId>,
+}

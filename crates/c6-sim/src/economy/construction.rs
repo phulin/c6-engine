@@ -66,7 +66,19 @@ pub fn gold_purchase_cost_hundredths(
                 return None;
             }
             let prod = production_cost_hundredths(rules, state, owner, item) as i64;
-            let ctx = EvalContext::for_city(owner, city_id);
+            let mut ctx = EvalContext::for_city(owner, city_id);
+            let unit_discount = if let ProductionItem::Unit(k) = item {
+                ctx.target_unit_kind = Some(k);
+                modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::City,
+                    Channel::UnitPurchaseDiscount,
+                    &ctx,
+                )
+            } else {
+                0
+            };
             let disc = modifiers::sum_i32(
                 rules,
                 state,
@@ -74,8 +86,9 @@ pub fn gold_purchase_cost_hundredths(
                 Channel::PurchaseDiscountPercent,
                 &ctx,
             )
-            .clamp(0, 80) as i64;
-            Some((prod * 4 * (100 - disc)) / 100)
+            .saturating_add(unit_discount) as i64;
+            let gold = (prod * 4 * (100 - disc) / 10000).max(1);
+            Some((gold - gold % 5) * 100)
         }
         _ => None,
     }
@@ -428,11 +441,20 @@ pub fn faith_purchase_cost_hundredths(
     } else {
         0
     };
-    Ok(
-        (def.faith_cost as i64
-            + p.unit_built_count(unit_kind) as i64 * def.cost_progression as i64)
-            * i64::from(100 - discount),
-    )
+    let mut ctx = EvalContext::for_city(city.owner, city_id);
+    ctx.target_unit_kind = Some(unit_kind);
+    let discount = discount
+        + modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::UnitPurchaseDiscount,
+            &ctx,
+        );
+    let production = i64::from(def.cost)
+        + i64::from(p.unit_built_count(unit_kind)) * i64::from(def.cost_progression);
+    let faith = (2 * production * i64::from(100 - discount) / 100).max(1);
+    Ok((faith - faith % 5) * 100)
 }
 
 /// Complete an immediate purchase or project outside a production queue.
@@ -774,6 +796,14 @@ pub fn can_build_improvement(
     }
     if b.district(plot).is_some() || b.wonder(plot).is_some() || b.improvement(plot).is_some() {
         return Err("plot already has improvement or district");
+    }
+    if idef.seaside_resort
+        && (b.is_hills(plot)
+            || !b.is_coastal_land(plot)
+            || b.feature(plot) != c6_rules::Feature::None
+            || crate::progression::parks::appeal(rules, state, plot) < 4)
+    {
+        return Err("requires flat breathtaking coast");
     }
     if idef.requires_resource
         && !b

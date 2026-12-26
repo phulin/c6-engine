@@ -141,6 +141,8 @@ pub struct TourismFlow {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TourismProgress {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<crate::works::Band>,
     pub from: Vec<TourismFlow>,
     pub departed: i32,
     pub dominant_over: BitMask64,

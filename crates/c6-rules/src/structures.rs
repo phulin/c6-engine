@@ -62,6 +62,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            venue: Venue::stock(key),
             replaces: None,
             removed_on_capture: role == DistrictRole::Government,
             exclusive_with: None,
@@ -137,6 +138,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,None),
             };
             r.buildings.push(BuildingDef {
+                concert_tourism:match $key {
+                    "marae"|"amphitheater"|"arena"|"ferris_wheel"=>250,
+                    "shipyard"|"university"|"madrasa"=>500,
+                    "stadium"|"broadcast_center"|"film_studio"|"aquatics_center"=>750,
+                    _=>0,
+                },
                 replaces: None,
                 work_slots, work_type, person_points: building_points($key),
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},

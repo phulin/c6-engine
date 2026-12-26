@@ -120,6 +120,13 @@ pub enum Command {
     SkipUnit {
         unit: UnitId,
     },
+    NameBand {
+        unit: UnitId,
+        name: String,
+    },
+    PerformConcert {
+        unit: UnitId,
+    },
     PromoteUnit {
         unit: UnitId,
         promotion: PromotionKind,
@@ -265,6 +272,13 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    ConcertPerformed {
+        unit: UnitId,
+        plot: PlotId,
+        stars: u8,
+        tourism: i32,
+        retired: bool,
+    },
     HereticCondemned {
         unit: UnitId,
         victim: UnitId,
@@ -436,6 +450,8 @@ pub(super) enum Plan {
     },
     Fortify(UnitId),
     Skip(UnitId),
+    NameBand(UnitId, String),
+    PerformConcert(crate::progression::concerts::Concert),
     Promote {
         unit: UnitId,
         promotion: PromotionKind,

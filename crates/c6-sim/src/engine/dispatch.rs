@@ -314,6 +314,22 @@ impl Simulator {
                     u.acted_this_turn = true;
                 });
             }
+            Plan::NameBand(unit, name) => {
+                let mut w = self.state.world_mut(&mut self.deltas);
+                if let Some(mut p) = w.player_mut(actor) {
+                    p.tourism.bands.push(c6_state::works::Band {
+                        unit,
+                        name,
+                        level: 1,
+                        sales: 0,
+                        played: Vec::new(),
+                    });
+                }
+            }
+            Plan::PerformConcert(plan) => {
+                let mut w = self.state.world_mut(&mut self.deltas);
+                events.push(progression::concerts::apply(&self.rules, &mut w, plan));
+            }
             Plan::Promote { unit, promotion } => {
                 let charges = |state: &c6_state::GameState| {
                     modifiers::unit_bonus(

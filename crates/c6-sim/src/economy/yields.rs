@@ -55,6 +55,9 @@ pub fn plot_yields(
         && !b.is_improvement_pillaged(plot)
     {
         y += rules.improvement(imp).yields;
+        if rules.improvement(imp).seaside_resort {
+            y.gold += 100 * crate::progression::parks::appeal(rules, state, plot).max(0);
+        }
     }
     if let Some(player) = owner {
         let mut ctx = EvalContext::for_player(player);
