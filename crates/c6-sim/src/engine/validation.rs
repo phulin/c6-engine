@@ -474,6 +474,11 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Espionage(*order))
             }
+            Command::GreatWork(order) => {
+                progression::works::validate(&self.rules, &self.state, actor, *order)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::GreatWork(*order))
+            }
             Command::Vote(vote) => {
                 diplomacy::congress::validate(&self.state, actor, *vote)
                     .map_err(|m| CommandError::Rule(m.into()))?;

@@ -304,10 +304,16 @@ pub enum GreatPersonClass {
     Merchant = 2,
     Prophet = 3,
     Writer = 4,
+    Artist = 5,
+    Musician = 6,
+    Engineer = 7,
+    Admiral = 8,
 }
 
 impl GreatPersonClass {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 9;
+    pub const ALL: [Self; Self::COUNT] = [Self::General, Self::Scientist, Self::Merchant,
+        Self::Prophet, Self::Writer, Self::Artist, Self::Musician, Self::Engineer, Self::Admiral];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -353,6 +359,7 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    pub creates_work: Option<WorkKind>,
     pub promotion_class: UnitClass,
     pub kind: UnitKind,
     pub key: String,
@@ -458,6 +465,9 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub work_slots: u8,
+    pub work_type: Option<WorkKind>,
+    pub person_points: Option<(GreatPersonClass, u8)>,
     pub air_slots: u8,
     pub government_tier: u8,
     pub unique: bool,
@@ -757,4 +767,19 @@ impl Device {
 pub enum WeaponProject {
     Unlock(Device),
     Produce(Device, ResourceKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkKind { Writing, Art, Music, Relic, Artifact }
+
+impl WorkKind {
+    pub fn yield_and_tourism(self) -> (Yields,i32) {
+        match self {
+            Self::Writing => (Yields::whole(0,0,0,0,2,0),2),
+            Self::Art => (Yields::whole(0,0,0,0,3,0),2),
+            Self::Music => (Yields::whole(0,0,0,0,4,0),4),
+            Self::Relic => (Yields::whole(0,0,0,0,0,4),8),
+            Self::Artifact => (Yields::whole(0,0,0,0,3,0),3),
+        }
+    }
 }

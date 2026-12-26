@@ -469,6 +469,11 @@ pub fn sum_yields(
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
             ModifierOp::AddYields(y) => total += y,
+            ModifierOp::GreatWorks => {
+                if let Some(city)=ctx.city.and_then(|id|state.cities().get(id)) {
+                    total+=crate::progression::works::output(city).0;
+                }
+            }
             ModifierOp::PerWonder(y) => {
                 if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
                     for &plot in &c.territory {

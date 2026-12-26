@@ -43,10 +43,10 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("campus", "Campus", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
     district("holy_site", "Holy Site", Tech("astrology"), DistrictRole::HolySite, PlunderKind::Faith, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), Some(GreatPersonClass::Prophet));
     district("commercial_hub", "Commercial Hub", Tech("currency"), DistrictRole::CommercialHub, PlunderKind::Gold, true, false, false, false, 54, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));
-    district("harbor", "Harbor", Tech("celestial_navigation"), DistrictRole::Harbor, PlunderKind::Gold, true, false, true, false, 54, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("harbor", "Harbor", Tech("celestial_navigation"), DistrictRole::Harbor, PlunderKind::Gold, true, false, true, false, 54, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Admiral));
     district("encampment", "Encampment", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, true, true, false, false, 54, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::General));
     district("theater_square", "Theater Square", Civic("drama_and_poetry"), DistrictRole::TheaterSquare, PlunderKind::Culture, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), Some(GreatPersonClass::Writer));
-    district("industrial_zone", "Industrial Zone", Tech("apprenticeship"), DistrictRole::IndustrialZone, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    district("industrial_zone", "Industrial Zone", Tech("apprenticeship"), DistrictRole::IndustrialZone, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
     district("entertainment_complex", "Entertainment Complex", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
     district("spaceport", "Spaceport", Tech("rocketry"), DistrictRole::Spaceport, PlunderKind::Science, false, false, false, false, 1800, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("aerodrome", "Aerodrome", Tech("flight"), DistrictRole::Aerodrome, PlunderKind::Gold, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
@@ -82,7 +82,17 @@ pub(crate) fn install(r: &mut Ruleset) {
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
             buildings.push($key);
+            let (work_slots, work_type, person_points) = match $key {
+                "palace" => (1, None, None),
+                "amphitheater" => (2, Some(WorkKind::Writing), Some((GreatPersonClass::Writer,1))),
+                "museum_art" => (3, Some(WorkKind::Art), Some((GreatPersonClass::Artist,2))),
+                "museum_artifact" => (3, Some(WorkKind::Artifact), Some((GreatPersonClass::Artist,2))),
+                "broadcast_center" | "film_studio" => (1, Some(WorkKind::Music), Some((GreatPersonClass::Musician,2))),
+                "temple" | "stave_church" => (1, Some(WorkKind::Relic), None),
+                _ => (0,None,None),
+            };
             r.buildings.push(BuildingDef {
+                work_slots, work_type, person_points,
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,
@@ -95,7 +105,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 alternative_prereqs:Vec::new(),excludes:Vec::new(),unique:$unique,worship:$worship,
                 cost:$cost,maintenance:$maintenance,housing:$housing,amenities:$amenities,defense:$defense,
                 outer_defense_hp:$walls, yields:$yields, power_demand:$power, plant:None,
-                palace:$key == "palace",tourism:if $key == "amphitheater" {2} else {0},
+                palace:$key == "palace",tourism:0,
                 grants_trade_route:matches!($key,"market"|"lighthouse"),modifiers,
             });
         }};

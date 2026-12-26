@@ -50,6 +50,7 @@ pub struct GameState {
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
+    #[serde(deserialize_with = "crate::works::thresholds")]
     pub(crate) gp_thresholds: [i32; GreatPersonClass::COUNT],
     #[serde(default)]
     pub(crate) congress: crate::congress::Congress,

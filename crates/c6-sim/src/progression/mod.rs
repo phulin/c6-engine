@@ -5,6 +5,7 @@ pub mod ages;
 pub mod boosts;
 pub mod culture;
 pub mod great_people;
+pub mod works;
 pub mod religion;
 
 use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};

@@ -160,6 +160,7 @@ pub enum Command {
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Order),
     Espionage(crate::espionage::Order),
+    GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
     DeclareWar {
@@ -409,6 +410,7 @@ pub(super) enum Plan {
     SetGovernment(GovernmentKind),
     SetPolicies(Vec<PolicyKind>),
     Espionage(crate::espionage::Order),
+    GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId),

@@ -13,6 +13,7 @@ pub mod diplomacy;
 pub mod entities;
 pub mod espionage;
 pub mod game;
+pub mod works;
 pub mod world_mut;
 
 pub use board::{Board, RememberedPlot};

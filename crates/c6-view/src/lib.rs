@@ -170,6 +170,17 @@ impl<'a> PlayerView<'a> {
         combat::air::prepare(self.rules, self.state, self.actor, order).is_ok()
     }
 
+    pub fn iter_creation_slots(&self, creator: UnitId) -> impl Iterator<Item=c6_state::works::Slot> + '_ {
+        use c6_state::works::Slot;
+        self.owned_cities().flat_map(move |(city,c)| {
+            c.buildings.iter_ones().flat_map(move |i| {
+                let b=&self.rules.buildings[i];
+                (0..b.work_slots).map(move |index| Slot {city,building:b.kind,index})
+            })
+        }).filter(move |&slot| progression::works::validate(self.rules,self.state,self.actor,
+            progression::works::Order::Create{creator,slot}).is_ok())
+    }
+
     pub fn spy_capacity(&self) -> usize {
         c6_sim::espionage::capacity(self.rules, self.player)
     }

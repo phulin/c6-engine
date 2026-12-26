@@ -45,6 +45,8 @@ pub struct StockIds {
     pub antiair_gun: UnitKind,
     pub ironclad: UnitKind,
     pub military_engineer: UnitKind,
+    pub great_admiral: UnitKind,
+    pub great_engineer: UnitKind,
     pub great_writer: UnitKind,
     pub great_artist: UnitKind,
     pub great_musician: UnitKind,
@@ -196,6 +198,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::City, channel: Channel::Amenities,
         predicate: Predicate::Always, op: ModifierOp::BankruptcyAmenities,
+    });
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::City, channel: Channel::YieldFlat, predicate: Predicate::Always,
+        op: ModifierOp::GreatWorks,
     });
     for (support, sign) in [(true,1), (false,-1)] {
         r.global_modifiers.push(ModifierDef {
@@ -509,6 +515,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let antiair_gun = unit("antiair_gun");
     let ironclad = unit("ironclad");
     let military_engineer = unit("military_engineer");
+    let great_admiral = unit("great_admiral");
+    let great_engineer = unit("great_engineer");
     let great_writer = unit("great_writer");
     let great_artist = unit("great_artist");
     let great_musician = unit("great_musician");
@@ -622,6 +630,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         antiair_gun,
         ironclad,
         military_engineer,
+        great_admiral,
+        great_engineer,
         great_writer,
         great_artist,
         great_musician,

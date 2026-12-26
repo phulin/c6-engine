@@ -33,6 +33,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                creates_work: match $key {
+                    "great_writer" => Some(crate::WorkKind::Writing),
+                    "great_artist" => Some(crate::WorkKind::Art),
+                    "great_musician" => Some(crate::WorkKind::Music),
+                    _ => None,
+                },
                 promotion_class: match $key {
                     "apostle" => UnitClass::Apostle,
                     "spy" => UnitClass::Spy,
@@ -45,7 +51,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                 era, domain: Domain::$domain, formation: FormationClass::$formation, class: UnitClass::$class,
                 cost: $cost, base_movement: $moves, sight: $sight, maintenance: $maintenance,
                 melee: $melee, ranged: $ranged, bombard: $bombard, range: $range, anti_air: $aa,
-                air_slots: $slots, religious_strength: $religion, charges: $charges,
+                air_slots: $slots, religious_strength: $religion,
+                charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
                 faith_cost: if flags.faith_purchase { $cost } else { 0 },
                 prereq_tech, prereq_civic,

@@ -169,6 +169,7 @@ pub struct Player {
     /// Cumulative Tourism sent to each player slot (for Foreign Tourists).
     pub cumulative_tourism: Vec<i64>,
     /// Great Person points accrued per class (hundredths).
+    #[serde(deserialize_with = "crate::works::points")]
     pub gp_points: [i32; GreatPersonClass::COUNT],
     /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
     pub governor_titles: u8,
@@ -293,6 +294,8 @@ impl Player {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub works: Vec<crate::works::Work>,
     pub id: CityId,
     pub owner: PlayerId,
     pub original_owner: PlayerId,

@@ -442,6 +442,10 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 crate::espionage::apply(&self.rules, &mut world, actor, order);
             }
+            Plan::GreatWork(order) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::works::apply(&self.rules, &mut world, order);
+            }
             Plan::Vote(vote) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::congress::cast(&mut world, actor, vote);

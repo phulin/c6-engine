@@ -342,6 +342,11 @@ impl<'a> WorldMut<'a> {
     }
 
     #[inline]
+    pub fn edit_works(&mut self, city:CityId, edit:impl FnOnce(&mut Vec<crate::works::Work>)) {
+        edit(&mut self.state.cities.get_mut(city).unwrap().works);
+        self.deltas.push(Delta::WorksChanged { city });
+    }
+
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
         if let Some(c) = self.state.cities.get_mut(id) {
             f(c);

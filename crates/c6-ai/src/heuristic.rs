@@ -173,6 +173,10 @@ impl Policy for HeuristicPolicy {
             }
             let def = view.rules().unit(u.kind);
 
+            if def.creates_work.is_some() && let Some(slot)=view.iter_creation_slots(uid).next() {
+                return Command::GreatWork(c6_sim::progression::works::Order::Create{creator:uid,slot});
+            }
+
             // Settler: found immediately if valid, otherwise walk outward to find a site.
             if def.flags.can_found_city {
                 if view.can_found_city(uid) {

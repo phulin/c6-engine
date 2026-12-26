@@ -941,3 +941,6 @@ mod weapons;
 
 #[path = "phase4/movement.rs"]
 mod movement;
+
+#[path = "phase4/culture.rs"]
+mod culture;

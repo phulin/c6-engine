@@ -23,6 +23,24 @@ pub fn settle_great_people(
         let Some(c) = world.state().cities().get(cid) else {
             continue;
         };
+        for bi in c
+            .buildings
+            .iter_ones()
+            .filter(|&i| !c.pillaged_buildings.contains(i))
+        {
+            if let Some((class, amount)) = rules.buildings[bi].person_points {
+                let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
+                ctx.great_person = Some(class);
+                let pct = crate::modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsPercent,
+                    &ctx,
+                );
+                gains[class as usize] += i32::from(amount) * (100 + pct).max(0);
+            }
+        }
         for &did in &c.districts {
             if let Some(d) = world.state().districts().get(did)
                 && d.completed
@@ -31,8 +49,13 @@ pub fn settle_great_people(
             {
                 let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
                 ctx.great_person = Some(class);
-                let pct = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
-                    c6_rules::Channel::GreatPersonPointsPercent, &ctx);
+                let pct = crate::modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsPercent,
+                    &ctx,
+                );
                 gains[class as usize] += (100 + pct).max(0);
             }
         }
@@ -43,7 +66,11 @@ pub fn settle_great_people(
 
     let thresholds = world.state().gp_thresholds();
     let mut recruited = Vec::new();
-    let has_religion = world.state().players().get(actor).is_some_and(|p| p.religion.is_some());
+    let has_religion = world
+        .state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.religion.is_some());
 
     if let Some(pm) = world.player_mut(actor) {
         for class_idx in 0..GreatPersonClass::COUNT {
@@ -61,99 +88,57 @@ pub fn settle_great_people(
         }
     }
 
-    let capital_plot = world
-        .state()
-        .players()
-        .get(actor)
-        .and_then(|p| world.state().cities().get(p.capital))
-        .map(|c| c.plot);
-
+    let capital = world.state().players().get(actor).unwrap().capital;
     for class_idx in recruited {
-        let class = match class_idx {
-            0 => GreatPersonClass::General,
-            1 => GreatPersonClass::Scientist,
-            2 => GreatPersonClass::Merchant,
-            3 => GreatPersonClass::Prophet,
-            _ => GreatPersonClass::Writer,
-        };
+        use GreatPersonClass::*;
+        let class = GreatPersonClass::ALL[class_idx];
         super::ages::record(world, actor, super::ages::Moment::GreatPerson);
         world.bump_gp_threshold(class, 4000);
-        match class {
-            GreatPersonClass::Prophet => {
-                if let Some(plot) = capital_plot {
-                    let def = rules.unit(ids.great_prophet);
-                    let mp = MovementPoints::from_whole(def.base_movement as u32);
-                    world.spawn_unit(Unit {
-                        id: UnitId::NONE,
-                        owner: actor,
-                        kind: ids.great_prophet,
-                        plot,
-                        hp: Unit::MAX_HP,
-                        movement: mp,
-                        movement_start: mp,
-                        has_moved: false,
-                        attacks_remaining: 0,
-                        charges: 1,
-                        xp: 0,
-                        level: 0,
-                        promotions: Default::default(),
-                        formation: Default::default(),
-                        exit_cost: Default::default(),
-                        escort: None,
-                        fortified_turns: 0,
-                        embarked: false,
-                        standing_order: StandingOrder::None,
-                        acted_this_turn: false,
-                        religion: None,
-                    });
-                }
+        let kind = match class {
+            General => ids.great_general,
+            Prophet => ids.great_prophet,
+            Writer => ids.great_writer,
+            Artist => ids.great_artist,
+            Musician => ids.great_musician,
+            Engineer => ids.great_engineer,
+            Admiral => ids.great_admiral,
+            Scientist => {
+                world.player_mut(actor).unwrap().science_overflow += 15_000;
+                continue;
             }
-            GreatPersonClass::General => {
-                if let Some(plot) = capital_plot {
-                    let def = rules.unit(ids.great_general);
-                    let mp = MovementPoints::from_whole(def.base_movement as u32);
-                    world.spawn_unit(Unit {
-                        id: UnitId::NONE,
-                        owner: actor,
-                        kind: ids.great_general,
-                        plot,
-                        hp: Unit::MAX_HP,
-                        movement: mp,
-                        movement_start: mp,
-                        has_moved: false,
-                        attacks_remaining: 0,
-                        charges: 1,
-                        xp: 0,
-                        level: 0,
-                        promotions: Default::default(),
-                        formation: Default::default(),
-                        exit_cost: Default::default(),
-                        escort: None,
-                        fortified_turns: 0,
-                        embarked: false,
-                        standing_order: StandingOrder::None,
-                        acted_this_turn: false,
-                        religion: None,
-                    });
-                }
+            Merchant => {
+                let p = world.player_mut(actor).unwrap();
+                p.gold += 20_000;
+                p.trade_capacity = p.trade_capacity.saturating_add(1);
+                continue;
             }
-            GreatPersonClass::Scientist => {
-                if let Some(p) = world.player_mut(actor) {
-                    p.science_overflow += 15_000;
-                }
-            }
-            GreatPersonClass::Merchant => {
-                if let Some(p) = world.player_mut(actor) {
-                    p.gold += 20_000;
-                    p.trade_capacity = p.trade_capacity.saturating_add(1);
-                }
-            }
-            GreatPersonClass::Writer => {
-                if let Some(p) = world.player_mut(actor) {
-                    p.culture_overflow += 15_000;
-                    p.lifetime_culture += 15_000;
-                }
-            }
+        };
+        if let Some(plot) = world.state().cities().get(capital).map(|c| c.plot) {
+            let def = rules.unit(kind);
+            let mp = MovementPoints::from_whole(def.base_movement as u32);
+            world.spawn_unit(Unit {
+                id: UnitId::NONE,
+                owner: actor,
+                kind,
+                plot,
+                hp: Unit::MAX_HP,
+                movement: mp,
+                movement_start: mp,
+                has_moved: false,
+                attacks_remaining: 0,
+                charges: def.charges,
+                xp: 0,
+                level: 0,
+                promotions: Default::default(),
+                formation: Default::default(),
+                exit_cost: Default::default(),
+                escort: None,
+                fortified_turns: 0,
+                embarked: false,
+                standing_order: StandingOrder::None,
+                acted_this_turn: false,
+                religion: None,
+            });
         }
     }
 }

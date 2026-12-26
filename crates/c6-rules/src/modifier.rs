@@ -104,6 +104,7 @@ pub enum RuleFlag {
 pub enum ModifierOp {
     Add(i32),
     BankruptcyAmenities,
+    GreatWorks,
     AddYields(Yields),
     PerConvertedCity(Yields),
     PerFollowers(Yields, u16),
