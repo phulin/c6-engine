@@ -141,6 +141,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         let mp = MovementPoints::from_whole(2);
         let mk = |owner, plot| Unit {
             id: UnitId::NONE,
+            tribe: None,
             owner,
             kind: ids.warrior,
             plot,

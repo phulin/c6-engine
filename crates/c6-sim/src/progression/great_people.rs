@@ -148,6 +148,7 @@ pub fn settle_great_people(
             let mp = MovementPoints::from_whole(def.base_movement as u32);
             world.spawn_unit(Unit {
                 id: UnitId::NONE,
+                tribe: None,
                 owner: actor,
                 kind,
                 plot,

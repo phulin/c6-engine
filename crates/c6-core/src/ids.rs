@@ -136,6 +136,7 @@ entity_id_u32!(
     DistrictId,
     UnitId,
     TradeRouteId,
+    TribeId,
     ReligionId,
     BeliefId,
 );

@@ -313,6 +313,7 @@ impl Simulator {
                         let mut world = self.state.world_mut(&mut self.deltas);
                         world.spawn_unit(Unit {
                             id: UnitId::NONE,
+                            tribe: None,
                             owner: barb_id,
                             kind: self.stock_ids.warrior,
                             plot,

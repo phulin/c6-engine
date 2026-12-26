@@ -800,12 +800,9 @@ pub fn apply_unit_attack(
                 .get(def_id)
                 .is_some_and(|u| rules.unit(u.kind).flags.capturable_civilian);
             if is_capturable && plan.mode == AttackMode::Melee {
-                world.transfer_unit(def_id, attacker_owner);
-                world.edit_unit(def_id, |u| {
-                    u.movement = MovementPoints::ZERO;
-                    u.standing_order = StandingOrder::None;
-                });
+                crate::movement::capture_civilian(world, plan.attacker, def_id);
                 world.move_unit(plan.attacker, plan.target_plot);
+                crate::visibility::scout_discoveries(rules, world, plan.attacker);
                 return CombatOutcome {
                     attacker_strength: nums.attacker_strength,
                     defender_strength: 0,
@@ -878,6 +875,7 @@ pub fn apply_unit_attack(
                 });
                 if !remaining_enemy && world.state().city_at_plot(plan.target_plot).is_none() {
                     world.move_unit(plan.attacker, plan.target_plot);
+                    crate::visibility::scout_discoveries(rules, world, plan.attacker);
                     crate::world::barbarians::enter_camp(
                         rules,
                         world,

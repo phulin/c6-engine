@@ -160,6 +160,25 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn own_tribe(&self, id: c6_core::TribeId) -> Option<&'a c6_state::Tribe> {
+        if self.player.kind != PlayerKind::Barbarian {
+            return None;
+        }
+        self.state.tribes().get(id.index())
+    }
+
+    #[inline]
+    pub fn own_tribes(&self) -> impl Iterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
+        self.state.camps().iter().filter_map(|camp| {
+            let id = camp.tribe?;
+            Some((id, self.own_tribe(id)?))
+        })
+    }
+
+    pub fn own_unit(&self, id: UnitId) -> Option<&'a Unit> {
+        self.state.units().get(id).filter(|u| u.owner == self.actor)
+    }
+
     pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {
         self.state
             .camps()

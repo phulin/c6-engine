@@ -31,6 +31,12 @@ pub enum Delta {
     TradeRoutesChanged,
     CampsChanged,
     RegionsChanged,
+    RaidCooldownChanged {
+        target: PlayerId,
+    },
+    TribeChanged {
+        tribe: c6_core::TribeId,
+    },
     GreatPersonThresholdChanged,
     FreshWaterChanged,
     TreasuryChanged {
@@ -181,6 +187,8 @@ impl DeltaLog {
             | Delta::GameplayRngAccessed
             | Delta::MapRngAccessed
             | Delta::PolicyRngAccessed
+            | Delta::RaidCooldownChanged { .. }
+            | Delta::TribeChanged { .. }
             | Delta::RegionsChanged
             | Delta::CampsChanged => {}
             Delta::CityChanged { .. }

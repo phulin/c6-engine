@@ -203,6 +203,62 @@ fn unit_sight(
     )
 }
 
+/// Dispatch discoveries in sight order. Only the scout that made the
+/// plot visible can report it. A map rebuild must never replay sightings.
+pub(crate) fn scout_discoveries(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    unit: c6_core::UnitId,
+) {
+    let s = world.state();
+    let Some(u) = s.units().get(unit) else {
+        return;
+    };
+    let Some(id) = u.tribe else {
+        return;
+    };
+    if !s
+        .tribes()
+        .get(id.index())
+        .is_some_and(|t| t.alive && t.scout == unit)
+    {
+        return;
+    }
+    let Some(observer) = s.players().get(u.owner) else {
+        return;
+    };
+    let b = s.board();
+    let origin = u.plot;
+    let range = sight_range(rules, s, u);
+    if range == 0 {
+        return;
+    }
+    let mut sightings = crate::world::barbarians::raids::Sightings::default();
+    let mut reveal = |i: usize| {
+        if !observer.visible.contains(i) {
+            sightings.observe(s, id, PlotId::from_index(i));
+        }
+    };
+    reveal(origin.index());
+    for p in b.geometry().neighbors_raw(origin) {
+        if p.is_some() {
+            reveal(p.index());
+        }
+    }
+    if range > 1 {
+        let through = through_features(rules, s, u);
+        rays::scan::<true>(
+            b,
+            origin,
+            range,
+            elevated(rules, b, s.districts(), origin) as u8,
+            |p| rays::height(b.terrain(p), b.is_hills(p), b.feature(p), through),
+            &mut reveal,
+        );
+    }
+    sightings.apply(world, id);
+}
+
 /// A spotter can reveal the target but cannot remove intervening terrain.
 /// Observed queries use last-known elevation, even for hypothetical origins.
 /// As with sight paths, the same target may be visited along two clear rays.
@@ -492,7 +548,9 @@ pub(crate) fn single_move(
     let mut movement = None;
     for entry in entries {
         match *entry {
-            Delta::UnitChanged { .. } => {}
+            Delta::UnitChanged { .. }
+            | Delta::RaidCooldownChanged { .. }
+            | Delta::TribeChanged { .. } => {}
             Delta::UnitMoved {
                 id,
                 owner,

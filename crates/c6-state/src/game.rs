@@ -68,6 +68,10 @@ pub struct GameState {
     pub(crate) congress: crate::congress::Congress,
     pub(crate) diplomacy: DiplomacyMatrix,
     pub(crate) camps: Vec<BarbarianCamp>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tribes: Vec<crate::Tribe>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) raid_cooldowns: Vec<u32>,
     /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
     pub(crate) wonders_built: Vec<CityId>,
     pub(crate) starting_majors: u8,
@@ -110,6 +114,8 @@ impl GameState {
             congress: Default::default(),
             diplomacy: DiplomacyMatrix::default(),
             camps: Vec::new(),
+            tribes: Vec::new(),
+            raid_cooldowns: Vec::new(),
             wonders_built: vec![CityId::NONE; wonder_count],
             starting_majors: 0,
             rng: RngStreams::new(seed, map_seed),
@@ -257,6 +263,17 @@ impl GameState {
     }
 
     #[inline]
+    pub fn tribes(&self) -> &[crate::Tribe] {
+        &self.tribes
+    }
+
+    pub fn raid_allowed_turn(&self, target: PlayerId) -> u32 {
+        self.raid_cooldowns
+            .get(target.index())
+            .copied()
+            .unwrap_or(0)
+    }
+
     pub fn camps(&self) -> &[BarbarianCamp] {
         &self.camps
     }

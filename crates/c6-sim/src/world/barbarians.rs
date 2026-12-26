@@ -1,4 +1,5 @@
 //! Barbarian world mechanics. Tactical orders are issued by c6-ai.
+pub(crate) mod raids;
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
 use c6_state::{PlayerKind, WorldMut};

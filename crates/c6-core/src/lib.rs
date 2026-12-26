@@ -15,7 +15,7 @@ pub use hex::{Direction, HexCoord, HexGeometry};
 pub use ids::{
     BeliefId, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind, EntityId, GovernmentKind,
     ImprovementKind, NaturalWonderKind, PlayerId, PlotId, PolicyKind, ProjectKind, PromotionKind,
-    ReligionId, ResourceKind, TechKind, TradeRouteId, UnitId, UnitKind, WonderKind,
+    ReligionId, ResourceKind, TechKind, TradeRouteId, TribeId, UnitId, UnitKind, WonderKind,
 };
 pub use rng::{Rng, RngStreams};
 pub use store::EntityStore;

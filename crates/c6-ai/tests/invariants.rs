@@ -149,6 +149,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
         let mp = MovementPoints::from_whole(2);
         let mk = |owner, kind, plot| Unit {
             id: UnitId::NONE,
+            tribe: None,
             owner,
             kind,
             plot,
@@ -300,6 +301,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         let mp = MovementPoints::from_whole(4);
         let mk = |owner, kind, plot, charges| Unit {
             id: UnitId::NONE,
+            tribe: None,
             owner,
             kind,
             plot,

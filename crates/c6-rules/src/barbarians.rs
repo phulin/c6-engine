@@ -62,6 +62,12 @@ pub struct TribeName {
     pub number: u8,
 }
 
+/// Expansion2_GlobalParameters. The cooldown belongs to the spotted player
+/// and is shared by every camp.
+pub fn raid_delay(difficulty: Difficulty) -> u32 {
+    18u32.saturating_sub(3 * difficulty as u32)
+}
+
 impl TribeName {
     pub const NAMES_PER_KIND: u8 = 10;
 
@@ -184,6 +190,29 @@ pub struct AttackForce {
     pub interval: u16,
     /// Melee, ranged, siege and support, in recruitment order.
     pub slots: [(RecruitTag, u8); 4],
+}
+
+impl AttackForce {
+    /// XP2 AdjustForceNeeded drops slots with no trainable unit. Unit
+    /// assignment still tests tags in melee, ranged, support, siege order.
+    pub fn available(
+        mut self,
+        r: &crate::CompiledRules,
+        techs: BitMask128,
+        civics: BitMask128,
+    ) -> Self {
+        for (tag, count) in &mut self.slots {
+            if *count != 0 && r.tribe_roster.best(r, *tag, techs, civics).is_none() {
+                *count = 0;
+            }
+        }
+        self
+    }
+    pub fn slot(&self, tags: RecruitTags) -> Option<usize> {
+        [0, 1, 3, 2]
+            .into_iter()
+            .find(|&i| tags.contains(self.slots[i].0))
+    }
 }
 
 impl TribeKind {

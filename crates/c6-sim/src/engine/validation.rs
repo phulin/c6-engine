@@ -32,6 +32,20 @@ impl Simulator {
             )));
         }
         match command {
+            Command::DeliverScoutReport { scout } => {
+                crate::world::barbarians::raids::delivery(&self.state, actor, *scout)
+                    .map(Plan::DeliverScoutReport)
+                    .ok_or_else(|| CommandError::Rule("scout cannot report here".into()))
+            }
+            Command::MusterRaid { tribe, recruits } => crate::world::barbarians::raids::deficits(
+                &self.rules,
+                &self.state,
+                actor,
+                *tribe,
+                recruits,
+            )
+            .map(|needed| Plan::MusterRaid(*tribe, needed))
+            .ok_or_else(|| CommandError::Rule("invalid raid recruitment".into())),
             Command::Escort { guard, charge } => {
                 if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {
                     return Err(movement::MoveError::InvalidEscort.into());

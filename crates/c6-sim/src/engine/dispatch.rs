@@ -30,6 +30,15 @@ impl Simulator {
             Plan::Move(_) | Plan::MoveTo { .. } | Plan::Skip(_) | Plan::Fortify(_) | Plan::Swap(_)
         );
         match plan {
+            Plan::DeliverScoutReport(id) => crate::world::barbarians::raids::deliver(
+                &mut self.state.world_mut(&mut self.deltas),
+                id,
+            ),
+            Plan::MusterRaid(id, needed) => crate::world::barbarians::raids::recruit(
+                &mut self.state.world_mut(&mut self.deltas),
+                id,
+                needed,
+            ),
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::formations::apply(&mut world, merge);
@@ -57,7 +66,7 @@ impl Simulator {
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {
-                    movement::move_and_spend(&mut world, step);
+                    movement::move_and_spend(&self.rules, &mut world, step);
                     let cleared_camp = crate::world::barbarians::enter_camp(
                         &self.rules,
                         &mut world,

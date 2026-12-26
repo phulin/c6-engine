@@ -65,6 +65,7 @@ pub(super) fn take_city(
     }
     if advance {
         w.move_unit(attacker, plot);
+        crate::visibility::scout_discoveries(rules, w, attacker);
     }
     major.then_some(city)
 }

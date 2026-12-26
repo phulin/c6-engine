@@ -773,6 +773,7 @@ pub(crate) fn grant_unit(
     };
     let unit = world.spawn_unit(Unit {
         id: UnitId::NONE,
+        tribe: None,
         owner,
         kind,
         plot: spawn_plot,

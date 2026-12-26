@@ -450,6 +450,8 @@ pub struct District {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tribe: Option<c6_core::TribeId>,
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: UnitKind,
@@ -530,4 +532,6 @@ pub struct BarbarianCamp {
     pub plot: PlotId,
     pub spawned_turn: u32,
     pub turns_since_spawn: u16,
+    #[serde(default)]
+    pub tribe: Option<c6_core::TribeId>,
 }

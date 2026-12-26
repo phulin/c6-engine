@@ -295,6 +295,7 @@ pub fn generate_with_leaders(
         let mp = MovementPoints::from_whole(def.base_movement as u32);
         world.spawn_unit(Unit {
             id: UnitId::NONE,
+            tribe: None,
             owner,
             kind,
             plot,

@@ -20,6 +20,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     w.spawn_unit(Unit {
         id: UnitId::NONE,
+        tribe: None,
         owner,
         kind,
         plot: plot(x),
@@ -949,3 +950,5 @@ mod policies;
 
 #[path = "phase4/camps.rs"]
 mod camps;
+#[path = "phase4/raids.rs"]
+mod raids;

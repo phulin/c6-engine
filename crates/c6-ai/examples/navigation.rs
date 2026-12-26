@@ -60,6 +60,7 @@ fn main() {
     let mut spawn = |owner, x, y| {
         w.spawn_unit(Unit {
             id: UnitId::NONE,
+            tribe: None,
             owner,
             kind: ids.horseman,
             plot: plot(x, y),

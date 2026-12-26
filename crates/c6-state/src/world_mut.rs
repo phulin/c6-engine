@@ -6,6 +6,7 @@ mod air;
 mod player;
 pub use player::PlayerEdit;
 mod orders;
+mod tribes;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
@@ -305,6 +306,9 @@ impl<'a> WorldMut<'a> {
         let (old_owner, plot) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
+            if old != new_owner {
+                u.tribe = None;
+            }
             u.owner = new_owner;
             (old, u.plot)
         };
@@ -333,6 +337,15 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        if let Some(tribe) = unit.tribe
+            && self
+                .state
+                .tribes
+                .get(tribe.index())
+                .is_some_and(|t| t.scout == id)
+        {
+            self.edit_tribe(tribe, |t| t.report = None);
+        }
         self.take_waypoints(id);
         if !self.state.flights.is_empty() {
             self.state.flights.retain(|f| f.unit != id);
@@ -488,6 +501,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
         for p in territory {
             self.state.board.owner[p.index()] = new_owner;
@@ -522,6 +536,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
+        self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
         let city = self.state.cities.remove(city_id)?;
         self.state.parks.retain(|p| p.city != city_id);
@@ -729,6 +744,7 @@ impl<'a> WorldMut<'a> {
                 plot,
                 spawned_turn: turn,
                 turns_since_spawn: 0,
+                tribe: None,
             });
             self.deltas.push(Delta::PlotChanged { plot });
         }
@@ -736,6 +752,21 @@ impl<'a> WorldMut<'a> {
 
     pub fn remove_camp(&mut self, plot: PlotId) -> bool {
         if self.state.board.camps.remove(plot.index()) {
+            if let Some(id) = self
+                .state
+                .camps
+                .iter()
+                .find(|c| c.plot == plot)
+                .and_then(|c| c.tribe)
+            {
+                self.edit_tribe(id, |t| {
+                    t.alive = false;
+                    t.report = None;
+                    t.delivered.clear();
+                    t.muster = None;
+                    t.defender = UnitId::NONE;
+                });
+            }
             self.state.camps.retain(|c| c.plot != plot);
             self.deltas.push(Delta::PlotChanged { plot });
             true

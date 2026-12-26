@@ -390,6 +390,17 @@ pub struct StepOutcome {
     pub claimed_village: bool,
 }
 
+pub(crate) fn capture_civilian(world: &mut WorldMut<'_>, captor: UnitId, captive: UnitId) {
+    let u = world.state().units().get(captor).expect("validated captor");
+    let (owner, tribe) = (u.owner, u.tribe);
+    world.transfer_unit(captive, owner);
+    world.edit_unit(captive, |u| {
+        u.tribe = tribe;
+        u.movement = MovementPoints::ZERO;
+        u.standing_order = StandingOrder::None;
+    });
+}
+
 pub fn apply_step(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -411,11 +422,7 @@ pub fn apply_step(
         })
         .collect();
     for cid in captives {
-        world.transfer_unit(cid, actor);
-        world.edit_unit(cid, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.standing_order = StandingOrder::None;
-        });
+        capture_civilian(world, plan.unit, cid);
         outcome.captured_civilians.push(cid);
     }
 
@@ -427,15 +434,16 @@ pub fn apply_step(
             world.remove_unit(id);
         }
     }
-    move_and_spend(world, plan);
+    move_and_spend(rules, world, plan);
 
     collect_plot_rewards(rules, world, plan, actor, &mut outcome);
     outcome
 }
 
-pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
+pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     let partner = world.state().units().get(plan.unit).unwrap().escort;
     world.move_formation(plan.unit, plan.to);
+    crate::visibility::scout_discoveries(rules, world, plan.unit);
     let spend = |u: &mut c6_state::Unit| {
         if plan.triggers_zoc || plan.cost >= u.movement {
             u.movement = MovementPoints::ZERO;

@@ -96,6 +96,19 @@ pub(super) fn visit(
     height_at: impl Fn(PlotId) -> u8,
     visit: &mut impl FnMut(usize),
 ) {
+    scan::<false>(board, origin, radius, eye, height_at, visit);
+}
+
+// Unit sight visits each ring clockwise. The first step goes northeast
+// from the preceding ring's northwest corner.
+pub(super) fn scan<const ORDERED: bool>(
+    board: &Board,
+    origin: PlotId,
+    radius: u32,
+    eye: u8,
+    height_at: impl Fn(PlotId) -> u8,
+    visit: &mut impl FnMut(usize),
+) {
     let g = board.geometry();
     let range = radius.min(g.width() as u32 + g.height() as u32) as usize;
     let mut small = [EMPTY; 60];
@@ -119,9 +132,14 @@ pub(super) fn visit(
 
     let mut idx = 0;
     for r in 2..=range {
-        for (i, out) in curr[..6 * r].iter_mut().enumerate() {
-            let edge = if r <= 5 { RAYS[idx] } else { ray(r, i) };
-            idx += 1;
+        for step in 0..6 * r {
+            let i = if ORDERED {
+                (step + 5 * r + 1) % (6 * r)
+            } else {
+                step
+            };
+            let out = &mut curr[i];
+            let edge = if r <= 5 { RAYS[idx + i] } else { ray(r, i) };
             let a = prev[edge.near];
             let b = prev[edge.far];
             *out = EMPTY;
@@ -158,6 +176,7 @@ pub(super) fn visit(
                 visit(p.index());
             }
         }
+        idx += 6 * r;
         std::mem::swap(&mut prev, &mut curr);
     }
 }
