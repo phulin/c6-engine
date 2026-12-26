@@ -84,25 +84,43 @@ impl Simulator {
 
     pub(super) fn publish_sight(&mut self) {
         // 5. Refresh visibility only for players touched by deltas.
-        let dirty_vis = self
-            .runtime
-            .dirty_visibility_mask(&self.state, &self.deltas);
-        if !dirty_vis.is_empty() {
-            let movement = visibility::single_move(self.deltas.entries());
-            let mut world = self.state.world_mut(&mut self.deltas);
-            if !movement.is_some_and(|m| {
+        let (dirty_vis, memory) = self.runtime.sight_updates(&self.state, &self.deltas);
+        if dirty_vis.is_empty() && memory.is_empty() {
+            return;
+        }
+        if !memory.is_empty() {
+            let plots = &mut self.runtime.scratch.seen_changes;
+            plots.clear();
+            plots.extend(self.deltas.entries().iter().filter_map(|d| match d {
+                c6_state::Delta::PlotChanged { plot }
+                | c6_state::Delta::DistrictChanged { plot, .. } => Some(*plot),
+                _ => None,
+            }));
+        }
+        let movement = visibility::single_move(self.deltas.entries());
+        let mut world = self.state.world_mut(&mut self.deltas);
+        if !dirty_vis.is_empty()
+            && !movement.is_some_and(|m| {
                 visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, dirty_vis, m)
-            }) {
-                visibility::refresh_player_mask(
-                    &self.rules,
-                    &mut world,
-                    &mut self.runtime,
-                    dirty_vis,
-                );
-            }
-            if self.verify_runtime {
-                visibility::verify_sight(&self.rules, &self.state, &self.runtime, dirty_vis);
-            }
+            })
+        {
+            visibility::refresh_player_mask(&self.rules, &mut world, &mut self.runtime, dirty_vis);
+        }
+        if !memory.is_empty() {
+            visibility::refresh_memory(
+                &self.rules,
+                &mut world,
+                memory,
+                &self.runtime.scratch.seen_changes,
+            );
+        }
+        if self.verify_runtime {
+            visibility::verify_sight(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                c6_core::BitMask64(dirty_vis.0 | memory.0),
+            );
         }
     }
 

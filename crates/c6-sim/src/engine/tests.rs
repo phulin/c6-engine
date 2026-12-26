@@ -208,3 +208,60 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
     );
 }
+
+#[test]
+fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
+    use c6_core::{EntityId, PlotId, RouteTier};
+    let mut sim = Simulator::new_stock(MatchConfig {
+        seed: 42,
+        map_seed: 42,
+        profile: MapProfile::DuelPangaea,
+        major_players: 2,
+        city_states: 1,
+        barbarians: false,
+        tribal_villages: false,
+        turn_limit: 50,
+    })
+    .with_runtime_verification(true);
+    let actor = PlayerId::new(0);
+    let p = sim.state.players().get(actor).unwrap();
+    let seen = PlotId::from_index(p.visible.iter_ones().next().unwrap());
+    let hidden = PlotId::from_index(
+        (0..sim.state.board().plot_count())
+            .find(|&i| !p.visible.contains(i))
+            .unwrap(),
+    );
+    let memory = p.remembered[hidden.index()];
+    let before = sim.runtime.sight_paths.clone();
+    let mut world = sim.state.world_mut(&mut sim.deltas);
+    world.set_route(seen, RouteTier::Railroad);
+    world.set_route(hidden, RouteTier::Modern);
+    let (paths, update) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
+    assert!(paths.is_empty());
+    assert!(update.contains(actor.index()));
+    sim.publish_sight();
+    assert_eq!(sim.runtime.sight_paths, before);
+    let p = sim.state.players().get(actor).unwrap();
+    assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
+    assert_eq!(p.remembered[hidden.index()], memory);
+    sim.deltas.clear();
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_feature(hidden, c6_rules::Feature::Woods);
+    let (paths, update) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
+    assert!(update.is_empty());
+    assert_eq!(paths.count() as usize, sim.state.players().len());
+    sim.publish_sight();
+    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    cold.state
+        .world_mut(&mut cold.deltas)
+        .set_route(seen, RouteTier::Ancient);
+    let (paths, update) = cold.runtime.sight_updates(&cold.state, &cold.deltas);
+    assert!(paths.contains(actor.index()));
+    assert!(update.is_empty());
+    cold.publish_sight();
+    assert_eq!(
+        cold.state.players().get(actor).unwrap().remembered[seen.index()].route,
+        RouteTier::Ancient
+    );
+}

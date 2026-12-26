@@ -108,6 +108,8 @@ pub enum Delta {
         owner: PlayerId,
         plot: PlotId,
     },
+    /// Terrain, features or a district changed the height of a sight ray.
+    SightGeometryChanged,
     PlotChanged {
         plot: PlotId,
     },
@@ -235,7 +237,9 @@ impl DeltaLog {
             Delta::DiplomacyChanged { .. } => {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
             }
-            Delta::SightChanged { .. } | Delta::PlayerResearchChanged { .. } => {
+            Delta::SightGeometryChanged
+            | Delta::SightChanged { .. }
+            | Delta::PlayerResearchChanged { .. } => {
                 self.dirty
                     .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }

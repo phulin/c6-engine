@@ -4,7 +4,7 @@
 //! strictly via `WorldMut`'s `DeltaLog`. Cloning `GameState` never leaks
 //! runtime tracking state, and `verify_matches_rebuild` checks equivalence in O(N).
 
-use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
+use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
@@ -12,6 +12,7 @@ pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) spotted: Vec<UnitId>,
+    pub(crate) seen_changes: Vec<PlotId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
     pub(crate) detection_buf: BitSet,
@@ -24,6 +25,7 @@ impl SearchScratch {
             paths: Default::default(),
             opening: Vec::new(),
             spotted: Vec::new(),
+            seen_changes: Vec::new(),
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
             detection_buf: BitSet::new(plot_count),
@@ -202,14 +204,42 @@ impl SimRuntime {
         state: &GameState,
         deltas: &DeltaLog,
     ) -> c6_core::BitMask64 {
+        let (paths, memory) = self.sight_updates(state, deltas);
+        BitMask64(paths.0 | memory.0)
+    }
+
+    /// Only changes to sight sources and obstructions need path updates.
+    /// A change to ownership or infrastructure also updates the memory of
+    /// stationary observers who can see the affected tile.
+    pub(crate) fn sight_updates(
+        &self,
+        state: &GameState,
+        deltas: &DeltaLog,
+    ) -> (BitMask64, BitMask64) {
         if !deltas.dirty().has(DirtyMask::VISIBILITY) {
-            return c6_core::BitMask64::EMPTY;
+            return (BitMask64::EMPTY, BitMask64::EMPTY);
         }
+        let mut memory = BitMask64::EMPTY;
         let mut all = false;
         let mut mask = c6_core::BitMask64::EMPTY;
         for &d in deltas.entries() {
             match d {
-                Delta::FullRebuild | Delta::PlotChanged { .. } | Delta::DistrictChanged { .. } => {
+                Delta::PlotChanged { plot } | Delta::DistrictChanged { plot, .. } => {
+                    for (id, player) in state.players().iter() {
+                        if player.alive && player.visible.contains(plot.index()) {
+                            if self
+                                .sight_paths
+                                .get(id.index())
+                                .is_none_or(|paths| paths.len() != self.plot_count)
+                            {
+                                mask.insert(id.index());
+                            } else {
+                                memory.insert(id.index());
+                            }
+                        }
+                    }
+                }
+                Delta::FullRebuild | Delta::SightGeometryChanged => {
                     all = true;
                     break;
                 }
@@ -260,6 +290,7 @@ impl SimRuntime {
                 }
             }
         }
-        crate::visibility::recipients(state, mask)
+        let paths = crate::visibility::recipients(state, mask);
+        (paths, BitMask64(memory.0 & !paths.0))
     }
 }

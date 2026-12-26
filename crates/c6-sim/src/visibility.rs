@@ -652,6 +652,27 @@ pub(crate) fn refresh_move(
     true
 }
 
+/// Visibility itself is unchanged for these players. Preserve the old
+/// snapshot under fog, and apply each observer's resource reveal rules.
+pub(crate) fn refresh_memory(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    observers: BitMask64,
+    plots: &[PlotId],
+) {
+    for i in observers.iter_ones() {
+        let player = PlayerId::from_index(i);
+        world.update_player_sight(player, |p, b, districts| {
+            for &plot in plots {
+                if p.visible.contains(plot.index()) {
+                    p.remembered[plot.index()] = snapshot(rules, b, districts, Some(p), plot);
+                }
+            }
+        });
+        detect_contacts(rules, world, player);
+    }
+}
+
 /// Full refresh for structural changes and fresh runtimes.
 pub fn refresh_player_mask(
     rules: &CompiledRules,

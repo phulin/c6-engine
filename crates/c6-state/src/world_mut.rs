@@ -556,6 +556,7 @@ impl<'a> WorldMut<'a> {
                 && self.state.board.district[d.plot.index()] == did
             {
                 self.state.board.district[d.plot.index()] = DistrictId::NONE;
+                self.deltas.push(Delta::SightGeometryChanged);
             }
         }
         self.detach_city(city_id, city.owner);
@@ -577,6 +578,9 @@ impl<'a> WorldMut<'a> {
         district.id = id;
         let city_id = district.city;
         let plot = district.plot;
+        if district.completed {
+            self.deltas.push(Delta::SightGeometryChanged);
+        }
         let inserted = self.state.districts.insert(district);
         debug_assert_eq!(id, inserted);
         self.state.board.district[plot.index()] = id;
@@ -598,7 +602,11 @@ impl<'a> WorldMut<'a> {
         if let Some(d) = self.state.districts.get_mut(id) {
             let city = d.city;
             let plot = d.plot;
+            let height = (d.kind, d.completed);
             f(d);
+            if height != (d.kind, d.completed) {
+                self.deltas.push(Delta::SightGeometryChanged);
+            }
             if d.pillaged {
                 self.destroy_base(Base::Aerodrome(id));
             }
@@ -660,11 +668,13 @@ impl<'a> WorldMut<'a> {
         } else {
             self.state.board.hills.remove(i);
         }
+        self.deltas.push(Delta::SightGeometryChanged);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
         self.state.board.feature[plot.index()] = feature;
+        self.deltas.push(Delta::SightGeometryChanged);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
