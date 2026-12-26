@@ -147,23 +147,23 @@ impl NpcAiState {
         {
             return false;
         }
-        let eligible = |u: &Unit| {
+        let eligible = |state: &NpcAiState, u: &Unit| {
             !u.movement.is_zero()
                 && u.hp >= Unit::MAX_HP / 2
-                && !self.activation.done.contains(&u.id)
+                && state.activation.available(u.id)
                 && matches!(
                     targets
                         .orders
                         .get(u.id.index())
-                        .and_then(|&i| self.operations.get(i)),
+                        .and_then(|&i| state.operations.get(i)),
                     Some(Scout { report: None, .. })
                 )
         };
-        if !v.owned_units().any(|(_, u)| eligible(u)) {
+        if !v.owned_units().any(|(_, u)| eligible(self, u)) {
             return false;
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let danger = q.take_movement_danger_for(eligible);
+        let danger = q.take_observed_influence();
         let occupied = v
             .owned_units()
             .map(|(_, u)| u.plot)
@@ -171,18 +171,7 @@ impl NpcAiState {
             .collect::<Vec<_>>();
         let mut reserved = std::mem::take(&mut self.activation.exploration);
         for (id, u) in v.owned_units() {
-            if u.movement.is_zero()
-                || u.hp < Unit::MAX_HP / 2
-                || !self.activation.available(id)
-                || !matches!(
-                    targets
-                        .orders
-                        .get(id.index())
-                        .and_then(|&i| self.operations.get(i)),
-                    Some(Scout { report: None, .. })
-                )
-                || reserved.pass != 0 && q.in_enemy_zone_of_control(id)
-            {
+            if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
             let goal = destination(

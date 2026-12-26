@@ -324,6 +324,18 @@ impl<'a> PlayerView<'a> {
         self.state.units().get(id).filter(|u| u.owner == self.actor)
     }
 
+    /// Only the two currently owned participants may identify a
+    /// barbarian capture order. No foreign positions are disclosed.
+    pub fn own_barbarian_captures(
+        &self,
+    ) -> impl Iterator<Item = c6_state::game::BarbarianCapture> + '_ {
+        self.state.barbarian_captures().iter().copied().filter(|c| {
+            self.player.kind == PlayerKind::Barbarian
+                && self.own_unit(c.civilian).is_some()
+                && self.own_unit(c.captor).is_some()
+        })
+    }
+
     pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {
         self.state
             .camps()

@@ -243,3 +243,58 @@ impl NpcAiState {
         }
     }
 }
+
+impl NpcAiState {
+    /// Barbarian Found City runs Protect Unit alongside the return move.
+    /// A threatened messenger at 25% damage or more shelters first. Save
+    /// the pending finish so a checkpoint after the move cannot repeat it.
+    pub(in crate::npc) fn protect_report(
+        &mut self,
+        v: &PlayerView<'_>,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
+        if let Some((unit, to)) = self.activation.sheltered.take()
+            && let Some(u) = v.own_unit(unit)
+            && u.plot == to
+            && !u.movement.is_zero()
+        {
+            let def = v.rules().unit(u.kind);
+            return Some(Command::Movement(
+                if def.is_combat() && def.domain == Domain::Land {
+                    MovementOrder::FortifyUnit { unit }
+                } else {
+                    MovementOrder::SkipUnit { unit }
+                },
+            ));
+        }
+        let mut reporters = v
+            .own_tribes()
+            .filter_map(|(id, t)| {
+                t.report?;
+                v.own_unit(t.scout).filter(|u| {
+                    u.tribe == Some(id)
+                        && u.hp <= Unit::MAX_HP * 3 / 4
+                        && !u.movement.is_zero()
+                        && self.activation.available(u.id)
+                })
+            })
+            .peekable();
+        reporters.peek()?;
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let danger = q.take_observed_influence();
+        let result = reporters.find_map(|u| {
+            if danger[u.plot.index()] == 0 {
+                return None;
+            }
+            let to = workers::safest_plot(v, u, &mut q, &danger, &[])?;
+            let cmd = movement(v, u, q.take_path_to(u.id, to)?)?;
+            Some((u.id, to, cmd))
+        });
+        *scratch = q.into_scratch(Some(danger));
+        let (unit, to, cmd) = result?;
+        self.activation.replan();
+        self.activation.done.push(unit);
+        self.activation.sheltered = Some((unit, to));
+        Some(cmd)
+    }
+}

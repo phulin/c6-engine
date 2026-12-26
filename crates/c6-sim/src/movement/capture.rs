@@ -75,6 +75,15 @@ fn replace_as(
         tribe,
     );
     w.record_capture(id, previous.owner);
+    if r.unit(previous.kind).formation == c6_rules::FormationClass::Civilian
+        && convert.is_none()
+        && w.state()
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+    {
+        w.record_barbarian_capture(id, captor);
+    }
     placed(w, id);
     w.edit_unit(id, |u| {
         if previous.charges > 0 {

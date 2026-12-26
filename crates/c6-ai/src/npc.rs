@@ -13,7 +13,7 @@ mod raids;
 pub use raids::RaidPhase;
 mod tactics;
 pub(crate) mod value;
-pub use tactics::Activation;
+pub use tactics::{Activation, Captive};
 
 use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};
 use c6_sim::Command;
@@ -87,6 +87,8 @@ pub struct NpcAiState {
     pub savings: Vec<production::Savings>,
     #[serde(default)]
     pub observations: Vec<Sighting>,
+    #[serde(default)]
+    pub captives: Vec<Captive>,
 }
 
 #[derive(Debug, Default)]
@@ -150,7 +152,7 @@ impl NpcDriver {
         }
 
         if kind == PlayerKind::Barbarian
-            && let Some(command) = self.state.tribe_command(view)
+            && let Some(command) = self.state.tribe_command(view, &mut self.barbarian)
         {
             return command;
         }
@@ -211,41 +213,9 @@ impl NpcAiState {
     fn plan(&mut self, view: &PlayerView<'_>) {
         use NpcOperation::*;
         let actor = view.actor();
-        self.operations.retain_mut(|op| match op {
-            Scout {
-                owner, unit, camp, ..
-            } => {
-                *owner != actor
-                    || view
-                        .own_unit(*unit)
-                        .and_then(|u| u.tribe)
-                        .and_then(|id| view.own_tribe(id))
-                        .is_some_and(|t| t.alive && t.camp == *camp && t.scout == *unit)
-            }
-            RaidCity {
-                owner,
-                target_city,
-                target_plot,
-                units,
-                ..
-            } if *owner == actor => {
-                units.retain(|uid| {
-                    view.own_unit(*uid).is_some_and(|u| {
-                        u.tribe.is_none_or(|id| {
-                            view.own_tribe(id)
-                                .and_then(|t| t.expedition.as_ref())
-                                .is_some_and(|e| {
-                                    e.target.city == *target_city && e.members.contains(uid)
-                                })
-                        })
-                    })
-                });
-                !units.is_empty()
-                    && (!view.is_visible(*target_plot)
-                        || view
-                            .iter_visible_foreign_cities()
-                            .any(|c| c.id == *target_city && view.is_at_war(c.owner)))
-            }
+        // The tribe phase also runs after each command, including a
+        // transfer or release between steps. Keep one validation path.
+        self.operations.retain(|op| match op {
             DefendHome { owner, .. }
             | Garrison { owner, .. }
             | Relief { owner, .. }
@@ -254,45 +224,6 @@ impl NpcAiState {
         });
         if view.player().kind != PlayerKind::Barbarian {
             homeland::plan(view, &mut self.operations, &mut self.observations);
-            return;
-        }
-        for (unit, u) in view.owned_units() {
-            let Some(tribe) = u.tribe.and_then(|id| view.own_tribe(id)) else {
-                continue;
-            };
-            if !tribe.alive || tribe.scout != unit {
-                continue;
-            }
-            let camp = tribe.camp;
-            if self.order(unit).is_none() {
-                self.operations.push(Scout {
-                    owner: actor,
-                    unit,
-                    camp,
-                    report: tribe.report.map(|r| (r.city, r.plot)),
-                });
-            }
-        }
-        for camp in view.own_camps() {
-            let units = view
-                .owned_units()
-                .filter(|(id, u)| {
-                    self.order(*id).is_none()
-                        && view.distance(u.plot, camp) <= 2
-                        && u.tribe.is_none_or(|id| {
-                            view.own_tribe(id)
-                                .is_some_and(|t| t.alive && t.camp == camp)
-                        })
-                })
-                .map(|(id, _)| id)
-                .collect::<Vec<_>>();
-            if !units.is_empty() {
-                self.operations.push(DefendHome {
-                    owner: actor,
-                    home_plot: camp,
-                    units,
-                });
-            }
         }
     }
 }

@@ -1,9 +1,12 @@
 //! Standard barbarian reports and raid recruitment. Only the driver assigns
 //! controllers. The simulator validates deliveries and reinforcement orders.
 use super::{NpcAiState, NpcOperation::*};
-use c6_core::{TribeId, UnitId};
+use c6_core::{PlotId, TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
-use c6_sim::{Command, movement::SpatialQueries};
+use c6_sim::{
+    Command,
+    movement::{SpatialQueries, SpatialScratch},
+};
 use c6_sim::{MovementOrder, RaidOrder};
 use c6_state::{Expedition, ExpeditionProgress, ScoutReport, Tribe};
 use c6_view::PlayerView;
@@ -54,8 +57,23 @@ impl RaidPhase {
     }
 }
 
+/// Patrols request their own tribe's camp. A camp can also have an
+/// unaffiliated garrison already on the site. Defending that tile gives
+/// it no claim on a nearby camp or on another tribe's expedition.
+fn home(v: &PlayerView<'_>, u: &c6_state::Unit) -> Option<PlotId> {
+    if let Some(id) = u.tribe {
+        let t = v.own_tribe(id)?;
+        return (t.alive && t.scout != u.id).then_some(t.camp);
+    }
+    (v.rules().unit(u.kind).is_combat() && v.own_camps().any(|p| p == u.plot)).then_some(u.plot)
+}
+
 impl NpcAiState {
-    pub(super) fn tribe_command(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+    pub(super) fn tribe_command(
+        &mut self,
+        v: &PlayerView<'_>,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
         // An eliminated member or a captured target can invalidate a
         // batch between *steps*, including after a mid-turn checkpoint.
         let mut changed = false;
@@ -63,7 +81,9 @@ impl NpcAiState {
             // A naval scout can be recruited by a raid. A new sighting
             // temporarily hands control to the report operation. Release
             // that controller immediately on delivery, even mid-activation.
-            if let Scout { owner, unit, .. } = op
+            if let Scout {
+                owner, unit, camp, ..
+            } = op
                 && *owner == v.actor()
             {
                 let active = v
@@ -71,6 +91,7 @@ impl NpcAiState {
                     .and_then(|u| v.own_tribe(u.tribe?))
                     .is_some_and(|t| {
                         t.alive
+                            && t.camp == *camp
                             && t.scout == *unit
                             && (t.report.is_some()
                                 || !t
@@ -81,8 +102,21 @@ impl NpcAiState {
                 changed |= !active;
                 return active;
             }
+            if let DefendHome {
+                owner,
+                home_plot,
+                units,
+            } = op
+                && *owner == v.actor()
+            {
+                let n = units.len();
+                units.retain(|&id| v.own_unit(id).and_then(|u| home(v, u)) == Some(*home_plot));
+                changed |= n != units.len();
+                return !units.is_empty();
+            }
             let RaidCity {
                 owner,
+                target_plot,
                 target_city,
                 units,
                 ..
@@ -93,6 +127,14 @@ impl NpcAiState {
             if *owner != v.actor() {
                 return true;
             }
+            if v.is_visible(*target_plot)
+                && !v
+                    .iter_visible_foreign_cities()
+                    .any(|c| c.id == *target_city && v.is_at_war(c.owner))
+            {
+                changed = true;
+                return false;
+            }
             let n = units.len();
             units.retain(|&id| {
                 v.own_unit(id).is_some_and(|u| {
@@ -100,7 +142,9 @@ impl NpcAiState {
                         v.own_tribe(tribe)
                             .and_then(|t| t.expedition.as_ref())
                             .is_some_and(|e| {
-                                e.target.city == *target_city && e.members.contains(&id)
+                                e.target.city == *target_city
+                                    && e.target.plot == *target_plot
+                                    && e.members.contains(&id)
                             })
                     })
                 })
@@ -110,6 +154,12 @@ impl NpcAiState {
         });
         if changed {
             self.activation.replan();
+        }
+        if let Some(cmd) = self.protect_report(v, scratch) {
+            return Some(cmd);
+        }
+        if let Some(cmd) = self.escort_captives(v, scratch) {
+            return Some(cmd);
         }
         if let Some(cmd) = self.protect_expedition(v, true) {
             return Some(cmd);
@@ -228,7 +278,34 @@ impl NpcAiState {
                 recruits,
             }));
         }
+        if !self.activation.planned {
+            self.restore_homes(v);
+        }
         None
+    }
+
+    /// RequestCampLocation follows the unit's original tribe even far
+    /// outside the patrol radius. A refounded camp is a different tribe.
+    fn restore_homes(&mut self, v: &PlayerView<'_>) {
+        for (id, u) in v.owned_units() {
+            let Some(camp) = home(v, u) else { continue };
+            if self.order(id).is_some() {
+                continue;
+            }
+            let actor = v.actor();
+            let existing=self.operations.iter_mut().find(|op| {
+                matches!(op, DefendHome{owner,home_plot,..} if *owner==actor && *home_plot==camp)
+            });
+            if let Some(DefendHome { units, .. }) = existing {
+                units.push(id);
+            } else {
+                self.operations.push(DefendHome {
+                    owner: actor,
+                    home_plot: camp,
+                    units: vec![id],
+                });
+            }
+        }
     }
 
     fn assign(

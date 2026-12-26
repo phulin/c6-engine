@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 84;
+pub const SNAPSHOT_VERSION: u32 = 85;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -93,12 +93,22 @@ pub enum MomentKey {
     RailroadConnection,
 }
 
+/// AI_EVENT_UNIT_CAPTURED carries these identities even if one
+/// participant has already moved away by the next command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BarbarianCapture {
+    pub civilian: UnitId,
+    pub captor: UnitId,
+    pub origin: PlotId,
+}
+
 /// Arrival order is gameplay state. A civilian arriving after a support unit
 /// must remain second even if its ID precedes the support unit's ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Placements {
     serial: u64,
     arrivals: Vec<u64>,
+    pub(crate) barbarian_captures: Vec<BarbarianCapture>,
     pub(crate) captured_from: Vec<(UnitId, PlayerId)>,
 }
 
@@ -426,6 +436,10 @@ impl GameState {
 
     pub fn arrival_order(&self, id: UnitId) -> u64 {
         self.placements.arrivals[id.index()]
+    }
+
+    pub fn barbarian_captures(&self) -> &[BarbarianCapture] {
+        &self.placements.barbarian_captures
     }
 
     /// The pre-capture owner recorded when a replacement unit was created.

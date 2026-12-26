@@ -4,6 +4,8 @@ use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
 mod field;
 pub(super) use attacks::defensive_strike;
+mod captives;
+pub use captives::Captive;
 mod expedition;
 mod exploration;
 mod operations;
@@ -25,7 +27,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
     pub(super) key: Option<(u32, PlayerId)>,
-    planned: bool,
+    pub(super) planned: bool,
     // Reversed for pop(). A step is valid only from its expected origin.
     steps: Vec<(UnitId, PlotId, PlotId)>,
     // Sparse routes keyed by the number of steps left after popping.
@@ -52,6 +54,8 @@ pub struct Activation {
     exploration: exploration::Exploration,
     #[serde(default)]
     coastal_follow_up: Option<(UnitId, PlotId)>,
+    #[serde(default)]
+    sheltered: Option<(UnitId, PlotId)>,
 }
 
 impl Activation {
@@ -70,6 +74,7 @@ impl Activation {
         self.done.clear();
         self.sheltered.clear();
         self.exploration.reset();
+        self.sheltered = None;
         self.coastal_follow_up = None;
         self.rampage_complete = false;
         self.follow_up = None;

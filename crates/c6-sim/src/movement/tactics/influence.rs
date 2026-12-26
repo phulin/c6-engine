@@ -14,6 +14,14 @@ impl SpatialQueries<'_> {
         out
     }
 
+    /// Detach the scratch buffer for an observed planning pass. Return
+    /// it with into_scratch after the last destination has been selected.
+    pub fn take_observed_influence(&mut self) -> Vec<u16> {
+        let mut out = std::mem::take(&mut self.scratch.danger);
+        self.observed_influence_into(&mut out);
+        out
+    }
+
     pub fn observed_influence_into(&mut self, out: &mut Vec<u16>) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let g = s.board().geometry();

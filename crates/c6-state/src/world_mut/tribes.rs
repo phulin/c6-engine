@@ -4,6 +4,40 @@ use c6_core::TribeId;
 use c6_rules::barbarians::TribeName;
 
 impl WorldMut<'_> {
+    pub fn record_barbarian_capture(&mut self, civilian: UnitId, captor: UnitId) {
+        let Some(u) = self.state.units.get(civilian) else {
+            return;
+        };
+        let owner = u.owner;
+        if self
+            .state
+            .units
+            .get(captor)
+            .is_none_or(|g| g.owner != owner)
+        {
+            return;
+        }
+        self.state
+            .placements
+            .barbarian_captures
+            .push(crate::game::BarbarianCapture {
+                civilian,
+                captor,
+                origin: u.plot,
+            });
+        self.deltas.push(Delta::UnitChanged {
+            id: civilian,
+            owner,
+        });
+    }
+
+    pub(super) fn forget_capture(&mut self, id: UnitId) {
+        self.state
+            .placements
+            .barbarian_captures
+            .retain(|c| c.civilian != id && c.captor != id);
+    }
+
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
         if !self.state.board.camps.contains(plot.index()) {
             self.state.board.camps.insert(plot.index());

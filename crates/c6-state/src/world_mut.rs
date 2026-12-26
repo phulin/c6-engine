@@ -320,6 +320,7 @@ impl<'a> WorldMut<'a> {
             self.leave_tribe(tribe, id);
         }
         if old_owner != new_owner {
+            self.forget_capture(id);
             self.clear_unit_grants(id);
             self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
@@ -364,6 +365,7 @@ impl<'a> WorldMut<'a> {
         let unit = self.state.units.remove(id)?;
         self.clear_unit_grants(id);
         self.release_archaeologist(id);
+        self.forget_capture(id);
         self.state
             .placements
             .captured_from

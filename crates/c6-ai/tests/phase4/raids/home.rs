@@ -1,0 +1,261 @@
+use super::*;
+use c6_ai::npc::NpcOperation;
+fn target(city: CityId) -> ScoutReport {
+    ScoutReport {
+        city,
+        plot: plot(3),
+        owner: A,
+        difficulty: Difficulty::Prince,
+    }
+}
+fn restore(ai: &NpcDriver) -> NpcDriver {
+    NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
+}
+
+#[test]
+fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
+    for hp in [75, 76] {
+        let (mut sim, scout) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            found(w, B, 22);
+            let (t, scout) = camp(w, 14, 13);
+            spawn(w, A, stock_rules().1.warrior, 12);
+            w.edit_unit(scout, |u| u.hp = hp);
+            w.edit_tribe(t, |t| t.report = Some(target(city)));
+            scout
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = choose(&sim, &mut ai);
+        if hp == 76 {
+            assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+            continue;
+        }
+        assert!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==scout),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+        assert!(sim.state().tribes()[0].report.is_some());
+        let mut restored = restore(&ai);
+        let next = choose(&sim, &mut ai);
+        assert_eq!(choose(&resume(sim.snapshot()), &mut restored), next);
+        assert_eq!(ai.state(), restored.state());
+        if !sim.state().units().get(scout).unwrap().movement.is_zero() {
+            assert_eq!(
+                next,
+                Command::Movement(MovementOrder::FortifyUnit { unit: scout })
+            );
+        }
+    }
+}
+
+#[test]
+fn sea_messenger_returns_by_water_for_an_inland_city_report() {
+    let (mut sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        for x in 10..13 {
+            w.set_terrain(plot(x), Terrain::Coast, false)
+        }
+        w.place_camp(plot(13), 1);
+        let t = w
+            .start_tribe(
+                plot(13),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, stock_rules().1.galley, 10);
+        w.edit_unit(scout, |u| u.tribe = Some(t));
+        w.edit_tribe(t, |t| {
+            t.scout = scout;
+            t.report = Some(target(city));
+        });
+        scout
+    });
+    let mut ai = NpcDriver::new();
+    for _ in 0..2 {
+        if sim.state().units().get(scout).unwrap().plot == plot(12) {
+            break;
+        }
+        let cmd = choose(&sim, &mut ai);
+        sim.execute(C, cmd).unwrap();
+    }
+    assert_eq!(sim.state().units().get(scout).unwrap().plot, plot(12));
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().tribes()[0].delivered[0].plot, plot(3));
+}
+
+#[test]
+fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
+    let (sim, (city, unit)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (t, _) = camp(w, 16, 17);
+        let unit = spawn(w, C, stock_rules().1.warrior, 7);
+        w.edit_unit(unit, |u| u.tribe = Some(t));
+        w.edit_tribe(t, |t| {
+            t.expedition = Some(c6_state::Expedition {
+                target: target(city),
+                assault: false,
+                members: vec![unit],
+                progress: c6_state::ExpeditionProgress::Recruited,
+            })
+        });
+        (city, unit)
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    assert!(
+        ai.state()
+            .operations
+            .iter()
+            .any(|op| matches!(op,NpcOperation::RaidCity{units,..} if units.contains(&unit)))
+    );
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    let _ = choose(&resume(s.clone()), &mut ai);
+    let has_home = |ai: &NpcDriver| {
+        ai.state().operations.iter().any(|op|matches!(op,NpcOperation::DefendHome{home_plot,units,..} if *home_plot==plot(16)&&units.contains(&unit)))
+    };
+    assert!(has_home(&ai));
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    assert!(w.remove_camp(stock_rules().0, plot(16)));
+    camp(&mut w, 16, 15);
+    let _ = choose(&resume(s), &mut ai);
+    assert!(!has_home(&ai));
+}
+
+fn capture() -> (Simulator, UnitId, UnitId) {
+    let ids = stock_rules().1;
+    let (mut sim, guard) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        found(w, A, 3);
+        found(w, B, 22);
+        let (t, _) = camp(w, 12, 13);
+        let guard = spawn(w, C, ids.warrior, 8);
+        w.edit_unit(guard, |u| u.tribe = Some(t));
+        spawn(w, A, ids.builder, 9);
+        for x in 8..=12 {
+            let p = plot(x);
+            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+            w.remember_plot(C, p, m);
+        }
+        guard
+    });
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: guard,
+            to: plot(9),
+        }),
+    )
+    .unwrap();
+    let event = sim.state().barbarian_captures()[0];
+    assert_eq!((event.captor, event.origin), (guard, plot(9)));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .own_barbarian_captures()
+            .count(),
+        0
+    );
+    (sim, guard, event.civilian)
+}
+
+#[test]
+fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() {
+    let (sim, guard, charge) = capture();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_unit(guard, |u| u.movement = MovementPoints::from_whole(2));
+    let other = spawn(&mut w, C, stock_rules().1.warrior, 8);
+    let t = w.state().units().get(guard).unwrap().tribe;
+    w.edit_unit(other, |u| u.tribe = t);
+    let mut swapped = resume(s);
+    swapped
+        .execute(
+            C,
+            Command::Movement(MovementOrder::SwapUnits {
+                first: guard,
+                second: other,
+            }),
+        )
+        .unwrap();
+    let mut s = swapped.snapshot();
+    assert_eq!(s.units().get(other).unwrap().plot, plot(9));
+    let sim = resume(s.clone());
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_ne!(
+        cmd,
+        Command::Movement(MovementOrder::Escort {
+            guard: other,
+            charge
+        })
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .own_barbarian_captures()
+            .next()
+            .unwrap()
+            .captor,
+        guard
+    );
+    s.world_mut(&mut log).transfer_unit(guard, B);
+    assert!(s.barbarian_captures().is_empty());
+    let _ = choose(&resume(s), &mut ai);
+    assert!(ai.state().captives.is_empty());
+}
+
+#[test]
+fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
+    let (sim, guard, charge) = capture();
+    let mut ai = NpcDriver::new();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    for unit in [guard, charge] {
+        s.world_mut(&mut log).edit_unit(unit, |u| {
+            u.movement = MovementPoints::from_whole(2);
+            u.has_moved = false;
+            u.acted_this_turn = false;
+        });
+    }
+    let mut sim = resume(s);
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::Escort { guard, charge })
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = choose(&sim, &mut ai);
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().units().get(charge).unwrap().plot, plot(11));
+    let mut restored = restore(&ai);
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(cmd, choose(&resume(sim.snapshot()), &mut restored));
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::BreakEscort { unit: charge })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut s = sim.snapshot();
+    let next = s.turn() + 1;
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(next);
+    w.edit_unit(charge, |u| u.movement = MovementPoints::from_whole(2));
+    let mut sim = resume(s);
+    let cmd = choose(&sim, &mut ai);
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().units().get(charge).unwrap().plot, plot(12));
+}
