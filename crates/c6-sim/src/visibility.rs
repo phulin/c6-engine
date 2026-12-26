@@ -223,17 +223,32 @@ fn detect_contacts(world: &mut WorldMut<'_>, pid: PlayerId) {
         if known.contains(owner.index()) {
             continue;
         }
-        if other.units.iter().any(|&id| {
-            state
-                .units()
-                .get(id)
-                .is_some_and(|u| visible.contains(u.plot.index()))
-        }) || other
-            .cities
-            .iter()
-            .filter_map(|&id| state.cities().get(id))
-            .flat_map(|city| &city.territory)
-            .any(|&plot| visible.contains(plot.index()) && state.board().owner(plot) == Some(owner))
+        // Contact is bilateral even when the stationary observer has
+        // greater range. Its own sight counts need no recomputation.
+        let seen_by_other = other.alive
+            && state
+                .players()
+                .get(pid)
+                .unwrap()
+                .units
+                .iter()
+                .filter_map(|&id| state.units().get(id))
+                .any(|u| other.visible.contains(u.plot.index()));
+        if seen_by_other
+            || other.units.iter().any(|&id| {
+                state
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| visible.contains(u.plot.index()))
+            })
+            || other
+                .cities
+                .iter()
+                .filter_map(|&id| state.cities().get(id))
+                .flat_map(|city| &city.territory)
+                .any(|&plot| {
+                    visible.contains(plot.index()) && state.board().owner(plot) == Some(owner)
+                })
         {
             contacts.insert(owner.index());
         }

@@ -56,7 +56,8 @@ pub(crate) struct Navigation {
     open: BitMask64,
     portals: Vec<Vec<PlotId>>,
     terrain_min: u32,
-    pub(super) min_edge_cost_q8: u32,
+    max_span: u32,
+    land_span: Vec<u32>,
 }
 
 fn components(
@@ -112,7 +113,8 @@ impl Navigation {
         if self.tiles != fresh.tiles
             || self.sites != fresh.sites
             || self.sources != fresh.sources
-            || self.land != fresh.land
+            || (self.actor.is_some()
+                && (self.land != fresh.land || self.land_span != fresh.land_span))
             || self.sea != fresh.sea
             || self.terrain_min != fresh.terrain_min
         {
@@ -125,7 +127,7 @@ impl Navigation {
                 || self.portals != fresh.portals
                 || self.open != fresh.open
                 || self.war != fresh.war
-                || self.min_edge_cost_q8 != fresh.min_edge_cost_q8)
+                || self.max_span != fresh.max_span)
         {
             return Err("actor navigation indexes drifted".into());
         }
@@ -185,7 +187,7 @@ impl Navigation {
                 observer.filter(|_| matches!(view, NavView::Observed(_)) && self.tiles.is_empty());
             self.tiles.resize(len, TileNav::unknown());
             self.sites.resize(len, Site::default());
-            self.min_edge_cost_q8 = Mp::ONE.q8();
+            self.terrain_min = Mp::ONE.q8();
             let all = 0..if sparse.is_some() { 0 } else { len };
             for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
                 let p = PlotId::from_index(i);
@@ -262,7 +264,7 @@ impl Navigation {
                 };
                 let old = self.tiles[i];
                 topology |= tile.land() != old.land() || tile.sea() != old.sea();
-                self.min_edge_cost_q8 = self.min_edge_cost_q8.min(tile.minimum().q8());
+                self.terrain_min = self.terrain_min.min(tile.minimum().q8());
                 self.tiles[i] = tile;
                 self.sites[i] = site;
                 if site.tile || site.adjacent || site.tunnel {
@@ -273,14 +275,18 @@ impl Navigation {
                 self.land.clear();
                 self.sea.clear();
             }
-            self.terrain_min = self.min_edge_cost_q8;
             self.view = Some(view);
             self.actor = None;
         }
         if self.actor == Some(actor) {
             return Some(());
         }
-        self.min_edge_cost_q8 = self.terrain_min;
+        // Portal destinations depend on the observer and border access.
+        if !self.portals.is_empty() {
+            self.land.clear();
+            self.land_span.clear();
+        }
+        self.max_span = 0;
         self.actor = Some(actor);
         self.open = BitMask64::EMPTY;
         self.war = BitMask64::EMPTY;
@@ -356,6 +362,7 @@ impl Navigation {
             }
         }
         if tunnels {
+            self.land.clear();
             self.connect_tunnels(g, &observer.unwrap_or(s.players().get(actor)?).discovered);
         } else {
             self.portals.clear();
@@ -406,15 +413,13 @@ impl Navigation {
                         && discovered.contains(n.index())
                     {
                         self.portals[p.index()].push(n);
+                        self.max_span = self.max_span.max(g.distance(p, n));
                     }
                 }
             }
         }
         self.entrances = entrances;
         self.seen = seen;
-        if self.portals.iter().any(|v| !v.is_empty()) {
-            self.min_edge_cost_q8 = 0;
-        }
     }
     fn allowed(&self, p: PlotId) -> bool {
         self.sites[p.index()]
@@ -436,6 +441,59 @@ impl Navigation {
             &mut self.pending,
             TileNav::land,
         );
+        if self.max_span == 0 {
+            return;
+        }
+        // Weak connectivity is conservative for directed exits. A one-way
+        // link may permit a search but must never reject a legal route.
+        fn root(parent: &mut [u32], mut x: u32) -> u32 {
+            while parent[x as usize] != x {
+                let p = parent[x as usize];
+                parent[x as usize] = parent[p as usize];
+                x = parent[x as usize];
+            }
+            x
+        }
+        let mut parent: Vec<u32> = (0..=self.tiles.len() as u32).collect();
+        for (i, exits) in self.portals.iter().enumerate() {
+            if self.land[i] == 0 {
+                continue;
+            }
+            for p in exits {
+                let a = root(&mut parent, self.land[i]);
+                let b = root(&mut parent, self.land[p.index()]);
+                parent[a.max(b) as usize] = a.min(b);
+            }
+        }
+        for label in &mut self.land {
+            *label = root(&mut parent, *label);
+        }
+        self.land_span.resize(parent.len(), 0);
+        for (i, exits) in self.portals.iter().enumerate() {
+            let span = &mut self.land_span[self.land[i] as usize];
+            for &p in exits {
+                *span = (*span).max(g.distance(PlotId::from_index(i), p));
+            }
+        }
+    }
+
+    /// A tunnel crossing always spends two full MP. Divide by its maximum
+    /// hex displacement to obtain a per-hex lower bound in this component.
+    pub(super) fn minimum(&self, profile: &UnitMoveProfile, start: PlotId) -> u32 {
+        if self.max_span == 0 || profile.lead.domain != Domain::Land {
+            return self.terrain_min;
+        }
+        let span =
+            if profile.lead.can_embark || self.land.is_empty() || self.land[start.index()] == 0 {
+                self.max_span
+            } else {
+                self.land_span[self.land[start.index()] as usize]
+            };
+        if span == 0 {
+            self.terrain_min
+        } else {
+            self.terrain_min.min(Mp::from_whole(2).q8() / span)
+        }
     }
     fn label_sea(&mut self, g: &HexGeometry) {
         components(
@@ -461,7 +519,7 @@ impl Navigation {
                 }
                 &self.sea
             }
-            Domain::Land if profile.lead.can_embark || self.min_edge_cost_q8 == 0 => {
+            Domain::Land if profile.lead.can_embark => {
                 return !self.tiles[to.index()].blocked();
             }
             Domain::Land => {

@@ -10,6 +10,7 @@ use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
+    pub(crate) spotted: Vec<UnitId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
     pub contacts: Vec<(PlayerId, PlayerId)>,
@@ -19,6 +20,7 @@ impl SearchScratch {
     pub fn new(plot_count: usize) -> Self {
         Self {
             paths: Default::default(),
+            spotted: Vec::new(),
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
             contacts: Vec::with_capacity(8),
@@ -149,11 +151,17 @@ impl SimRuntime {
 
     #[inline]
     pub fn visible_units<'a>(&'a self, visible: &'a BitSet) -> impl Iterator<Item = UnitId> + 'a {
-        self.occupied.intersection(visible).flat_map(|i| self.units_at(PlotId::from_index(i)))
+        self.occupied
+            .intersection(visible)
+            .flat_map(|i| self.units_at(PlotId::from_index(i)))
     }
 
     /// Also check the populated, rules-dependent navigation layers.
-    pub fn verify_navigation(&self, rules: &c6_rules::CompiledRules, state: &GameState) -> Result<(), String> {
+    pub fn verify_navigation(
+        &self,
+        rules: &c6_rules::CompiledRules,
+        state: &GameState,
+    ) -> Result<(), String> {
         self.nav.verify(rules, state)
     }
 
@@ -183,7 +191,11 @@ impl SimRuntime {
 
     /// Collect a 64-bit mask of players whose visibility needs refresh from a batch of deltas.
     /// Zero heap allocations.
-    pub fn dirty_visibility_mask(&self, state: &GameState, deltas: &DeltaLog) -> c6_core::BitMask64 {
+    pub fn dirty_visibility_mask(
+        &self,
+        state: &GameState,
+        deltas: &DeltaLog,
+    ) -> c6_core::BitMask64 {
         if !deltas.dirty().has(DirtyMask::VISIBILITY) {
             return c6_core::BitMask64::EMPTY;
         }

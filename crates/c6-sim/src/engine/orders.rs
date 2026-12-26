@@ -6,13 +6,11 @@ use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_state::{StandingOrder, Unit, game::Waypoint};
 
 impl Simulator {
-    fn prepare_segment(
-        &self,
-        mut cursor: Unit,
-        steps: &[Waypoint],
-        segment: &mut Vec<StepPlan>,
-    ) -> bool {
+    fn prepare_segment(&self, unit: Unit, steps: &[Waypoint], segment: &mut Vec<StepPlan>) -> bool {
         segment.clear();
+        let Ok(mut cursor) = movement::formation_cursor(&self.state, unit) else {
+            return false;
+        };
         for &waypoint in steps.iter().rev() {
             if waypoint.turn > self.state.turn()
                 || waypoint.plot.index() >= self.state.board().plot_count()
@@ -59,6 +57,18 @@ impl Simulator {
         false
     }
 
+    fn visible_enemies(&self, actor: PlayerId) -> impl Iterator<Item = UnitId> + '_ {
+        let observer = self.state.players().get(actor).unwrap();
+        self.runtime
+            .visible_units(&observer.visible)
+            .filter(move |&id| {
+                self.state
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| self.state.is_at_war(actor, u.owner))
+            })
+    }
+
     pub(super) fn advance_unit_move_to(
         &mut self,
         actor: PlayerId,
@@ -85,6 +95,9 @@ impl Simulator {
             steps.clear();
         }
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
+        let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
+        spotted.clear();
+        spotted.extend(self.visible_enemies(actor));
         let mut retry = false;
         let mut complete = false;
         loop {
@@ -146,7 +159,9 @@ impl Simulator {
                 continue;
             }
             retry = false;
+            let mut interrupted = false;
             for &step in &segment {
+                let start = self.deltas.entries().len();
                 steps.pop();
                 let outcome = movement::apply_step(
                     &self.rules,
@@ -154,6 +169,22 @@ impl Simulator {
                     &self.runtime,
                     step,
                 );
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                // Reveal every crossed footprint, including transit-only
+                // friendly stacks. Never strand a formation on a stack.
+                let displacement = crate::visibility::single_move(&self.deltas.entries()[start..]);
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if !displacement.is_some_and(|m| {
+                    crate::visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, m)
+                }) {
+                    crate::visibility::refresh_player_mask(
+                        &self.rules,
+                        &mut world,
+                        &mut self.runtime,
+                        c6_core::BitMask64::bit(actor.index()),
+                    );
+                }
+                interrupted |= self.visible_enemies(actor).any(|id| !spotted.contains(&id));
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 events.push(GameEvent::UnitMoved {
                     unit,
@@ -173,7 +204,12 @@ impl Simulator {
                     });
                 }
             }
+            if interrupted {
+                complete = true;
+                break;
+            }
         }
+        self.runtime.scratch.spotted = spotted;
         self.runtime.scratch.segment = segment;
         let mut world = self.state.world_mut(&mut self.deltas);
         if complete {

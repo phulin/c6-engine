@@ -356,7 +356,29 @@ fn prepare_directed_step(
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    prepare_from(rules, state, runtime, unit, to, swapping)
+    let cursor = formation_cursor(state, *unit)?;
+    prepare_from(rules, state, runtime, &cursor, to, swapping)
+}
+
+/// The entire formation spends the same cost on each edge. The least
+/// remaining movement therefore stays the limiting budget through a stack.
+pub(crate) fn formation_cursor(
+    state: &GameState,
+    mut unit: c6_state::Unit,
+) -> Result<c6_state::Unit, MoveError> {
+    if let Some(id) = unit.escort {
+        let other = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
+        if other.escort != Some(unit.id) || other.plot != unit.plot {
+            return Err(MoveError::InvalidEscort);
+        }
+        unit.has_moved |= other.has_moved
+            || other.movement != other.movement_start
+            || unit.movement != unit.movement_start;
+        unit.movement = unit.movement.min(other.movement);
+        unit.movement_start = unit.movement_start.min(other.movement_start);
+        unit.exit_cost = unit.exit_cost.max(other.exit_cost);
+    }
+    Ok(unit)
 }
 
 pub(crate) fn prepare_from(
@@ -389,17 +411,6 @@ pub(crate) fn prepare_from(
     } else {
         MovementPoints::MAX
     };
-    if let Some(id) = unit.escort {
-        let other = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
-        let full = if other.has_moved {
-            MovementPoints::MAX
-        } else {
-            other.movement_start
-        };
-        if !other.movement.can_enter(step.cost, full) {
-            return Err(MoveError::InsufficientMovement);
-        }
-    }
     if !unit.movement.can_enter(step.cost, allowance) {
         return Err(MoveError::InsufficientMovement);
     }

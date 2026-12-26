@@ -458,3 +458,168 @@ fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
     };
     assert_eq!(travel(false), travel(true));
 }
+
+#[test]
+fn move_to_stops_at_new_enemy_and_clears_the_route() {
+    let ids = stock_rules().1;
+    for stacked in [false, true] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            corridor(w);
+            found(w, A, 1);
+            found(w, B, 20);
+            w.set_war(A, B, true);
+            spawn(w, B, ids.warrior, if stacked { 8 } else { 6 });
+            if stacked {
+                spawn(w, A, ids.warrior, 5);
+            }
+            spawn(w, A, ids.horseman, 3)
+        });
+        // Only the newly revealed enemy interrupts. A unit seen by a
+        // stationary ally before this order does not.
+        sim.execute(
+            A,
+            Command::MoveTo {
+                unit,
+                destination: plot(10),
+            },
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        assert_eq!(u.plot, plot(if stacked { 6 } else { 4 }));
+        assert_eq!(u.standing_order, StandingOrder::None);
+        assert!(u.movement > Mp::ZERO);
+        assert!(
+            serde_json::to_value(sim.state())
+                .unwrap()
+                .get("waypoints")
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
+    let (r, ids) = stock_rules();
+    let spyglass = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "spyglass")
+        .unwrap()
+        .kind;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        found(w, B, 18);
+        let observer = spawn(w, B, ids.scout, 8);
+        w.edit_unit(observer, |u| {
+            u.promotions.insert(spyglass.index());
+        });
+        spawn(w, A, ids.scout, 3)
+    });
+    sim.execute(A, Command::MoveUnit { unit, to: plot(4) })
+        .unwrap();
+    assert!(!sim.state().diplomacy().has_met(A, B));
+    sim.execute(A, Command::MoveUnit { unit, to: plot(5) })
+        .unwrap();
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .is_visible(plot(8))
+    );
+    assert!(sim.state().diplomacy().has_met(A, B));
+    assert!(sim.state().diplomacy().has_met(B, A));
+}
+
+#[test]
+fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
+    let (r, ids) = stock_rules();
+    let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        for y in 0..8 {
+            w.set_terrain(PlotId::new(y * 24 + 9), Terrain::Mountain, false);
+        }
+        for x in 3..=6 {
+            w.set_terrain(plot(x), Terrain::Mountain, false);
+            if x == 3 || x == 6 {
+                w.set_improvement(plot(x), ids.mountain_tunnel);
+            }
+        }
+        spawn(w, A, ids.warrior, 2);
+        spawn(w, A, ids.warrior, 7);
+        spawn(w, A, ids.warrior, 11)
+    });
+    let mut rt = SimRuntime::rebuild(sim.state());
+    let path = route(r, sim.state(), &mut rt, unit, plot(21), NavView::Actual, 16).unwrap();
+    assert_eq!(path.len(), 10);
+    rt.verify_navigation(r, sim.state()).unwrap();
+    assert!(
+        route(
+            r,
+            sim.state(),
+            &mut rt,
+            unit,
+            plot(1),
+            NavView::Actual,
+            usize::MAX
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn escort_transit_is_atomic_when_only_the_lead_can_pay_the_second_edge() {
+    let ids = stock_rules().1;
+    for hill in [false, true] {
+        let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+            corridor(w);
+            spawn(w, A, ids.settler, 1);
+            spawn(w, B, ids.settler, 19);
+            w.set_terrain(plot(5), Terrain::Grassland, hill);
+            spawn(w, A, ids.warrior, 4);
+            let guard = spawn(w, A, ids.horseman, 3);
+            let charge = spawn(w, A, ids.builder, 3);
+            w.link_escort(guard, charge);
+            // Simulate an asymmetric remaining allowance after a restore.
+            w.edit_unit(guard, |u| {
+                u.movement = Mp::from_whole(4);
+                u.movement_start = u.movement;
+            });
+            (guard, charge)
+        });
+        sim.execute(
+            A,
+            Command::MoveTo {
+                unit: guard,
+                destination: plot(5),
+            },
+        )
+        .unwrap();
+        for id in [guard, charge] {
+            assert_eq!(
+                sim.state().units().get(id).unwrap().plot,
+                plot(if hill { 3 } else { 5 })
+            );
+        }
+    }
+}
+
+#[test]
+fn already_visible_enemy_does_not_interrupt_a_new_order() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        found(w, A, 1);
+        found(w, B, 19);
+        w.set_war(A, B, true);
+        spawn(w, B, ids.warrior, 8);
+        spawn(w, A, ids.builder, 7);
+        spawn(w, A, ids.horseman, 3)
+    });
+    sim.execute(
+        A,
+        Command::MoveTo {
+            unit,
+            destination: plot(7),
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(7));
+}

@@ -334,14 +334,13 @@ pub(super) fn run<const SINGLE: bool>(
     {
         return false;
     }
-    let mut remaining = u.movement;
-    let mut fresh = !u.has_moved && remaining == u.movement_start;
-    if let Some(other) = u.escort.and_then(|id| state.units().get(id)) {
-        remaining = remaining.min(other.movement);
-        fresh &= !other.has_moved && other.movement == other.movement_start;
-    }
+    let Ok(cursor) = super::formation_cursor(state, *u) else {
+        return false;
+    };
+    let remaining = cursor.movement;
+    let fresh = !cursor.has_moved && remaining == cursor.movement_start;
     let maximum = profile.maximum();
-    let mut min_edge = nav.min_edge_cost_q8;
+    let mut min_edge = nav.minimum(&profile, start);
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
     }
@@ -370,7 +369,7 @@ pub(super) fn run<const SINGLE: bool>(
             plot: start,
             turn: 0,
             remaining,
-            exit_cost: u.exit_cost,
+            exit_cost: cursor.exit_cost,
             embarked: u.embarked,
             tunnel: false,
             can_stop: true,
