@@ -97,9 +97,17 @@ pub fn settle_city_activation(
     let mut pop_changed = credit_food(world, city_id, delta_food);
 
     // (c) Border expansion.
+    let border_pct = modifiers::sum_i32(
+        rules,
+        world.state(),
+        TargetKind::City,
+        Channel::BorderGrowthPercent,
+        &EvalContext::for_city(owner, city_id),
+    );
+    let border_culture = yields.culture.max(0) * (100 + border_pct) / 100;
     let mut expand_border = false;
     world.edit_city(city_id, |c| {
-        c.culture_stored = c.culture_stored.saturating_add(yields.culture.max(0));
+        c.culture_stored = c.culture_stored.saturating_add(border_culture);
         let cost = border_culture_cost_hundredths(c.culture_border_count);
         if c.culture_stored >= cost {
             c.culture_stored -= cost;

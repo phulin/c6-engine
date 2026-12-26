@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 pub enum ModifierSource {
     Global,
     Policy(PolicyKind),
+    Belief(c6_core::BeliefId, crate::BeliefKind),
     Government(GovernmentKind),
     Building(BuildingKind),
     District(DistrictKind),
@@ -65,10 +66,19 @@ pub enum Channel {
     UnitAbilities = 22,
     AirSlots = 23,
     SpreadCharges = 24,
+    BorderGrowthPercent = 25,
+    HolySiteAdjacency = 26,
+    FaithPurchaseDiscount = 27,
+    PressureRange = 28,
+    PressurePercent = 29,
+    TheologicalStrength = 30,
+    DistrictAdjacencyPercent = 31,
+    HolySiteProductionPercent = 32,
+    SpreadStrength = 33,
 }
 
 impl Channel {
-    pub const COUNT: usize = 25;
+    pub const COUNT: usize = 34;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -88,6 +98,9 @@ pub enum RuleFlag {
 pub enum ModifierOp {
     Add(i32),
     AddYields(Yields),
+    PerConvertedCity(Yields),
+    PerFollowers(Yields, u16),
+    PerWonder(Yields),
     AddPercent(i32),
     SetFlag(RuleFlag),
 }
@@ -101,6 +114,7 @@ pub enum Predicate {
     GoldenDedication(crate::Dedication),
     Builder,
     Settler,
+    MilitaryUnit,
     HasGovernor,
     SpecialtyDistricts(u8),
     ProducingWalls,
@@ -117,6 +131,13 @@ pub enum Predicate {
     HasCivic(CivicKind),
     Terrain(Terrain),
     Feature(Feature),
+    Improvement(c6_core::ImprovementKind),
+    ImprovedResource(crate::ResourceClass),
+    RiverHolySite,
+    NoSpecialtyDistrict,
+    DistrictRole(crate::DistrictRole),
+    FollowsFoundedReligion,
+    ForeignCityFollowingReligion,
     Hills,
     UnitDomain(Domain),
     UnitClass(UnitClass),
@@ -178,6 +199,9 @@ impl CompiledModifiers {
         };
 
         push(ModifierSource::Global, &rules.global_modifiers);
+        for belief in &rules.beliefs {
+            push(ModifierSource::Belief(belief.id, belief.kind), &belief.modifiers);
+        }
         for p in &rules.policies {
             push(ModifierSource::Policy(p.kind), &p.modifiers);
         }

@@ -91,6 +91,10 @@ pub enum Command {
         trader: UnitId,
         destination: CityId,
     },
+    EvangelizeBelief {
+        apostle: UnitId,
+        belief: BeliefId,
+    },
     FoundPantheon {
         belief: BeliefId,
     },
@@ -311,6 +315,7 @@ pub(super) enum Plan {
         origin: CityId,
         destination: CityId,
     },
+    Evangelize(UnitId, BeliefId, c6_core::ReligionId),
     FoundPantheon(BeliefId),
     FoundReligion {
         prophet: UnitId,

@@ -9,6 +9,7 @@ mod units;
 mod structures;
 mod governance;
 mod promotions;
+mod beliefs;
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;

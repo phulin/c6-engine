@@ -301,9 +301,17 @@ impl Simulator {
                     destination,
                 );
             }
+            Plan::Evangelize(apostle, belief, rel) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::evangelize(&self.rules, &mut world, rel, apostle, belief);
+            }
             Plan::FoundPantheon(belief) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 progression::religion::apply_found_pantheon(&mut world, actor, belief);
+                if let Some(kind) = self.rules.belief(belief).free_unit {
+                    let city = world.state().players().get(actor).unwrap().capital;
+                    economy::grant_unit(&self.rules, &mut world, &self.runtime, city, kind);
+                }
             }
             Plan::FoundReligion {
                 prophet,
@@ -670,6 +678,15 @@ impl Simulator {
                     destination: *destination,
                 })
             }
+            Command::EvangelizeBelief { apostle, belief } => progression::religion::can_evangelize(
+                &self.rules,
+                &self.state,
+                actor,
+                *apostle,
+                *belief,
+            )
+            .map(|r| Plan::Evangelize(*apostle, *belief, r))
+            .map_err(|m| CommandError::Rule(m.into())),
             Command::FoundPantheon { belief } => {
                 progression::religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
                     .map_err(|m| CommandError::Rule(m.into()))?;

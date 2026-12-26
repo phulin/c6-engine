@@ -438,6 +438,10 @@ pub struct Religion {
     pub holy_city: CityId,
     pub founder_belief: BeliefId,
     pub follower_belief: BeliefId,
+    #[serde(default)]
+    pub worship: Option<BeliefId>,
+    #[serde(default)]
+    pub enhancer: Option<BeliefId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

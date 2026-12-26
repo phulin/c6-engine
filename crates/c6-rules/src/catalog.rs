@@ -519,61 +519,14 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, 3);
     let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, 4);
 
-    // --- Beliefs (Pantheons, Founder, Follower) ---
-    let mut add_belief = |key: &str, name: &str, kind: BeliefKind, yields: Yields, combat: i32| {
-        let id = c6_core::BeliefId::new(r.beliefs.len() as u32);
-        r.beliefs.push(BeliefDef {
-            id,
-            key: key.into(),
-            name: name.into(),
-            kind,
-            yields,
-            combat_bonus: combat,
-        });
-        id
-    };
-    let belief_religious_settlements = add_belief(
-        "religious_settlements",
-        "Religious Settlements",
-        BeliefKind::Pantheon,
-        Yields::whole(0, 0, 0, 0, 1, 0),
-        0,
-    );
-    let belief_fertility_rites = add_belief(
-        "fertility_rites",
-        "Fertility Rites",
-        BeliefKind::Pantheon,
-        Yields::whole(1, 0, 0, 0, 0, 0),
-        0,
-    );
-    let belief_god_of_craftsmen = add_belief(
-        "god_of_craftsmen",
-        "God of Craftsmen",
-        BeliefKind::Pantheon,
-        Yields::whole(0, 1, 0, 0, 0, 1),
-        0,
-    );
-    let belief_tithe = add_belief(
-        "tithe",
-        "Tithe",
-        BeliefKind::Founder,
-        Yields::whole(0, 0, 3, 0, 0, 0),
-        0,
-    );
-    let belief_choral_music = add_belief(
-        "choral_music",
-        "Choral Music",
-        BeliefKind::Follower,
-        Yields::whole(0, 0, 0, 0, 2, 0),
-        0,
-    );
-    let belief_work_ethic = add_belief(
-        "work_ethic",
-        "Work Ethic",
-        BeliefKind::Follower,
-        Yields::whole(0, 2, 0, 0, 0, 0),
-        0,
-    );
+    crate::beliefs::populate(&mut r);
+    let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
+    let belief_religious_settlements = belief("religious_settlements");
+    let belief_fertility_rites = belief("fertility_rites");
+    let belief_god_of_craftsmen = belief("god_of_craftsmen");
+    let belief_tithe = belief("tithe");
+    let belief_choral_music = belief("choral_music");
+    let belief_work_ethic = belief("work_ethic");
 
     let ids = StockIds {
         settler,

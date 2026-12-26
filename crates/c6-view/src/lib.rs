@@ -474,6 +474,11 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    pub fn evangelizable_beliefs(&self, apostle: UnitId) -> impl Iterator<Item = BeliefId> + '_ {
+        self.rules.beliefs.iter().map(|b|b.id).filter(move |&id|
+            progression::religion::can_evangelize(self.rules,self.state,self.actor,apostle,id).is_ok())
+    }
+
     pub fn available_pantheons(&self) -> Vec<BeliefId> {
         if self.player.pantheon.is_some()
             || self.player.faith < progression::religion::PANTHEON_FAITH_COST

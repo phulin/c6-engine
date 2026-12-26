@@ -257,6 +257,8 @@ pub enum BeliefKind {
     Pantheon = 0,
     Founder = 1,
     Follower = 2,
+    Worship = 3,
+    Enhancer = 4,
 }
 
 #[repr(u8)]
@@ -304,8 +306,9 @@ pub struct BeliefDef {
     pub key: String,
     pub name: String,
     pub kind: BeliefKind,
-    pub yields: Yields,
-    pub combat_bonus: i32,
+    pub free_unit: Option<UnitKind>,
+    pub worship_building: Option<BuildingKind>,
+    pub modifiers: Vec<ModifierDef>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -401,7 +404,7 @@ impl UnitDef {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DistrictRole {
     General, Center, Campus, HolySite, CommercialHub, Harbor, IndustrialZone, TheaterSquare, Encampment,
     Aerodrome, Canal, Dam, Aqueduct, Government, Spaceport,

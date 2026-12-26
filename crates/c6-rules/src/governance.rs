@@ -239,6 +239,20 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "medina_quarter" => vec![effect(City, Housing, SpecialtyDistricts(3), Add(2))],
         "liberalism" => vec![effect(City, Amenities, SpecialtyDistricts(2), Add(1))],
         "new_deal" => vec![effect(City, Amenities, SpecialtyDistricts(3), Add(2)), effect(City, Housing, SpecialtyDistricts(3), Add(4))],
+        "natural_philosophy" | "scripture" | "town_charters" | "naval_infrastructure" | "craftsmen" | "aesthetics" | "five_year_plan" | "economic_union" | "sports_media" => {
+            use crate::DistrictRole as Role;
+            let roles: &[Role] = match key {
+                "natural_philosophy" => &[Role::Campus],
+                "scripture" => &[Role::HolySite],
+                "town_charters" => &[Role::CommercialHub],
+                "naval_infrastructure" => &[Role::Harbor],
+                "craftsmen" => &[Role::IndustrialZone],
+                "five_year_plan" => &[Role::Campus, Role::IndustrialZone],
+                "economic_union" => &[Role::CommercialHub, Role::Harbor],
+                _ => &[Role::TheaterSquare],
+            };
+            roles.iter().map(|&role| effect(City, DistrictAdjacencyPercent, DistrictRole(role), AddPercent(100))).collect()
+        }
         "praetorium" => vec![effect(City, LoyaltyPerTurn, HasGovernor, Add(2))],
         "logistics" => vec![effect(Unit, MovementAllowance, FriendlyTerritory, Add(1))],
         _ => Vec::new(),

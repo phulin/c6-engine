@@ -4,7 +4,7 @@ use super::{GameEvent, Simulator};
 use crate::modifiers::EvalContext;
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
 use c6_core::EntityId;
-use c6_core::{CityId, MovementPoints, PlayerId, UnitId, Yields};
+use c6_core::{CityId, MovementPoints, PlayerId, UnitId};
 use c6_rules::{Channel, Domain, TargetKind};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
@@ -407,7 +407,13 @@ impl Simulator {
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
             }
-            let mut total = Yields::ZERO;
+            let mut total = modifiers::sum_yields(
+                &self.rules,
+                &self.state,
+                TargetKind::Player,
+                Channel::YieldFlat,
+                &EvalContext::for_player(actor),
+            );
             let mut bldg_maint = 0i32;
             for &cid in &cities {
                 total += economy::city_yields(&self.rules, &self.state, cid);
@@ -486,7 +492,7 @@ impl Simulator {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::settle_influence_with_rules(&self.rules, &mut world, actor);
-                progression::religion::settle_passive_pressure(&mut world, actor);
+                progression::religion::settle_pressure(&self.rules, &mut world, actor);
                 progression::great_people::settle_great_people(
                     &self.rules,
                     self.stock_ids,

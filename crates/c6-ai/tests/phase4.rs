@@ -912,3 +912,6 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
             .any(|roll| expected(roll).min(walls as i32) == actual));
     }
 }
+
+#[path = "phase4/faith.rs"]
+mod faith;

@@ -74,6 +74,32 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
     };
     match source {
         ModifierSource::Global => true,
+        ModifierSource::Belief(id, kind) => {
+            use c6_rules::BeliefKind::*;
+            let founded = || player.religion.and_then(|rid| state.religions().get(rid));
+            let local = || {
+                ctx.city
+                    .and_then(|cid| state.cities().get(cid))
+                    .and_then(|c| c.majority_religion())
+                    .and_then(|rid| state.religions().get(rid))
+            };
+            match kind {
+                Pantheon => player.pantheon == Some(id),
+                Founder => founded().is_some_and(|r| r.founder_belief == id),
+                Follower => local().is_some_and(|r| r.follower_belief == id),
+                Worship => local().is_some_and(|r| r.worship == Some(id)),
+                Enhancer if ctx.combat.is_some() => {
+                    founded().is_some_and(|r| r.enhancer == Some(id))
+                }
+                Enhancer => ctx
+                    .unit
+                    .and_then(|u| state.units().get(u))
+                    .and_then(|u| u.religion)
+                    .and_then(|rid| state.religions().get(rid))
+                    .or_else(local)
+                    .is_some_and(|r| r.enhancer == Some(id)),
+            }
+        }
         ModifierSource::Policy(kind) => player.has_policy(kind),
         ModifierSource::Government(kind) => player.government == kind,
         ModifierSource::Building(kind) => ctx
@@ -114,48 +140,155 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
-        Predicate::Age(age) => state.players().get(ctx.player).is_some_and(|p| p.age == *age),
-        Predicate::GoldenDedication(d) => state.players().get(ctx.player)
+        Predicate::Age(age) => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.age == *age),
+        Predicate::GoldenDedication(d) => state
+            .players()
+            .get(ctx.player)
             .is_some_and(|p| p.age.is_golden() && p.dedications.contains(*d as usize)),
-        Predicate::Builder | Predicate::Settler => ctx.target_unit_kind
-            .or_else(||ctx.unit.and_then(|id|state.units().get(id)).map(|u|u.kind))
+        Predicate::Builder | Predicate::Settler => ctx
+            .target_unit_kind
+            .or_else(|| {
+                ctx.unit
+                    .and_then(|id| state.units().get(id))
+                    .map(|u| u.kind)
+            })
             .is_some_and(|kind| {
                 let flags = rules.unit(kind).flags;
-                if matches!(pred, Predicate::Builder) { flags.can_improve } else { flags.can_found_city }
+                if matches!(pred, Predicate::Builder) {
+                    flags.can_improve
+                } else {
+                    flags.can_found_city
+                }
             }),
-        Predicate::FriendlyTerritory => ctx.plot.is_some_and(|p| state.board().owner(p) == Some(ctx.player)),
-        Predicate::HasGovernor => ctx.city.is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),
-        Predicate::SpecialtyDistricts(n) => ctx.city.and_then(|id|state.cities().get(id)).is_some_and(|c| {
-            c.districts.iter().filter_map(|&id|state.districts().get(id))
-                .filter(|d|d.completed && !d.pillaged && rules.district(d.kind).specialty)
-                .take(*n as usize).count() == *n as usize
-        }),
-        Predicate::ProducingWalls | Predicate::WonderEraAtMost(_) => ctx.city
-            .and_then(|id|state.cities().get(id)).and_then(|c|c.active_order())
-            .is_some_and(|order| match (pred,order.item) {
-                (Predicate::ProducingWalls, c6_state::ProductionItem::Building(k)) => rules.building(k).outer_defense_hp > 0,
-                (Predicate::WonderEraAtMost(era), c6_state::ProductionItem::Wonder{kind,..}) => rules.wonder(kind).era <= *era,
+        Predicate::FriendlyTerritory => ctx
+            .plot
+            .is_some_and(|p| state.board().owner(p) == Some(ctx.player)),
+        Predicate::HasGovernor => ctx
+            .city
+            .is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),
+        Predicate::SpecialtyDistricts(n) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                c.districts
+                    .iter()
+                    .filter_map(|&id| state.districts().get(id))
+                    .filter(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
+                    .take(*n as usize)
+                    .count()
+                    == *n as usize
+            }),
+        Predicate::ProducingWalls | Predicate::WonderEraAtMost(_) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .and_then(|c| c.active_order())
+            .is_some_and(|order| match (pred, order.item) {
+                (Predicate::ProducingWalls, c6_state::ProductionItem::Building(k)) => {
+                    rules.building(k).outer_defense_hp > 0
+                }
+                (
+                    Predicate::WonderEraAtMost(era),
+                    c6_state::ProductionItem::Wonder { kind, .. },
+                ) => rules.wonder(kind).era <= *era,
                 _ => false,
             }),
-        Predicate::SpreadsReligion => ctx.unit.and_then(|id| state.units().get(id))
+        Predicate::SpreadsReligion => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
             .is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
-        Predicate::CityPowered => ctx.city.and_then(|id| state.cities().get(id))
+        Predicate::CityPowered => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
             .is_some_and(|c| c.power_demand > 0 && c.power_supplied >= c.power_demand),
-        Predicate::Formation(rank) => ctx.unit.and_then(|id| state.units().get(id))
+        Predicate::Formation(rank) => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
             .is_some_and(|u| u.formation == *rank),
-        Predicate::ResourceShortage => ctx.unit.and_then(|id| state.units().get(id))
-            .is_some_and(|u| {
-                let def = rules.unit(u.kind);
-                def.resource_upkeep > 0 && def.prereq_resource.is_some_and(|res| {
-                    state.players().get(u.owner).is_some_and(|p| p.shortages.contains(res.index()))
+        Predicate::Improvement(kind) => ctx.plot.is_some_and(|plot| {
+            state.board().improvement(plot) == Some(*kind)
+                && !state.board().is_improvement_pillaged(plot)
+        }),
+        Predicate::ImprovedResource(class) => ctx.plot.is_some_and(|plot| {
+            let b = state.board();
+            b.improvement(plot).is_some()
+                && !b.is_improvement_pillaged(plot)
+                && b.resource(plot).is_some_and(|id| {
+                    let res = rules.resource(id);
+                    res.class == *class
+                        && res.reveal_tech.is_none_or(|t| {
+                            state
+                                .players()
+                                .get(ctx.player)
+                                .is_some_and(|p| p.has_tech(t))
+                        })
                 })
+        }),
+        Predicate::MilitaryUnit => ctx
+            .target_unit_kind
+            .is_some_and(|k| rules.unit(k).is_combat()),
+        Predicate::NoSpecialtyDistrict => {
+            !predicate_matches(rules, state, ctx, &Predicate::SpecialtyDistricts(1))
+        }
+        Predicate::RiverHolySite => {
+            ctx.city
+                .and_then(|id| state.cities().get(id))
+                .is_some_and(|c| {
+                    c.districts
+                        .iter()
+                        .filter_map(|&id| state.districts().get(id))
+                        .any(|d| {
+                            d.completed
+                                && !d.pillaged
+                                && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+                                && state.board().has_any_river(d.plot)
+                        })
+                })
+        }
+        Predicate::DistrictRole(role) => ctx
+            .plot
+            .and_then(|p| state.board().district(p))
+            .and_then(|id| state.districts().get(id))
+            .is_some_and(|d| rules.district(d.kind).role == *role),
+        Predicate::FollowsFoundedReligion | Predicate::ForeignCityFollowingReligion => ctx
+            .combat
+            .and_then(|c| state.board().city_owner(c.defender_plot))
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                (c.owner == ctx.player) == matches!(pred, Predicate::FollowsFoundedReligion)
+                    && c.majority_religion().is_some_and(|rid| {
+                        state
+                            .players()
+                            .get(ctx.player)
+                            .is_some_and(|p| p.religion == Some(rid))
+                    })
             }),
-        Predicate::CityLoyalty { min, max } => ctx.city
+        Predicate::ResourceShortage => {
+            ctx.unit
+                .and_then(|id| state.units().get(id))
+                .is_some_and(|u| {
+                    let def = rules.unit(u.kind);
+                    def.resource_upkeep > 0
+                        && def.prereq_resource.is_some_and(|res| {
+                            state
+                                .players()
+                                .get(u.owner)
+                                .is_some_and(|p| p.shortages.contains(res.index()))
+                        })
+                })
+        }
+        Predicate::CityLoyalty { min, max } => ctx
+            .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| (*min..=*max).contains(&c.loyalty)),
-        Predicate::IsCapital => ctx
-            .city
-            .is_some_and(|cid| state.players().get(ctx.player).is_some_and(|p| p.capital == cid)),
+        Predicate::IsCapital => ctx.city.is_some_and(|cid| {
+            state
+                .players()
+                .get(ctx.player)
+                .is_some_and(|p| p.capital == cid)
+        }),
         Predicate::AtWar => !state.diplomacy().war_mask(ctx.player).is_empty(),
         Predicate::HasDistrict(kind) => ctx
             .city
@@ -204,9 +337,9 @@ fn predicate_matches(
         Predicate::CombatAttacking => ctx.combat.is_some_and(|c| c.attacking),
         Predicate::CombatDefending => ctx.combat.is_some_and(|c| !c.attacking),
         Predicate::CombatMethod(m) => ctx.combat.is_some_and(|c| c.method == *m),
-        Predicate::CombatVsUnitClass(cls) => ctx
-            .combat
-            .is_some_and(|c| c.opponent_class == Some(*cls)),
+        Predicate::CombatVsUnitClass(cls) => {
+            ctx.combat.is_some_and(|c| c.opponent_class == Some(*cls))
+        }
         Predicate::CombatVsCityOrDistrict => ctx.combat.is_some_and(|c| c.opponent_is_site),
         Predicate::CombatVsDomain(d) => ctx.combat.is_some_and(|c| c.opponent_domain == Some(*d)),
         Predicate::CombatVsFortified => ctx.combat.is_some_and(|c| c.opponent_fortified),
@@ -223,12 +356,8 @@ fn predicate_matches(
             state.board().district(p).is_some() || state.city_at_plot(p).is_some()
         }),
         Predicate::CombatVsBarbarian => ctx.combat.is_some_and(|c| c.opponent_is_barbarian),
-        Predicate::All(list) => list
-            .iter()
-            .all(|p| predicate_matches(rules, state, ctx, p)),
-        Predicate::Any(list) => list
-            .iter()
-            .any(|p| predicate_matches(rules, state, ctx, p)),
+        Predicate::All(list) => list.iter().all(|p| predicate_matches(rules, state, ctx, p)),
+        Predicate::Any(list) => list.iter().any(|p| predicate_matches(rules, state, ctx, p)),
     }
 }
 
@@ -251,14 +380,37 @@ fn matching_modifiers<'r>(
 }
 
 #[inline]
-pub fn unit_bonus(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit, channel: Channel) -> i32 {
-    if !rules.modifiers.may_modify_unit(channel, &u.promotions) { return 0; }
-    sum_i32(rules, state, TargetKind::Unit, channel, &EvalContext::for_unit(u.owner, u.id, u.plot))
+pub fn unit_bonus(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+    channel: Channel,
+) -> i32 {
+    if !rules.modifiers.may_modify_unit(channel, &u.promotions) {
+        return 0;
+    }
+    sum_i32(
+        rules,
+        state,
+        TargetKind::Unit,
+        channel,
+        &EvalContext::for_unit(u.owner, u.id, u.plot),
+    )
 }
 
 #[inline]
-pub fn has_ability(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit, flag: c6_rules::RuleFlag) -> bool {
-    if !rules.modifiers.may_modify_unit(Channel::UnitAbilities, &u.promotions) { return false; }
+pub fn has_ability(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+    flag: c6_rules::RuleFlag,
+) -> bool {
+    if !rules
+        .modifiers
+        .may_modify_unit(Channel::UnitAbilities, &u.promotions)
+    {
+        return false;
+    }
     let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
     matching_modifiers(rules, state, TargetKind::Unit, Channel::UnitAbilities, &ctx)
         .any(|m| m.def.op == ModifierOp::SetFlag(flag))
@@ -294,8 +446,33 @@ pub fn sum_yields(
 ) -> Yields {
     let mut total = Yields::ZERO;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
-        if let ModifierOp::AddYields(y) = m.def.op {
-            total += y;
+        match m.def.op {
+            ModifierOp::AddYields(y) => total += y,
+            ModifierOp::PerWonder(y) => {
+                if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    for &plot in &c.territory {
+                        if state.board().wonder(plot).is_some() {
+                            total += y;
+                        }
+                    }
+                }
+            }
+            ModifierOp::PerConvertedCity(y) | ModifierOp::PerFollowers(y, _) => {
+                let Some(rel) = state.players().get(ctx.player).and_then(|p| p.religion) else {
+                    continue;
+                };
+                let cities = state
+                    .cities()
+                    .iter()
+                    .filter(|(_, c)| c.majority_religion() == Some(rel));
+                let count = if let ModifierOp::PerFollowers(_, n) = m.def.op {
+                    cities.map(|(_, c)| c.population as i32).sum::<i32>() / i32::from(n.max(1))
+                } else {
+                    cities.count() as i32
+                };
+                total += y.scale_percent((count - 1) * 100);
+            }
+            _ => {}
         }
     }
     total

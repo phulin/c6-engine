@@ -601,6 +601,7 @@ impl<'a> WorldMut<'a> {
         self.state.pantheons_claimed.insert(belief.index());
         if let Some(p) = self.state.players.get_mut(player) {
             p.pantheon = Some(belief);
+            self.deltas.push(Delta::ReligionChanged { player });
         }
     }
 
@@ -610,6 +611,7 @@ impl<'a> WorldMut<'a> {
         let founder = religion.founder;
         let holy = religion.holy_city;
         self.state.religions.insert(religion);
+        self.deltas.push(Delta::ReligionChanged { player: founder });
         if let Some(p) = self.state.players.get_mut(founder) {
             p.religion = Some(id);
         }
@@ -617,6 +619,13 @@ impl<'a> WorldMut<'a> {
             c.add_religion_pressure(id, 400);
         }
         id
+    }
+
+    pub fn edit_religion(&mut self, id: ReligionId, change: impl FnOnce(&mut Religion)) {
+        if let Some(religion) = self.state.religions.get_mut(id) {
+            change(religion);
+            self.deltas.push(Delta::ReligionChanged { player: religion.founder });
+        }
     }
 
     pub fn bump_gp_threshold(&mut self, class: GreatPersonClass, delta: i32) {

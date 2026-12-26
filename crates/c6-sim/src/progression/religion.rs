@@ -2,8 +2,9 @@
 //! founding, Missionary/Apostle spreading, passive pressure (radius 10), and
 //! Religious Victory evaluation.
 
+use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
-use c6_rules::{BeliefKind, CompiledRules};
+use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind, UnitClass};
 use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
 
 pub const PANTHEON_FAITH_COST: i64 = 2500; // 25 Faith
@@ -22,7 +23,7 @@ pub fn can_found_pantheon(
     if p.faith < PANTHEON_FAITH_COST {
         return Err("need at least 25 faith for a pantheon");
     }
-    let def = rules.belief(belief);
+    let def = rules.beliefs.get(belief.index()).ok_or("unknown belief")?;
     if def.kind != BeliefKind::Pantheon {
         return Err("belief is not a pantheon");
     }
@@ -37,6 +38,60 @@ pub fn apply_found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: B
         p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
     }
     world.claim_pantheon(actor, belief);
+}
+
+pub fn belief_claimed(state: &GameState, belief: BeliefId) -> bool {
+    state.pantheons_claimed().contains(belief.index())
+        || state.religions().iter().any(|(_, r)| {
+            r.founder_belief == belief
+                || r.follower_belief == belief
+                || r.enhancer == Some(belief)
+                || r.worship == Some(belief)
+        })
+}
+
+pub fn can_evangelize(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    apostle: UnitId,
+    belief: BeliefId,
+) -> Result<ReligionId, &'static str> {
+    let u = state.units().get(apostle).ok_or("unknown apostle")?;
+    if u.owner != actor
+        || u.charges < 3
+        || u.movement.is_zero()
+        || rules.unit(u.kind).promotion_class != UnitClass::Apostle
+    {
+        return Err("evangelizing requires an apostle with movement and three charges");
+    }
+    let id = u.religion.ok_or("apostle has no religion")?;
+    let rel = state.religions().get(id).ok_or("unknown religion")?;
+    if rel.founder != actor || belief_claimed(state, belief) {
+        return Err("not the founder or belief already taken");
+    }
+    match rules.beliefs.get(belief.index()).map(|b| b.kind) {
+        Some(BeliefKind::Enhancer) if rel.enhancer.is_none() => Ok(id),
+        Some(BeliefKind::Worship) if rel.worship.is_none() => Ok(id),
+        _ => Err("requires an open enhancer or worship slot"),
+    }
+}
+
+pub(crate) fn evangelize(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    id: ReligionId,
+    apostle: UnitId,
+    belief: BeliefId,
+) {
+    world.remove_unit(apostle);
+    world.edit_religion(id, |rel| {
+        if rules.belief(belief).kind == BeliefKind::Worship {
+            rel.worship = Some(belief)
+        } else {
+            rel.enhancer = Some(belief)
+        }
+    });
 }
 
 pub fn can_found_religion(
@@ -55,8 +110,17 @@ pub fn can_found_religion(
     if u.owner != actor || !rules.unit(u.kind).flags.can_found_religion {
         return Err("unit cannot found religion");
     }
-    if rules.belief(founder_belief).kind != BeliefKind::Founder
-        || rules.belief(follower_belief).kind != BeliefKind::Follower
+    if belief_claimed(state, founder_belief) || belief_claimed(state, follower_belief) {
+        return Err("belief already taken");
+    }
+    if !rules
+        .beliefs
+        .get(founder_belief.index())
+        .is_some_and(|d| d.kind == BeliefKind::Founder)
+        || !rules
+            .beliefs
+            .get(follower_belief.index())
+            .is_some_and(|d| d.kind == BeliefKind::Follower)
     {
         return Err("invalid belief categories");
     }
@@ -70,10 +134,11 @@ pub fn can_found_religion(
         return Err("must be in own city");
     }
     let has_holy_site = city.districts.iter().any(|&did| {
-        state
-            .districts()
-            .get(did)
-            .is_some_and(|d| d.completed && !d.pillaged && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite)
+        state.districts().get(did).is_some_and(|d| {
+            d.completed
+                && !d.pillaged
+                && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+        })
     });
     if !has_holy_site {
         return Err("city requires a completed Holy Site");
@@ -97,6 +162,8 @@ pub fn apply_found_religion(
         holy_city,
         founder_belief,
         follower_belief,
+        worship: None,
+        enhancer: None,
     })
 }
 
@@ -133,13 +200,23 @@ pub fn apply_spread_religion(
     city_id: CityId,
     religion: ReligionId,
 ) {
-    let first = world.state().cities().get(city_id)
+    let first = world
+        .state()
+        .cities()
+        .get(city_id)
         .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
         c.add_religion_pressure(religion, 200);
     });
-    if first && world.state().cities().get(city_id).and_then(|c| c.majority_religion()) == Some(religion)
-        && let Some(owner) = world.state().units().get(unit_id).map(|u| u.owner) {
+    if first
+        && world
+            .state()
+            .cities()
+            .get(city_id)
+            .and_then(|c| c.majority_religion())
+            == Some(religion)
+        && let Some(owner) = world.state().units().get(unit_id).map(|u| u.owner)
+    {
         super::ages::record(world, owner, super::ages::Moment::Conversion);
     }
     let mut remove = false;
@@ -158,7 +235,11 @@ pub fn apply_spread_religion(
 
 /// Passive religious pressure spread from cities owned by `actor` (radius 10).
 pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let sources: Vec<(c6_core::PlotId, ReligionId, bool)> = world
+    settle_pressure(c6_rules::stock_rules().0, world, actor);
+}
+
+pub fn settle_pressure(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let sources: Vec<_> = world
         .state()
         .players()
         .get(actor)
@@ -172,7 +253,32 @@ pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
                 .religions()
                 .get(rel)
                 .is_some_and(|r| r.holy_city == cid);
-            Some((c.plot, rel, is_holy))
+            let ctx = EvalContext::for_city(actor, cid);
+            let range = modifiers::sum_i32(
+                rules,
+                world.state(),
+                TargetKind::City,
+                Channel::PressureRange,
+                &ctx,
+            );
+            let pct = modifiers::sum_i32(
+                rules,
+                world.state(),
+                TargetKind::City,
+                Channel::PressurePercent,
+                &ctx,
+            );
+            let base = if is_holy { 4 } else { 1 };
+            // Carry fractional pressure over a deterministic four-turn cycle.
+            let rate = base * (100 + pct).max(0);
+            let turn = (world.state().turn() % 100) as i32;
+            let amount = (turn + 1) * rate / 100 - turn * rate / 100;
+            Some((
+                c.plot,
+                rel,
+                PASSIVE_PRESSURE_RADIUS.saturating_add_signed(range),
+                amount,
+            ))
         })
         .collect();
 
@@ -190,11 +296,10 @@ pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut deltas = Vec::new();
     {
         let geom = world.state().board().geometry();
-        for &(src_plot, rel, is_holy) in &sources {
-            let amount = if is_holy { 4 } else { 1 };
+        for &(src_plot, rel, range, amount) in &sources {
             for &(tid, tplot) in &targets {
                 let d = geom.distance(src_plot, tplot);
-                if d > 0 && d <= PASSIVE_PRESSURE_RADIUS {
+                if d > 0 && d <= range {
                     deltas.push((tid, rel, amount));
                 }
             }
@@ -230,11 +335,7 @@ pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
                 .cities
                 .iter()
                 .filter(|&&cid| {
-                    state
-                        .cities()
-                        .get(cid)
-                        .and_then(|c| c.majority_religion())
-                        == Some(rid)
+                    state.cities().get(cid).and_then(|c| c.majority_religion()) == Some(rid)
                 })
                 .count();
             following * 2 > p.cities.len()

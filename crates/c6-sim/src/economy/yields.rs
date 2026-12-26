@@ -40,6 +40,11 @@ pub fn plot_yields(
     {
         y += rules.improvement(imp).yields;
     }
+    if let Some(player) = owner {
+        let mut ctx = EvalContext::for_player(player);
+        ctx.plot = Some(plot);
+        y += modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
+    }
     y
 }
 
@@ -216,6 +221,23 @@ pub fn district_adjacency_yields(
         }
         DistrictRole::HolySite => {
             y.faith += (mountains + woods / 2 + districts_adj / 2) * 100;
+            if let Some(owner) = b.owner(plot) {
+                let mut ctx = EvalContext::for_player(owner);
+                for adj in geom
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                {
+                    ctx.plot = Some(adj);
+                    y.faith += modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::Plot,
+                        Channel::HolySiteAdjacency,
+                        &ctx,
+                    ) * 100;
+                }
+            }
         }
         DistrictRole::CommercialHub => {
             let river = if b.has_any_river(plot) { 2 } else { 0 };
@@ -278,7 +300,28 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
             && d.completed
             && !d.pillaged
         {
-            y += district_adjacency_yields(rules, state, d.kind, d.plot);
+            let mut ctx = EvalContext::for_city(city.owner, city_id);
+            ctx.plot = Some(d.plot);
+            let pct = modifiers::sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::DistrictAdjacencyPercent,
+                &ctx,
+            );
+            let adj = district_adjacency_yields(rules, state, d.kind, d.plot).scale_percent(pct);
+            y += adj;
+            if rules.district(d.kind).role == c6_rules::DistrictRole::HolySite {
+                y.production += adj.faith
+                    * modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::City,
+                        Channel::HolySiteProductionPercent,
+                        &ctx,
+                    )
+                    / 100;
+            }
         }
     }
 
@@ -288,18 +331,6 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
 
     // Active outgoing trade route yields.
     y += trade::city_trade_route_yields(rules, state, city_id);
-
-    // Pantheon & majority religion follower belief bonuses.
-    if let Some(p) = state.players().get(city.owner)
-        && let Some(panth) = p.pantheon
-    {
-        y += rules.belief(panth).yields;
-    }
-    if let Some(rel_id) = city.majority_religion()
-        && let Some(rel) = state.religions().get(rel_id)
-    {
-        y += rules.belief(rel.follower_belief).yields;
-    }
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);

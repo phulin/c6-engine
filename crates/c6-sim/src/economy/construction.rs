@@ -198,8 +198,20 @@ pub fn can_produce(
             if def.excludes.iter().any(|&other| city.has_building(other)) {
                 return Err("mutually exclusive building");
             }
-            if def.worship && city.majority_religion().is_none() {
-                return Err("worship building requires a religion");
+            if def.worship {
+                let worship = city
+                    .majority_religion()
+                    .and_then(|id| state.religions().get(id))
+                    .and_then(|rel| rel.worship)
+                    .and_then(|id| rules.belief(id).worship_building);
+                if worship != Some(kind)
+                    || city
+                        .buildings
+                        .iter_ones()
+                        .any(|i| rules.buildings[i].worship)
+                {
+                    return Err("worship building unavailable for this religion");
+                }
             }
             if def.palace || def.cost <= 0 {
                 return Err("building cannot be constructed");
@@ -483,10 +495,22 @@ pub fn faith_purchase_cost_hundredths(
             return Err("city has no majority religion");
         }
     }
+    let discount = if def.religious_strength > 0 {
+        modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::FaithPurchaseDiscount,
+            &EvalContext::for_city(city.owner, city_id),
+        )
+        .clamp(0, 100)
+    } else {
+        0
+    };
     Ok(
         (def.faith_cost as i64
             + p.unit_built_count(unit_kind) as i64 * def.cost_progression as i64)
-            * 100,
+            * i64::from(100 - discount),
     )
 }
 
@@ -502,7 +526,6 @@ pub fn complete_item(
         return;
     };
     let owner = city.owner;
-    let city_plot = city.plot;
 
     match item {
         ProductionItem::RepairDistrict(id) => world.edit_district(id, |d| d.pillaged = false),
@@ -517,52 +540,7 @@ pub fn complete_item(
                         .max(1);
                 });
             }
-            let spawn_plot =
-                choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot);
-            let extra_charges = if def.flags.can_improve {
-                let ctx = EvalContext::for_player(owner);
-                modifiers::sum_i32(
-                    rules,
-                    world.state(),
-                    TargetKind::Player,
-                    Channel::BuilderCharges,
-                    &ctx,
-                )
-                .max(0) as u8
-            } else {
-                0
-            };
-            let max_mp = MovementPoints::from_whole(def.base_movement as u32);
-            let unit_religion = if def.flags.can_spread_religion {
-                world
-                    .state()
-                    .cities()
-                    .get(city_id)
-                    .and_then(|c| c.majority_religion())
-            } else {
-                None
-            };
-            world.spawn_unit(Unit {
-                id: UnitId::NONE,
-                owner,
-                kind,
-                plot: spawn_plot,
-                hp: Unit::MAX_HP,
-                movement: max_mp,
-                movement_start: max_mp,
-                has_moved: false,
-                attacks_remaining: if def.is_combat() { 1 } else { 0 },
-                charges: def.charges.saturating_add(extra_charges),
-                xp: 0,
-                level: 0,
-                promotions: Default::default(),
-                formation: Default::default(),
-                fortified_turns: 0,
-                embarked: false,
-                standing_order: StandingOrder::None,
-                acted_this_turn: false,
-                religion: unit_religion,
-            });
+            grant_unit(rules, world, runtime, city_id, kind);
             if let Some(p) = world.player_mut(owner) {
                 if let Some(resource) = def.prereq_resource {
                     let stock = &mut p.strategic_stock[resource.index()];
@@ -630,6 +608,66 @@ pub fn complete_item(
             }
         }
     }
+}
+
+/// Spawn a unit without charging population, resources or production.
+pub(crate) fn grant_unit(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    kind: UnitKind,
+) {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return;
+    };
+    let (owner, city_plot) = (city.owner, city.plot);
+    let def = rules.unit(kind);
+    let spawn_plot = choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot);
+    let extra_charges = if def.flags.can_improve {
+        let ctx = EvalContext::for_player(owner);
+        modifiers::sum_i32(
+            rules,
+            world.state(),
+            TargetKind::Player,
+            Channel::BuilderCharges,
+            &ctx,
+        )
+        .max(0) as u8
+    } else {
+        0
+    };
+    let max_mp = MovementPoints::from_whole(def.base_movement as u32);
+    let unit_religion = if def.religious_strength > 0 {
+        world
+            .state()
+            .cities()
+            .get(city_id)
+            .and_then(|c| c.majority_religion())
+    } else {
+        None
+    };
+    world.spawn_unit(Unit {
+        id: UnitId::NONE,
+        owner,
+        kind,
+        plot: spawn_plot,
+        hp: Unit::MAX_HP,
+        movement: max_mp,
+        movement_start: max_mp,
+        has_moved: false,
+        attacks_remaining: if def.is_combat() { 1 } else { 0 },
+        charges: def.charges.saturating_add(extra_charges),
+        xp: 0,
+        level: 0,
+        promotions: Default::default(),
+        formation: Default::default(),
+        fortified_turns: 0,
+        embarked: false,
+        standing_order: StandingOrder::None,
+        acted_this_turn: false,
+        religion: unit_religion,
+    });
 }
 
 fn choose_spawn_plot(
