@@ -529,3 +529,26 @@ pub fn has_friendly_formation_conflict(
                 .is_some_and(|u| u.owner == owner && rules.unit(u.kind).formation == formation)
     })
 }
+
+/// Test the attack edge independently of occupancy. The defender itself
+/// would make a normal movement step fail. Embarkation cannot be an attack.
+pub(crate) fn melee_approach(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: &c6_state::Player,
+    u: &c6_state::Unit,
+    target: PlotId,
+) -> bool {
+    let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
+        return false;
+    };
+    let Ok(member) = profile::Member::resolve(r, s, u) else {
+        return false;
+    };
+    member.can_attack(
+        navigation::observed_tile(r, s, viewer, u.plot),
+        navigation::observed_tile(r, s, viewer, target),
+        dir as usize,
+        u.embarked,
+    )
+}

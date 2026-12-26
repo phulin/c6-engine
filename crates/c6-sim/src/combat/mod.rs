@@ -549,6 +549,26 @@ pub(crate) fn prepare_attack_from(
         return Err(CombatError::OutOfRange);
     }
 
+    if mode == AttackMode::Melee
+        && !crate::movement::melee_approach(rules, state, player, unit, target_plot)
+    {
+        return Err(CombatError::CannotAttack);
+    }
+    if matches!(mode, AttackMode::Ranged | AttackMode::Bombard)
+        && def.domain != Domain::Air
+        && (unit.embarked
+            || !crate::visibility::clear_shot(
+                rules,
+                state,
+                player,
+                unit.plot,
+                target_plot,
+                Some(unit),
+            ))
+    {
+        return Err(CombatError::CannotAttack);
+    }
+
     let target = resolve_target_on_plot(rules, state, runtime, actor, mode, target_plot)
         .ok_or(CombatError::NoValidTarget)?;
 

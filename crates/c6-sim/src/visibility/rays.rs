@@ -72,10 +72,18 @@ const EMPTY: Sample = Sample {
     half: false,
 };
 pub(super) fn level(board: &Board, p: PlotId) -> u8 {
-    if board.terrain(p) == Terrain::Mountain {
+    height(board.terrain(p), board.is_hills(p), board.feature(p), false)
+}
+pub(super) fn height(
+    terrain: Terrain,
+    hills: bool,
+    feature: c6_rules::Feature,
+    through: bool,
+) -> u8 {
+    if terrain == Terrain::Mountain {
         3
     } else {
-        board.is_hills(p) as u8 + board.feature(p).blocks_sight() as u8
+        hills as u8 + (!through && feature.blocks_sight()) as u8
     }
 }
 
@@ -85,6 +93,7 @@ pub(super) fn visit(
     origin: PlotId,
     radius: u32,
     eye: u8,
+    height_at: impl Fn(PlotId) -> u8,
     visit: &mut impl FnMut(usize),
 ) {
     let g = board.geometry();
@@ -102,7 +111,7 @@ pub(super) fn visit(
         if n.is_some() {
             *s = Sample {
                 plot: n,
-                level: level(board, n),
+                level: height_at(n),
                 half: false,
             };
         }
@@ -128,7 +137,7 @@ pub(super) fn visit(
             {
                 continue;
             }
-            let height = level(board, p);
+            let height = height_at(p);
             let mut half = false;
             let obstruction = if b.plot.is_none() {
                 a.level

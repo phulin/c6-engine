@@ -196,28 +196,7 @@ impl Navigation {
                         )
                     } else {
                         let m = player.remembered[i];
-                        let district = m
-                            .district_kind
-                            .is_some()
-                            .then_some(m.district_kind)
-                            .map(|k| r.district(k));
-                        let city = district.is_some_and(|d| d.role == DistrictRole::Center);
-                        let active = district
-                            .filter(|_| m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0);
-                        let wonder = m.wonder.is_some().then_some(m.wonder).map(|k| r.wonder(k));
-                        let canal = active.is_some_and(|d| d.role == DistrictRole::Canal)
-                            || wonder.is_some_and(|w| w.canal);
-                        let tile = TileNav::new(
-                            m.terrain,
-                            m.feature,
-                            m.hills,
-                            city,
-                            m.route,
-                            m.edge_masks(),
-                            wonder.is_some_and(|w| w.bridge),
-                            canal,
-                            active.is_some_and(|d| d.free_embark),
-                        );
+                        let (tile, active) = remembered(r, &m);
                         let imp = m
                             .improvement
                             .is_some()
@@ -567,5 +546,48 @@ impl Navigation {
                 self.land_zoc.contains(i)
             };
         Some(step)
+    }
+}
+
+fn remembered<'a>(
+    r: &'a CompiledRules,
+    m: &RememberedPlot,
+) -> (TileNav, Option<&'a c6_rules::DistrictDef>) {
+    let district = m
+        .district_kind
+        .is_some()
+        .then_some(m.district_kind)
+        .map(|k| r.district(k));
+    let city = district.is_some_and(|d| d.role == DistrictRole::Center);
+    let active = district.filter(|_| m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0);
+    let wonder = m.wonder.is_some().then_some(m.wonder).map(|k| r.wonder(k));
+    let canal =
+        active.is_some_and(|d| d.role == DistrictRole::Canal) || wonder.is_some_and(|w| w.canal);
+    let tile = TileNav::new(
+        m.terrain,
+        m.feature,
+        m.hills,
+        city,
+        m.route,
+        m.edge_masks(),
+        wonder.is_some_and(|w| w.bridge),
+        canal,
+        active.is_some_and(|d| d.free_embark),
+    );
+    (tile, active)
+}
+
+pub(super) fn observed_tile(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: &c6_state::Player,
+    p: PlotId,
+) -> TileNav {
+    if viewer.visible.contains(p.index()) {
+        TileNav::live(r, s, p)
+    } else if viewer.discovered.contains(p.index()) {
+        remembered(r, &viewer.remembered[p.index()]).0
+    } else {
+        TileNav::unknown()
     }
 }

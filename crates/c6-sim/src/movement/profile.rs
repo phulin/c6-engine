@@ -170,6 +170,19 @@ pub(super) struct Member {
 }
 
 impl Member {
+    pub fn can_attack(&self, from: TileNav, to: TileNav, dir: usize, embarked: bool) -> bool {
+        let edge = Edge {
+            from,
+            to,
+            dir,
+            closed: false,
+            enemy_city: false,
+            occupants: Default::default(),
+        };
+        self.step(edge, embarked, true)
+            .is_ok_and(|cost| !cost.next_embarked)
+    }
+
     #[inline]
     pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
         let def = r.unit(u.kind);

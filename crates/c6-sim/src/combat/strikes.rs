@@ -28,10 +28,20 @@ pub fn origin(
     actor: PlayerId,
     site: Site,
 ) -> Option<(CityId, PlotId)> {
+    origin_for(rules, state, actor, site, false)
+}
+
+pub(crate) fn origin_for(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    site: Site,
+    next: bool,
+) -> Option<(CityId, PlotId)> {
     match site {
         Site::City(id) => {
             let c = state.cities().get(id)?;
-            (c.owner == actor && c.outer_max_hp > 0 && !c.ranged_attack_used)
+            (c.owner == actor && c.outer_max_hp > 0 && (next || !c.ranged_attack_used))
                 .then_some((id, c.plot))
         }
         Site::District(id) => {
@@ -45,7 +55,7 @@ pub fn origin(
                 && d.completed
                 && !d.pillaged
                 && d.hp > 0
-                && d.last_strike_turn != Some(state.turn()))
+                && (next || d.last_strike_turn != Some(state.turn())))
             .then_some((d.city, d.plot))
         }
     }
@@ -63,11 +73,11 @@ pub fn prepare(
         .units()
         .get(target)
         .ok_or(CombatError::NoValidTarget)?;
-    if !state
+    let p = state
         .players()
         .get(actor)
-        .is_some_and(|p| crate::visibility::sees_unit(rules, state, p, defender))
-    {
+        .ok_or(CombatError::CityCannotStrike)?;
+    if !crate::visibility::sees_unit(rules, state, p, defender) {
         return Err(CombatError::NotVisible);
     }
     if !state.is_at_war(actor, defender.owner) {
@@ -80,6 +90,9 @@ pub fn prepare(
     }
     if !(1..=2).contains(&state.board().geometry().distance(plot, defender.plot)) {
         return Err(CombatError::OutOfRange);
+    }
+    if !crate::visibility::clear_shot(rules, state, p, plot, defender.plot, None) {
+        return Err(CombatError::CannotAttack);
     }
     Ok(StrikePlan {
         site,

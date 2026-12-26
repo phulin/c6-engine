@@ -347,6 +347,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "camouflage" => vec![flag(Concealed)],
         "ranger" => vec![flag(IgnoreWoods)],
         "alpine" => vec![flag(IgnoreHills)],
+        "sentry" => vec![flag(SeeThroughFeatures)],
         "guerrilla" => vec![flag(MoveAfterAttack)],
         "spyglass" | "rutter" | "observation" | "scout_planes" => vec![stat(SightRange, 1)],
         "ambush" => vec![bonus(Always, 20)],

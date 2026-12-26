@@ -22,7 +22,7 @@ pub struct SpatialQueries<'a> {
     origins: Vec<PlotId>,
     danger: Vec<u16>,
     next_activation: bool,
-    attackers: Vec<UnitId>,
+    attackers: Vec<u32>,
 }
 
 impl<'a> SpatialQueries<'a> {
@@ -212,7 +212,7 @@ impl<'a> SpatialQueries<'a> {
         &self.origins
     }
 
-    /// Number of distinct visible hostile units whose remaining movement and
+    /// Number of distinct visible hostile units and strike sites whose
     /// weapons cover each discovered plot. Counts potential firing positions,
     /// independent of whether an attackable target occupies that plot.
     pub fn danger(&mut self) -> &[u16] {
@@ -223,6 +223,12 @@ impl<'a> SpatialQueries<'a> {
     /// during the last activation. Project a fresh allowance on observed tiles.
     pub fn next_turn_danger(&mut self) -> &[u16] {
         self.coverage(true)
+    }
+
+    /// Transfer the map to a planner that continues to use this batch for routes.
+    pub fn take_next_turn_danger(&mut self) -> Vec<u16> {
+        self.coverage(true);
+        std::mem::take(&mut self.danger)
     }
 
     fn coverage(&mut self, next: bool) -> &[u16] {
@@ -237,7 +243,8 @@ impl<'a> SpatialQueries<'a> {
         self.danger.clear();
         self.attackers.clear();
         self.danger.resize(g.plot_count(), 0);
-        self.attackers.resize(g.plot_count(), UnitId::NONE);
+        self.attackers.resize(g.plot_count(), 0);
+        let mut source = 0;
         for id in self.runtime.visible_units(&player.visible) {
             let Some(u) = self.state.units().get(id) else {
                 continue;
@@ -270,22 +277,78 @@ impl<'a> SpatialQueries<'a> {
             let mobile = self.rules.unit(u.kind).domain != Domain::Air
                 && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok()
                 && self.search(u, None, Some(1));
-            let mut scatter = |origin: PlotId| {
-                for (p, _) in g.in_radius(origin, range).skip(1) {
-                    let i = p.index();
-                    if player.discovered.contains(i) && self.attackers[i] != id {
-                        self.attackers[i] = id;
+            source += 1;
+            let through = crate::visibility::through_features(self.rules, self.state, u);
+            let melee = if mode == AttackMode::Melee {
+                let Ok(member) = super::profile::Member::resolve(self.rules, self.state, u) else {
+                    continue;
+                };
+                Some(member)
+            } else {
+                None
+            };
+            let mut scatter = |origin: PlotId, embarked: bool| {
+                let mut hit = |i: usize| {
+                    if self.attackers[i] != source {
+                        self.attackers[i] = source;
                         self.danger[i] = self.danger[i].saturating_add(1);
                     }
+                };
+                if let Some(member) = melee {
+                    let tile =
+                        |p| super::navigation::observed_tile(self.rules, self.state, player, p);
+                    let from = tile(origin);
+                    for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
+                        if p.is_some()
+                            && player.discovered.contains(p.index())
+                            && member.can_attack(from, tile(p), dir, embarked)
+                        {
+                            hit(p.index());
+                        }
+                    }
+                } else if self.rules.unit(u.kind).domain == Domain::Air {
+                    for (p, _) in g.in_radius(origin, range).skip(1) {
+                        if player.discovered.contains(p.index()) {
+                            hit(p.index());
+                        }
+                    }
+                } else if !embarked {
+                    crate::visibility::fire_arc(
+                        self.rules, self.state, player, origin, range, through, hit,
+                    );
                 }
             };
-            scatter(u.plot);
+            scatter(u.plot, u.embarked);
             if mobile {
                 for a in &self.paths.results {
-                    if a.remaining > MovementPoints::ZERO {
-                        scatter(a.plot);
+                    if a.can_stop && a.remaining > MovementPoints::ZERO {
+                        scatter(a.plot, a.embarked);
                     }
                 }
+            }
+        }
+        use combat::strikes::{Site, origin_for};
+        for (id, city) in self.state.cities().iter() {
+            if !self.state.is_at_war(self.actor, city.owner) {
+                continue;
+            }
+            let sites = std::iter::once(Site::City(id))
+                .chain(city.districts.iter().copied().map(Site::District));
+            for site in sites {
+                let Some((_, plot)) = origin_for(self.rules, self.state, city.owner, site, next)
+                else {
+                    continue;
+                };
+                if !player.visible.contains(plot.index()) {
+                    continue;
+                }
+                source += 1;
+                crate::visibility::fire_arc(self.rules, self.state, player, plot, 2, false, |i| {
+                    if self.attackers[i] != source {
+                        self.attackers[i] = source;
+                        self.danger[i] = self.danger[i].saturating_add(1);
+                    }
+                });
             }
         }
         &self.danger

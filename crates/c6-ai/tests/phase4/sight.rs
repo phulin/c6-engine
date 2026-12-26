@@ -201,3 +201,140 @@ fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
     assert!(!p.visible.contains(plot(8).index()));
     assert!(p.discovered.contains(plot(8).index()));
 }
+
+#[test]
+fn a_spotter_does_not_enable_fire_through_a_mountain() {
+    let ids = stock_rules().1;
+    for mountain in [false, true] {
+        let (sim, archer) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_war(A, B, true);
+            if mountain {
+                w.set_terrain(plot(5), Terrain::Mountain, false);
+            }
+            let archer = spawn(w, B, ids.archer, 4);
+            w.edit_unit(archer, |u| u.movement = MovementPoints::from_whole(1));
+            spawn(w, B, ids.builder, 7);
+            spawn(w, A, ids.builder, 3);
+            spawn(w, A, ids.warrior, 6);
+            archer
+        });
+        let shooter = PlayerView::from_simulator(&sim, B).unwrap();
+        assert!(shooter.is_visible(plot(6)));
+        assert_eq!(
+            shooter
+                .legal_attacks(archer)
+                .iter()
+                .any(|a| a.target_plot == plot(6)),
+            !mountain
+        );
+        assert_eq!(
+            shooter
+                .spatial_queries()
+                .attack_origins(archer, AttackMode::Ranged, plot(6), 1)
+                .is_empty(),
+            mountain
+        );
+        let viewer = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            viewer.spatial_queries().danger()[plot(6).index()],
+            u16::from(!mountain)
+        );
+    }
+}
+
+#[test]
+fn melee_danger_respects_land_and_water_boundaries() {
+    let ids = stock_rules().1;
+    let (sim, warrior) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_war(A, B, true);
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        spawn(w, A, ids.galley, 5);
+        spawn(w, A, ids.builder, 3);
+        spawn(w, B, ids.warrior, 4)
+    });
+    let shooter = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(
+        !shooter
+            .legal_attacks(warrior)
+            .iter()
+            .any(|a| a.target_plot == plot(5))
+    );
+    let viewer = PlayerView::from_simulator(&sim, A).unwrap();
+    let mut queries = viewer.spatial_queries();
+    let danger = queries.next_turn_danger();
+    assert_eq!(danger[plot(5).index()], 0);
+    assert_eq!(danger[plot(3).index()], 1);
+}
+
+#[test]
+fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
+    use c6_sim::combat::strikes::{Site, prepare};
+    let (r, ids) = stock_rules();
+    for blocked in [false, true] {
+        let (sim, (city, target)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, B, 4);
+            w.set_war(A, B, true);
+            w.edit_city(city, |c| {
+                c.outer_max_hp = 100;
+                c.outer_hp = 100;
+            });
+            if blocked {
+                w.set_terrain(plot(5), Terrain::Mountain, false);
+            }
+            w.insert_district(c6_state::District {
+                last_strike_turn: Some(w.state().turn()),
+                id: c6_core::DistrictId::NONE,
+                city,
+                kind: ids.encampment,
+                plot: plot(8),
+                completed: true,
+                pillaged: false,
+                hp: 100,
+                max_hp: 100,
+                outer_hp: 100,
+                outer_max_hp: 100,
+            });
+            spawn(w, A, ids.builder, 3);
+            spawn(w, B, ids.builder, 7);
+            (city, spawn(w, A, ids.warrior, 6))
+        });
+        assert_eq!(
+            prepare(r, sim.state(), B, Site::City(city), target).is_ok(),
+            !blocked
+        );
+        let viewer = PlayerView::from_simulator(&sim, A).unwrap();
+        let mut queries = viewer.spatial_queries();
+        assert_eq!(queries.danger()[plot(6).index()], u16::from(!blocked));
+        assert_eq!(
+            queries.take_next_turn_danger()[plot(6).index()],
+            1 + u16::from(!blocked)
+        );
+    }
+}
+
+#[test]
+fn sentry_ignores_woods_and_rainforest_but_not_hills() {
+    let (r, ids) = stock_rules();
+    let sentry = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "sentry")
+        .unwrap()
+        .kind;
+    for feature in [c6_rules::Feature::Woods, c6_rules::Feature::Rainforest] {
+        for (promoted, hill) in [(false, false), (true, false), (true, true)] {
+            let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+                w.set_terrain(plot(5), Terrain::Grassland, hill);
+                w.set_feature(plot(5), feature);
+                let scout = spawn(w, A, ids.scout, 4);
+                if promoted {
+                    w.edit_unit(scout, |u| {
+                        u.promotions.insert(sentry.index());
+                    });
+                }
+            });
+            let viewer = PlayerView::from_simulator(&sim, A).unwrap();
+            assert_eq!(viewer.is_visible(plot(6)), promoted && !hill);
+        }
+    }
+}

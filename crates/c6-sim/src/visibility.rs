@@ -14,6 +14,24 @@ fn visit_sight(
     origin: PlotId,
     sight: u32,
     elevated: bool,
+    visit: impl FnMut(usize, bool),
+) {
+    visit_levels(
+        board,
+        origin,
+        sight,
+        elevated,
+        |p| rays::level(board, p),
+        visit,
+    )
+}
+
+fn visit_levels(
+    board: &Board,
+    origin: PlotId,
+    sight: u32,
+    elevated: bool,
+    height_at: impl Fn(PlotId) -> u8,
     mut visit: impl FnMut(usize, bool),
 ) {
     let geom = board.geometry();
@@ -36,17 +54,17 @@ fn visit_sight(
             if p.is_none() {
                 continue;
             }
-            let level = rays::level(board, p);
+            let level = height_at(p);
             let next = geom.neighbors_raw(p);
             for n in [next[(dir + 5) % 6], next[dir], next[(dir + 1) % 6]] {
-                if n.is_some() && (level <= elevated as u8 || rays::level(board, n) > level) {
+                if n.is_some() && (level <= elevated as u8 || height_at(n) > level) {
                     visit(n.index(), false);
                 }
             }
         }
         return;
     }
-    rays::visit(board, origin, sight, elevated as u8, &mut |i| {
+    rays::visit(board, origin, sight, elevated as u8, height_at, &mut |i| {
         visit(i, false)
     });
 }
@@ -136,6 +154,111 @@ fn snapshot(
         district_kind,
         wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
     }
+}
+
+pub(crate) fn through_features(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+) -> bool {
+    crate::modifiers::has_ability(rules, state, u, c6_rules::RuleFlag::SeeThroughFeatures)
+}
+
+fn unit_sight(
+    board: &Board,
+    origin: PlotId,
+    sight: u32,
+    elevated: bool,
+    through: bool,
+    visit: impl FnMut(usize, bool),
+) {
+    visit_levels(
+        board,
+        origin,
+        sight,
+        elevated,
+        |p| {
+            rays::height(
+                board.terrain(p),
+                board.is_hills(p),
+                board.feature(p),
+                through,
+            )
+        },
+        visit,
+    )
+}
+
+/// A spotter can reveal the target but cannot remove intervening terrain.
+/// Observed queries use last-known elevation, even for hypothetical origins.
+/// As with sight paths, the same target may be visited along two clear rays.
+pub(crate) fn fire_arc(
+    r: &CompiledRules,
+    s: &GameState,
+    observer: &Player,
+    origin: PlotId,
+    range: u32,
+    through: bool,
+    mut hit: impl FnMut(usize),
+) {
+    let b = s.board();
+    let i = origin.index();
+    let high = if observer.visible.contains(i) {
+        elevated(r, b, s.districts(), origin)
+    } else {
+        let m = observer.remembered[i];
+        m.hills
+            || (m.district_kind.is_some()
+                && m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
+                && r.district(m.district_kind).defensible)
+    };
+    visit_levels(
+        b,
+        origin,
+        range,
+        high,
+        |p| {
+            let j = p.index();
+            if observer.visible.contains(j) {
+                rays::height(b.terrain(p), b.is_hills(p), b.feature(p), through)
+            } else if observer.discovered.contains(j) {
+                let m = observer.remembered[j];
+                rays::height(m.terrain, m.hills, m.feature, through)
+            } else {
+                u8::MAX
+            }
+        },
+        |j, _| {
+            if j != i && observer.discovered.contains(j) {
+                hit(j)
+            }
+        },
+    );
+}
+
+pub(crate) fn clear_shot(
+    r: &CompiledRules,
+    s: &GameState,
+    observer: &Player,
+    origin: PlotId,
+    target: PlotId,
+    unit: Option<&c6_state::Unit>,
+) -> bool {
+    let distance = s.board().geometry().distance(origin, target);
+    if distance <= 1 {
+        return true;
+    }
+    let mut clear = false;
+    fire_arc(
+        r,
+        s,
+        observer,
+        origin,
+        distance,
+        unit.is_some_and(|u| through_features(r, s, u)),
+        |i| clear |= i == target.index(),
+    );
+    clear
 }
 
 fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) -> u32 {
@@ -240,11 +363,12 @@ fn add_sources(
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
             let detector = rules.unit(u.kind).flags.detects_concealed;
-            visit_sight(
+            unit_sight(
                 state.board(),
                 u.plot,
                 sight_range(rules, state, u),
                 elevated(rules, state.board(), state.districts(), u.plot),
+                through_features(rules, state, u),
                 |i, near| add(i, near || detector),
             );
         }
@@ -385,22 +509,20 @@ pub(crate) fn refresh_move(
     else {
         return false;
     };
-    let detector = rules
-        .unit(world.state().units().get(unit).unwrap().kind)
-        .flags
-        .detects_concealed;
-    let sight = sight_range(
-        rules,
-        world.state(),
-        world.state().units().get(unit).unwrap(),
-    );
+    let Some(u) = world.state().units().get(unit) else {
+        return false;
+    };
+    let detector = rules.unit(u.kind).flags.detects_concealed;
+    let through = through_features(rules, world.state(), u);
+    let sight = sight_range(rules, world.state(), u);
     world.update_player_sight(pid, |p, b, districts| {
         // Add before subtracting so overlapping footprints stay visible.
-        visit_sight(
+        unit_sight(
             b,
             to,
             sight,
             elevated(rules, b, districts, to),
+            through,
             |i, near| {
                 if near || detector {
                     paths[i].detected += 1;
@@ -416,11 +538,12 @@ pub(crate) fn refresh_move(
                 }
             },
         );
-        visit_sight(
+        unit_sight(
             b,
             from,
             sight,
             elevated(rules, b, districts, from),
+            through,
             |i, near| {
                 if near || detector {
                     paths[i].detected -= 1;
