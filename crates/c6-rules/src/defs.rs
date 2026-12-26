@@ -675,6 +675,8 @@ pub struct ProjectDef {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
     #[serde(default)]
+    pub leaders: Vec<crate::LeaderDef>,
+    #[serde(default)]
     pub natural_wonders: Vec<NaturalWonderDef>,
     #[serde(default)]
     pub global_modifiers: Vec<ModifierDef>,

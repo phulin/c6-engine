@@ -768,6 +768,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         exoplanet,
     };
 
+    crate::leaders::populate(&mut r, ids);
     (Arc::new(CompiledRules::new(r)), ids)
 }
 

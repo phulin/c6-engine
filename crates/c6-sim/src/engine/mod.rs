@@ -38,6 +38,15 @@ impl Simulator {
         sim
     }
 
+    /// Assign leaders in major-player order. Unspecified slots use neutral rules.
+    pub fn new_stock_with_leaders(cfg: MatchConfig, leaders: &[c6_rules::Leader]) -> Self {
+        let (rules, stock_ids) = stock_rules();
+        let state = crate::world::generate_with_leaders(rules, stock_ids, cfg, leaders);
+        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
+        sim.initialize_match();
+        sim
+    }
+
     pub fn from_parts(rules: Arc<CompiledRules>, stock_ids: StockIds, state: GameState) -> Self {
         let runtime = SimRuntime::rebuild(&state);
         Self {

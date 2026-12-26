@@ -139,6 +139,29 @@ pub fn features(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     }
 }
 
+fn bias_bonus(b: &Board, plot: PlotId, bias: c6_rules::StartBias) -> i32 {
+    use c6_rules::StartBias::*;
+    match bias {
+        None => 0,
+        River => 15 * i32::from(b.has_any_river(plot)),
+        Coast => 15 * i32::from(b.is_coastal_land(plot)),
+        _ => {
+            neighbors(b, plot)
+                .filter(|&p| match bias {
+                    Jungle => b.feature(p) == Feature::Rainforest,
+                    Hills => b.is_hills(p),
+                    Desert => b.terrain(p) == Terrain::Desert,
+                    Tundra => b.terrain(p) == Terrain::Tundra,
+                    Plains => b.terrain(p) == Terrain::Plains,
+                    Mountains => b.terrain(p) == Terrain::Mountain,
+                    _ => false,
+                })
+                .count() as i32
+                * 5
+        }
+    }
+}
+
 fn fertility(b: &Board, plot: PlotId) -> i32 {
     let mut score = if b.has_fresh_water(plot) {
         10
@@ -172,6 +195,7 @@ pub fn starts(
     majors: usize,
     total: usize,
     continents: u8,
+    biases: &[c6_rules::StartBias],
 ) -> Vec<PlotId> {
     let mut ranked = candidates.to_vec();
     ranked.sort_by_cached_key(|&p| std::cmp::Reverse(fertility(b, p)));
@@ -179,6 +203,18 @@ pub fn starts(
     let g = b.geometry();
     let sep = (u32::from(g.width().min(g.height())) / 3).clamp(5, 14);
     for i in 0..total {
+        let bias = biases.get(i).copied().unwrap_or(c6_rules::StartBias::None);
+        if bias != c6_rules::StartBias::None
+            || (i > 0
+                && biases
+                    .get(i - 1)
+                    .is_some_and(|b| *b != c6_rules::StartBias::None))
+        {
+            ranked.copy_from_slice(candidates);
+            ranked.sort_by_cached_key(|&p| {
+                std::cmp::Reverse(fertility(b, p) + bias_bonus(b, p, bias))
+            });
+        }
         let desired = 1 + (i % usize::from(continents)) as u8;
         let spacing = if i < majors { sep } else { 5 };
         let mut selected = None;

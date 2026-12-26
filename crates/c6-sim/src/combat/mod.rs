@@ -734,6 +734,13 @@ pub fn apply_unit_attack(
                 };
                 theology::victory(world, winner, loser);
             }
+            if plan.mode != AttackMode::Theological {
+                if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
+                    crate::traits::kill(rules, world, plan.attacker, def_id);
+                } else if atk_remaining_hp <= 0 && def_remaining_hp > 0 && plan.interception.is_none() {
+                    crate::traits::kill(rules, world, def_id, plan.attacker);
+                }
+            }
             if def_remaining_hp <= 0 {
                 world.remove_unit(def_id);
                 defender_killed = true;

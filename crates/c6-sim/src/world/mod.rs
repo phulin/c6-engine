@@ -47,6 +47,15 @@ impl Default for MatchConfig {
 }
 
 pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> GameState {
+    generate_with_leaders(rules, ids, cfg, &[])
+}
+
+pub fn generate_with_leaders(
+    rules: &CompiledRules,
+    ids: StockIds,
+    cfg: MatchConfig,
+    leaders: &[c6_rules::Leader],
+) -> GameState {
     let (width, height, wrap_x, continents) = match cfg.profile {
         MapProfile::DuelPangaea => (44, 26, true, 1u8),
         MapProfile::StandardContinents => (84, 54, true, 2u8),
@@ -252,12 +261,22 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
         .collect();
     world.map_rng().shuffle(&mut candidates);
 
+    let biases: Vec<_> = leaders
+        .iter()
+        .take(cfg.major_players as usize)
+        .map(|&l| {
+            rules
+                .leader(Some(l))
+                .map_or(c6_rules::StartBias::None, |d| d.bias)
+        })
+        .collect();
     let start_plots = landscape::starts(
         world.state().board(),
         &candidates,
         cfg.major_players as usize,
         total_settled,
         continents,
+        &biases,
     );
 
     let spawn_unit = |world: &mut c6_state::WorldMut<'_>,
@@ -304,6 +323,9 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
             rules.resources.len(),
             ids.chiefdom,
         ));
+        if let Some(def) = rules.leader(leaders.get(i).copied()) {
+            crate::traits::initialize(rules, &mut world, pid, def);
+        }
         if let Some(&start) = start_plots.get(i) {
             spawn_unit(&mut world, pid, ids.settler, start);
             spawn_unit(&mut world, pid, ids.warrior, start);
@@ -358,8 +380,13 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
                 world.place_camp(cand, 1);
                 spawn_unit(&mut world, barb_id, ids.warrior, cand);
                 // Each outpost starts with a garrison and a separate recon unit.
-                let scout = world.state().board().geometry().neighbors_raw(cand)
-                    .into_iter().filter_map(PlotId::into_option)
+                let scout = world
+                    .state()
+                    .board()
+                    .geometry()
+                    .neighbors_raw(cand)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
                     .find(|&p| world.state().board().is_passable_land(p));
                 if let Some(p) = scout {
                     spawn_unit(&mut world, barb_id, ids.scout, p);

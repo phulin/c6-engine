@@ -89,13 +89,16 @@ pub fn can_produce(
     let city = state.cities().get(city_id).ok_or("unknown city")?;
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
+    let leader = rules.leader(player.leader);
+    let has_building = |b| city.has_operating_building(b)
+        || leader.is_some_and(|l| city.has_operating_building(l.building(b)));
     let prerequisites_met = |def: &c6_rules::BuildingDef| {
         def.prereq_building.is_none_or(|b| {
-            city.has_operating_building(b)
+            has_building(b)
                 || def
                     .alternative_prereqs
                     .iter()
-                    .any(|&k| city.has_operating_building(k))
+                    .any(|&k| has_building(k))
         })
     };
     match item {
@@ -135,7 +138,7 @@ pub fn can_produce(
                 state
                     .districts()
                     .get(id)
-                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
             }) {
                 return Err("repair district first");
             }
@@ -146,7 +149,7 @@ pub fn can_produce(
         }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
-            if !def.trainable() || (def.flags.unique && !player.unique_units.contains(kind.index()))
+            if leader.is_some_and(|l|l.unit(kind)!=kind) || !def.trainable() || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");
             }
@@ -199,6 +202,7 @@ pub fn can_produce(
             if def.government_tier > rules.government(player.government).tier {
                 return Err("higher government tier required");
             }
+            if leader.is_some_and(|l|l.building(kind)!=kind) {return Err("replaced by civilization unique");}
             if def.unique && !player.unique_buildings.contains(kind.index()) {
                 return Err("unique building unavailable");
             }
@@ -251,7 +255,7 @@ pub fn can_produce(
                 state
                     .districts()
                     .get(did)
-                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
             });
             if !has_dist {
                 return Err("missing required district");
@@ -261,6 +265,7 @@ pub fn can_produce(
         ProductionItem::District { kind, plot } => {
             let def = rules.district(kind);
             if state.in_park(plot) {return Err("protected national park");}
+            if leader.is_some_and(|l|l.district(kind)!=kind) {return Err("replaced by civilization unique");}
             if def.unique && !player.unique_districts.contains(kind.index()) {
                 return Err("unique district unavailable");
             }
@@ -454,7 +459,7 @@ pub fn can_produce(
                 state
                     .districts()
                     .get(did)
-                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+                    .is_some_and(|d| (d.kind == def.district || leader.is_some_and(|l|l.district(def.district)==d.kind)) && d.completed && !d.pillaged)
             });
             if !has_dist {
                 return Err("missing required district for project");

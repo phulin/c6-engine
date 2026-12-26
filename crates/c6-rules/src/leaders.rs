@@ -1,0 +1,558 @@
+//! Stock leaders, shared civilization abilities, and unique replacements.
+//! String keys are resolved once when constructing the stock catalog.
+use crate::{ModifierDef, Ruleset, StockIds};
+use c6_core::{BuildingKind, DistrictKind, UnitKind};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Civilization {
+    America,
+    Arabia,
+    Brazil,
+    China,
+    Egypt,
+    England,
+    France,
+    Germany,
+    Greece,
+    India,
+    Japan,
+    Kongo,
+    Norway,
+    Rome,
+    Russia,
+    Scythia,
+    Spain,
+    Sumeria,
+    Cree,
+    Netherlands,
+    Georgia,
+    Korea,
+    Mapuche,
+    Mongolia,
+    Scotland,
+    Zulu,
+    Canada,
+    Hungary,
+    Inca,
+    Mali,
+    Maori,
+    Ottomans,
+    Phoenicia,
+    Sweden,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Leader {
+    TeddyRoosevelt,
+    Saladin,
+    Pedro,
+    QinShiHuang,
+    Cleopatra,
+    Victoria,
+    Catherine,
+    Frederick,
+    Gorgo,
+    Pericles,
+    Gandhi,
+    Chandragupta,
+    Hojo,
+    Mvemba,
+    Harald,
+    Trajan,
+    Peter,
+    Tomyris,
+    Philip,
+    Gilgamesh,
+    Poundmaker,
+    Wilhelmina,
+    Tamar,
+    Seondeok,
+    Lautaro,
+    GenghisKhan,
+    RobertTheBruce,
+    Shaka,
+    Laurier,
+    Matthias,
+    Pachacuti,
+    MansaMusa,
+    Kupe,
+    Suleiman,
+    Dido,
+    Kristina,
+    EleanorEngland,
+    EleanorFrance,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StartBias {
+    None,
+    Desert,
+    Jungle,
+    River,
+    Coast,
+    Hills,
+    Tundra,
+    Plains,
+    Mountains,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Unlock {
+    Unit(UnitKind, Option<UnitKind>),
+    Building(BuildingKind, Option<BuildingKind>),
+    District(DistrictKind, Option<DistrictKind>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaderDef {
+    pub leader: Leader,
+    pub civilization: Civilization,
+    pub bias: StartBias,
+    pub unlocks: Vec<Unlock>,
+    pub abilities: Vec<ModifierDef>,
+    pub civilization_abilities: Vec<ModifierDef>,
+    pub events: Vec<Grant>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Grant {
+    FoundBuilding(BuildingKind),
+    StartTech(c6_core::TechKind),
+    StartBoost(c6_core::TechKind),
+    CapitalPopulation(u16),
+    CapitalBuilder,
+    KillCulturePercent(i32),
+    HealOnKill(i16),
+}
+
+impl Leader {
+    pub const ALL: [Self; 38] = [
+        Self::TeddyRoosevelt,
+        Self::Saladin,
+        Self::Pedro,
+        Self::QinShiHuang,
+        Self::Cleopatra,
+        Self::Victoria,
+        Self::Catherine,
+        Self::Frederick,
+        Self::Gorgo,
+        Self::Pericles,
+        Self::Gandhi,
+        Self::Chandragupta,
+        Self::Hojo,
+        Self::Mvemba,
+        Self::Harald,
+        Self::Trajan,
+        Self::Peter,
+        Self::Tomyris,
+        Self::Philip,
+        Self::Gilgamesh,
+        Self::Poundmaker,
+        Self::Wilhelmina,
+        Self::Tamar,
+        Self::Seondeok,
+        Self::Lautaro,
+        Self::GenghisKhan,
+        Self::RobertTheBruce,
+        Self::Shaka,
+        Self::Laurier,
+        Self::Matthias,
+        Self::Pachacuti,
+        Self::MansaMusa,
+        Self::Kupe,
+        Self::Suleiman,
+        Self::Dido,
+        Self::Kristina,
+        Self::EleanorEngland,
+        Self::EleanorFrance,
+    ];
+    fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
+        let unit = |key: &str| {
+            r.units
+                .iter()
+                .find(|u| u.key == key)
+                .unwrap_or_else(|| panic!("missing unit {key}"))
+                .kind
+        };
+        let district = |key: &str| {
+            r.districts
+                .iter()
+                .find(|u| u.key == key)
+                .unwrap_or_else(|| panic!("missing district {key}"))
+                .kind
+        };
+        let building = |key: &str| {
+            r.buildings
+                .iter()
+                .find(|u| u.key == key)
+                .unwrap_or_else(|| panic!("missing building {key}"))
+                .kind
+        };
+        let (civilization, bias, unlocks): (Civilization, StartBias, &[Unlock]) = match self {
+            Self::TeddyRoosevelt => (
+                Civilization::America,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("american_rough_rider"), Some(unit("cuirassier"))),
+                    Unlock::Unit(unit("american_p51"), Some(unit("fighter"))),
+                    Unlock::Building(building("film_studio"), Some(building("broadcast_center"))),
+                ],
+            ),
+            Self::Saladin => (
+                Civilization::Arabia,
+                StartBias::Desert,
+                &[
+                    Unlock::Unit(unit("arabian_mamluk"), Some(unit("knight"))),
+                    Unlock::Building(building("madrasa"), Some(building("university"))),
+                ],
+            ),
+            Self::Pedro => (
+                Civilization::Brazil,
+                StartBias::Jungle,
+                &[
+                    Unlock::Unit(unit("brazilian_minas_geraes"), Some(unit("battleship"))),
+                    Unlock::District(
+                        district("street_carnival"),
+                        Some(district("entertainment_complex")),
+                    ),
+                    Unlock::District(
+                        district("water_street_carnival"),
+                        Some(district("water_entertainment_complex")),
+                    ),
+                ],
+            ),
+            Self::QinShiHuang => (
+                Civilization::China,
+                StartBias::None,
+                &[Unlock::Unit(unit("chinese_crouching_tiger"), None)],
+            ),
+            Self::Cleopatra => (
+                Civilization::Egypt,
+                StartBias::River,
+                &[Unlock::Unit(
+                    unit("egyptian_chariot_archer"),
+                    Some(unit("heavy_chariot")),
+                )],
+            ),
+            Self::Victoria => (
+                Civilization::England,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("english_seadog"), Some(unit("privateer"))),
+                    Unlock::Unit(unit("english_redcoat"), Some(unit("line_infantry"))),
+                    Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
+                ],
+            ),
+            Self::Catherine => (
+                Civilization::France,
+                StartBias::River,
+                &[Unlock::Unit(
+                    unit("french_garde_imperiale"),
+                    Some(unit("line_infantry")),
+                )],
+            ),
+            Self::Frederick => (
+                Civilization::Germany,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("german_uboat"), Some(unit("submarine"))),
+                    Unlock::District(district("hansa"), Some(district("industrial_zone"))),
+                ],
+            ),
+            Self::Gorgo => (
+                Civilization::Greece,
+                StartBias::Hills,
+                &[
+                    Unlock::Unit(unit("greek_hoplite"), Some(unit("spearman"))),
+                    Unlock::District(district("acropolis"), Some(district("theater_square"))),
+                ],
+            ),
+            Self::Pericles => (
+                Civilization::Greece,
+                StartBias::Hills,
+                &[
+                    Unlock::Unit(unit("greek_hoplite"), Some(unit("spearman"))),
+                    Unlock::District(district("acropolis"), Some(district("theater_square"))),
+                ],
+            ),
+            Self::Gandhi => (
+                Civilization::India,
+                StartBias::River,
+                &[Unlock::Unit(unit("indian_varu"), None)],
+            ),
+            Self::Chandragupta => (
+                Civilization::India,
+                StartBias::River,
+                &[Unlock::Unit(unit("indian_varu"), None)],
+            ),
+            Self::Hojo => (
+                Civilization::Japan,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("japanese_samurai"), Some(unit("man_at_arms"))),
+                    Unlock::Building(building("electronics_factory"), Some(building("factory"))),
+                ],
+            ),
+            Self::Mvemba => (
+                Civilization::Kongo,
+                StartBias::Jungle,
+                &[
+                    Unlock::Unit(unit("kongo_shield_bearer"), Some(unit("swordsman"))),
+                    Unlock::District(district("mbanza"), Some(district("neighborhood"))),
+                ],
+            ),
+            Self::Harald => (
+                Civilization::Norway,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("norwegian_berserker"), Some(unit("man_at_arms"))),
+                    Unlock::Unit(unit("norwegian_longship"), Some(unit("galley"))),
+                    Unlock::Building(building("stave_church"), Some(building("temple"))),
+                ],
+            ),
+            Self::Trajan => (
+                Civilization::Rome,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("roman_legion"), Some(unit("swordsman"))),
+                    Unlock::District(district("bath"), Some(district("aqueduct"))),
+                ],
+            ),
+            Self::Peter => (
+                Civilization::Russia,
+                StartBias::Tundra,
+                &[
+                    Unlock::Unit(unit("russian_cossack"), Some(unit("cavalry"))),
+                    Unlock::District(district("lavra"), Some(district("holy_site"))),
+                ],
+            ),
+            Self::Tomyris => (
+                Civilization::Scythia,
+                StartBias::Plains,
+                &[Unlock::Unit(unit("scythian_horse_archer"), None)],
+            ),
+            Self::Philip => (
+                Civilization::Spain,
+                StartBias::Coast,
+                &[Unlock::Unit(
+                    unit("spanish_conquistador"),
+                    Some(unit("musketman")),
+                )],
+            ),
+            Self::Gilgamesh => (
+                Civilization::Sumeria,
+                StartBias::River,
+                &[Unlock::Unit(unit("sumerian_war_cart"), None)],
+            ),
+            Self::Poundmaker => (
+                Civilization::Cree,
+                StartBias::None,
+                &[Unlock::Unit(unit("cree_okihtcitaw"), Some(unit("scout")))],
+            ),
+            Self::Wilhelmina => (
+                Civilization::Netherlands,
+                StartBias::River,
+                &[Unlock::Unit(
+                    unit("de_zeven_provincien"),
+                    Some(unit("frigate")),
+                )],
+            ),
+            Self::Tamar => (
+                Civilization::Georgia,
+                StartBias::Hills,
+                &[
+                    Unlock::Unit(unit("georgian_khevsureti"), Some(unit("man_at_arms"))),
+                    Unlock::Building(building("tsikhe"), Some(building("renaissance_walls"))),
+                ],
+            ),
+            Self::Seondeok => (
+                Civilization::Korea,
+                StartBias::Hills,
+                &[
+                    Unlock::Unit(unit("korean_hwacha"), Some(unit("field_cannon"))),
+                    Unlock::District(district("seowon"), Some(district("campus"))),
+                ],
+            ),
+            Self::Lautaro => (
+                Civilization::Mapuche,
+                StartBias::Mountains,
+                &[Unlock::Unit(unit("mapuche_malon_raider"), None)],
+            ),
+            Self::GenghisKhan => (
+                Civilization::Mongolia,
+                StartBias::Plains,
+                &[
+                    Unlock::Unit(unit("mongolian_keshig"), None),
+                    Unlock::Building(building("ordu"), Some(building("stable"))),
+                ],
+            ),
+            Self::RobertTheBruce => (
+                Civilization::Scotland,
+                StartBias::Hills,
+                &[Unlock::Unit(
+                    unit("scottish_highlander"),
+                    Some(unit("ranger")),
+                )],
+            ),
+            Self::Shaka => (
+                Civilization::Zulu,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("zulu_impi"), Some(unit("pikeman"))),
+                    Unlock::District(district("ikanda"), Some(district("encampment"))),
+                ],
+            ),
+            Self::Laurier => (
+                Civilization::Canada,
+                StartBias::Tundra,
+                &[Unlock::Unit(unit("canada_mountie"), None)],
+            ),
+            Self::Matthias => (
+                Civilization::Hungary,
+                StartBias::River,
+                &[
+                    Unlock::Unit(unit("hungary_black_army"), Some(unit("courser"))),
+                    Unlock::Unit(unit("hungary_huszar"), Some(unit("cavalry"))),
+                    Unlock::Building(building("thermal_bath"), Some(building("zoo"))),
+                ],
+            ),
+            Self::Pachacuti => (
+                Civilization::Inca,
+                StartBias::Mountains,
+                &[Unlock::Unit(unit("inca_warakaq"), Some(unit("skirmisher")))],
+            ),
+            Self::MansaMusa => (
+                Civilization::Mali,
+                StartBias::Desert,
+                &[
+                    Unlock::Unit(unit("mali_mandekalu_cavalry"), Some(unit("knight"))),
+                    Unlock::District(district("suguba"), Some(district("commercial_hub"))),
+                ],
+            ),
+            Self::Kupe => (
+                Civilization::Maori,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("maori_toa"), Some(unit("swordsman"))),
+                    Unlock::Building(building("marae"), Some(building("amphitheater"))),
+                ],
+            ),
+            Self::Suleiman => (
+                Civilization::Ottomans,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("ottoman_barbary_corsair"), Some(unit("privateer"))),
+                    Unlock::Unit(unit("suleiman_janissary"), Some(unit("musketman"))),
+                    Unlock::Building(building("grand_bazaar"), Some(building("bank"))),
+                ],
+            ),
+            Self::Dido => (
+                Civilization::Phoenicia,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("phoenicia_bireme"), Some(unit("galley"))),
+                    Unlock::District(district("cothon"), Some(district("harbor"))),
+                ],
+            ),
+            Self::Kristina => (
+                Civilization::Sweden,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("sweden_carolean"), Some(unit("pike_and_shot"))),
+                    Unlock::Building(building("queens_bibliotheque"), None),
+                ],
+            ),
+            Self::EleanorEngland => (
+                Civilization::England,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("english_seadog"), Some(unit("privateer"))),
+                    Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
+                ],
+            ),
+            Self::EleanorFrance => (
+                Civilization::France,
+                StartBias::River,
+                &[Unlock::Unit(
+                    unit("french_garde_imperiale"),
+                    Some(unit("line_infantry")),
+                )],
+            ),
+        };
+        let mut def = LeaderDef {
+            leader: self,
+            civilization,
+            bias,
+            unlocks: unlocks.to_vec(),
+            abilities: vec![],
+            civilization_abilities: vec![],
+            events: vec![],
+        };
+        crate::traits::populate(&mut def, ids);
+        def
+    }
+}
+
+pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
+    r.leaders = Leader::ALL
+        .into_iter()
+        .map(|l| l.definition(r, ids))
+        .collect();
+    for l in &r.leaders {
+        for &u in &l.unlocks {
+            match u {
+                Unlock::District(k, Some(base)) => {
+                    let base = &r.districts[base.index()];
+                    let (role, gp) = (base.role, base.gp_class);
+                    let d = &mut r.districts[k.index()];
+                    d.role = role;
+                    d.gp_class = gp;
+                }
+                Unlock::Building(k, Some(base)) => {
+                    let prereq = r.buildings[base.index()].prereq_building;
+                    r.buildings[k.index()].prereq_building = prereq;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Ruleset {
+    pub fn leader(&self, id: Option<Leader>) -> Option<&LeaderDef> {
+        let id = id?;
+        self.leaders.get(id as usize).filter(|d| d.leader == id)
+    }
+}
+
+impl LeaderDef {
+    pub fn unit(&self, kind: UnitKind) -> UnitKind {
+        self.unlocks
+            .iter()
+            .find_map(|u| match *u {
+                Unlock::Unit(k, Some(b)) if b == kind => Some(k),
+                _ => None,
+            })
+            .unwrap_or(kind)
+    }
+    pub fn building(&self, kind: BuildingKind) -> BuildingKind {
+        self.unlocks
+            .iter()
+            .find_map(|u| match *u {
+                Unlock::Building(k, Some(b)) if b == kind => Some(k),
+                _ => None,
+            })
+            .unwrap_or(kind)
+    }
+    pub fn district(&self, kind: DistrictKind) -> DistrictKind {
+        self.unlocks
+            .iter()
+            .find_map(|u| match *u {
+                Unlock::District(k, Some(b)) if b == kind => Some(k),
+                _ => None,
+            })
+            .unwrap_or(kind)
+    }
+}

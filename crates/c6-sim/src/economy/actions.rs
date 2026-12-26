@@ -12,7 +12,7 @@ pub struct UpgradePlan {
     pub resource: Option<(c6_core::ResourceKind, i32)>,
 }
 
-/// Standard Civ VI upgrade gold cost: `floor(1.5 * (new_cost - old_cost))` (min 10 gold).
+/// Compute upgrade cost from the production difference and formation size.
 pub fn prepare_upgrade(
     rules: &CompiledRules,
     state: &GameState,
@@ -31,8 +31,9 @@ pub fn prepare_upgrade(
     }
     let old_def = rules.unit(unit.kind);
     let next_kind = old_def.upgrade_to.ok_or("unit has no upgrade")?;
-    let new_def = rules.unit(next_kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
+    let next_kind = rules.leader(player.leader).map_or(next_kind, |l| l.unit(next_kind));
+    let new_def = rules.unit(next_kind);
     if let Some(tech) = new_def.prereq_tech
         && !player.has_tech(tech)
     {

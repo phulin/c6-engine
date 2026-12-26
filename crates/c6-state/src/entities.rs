@@ -145,6 +145,8 @@ pub struct Player {
     pub civic_progress: Vec<i32>,
     pub culture_overflow: i32,
     #[serde(default)]
+    pub leader: Option<c6_rules::Leader>,
+    #[serde(default)]
     pub unique_units: BitMask128,
     #[serde(default)]
     pub unique_districts: BitMask64,
@@ -235,6 +237,7 @@ impl Player {
             current_civic: None,
             civic_progress: vec![0; civic_count],
             culture_overflow: 0,
+            leader: None,
             unique_units: BitMask128::EMPTY,
             unique_districts: BitMask64::EMPTY,
             unique_buildings: BitMask128::EMPTY,

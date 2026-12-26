@@ -133,6 +133,7 @@ pub fn apply_found_city(
         world.add_city_building(city_id, ids.palace);
     }
 
+    crate::traits::found(rules, ids, world, actor, city_id, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
     city_id
 }
