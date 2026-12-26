@@ -1,6 +1,7 @@
 //! Owned-site queries for planning construction before a builder arrives.
 use super::*;
 use c6_rules::{Channel, TargetKind};
+use c6_sim::BuilderAction;
 use c6_sim::modifiers::{self, EvalContext};
 
 impl PlayerView<'_> {
@@ -30,14 +31,97 @@ impl PlayerView<'_> {
     /// Future builder actions use the same territory and placement checks as execution.
     /// Do not project a harvest, feature clearing or replacement onto a resource.
     pub fn worker_improvements_at(&self, p: PlotId) -> Vec<ImprovementKind> {
+        self.worker_sites(p, None)
+    }
+
+    /// Check Plot clears the existing improvement first, then a blocking
+    /// feature, and only harvests a resource on a featureless tile.
+    pub fn worker_clearing(&self, p: PlotId) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
+        if !self.visible_site(p) {
+            return None;
+        }
+        let b = self.state.board();
+        let action = if let Some(k) = b.improvement(p) {
+            if !self.rules.improvement(k).removable || self.state.fallout(p) > 0 || b.is_flooded(p)
+            {
+                return None;
+            }
+            BuilderAction::RemoveImprovement
+        } else {
+            let feature = b.feature(p) != c6_rules::Feature::None;
+            if !feature
+                && !b.resource(p).is_some_and(|k| {
+                    self.state
+                        .sees_resource(self.player, self.rules.resource(k))
+                })
+            {
+                return None;
+            }
+            let action = if feature {
+                BuilderAction::RemoveFeature
+            } else {
+                BuilderAction::HarvestResource
+            };
+            economy::actions::harvest_at(self.rules, self.state, self.actor, p, action).ok()?;
+            action
+        };
+        let replacements = self.worker_sites(p, Some(action));
+        (!replacements.is_empty()).then_some((action, replacements))
+    }
+
+    /// Definition-based AI valuation, independent of current harvest legality.
+    pub fn harvest_credit(&self, p: PlotId, action: BuilderAction) -> Option<Yields> {
+        if !self.visible_site(p) {
+            return None;
+        }
+        let b = self.state.board();
+        let feature = action == BuilderAction::RemoveFeature;
+        let harvest = if feature {
+            self.rules
+                .feature_removal
+                .iter()
+                .find(|(f, _)| *f == b.feature(p))?
+                .1
+        } else if action == BuilderAction::HarvestResource {
+            let def = self.rules.resource(b.resource(p)?);
+            if !self.state.sees_resource(self.player, def) {
+                return None;
+            }
+            def.harvest?
+        } else {
+            return None;
+        };
+        // AI feature removal scales by research and speed. The AI's
+        // resource harvest credit instead uses the base definition.
+        let mut credit = harvest.yields;
+        if feature {
+            let factor = 100
+                + 9 * economy::actions::progress_percent(self.rules, self.state, self.actor) as i32;
+            let scale = |n| self.game_speed().adjust(n * factor / 10000) * 100;
+            credit.food = scale(credit.food);
+            credit.production = scale(credit.production);
+            credit.gold = scale(credit.gold);
+        }
+        Some(credit)
+    }
+
+    fn worker_sites(&self, p: PlotId, clearing: Option<BuilderAction>) -> Vec<ImprovementKind> {
         if !self.visible_site(p) {
             return vec![];
         }
         let b = self.state.board();
-        let resource = b.resource(p).filter(|&k| {
-            self.state
-                .sees_resource(self.player, self.rules.resource(k))
-        });
+        let feature = if clearing == Some(BuilderAction::RemoveFeature) {
+            c6_rules::Feature::None
+        } else {
+            b.feature(p)
+        };
+        let resource = b
+            .resource(p)
+            .filter(|_| clearing != Some(BuilderAction::HarvestResource))
+            .filter(|&k| {
+                self.state
+                    .sees_resource(self.player, self.rules.resource(k))
+            });
         let ids = self.stock_ids;
         self.rules
             .improvements
@@ -53,28 +137,41 @@ impl PlayerView<'_> {
                     if self.rules.resource(k).improvement_on(b.terrain(p)) != d.kind {
                         return false;
                     }
+                    use c6_rules::Feature;
+                    if self
+                        .rules
+                        .resource(k)
+                        .requires_feature_removal(b.terrain(p))
+                        && feature != Feature::None
+                        && !((d.kind == ids.farm || d.mine) && feature == Feature::VolcanicSoil
+                            || d.kind == ids.farm && feature == Feature::Floodplains)
+                    {
+                        return false;
+                    }
                 } else {
                     use c6_rules::{Feature::*, Terrain};
                     if d.kind == ids.farm
-                        && !matches!(b.feature(p), VolcanicSoil | Floodplains)
-                        && (b.feature(p) != None
+                        && !matches!(feature, VolcanicSoil | Floodplains)
+                        && (feature != None
                             || !matches!(b.terrain(p), Terrain::Grassland | Terrain::Plains)
                             || b.is_hills(p) && !self.player.has_civic(ids.c_civil_engineering))
                     {
                         return false;
                     }
-                    if d.mine && !matches!(b.feature(p), None | VolcanicSoil) {
+                    if d.mine && !matches!(feature, None | VolcanicSoil) {
                         return false;
                     }
                     if d.lumber_mill
-                        && !(b.feature(p) == Woods
-                            || b.feature(p) == Rainforest
-                                && self.player.has_civic(ids.c_mercantilism))
+                        && !(feature == Woods
+                            || feature == Rainforest && self.player.has_civic(ids.c_mercantilism))
                     {
                         return false;
                     }
                 }
-                economy::improvement_site(self.rules, self.state, self.actor, p, d.kind).is_ok()
+                economy::projected_improvement_site(
+                    self.rules, self.state, self.actor, p, d.kind, clearing,
+                )
+                .is_ok()
             })
             .map(|d| d.kind)
             .collect()
@@ -130,5 +227,64 @@ impl PlayerView<'_> {
             .cities
             .contains(&city)
             .then(|| economy::city_net_amenities(self.rules, self.state, city))
+    }
+}
+
+impl PlayerView<'_> {
+    /// Recurrence horizon for a visible, owned site's improvements.
+    /// XP2 uses the stored per-severity periods, independent of recent draws,
+    /// climate warming and the active/dormant volcano state.
+    pub fn improvement_horizon(&self, p: PlotId, turns: i32) -> Option<i32> {
+        use c6_rules::disasters::{EVENTS, Source};
+        if !self.visible_site(p) {
+            return None;
+        }
+        let board = self.state.board();
+        let intensity = self.state.climate().disasters.intensity;
+        let years = match self.state.turn_limit() {
+            0 => self.game_speed().turn_limit(),
+            n => n,
+        };
+        let mut result = turns;
+        let mut cap = |source, count: usize, min: usize| {
+            if count == 0 {
+                return;
+            }
+            let mut rate = 0i64;
+            for event in EVENTS
+                .iter()
+                .filter(|e| e.source == source && e.severity.index() >= min)
+            {
+                let frequency = i64::from(event.frequency[intensity as usize]) * 256 / 10;
+                // Unconfigured severities retain a -1 period.
+                let period = if frequency == 0 {
+                    -256
+                } else {
+                    i64::from(years) * 65536 / frequency
+                };
+                if period != 0 {
+                    rate += 100 * 65536 / period
+                }
+            }
+            rate *= count as i64;
+            result = result.min(if rate <= 0 {
+                0
+            } else {
+                (100 * 256 / rate) as i32
+            });
+        };
+        cap(Source::River, board.floodplain_rivers(p).len(), 1);
+        let volcanoes = self
+            .neighbors(p)
+            .into_iter()
+            .filter(|&n| {
+                n.is_some()
+                    && self.is_visible(n)
+                    && board.feature(n) == c6_rules::Feature::Volcano
+                    && board.natural_wonder(n).is_none()
+            })
+            .count();
+        cap(Source::Volcano, volcanoes, 0);
+        Some(result)
     }
 }

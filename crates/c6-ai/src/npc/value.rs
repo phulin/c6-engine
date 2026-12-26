@@ -1,6 +1,7 @@
 //! XP2 AI value arithmetic. Monetary values and discount rates are Q8,
 //! while city and plot yields arrive from the view in hundredths.
-use c6_core::{CityId, Yields};
+use c6_core::{CityId, PlotId, Yields};
+use c6_sim::BuilderAction;
 use c6_sim::economy;
 use c6_view::PlayerView;
 
@@ -125,4 +126,118 @@ pub(crate) fn housing(
         total += income(bonus, discount, turns) - income(bonus, discount, start)
     }
     total
+}
+
+pub(crate) fn harvest(
+    v: &PlayerView<'_>,
+    plot: PlotId,
+    action: BuilderAction,
+    discount: i32,
+    start: i32,
+    end: i32,
+) -> Option<i32> {
+    if action == BuilderAction::RemoveImprovement {
+        return Some(0);
+    }
+    let credit = v.harvest_credit(plot, action)?;
+    let m = v.remembered_plot(plot)?;
+    let mut lost = match action {
+        BuilderAction::HarvestResource => normalize(v.rules().resource(m.resource).yields),
+        BuilderAction::RemoveFeature => normalize(m.feature.yield_delta()),
+        _ => return Some(0),
+    };
+    // Cutting Woods loses one appeal on adjacent housing districts.
+    // Removing Marsh or Rainforest reverses the sign.
+    if action == BuilderAction::RemoveFeature
+        && v.neighbors(plot)
+            .into_iter()
+            .filter(|p| p.is_some())
+            .filter_map(|p| v.remembered_plot(p))
+            .any(|m| m.district_kind.is_some() && v.rules().district(m.district_kind).housing > 0)
+    {
+        use c6_rules::Feature::*;
+        lost += match m.feature {
+            Woods => 128,
+            Rainforest | Marsh => -128,
+            _ => 0,
+        };
+    }
+    Some(
+        fixed(normalize(credit), discount, start)
+            - fixed(v.builder_charge_cost() * ONE, discount, start)
+            - (income(lost, discount, end) - income(lost, discount, start)),
+    )
+}
+
+/// Discount a single future payment. The negative cubic coefficient
+/// truncates downwards in XP2's floating-point to Q8 conversion.
+pub(crate) fn fixed(initial: i32, discount: i32, turns: i32) -> i32 {
+    if turns < 0 {
+        return 0;
+    }
+    if turns == 0 {
+        return initial;
+    }
+    let first = mul(discount * turns, 2);
+    let second = mul(mul(first, discount) * (turns - 1), 2);
+    let third = mul(mul(second, discount) * (turns - 2), 2);
+    let factor = (ONE - first + mul(second, 128) + mul(third, -43)).max(0);
+    if factor > ONE {
+        0
+    } else {
+        mul(initial, factor)
+    }
+}
+
+/// Existing production lost on district placement. Only harvestable bonus
+/// resources reach this branch and have zero GainResourceValue.
+pub(crate) fn intact(
+    v: &PlayerView<'_>,
+    city: CityId,
+    plot: PlotId,
+    discount: i32,
+    start: i32,
+    end: i32,
+) -> Option<i32> {
+    let m = v.remembered_plot(plot)?;
+    if m.improvement.is_none() || m.improvement_pillaged {
+        return Some(0);
+    }
+    let horizon = v.improvement_horizon(plot, end)?;
+    if horizon <= start {
+        return Some(0);
+    }
+    let food = housing(v, city, 1, discount, horizon) - housing(v, city, 1, discount, start);
+    improvement(v, plot, m.improvement, discount, start, horizon, food)
+}
+
+pub(super) fn improvement(
+    v: &PlayerView<'_>,
+    plot: PlotId,
+    kind: c6_core::ImprovementKind,
+    discount: i32,
+    start: i32,
+    end: i32,
+    housing: i32,
+) -> Option<i32> {
+    let d = v.rules().improvement(kind);
+    let flow = 3 * ONE + normalize(v.improvement_base_yields(plot, kind)?);
+    Some(
+        income(flow, discount, end) - income(flow, discount, start)
+            + housing * d.housing_hundredths / 100,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn worker_single_payments_and_recurring_values_use_distinct_q8_discount_terms() {
+        let discount = 2 * ONE;
+        assert_eq!(fixed(100 * ONE, discount, 0), 100 * ONE);
+        assert_eq!(fixed(100 * ONE, discount, 10), 21_800);
+        assert_eq!(income(ONE, discount, 0), ONE);
+        assert_eq!(income(ONE, discount, 100), 10_834);
+        assert_eq!(income(ONE, 0, 100), 100 * ONE);
+    }
 }

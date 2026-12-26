@@ -100,6 +100,25 @@ const ORDER: &[(&str,u8,u8,u32)] = &[
 ];
 
 impl ResourceDef {
+    /// Improvement_ValidResources.MustRemoveFeature for the ordinary
+    /// resource connector. Amber uses a different row for each domain.
+    pub fn requires_feature_removal(&self, terrain: Terrain) -> bool {
+        matches!(
+            self.key.as_str(),
+            "wheat"
+                | "maize"
+                | "copper"
+                | "iron"
+                | "jade"
+                | "mercury"
+                | "salt"
+                | "silver"
+                | "crabs"
+                | "pearls"
+                | "whales"
+        ) || self.key == "amber" && terrain.is_water()
+    }
+
     /// Oil and Amber have different improvements on land and at sea.
     pub fn improvement_on(&self, terrain: Terrain) -> ImprovementKind {
         if terrain.is_water() {

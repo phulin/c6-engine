@@ -628,6 +628,19 @@ pub fn improvement_site(
     plot: PlotId,
     kind: ImprovementKind,
 ) -> Result<PlotId, &'static str> {
+    projected_improvement_site(rules, state, actor, plot, kind, None)
+}
+
+/// Placement after a prospective clearing order. The clearing order itself
+/// must be validated separately, before any worker is sent to the site.
+pub fn projected_improvement_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+    kind: ImprovementKind,
+    clearing: Option<super::actions::BuilderAction>,
+) -> Result<PlotId, &'static str> {
     let idef = rules.improvement(kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
     if idef.civilization.is_some_and(|civ| {
@@ -656,11 +669,20 @@ pub fn improvement_site(
     {
         return Err("missing prerequisite civic");
     }
+    use super::actions::BuilderAction::{HarvestResource, RemoveFeature, RemoveImprovement};
     let b = state.board();
+    let feature = if clearing == Some(RemoveFeature) {
+        c6_rules::Feature::None
+    } else {
+        b.feature(plot)
+    };
+    let resource = b
+        .resource(plot)
+        .filter(|_| clearing != Some(HarvestResource));
     if b.natural_wonder(plot).is_some() {
         return Err("natural wonder");
     }
-    if b.is_flooded(plot) || b.feature(plot) == c6_rules::Feature::Ice {
+    if b.is_flooded(plot) || feature == c6_rules::Feature::Ice {
         return Err("flooded or frozen plot");
     }
     if idef.drought_vulnerable && state.climate().disasters.drought_at(plot) {
@@ -726,14 +748,12 @@ pub fn improvement_site(
         return Err("improvement cannot be built in this territory");
     }
     if idef.engineer_only {
-        if b.resource(plot)
-            .is_some_and(|k| state.sees_resource(player, rules.resource(k)))
-        {
+        if resource.is_some_and(|k| state.sees_resource(player, rules.resource(k))) {
             return Err("resource obstructs construction");
         }
         // A valid feature is checked before the terrain row. Volcanic
         // soil can host a silo or an airstrip even on a hill.
-        match b.feature(plot) {
+        match feature {
             c6_rules::Feature::VolcanicSoil if !idef.tunnel => (),
             c6_rules::Feature::None if !(b.is_hills(plot) && (idef.silo || idef.air_slots > 0)) => {
                 ()
@@ -743,39 +763,38 @@ pub fn improvement_site(
     }
     if state.city_at_plot(plot).is_some()
         || b.has_structure(plot)
-        || b.improvement(plot).is_some()
+        || (b.improvement(plot).is_some() && clearing != Some(RemoveImprovement))
         || b.has_camp(plot)
         || b.has_village(plot)
     {
         return Err("plot already has improvement or district");
     }
-    if b.resource(plot)
+    if resource
         .and_then(|k| rules.resource(k).reveal_civic)
         .is_some_and(|k| player.has_civic(k))
     {
         return Err("excavate the site first");
     }
-    if idef.requires_fissure != (b.feature(plot) == c6_rules::Feature::GeothermalFissure) {
+    if idef.requires_fissure != (feature == c6_rules::Feature::GeothermalFissure) {
         return Err("geothermal plants require a fissure and other improvements cannot replace it");
     }
     if idef.renewable_power > 0
         && !idef.requires_fissure
         && (b.is_hills(plot)
-            || b.feature(plot) != c6_rules::Feature::None
-            || b.resource(plot)
-                .is_some_and(|k| state.sees_resource(player, rules.resource(k))))
+            || feature != c6_rules::Feature::None
+            || resource.is_some_and(|k| state.sees_resource(player, rules.resource(k))))
     {
         return Err("requires clear flat land");
     }
     if idef.seaside_resort
         && (b.is_hills(plot)
             || !b.is_coastal_land(plot)
-            || b.feature(plot) != c6_rules::Feature::None
+            || feature != c6_rules::Feature::None
             || crate::progression::parks::appeal(rules, state, plot) < 4)
     {
         return Err("requires flat breathtaking coast");
     }
-    let matching_resource = b.resource(plot).is_some_and(|k| {
+    let matching_resource = resource.is_some_and(|k| {
         let resource = rules.resource(k);
         state.sees_resource(player, resource) && resource.improvement_on(b.terrain(plot)) == kind
     });
@@ -810,18 +829,15 @@ pub fn improvement_site(
         return Err("cannot build adjacent to woods or rainforest");
     }
     // Valid features take precedence over terrain, but never over a visible resource.
-    if idef.valid_feature == Some(b.feature(plot))
-        && !b
-            .resource(plot)
-            .is_some_and(|k| state.sees_resource(player, rules.resource(k)))
+    if idef.valid_feature == Some(feature)
+        && !resource.is_some_and(|k| state.sees_resource(player, rules.resource(k)))
     {
         return Ok(plot);
     }
     if let Some(hills) = idef.clear_site_hills
         && ((b.is_hills(plot) && hills & tbit == 0)
-            || b.feature(plot) != c6_rules::Feature::None
-            || b.resource(plot)
-                .is_some_and(|k| state.sees_resource(player, rules.resource(k))))
+            || feature != c6_rules::Feature::None
+            || resource.is_some_and(|k| state.sees_resource(player, rules.resource(k))))
     {
         return Err("improvement requires clear terrain");
     }

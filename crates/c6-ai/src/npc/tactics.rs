@@ -31,6 +31,8 @@ pub struct Activation {
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
     #[serde(default)]
+    workers: Vec<workers::Contract>,
+    #[serde(default)]
     rampage_complete: bool,
     #[serde(default)]
     follow_up: Option<(UnitId, PlotId, AttackMode)>,
@@ -173,22 +175,10 @@ impl NpcAiState {
         if let Some(command) = self.choose_action(v, targets, scratch) {
             return command;
         }
-        if v.player().kind == c6_state::PlayerKind::CityState {
-            for (id, u) in v.owned_units() {
-                if u.kind != v.stock_ids().builder
-                    || u.movement.is_zero()
-                    || !self.activation.available(id)
-                {
-                    continue;
-                }
-                let (command, complete) = workers::choose(v, u, scratch);
-                if complete || command.is_none() {
-                    self.activation.done.push(id);
-                }
-                if let Some(cmd) = command {
-                    return cmd;
-                }
-            }
+        if v.player().kind == c6_state::PlayerKind::CityState
+            && let Some(command) = self.activation.choose_worker(v, scratch)
+        {
+            return command;
         }
         if !self.activation.planned {
             if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {

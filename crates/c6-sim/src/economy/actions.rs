@@ -460,7 +460,7 @@ fn award(
     None
 }
 
-pub(crate) fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+pub fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
@@ -513,6 +513,63 @@ pub(super) fn available_builder<'a>(
             && rules.unit(u.kind).build_charges
             && !u.movement.is_zero()
     })
+}
+
+/// Validate the site and technology independently of the unit's current position.
+pub fn harvest_at(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+    action: BuilderAction,
+) -> Result<c6_rules::HarvestDef, &'static str> {
+    let b = state.board();
+    if !matches!(
+        action,
+        BuilderAction::RemoveFeature | BuilderAction::HarvestResource
+    ) || b.owner(plot) != Some(actor)
+        || b.improvement(plot).is_some()
+        || b.has_village(plot)
+        || b.has_camp(plot)
+    {
+        return Err("requires a clear owned site");
+    }
+    if state.in_park(plot) {
+        return Err("protected national park");
+    }
+    if b.city_owner(plot).is_none() || state.city_at_plot(plot).is_some() {
+        return Err("requires a city-owned plot outside the city center");
+    }
+    if action == BuilderAction::RemoveFeature && b.has_structure(plot) {
+        return Err("district or wonder blocks removal");
+    }
+    if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
+        return Err("resource harvest prohibited");
+    }
+    let chop = state
+        .congress()
+        .outcome(c6_state::congress::Target::Feature(b.feature(plot)));
+    let harvest = if action == BuilderAction::RemoveFeature {
+        if chop == Some(true) {
+            return Err("feature removal prohibited by Congress");
+        }
+        rules
+            .feature_removal
+            .iter()
+            .find(|(f, _)| *f == b.feature(plot))
+            .map(|(_, h)| *h)
+    } else {
+        b.resource(plot).and_then(|k| rules.resource(k).harvest)
+    }
+    .ok_or("nothing harvestable")?;
+    if !state
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.has_tech(harvest.tech))
+    {
+        return Err("missing harvest technology");
+    }
+    Ok(harvest)
 }
 
 pub fn prepare_builder_action(
@@ -604,41 +661,10 @@ pub fn prepare_builder_action(
         }
         return Ok(plan);
     }
-    if state.in_park(plot) {
-        return Err("protected national park");
-    }
-    if plan.city.is_none() || state.city_at_plot(plot).is_some() {
-        return Err("requires a city-owned plot outside the city center");
-    }
-    if action == BuilderAction::RemoveFeature && b.has_structure(plot) {
-        return Err("district or wonder blocks removal");
-    }
-    if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
-        return Err("resource harvest prohibited");
-    }
+    let harvest = harvest_at(rules, state, actor, plot, action)?;
     let chop = state
         .congress()
         .outcome(c6_state::congress::Target::Feature(b.feature(plot)));
-    let harvest = if action == BuilderAction::RemoveFeature {
-        if chop == Some(true) {
-            return Err("feature removal prohibited by Congress");
-        }
-        rules
-            .feature_removal
-            .iter()
-            .find(|(f, _)| *f == b.feature(plot))
-            .map(|(_, h)| *h)
-    } else {
-        b.resource(plot).and_then(|k| rules.resource(k).harvest)
-    }
-    .ok_or("nothing harvestable")?;
-    if !state
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.has_tech(harvest.tech))
-    {
-        return Err("missing harvest technology");
-    }
     if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
         return Ok(plan);
     }
