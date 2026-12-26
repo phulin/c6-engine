@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 11;
+pub const SNAPSHOT_VERSION: u32 = 12;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -59,6 +59,8 @@ pub struct GameState {
     pub(crate) turn: u32,
     pub(crate) turn_limit: u32,
     pub(crate) world_era: Era,
+    pub(crate) era_start_turn: u32,
+    pub(crate) era_transition_turn: Option<u32>,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
@@ -114,6 +116,8 @@ impl GameState {
             turn: 1,
             turn_limit,
             world_era: Era::Ancient,
+            era_start_turn: 1,
+            era_transition_turn: None,
             history: Vec::new(),
             active_player: PlayerId::new(0),
             phase: Phase::Decisions,
@@ -177,6 +181,17 @@ impl GameState {
     #[inline]
     pub fn world_era(&self) -> Era {
         self.world_era
+    }
+
+    #[inline]
+    pub fn era_start_turn(&self) -> u32 {
+        self.era_start_turn
+    }
+
+    /// Fixed once the next era countdown starts.
+    #[inline]
+    pub fn era_transition_turn(&self) -> Option<u32> {
+        self.era_transition_turn
     }
 
     #[inline]

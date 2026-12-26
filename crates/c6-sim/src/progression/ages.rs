@@ -116,10 +116,56 @@ pub fn available(p: &Player) -> impl Iterator<Item = Dedication> + '_ {
 }
 
 pub fn thresholds(p: &Player) -> (u32, u32) {
-    let normal =
-        (12 + p.cities.len() as i32 + p.ages.age_threshold_adjustment as i32).max(1) as u32;
-    let normal = p.ages.era_start_score.saturating_add(normal);
-    (normal, normal.saturating_add(12))
+    let shift = p.ages.era_start_shift + i32::from(p.ages.age_threshold_adjustment);
+    let threshold = |base| p.ages.era_start_score.saturating_add_signed(base + shift);
+    (threshold(14), threshold(28))
+}
+
+// Standard speed. Check readiness ten turns before each potential end turn.
+// Ages settle before Congress and before the first player's activation.
+pub(crate) fn begin_round(world: &mut WorldMut<'_>) -> Vec<(PlayerId, Age)> {
+    const MIN_DURATION: u32 = 40;
+    const MAX_DURATION: u32 = 60;
+    const COUNTDOWN: u32 = 10;
+
+    let state = world.state();
+    let era = state.world_era();
+    let next = match era {
+        Era::Ancient => Era::Classical,
+        Era::Classical => Era::Medieval,
+        Era::Medieval => Era::Renaissance,
+        Era::Renaissance => Era::Industrial,
+        Era::Industrial => Era::Modern,
+        Era::Modern => Era::Atomic,
+        Era::Atomic => Era::Information,
+        Era::Information => Era::Future,
+        Era::Future => return Vec::new(),
+    };
+    let turn = state.turn();
+    if let Some(end) = state.era_transition_turn() {
+        return if turn >= end {
+            advance(world, next)
+        } else {
+            Vec::new()
+        };
+    }
+
+    let elapsed = turn.saturating_sub(state.era_start_turn());
+    if elapsed < MIN_DURATION - COUNTDOWN {
+        return Vec::new();
+    }
+    let mut ahead = 0;
+    let mut total = 0;
+    for (_, player) in state.players().iter() {
+        if player.alive && player.kind == PlayerKind::Major {
+            total += 1;
+            ahead += i32::from(player.era > era);
+        }
+    }
+    if 2 * ahead >= total || elapsed >= MAX_DURATION - COUNTDOWN {
+        world.schedule_era_transition(turn + COUNTDOWN);
+    }
+    Vec::new()
 }
 
 pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
@@ -147,7 +193,11 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
         })
         .collect();
     for &(id, age) in &ages {
+        let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
+            // All other per-era shifts (government, amenities and research)
+            // are zero in stock XP2 beyond the initial Ancient adjustment.
+            p.era_start_shift = cities.saturating_sub(1) as i32;
             p.age = age;
             p.era_start_score = p.era_score;
             p.age_threshold_adjustment += match age {

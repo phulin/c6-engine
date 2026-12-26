@@ -554,69 +554,8 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     );
 }
 
-#[test]
-fn era_thresholds_pressure_and_heroic_dedications() {
-    use c6_rules::{Age, Dedication, Era};
-    use c6_sim::progression::ages;
-    let (sim, city) = scenario(&[PlayerKind::Major; 3], |w| {
-        let city = found(w, A, 2);
-        let rival = found(w, B, 7);
-        w.set_met(A, B);
-        w.edit_city(rival, |c| c.population = 2);
-        found(w, C, 20);
-        city
-    });
-    let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    let pressure = |s: &GameState| {
-        c6_sim::diplomacy::loyalty::loyalty_per_turn(sim.rules(), s, sim.runtime(), city)
-    };
-    assert_eq!(pressure(w.state()), 0);
-    let (normal, golden) = ages::thresholds(w.state().players().get(A).unwrap());
-    w.edit_age(B, |p| p.era_score = golden);
-    w.edit_age(C, |p| p.era_score = normal);
-    assert_eq!(
-        ages::advance(&mut w, Era::Classical),
-        [(A, Age::Dark), (B, Age::Golden), (C, Age::Normal)]
-    );
-    assert_eq!(pressure(w.state()), -7);
-    assert!(ages::advance(&mut w, Era::Classical).is_empty());
-    let threshold = ages::thresholds(w.state().players().get(A).unwrap()).1;
-    w.edit_age(A, |p| p.era_score = threshold);
-    ages::advance(&mut w, Era::Medieval);
-    let mut sim = Simulator::from_snapshot(state);
-    assert_eq!(sim.state().players().get(A).unwrap().ages.age, Age::Heroic);
-    for dedication in [
-        Dedication::FreeInquiry,
-        Dedication::Monumentality,
-        Dedication::PenBrushAndVoice,
-    ] {
-        let cmd = Command::ChooseDedication { dedication };
-        sim.execute(A, cmd.clone()).unwrap();
-        assert!(sim.validate(A, &cmd).is_err());
-    }
-    assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .available_dedications()
-            .count(),
-        0
-    );
-    let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
-    let tech = sim.stock_ids().mining;
-    assert!(c6_sim::progression::boost_tech(
-        sim.rules(),
-        &mut w,
-        A,
-        tech
-    ));
-    assert_eq!(
-        w.state().players().get(A).unwrap().tech_progress[tech.index()],
-        1000
-    );
-}
+#[path = "phase4/world_eras.rs"]
+mod world_eras;
 
 #[test]
 fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain() {

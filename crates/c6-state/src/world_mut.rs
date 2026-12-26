@@ -90,8 +90,20 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_world_era(&mut self, era: Era) {
+        if self.state.world_era == era {
+            return;
+        }
         self.state.world_era = era;
+        self.state.era_start_turn = self.state.turn;
+        self.state.era_transition_turn = None;
         self.deltas.push(Delta::EraChanged);
+    }
+
+    pub fn schedule_era_transition(&mut self, turn: u32) {
+        if self.state.era_transition_turn.is_none() {
+            self.state.era_transition_turn = Some(turn);
+            self.deltas.push(Delta::EraTransitionScheduled);
+        }
     }
 
     // --- Players ---

@@ -111,7 +111,10 @@ pub struct AgeProgress {
     pub era_start_score: u32,
     /// Historic moments survive the destruction of the park and its city.
     pub has_created_park: bool,
+    /// Accumulated shift from all past Dark and Golden Ages.
     pub age_threshold_adjustment: i16,
+    /// World era and noncapital city shifts at the start of this era.
+    pub era_start_shift: i32,
     pub dedications: BitMask64,
     pub dedication_choices: u8,
 }
@@ -280,7 +283,11 @@ impl Player {
             promotion_history: Vec::new(),
             faith: 0,
             era: Era::Ancient,
-            ages: AgeProgress::default(),
+            ages: AgeProgress {
+                // XP2 Ancient start, before the first settlement.
+                era_start_shift: -3,
+                ..AgeProgress::default()
+            },
             government: default_gov,
             government_legacies: BitMask64::EMPTY,
             diplomatic_favor: 0,

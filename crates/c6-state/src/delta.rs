@@ -28,6 +28,7 @@ pub enum Delta {
     TurnChanged,
     PhaseChanged,
     EraChanged,
+    EraTransitionScheduled,
     GameplayRngAccessed,
     MapRngAccessed,
     PolicyRngAccessed,
@@ -200,6 +201,7 @@ impl DeltaLog {
             | Delta::CaptureDecisionChanged { .. }
             | Delta::MapSurveyed { .. }
             | Delta::FogUpdated { .. }
+            | Delta::EraTransitionScheduled
             | Delta::TurnChanged
             | Delta::PhaseChanged
             | Delta::GameplayRngAccessed

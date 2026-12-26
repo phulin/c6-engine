@@ -313,25 +313,14 @@ impl Simulator {
     /// Round boundary for the world era and Congress.
     fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
         diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
-        // Update world era to max major player era.
-        let max_era = self
-            .state
-            .players()
-            .iter()
-            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-            .map(|(_, p)| p.era)
-            .max()
-            .unwrap_or(self.state.world_era());
-        if max_era > self.state.world_era() {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            for (player, age) in progression::ages::advance(&mut world, max_era) {
-                progression::expire_policies(&self.rules, &mut world, player);
-                events.push(GameEvent::AgeStarted {
-                    player,
-                    age,
-                    era: max_era,
-                });
-            }
+        let mut world = self.state.world_mut(&mut self.deltas);
+        for (player, age) in progression::ages::begin_round(&mut world) {
+            progression::expire_policies(&self.rules, &mut world, player);
+            events.push(GameEvent::AgeStarted {
+                player,
+                age,
+                era: world.state().world_era(),
+            });
         }
 
         if self.state.world_era() >= c6_rules::Era::Medieval {
