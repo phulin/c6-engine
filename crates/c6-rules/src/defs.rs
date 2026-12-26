@@ -608,6 +608,8 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    #[serde(default)]
+    pub renewable_power: u16,
     pub civilization: Option<crate::Civilization>,
     pub adjacent_sea_resource: bool,
     pub food_per_adjacent: Option<ImprovementKind>,

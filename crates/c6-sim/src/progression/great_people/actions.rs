@@ -412,7 +412,10 @@ impl Activation {
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
                 Convert => super::military::convert(r, w, rt, actor, plot),
-                Form(rank) => w.edit_unit(self.target.unwrap(), |u| u.formation = rank),
+                Form(rank) => {
+                    w.edit_unit(self.target.unwrap(), |u| u.formation = rank);
+                    crate::progression::boosts::formations(r, w, actor, Some(rank));
+                }
                 Promote => w.edit_unit(self.target.unwrap(), |u| u.xp = u.xp_for_next_level()),
                 ExperienceBonus(amount) => {
                     w.edit_unit_grants(self.target.unwrap(), |g| g.experience_percent += amount)
@@ -435,6 +438,7 @@ impl Activation {
                         .unwrap()
                         .revealed_resources
                         .insert(ids.oil.index());
+                    crate::progression::boosts::resource_revealed(r, w, actor, ids.oil);
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {
                     let (amount, reps) = if matches!(effect, ArtifactScience(_)) {

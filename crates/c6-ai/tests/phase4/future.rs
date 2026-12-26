@@ -161,7 +161,7 @@ fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites(
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.technology_cost(tech), Some(276000));
-    assert_eq!(view.player().tech_progress[tech.index()], 110400);
+    assert_eq!(view.player().tech_progress[tech.index()], 109900);
     assert!(!view.available_techs().contains(&tech));
 }
 

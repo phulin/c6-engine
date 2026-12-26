@@ -4,6 +4,7 @@
 pub mod archaeology;
 pub mod barbarians;
 mod beliefs;
+pub mod boosts;
 pub mod catalog;
 mod city_states;
 pub use city_states::{CityState, CityStateCategory, CityStatePool};

@@ -139,6 +139,9 @@ pub(crate) fn apply(
         super::ages::Moment::Park { world_first },
     );
     world.create_park(park);
+    if let Some(b) = &rules.boosts {
+        super::boost_tech(rules, world, actor, b.park);
+    }
     crate::economy::consume_builder_charge(world, unit);
 }
 

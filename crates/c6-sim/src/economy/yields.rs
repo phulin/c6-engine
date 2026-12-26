@@ -95,7 +95,15 @@ pub fn plot_yields(
         }) {
             y.production += 100;
         }
-        if rules.improvement(imp).seaside_resort {
+        if def.renewable_power > 0
+            && let Some(city) = b.city_owner(plot)
+            && owner.and_then(|o| state.players().get(o)).is_some_and(|p| {
+                p.has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy)
+            })
+        {
+            y.gold += 200;
+        }
+        if def.seaside_resort {
             y.gold += 100 * crate::progression::parks::appeal(rules, state, plot).max(0);
         }
     }

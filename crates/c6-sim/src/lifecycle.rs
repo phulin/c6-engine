@@ -119,6 +119,14 @@ pub fn apply_found_city(
     } else {
         1
     };
+    let rebuilt: Vec<_> = territory
+        .iter()
+        .copied()
+        .filter(|&p| {
+            state.board().improvement(p).is_some()
+                && state.board().improvement_owner(p) != Some(actor)
+        })
+        .collect();
     let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
     let city_id = world.insert_city(City {
         siphoned_gold: 0,
@@ -169,6 +177,9 @@ pub fn apply_found_city(
         faiths: Vec::new(),
     });
 
+    for p in rebuilt {
+        crate::progression::boosts::improvement(rules, world, p, true);
+    }
     for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
         if world.state().board().city_owner(claimed) == Some(city_id) {
             crate::world::activate_annexed_plot(rules, world, claimed);
@@ -212,6 +223,8 @@ pub fn apply_found_city(
     }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
+    crate::progression::boosts::population(rules, world, city_id);
+    crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
     city_id

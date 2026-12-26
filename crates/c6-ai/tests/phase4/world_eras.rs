@@ -51,7 +51,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     );
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
-    let tech = sim.stock_ids().mining;
+    let tech = sim.stock_ids().archery;
     assert!(c6_sim::progression::boost_tech(
         sim.rules(),
         &mut w,
@@ -60,7 +60,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     ));
     assert_eq!(
         w.state().players().get(A).unwrap().tech_progress[tech.index()],
-        1000
+        1900
     );
 }
 

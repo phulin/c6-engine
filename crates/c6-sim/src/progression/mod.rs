@@ -102,6 +102,16 @@ pub fn boost_tech(
 ) -> bool {
     let world_era = world.state().world_era();
     let def = rules.tech(tech);
+    let Some(p) = world.state().players().get(actor) else {
+        return false;
+    };
+    if !def.has_boost
+        || p.kind == c6_state::PlayerKind::Barbarian
+        || p.has_tech(tech)
+        || p.tech_boosts.contains(tech.index())
+    {
+        return false;
+    }
     let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
     let extra = crate::modifiers::sum_i32(
         rules,
@@ -110,13 +120,8 @@ pub fn boost_tech(
         c6_rules::Channel::EurekaPercent,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let boost = (cost * (rules.boost_percent + extra)) / 100;
-    let Some(mut p) = world.player_mut(actor) else {
-        return false;
-    };
-    if p.has_tech(tech) || p.tech_boosts.contains(tech.index()) {
-        return false;
-    }
+    let boost = boosts::amount(cost, rules.boost_percent, extra);
+    let mut p = world.player_mut(actor).unwrap();
     p.tech_boosts.insert(tech.index());
     let slot = &mut p.tech_progress[tech.index()];
     *slot = (*slot + boost).min(cost);
@@ -134,12 +139,13 @@ pub fn boost_tech(
         crate::economy::district_cost::refresh_all(rules, world, actor);
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::traits::researched(rules, world, actor, tech);
+        boosts::researched(rules, world, actor, tech);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     true
 }
 
-/// Grant a 40% Inspiration boost to `civic` if not yet boosted or completed.
+/// Grant an Inspiration boost to `civic` if not yet boosted or completed.
 pub fn boost_civic(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -148,6 +154,16 @@ pub fn boost_civic(
 ) -> bool {
     let world_era = world.state().world_era();
     let def = rules.civic(civic);
+    let Some(p) = world.state().players().get(actor) else {
+        return false;
+    };
+    if !def.has_boost
+        || p.kind == c6_state::PlayerKind::Barbarian
+        || p.has_civic(civic)
+        || p.civic_boosts.contains(civic.index())
+    {
+        return false;
+    }
     let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
     let extra = crate::modifiers::sum_i32(
         rules,
@@ -156,13 +172,14 @@ pub fn boost_civic(
         c6_rules::Channel::InspirationPercent,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let boost = (cost * (rules.boost_percent + extra)) / 100;
-    let Some(mut p) = world.player_mut(actor) else {
-        return false;
-    };
-    if p.has_civic(civic) || p.civic_boosts.contains(civic.index()) {
-        return false;
-    }
+    let percent = rules
+        .boosts
+        .as_ref()
+        .map(|b| b.inspiration_override)
+        .filter(|&(k, _)| k == civic)
+        .map_or(rules.boost_percent, |(_, percent)| percent);
+    let boost = boosts::amount(cost, percent, extra);
+    let mut p = world.player_mut(actor).unwrap();
     p.civic_boosts.insert(civic.index());
     let before = p.civic_progress[civic.index()];
     let progress = before.saturating_add(boost).min(cost);
@@ -185,6 +202,7 @@ pub fn boost_civic(
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
+        boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
         if def.enforces_borders {
@@ -257,6 +275,7 @@ pub fn credit_science(
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
+        boosts::researched(rules, world, actor, tech);
         Some(tech)
     } else {
         None
@@ -309,6 +328,7 @@ pub fn credit_culture(
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
+        boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
         if def.enforces_borders {

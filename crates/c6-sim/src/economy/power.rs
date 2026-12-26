@@ -186,13 +186,30 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
         if demand == 0 && c.power_demand == 0 {
             continue;
         }
-        let local = crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::CityPower,
-            &crate::modifiers::EvalContext::for_city(actor, city),
-        )
+        let board = state.board();
+        let renewable = c
+            .territory
+            .iter()
+            .copied()
+            .filter(|&p| board.city_owner(p) == Some(city) && !board.is_improvement_pillaged(p))
+            .filter_map(|p| board.improvement(p))
+            .map(|k| i32::from(rules.improvement(k).renewable_power))
+            .sum::<i32>();
+        let multiplier = if player
+            .has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy)
+        {
+            2
+        } else {
+            1
+        };
+        let local = (renewable * multiplier
+            + crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::CityPower,
+                &crate::modifiers::EvalContext::for_city(actor, city),
+            ))
         .clamp(0, i32::from(demand)) as u16;
         loads.push(Load {
             city,

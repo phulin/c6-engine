@@ -4,6 +4,8 @@ use super::*;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
     #[serde(default)]
+    pub boosts: Option<crate::boosts::Boosts>,
+    #[serde(default)]
     pub villages: Option<crate::villages::Villages>,
     #[serde(default)]
     pub archaeology: Option<crate::archaeology::Archaeology>,

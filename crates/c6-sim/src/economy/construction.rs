@@ -395,9 +395,7 @@ pub(super) fn finish_funded(
                     projects::register(rules, world, city_id, kind);
                 }
                 crate::progression::ages::quests::building(rules, world, owner, bdef);
-                if let Some(d) = rules.archaeology.filter(|d| d.museum == kind) {
-                    crate::progression::boost_civic(rules, world, owner, d.history);
-                }
+                crate::progression::boosts::building(rules, world, city_id, kind);
             }
             if bdef.blocks_coastal_flooding {
                 crate::climate::coast::clear_floods(world, city_id);
@@ -431,6 +429,7 @@ pub(super) fn finish_funded(
             });
             super::district_cost::refresh_type(rules, world, owner, kind);
             super::culture_bomb::trigger(rules, world, city_id, plot);
+            crate::progression::boosts::district(rules, world, owner, kind, plot);
             if rules.district(kind).specialty {
                 crate::progression::ages::record_with_rules(
                     rules,
@@ -442,6 +441,7 @@ pub(super) fn finish_funded(
         }
         ProductionItem::Wonder { kind, plot } => {
             super::wonder_construction::finish(rules, world, city_id, kind, plot);
+            crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
             super::wonders::reward(rules, world, city_id, kind);
             reassign_citizens(rules, world, city_id);
             crate::progression::ages::record_with_rules(
@@ -584,6 +584,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    crate::progression::boosts::unit_created(rules, world, owner, kind);
     crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::world::activate_site(rules, world, spawn_plot, Some(unit));
@@ -686,6 +687,14 @@ pub(super) fn improvement_site(
         .is_some_and(|k| player.has_civic(k))
     {
         return Err("excavate the site first");
+    }
+    if idef.renewable_power > 0
+        && (b.is_hills(plot)
+            || b.feature(plot) != c6_rules::Feature::None
+            || b.resource(plot)
+                .is_some_and(|k| player.sees_resource(rules.resource(k))))
+    {
+        return Err("requires clear flat land");
     }
     if idef.seaside_resort
         && (b.is_hills(plot)

@@ -169,6 +169,7 @@ pub fn apply_upgrade(
     if let Some(base) = base {
         world.base_aircraft(id, base);
     }
+    crate::progression::boosts::unit_created(rules, world, actor, plan.next_kind);
     id
 }
 
@@ -571,6 +572,7 @@ pub fn apply_builder_action(
         }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
+            crate::progression::boosts::improvement(rules, world, plan.plot, false);
             world.edit_unit(plan.builder, |u| {
                 u.movement = MovementPoints::ZERO;
                 u.acted_this_turn = true;

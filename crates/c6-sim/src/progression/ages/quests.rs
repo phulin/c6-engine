@@ -110,6 +110,9 @@ pub(crate) fn kill(
 /// The persistent discovery mask also covers exploration before the quest.
 #[derive(Default)]
 pub(crate) struct Discoveries {
+    quest: bool,
+    found_wonder: bool,
+    found_continent: bool,
     continents: [u64; 4],
     wonders: u64,
     count: u32,
@@ -117,7 +120,18 @@ pub(crate) struct Discoveries {
 }
 impl Discoveries {
     pub(crate) fn start(rules: &CompiledRules, s: &GameState, actor: PlayerId) -> Option<Self> {
-        active(rules, s, actor, Dedication::HicSuntDracones).then(Self::default)
+        let quest = active(rules, s, actor, Dedication::HicSuntDracones);
+        let p = s.players().get(actor)?;
+        let boost = rules.boosts.as_ref().is_some_and(|b| {
+            p.kind == PlayerKind::Major
+                && ((!p.has_tech(b.natural_wonder)
+                    && !p.tech_boosts.contains(b.natural_wonder.index()))
+                    || (!p.has_civic(b.continent) && !p.civic_boosts.contains(b.continent.index())))
+        });
+        (quest || boost).then_some(Self {
+            quest,
+            ..Self::default()
+        })
     }
 
     fn mark(&mut self, b: &Board, plot: PlotId) {
@@ -125,12 +139,16 @@ impl Discoveries {
         if c != 0 {
             let word = &mut self.continents[c / 64];
             let bit = 1 << (c % 64);
-            self.count += u32::from(*word & bit == 0);
+            let new = *word & bit == 0;
+            self.found_continent |= new;
+            self.count += u32::from(new);
             *word |= bit;
         }
         if let Some(wonder) = b.natural_wonder(plot) {
             let bit = 1 << wonder.index();
-            self.count += u32::from(self.wonders & bit == 0);
+            let new = self.wonders & bit == 0;
+            self.found_wonder |= new;
+            self.count += u32::from(new);
             self.wonders |= bit;
         }
     }
@@ -144,13 +162,25 @@ impl Discoveries {
                 self.mark(b, PlotId::from_index(j));
             }
             self.count = 0;
+            self.found_wonder = false;
+            self.found_continent = false;
             self.initialized = true;
         }
         self.mark(b, PlotId::from_index(i));
     }
 
-    pub(crate) fn finish(self, world: &mut WorldMut<'_>, actor: PlayerId) {
-        if self.count != 0 {
+    pub(crate) fn finish(self, rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+        if let Some(b) = &rules.boosts {
+            if self.found_wonder {
+                crate::progression::boost_tech(rules, world, actor, b.natural_wonder);
+            }
+            if self.found_continent
+                && self.continents.iter().map(|v| v.count_ones()).sum::<u32>() > 1
+            {
+                crate::progression::boost_civic(rules, world, actor, b.continent);
+            }
+        }
+        if self.quest && self.count != 0 {
             world.edit_age(actor, |p| {
                 p.era_score = p.era_score.saturating_add(3 * self.count)
             });

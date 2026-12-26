@@ -113,6 +113,9 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
         let (mut sim, _, unit) = setup(key, Some(DistrictRole::Campus), |w, _| {
             w.set_resource(plot(1), ids.oil)
         });
+        let prior = sim.state().players().get(A).unwrap().tech_boosts;
+        let education = r.techs.iter().find(|t| t.key == "education").unwrap();
+        assert!(prior.contains(education.kind.index()));
         let mut resumed = restore(&sim, A);
         activate(&mut sim, unit);
         activate(&mut resumed, unit);
@@ -124,7 +127,9 @@ fn boosts_use_the_individuals_era_range_and_specific_tech() {
         assert_eq!(
             r.techs
                 .iter()
-                .filter(|t| p.tech_boosts.contains(t.kind.index()) && (lo..=hi).contains(&t.era))
+                .filter(|t| !prior.contains(t.kind.index())
+                    && p.tech_boosts.contains(t.kind.index())
+                    && (lo..=hi).contains(&t.era))
                 .count(),
             n,
             "{key}"

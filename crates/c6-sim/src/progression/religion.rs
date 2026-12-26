@@ -51,6 +51,9 @@ pub(crate) fn found_pantheon(
         p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
     }
     world.claim_pantheon(actor, belief);
+    if let Some(b) = &rules.boosts {
+        super::boost_civic(rules, world, actor, b.pantheon);
+    }
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Pantheon);
 }
 
@@ -294,6 +297,9 @@ pub(crate) fn found(
     };
     choose_secondary(rules, &mut religion, founder_belief);
     let id = world.register_religion(religion);
+    if let Some(b) = &rules.boosts {
+        super::boost_civic(rules, world, actor, b.religion);
+    }
     // Founding applies to every qualifying city owned by the founder.
     for i in 0..world
         .state()

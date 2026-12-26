@@ -76,6 +76,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            renewable_power: if key == "solar_farm" { 2 } else { 0 },
             civilization: None,
             adjacent_sea_resource: false,
             food_per_adjacent: None,
@@ -307,6 +308,23 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         true,
         terrain_mask(&[Terrain::Coast]),
+    );
+    add_imp(
+        "solar_farm",
+        "Solar Farm",
+        Some(tech("satellites")),
+        Yields::whole(0, 1, 1, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        terrain_mask(&[
+            Terrain::Grassland,
+            Terrain::Plains,
+            Terrain::Desert,
+            Terrain::Tundra,
+        ]),
     );
     let def = &mut r.improvements[kampung.index()];
     def.civilization = Some(crate::Civilization::Indonesia);

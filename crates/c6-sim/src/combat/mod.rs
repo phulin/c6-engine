@@ -583,6 +583,28 @@ pub fn apply_unit_attack(
             );
 
             if def_remaining_hp <= 0 {
+                crate::progression::boosts::kill(
+                    rules,
+                    world,
+                    attacker_owner,
+                    Some(plan.attacker),
+                    Some(def_id),
+                    true,
+                );
+            }
+            if atk_remaining_hp <= 0
+                && let Some(owner) = opponent
+            {
+                crate::progression::boosts::kill(
+                    rules,
+                    world,
+                    owner,
+                    Some(def_id),
+                    Some(plan.attacker),
+                    false,
+                );
+            }
+            if def_remaining_hp <= 0 {
                 crate::world::barbarians::combat_loss(rules, world, plan.attacker, def_id);
             } else if atk_remaining_hp <= 0 {
                 crate::world::barbarians::combat_loss(
@@ -709,7 +731,34 @@ pub fn apply_unit_attack(
                 share_with,
                 plan.target_plot,
             );
+            let defeated = match plan.target {
+                CombatTarget::City(id) => world.state().cities().get(id).is_some_and(|c| c.hp <= 0),
+                CombatTarget::District(id) => {
+                    world.state().districts().get(id).is_some_and(|d| d.hp <= 0)
+                }
+                _ => false,
+            };
+            if defeated {
+                crate::progression::boosts::kill(
+                    rules,
+                    world,
+                    attacker_owner,
+                    Some(plan.attacker),
+                    None,
+                    true,
+                );
+            }
             if atk_hp_after <= 0 {
+                if let Some(owner) = opponent {
+                    crate::progression::boosts::kill(
+                        rules,
+                        world,
+                        owner,
+                        None,
+                        Some(plan.attacker),
+                        false,
+                    );
+                }
                 let owner = support_owner.unwrap_or(owner);
                 crate::progression::ages::quests::kill(
                     rules,

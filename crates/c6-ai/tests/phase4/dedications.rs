@@ -138,12 +138,13 @@ fn golden_quests_require_the_georgian_trait() {
             scenario(&[PlayerKind::Major; 2], |w| {
                 w.player_mut(A).unwrap().leader = leader;
                 dedicate(w, age, &[FreeInquiry]);
-                assert!(progression::boost_tech(r, w, A, ids.mining));
                 assert!(!progression::boost_tech(r, w, A, ids.mining));
+                assert!(progression::boost_tech(r, w, A, ids.archery));
+                assert!(!progression::boost_tech(r, w, A, ids.archery));
                 assert_eq!(score(w), u32::from(!age.is_golden() || leader.is_some()));
                 assert_eq!(
-                    w.state().players().get(A).unwrap().tech_progress[ids.mining.index()],
-                    if age.is_golden() { 1250 } else { 1000 }
+                    w.state().players().get(A).unwrap().tech_progress[ids.archery.index()],
+                    if age.is_golden() { 2400 } else { 1900 }
                 );
             });
         }

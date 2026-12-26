@@ -854,6 +854,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         terrestrial_laser,
     };
 
+    crate::boosts::install(&mut r, ids);
     crate::archaeology::install(&mut r);
     r.villages = Some(crate::villages::Villages::stock(ids));
     r.camp_inspiration = Some(ids.c_military_tradition);

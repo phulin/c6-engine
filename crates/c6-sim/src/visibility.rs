@@ -118,7 +118,7 @@ pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, acto
         }
     });
     if let Some(found) = discoveries {
-        found.finish(world, actor);
+        found.finish(rules, world, actor);
     }
     world.mark_map_surveyed(actor);
 }
@@ -613,7 +613,7 @@ fn detect_contacts(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerI
         }
     }
     for idx in contacts.iter_ones() {
-        world.set_met(pid, PlayerId::from_index(idx));
+        crate::progression::boosts::met(rules, world, pid, PlayerId::from_index(idx));
     }
 }
 
@@ -717,7 +717,7 @@ pub(crate) fn refresh_changed(
             p.visible.union_with(visible);
         });
         if let Some(found) = discoveries {
-            found.finish(world, pid);
+            found.finish(rules, world, pid);
         }
     }
     for i in player_mask.iter_ones() {

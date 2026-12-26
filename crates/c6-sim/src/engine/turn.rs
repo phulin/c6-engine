@@ -689,32 +689,7 @@ impl Simulator {
                     .map(|c| (c.population, c.territory.len(), c.worked_plots.is_empty()));
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    let item = economy::settle_opening(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        cid,
-                        opening,
-                    );
-                    if let Some(it) = item {
-                        progression::boosts::on_production_completed(
-                            &self.rules,
-                            self.stock_ids,
-                            &mut world,
-                            actor,
-                            it,
-                        );
-                    }
-                    if let Some(pop) = world.state().cities().get(cid).map(|c| c.population) {
-                        progression::boosts::on_city_grew(
-                            &self.rules,
-                            self.stock_ids,
-                            &mut world,
-                            actor,
-                            pop,
-                        );
-                    }
-                    item
+                    economy::settle_opening(&self.rules, &mut world, &self.runtime, cid, opening)
                 };
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 if let Some(item) = completed {

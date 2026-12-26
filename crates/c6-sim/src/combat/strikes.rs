@@ -209,6 +209,7 @@ pub(crate) fn apply(
     }
     if killed {
         let owner = world.state().cities().get(plan.city).unwrap().owner;
+        crate::progression::boosts::kill(rules, world, owner, None, Some(plan.target), true);
         crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);
         world.remove_unit(plan.target);
     }

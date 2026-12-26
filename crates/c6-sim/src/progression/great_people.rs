@@ -563,7 +563,9 @@ fn grant(
         acted_this_turn: false,
         religion: None,
     });
+    super::boosts::unit_created(rules, world, actor, kind);
     pool::replace(rules, world, person, Some((actor, unit)));
+    super::boosts::recruited(rules, world, actor);
     super::ages::record_with_rules(
         rules,
         world,

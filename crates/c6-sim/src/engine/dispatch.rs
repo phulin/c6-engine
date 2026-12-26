@@ -60,6 +60,12 @@ impl Simulator {
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::formations::apply(&mut world, merge);
+                progression::boosts::formations(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    Some(merge.formation),
+                );
                 events.push(GameEvent::UnitsMerged {
                     primary: merge.primary,
                     reinforcement: merge.reinforcement,
@@ -137,7 +143,6 @@ impl Simulator {
             Plan::BuilderAction(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let city = plan.city;
-                let pop = world.state().cities().get(city).map_or(0, |c| c.population);
                 if let Some(item) = economy::actions::apply_builder_action(
                     &self.rules,
                     &mut world,
@@ -145,24 +150,7 @@ impl Simulator {
                     actor,
                     plan,
                 ) {
-                    progression::boosts::on_production_completed(
-                        &self.rules,
-                        self.stock_ids,
-                        &mut world,
-                        actor,
-                        item,
-                    );
                     events.push(GameEvent::ProductionCompleted { city, item });
-                }
-                let new_pop = world.state().cities().get(city).map_or(0, |c| c.population);
-                if new_pop > pop {
-                    progression::boosts::on_city_grew(
-                        &self.rules,
-                        self.stock_ids,
-                        &mut world,
-                        actor,
-                        new_pop,
-                    );
                 }
             }
             Plan::ResolveCapture(city, disposition) => {
@@ -233,27 +221,10 @@ impl Simulator {
                 self.advance_unit_move_to(actor, unit, &mut events);
             }
             Plan::Attack(atk_plan) => {
-                let target_was_barb = match atk_plan.target {
-                    combat::CombatTarget::Unit(def_id) => self
-                        .state
-                        .units()
-                        .get(def_id)
-                        .is_some_and(|u| modifiers::is_barbarian_player(&self.state, u.owner)),
-                    _ => false,
-                };
                 let outcome: CombatOutcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     combat::apply_unit_attack(&self.rules, &mut world, &self.runtime, atk_plan)
                 };
-                if outcome.defender_killed && target_was_barb {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    progression::boosts::on_barbarian_killed(
-                        &self.rules,
-                        self.stock_ids,
-                        &mut world,
-                        actor,
-                    );
-                }
                 events.push(GameEvent::CombatResolved {
                     attacker: atk_plan.attacker,
                     target_plot: atk_plan.target_plot,
@@ -300,7 +271,7 @@ impl Simulator {
             } => {
                 let city_id = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    let cid = lifecycle::apply_found_city(
+                    lifecycle::apply_found_city(
                         &self.rules,
                         self.stock_ids,
                         &mut world,
@@ -308,15 +279,7 @@ impl Simulator {
                         settler,
                         plot,
                         name,
-                    );
-                    progression::boosts::on_city_founded(
-                        &self.rules,
-                        self.stock_ids,
-                        &mut world,
-                        actor,
-                        plot,
-                    );
-                    cid
+                    )
                 };
                 events.push(GameEvent::CityFounded {
                     city: city_id,
@@ -331,13 +294,7 @@ impl Simulator {
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::apply_build_improvement(&mut world, builder, plot, improvement);
-                progression::boosts::on_improvement_built(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    actor,
-                    improvement,
-                );
+                progression::boosts::improvement(&self.rules, &mut world, plot, true);
             }
             Plan::Fortify(unit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -615,6 +572,7 @@ impl Simulator {
                 }
                 crate::climate::coast::claim(&self.rules, &mut world, city, plot);
                 crate::world::activate_annexed_plot(&self.rules, &mut world, plot);
+                progression::boosts::improvement(&self.rules, &mut world, plot, false);
             }
             Plan::PurchaseGold { city, item, cost } => {
                 {
@@ -656,6 +614,12 @@ impl Simulator {
                     &mut world,
                     actor,
                     progression::ages::Moment::GovernmentTier(self.rules.government(gov).tier),
+                );
+                progression::boosts::government(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    self.rules.government(gov).tier,
                 );
             }
             Plan::SetPolicies(policies) => {

@@ -309,6 +309,9 @@ pub(crate) fn apply(
                 ..d
             });
             if t.alliance.is_some() {
+                for owner in [d.from, d.to] {
+                    crate::progression::boost_civic(rules, world, owner, ids.c_diplomatic_service);
+                }
                 super::alliances::check_chemistry(rules, ids, world, d.from, d.to);
             }
             d.terms.friendship = false;

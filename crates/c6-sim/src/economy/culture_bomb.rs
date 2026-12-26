@@ -81,6 +81,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             && super::construction::improvement_site(r, w.state(), owner, p, k).is_ok()
         {
             w.set_improvement(p, k);
+            crate::progression::boosts::improvement(r, w, p, true);
             if pillaged {
                 w.set_improvement_pillaged(p, true);
             }

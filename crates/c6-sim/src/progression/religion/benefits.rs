@@ -66,16 +66,19 @@ pub(crate) fn change(
 ) -> Option<ReligionId> {
     use crate::progression::ages::{Moment, record_with_rules};
     use c6_state::MomentKey;
-    if w.state().religions().is_empty() {
-        w.edit_city(city, edit);
-        return None;
-    }
     let previous = w.state().cities().get(city)?;
+    let old_population = previous.population;
     let before = previous.majority_religion();
     let pending = before
         .filter(|&id| !previous.initiated(id))
         .map(|id| previous.followers(id));
     w.edit_city(city, edit);
+    if w.state().cities().get(city)?.population != old_population {
+        crate::progression::boosts::population(rules, w, city);
+    }
+    if w.state().religions().is_empty() {
+        return None;
+    }
     let c = w.state().cities().get(city)?;
     let religion = c.majority_religion()?;
     let owner = c.owner;
@@ -87,6 +90,16 @@ pub(crate) fn change(
     let actor = w.state().religions().get(religion)?.founder;
     let kind = w.state().players().get(owner)?.kind;
     if before != Some(religion) {
+        if let Some(b) = &rules.boosts
+            && w.state()
+                .cities()
+                .iter()
+                .filter(|(_, c)| c.majority_religion() == Some(religion))
+                .nth(5)
+                .is_some()
+        {
+            crate::progression::boost_civic(rules, w, actor, b.conversion);
+        }
         if kind != PlayerKind::FreeCities
             && w.state().is_at_war(actor, owner)
             && w.remember_moment(actor, MomentKey::WartimeConversion(plot))

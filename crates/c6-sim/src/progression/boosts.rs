@@ -1,149 +1,196 @@
-//! Clean, event-driven Gathering Storm Eureka (40% Tech) and Inspiration (40% Civic) triggers.
+//! Gathering Storm research events. Count live possessions only when a stock
+//! trigger fires. A completed boost may itself finish a prerequisite.
+use super::{boost_civic, boost_tech};
+use c6_core::{CityId, CivicKind, EntityId, PlayerId, PlotId, TechKind};
+use c6_rules::{CompiledRules, StockIds, boosts::Reward};
+use c6_state::{GameState, Player, PlayerKind, WorldMut};
 
-use crate::progression::{boost_civic, boost_tech};
-use c6_core::PlayerId;
-use c6_rules::{CompiledRules, StockIds};
-use c6_state::{ProductionItem, WorldMut};
+mod construction;
+mod military;
+pub(crate) use construction::*;
+pub(crate) use military::*;
+
+fn fire(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, reward: Reward) {
+    match reward {
+        Reward::Eureka(t) => boost_tech(r, w, actor, t),
+        Reward::Inspiration(c) => boost_civic(r, w, actor, c),
+    };
+}
+
+/// Both research trees first truncate to a whole yield and then divide by
+/// cost at eight fractional bits before adding player percentage modifiers.
+pub(super) fn amount(cost: i32, percent: i32, extra: i32) -> i32 {
+    let whole = i64::from(cost / 100);
+    let base = whole * i64::from(percent) / 100;
+    let rate = base * 256 / whole * 100 + i64::from(extra) * 256;
+    (whole * rate / (256 * 100)) as i32 * 100
+}
+
+pub(super) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: TechKind) {
+    let Some(b) = &r.boosts else { return };
+    for &(tech, civic) in &b.technology {
+        if tech == k {
+            boost_civic(r, w, actor, civic);
+        }
+    }
+    for &(resource, _, _) in &b.resource {
+        if r.resource(resource).reveal_tech == Some(k) {
+            resource_revealed(r, w, actor, resource);
+        }
+    }
+}
+pub(crate) fn resource_revealed(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    resource: c6_core::ResourceKind,
+) {
+    if let Some(b) = &r.boosts
+        && let Some(&(_, _, reward)) = b.resource.iter().find(|&&(id, _, _)| id == resource)
+    {
+        let def = r.resource(resource);
+        let s = w.state();
+        let map = s.board();
+        if territory(s, actor).any(|plot| {
+            map.resource(plot) == Some(resource)
+                && map.improvement(plot) == Some(def.improvement)
+                && !map.is_improvement_pillaged(plot)
+        }) {
+            fire(r, w, actor, reward);
+        }
+    }
+}
+
+pub(super) fn cultured(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: CivicKind) {
+    let Some(b) = &r.boosts else { return };
+    for &(civic, tech) in &b.civic {
+        if civic == k {
+            boost_tech(r, w, actor, tech);
+        }
+    }
+}
+
+pub(crate) fn government(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, tier: u8) {
+    if let Some(b) = &r.boosts
+        && let 2..=4 = tier
+    {
+        fire(r, w, actor, b.government[(tier - 2) as usize]);
+    }
+}
+
+pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
+    if w.state().diplomacy().has_met(a, b) {
+        return;
+    }
+    w.set_met(a, b);
+    let Some(def) = &r.boosts else { return };
+    for (owner, other) in [(a, b), (b, a)] {
+        let s = w.state();
+        let Some(p) = s.players().get(owner) else {
+            continue;
+        };
+        if p.kind != PlayerKind::Major {
+            continue;
+        }
+        if s.players()
+            .get(other)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        {
+            boost_tech(r, w, owner, def.writing);
+        }
+        let s = w.state();
+        if s.players()
+            .iter()
+            .filter(|(id, p)| p.kind == PlayerKind::CityState && s.diplomacy().has_met(owner, *id))
+            .nth(2)
+            .is_some()
+        {
+            boost_civic(r, w, owner, def.city_states);
+        }
+    }
+}
+
+pub fn on_major_met(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, actor: PlayerId) {
+    boost_tech(r, w, actor, ids.writing);
+}
 
 pub fn on_city_founded(
-    rules: &CompiledRules,
+    r: &CompiledRules,
     ids: StockIds,
-    world: &mut WorldMut<'_>,
+    w: &mut WorldMut<'_>,
     actor: PlayerId,
-    plot: c6_core::PlotId,
+    plot: PlotId,
 ) {
-    if world.state().board().is_coastal_land(plot) {
-        boost_tech(rules, world, actor, ids.sailing);
+    if w.state().board().is_coastal_land(plot) {
+        boost_tech(r, w, actor, ids.sailing);
     }
 }
 
-pub fn on_camp_cleared(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    boost_civic(rules, world, actor, ids.c_military_tradition);
-}
-
-pub fn on_barbarian_killed(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    let killed = if let Some(mut p) = world.player_mut(actor) {
-        p.barbarians_killed = p.barbarians_killed.saturating_add(1);
-        p.barbarians_killed
-    } else {
-        0
+pub(crate) fn population(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let Some(b) = &r.boosts else { return };
+    let Some(c) = w.state().cities().get(city) else {
+        return;
     };
-    if killed >= 3 {
-        boost_tech(rules, world, actor, ids.bronze_working);
-    }
-}
-
-pub fn on_improvement_built(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    imp: c6_core::ImprovementKind,
-) {
-    let count = if let Some(mut p) = world.player_mut(actor) {
-        p.improvements_built = p.improvements_built.saturating_add(1);
-        p.improvements_built
-    } else {
-        0
-    };
-    if count >= 3 {
-        boost_civic(rules, world, actor, ids.c_craftsmanship);
-    }
-    if imp == ids.farm {
-        boost_tech(rules, world, actor, ids.irrigation);
-    } else if imp == ids.mine {
-        boost_tech(rules, world, actor, ids.wheel);
-    } else if imp == ids.quarry {
-        boost_tech(rules, world, actor, ids.masonry);
-    } else if imp == ids.pasture {
-        boost_tech(rules, world, actor, ids.horseback_riding);
-    }
-}
-
-pub fn on_production_completed(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    item: ProductionItem,
-) {
-    match item {
-        ProductionItem::District { .. } => {
-            boost_civic(rules, world, actor, ids.c_state_workforce);
+    let (owner, pop) = (c.owner, c.population);
+    for &(need, civic) in &b.population {
+        if pop >= need {
+            boost_civic(r, w, owner, civic);
         }
-        ProductionItem::Building(b) if b == ids.ancient_walls => {
-            boost_tech(rules, world, actor, ids.engineering);
-        }
-        ProductionItem::Unit(u) if u == ids.galley => {
-            boost_tech(rules, world, actor, ids.shipbuilding);
-        }
-        _ => {}
     }
-}
-
-pub fn on_major_met(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-) {
-    boost_tech(rules, world, actor, ids.writing);
-}
-
-pub fn on_city_grew(
-    rules: &CompiledRules,
-    ids: StockIds,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    _new_pop: u16,
-) {
-    empire_population(rules, world, actor, ids.c_early_empire);
+    empire_population(r, w, owner, b.empire);
 }
 
 pub(crate) fn empire_population(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
     actor: PlayerId,
-    inspiration: c6_core::CivicKind,
+    inspiration: CivicKind,
 ) {
-    let state = world.state();
-    let Some(p) = state.players().get(actor) else {
+    let s = w.state();
+    let Some(p) = s.players().get(actor) else {
         return;
     };
     if !p.has_civic(inspiration)
         && !p.civic_boosts.contains(inspiration.index())
-        && p.cities
-            .iter()
-            .filter_map(|&city| state.cities().get(city))
-            .map(|c| u32::from(c.population))
-            .sum::<u32>()
-            >= 6
+        && cities(s, p).map(|c| u32::from(c.population)).sum::<u32>() >= 6
     {
-        boost_civic(rules, world, actor, inspiration);
+        boost_civic(r, w, actor, inspiration);
     }
 }
 
+fn cities<'a>(s: &'a GameState, p: &'a Player) -> impl Iterator<Item = &'a c6_state::City> {
+    p.cities.iter().filter_map(|&id| s.cities().get(id))
+}
+fn territory(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PlotId> + '_ {
+    s.players()
+        .get(actor)
+        .into_iter()
+        .flat_map(move |p| cities(s, p))
+        .flat_map(|c| c.territory.iter().copied())
+        .filter(move |&plot| s.board().owner(plot) == Some(actor))
+}
+
 pub(crate) fn on_route_started(
-    rules: &CompiledRules,
+    r: &CompiledRules,
     ids: StockIds,
-    world: &mut WorldMut<'_>,
+    w: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
-    let count = crate::economy::trade::active_route_count(world.state(), actor);
+    let count = crate::economy::trade::active_route_count(w.state(), actor);
     if count >= 1 {
-        boost_tech(rules, world, actor, ids.currency);
+        boost_tech(r, w, actor, ids.currency);
     }
     if count >= 4 {
-        boost_civic(rules, world, actor, ids.c_medieval_faires);
+        boost_civic(r, w, actor, ids.c_medieval_faires);
     }
+}
+
+#[test]
+fn stock_boosts_truncate_before_dividing_and_after_modifiers() {
+    assert_eq!(amount(5000, 40, 0), 1900);
+    assert_eq!(amount(5000, 40, 10), 2400);
+    // 73 yields -> 29 -> 101/256 -> 28.
+    assert_eq!(amount(7300, 40, 0), 2800);
+    assert_eq!(amount(7300, 40, 10), 3600);
+    assert_eq!(amount(372000, 90, 0), 334200);
 }

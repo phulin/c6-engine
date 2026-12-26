@@ -32,6 +32,22 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let before = w.state().players().get(A).unwrap().visible.clone();
+    let race = r
+        .civics
+        .iter()
+        .find(|c| c.key == "space_race")
+        .unwrap()
+        .kind;
+    let initial = w.state().players().get(A).unwrap();
+    assert!(initial.civic_boosts.contains(race.index()));
+    let baseline = initial.lifetime_culture;
+    assert_eq!(
+        baseline,
+        i64::from(
+            initial.civic_progress[race.index()]
+                + initial.civic_progress[ids.c_state_workforce.index()]
+        )
+    );
     let rt = sim.runtime();
     let science = economy::city_yields(r, w.state(), city).science;
     assert!(science > 0);
@@ -59,7 +75,10 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert_eq!(p.visible, before);
         assert_eq!(p.remembered[plot(19).index()].terrain, Terrain::Tundra);
         assert_eq!(p.culture_overflow, if i == 0 { 0 } else { science * 10 });
-        assert_eq!(p.lifetime_culture, 0, "overflow has not advanced a civic");
+        assert_eq!(
+            p.lifetime_culture, baseline,
+            "overflow has not advanced a civic"
+        );
     }
     assert!(lifecycle::evaluate_victory(&s).is_none());
     let sim = Simulator::from_snapshot(s);

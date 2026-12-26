@@ -223,7 +223,7 @@ pub(crate) fn publish(
             }
         });
         if let Some(found) = discoveries {
-            found.finish(world, PlayerId::from_index(i));
+            found.finish(rules, world, PlayerId::from_index(i));
         }
     }
     for i in targets.iter_ones() {

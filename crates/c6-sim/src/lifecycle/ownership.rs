@@ -225,7 +225,7 @@ pub(crate) fn resolve(
                 c.identity.liberator = Some(actor);
                 c.owner_before_occupation = Some(recipient);
             });
-            world.set_met(actor, recipient);
+            crate::progression::boosts::met(rules, world, actor, recipient);
             movement::borders::liberated(rules, world, city, actor);
             conquest::liberate(world, city, actor);
             economy::reassign_citizens(rules, world, city);

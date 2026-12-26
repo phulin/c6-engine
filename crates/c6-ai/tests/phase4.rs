@@ -996,5 +996,7 @@ mod escorts;
 #[path = "phase4/upgrades.rs"]
 mod upgrades;
 
+#[path = "phase4/boosts.rs"]
+mod boosts;
 #[path = "phase4/roster.rs"]
 mod roster;
