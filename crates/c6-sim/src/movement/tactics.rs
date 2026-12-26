@@ -298,6 +298,21 @@ impl<'a> SpatialQueries<'a> {
         std::mem::take(&mut self.scratch.danger)
     }
 
+    fn threat_origins(&mut self, u: &Unit) -> bool {
+        self.last_reach = None;
+        self.last_path = None;
+        search::run::<true>(
+            self.rules,
+            self.state,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::AttackReach,
+            usize::MAX,
+        )
+    }
+
     fn coverage(&mut self, next: bool) -> &[u16] {
         if !self.scratch.danger.is_empty() && self.next_activation == next {
             return &self.scratch.danger;
@@ -356,7 +371,7 @@ impl<'a> SpatialQueries<'a> {
             moved.has_moved = true;
             let mobile = self.rules.unit(u.kind).domain != Domain::Air
                 && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok()
-                && self.search(u, None, Some(1));
+                && self.threat_origins(u);
             source += 1;
             let through = crate::visibility::through_features(self.rules, self.state, u);
             let melee = if mode == AttackMode::Melee {

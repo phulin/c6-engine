@@ -163,6 +163,8 @@ impl PathScratch {
 
 pub(super) enum Target<'a> {
     Reach(u32),
+    /// One activation, restricted to stops that leave movement for an attack.
+    AttackReach,
     Plot(PlotId),
     Frontier(&'a mut Frontiers),
     #[cfg(test)]
@@ -181,6 +183,7 @@ struct Query<'a> {
     min_edge: u32,
     fresh: bool,
     pack_tie: bool,
+    attack_reach: bool,
 }
 
 impl Query<'_> {
@@ -305,6 +308,10 @@ impl Query<'_> {
         };
         if now {
             let next = arrive(a.turn, a.remaining, cost);
+            // A forced stop or a last-MP arrival cannot fire or continue.
+            if SINGLE && self.attack_reach && next.remaining.is_zero() {
+                return;
+            }
             if can_stop || next.remaining > next.exit_cost {
                 s.insert(self, next, id);
             }
@@ -344,8 +351,10 @@ pub(super) fn run<const SINGLE: bool>(
     target: Target<'_>,
     limit: usize,
 ) -> bool {
+    let attack_reach = matches!(target, Target::AttackReach);
     let (goal, bound, fields) = match target {
         Target::Plot(p) => (Some(p), None, None),
+        Target::AttackReach => (None, Some(1), None),
         Target::Reach(n) => (None, Some(n), None),
         Target::Frontier(f) => (None, None, Some(f)),
         #[cfg(test)]
@@ -407,6 +416,7 @@ pub(super) fn run<const SINGLE: bool>(
         bound,
         max_mp: maximum.q8().max(1),
         min_edge,
+        attack_reach,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
     };
@@ -469,6 +479,9 @@ fn walk<const SINGLE: bool>(
             s.emitted[a.plot.index()] = s.generation;
         }
         if a.remaining.is_zero() && (SINGLE || bound.is_some_and(|n| a.turn + 1 >= n)) {
+            continue;
+        }
+        if SINGLE && q.attack_reach && a.remaining <= Mp::from_q8(q.min_edge) + a.exit_cost {
             continue;
         }
         if expanded >= limit {
@@ -586,4 +599,88 @@ pub fn find_path(
             .map(|a| a.plot)
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{MapProfile, MatchConfig, Simulator};
+    use c6_core::{EntityId, PlayerId, RouteTier};
+    use c6_state::DeltaLog;
+
+    #[test]
+    fn attack_reach_equals_full_reach_filtered_after_search() {
+        let (rules, ids) = c6_rules::stock_rules();
+        let actor = PlayerId::new(0);
+        let mut paths = PathScratch::default();
+        for seed in 1..=12 {
+            let mut state = Simulator::new_stock(MatchConfig {
+                map_seed: seed,
+                profile: MapProfile::Custom {
+                    width: 24,
+                    height: 16,
+                    wrap_x: seed % 2 == 0,
+                },
+                ..Default::default()
+            })
+            .snapshot();
+            let id = state.players().get(actor).unwrap().units[1];
+            let start = state.units().get(id).unwrap().plot;
+            let mut log = DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            if seed % 3 == 0 {
+                for i in 0..w.state().board().plot_count() {
+                    w.set_route(PlotId::from_index(i), RouteTier::Railroad);
+                }
+            }
+            w.player_mut(actor)
+                .unwrap()
+                .techs
+                .insert(rules.embark_tech.unwrap().index());
+            let nearby: Vec<_> = w
+                .state()
+                .board()
+                .geometry()
+                .in_radius(start, 6)
+                .map(|(p, _)| p)
+                .collect();
+            w.update_player_sight(actor, |p, _, _| {
+                for plot in &nearby {
+                    p.visible.insert(plot.index());
+                    p.discovered.insert(plot.index());
+                }
+            });
+            let mut nav = Navigation::default();
+            for (mp, exit) in [(256, 0), (257, 0), (512, 0), (768, 32), (1024, 256)] {
+                w.edit_unit(id, |u| {
+                    u.kind = ids.scout;
+                    u.movement = Mp::from_q8(mp);
+                    u.movement_start = Mp::from_q8(768);
+                    u.exit_cost = Mp::from_q8(exit);
+                });
+                let s = w.state();
+                let unit = s.units().get(id).unwrap();
+                let mut collect = |target| {
+                    assert!(run::<true>(
+                        rules,
+                        s,
+                        &mut nav,
+                        &mut paths,
+                        unit,
+                        NavView::Observed(actor),
+                        target,
+                        usize::MAX
+                    ));
+                    paths.results.clone()
+                };
+                let mut expected = collect(Target::Reach(1));
+                expected.retain(|a| !a.remaining.is_zero());
+                assert_eq!(
+                    collect(Target::AttackReach),
+                    expected,
+                    "seed {seed}, mp {mp}, exit {exit}"
+                );
+            }
+        }
+    }
 }
