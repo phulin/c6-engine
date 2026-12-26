@@ -598,6 +598,7 @@ impl CompiledModifiers {
 #[derive(Clone, Debug)]
 pub struct CompiledRules {
     pub rules: Ruleset,
+    pub tribe_roster: crate::barbarians::TribeRoster,
     pub barbarian_research: crate::barbarians::ResearchSharing,
     pub modifiers: CompiledModifiers,
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
@@ -636,6 +637,7 @@ impl CompiledRules {
             .collect();
         Ok(Self {
             trainable_units,
+            tribe_roster: crate::barbarians::TribeRoster::compile(&rules),
             barbarian_research: crate::barbarians::ResearchSharing::compile(&rules),
             rules,
             modifiers,

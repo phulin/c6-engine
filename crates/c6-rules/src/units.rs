@@ -37,6 +37,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                recruit_tags: crate::barbarians::RecruitTags::stock($key),
                 early_embark: ($key=="builder").then(||tech("sailing").kind),
                 creates_work: match $key {
                     "great_writer" => Some(crate::WorkKind::Writing),

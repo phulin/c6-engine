@@ -426,6 +426,8 @@ pub struct UnitFlags {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
     #[serde(default)]
+    pub recruit_tags: crate::barbarians::RecruitTags,
+    #[serde(default)]
     pub early_embark: Option<TechKind>,
     pub creates_work: Option<WorkKind>,
     pub promotion_class: UnitClass,

@@ -211,6 +211,42 @@ impl HexGeometry {
         ((aq - bq).abs().max((ar - br).abs()).max((as_ - bs).abs())) as u32
     }
 
+    /// Center followed by successive rings in the stock IterateNeighbors
+    /// order. Use this when the first qualifying plot wins. Offsets are
+    /// resolved from the center so a clipped corner never hides a valid edge.
+    pub fn neighborhood(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
+        // Each corner is paired with the tangent along its outgoing edge.
+        const EDGES: [((i32, i32), (i32, i32)); 6] = [
+            ((0, 1), (-1, 0)),
+            ((-1, 0), (1, -1)),
+            ((1, -1), (0, 1)),
+            ((0, -1), (1, 0)),
+            ((1, 0), (-1, 1)),
+            ((-1, 1), (0, -1)),
+        ];
+        let c = self.coord(center);
+        let row = i32::from(c.y);
+        let q = i32::from(c.x) - row / 2;
+        std::iter::once(center).chain((1..=i32::from(radius)).flat_map(move |r| {
+            EDGES.into_iter().flat_map(move |((a, b), (da, db))| {
+                (0..r).filter_map(move |step| {
+                    let y = row + b * r + db * step;
+                    if !(0..i32::from(self.height)).contains(&y) {
+                        return None;
+                    }
+                    let mut x = q + a * r + da * step + y / 2;
+                    if self.wrap_x {
+                        x = x.rem_euclid(i32::from(self.width));
+                    }
+                    if !(0..i32::from(self.width)).contains(&x) {
+                        return None;
+                    }
+                    self.plot_at(x as u16, y as u16)
+                })
+            })
+        }))
+    }
+
     /// Center first, followed by row-major plots in the clipped/wrapped bounding box.
     pub fn in_radius(
         &self,
@@ -270,6 +306,54 @@ impl HexGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neighborhood_order_is_stable_on_the_seam_and_clipped_rings() {
+        let g = HexGeometry::new(9, 7, true);
+        let p = g.plot_at(0, 2).unwrap();
+        let coordinates = g
+            .neighborhood(p, 2)
+            .map(|p| {
+                let c = g.coord(p);
+                (c.x, c.y)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            coordinates,
+            [
+                (0, 2),
+                (0, 3),
+                (8, 2),
+                (0, 1),
+                (8, 1),
+                (1, 2),
+                (8, 3),
+                (1, 4),
+                (0, 4),
+                (7, 2),
+                (7, 1),
+                (1, 0),
+                (1, 1),
+                (8, 0),
+                (0, 0),
+                (2, 2),
+                (1, 3),
+                (8, 4),
+                (7, 3)
+            ]
+        );
+        for wrap in [false, true] {
+            let g = HexGeometry::new(9, 7, wrap);
+            for i in 0..g.plot_count() {
+                let p = PlotId::from_index(i);
+                let mut actual = g.neighborhood(p, 3).collect::<Vec<_>>();
+                let mut expected = g.in_radius(p, 3).map(|(q, _)| q).collect::<Vec<_>>();
+                actual.sort_unstable();
+                expected.sort_unstable();
+                assert_eq!(actual, expected);
+            }
+        }
+    }
 
     #[test]
     fn radius_matches_distance_without_duplicates() {
