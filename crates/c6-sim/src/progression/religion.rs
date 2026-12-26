@@ -489,7 +489,7 @@ pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Every opposing living major must follow a religion founded by the team.
 /// Different opponents may follow different team members’ religions.
 pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
-    if state.religions().is_empty() {
+    if !state.victory_options().religion || state.religions().is_empty() {
         return None;
     }
     let living = || {

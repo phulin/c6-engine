@@ -602,3 +602,21 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         );
     }
 }
+
+#[test]
+fn disabled_diplomatic_victory_skips_injection_while_regular_congress_continues() {
+    let (sim, ()) = pair(|w, _, _| {
+        w.set_victory_options(c6_state::VictoryOptions {
+            diplomacy: false,
+            ..Default::default()
+        });
+        w.set_turn(30);
+        advance(w, &mut vec![]);
+    });
+    let s = sim.state();
+    let agenda = &s.congress().agenda;
+    assert!(!agenda.contains(&Issue::DiplomaticVictory));
+    assert!(agenda.len() >= 2 && agenda[0] != agenda[1]);
+    assert!(s.congress().pending(A).next().is_some());
+    assert!(s.congress().pending(B).next().is_some());
+}

@@ -7,7 +7,10 @@ use c6_state::Phase;
 
 impl Simulator {
     pub(super) fn prepare(&self, actor: PlayerId, command: &Command) -> Result<Plan, CommandError> {
-        if self.state.phase() == Phase::Finished || self.state.victory().is_some() {
+        if self.state.phase() == Phase::Finished {
+            if matches!(command, Command::OneMoreTurn) && self.state.can_extend_game(actor) {
+                return Ok(Plan::OneMoreTurn);
+            }
             return Err(CommandError::GameFinished);
         }
         if self.state.active_player() != actor {
@@ -95,6 +98,7 @@ impl Simulator {
             )
             .map(Plan::Deal)
             .map_err(|m| CommandError::Rule(m.into())),
+            Command::OneMoreTurn => Err(CommandError::Rule("no victory to continue".into())),
             Command::EndTurn => {
                 if let Some(ob) = self.iter_obligations(actor).next() {
                     return Err(CommandError::PendingObligation(ob));

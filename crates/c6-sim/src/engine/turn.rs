@@ -105,14 +105,18 @@ impl Simulator {
         self.reconciled = self.state.pending_capture().is_none();
 
         // 6. Victory check.
-        if let Some(v) = lifecycle::evaluate_victory_with_rules(&self.rules, &self.state) {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            world.set_victory(v);
-            events.push(GameEvent::VictoryAchieved {
-                winner: v.winner,
-                kind: v.kind,
-                turn: v.turn,
-            });
+        if let Some(v) = lifecycle::action_victory(&self.state) {
+            self.declare_victory(v, events);
+        } else if self.state.starting_majors() > 0
+            && !self
+                .state
+                .players()
+                .iter()
+                .any(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        {
+            self.state
+                .world_mut(&mut self.deltas)
+                .set_phase(Phase::Finished);
         }
 
         if self.verify_runtime {
@@ -122,6 +126,16 @@ impl Simulator {
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
         self.deltas.clear();
+    }
+
+    fn declare_victory(&mut self, v: c6_state::Victory, events: &mut Vec<GameEvent>) {
+        let mut world = self.state.world_mut(&mut self.deltas);
+        world.set_victory(v);
+        events.push(GameEvent::VictoryAchieved {
+            winner: v.winner,
+            kind: v.kind,
+            turn: v.turn,
+        });
     }
 
     pub(super) fn publish_sight(&mut self) {
@@ -245,7 +259,7 @@ impl Simulator {
         self.advance_roster(actor, events);
     }
 
-    fn advance_roster(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+    pub(super) fn advance_roster(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         // Advance roster to next living player; wrap turn counter when looping back.
         let total = self.state.players().slot_count();
         let mut next = None;
@@ -340,13 +354,15 @@ impl Simulator {
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);
-        // A rebellion may have eliminated the newly activated player.
+        // A rebellion can eliminate a major or leave the Free Cities seat
+        // without orders. The latter stays alive for a later accession.
         if self.state.phase() != Phase::Finished
-            && self
-                .state
-                .players()
-                .get(next_player)
-                .is_some_and(|p| !p.alive)
+            && self.state.players().get(next_player).is_some_and(|p| {
+                !p.alive
+                    || (p.kind == PlayerKind::FreeCities
+                        && p.cities.is_empty()
+                        && p.units.is_empty())
+            })
         {
             self.advance_roster(next_player, events);
         }
@@ -480,6 +496,26 @@ impl Simulator {
             return;
         };
 
+        // XP2 publishes the turn-start signal before freezing the score or
+        // applying income. Finish the activation so extended play can resume.
+        if self.state.victory().is_none()
+            && self.state.reached_turn_limit()
+            && !self.state.victory_options().score
+        {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_phase(Phase::Finished);
+            for player in lifecycle::defeats(&self.rules, &mut world, true) {
+                events.push(GameEvent::PlayerEliminated { player });
+            }
+            events.push(GameEvent::TimeDefeat {
+                turn: self.state.turn(),
+            });
+            self.settle_after_action(events);
+            return;
+        }
+        if let Some(result) = lifecycle::activation_victory(&self.rules, &self.state, actor) {
+            self.declare_victory(result, events);
+        }
         if player_kind == PlayerKind::Major {
             let turn = self.state.turn();
             let score = lifecycle::victory_score(&self.rules, &self.state, actor);

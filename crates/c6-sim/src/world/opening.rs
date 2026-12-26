@@ -20,6 +20,7 @@ pub struct StockSetup<'a> {
     pub options: MapOptions,
     pub teams: Option<&'a [TeamId]>,
     pub speed: GameSpeed,
+    pub victories: c6_state::VictoryOptions,
     pub difficulty: Difficulty,
     /// Player order, majors then city-states. Missing entries are computer
     /// seats at the game difficulty. City-states are always computer seats.

@@ -113,43 +113,61 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
 
 #[test]
 fn modern_votes_award_diplomatic_points_and_trigger_victory() {
-    let (mut sim, _) = session(Era::Modern);
-    let vote = Command::Vote(Vote {
-        choice: Resolution {
-            target: Player(A),
-            support: true,
-        },
-        votes: 1,
-    });
-    sim.execute(A, vote).unwrap();
-    let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    w.player_mut(A).unwrap().set_diplomatic_victory_points(17);
-    let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
-    let baseline = [A, B, C].map(|id| score(w.state(), id));
-    let mut sim = Simulator::from_snapshot(state);
-    for voter in [B, C] {
-        sim.execute(
-            voter,
-            Command::Vote(Vote {
-                choice: Resolution {
-                    target: Player(A),
-                    support: true,
-                },
-                votes: 1,
-            }),
-        )
-        .unwrap();
+    for enabled in [true, false] {
+        let (mut sim, _) = session(Era::Modern);
+        let vote = Command::Vote(Vote {
+            choice: Resolution {
+                target: Player(A),
+                support: true,
+            },
+            votes: 1,
+        });
+        sim.execute(A, vote).unwrap();
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_victory_options(c6_state::VictoryOptions {
+            diplomacy: enabled,
+            ..Default::default()
+        });
+        w.player_mut(A).unwrap().set_diplomatic_victory_points(17);
+        let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
+        let baseline = [A, B, C].map(|id| score(w.state(), id));
+        let mut sim = Simulator::from_snapshot(state);
+        for voter in [B, C] {
+            sim.execute(
+                voter,
+                Command::Vote(Vote {
+                    choice: Resolution {
+                        target: Player(A),
+                        support: true,
+                    },
+                    votes: 1,
+                }),
+            )
+            .unwrap();
+        }
+        // A successful matching ballot also grants VP but never the resolution moment.
+        assert_eq!(
+            [A, B, C].map(|id| score(sim.state(), id)),
+            [baseline[0] + 2, baseline[1], baseline[2]]
+        );
+        assert!(
+            sim.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .diplomatic_victory_points
+                >= 20
+        );
+        if !enabled {
+            assert!(sim.state().victory().is_none());
+            continue;
+        }
+        let victory = sim.state().victory().unwrap();
+        assert_eq!(victory.kind, c6_state::VictoryKind::Diplomacy);
+        assert_eq!(victory.winner, A);
     }
-    // A successful matching ballot also grants VP but never the resolution moment.
-    assert_eq!(
-        [A, B, C].map(|id| score(sim.state(), id)),
-        [baseline[0] + 2, baseline[1], baseline[2]]
-    );
-    let victory = sim.state().victory().unwrap();
-    assert_eq!(victory.kind, c6_state::VictoryKind::Diplomacy);
-    assert_eq!(victory.winner, A);
 }
 
 pub(super) fn finish(sim: &mut Simulator) -> Vec<GameEvent> {

@@ -102,6 +102,11 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::PhaseChanged);
     }
 
+    pub fn set_victory_options(&mut self, options: crate::VictoryOptions) {
+        self.state.victory_options = options;
+        self.deltas.push(Delta::PhaseChanged);
+    }
+
     pub fn set_victory(&mut self, victory: Victory) {
         self.state.victory = Some(victory);
         self.state.phase = Phase::Finished;
@@ -236,6 +241,7 @@ impl<'a> WorldMut<'a> {
         debug_assert_eq!(id, inserted);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.units.push(id);
+            self.state.had_units.insert(owner.index());
         }
         self.deltas.push(Delta::UnitSpawned { id, owner, plot });
         id
@@ -331,6 +337,7 @@ impl<'a> WorldMut<'a> {
             }
             if let Some(new_p) = self.state.players.get_mut(new_owner) {
                 new_p.units.push(id);
+                self.state.had_units.insert(new_owner.index());
             }
             self.deltas.push(Delta::UnitRemoved {
                 id,
@@ -430,6 +437,7 @@ impl<'a> WorldMut<'a> {
                 p.start_plot.get_or_insert(plot);
             }
             p.cities.push(id);
+            self.state.had_cities.insert(owner.index());
             if p.cities.len() == 1 {
                 p.home_continent = Some(self.state.board.continent(plot));
                 if p.kind != crate::PlayerKind::FreeCities {
@@ -603,6 +611,7 @@ impl<'a> WorldMut<'a> {
         self.detach_city(city_id, old_owner);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
+            self.state.had_cities.insert(new_owner.index());
             new_p.alive = true;
             if new_p.cities.len() == 1 {
                 new_p.home_continent = Some(self.state.board.continent(plot));

@@ -7,6 +7,12 @@ fn player_tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
     // All players have the same denominator for domination, points and
     // religious victory. Science weights the expedition four times as heavily
     // as each of the four prerequisite projects.
+    // GetProgress reports the whole part of the Q8 goal, even when
+    // the actual win requires another turn (33.5 on Quick).
+    let goal = (s
+        .game_speed()
+        .adjust_q8(i32::from(c6_rules::SpaceProject::DISTANCE) * 256)
+        >> 8) as u16;
     let capitals = p
         .cities
         .iter()
@@ -48,7 +54,7 @@ fn player_tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
         religion as f32,
         current as f32 / total.max(1) as f32,
         f32::from(p.space.space_stage.min(4)) * 100.0
-            + f32::from(p.space.expedition_distance.min(50)) * 8.0,
+            + f32::from(p.space.expedition_distance.min(goal)) * 400.0 / f32::from(goal),
     ]
 }
 fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
@@ -67,6 +73,19 @@ fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
     best
 }
 pub(super) fn leads(r: &CompiledRules, s: &GameState, target: PlayerId) -> bool {
+    // VictoryManager returns 0/0 when a track is disabled. In XP2
+    // the rival >= subject comparison then fails for every rival, so
+    // that track satisfies PlayerHasHighestRankInAnyVictory.
+    let options = s.victory_options();
+    if !(options.domination
+        && options.score
+        && options.culture
+        && options.diplomacy
+        && options.religion
+        && options.science)
+    {
+        return true;
+    }
     if crate::lifecycle::score_leader(r, s).is_some_and(|leader| s.same_team(target, leader)) {
         return true;
     }

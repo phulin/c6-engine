@@ -1,3 +1,5 @@
+#[path = "teams/victory.rs"]
+mod victory;
 use super::*;
 use c6_core::{ReligionId, TeamId};
 use c6_sim::{DiplomacyOrder, MatchConfig, TeamMatchError, progression};
@@ -32,8 +34,12 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     assert_eq!(s.rng(), ordinary.state().rng());
     assert!(s.same_team(A, B));
     assert_eq!(s.team_of(C), None);
-    let winner = lifecycle::evaluate_victory(s).unwrap();
-    assert_eq!(winner.winner, A);
+    assert!(lifecycle::evaluate_victory(s).is_none());
+    let winner = c6_state::Victory {
+        winner: A,
+        kind: VictoryKind::Domination,
+        turn: s.turn(),
+    };
     let mut restored: GameState = bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap();
     assert_eq!(s, &restored);
     let mut log = DeltaLog::new();
@@ -176,9 +182,9 @@ fn pooled_capitals_and_individual_thresholds_report_a_team_representative() {
 fn score_sums_alive_members_and_breaks_ties_by_team_id() {
     for (single, winner) in [(39, A), (40, B)] {
         let v = team_result(|w, _| {
-            w.set_turn(200);
+            w.set_turn(201);
             for (id, score) in [(A, 20), (B, single), (C, 20)] {
-                w.player_mut(id).unwrap().save_score(200, score)
+                w.player_mut(id).unwrap().save_score(201, score)
             }
         })
         .unwrap();

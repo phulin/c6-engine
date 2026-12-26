@@ -49,7 +49,7 @@ pub(super) fn select(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Issue> {
             agenda.push(issue)
         }
     }
-    if era >= Modern {
+    if era >= Modern && w.state().victory_options().diplomacy {
         w.gameplay_rng().draw_index(1);
         agenda.push(DiplomaticVictory);
     }

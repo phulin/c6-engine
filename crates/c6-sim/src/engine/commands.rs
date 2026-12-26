@@ -30,6 +30,7 @@ pub enum Command {
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
     EndTurn,
+    OneMoreTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,6 +297,12 @@ pub enum GameEvent {
         previous: UnitId,
         replacement: UnitId,
     },
+    TimeDefeat {
+        turn: u32,
+    },
+    ExtendedPlay {
+        player: PlayerId,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,4 +329,5 @@ pub(super) enum Plan {
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
     EndTurn,
+    OneMoreTurn,
 }

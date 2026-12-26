@@ -107,8 +107,12 @@ fn betrayal_overrides_wars_and_shares_sight_until_timeout() {
 }
 #[test]
 fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
-    for ahead in [false, true] {
+    for (ahead, disabled) in [(false, false), (true, false), (false, true)] {
         let (mut sim, unit) = scenario(&[MAJOR; 4], |w| {
+            w.set_victory_options(c6_state::VictoryOptions {
+                science: !disabled,
+                ..Default::default()
+            });
             found(w, A, 2);
             found(w, B, 13);
             let city = found(w, B, 8);
@@ -131,7 +135,7 @@ fn conquest_checks_victory_ties_and_members_with_cities_on_the_continent() {
                 .congress()
                 .emergency(key(Kind::Military))
                 .is_some(),
-            ahead
+            ahead || disabled
         );
     }
 }
@@ -262,12 +266,12 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
     let expected = initial + 2 + 1 + 16 + 3 + 2;
     assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);
     let sim = branch(&sim, B, |w| {
-        w.set_turn(200);
-        w.player_mut(A).unwrap().save_score(200, initial);
+        w.set_turn(201);
+        w.player_mut(A).unwrap().save_score(201, initial);
         w.edit_city(b, |c| c.population += 1);
     });
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
-    let sim = branch(&sim, A, |w| w.set_turn(201));
+    let sim = branch(&sim, A, |w| w.set_turn(202));
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, A);
 }
 
@@ -278,7 +282,7 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
         let b = found(w, B, 14);
         w.edit_city(a, |c| c.population += 1);
         w.add_city_building(b, stock_rules().1.monument);
-        w.set_turn(200);
+        w.set_turn(201);
     });
     let s = sim.state();
     assert_eq!(

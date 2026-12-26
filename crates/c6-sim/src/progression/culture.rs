@@ -485,6 +485,9 @@ pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
 /// Culture Victory: a living major player's Visiting Tourists strictly exceed every
 /// opposing living major player's Domestic Tourists (requires at least 1 visiting tourist).
 pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
+    if !state.victory_options().culture {
+        return None;
+    }
     let majors = || {
         state
             .players()

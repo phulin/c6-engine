@@ -46,6 +46,18 @@ impl Simulator {
         Self::new_stock_at_speed(cfg, GameSpeed::Standard)
     }
 
+    /// Use the standard roster and speed with an explicit set of win conditions.
+    pub fn new_stock_with_victories(cfg: MatchConfig, victories: c6_state::VictoryOptions) -> Self {
+        Self::new_stock_with_setup(
+            cfg,
+            crate::StockSetup {
+                victories,
+                ..Default::default()
+            },
+        )
+        .expect("default roster and city-state selection")
+    }
+
     /// Game speed never overwrites cfg.turn_limit. Use MatchConfig::with_stock_turn_limit
     /// to select the normal duration for the selected speed.
     pub fn new_stock_at_speed(cfg: MatchConfig, speed: GameSpeed) -> Self {
@@ -153,6 +165,9 @@ impl Simulator {
                 .initialize_teams(teams)
                 .map_err(TeamMatchError::Teams)?;
         }
+        state
+            .world_mut(&mut DeltaLog::new())
+            .set_victory_options(setup.victories);
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
         Ok(sim)
@@ -234,7 +249,10 @@ pub fn iter_obligations<'a>(
     state: &'a GameState,
     actor: PlayerId,
 ) -> impl Iterator<Item = Obligation> + 'a {
-    let player = state.players().get(actor);
+    let player = state
+        .players()
+        .get(actor)
+        .filter(|_| state.phase() != c6_state::Phase::Finished);
     let capture = state
         .pending_capture()
         .filter(|_| player.is_some() && state.active_player() == actor)

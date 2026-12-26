@@ -25,6 +25,8 @@ pub use religion::CityFaith;
 mod sparse;
 mod tribes;
 pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};
+mod victory;
+pub use victory::VictoryOptions;
 pub mod works;
 pub mod world_mut;
 pub use world_mut::UnitGrants;

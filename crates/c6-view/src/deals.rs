@@ -11,6 +11,15 @@ impl<'a> PlayerView<'a> {
             None
         }
     }
+    pub fn victory_options(&self) -> c6_state::VictoryOptions {
+        self.state.victory_options()
+    }
+    pub fn victory(&self) -> Option<c6_state::Victory> {
+        self.state.victory()
+    }
+    pub fn can_extend_game(&self) -> bool {
+        self.state.can_extend_game(self.actor)
+    }
     pub fn winning_team(&self) -> Option<c6_core::TeamId> {
         self.state.winning_team()
     }

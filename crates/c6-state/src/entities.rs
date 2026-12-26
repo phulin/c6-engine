@@ -37,6 +37,8 @@ pub enum VictoryKind {
     Religion = 3,
     Diplomacy = 4,
     Score = 5,
+    /// XP2's default victory, available only when conquest is disabled.
+    LastStanding = 6,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

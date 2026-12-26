@@ -84,6 +84,17 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::deals::apply(&self.rules, self.stock_ids, &mut world, plan, &mut events);
             }
+            Plan::OneMoreTurn => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .set_phase(c6_state::Phase::Decisions);
+                events.push(GameEvent::ExtendedPlay { player: actor });
+                let active = self.state.active_player();
+                if self.state.players().get(active).is_some_and(|p| !p.alive) {
+                    self.advance_roster(active, &mut events);
+                    return Ok(CommandReport { events });
+                }
+            }
             Plan::EndTurn => {
                 self.finish_activation(actor, &mut events);
                 return Ok(CommandReport { events });

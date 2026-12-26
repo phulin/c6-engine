@@ -592,6 +592,8 @@ fn last_member_eliminated_ends_competition_early_without_awarding_a_prize() {
         found(w, A, 2);
         spawn(w, B, stock_rules().1.settler, 15);
         w.set_turn(35);
+        let settler = spawn(w, C, stock_rules().1.settler, 21);
+        w.remove_unit(settler);
         w.edit_congress(|c| {
             c.next_session = 60;
             c.competitions
