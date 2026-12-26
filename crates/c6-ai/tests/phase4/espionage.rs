@@ -476,3 +476,115 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     );
     assert_eq!(sim.state().suzerain(minor), Some(A));
 }
+
+fn heist() -> (Simulator, CityId, CityId) {
+    use c6_state::works::{Slot, Work};
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let home = sim.state().players().get(A).unwrap().capital;
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind: ids.theater_square,
+            plot: plot(17),
+        },
+    );
+    w.add_city_building(city, ids.amphitheater);
+    w.edit_works(city, |works| {
+        for (building, index, creator) in [
+            (ids.palace, 0, 90),
+            (ids.amphitheater, 1, 91),
+            (ids.amphitheater, 0, 92),
+        ] {
+            works.push(Work {
+                kind: c6_rules::WorkKind::Writing,
+                creator: UnitId::new(creator),
+                slot: Slot {
+                    city,
+                    building,
+                    index,
+                },
+                movable_on: 60,
+            });
+        }
+    });
+    (
+        Simulator::from_snapshot(s).with_runtime_verification(true),
+        home,
+        city,
+    )
+}
+
+#[test]
+fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
+    let (mut sim, home, city) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(196..216);
+    let (sim, events) = advance(state, 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Success,
+            ..
+        }]
+    ));
+    let stolen = &sim.state().cities().get(home).unwrap().works;
+    assert_eq!(stolen.len(), 1);
+    assert_eq!(stolen[0].creator, UnitId::new(92));
+    assert_eq!(stolen[0].movable_on, 60);
+    assert_eq!(stolen[0].slot.building, stock_rules().1.palace);
+    assert_eq!(stolen[0].slot.city, home);
+    let left = &sim.state().cities().get(city).unwrap().works;
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|work| work.creator != UnitId::new(92)));
+}
+
+#[test]
+fn heist_rechecks_source_and_destination_before_consuming_rng() {
+    let (mut sim, home, city) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    for close_source in [true, false] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let ids = stock_rules().1;
+        if close_source {
+            w.edit_works(city, |works| {
+                works.retain(|work| work.slot.building == ids.palace)
+            });
+        } else {
+            w.edit_works(home, |works| {
+                works.push(c6_state::works::Work {
+                    kind: c6_rules::WorkKind::Music,
+                    creator: UnitId::new(80),
+                    slot: c6_state::works::Slot {
+                        city: home,
+                        building: ids.palace,
+                        index: 0,
+                    },
+                    movable_on: 0,
+                })
+            });
+        }
+        let (mut after, events) = advance(state, 9);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        assert!(after.execute(A, operate(Mission::GreatWorkHeist)).is_err());
+    }
+}

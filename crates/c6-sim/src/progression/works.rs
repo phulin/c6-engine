@@ -138,6 +138,26 @@ pub fn compatible(rules: &CompiledRules, city: &City, slot: Slot, kind: WorkKind
     })
 }
 
+pub(crate) fn vacancy(rules: &CompiledRules, c: &City, kind: WorkKind) -> Option<Slot> {
+    for i in c.buildings.iter_ones() {
+        let b = &rules.buildings[i];
+        if b.work_type.is_some_and(|required| required != kind) {
+            continue;
+        }
+        for index in 0..b.work_slots {
+            let slot = Slot {
+                city: c.id,
+                building: b.kind,
+                index,
+            };
+            if !c.works.iter().any(|w| w.slot == slot) {
+                return Some(slot);
+            }
+        }
+    }
+    None
+}
+
 fn at(state: &GameState, slot: Slot) -> Option<Work> {
     state
         .cities()

@@ -641,7 +641,7 @@ impl Simulator {
                 .map(Plan::Air)
                 .map_err(|m| CommandError::Rule(m.into())),
             Command::Espionage(order) => {
-                crate::espionage::validate(self.stock_ids, &self.state, actor, *order)
+                crate::espionage::validate(&self.rules, &self.state, actor, *order)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Espionage(*order))
             }

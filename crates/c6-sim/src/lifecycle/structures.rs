@@ -1,11 +1,8 @@
 //! XP2 city transfers rebuild the new owner's districts and buildings from
 //! completed sites, retaining each surviving site's damage and original price.
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId};
-use c6_rules::{CompiledRules, DistrictRole, WorkKind};
-use c6_state::{
-    City, Player, PlayerKind, WorldMut,
-    works::{Slot, Work},
-};
+use c6_rules::{CompiledRules, DistrictRole};
+use c6_state::{Player, PlayerKind, WorldMut, works::Work};
 
 fn acquired_kind(rules: &CompiledRules, p: &Player, kind: DistrictKind) -> Option<DistrictKind> {
     let d = rules.district(kind);
@@ -85,26 +82,6 @@ fn building(
         .then_some(replacement)
 }
 
-fn vacancy(rules: &CompiledRules, c: &City, kind: WorkKind) -> Option<Slot> {
-    for i in c.buildings.iter_ones() {
-        let b = &rules.buildings[i];
-        if b.work_type.is_some_and(|required| required != kind) {
-            continue;
-        }
-        for index in 0..b.work_slots {
-            let slot = Slot {
-                city: c.id,
-                building: b.kind,
-                index,
-            };
-            if !c.works.iter().any(|w| w.slot == slot) {
-                return Some(slot);
-            }
-        }
-    }
-    None
-}
-
 fn relocate(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -130,10 +107,9 @@ fn relocate(
     });
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
-        if let Some(slot) = targets
-            .iter()
-            .find_map(|&id| vacancy(rules, w.state().cities().get(id)?, work.kind))
-        {
+        if let Some(slot) = targets.iter().find_map(|&id| {
+            crate::progression::works::vacancy(rules, w.state().cities().get(id)?, work.kind)
+        }) {
             work.slot = slot;
             w.edit_works(slot.city, |works| works.push(work));
         }

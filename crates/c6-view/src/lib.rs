@@ -299,7 +299,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_order_spy(&self, order: c6_sim::espionage::Order) -> bool {
-        c6_sim::espionage::validate(self.stock_ids, self.state, self.actor, order).is_ok()
+        c6_sim::espionage::validate(self.rules, self.state, self.actor, order).is_ok()
     }
 
     pub fn founded_religions(&self) -> impl Iterator<Item = c6_core::ReligionId> + '_ {

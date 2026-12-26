@@ -1,9 +1,10 @@
 //! Missions resolve on the owner's activation using only the gameplay RNG.
 //! Spies are private assignments, never occupants of a city's military stack.
+mod heist;
 mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, DistrictId, PlayerId};
-use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
+use c6_rules::{Channel, CompiledRules, DistrictRole, SpyEffect as Effect, StockIds, TargetKind};
 use c6_state::espionage::{Assignment, Mission, Spy, Station};
 use c6_state::{GameState, Player, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
@@ -53,16 +54,17 @@ pub fn capacity(rules: &CompiledRules, player: &Player) -> usize {
 }
 
 fn district(
-    ids: StockIds,
+    rules: &CompiledRules,
     state: &GameState,
     city: CityId,
     mission: Mission,
 ) -> Option<DistrictId> {
-    let kind = match mission {
-        Mission::DisruptRocketry => ids.spaceport,
-        Mission::SabotageProduction => ids.industrial_zone,
-        Mission::StealTechBoost => ids.campus,
-        Mission::SiphonFunds => ids.commercial_hub,
+    let role = match mission {
+        Mission::DisruptRocketry => DistrictRole::Spaceport,
+        Mission::SabotageProduction => DistrictRole::IndustrialZone,
+        Mission::StealTechBoost => DistrictRole::Campus,
+        Mission::SiphonFunds => DistrictRole::CommercialHub,
+        Mission::GreatWorkHeist => DistrictRole::TheaterSquare,
         _ => return None,
     };
     state
@@ -72,15 +74,17 @@ fn district(
         .iter()
         .copied()
         .find(|&id| {
-            state
-                .districts()
-                .get(id)
-                .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
+            state.districts().get(id).is_some_and(|d| {
+                rules.district(d.kind).role == role
+                    && d.completed
+                    && state.fallout(d.plot) == 0
+                    && (!d.pillaged || mission == Mission::GreatWorkHeist)
+            })
         })
 }
 
 fn mission_allowed(
-    ids: StockIds,
+    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     station: Station,
@@ -122,13 +126,14 @@ fn mission_allowed(
                     .get(city.owner)
                     .is_some_and(|p| p.kind != PlayerKind::CityState)
         }
+        Mission::GreatWorkHeist => heist::target(rules, state, actor, station).is_some(),
         Mission::FabricateScandal => scandal::available(state, actor, city.owner),
-        _ => district(ids, state, city.id, mission).is_some(),
+        _ => district(rules, state, city.id, mission).is_some(),
     }
 }
 
 pub fn validate(
-    ids: StockIds,
+    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     order: Order,
@@ -195,7 +200,7 @@ pub fn validate(
         Order::Operate { mission, .. } => {
             if !spy
                 .station
-                .is_some_and(|s| mission_allowed(ids, state, actor, s, mission))
+                .is_some_and(|s| mission_allowed(rules, state, actor, s, mission))
             {
                 return Err("invalid mission or missing district");
             }
@@ -368,7 +373,6 @@ fn roll(world: &mut WorldMut<'_>) -> i32 {
 }
 
 fn result(
-    ids: StockIds,
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -383,7 +387,7 @@ fn result(
     let Some(city) = state.cities().get(s.city) else {
         return Outcome::Aborted;
     };
-    let target = district(ids, state, s.city, mission)
+    let target = district(rules, state, s.city, mission)
         .and_then(|id| state.districts().get(id))
         .map_or(city.plot, |d| d.plot);
     let Some(defender) = state.players().get(s.owner) else {
@@ -489,7 +493,6 @@ fn result(
 
 fn reward(
     rules: &CompiledRules,
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     s: Station,
@@ -510,6 +513,7 @@ fn reward(
                 p.governors.neutralized[g as usize] = 6 + rank + 1;
             }
         }
+        Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
         Mission::FabricateScandal => scandal::resolve(world, actor, s, rank),
         Mission::FomentUnrest => {
             let level = i32::from(rank) + 1;
@@ -556,7 +560,7 @@ fn reward(
             }
         }
         Mission::SabotageProduction | Mission::DisruptRocketry => {
-            if let Some(id) = district(ids, world.state(), s.city, m) {
+            if let Some(id) = district(rules, world.state(), s.city, m) {
                 world.edit_district(id, |d| d.pillaged = true);
                 economy::queue::prioritize_repair(rules, world, s.city, id);
             }
@@ -610,30 +614,25 @@ pub fn settle(
             });
             continue;
         }
-        let no_envoys = s
-            .assignment
-            .is_some_and(|j| j.mission == Mission::FabricateScandal)
-            && !scandal::available(world.state(), actor, s.owner);
-        let governor_gone = s
-            .assignment
-            .is_some_and(|j| j.mission == Mission::NeutralizeGovernor)
-            && world
-                .state()
-                .players()
-                .get(s.owner)
-                .is_none_or(|p| p.governor_at(s.city).is_none());
-        let Some(job) = s
-            .assignment
-            .filter(|j| j.completes <= turn || governor_gone || no_envoys)
-        else {
+        let Some(job) = s.assignment else {
             continue;
         };
         let mission = job.mission;
+        let recheck = matches!(
+            mission,
+            Mission::FabricateScandal | Mission::NeutralizeGovernor | Mission::GreatWorkHeist
+        );
+        if job.completes > turn && !recheck {
+            continue;
+        }
+        let valid =
+            mission == Mission::Travel || mission_allowed(rules, world.state(), actor, s, mission);
+        if job.completes > turn && valid {
+            continue;
+        }
         s.assignment = None;
-        let outcome = if mission == Mission::Travel
-            || mission_allowed(ids, world.state(), actor, s, mission)
-        {
-            result(ids, rules, world, actor, spy, s, mission)
+        let outcome = if valid {
+            result(rules, world, actor, spy, s, mission)
         } else {
             Outcome::Aborted
         };
@@ -642,14 +641,15 @@ pub fn settle(
             (Mission::FabricateScandal, Outcome::SuccessCaptured) => Outcome::SuccessKilled,
             _ => outcome,
         };
-        if matches!(
-            outcome,
-            Outcome::Success
-                | Outcome::SuccessEscaped
-                | Outcome::SuccessCaptured
-                | Outcome::SuccessKilled
-        ) {
-            reward(rules, ids, world, actor, s, mission, spy.rank);
+        // Portable loot is delivered only after a successful escape.
+        let delivered = matches!(outcome, Outcome::Success | Outcome::SuccessEscaped)
+            || (matches!(outcome, Outcome::SuccessKilled | Outcome::SuccessCaptured)
+                && !matches!(
+                    mission,
+                    Mission::GreatWorkHeist | Mission::SiphonFunds | Mission::StealTechBoost
+                ));
+        if delivered {
+            reward(rules, world, actor, s, mission, spy.rank);
             if !matches!(
                 mission,
                 Mission::GainSources
