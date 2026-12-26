@@ -562,3 +562,51 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
     assert!(sim.validate(C, &advance).is_err());
     assert!(sim.validate(C, &Command::ReturnRaid { tribe: id }).is_err());
 }
+
+#[test]
+fn scouting_route_survives_a_checkpoint_and_new_activation() {
+    let (r, _) = stock_rules();
+    let (sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let (_, scout) = camp(w, 2, 4);
+        for y in 0..8 {
+            for x in 0..=17 {
+                let p = PlotId::new(y * 24 + x);
+                let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), C, p);
+                w.remember_plot(C, p, m);
+            }
+        }
+        scout
+    });
+    let mut ai = NpcDriver::new();
+    let mut rng = Rng::from_seed(72);
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let first = ai.choose_command(&view, &mut rng);
+    assert!(
+        matches!(first,Command::MoveUnit{unit,..} if unit==scout),
+        "{first:?}"
+    );
+    let json = serde_json::to_value(ai.state()).unwrap();
+    let plots = &json["activation"]["routes"][0]["plots"];
+    assert!(plots.as_array().unwrap().len() > 6);
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    assert_eq!(ai.state(), restored.state());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(2);
+    let next = serde_json::from_value(plots[3].clone()).unwrap();
+    w.move_unit(scout, next);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    let sim = Simulator::from_snapshot(state);
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut copy = rng.clone();
+    let second = ai.choose_command(&view, &mut rng);
+    assert_eq!(second, restored.choose_command(&view, &mut copy));
+    assert!(
+        matches!(second,Command::MoveUnit{unit,to} if unit==scout && serde_json::to_value(to).unwrap()==plots[4])
+    );
+}

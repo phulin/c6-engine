@@ -37,7 +37,7 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 
 - Use `PlayerView::from_simulator` to read the acting player's information. The `iter_*` methods stream obligations, available research, known players, visible foreign units and cities, production options, steps, attacks and strikes. Collecting wrappers remain available.
 - Use `Simulator::validate` to check an order and `Simulator::execute` to apply it. Resolve pending captures before issuing another order. Check obligations before ending an activation.
-- Branch with `Simulator::snapshot` and `Simulator::from_snapshot` for stock rules. `MatchRunner::snapshot` also includes NPC operations and the policy RNG. Resume with `MatchRunner::from_snapshot` and supply major policies. Save any additional private policy state separately.
+- Branch with `Simulator::snapshot` and `Simulator::from_snapshot` for stock rules. `MatchRunner::snapshot` also includes NPC operations, multi-turn route hints and the policy RNG. Older JSON matches default to empty hints. Binary match snapshots require the same planner layout. Resume with `MatchRunner::from_snapshot` and supply major policies. Save any additional private policy state separately.
 - The in-memory board and remembered plots stay dense. JSON streams nonempty entries for sparse columns, stores terrain as numeric codes and rebuilds hex neighbors on load. The reader accepts the earlier dense arrays and named terrain.
 
 ## Navigation
@@ -50,6 +50,7 @@ Use `PlayerView::spatial_queries()` to batch queries on a read-only observation.
 | --- | --- |
 | `reach(unit, turns)` | Earliest legal stops over one or two activations, excluding the starting plot |
 | `route(unit, goal)` | Planned steps through discovered territory, including friendly transit, turn boundaries and tunnel crossings |
+| `route_with_hint(unit, goal, hint)` | Recheck a route from the next step onward. Use `None` for the nearest frontier. Search again unless the route attains the current lower bound. |
 | `frontier(unit)` | Route to the first legal stop adjacent to undiscovered territory, empty if already there |
 | `attack_origins(unit, mode, target, turns)` | Reachable firing or melee positions against a visible target, including the current plot when legal |
 | `danger()` | Distinct visible hostile units, cities and defensible districts covering each discovered plot with their remaining attacks and movement |

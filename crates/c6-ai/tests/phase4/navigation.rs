@@ -828,3 +828,97 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
         }
     }
 }
+
+#[test]
+fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
+    let (r, ids) = stock_rules();
+    for (seen, blocked) in [(12, false), (12, true), (8, false)] {
+        let (sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
+            let scout = spawn(w, A, ids.scout, 2);
+            if blocked {
+                w.set_terrain(plot(6), Terrain::Mountain, false);
+            }
+            for y in 0..8 {
+                for x in 0..=seen {
+                    let p = PlotId::new(y * 24 + x);
+                    let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                    w.remember_plot(A, p, memory);
+                }
+            }
+            scout
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let mut q = view.spatial_queries();
+        let mut hint: Vec<_> = (3..=12).map(plot).collect();
+        let cost = |a: &[movement::Arrival]| a.last().map(|a| (a.turn, a.remaining));
+        let optimal = cost(q.frontier(scout).unwrap());
+        let path = q.route_with_hint(scout, None, &hint).unwrap();
+        assert_eq!(cost(path), optimal);
+        assert_eq!(
+            path.iter().map(|a| a.plot).eq(hint.iter().copied()),
+            !blocked && seen == 12
+        );
+        if blocked || seen != 12 {
+            continue;
+        }
+        // Both the direct and the diagonal last step reach the boundary
+        // at identical cost. Verify the hinted path is actually preserved.
+        let other = view
+            .neighbors(plot(11))
+            .into_iter()
+            .find(|p| p.is_some() && *p != plot(12) && p.index() % 24 == 12)
+            .unwrap();
+        hint[9] = other;
+        for goal in [None, Some(other)] {
+            let path = q.route_with_hint(scout, goal, &hint).unwrap();
+            assert_eq!(cost(path), optimal);
+            assert!(path.iter().map(|a| a.plot).eq(hint.iter().copied()));
+            assert_eq!(q.take_path_to(scout, plot(8)).unwrap().len(), 6);
+        }
+        hint[2] = PlotId::new(999);
+        assert_eq!(
+            cost(q.route_with_hint(scout, None, &hint).unwrap()),
+            optimal
+        );
+        hint[9] = PlotId::NONE;
+        assert_eq!(
+            cost(q.route_with_hint(scout, None, &hint).unwrap()),
+            optimal
+        );
+    }
+}
+
+#[test]
+fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
+    let (r, ids) = stock_rules();
+    let mut scratch = movement::SpatialScratch::default();
+    for blocked in [true, false] {
+        let (sim, (scout, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+            corridor(w);
+            w.set_war(A, B, true);
+            let scout = spawn(w, A, ids.scout, 3);
+            let other = spawn(w, A, ids.scout, 10);
+            if blocked {
+                spawn(w, B, ids.warrior, 5);
+            }
+            for i in 0..192 {
+                let p = PlotId::new(i);
+                let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                w.remember_plot(A, p, m);
+            }
+            (scout, other)
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let mut q = view.spatial_queries_with_scratch(scratch);
+        assert_eq!(q.route(scout, plot(8)).is_none(), blocked);
+        assert_eq!(
+            q.route_with_hint(scout, Some(plot(7)), &[]).is_none(),
+            blocked
+        );
+        assert!(q.route(other, plot(8)).is_some());
+        assert_eq!(q.route(scout, plot(9)).is_none(), blocked);
+        assert!(q.route(scout, plot(4)).is_some());
+        assert_eq!(q.route(scout, plot(7)).is_none(), blocked);
+        scratch = q.into_scratch(None);
+    }
+}

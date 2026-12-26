@@ -35,6 +35,7 @@ struct Label {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PathScratch {
     pub(super) generation: u32,
+    pub(super) exhausted: Option<UnitId>,
     heads: Vec<(u32, u32)>,
     emitted: Vec<u32>,
     labels: Vec<Label>,
@@ -46,6 +47,7 @@ pub(crate) struct PathScratch {
 }
 impl PathScratch {
     fn reset(&mut self, n: usize, bound: Option<u32>, maximum: Mp) {
+        self.exhausted = None;
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
             self.heads.fill((0, 0));
@@ -67,6 +69,21 @@ impl PathScratch {
             self.dial.reset(self.stride * turns as usize);
         }
     }
+    /// After exhausting an unbounded search all reachable stops have a
+    /// label. A present label may still be transit-only.
+    pub(super) fn ruled_out(&self, unit: UnitId, goal: PlotId) -> bool {
+        if self.exhausted != Some(unit) {
+            return false;
+        }
+        if goal.index() >= self.heads.len() / 2 {
+            return true;
+        }
+        let i = goal.index() * 2;
+        self.heads[i..i + 2]
+            .iter()
+            .all(|&(stamp, _)| stamp != self.generation)
+    }
+
     pub(super) fn arrival(&self, p: PlotId) -> Option<Arrival> {
         let i = p.index();
         (self.emitted[i] == self.generation).then(|| self.results[self.positions[i] as usize])
@@ -157,6 +174,8 @@ pub(super) enum Target<'a> {
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
     Plot(PlotId),
+    /// Validate a proposed suffix against a geometric hop lower bound.
+    Candidate(PlotId, &'a [PlotId]),
     Frontier(&'a mut Frontiers),
     #[cfg(test)]
     ExhaustiveFrontier,
@@ -346,7 +365,12 @@ pub(super) fn run<const SINGLE: bool>(
     limit: usize,
 ) -> bool {
     let attack_reach = matches!(target, Target::AttackReach);
+    let mut candidate = None;
     let (goal, bound, fields) = match target {
+        Target::Candidate(goal, path) => {
+            candidate = Some(path);
+            (Some(goal), None, None)
+        }
         Target::Plot(p) => (Some(p), None, None),
         Target::AttackReach => (None, Some(1), None),
         Target::Reach(n) => (None, Some(n), None),
@@ -441,10 +465,13 @@ pub(super) fn run<const SINGLE: bool>(
         can_stop: true,
     };
     let capacity = maximum.max(remaining);
+    if candidate.is_some() && (nav.has_portals() || q.min_edge == 0) {
+        return false;
+    }
     // The validated path is optimal if it attains the relaxed lower bound.
     // Packed priorities include a tie field, not part of the arrival cost.
-    if let Some(field) = field
-        && let Some(id) = follow_field(&q, s, origin, capacity, field)
+    if (field.is_some() || candidate.is_some())
+        && let Some(id) = follow_candidate(&q, s, origin, capacity, candidate)
     {
         let end = s.labels[id as usize].at;
         let shift = if q.pack_tie { 16 } else { 0 };
@@ -453,28 +480,48 @@ pub(super) fn run<const SINGLE: bool>(
             return true;
         }
     }
+    if candidate.is_some() {
+        return false;
+    }
     // A single A* pass breaks ties deterministically by known cost and
     // insertion order. Tactical reach still uses its bounded Dial queue.
-    walk::<SINGLE>(&q, s, origin, capacity, frontier, limit)
+    let found = walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
+    if !found && goal.is_some() && limit == usize::MAX {
+        s.exhausted = Some(u.id);
+    }
+    found
 }
 
-fn follow_field(
+fn follow_candidate(
     q: &Query<'_>,
     s: &mut PathScratch,
     origin: Arrival,
     capacity: Mp,
-    field: Bound<'_>,
+    hint: Option<&[PlotId]>,
 ) -> Option<u32> {
     s.reset(q.geom.plot_count(), None, capacity);
     s.insert(q, origin, NONE);
     let mut id = 0;
+    let mut steps = hint.unwrap_or_default().iter();
     loop {
         let label = s.labels[id as usize];
         let p = label.at.plot;
-        let Some(dir) = field.successor(p) else {
-            return (label.at.can_stop && field.goal(p)).then_some(id);
+        let neighbors = q.geom.neighbors_raw(p);
+        let dir = if let Some(field) = q.field {
+            let Some(dir) = field.successor(p) else {
+                return (label.at.can_stop && field.goal(p)).then_some(id);
+            };
+            dir
+        } else {
+            let Some(&to) = steps.next() else {
+                return (label.at.can_stop && q.goal == Some(p)).then_some(id);
+            };
+            if to.is_none() {
+                return None;
+            }
+            neighbors.iter().position(|&n| n == to)?
         };
-        let to = q.geom.neighbors_raw(p)[dir];
+        let to = neighbors[dir];
         let next = s.labels.len();
         q.expand::<false>(s, id, label, to, dir);
         if next == s.labels.len() {

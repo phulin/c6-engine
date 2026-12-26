@@ -62,6 +62,7 @@ impl<'a> SpatialQueries<'a> {
     ) -> Self {
         scratch.nav.clear_observations();
         scratch.frontiers.clear();
+        scratch.paths.exhausted = None;
         scratch.danger.clear();
         Self {
             rules,
@@ -234,8 +235,81 @@ impl<'a> SpatialQueries<'a> {
 
     pub fn route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         let u = self.own(unit)?;
+        if self.scratch.paths.ruled_out(unit, goal) {
+            return None;
+        }
         self.search(u, Some(goal), None)
             .then_some(&self.scratch.paths.results)
+    }
+
+    /// Try a previous route suffix, excluding the unit's current tile.
+    /// A missing goal means the nearest frontier. Reuse only if the live
+    /// edges attain a lower bound for every eligible destination.
+    pub fn route_with_hint(
+        &mut self,
+        unit: UnitId,
+        goal: Option<PlotId>,
+        hint: &[PlotId],
+    ) -> Option<&[Arrival]> {
+        let u = self.own(unit)?;
+        if goal.is_some_and(|g| self.scratch.paths.ruled_out(unit, g)) {
+            return None;
+        }
+        if let Some(&end) = hint.last()
+            && self.valid_suffix(u, goal, end, hint)
+        {
+            self.last_path = Some(unit);
+            return Some(&self.scratch.paths.results);
+        }
+        match goal {
+            Some(plot) => self.route(unit, plot),
+            None => self.frontier(unit),
+        }
+    }
+
+    fn valid_suffix(
+        &mut self,
+        u: &Unit,
+        goal: Option<PlotId>,
+        end: PlotId,
+        hint: &[PlotId],
+    ) -> bool {
+        let geom = self.state.board().geometry();
+        if end.index() >= geom.plot_count() || goal.is_some_and(|p| p != end) {
+            return false;
+        }
+        let distance = geom.distance(u.plot, end);
+        if distance as usize != hint.len() {
+            return false;
+        }
+        if goal.is_none() {
+            let Some(player) = self.state.players().get(self.actor) else {
+                return false;
+            };
+            let Some(boundary) = self.scratch.frontiers.boundary(geom, &player.discovered) else {
+                return false;
+            };
+            if !boundary.contains(end.index())
+                || boundary
+                    .iter_ones()
+                    .any(|i| geom.distance(u.plot, PlotId::new(i as u32)) < distance)
+            {
+                return false;
+            }
+        }
+        self.observe();
+        self.last_reach = None;
+        self.last_path = None;
+        search::run::<false>(
+            self.rules,
+            self.state,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::Candidate(end, hint),
+            usize::MAX,
+        )
     }
 
     /// A least-turn path through known land or water to a legal stop

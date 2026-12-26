@@ -91,7 +91,7 @@ impl Activation {
                     plot,
                 });
             } else if goal == Objective::Attack {
-                command = advance(v, q, u, mode, range, plot);
+                command = advance(&mut self.routes, v, q, u, mode, range, plot);
                 if command.is_some() {
                     self.follow_up = Some((id, plot, mode));
                 }
@@ -104,7 +104,7 @@ impl Activation {
                 let path = if in_reach {
                     q.take_path_to(id, plot)
                 } else {
-                    q.route(id, plot)
+                    self.routes.path(q, u, Some(plot))
                 };
                 if let Some(path) = path {
                     command = movement(v, u, path);
@@ -208,6 +208,7 @@ fn select(
 }
 
 fn advance(
+    routes: &mut routes::Routes,
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
@@ -231,7 +232,7 @@ fn advance(
                 )
             })
             .map(|a| a.plot)
-            .or_else(|| approach(v, q, u, plot, &[]))?;
+            .or_else(|| approach(routes, v, q, u, plot, &[]))?;
         return movement(v, u, q.take_path_to(u.id, stop)?);
     }
     // ExecuteAttack only repositions a ranged attacker outside weapon range.

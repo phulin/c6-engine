@@ -1,6 +1,7 @@
 //! One observed movement batch per activation. Re-evaluate attacks against
 //! the live view between orders, including after a unit changes position.
 mod rampage;
+mod routes;
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain, PlunderKind};
@@ -29,6 +30,8 @@ pub struct Activation {
     follow_up: Option<(UnitId, PlotId, AttackMode)>,
     #[serde(default)]
     occupation: Option<(UnitId, UnitId)>,
+    #[serde(default)]
+    routes: routes::Routes,
 }
 
 impl Activation {
@@ -317,6 +320,7 @@ impl NpcAiState {
         scratch: &mut SpatialScratch,
         targets: &Targets,
     ) -> Option<Command> {
+        self.activation.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         if let Some(cmd) = self.arrival_command(v, &mut q) {
             *scratch = q.into_scratch(None);
@@ -400,7 +404,9 @@ impl NpcAiState {
                     ..
                 }) = order
                 {
-                    if let Some(to) = approach(v, &mut q, u, *camp, &reserved) {
+                    if let Some(to) =
+                        approach(&mut self.activation.routes, v, &mut q, u, *camp, &reserved)
+                    {
                         self.queue_path(v, &mut q, u, to, &mut reserved);
                     }
                     continue;
@@ -436,8 +442,10 @@ impl NpcAiState {
                 let free = |p: &PlotId| !reserved.contains(p);
                 let mut goal = None;
                 if scouting {
-                    goal = q
-                        .frontier(id)
+                    goal = self
+                        .activation
+                        .routes
+                        .path(&mut q, u, None)
                         .and_then(|path| {
                             path.iter().rev().find(|a| {
                                 a.turn == 0 && a.can_stop && safe(a.plot) && free(&a.plot)
@@ -558,7 +566,8 @@ impl NpcAiState {
                             .filter(|&p| v.distance(p, t) < v.distance(u.plot, t))
                             .min_by_key(|&p| (v.distance(p, t), risk[p.index()]));
                         if goal.is_none() && v.distance(u.plot, t) > 2 {
-                            goal = approach(v, &mut q, u, t, &reserved);
+                            goal =
+                                approach(&mut self.activation.routes, v, &mut q, u, t, &reserved);
                         }
                     }
                 }
@@ -614,6 +623,7 @@ impl NpcAiState {
 // An enemy city or a friendly camp guard can occupy the objective. Stop
 // beside it, preserving any movement needed for an attack or a report.
 fn approach(
+    routes: &mut routes::Routes,
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
@@ -634,7 +644,8 @@ fn approach(
     ring.into_iter()
         .filter(|p| p.is_some() && v.is_discovered(*p))
         .find_map(|p| {
-            q.route(u.id, p)?
+            routes
+                .path(q, u, Some(p))?
                 .iter()
                 .rev()
                 .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
