@@ -92,10 +92,25 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 
 The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 buildings, 44 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
 
+### Checking Gathering Storm rules
+
+For a rule change, check the Linux XP2 gameplay routine and the effective stock data after expansion updates and deletions. Add a focused scenario for the trigger and its boundary cases. The runtime rebuild checks detect cache drift. They cannot establish agreement with the original game.
+
+| Rule | Reference to check | Regression tests |
+| --- | --- | --- |
+| Policy availability | `Player::Culture` and the expansion policy and removal tables. Deleting a type also deletes the corresponding policy. | [Card removals, obsolescence and slots](crates/c6-ai/tests/phase4/policies.rs) |
+| Concealed units | `Unit::Sight::Manager`, player visibility and the `CLASS_REVEAL_STEALTH` tags | [Observer domain and adjacency](crates/c6-ai/tests/phase4/sight.rs) |
+| Pillaging | Unit pillage operations, combat and economic rules, and the district building selection routine | [Movement, target priority and reward rounding](crates/c6-ai/tests/phase4/pillage.rs) |
+| Camp dispersal | `UnitActivateImprovement`, `BARBARIAN_CAMP_GOLD_SCALING` and `LinearScaleFromDefaultHandicap` | [Unit entry, annexation and difficulty](crates/c6-ai/tests/phase4/camps.rs) |
+| Historic moments | Game history dispatchers, the history manager and the expansion moment tables | [Space projects](crates/c6-ai/tests/phase4/space.rs), [weapons programs](crates/c6-ai/tests/phase4/weapons.rs), [parks](crates/c6-ai/tests/phase4/culture.rs), [religion](crates/c6-ai/tests/phase4/faith.rs) and [camp distance and era](crates/c6-ai/tests/phase4/minors.rs) |
+
+Default self-play uses computer-controlled seats. For human camp rewards set `Player::human_difficulty` through `WorldMut::player_mut` during setup. This setting currently affects only camp dispersal. Standard-speed rewards range from 65 gold on Settler to 30 on Deity. Prince and computer-controlled players receive 50.
+
 ### Fidelity limits
 
 - Catalog coverage exceeds effect coverage. Some policies, promotions, unique abilities, buildings and wonders have only their data, prerequisites or a subset of effects. The leader roster covers the core and two expansions represented in this catalog. Additional leader packs are outside this roster.
 - Future research uses fixed prerequisites. The leading major era drives transitions. Historic moments, boosts, the four available dedications and Great Person rewards are selective. Religious followers use proportional pressure estimates. Art theming uses creator identity.
 - Congress has a fixed agenda of Military Advisory, Patronage and later Diplomatic Victory. Alliances use initial bonuses. Deals cover gold, recurring gold, favor, strategic resources, borders, friendship and alliances. Counterspying is city-wide.
+- Barbarian recruitment still uses a fixed 12-turn interval and a global unit limit. Tribe-specific spawning, raid recruitment and tribal village rewards remain incomplete.
 - The map generator models five single-tile natural wonders. Volcanoes and floodplains are terrain features. Dynamic disasters, climate progression and detailed start balancing remain incomplete.
 - Air interception, nuclear delivery and resource allocation use simplified rules. Heuristic self-play exercises only part of the command surface. See [scenario tests](crates/c6-ai/tests/phase4) and [invariant tests](crates/c6-ai/tests/invariants.rs) for the tested behavior.
