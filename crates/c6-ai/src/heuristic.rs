@@ -32,6 +32,11 @@ impl Policy for HeuristicPolicy {
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
         for ob in view.obligations() {
             match ob {
+                Obligation::ChooseDedication => {
+                    if let Some(dedication) = view.available_dedications().next() {
+                        return Command::ChooseDedication {dedication};
+                    }
+                }
                 Obligation::ResolveCapture(city) => return Command::ResolveCapture {
                     city, disposition: c6_sim::CaptureDisposition::Keep,
                 },

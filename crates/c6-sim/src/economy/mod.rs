@@ -787,9 +787,13 @@ pub fn complete_item(
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
             world.edit_district(id, |d| d.completed = true);
+            if rules.district(kind).specialty {
+                crate::progression::ages::record(world, owner, crate::progression::ages::Moment::SpecialtyDistrict);
+            }
         }
         ProductionItem::Wonder { kind, plot } => {
             world.complete_wonder(kind, city_id, plot);
+            crate::progression::ages::record(world, owner, crate::progression::ages::Moment::Wonder);
         }
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);

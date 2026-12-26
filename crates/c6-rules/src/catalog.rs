@@ -176,6 +176,27 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         ..Ruleset::default()
     };
 
+    for (age, percent) in [(Age::Dark, -50), (Age::Golden, 50), (Age::Heroic, 50)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Player, channel: Channel::CitizenPressurePercent,
+            predicate: Predicate::Age(age), op: ModifierOp::AddPercent(percent),
+        });
+    }
+    for (dedication, channel) in [(Dedication::FreeInquiry, Channel::EurekaPercent),
+        (Dedication::PenBrushAndVoice, Channel::InspirationPercent)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Player, channel,
+            predicate: Predicate::GoldenDedication(dedication), op: ModifierOp::AddPercent(10),
+        });
+    }
+    for (dedication, unit) in [(Dedication::Monumentality, Predicate::Builder),
+        (Dedication::ExodusOfTheEvangelists, Predicate::SpreadsReligion)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Unit, channel: Channel::MovementAllowance,
+            predicate: Predicate::All(vec![Predicate::GoldenDedication(dedication), unit]),
+            op: ModifierOp::Add(2),
+        });
+    }
     // GS LoyaltyLevels. The highest band (76..=100) has no penalty.
     for (min, max, yield_pct, growth_pct) in [(0, 25, -100, -100), (26, 50, -50, -75), (51, 75, -25, -25)] {
         for (channel, percent) in [(Channel::YieldPercent, yield_pct), (Channel::GrowthPercent, growth_pct)] {

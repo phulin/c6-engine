@@ -107,6 +107,18 @@ pub struct Player {
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
+    #[serde(default)]
+    pub age: c6_rules::Age,
+    #[serde(default)]
+    pub era_score: u32,
+    #[serde(default)]
+    pub era_start_score: u32,
+    #[serde(default)]
+    pub age_threshold_adjustment: i16,
+    #[serde(default)]
+    pub dedications: BitMask64,
+    #[serde(default)]
+    pub dedication_choices: u8,
     pub government: GovernmentKind,
     pub active_policies: Vec<PolicyKind>,
     pub policy_unlocked_this_turn: bool,
@@ -179,6 +191,12 @@ impl Player {
             gold: 0,
             faith: 0,
             era: Era::Ancient,
+            age: c6_rules::Age::Normal,
+            era_score: 0,
+            era_start_score: 0,
+            age_threshold_adjustment: 0,
+            dedications: BitMask64::EMPTY,
+            dedication_choices: 0,
             government: default_gov,
             active_policies: Vec::new(),
             policy_unlocked_this_turn: false,

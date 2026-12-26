@@ -79,7 +79,11 @@ pub fn loyalty_per_turn(
                 .players()
                 .get(other.owner)
                 .is_some_and(|p| p.capital == other_id);
-            let per_cit = if is_cap { 2.0 } else { 1.0 };
+            let pct = crate::modifiers::sum_i32(rules, state, c6_rules::TargetKind::Player,
+                c6_rules::Channel::CitizenPressurePercent,
+                &crate::modifiers::EvalContext::for_player(other.owner));
+            // Capital pressure is an additional full point, independent of age.
+            let per_cit = 1.0 + pct as f64 / 100.0 + if is_cap { 1.0 } else { 0.0 };
             let p = (other.population as f64) * per_cit * ((10 - dist) as f64) / 10.0;
             if other.owner == owner {
                 own_pressure += p;

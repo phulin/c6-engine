@@ -57,10 +57,13 @@ pub enum Channel {
     InfluencePerTurn = 14,
     GrowthPercent = 15,
     LoyaltyPerTurn = 16,
+    CitizenPressurePercent = 17,
+    EurekaPercent = 18,
+    InspirationPercent = 19,
 }
 
 impl Channel {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 20;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -83,6 +86,10 @@ pub enum Predicate {
     Always,
     IsCapital,
     CityPowered,
+    Age(crate::Age),
+    GoldenDedication(crate::Dedication),
+    Builder,
+    SpreadsReligion,
     ResourceShortage,
     CityLoyalty { min: i16, max: i16 },
     AtWar,

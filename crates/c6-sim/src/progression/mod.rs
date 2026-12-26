@@ -1,6 +1,7 @@
 //! Research (Technologies & Civics), Eurekas/Inspirations (40% GS boosts),
 //! Governments, Policy Slot loadouts, Religion, Culture/Tourism, and Great People.
 
+pub mod ages;
 pub mod boosts;
 pub mod culture;
 pub mod great_people;
@@ -48,7 +49,9 @@ pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     let world_era = world.state().world_era();
     let def = rules.tech(tech);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let boost = (cost * rules.boost_percent) / 100;
+    let extra = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
+        c6_rules::Channel::EurekaPercent, &crate::modifiers::EvalContext::for_player(actor));
+    let boost = (cost * (rules.boost_percent + extra)) / 100;
     let Some(p) = world.player_mut(actor) else {
         return false;
     };
@@ -65,9 +68,11 @@ pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         }
         if def.era > p.era {
             p.era = def.era;
+            ages::record(world, actor, ages::Moment::NewEra);
         }
         world.mark_research_changed(actor);
     }
+    ages::record(world, actor, ages::Moment::Eureka);
     true
 }
 
@@ -76,7 +81,9 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
     let world_era = world.state().world_era();
     let def = rules.civic(civic);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let boost = (cost * rules.boost_percent) / 100;
+    let extra = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
+        c6_rules::Channel::InspirationPercent, &crate::modifiers::EvalContext::for_player(actor));
+    let boost = (cost * (rules.boost_percent + extra)) / 100;
     let Some(p) = world.player_mut(actor) else {
         return false;
     };
@@ -97,9 +104,11 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
         p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
         if def.era > p.era {
             p.era = def.era;
+            ages::record(world, actor, ages::Moment::NewEra);
         }
         world.mark_research_changed(actor);
     }
+    ages::record(world, actor, ages::Moment::Inspiration);
     true
 }
 
@@ -135,6 +144,7 @@ pub fn credit_science(
             p.current_tech = None;
             if def.era > p.era {
                 p.era = def.era;
+                ages::record(world, actor, ages::Moment::NewEra);
             }
             completed = true;
         }
@@ -186,6 +196,7 @@ pub fn credit_culture(
             p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
             if def.era > p.era {
                 p.era = def.era;
+                ages::record(world, actor, ages::Moment::NewEra);
             }
             completed = true;
         }

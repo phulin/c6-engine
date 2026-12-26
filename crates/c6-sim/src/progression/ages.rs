@@ -1,0 +1,91 @@
+//! Era score is cumulative. Only points earned since the last world-era transition
+//! count toward the next age.
+use c6_core::{BitMask64, PlayerId};
+use c6_rules::{Age, Dedication, Era};
+use c6_state::{Player, PlayerKind, WorldMut};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Moment {
+    Camp,
+    Wonder,
+    Religion,
+    GreatPerson,
+    NewEra,
+    Eureka,
+    Inspiration,
+    SpecialtyDistrict,
+    Conversion,
+}
+
+pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
+    let Some(p) = world.state().players().get(actor) else {
+        return;
+    };
+    if p.kind != PlayerKind::Major {
+        return;
+    }
+    let dedicated = |d: Dedication| !p.age.is_golden() && p.dedications.contains(d as usize);
+    let points = match moment {
+        Moment::Camp => 2,
+        Moment::Wonder | Moment::Religion => 4,
+        Moment::GreatPerson | Moment::NewEra => 1,
+        Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,
+        Moment::Inspiration if dedicated(Dedication::PenBrushAndVoice) => 1,
+        Moment::SpecialtyDistrict if dedicated(Dedication::Monumentality) => 1,
+        Moment::Conversion if dedicated(Dedication::ExodusOfTheEvangelists) => 2,
+        _ => return,
+    };
+    world.edit_age(actor, |p| p.era_score = p.era_score.saturating_add(points));
+}
+
+pub fn available(p: &Player) -> impl Iterator<Item = Dedication> + '_ {
+    Dedication::ALL
+        .into_iter()
+        .filter(move |&d| p.dedication_choices > 0 && !p.dedications.contains(d as usize))
+}
+
+pub fn thresholds(p: &Player) -> (u32, u32) {
+    let normal = (12 + p.cities.len() as i32 + p.age_threshold_adjustment as i32).max(1) as u32;
+    let normal = p.era_start_score.saturating_add(normal);
+    (normal, normal.saturating_add(12))
+}
+
+pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
+    if era <= world.state().world_era() {
+        return Vec::new();
+    }
+    world.set_world_era(era);
+    let ages: Vec<_> = world
+        .state()
+        .players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        .map(|(id, p)| {
+            let (normal, golden) = thresholds(p);
+            let age = if p.era_score < normal {
+                Age::Dark
+            } else if p.era_score < golden {
+                Age::Normal
+            } else if p.age == Age::Dark {
+                Age::Heroic
+            } else {
+                Age::Golden
+            };
+            (id, age)
+        })
+        .collect();
+    for &(id, age) in &ages {
+        world.edit_age(id, |p| {
+            p.age = age;
+            p.era_start_score = p.era_score;
+            p.age_threshold_adjustment += match age {
+                Age::Dark => -5,
+                Age::Golden | Age::Heroic => 5,
+                Age::Normal => 0,
+            };
+            p.dedications = BitMask64::EMPTY;
+            p.dedication_choices = if age == Age::Heroic { 3 } else { 1 };
+        });
+    }
+    ages
+}

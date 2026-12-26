@@ -89,6 +89,7 @@ pub fn apply_found_religion(
     founder_belief: BeliefId,
     follower_belief: BeliefId,
 ) -> ReligionId {
+    super::ages::record(world, actor, super::ages::Moment::Religion);
     world.remove_unit(prophet_id);
     world.insert_religion(Religion {
         id: ReligionId::NONE,
@@ -132,9 +133,15 @@ pub fn apply_spread_religion(
     city_id: CityId,
     religion: ReligionId,
 ) {
+    let first = world.state().cities().get(city_id)
+        .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
         c.add_religion_pressure(religion, 200);
     });
+    if first && world.state().cities().get(city_id).and_then(|c| c.majority_religion()) == Some(religion)
+        && let Some(owner) = world.state().units().get(unit_id).map(|u| u.owner) {
+        super::ages::record(world, owner, super::ages::Moment::Conversion);
+    }
     let mut remove = false;
     world.edit_unit(unit_id, |u| {
         u.charges = u.charges.saturating_sub(1);

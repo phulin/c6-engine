@@ -65,6 +65,7 @@ pub enum Delta {
         a: PlayerId,
         b: PlayerId,
     },
+    AgeChanged { player: PlayerId },
     PlayerResearchChanged {
         player: PlayerId,
     },
@@ -161,7 +162,7 @@ impl DeltaLog {
             Delta::DiplomacyChanged { .. } => {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
             }
-            Delta::PlayerResearchChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
+            Delta::AgeChanged { .. } | Delta::PlayerResearchChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
                 self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::FullRebuild => {

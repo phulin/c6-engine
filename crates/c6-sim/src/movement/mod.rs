@@ -429,6 +429,7 @@ fn collect_plot_rewards(world: &mut WorldMut<'_>, plan: StepPlan, actor: PlayerI
     let is_barb = modifiers::is_barbarian_player(world.state(), actor);
     if !is_barb && world.state().board().has_camp(plan.to) {
         if world.remove_camp(plan.to) {
+            crate::progression::ages::record(world, actor, crate::progression::ages::Moment::Camp);
             outcome.cleared_camp = true;
             // Standard Gathering Storm camp dispersal gold reward: +40 gold.
             if let Some(p) = world.player_mut(actor) {

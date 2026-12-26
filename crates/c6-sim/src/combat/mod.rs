@@ -681,6 +681,7 @@ pub fn apply_unit_attack(
                         && world.state().board().has_camp(plan.target_plot)
                         && world.remove_camp(plan.target_plot)
                     {
+                        crate::progression::ages::record(world, attacker_owner, crate::progression::ages::Moment::Camp);
                         if let Some(p) = world.player_mut(attacker_owner) {
                             p.gold += 4000;
                         }

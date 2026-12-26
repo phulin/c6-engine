@@ -247,6 +247,10 @@ impl<'a> PlayerView<'a> {
         })
     }
 
+    pub fn available_dedications(&self) -> impl Iterator<Item = c6_rules::Dedication> + '_ {
+        progression::ages::available(self.player)
+    }
+
     pub fn obligations(&self) -> Vec<Obligation> {
         if let Some(city) = self.pending_capture() {
             return vec![Obligation::ResolveCapture(city)];
@@ -255,6 +259,9 @@ impl<'a> PlayerView<'a> {
             return Vec::new();
         }
         let mut out = Vec::new();
+        if self.player.dedication_choices > 0 {
+            out.push(Obligation::ChooseDedication);
+        }
         if !self.player.cities.is_empty() {
             if self.player.current_tech.is_none() && !self.available_techs().is_empty() {
                 out.push(Obligation::ChooseTech);

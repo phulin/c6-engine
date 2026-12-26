@@ -108,6 +108,13 @@ impl<'a> WorldMut<'a> {
         self.state.players.get_mut(id)
     }
 
+    pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut Player)) {
+        if let Some(p) = self.state.players.get_mut(id) {
+            update(p);
+            self.deltas.push(Delta::AgeChanged { player: id });
+        }
+    }
+
     pub fn mark_research_changed(&mut self, player: PlayerId) {
         self.deltas.push(Delta::PlayerResearchChanged { player });
     }

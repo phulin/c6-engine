@@ -112,6 +112,13 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::Age(age) => state.players().get(ctx.player).is_some_and(|p| p.age == *age),
+        Predicate::GoldenDedication(d) => state.players().get(ctx.player)
+            .is_some_and(|p| p.age.is_golden() && p.dedications.contains(*d as usize)),
+        Predicate::Builder => ctx.unit.and_then(|id| state.units().get(id))
+            .is_some_and(|u| rules.unit(u.kind).flags.can_improve),
+        Predicate::SpreadsReligion => ctx.unit.and_then(|id| state.units().get(id))
+            .is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
         Predicate::CityPowered => ctx.city.and_then(|id| state.cities().get(id))
             .is_some_and(|c| c.power_demand > 0 && c.power_supplied >= c.power_demand),
         Predicate::ResourceShortage => ctx.unit.and_then(|id| state.units().get(id))

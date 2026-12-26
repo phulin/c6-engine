@@ -10,6 +10,36 @@ use c6_core::{
 use serde::{Deserialize, Serialize};
 
 #[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Age {
+    Dark,
+    #[default]
+    Normal,
+    Golden,
+    Heroic,
+}
+
+impl Age {
+    pub fn is_golden(self) -> bool {
+        matches!(self, Self::Golden | Self::Heroic)
+    }
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Dedication {
+    FreeInquiry,
+    PenBrushAndVoice,
+    Monumentality,
+    ExodusOfTheEvangelists,
+}
+
+impl Dedication {
+    pub const ALL: [Self; 4] = [Self::FreeInquiry, Self::PenBrushAndVoice,
+        Self::Monumentality, Self::ExodusOfTheEvangelists];
+}
+
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Era {
     #[default]

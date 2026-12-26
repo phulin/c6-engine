@@ -28,6 +28,7 @@ use std::sync::Arc;
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    ChooseDedication { dedication: c6_rules::Dedication },
     QueueProduction { city: CityId, item: ProductionItem },
     MoveProduction { city: CityId, from: usize, to: usize },
     CancelProduction { city: CityId, index: usize },
@@ -139,6 +140,7 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Obligation {
+    ChooseDedication,
     ResolveCapture(CityId),
     ChooseTech,
     ChooseCivic,
@@ -170,6 +172,7 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    AgeStarted { player: PlayerId, age: c6_rules::Age, era: c6_rules::Era },
     CaptureResolved {
         city: CityId,
         disposition: CaptureDisposition,
@@ -248,6 +251,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 enum Plan {
+    ChooseDedication(c6_rules::Dedication),
     EditQueue { city: CityId, from: usize, to: Option<usize> },
     Swap([movement::StepPlan; 2]),
     BuilderAction(economy::actions::BuilderPlan),
@@ -431,6 +435,9 @@ impl Simulator {
             return Vec::new();
         }
         let mut out = Vec::new();
+        if p.dedication_choices > 0 {
+            out.push(Obligation::ChooseDedication);
+        }
         if !p.cities.is_empty() {
             if p.current_tech.is_none()
                 && self
@@ -477,6 +484,13 @@ impl Simulator {
         let mut events = Vec::with_capacity(4);
 
         match plan {
+            Plan::ChooseDedication(d) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_age(actor, |p| {
+                    p.dedications.insert(d as usize);
+                    p.dedication_choices -= 1;
+                });
+            }
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {
@@ -863,6 +877,12 @@ impl Simulator {
             return Err(CommandError::PendingObligation(Obligation::ResolveCapture(capture.city)));
         }
         match command {
+            Command::ChooseDedication { dedication } => {
+                if !progression::ages::available(player).any(|d| d == *dedication) {
+                    return Err(CommandError::Rule("dedication unavailable".into()));
+                }
+                Ok(Plan::ChooseDedication(*dedication))
+            }
             Command::SwapUnits { first, second } => Ok(Plan::Swap(movement::prepare_swap(
                 &self.rules, &self.state, &self.runtime, actor, *first, *second,
             )?)),
@@ -1503,7 +1523,9 @@ impl Simulator {
             .unwrap_or(self.state.world_era());
         if max_era > self.state.world_era() {
             let mut world = self.state.world_mut(&mut self.deltas);
-            world.set_world_era(max_era);
+            for (player, age) in progression::ages::advance(&mut world, max_era) {
+                events.push(GameEvent::AgeStarted { player, age, era: max_era });
+            }
         }
 
         // Barbarian camps spawn a unit every 12 turns if camp plot is unoccupied (cap total barb units).

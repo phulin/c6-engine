@@ -72,6 +72,7 @@ pub fn settle_great_people(
             3 => GreatPersonClass::Prophet,
             _ => GreatPersonClass::Writer,
         };
+        super::ages::record(world, actor, super::ages::Moment::GreatPerson);
         world.bump_gp_threshold(class, 4000);
         match class {
             GreatPersonClass::Prophet => {
