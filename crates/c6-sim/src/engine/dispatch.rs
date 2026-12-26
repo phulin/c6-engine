@@ -111,6 +111,14 @@ impl Simulator {
                     }
                 }
             }
+            Plan::RepairRoute(unit, plot) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.set_route_pillaged(plot, false);
+                world.edit_unit(unit, |u| {
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
+            }
             Plan::BuilderAction(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let city = plan.city;
@@ -538,7 +546,7 @@ impl Simulator {
                 if let Some(mut p) = world.player_mut(actor) {
                     p.gold -= cost;
                 }
-                world.claim_plot_for_city(city, plot);
+                crate::climate::coast::claim(&self.rules, &mut world, city, plot);
             }
             Plan::PurchaseGold { city, item, cost } => {
                 {

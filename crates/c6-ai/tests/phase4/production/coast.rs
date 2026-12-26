@@ -1,0 +1,214 @@
+use super::*;
+use c6_core::RouteTier;
+use c6_rules::Feature;
+use c6_state::{
+    ProductionOrder,
+    climate::{Consumption, Fuel, Lowland, MapSize},
+};
+
+fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
+    let (r, ids) = stock_rules();
+    let city = found(w, A, 2);
+    let other = found(w, B, 17);
+    for (id, owner) in [(city, A), (other, B)] {
+        w.edit_city(id, |c| {
+            c.queue.push(ProductionOrder {
+                item: Train(ids.warrior),
+                cost: 100_000,
+                progress: 0,
+                fraction: 0,
+            })
+        });
+        let mut p = w.player_mut(owner).unwrap();
+        p.current_tech = Some(ids.rocketry);
+        p.current_civic = Some(r.civics.last().unwrap().kind);
+    }
+    w.edit_climate(|climate| {
+        climate.phase = phase;
+        climate.map_size = Some(MapSize::Duel);
+        climate.account_mut(A).fuels.push(Fuel {
+            resource: ids.coal,
+            total: Consumption {
+                raw_q8: 256000,
+                weighted_q8: 256000,
+            },
+            turn: Default::default(),
+        });
+    });
+    city
+}
+
+fn round(sim: &mut Simulator, phase: u8) {
+    sim.execute(A, Command::EndTurn).unwrap();
+    let report = sim.execute(B, Command::EndTurn).unwrap();
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::ClimatePhaseChanged { phase })
+    );
+    let saved = serde_json::to_vec(sim.state()).unwrap();
+    *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
+        .with_runtime_verification(true);
+    assert_eq!(sim.state().climate().phase, phase);
+}
+
+#[test]
+fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
+    let (_, ids) = stock_rules();
+    let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
+        rising(w, 0);
+        for x in [1, 2, 3] {
+            w.set_lowland(plot(x), Lowland::OneMeter);
+        }
+        w.set_lowland(plot(4), Lowland::TwoMeters);
+        for x in [6, 7] {
+            w.set_terrain(plot(x), Terrain::Ocean, false);
+            w.set_feature(plot(x), Feature::Ice);
+        }
+        w.edit_climate(|c| c.melting_ice.push((plot(6), 1)));
+        w.set_route(plot(3), RouteTier::Railroad);
+        w.set_improvement(plot(3), ids.farm);
+        spawn(w, A, ids.builder, 3)
+    });
+    round(&mut sim, 1);
+    let b = sim.state().board();
+    assert!(b.is_navigable_water(plot(6)));
+    assert!(!b.is_navigable_water(plot(7)));
+    assert_eq!(b.flooded_count(), 0);
+    round(&mut sim, 2);
+    let b = sim.state().board();
+    assert_eq!(b.flooded_count(), 2);
+    assert!(!b.is_flooded(plot(2)));
+    assert!(!b.is_flooded(plot(4)));
+    assert!(b.is_improvement_pillaged(plot(3)));
+    assert_eq!(b.route_tier(plot(3)), RouteTier::Railroad);
+    assert_eq!(b.route(plot(3)), RouteTier::None);
+    assert!(
+        sim.validate(
+            A,
+            &Command::BuilderAction {
+                builder,
+                action: c6_sim::BuilderAction::RepairImprovement
+            }
+        )
+        .is_err()
+    );
+    let before = sim.state().units().get(builder).unwrap().charges;
+    sim.execute(A, Command::RepairRoute { unit: builder })
+        .unwrap();
+    assert_eq!(sim.state().board().route(plot(3)), RouteTier::Railroad);
+    assert_eq!(sim.state().units().get(builder).unwrap().charges, before);
+    assert!(sim.state().units().get(builder).unwrap().movement.is_zero());
+}
+
+#[test]
+fn submerged_district_loses_buildings_but_oil_remains_and_unit_leaves() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = rising(w, 1);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            District {
+                kind: ids.campus,
+                plot: plot(3),
+            },
+        );
+        w.add_city_building(city, ids.library);
+        w.set_lowland(plot(3), Lowland::OneMeter);
+        w.set_lowland(plot(1), Lowland::OneMeter);
+        w.set_resource(plot(1), ids.oil);
+        w.set_improvement(plot(1), ids.mine);
+        w.set_resource(plot(3), ids.iron);
+        w.set_route(plot(3), RouteTier::Classical);
+        w.set_river(plot(3), c6_core::Direction::East);
+        w.set_cliff(plot(3), c6_core::Direction::West);
+        let district = w.state().board().district(plot(3)).unwrap();
+        (city, district, spawn(w, A, ids.warrior, 3))
+    });
+    round(&mut sim, 2);
+    assert!(sim.state().districts().get(district).unwrap().pillaged);
+    assert!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .pillaged_buildings
+            .contains(ids.library.index())
+    );
+    assert!(
+        economy::can_produce(
+            r,
+            sim.state(),
+            city,
+            ProductionItem::RepairDistrict(district)
+        )
+        .is_err()
+    );
+    round(&mut sim, 3);
+    round(&mut sim, 4);
+    let b = sim.state().board();
+    assert_eq!((b.flooded_count(), b.submerged_count()), (0, 2));
+    assert_eq!(b.terrain(plot(3)), Terrain::Coast);
+    assert_eq!(b.resource(plot(3)), None);
+    assert_eq!(b.improvement(plot(1)), None);
+    assert_eq!(b.resource(plot(1)), Some(ids.oil));
+    assert_eq!(b.route_tier(plot(3)), RouteTier::None);
+    assert!(!b.has_any_river(plot(3)));
+    assert!(!b.has_river_edge(plot(4), c6_core::Direction::West));
+    assert!(!b.has_cliff_edge(plot(3), c6_core::Direction::West));
+    assert!(!b.has_cliff_edge(plot(2), c6_core::Direction::East));
+    assert_eq!(b.district(plot(3)), None);
+    assert!(sim.state().districts().get(district).is_none());
+    assert!(
+        !sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_building(ids.library)
+    );
+    assert_ne!(sim.state().units().get(unit).unwrap().plot, plot(3));
+}
+
+#[test]
+fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_submerged_tiles() {
+    let (r, ids) = stock_rules();
+    let barrier = r
+        .buildings
+        .iter()
+        .find(|b| b.blocks_coastal_flooding)
+        .unwrap();
+    let item = Building(barrier.kind);
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = rising(w, 1);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(barrier.prereq_tech.unwrap().index());
+        assert!(economy::can_produce(r, w.state(), city, item).is_err());
+        w.set_lowland(plot(1), Lowland::OneMeter);
+        w.set_lowland(plot(3), Lowland::TwoMeters);
+        w.set_improvement(plot(3), ids.farm);
+        city
+    });
+    set(&mut sim, city, item);
+    assert_eq!(sim.state().cities().get(city).unwrap().queue[0].cost, 32000);
+    for phase in 2..=4 {
+        round(&mut sim, phase);
+    }
+    let order = sim.state().cities().get(city).unwrap().queue[0];
+    assert_eq!(order.cost, 80000);
+    assert!(sim.state().board().is_flooded(plot(3)));
+    assert_eq!(credit(&mut sim, city, 80000), Some(item));
+    let b = sim.state().board();
+    assert!(b.is_submerged(plot(1)));
+    assert!(!b.is_flooded(plot(3)));
+    assert!(b.is_improvement_pillaged(plot(3)));
+    set(&mut sim, city, Train(ids.warrior));
+    round(&mut sim, 5);
+    round(&mut sim, 6);
+    assert!(!sim.state().board().is_submerged(plot(3)));
+}

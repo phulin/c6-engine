@@ -143,6 +143,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,None),
             };
             r.buildings.push(BuildingDef {
+                blocks_coastal_flooding: $key == "flood_barrier",
                 pillageable: !matches!($key, "dar_e_mehr" | "flood_barrier"),
                 free_unit:None,
                 concert_tourism:match $key {

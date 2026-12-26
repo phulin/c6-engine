@@ -54,7 +54,12 @@ pub(super) fn start(
     reassign_citizens(rules, w, city);
 }
 
-fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, complete: bool) {
+pub(crate) fn resolve_site(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plot: PlotId,
+    complete: bool,
+) {
     let Some(site) = w.take_wonder_site(plot) else {
         return;
     };

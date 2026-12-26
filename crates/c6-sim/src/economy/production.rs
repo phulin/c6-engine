@@ -95,12 +95,13 @@ pub(super) fn invest(
     };
     let item = order.item;
     let variable = match item {
+        ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
         ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
         ProductionItem::Unit(k) => rules.unit(k).cost_progression != 0,
         _ => false,
     };
     let cost = if variable {
-        super::production_cost_hundredths(rules, state, city.owner, item)
+        super::city_production_cost_hundredths(rules, state, city, item)
     } else {
         order.cost
     };

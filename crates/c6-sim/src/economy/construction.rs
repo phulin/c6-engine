@@ -49,6 +49,22 @@ pub fn production_cost_hundredths(
     }
 }
 
+/// Use the owning city for variable building costs, including flood barriers.
+pub fn city_production_cost_hundredths(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &c6_state::City,
+    item: ProductionItem,
+) -> i32 {
+    let base = production_cost_hundredths(rules, state, city.owner, item);
+    if let ProductionItem::Building(k) = item
+        && rules.building(k).blocks_coastal_flooding
+    {
+        return base * crate::climate::coast::multiplier(state, city);
+    }
+    base
+}
+
 /// Gold purchase cost in hundredths (`4x` production cost, discounted by modifiers).
 pub fn gold_purchase_cost_hundredths(
     rules: &CompiledRules,
@@ -58,6 +74,9 @@ pub fn gold_purchase_cost_hundredths(
 ) -> Option<i64> {
     match item {
         ProductionItem::Unit(k) if rules.units.get(k.index()).is_none_or(|d| d.flags.spy) => None,
+        ProductionItem::Building(k) if rules.buildings.get(k.index())?.blocks_coastal_flooding => {
+            None
+        }
         ProductionItem::Unit(_) | ProductionItem::Building(_) => {
             let owner = state.cities().get(city_id)?.owner;
             if !stockpile::can_purchase(rules, state, state.players().get(owner)?, item) {
@@ -149,6 +168,9 @@ pub(super) fn check_item(
                 .get(id)
                 .filter(|d| d.city == city_id && d.pillaged)
                 .ok_or("no pillaged district in this city")?;
+            if state.board().is_flooded(d.plot) {
+                return Err("district flooded");
+            }
             if state.fallout(d.plot) > 0 {
                 return Err("contaminated district");
             }
@@ -175,6 +197,7 @@ pub(super) fn check_item(
                         || leader.is_some_and(|l| l.district(def.district) == d.kind))
                         && d.completed
                         && !d.pillaged
+                        && !state.board().is_flooded(d.plot)
                 })
             }) {
                 return Err("repair district first");
@@ -242,6 +265,15 @@ pub(super) fn check_item(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.blocks_coastal_flooding
+                && !city.territory.iter().any(|&p| {
+                    state.board().lowland(p).is_some()
+                        && !state.board().is_submerged(p)
+                        && state.board().city_owner(p) == Some(city_id)
+                })
+            {
+                return Err("no remaining coastal lowland");
+            }
             if def.government_tier > rules.government(player.government).tier {
                 return Err("higher government tier required");
             }
@@ -302,6 +334,7 @@ pub(super) fn check_item(
                         || leader.is_some_and(|l| l.district(def.district) == d.kind))
                         && d.completed
                         && !d.pillaged
+                        && !state.board().is_flooded(d.plot)
                 })
             });
             if !has_dist {
@@ -535,6 +568,9 @@ pub(super) fn finish_funded(
             world.add_city_building(city_id, kind);
             if first_build {
                 crate::progression::ages::quests::building(rules, world, owner, bdef);
+            }
+            if bdef.blocks_coastal_flooding {
+                crate::climate::coast::clear_floods(world, city_id);
             }
             if first_build && let Some(unit) = bdef.free_unit {
                 grant_unit(rules, world, Some(runtime), city_id, unit);
@@ -842,6 +878,9 @@ pub fn can_build_improvement(
     }
     let plot = unit.plot;
     let b = state.board();
+    if b.is_flooded(plot) || b.feature(plot) == c6_rules::Feature::Ice {
+        return Err("flooded or frozen plot");
+    }
     if state.in_park(plot) {
         return Err("protected national park");
     }

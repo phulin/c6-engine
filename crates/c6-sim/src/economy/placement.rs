@@ -189,6 +189,9 @@ pub(super) fn valid(
     if b.owner(plot) != Some(player.id) || b.city_owner(plot) != Some(city.id) {
         return Err("district must belong to its building city");
     }
+    if b.is_flooded(plot) || b.feature(plot) == Feature::Ice {
+        return Err("flooded or frozen site");
+    }
     if state.fallout(plot) > 0 {
         return Err("contaminated site");
     }

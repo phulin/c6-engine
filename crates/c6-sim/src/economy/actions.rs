@@ -370,6 +370,9 @@ pub fn prepare_builder_action(
         return Ok(plan);
     }
     if action == BuilderAction::RepairImprovement {
+        if b.is_flooded(plot) {
+            return Err("improvement flooded");
+        }
         if b.improvement(plot).is_none() || !b.is_improvement_pillaged(plot) {
             return Err("nothing to repair");
         }

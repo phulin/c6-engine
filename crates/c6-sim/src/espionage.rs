@@ -91,7 +91,7 @@ pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> us
         + bonus(rules, state, player.id, Channel::SpyCapacity).max(0) as usize
 }
 
-fn district(
+pub(crate) fn district(
     rules: &CompiledRules,
     state: &GameState,
     city: CityId,

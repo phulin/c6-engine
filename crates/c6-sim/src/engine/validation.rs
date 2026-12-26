@@ -122,6 +122,21 @@ impl Simulator {
                 *first,
                 *second,
             )?)),
+            Command::RepairRoute { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .filter(|u| {
+                        u.owner == actor
+                            && u.charges > 0
+                            && !self.rules.unit(u.kind).great_person
+                            && !u.movement.is_zero()
+                            && self.state.board().is_route_pillaged(u.plot)
+                    })
+                    .ok_or_else(|| CommandError::Rule("cannot repair route".into()))?;
+                Ok(Plan::RepairRoute(*unit, u.plot))
+            }
             Command::BuilderAction { builder, action } => economy::actions::prepare_builder_action(
                 &self.rules,
                 &self.state,
@@ -533,7 +548,7 @@ impl Simulator {
                 economy::can_produce(&self.rules, &self.state, *city, *item)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 let cost =
-                    economy::production_cost_hundredths(&self.rules, &self.state, actor, *item);
+                    economy::city_production_cost_hundredths(&self.rules, &self.state, c, *item);
                 let append = matches!(command, Command::QueueProduction { .. });
                 if !matches!(item, ProductionItem::Unit(_) | ProductionItem::Project(_))
                     && c.queue

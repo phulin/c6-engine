@@ -86,6 +86,7 @@ pub(super) fn district(
             continue;
         }
         if !d.pillaged
+            && !state.board().is_flooded(d.plot)
             && d.city == city_id
             && state.board().district(d.plot) == Some(d.id)
             && requested.is_none_or(|p| p == d.plot)
@@ -187,7 +188,8 @@ pub(super) fn wonder(
         if site.city != city.id || requested.is_some_and(|p| p != site.plot) {
             return Err("wonder already placed elsewhere");
         }
-        if state.fallout(site.plot) > 0
+        if state.board().is_flooded(site.plot)
+            || state.fallout(site.plot) > 0
             || super::wonder_sites::occupied(rules, state, player.id, site.plot)
         {
             return Err("wonder construction blocked");

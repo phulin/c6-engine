@@ -54,6 +54,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                great_person: $key.starts_with("great_"),
                 collection_index: $index,
                 rebel_role: unit!(@role $($rebel)?),
                 recruit_tags: crate::barbarians::RecruitTags::stock($key),

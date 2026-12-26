@@ -5,6 +5,7 @@
 pub(crate) mod barbarians;
 pub use barbarians::raids::at_objective as expedition_at_objective;
 pub use barbarians::rallied as tribe_rallied;
+mod coast;
 mod landscape;
 mod regions;
 
@@ -252,13 +253,15 @@ pub fn generate_with_leaders(
     }
     world.recompute_fresh_water();
 
+    coast::mark_lowlands(&mut world);
+
     // 3. Scatter resources deterministically.
     for i in 0..plot_count {
         let p = PlotId::from_index(i);
         let t = world.state().board().terrain(p);
         let hills = world.state().board().is_hills(p);
         let roll = world.map_rng().below(100);
-        if t == Terrain::Coast && roll < 12 {
+        if t == Terrain::Coast && world.state().board().feature(p) != Feature::Ice && roll < 12 {
             world.set_resource(p, ids.fish);
         } else if t.is_passable_land() && roll < 14 {
             let res = match roll {

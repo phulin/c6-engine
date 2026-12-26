@@ -4,6 +4,7 @@
 mod frontier;
 pub mod infrastructure;
 pub(crate) mod navigation;
+pub(crate) mod placement;
 mod profile;
 mod queue;
 pub mod search;

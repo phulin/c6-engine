@@ -88,6 +88,7 @@ pub fn features(rules: &CompiledRules, world: &mut WorldMut<'_>) {
             world.set_feature(p, Feature::Floodplains);
         }
     }
+    super::coast::ice(world);
     world.map_rng().shuffle(&mut mountains);
     let count = if n >= 3000 {
         5

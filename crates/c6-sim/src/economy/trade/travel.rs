@@ -52,7 +52,11 @@ pub(crate) fn connect_capital(
 fn place_road(world: &mut WorldMut<'_>, plot: PlotId, tier: RouteTier) {
     let b = world.state().board();
     let terrain = b.terrain(plot);
-    if !terrain.is_water() && terrain != Terrain::Mountain && b.route(plot) < tier {
+    if !terrain.is_water()
+        && terrain != Terrain::Mountain
+        && !b.is_flooded(plot)
+        && b.route_tier(plot) < tier
+    {
         world.set_route(plot, tier);
     }
 }
@@ -82,7 +86,7 @@ pub(crate) fn annex(
         })
         .min_by_key(|&(_, distance)| distance);
     if let Some((id, _)) = closest {
-        world.claim_plot_for_city(id, plot);
+        crate::climate::coast::claim(rules, world, id, plot);
         crate::world::barbarians::annex_camp(rules, world, plot);
     }
 }

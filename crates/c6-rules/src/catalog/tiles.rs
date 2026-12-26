@@ -274,6 +274,10 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ResourceKind {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
+            sea_resource: matches!(
+                key,
+                "crabs" | "fish" | "pearls" | "whales" | "oil" | "amber" | "turtles"
+            ),
             co2_per_resource: match key {
                 "coal" => 4 * 820,
                 "oil" => 4 * 490,

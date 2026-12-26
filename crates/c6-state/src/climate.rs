@@ -91,6 +91,8 @@ pub enum Deforestation {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Climate {
+    /// Only seasonal ice is scheduled for loss. Permanent ice has no entry.
+    pub melting_ice: Vec<(c6_core::PlotId, u8)>,
     pub map_size: Option<MapSize>,
     /// Player ID indexed. Eliminated major civilizations retain their footprint.
     pub accounts: Vec<CarbonAccount>,
@@ -166,5 +168,29 @@ impl Climate {
 impl crate::GameState {
     pub fn climate(&self) -> &Climate {
         &self.climate
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lowland {
+    OneMeter,
+    TwoMeters,
+    ThreeMeters,
+}
+
+impl Lowland {
+    pub const fn flood_phase(self) -> u8 {
+        match self {
+            Self::OneMeter => 2,
+            Self::TwoMeters => 3,
+            Self::ThreeMeters => 5,
+        }
+    }
+    pub const fn submerge_phase(self) -> u8 {
+        match self {
+            Self::OneMeter => 4,
+            Self::TwoMeters => 6,
+            Self::ThreeMeters => 7,
+        }
     }
 }

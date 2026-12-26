@@ -24,7 +24,7 @@ pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, 
     }
 }
 
-fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
     let board = world.state().board();
     let Some(city) = board
         .city_owner(plot)

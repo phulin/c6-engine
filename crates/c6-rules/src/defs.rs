@@ -428,6 +428,8 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    #[serde(default)]
+    pub great_person: bool,
     /// XP2 definition order, distinct from our stable entity IDs.
     pub collection_index: u8,
     /// Rebellion tag after applying the forbidden AI tags.
@@ -625,6 +627,8 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    #[serde(default)]
+    pub blocks_coastal_flooding: bool,
     pub pillageable: bool,
     pub free_unit: Option<UnitKind>,
     pub concert_tourism: i32,
@@ -696,6 +700,8 @@ pub struct HarvestDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceDef {
+    #[serde(default)]
+    pub sea_resource: bool,
     /// PowerProvided × CO2perkWh, before unit and technology discounts.
     #[serde(default)]
     pub co2_per_resource: i32,

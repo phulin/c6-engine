@@ -425,7 +425,12 @@ impl Simulator {
                     has_siphon |= c.siphoned_gold > 0;
                     for bi in c.buildings.iter_ones() {
                         if !c.pillaged_buildings.contains(bi) {
-                            bldg_maint += self.rules.buildings[bi].maintenance;
+                            let building = &self.rules.buildings[bi];
+                            bldg_maint += if building.blocks_coastal_flooding {
+                                crate::climate::coast::multiplier(&self.state, c)
+                            } else {
+                                building.maintenance
+                            };
                         }
                     }
                     for &did in &c.districts {

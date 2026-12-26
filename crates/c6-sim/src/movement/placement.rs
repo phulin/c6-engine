@@ -1,0 +1,185 @@
+//! Forced alternate placement on submergence. Unlike a normal step, this
+//! searches revealed locations by distance, without charging movement.
+use super::{can_enter_territory, infrastructure, profile::Member};
+use c6_core::EntityId;
+use c6_core::{BitSet, MovementPoints, PlotId, UnitId};
+use c6_rules::{CompiledRules, Domain};
+use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+
+pub(crate) fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
+    let units: Vec<_> = w
+        .state()
+        .units()
+        .iter()
+        .filter_map(|(id, u)| (u.plot == p).then_some(id))
+        .collect();
+    for id in units {
+        let s = w.state();
+        let Some(u) = s.units().get(id).filter(|u| u.plot == p) else {
+            continue;
+        };
+        let def = r.unit(u.kind);
+        if def.flags.is_trader {
+            trader(w, id);
+            continue;
+        }
+        if def.domain == Domain::Air {
+            continue;
+        }
+        let partner = u.escort;
+        if let Some(to) = alternate(r, s, u, |_| false) {
+            let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
+            w.move_formation(id, to);
+            for member in [Some(id), partner].into_iter().flatten() {
+                w.edit_unit(member, |u| {
+                    u.embarked = water && r.unit(u.kind).domain == Domain::Land;
+                    u.fortified_turns = 0;
+                    u.standing_order = StandingOrder::None;
+                });
+            }
+        }
+    }
+}
+
+fn trader(w: &mut WorldMut<'_>, id: UnitId) {
+    let s = w.state();
+    let active = s
+        .trade_routes()
+        .iter()
+        .find_map(|(key, route)| (route.trader_unit == id).then_some(key));
+    if let Some(key) = active {
+        w.cancel_trade_route(key);
+        return;
+    }
+    let u = s.units().get(id).unwrap();
+    let Some(owner) = s.players().get(u.owner) else {
+        return;
+    };
+    let nearest = owner
+        .cities
+        .iter()
+        .filter_map(|&k| s.cities().get(k))
+        .map(|c| c.plot)
+        .min_by_key(|&to| s.board().geometry().distance(u.plot, to));
+    if let Some(to) = nearest {
+        w.move_unit(id, to);
+        w.edit_unit(id, |u| {
+            u.movement = MovementPoints::ZERO;
+            u.embarked = false;
+            u.standing_order = StandingOrder::None;
+        });
+    }
+}
+
+/// Return the best revealed alternative. A territory callback can veto
+/// a candidate even if the normal border rules would admit the unit.
+pub(crate) fn alternate(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    reject: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
+    let b = s.board();
+    let g = b.geometry();
+    let origin = g.coord(u.plot);
+    let owner = s.players().get(u.owner)?;
+    let def = r.unit(u.kind);
+    let member = Member::resolve(r, s, u).ok()?;
+    let mut area = BitSet::new(b.plot_count());
+    let mut seed = u.plot;
+    if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
+        // Closest ocean wins even if a lake is nearer.
+        let range = g.width().max(g.height()).div_ceil(2);
+        let mut water = g
+            .neighborhood(seed, range)
+            .skip(1)
+            .filter(|&p| b.terrain(p).is_water());
+        if let Some(first) = water.next() {
+            seed = if b.feature(first) == c6_rules::Feature::Lake {
+                water
+                    .find(|&p| b.feature(p) != c6_rules::Feature::Lake)
+                    .unwrap_or(first)
+            } else {
+                first
+            };
+        }
+    }
+    let mut frontier = vec![seed];
+    area.insert(seed.index());
+    while let Some(p) = frontier.pop() {
+        for next in g
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if b.terrain(next).is_water() == b.terrain(seed).is_water() && area.insert(next.index())
+            {
+                frontier.push(next);
+            }
+        }
+    }
+    let mut best = None;
+    let mut score = u32::MAX;
+    // The XP2 no-range-limit search is capped at ten hexes. Equal scores
+    // keep the first location in axial x-major traversal order.
+    for dx in -10_i32..=10 {
+        for dy in -10_i32..=10 {
+            if (dx + dy).abs() > 10 || dx == 0 && dy == 0 {
+                continue;
+            }
+            let y = i32::from(origin.y) + dy;
+            if !(0..i32::from(g.height())).contains(&y) {
+                continue;
+            }
+            let mut x = i32::from(origin.x) - i32::from(origin.y) / 2 + dx + y / 2;
+            if g.wrap_x() {
+                x = x.rem_euclid(i32::from(g.width()));
+            }
+            let Some(p) = g.plot_at(x as u16, y as u16) else {
+                continue;
+            };
+            let rank = g.distance(p, u.plot) * if area.contains(p.index()) { 1 } else { 3 };
+            if rank >= score
+                || p == u.plot
+                || reject(p)
+                || !owner.discovered.contains(p.index())
+                || !(b.is_passable_land(p) || b.is_navigable_water(p))
+            {
+                continue;
+            }
+            if !def.flags.ignores_closed_borders && !can_enter_territory(s, u.owner, b.owner(p)) {
+                continue;
+            }
+            if b.owner(p).is_some_and(|a| a != u.owner)
+                && b.district(p)
+                    .and_then(|id| s.districts().get(id))
+                    .is_some_and(|d| r.district(d.kind).defensible)
+            {
+                continue;
+            }
+            if def.domain == Domain::Land && b.terrain(p).is_water() && !member.can_embark {
+                continue;
+            }
+            if def.domain == Domain::Sea
+                && !b.terrain(p).is_water()
+                && !infrastructure::dual_domain(r, s, p)
+            {
+                continue;
+            }
+            if s.units().iter().any(|(_, other)| {
+                if other.plot != p {
+                    return false;
+                }
+                let occupied = r.unit(other.kind);
+                occupied.layer_mask() == def.layer_mask()
+                    && (other.owner != u.owner
+                        || occupied.domain == def.domain && occupied.formation == def.formation)
+            }) {
+                continue;
+            }
+            score = rank;
+            best = Some(p);
+        }
+    }
+    best
+}

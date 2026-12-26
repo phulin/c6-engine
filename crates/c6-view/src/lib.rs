@@ -123,6 +123,24 @@ impl<'a> PlayerView<'a> {
         self.state.turn()
     }
 
+    pub fn lowland(&self, plot: PlotId) -> Option<c6_state::climate::Lowland> {
+        self.is_discovered(plot)
+            .then(|| self.state.board().lowland(plot))
+            .flatten()
+    }
+    pub fn flooded(&self, plot: PlotId) -> Option<bool> {
+        self.is_visible(plot)
+            .then(|| self.state.board().is_flooded(plot))
+    }
+    pub fn submerged(&self, plot: PlotId) -> Option<bool> {
+        self.is_visible(plot)
+            .then(|| self.state.board().is_submerged(plot))
+    }
+    pub fn route_damage(&self, plot: PlotId) -> Option<c6_core::RouteTier> {
+        let b = self.state.board();
+        (self.is_visible(plot) && b.is_route_pillaged(plot)).then(|| b.route_tier(plot))
+    }
+
     pub fn climate_phase(&self) -> u8 {
         self.state.climate().phase
     }

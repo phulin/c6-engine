@@ -62,6 +62,9 @@ pub enum Command {
         first: UnitId,
         second: UnitId,
     },
+    RepairRoute {
+        unit: UnitId,
+    },
     BuilderAction {
         builder: UnitId,
         action: crate::BuilderAction,
@@ -440,6 +443,7 @@ pub(super) enum Plan {
     },
     Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
+    RepairRoute(UnitId, PlotId),
     BuilderAction(economy::actions::BuilderPlan),
     ResolveCapture(CityId, CaptureDisposition),
     Move(movement::StepPlan),

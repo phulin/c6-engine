@@ -1,4 +1,5 @@
 //! Gathering Storm resource accounting, deforestation and climate transitions.
+pub(crate) mod coast;
 use crate::{
     GameEvent,
     modifiers::{EvalContext, sum_i32},
@@ -182,6 +183,7 @@ pub(crate) fn advance(
     if state.climate().accounts.is_empty() {
         return;
     }
+    let phase = state.climate().phase;
     let turn = state.turn();
     let mut majors = Vec::new();
     let mut observed = false;
@@ -218,6 +220,9 @@ pub(crate) fn advance(
             events.push(GameEvent::ClimatePhaseChanged { phase: c.phase });
         }
     });
+    if world.state().climate().phase != phase {
+        coast::apply(rules, world, phase + 1);
+    }
 }
 
 #[cfg(test)]

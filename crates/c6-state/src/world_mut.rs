@@ -3,6 +3,7 @@
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
 mod air;
+mod coast;
 mod espionage;
 mod player;
 mod structures;
@@ -710,6 +711,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
         self.state.board.route[plot.index()] = tier;
+        self.state.board.route_pillaged.remove(plot.index());
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

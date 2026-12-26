@@ -33,6 +33,8 @@ pub(super) fn valid(
         || b.owner(plot) != Some(player.id)
         || plot == city.plot
         || b.geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
+        || b.is_flooded(plot)
+        || b.feature(plot) == c6_rules::Feature::Ice
         || b.natural_wonder(plot).is_some()
         || b.has_structure(plot)
         || state.in_park(plot)

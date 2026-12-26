@@ -34,6 +34,7 @@ sparse_column!(
     ImprovementKind => ImprovementKind::NONE,
     WonderKind => WonderKind::NONE,
     Feature => Feature::None,
+    Option<crate::climate::Lowland> => None,
     RouteTier => RouteTier::None
 );
 

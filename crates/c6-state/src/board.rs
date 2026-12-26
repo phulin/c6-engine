@@ -92,6 +92,13 @@ pub struct Board {
     pub(crate) wonder: Vec<WonderKind>,
     #[serde(with = "crate::sparse")]
     pub(crate) route: Vec<RouteTier>,
+    pub(crate) route_pillaged: BitSet,
+    #[serde(with = "crate::sparse")]
+    pub(crate) lowlands: Vec<Option<crate::climate::Lowland>>,
+    /// Designation order determines the sequence of evacuations on a rising coast.
+    pub(crate) lowland_order: Vec<PlotId>,
+    pub(crate) flooded: BitSet,
+    pub(crate) submerged: BitSet,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
     pub(crate) river_mask: Vec<u8>,
     #[serde(default)]
@@ -128,6 +135,11 @@ impl Board {
             wonder_sites: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
             route: vec![RouteTier::None; n],
+            route_pillaged: BitSet::new(n),
+            lowlands: vec![None; n],
+            lowland_order: Vec::new(),
+            flooded: BitSet::new(n),
+            submerged: BitSet::new(n),
             river_mask: vec![0u8; n],
             floodplains: Vec::new(),
             cliff_mask: vec![0u8; n],
@@ -223,7 +235,37 @@ impl Board {
 
     #[inline]
     pub fn route(&self, plot: PlotId) -> RouteTier {
+        if self.is_route_pillaged(plot) {
+            RouteTier::None
+        } else {
+            self.route_tier(plot)
+        }
+    }
+
+    /// Installed tier, including a pillaged route awaiting repair.
+    pub fn route_tier(&self, plot: PlotId) -> RouteTier {
         self.route[plot.index()]
+    }
+    pub fn is_route_pillaged(&self, plot: PlotId) -> bool {
+        self.route_pillaged.contains(plot.index())
+    }
+    pub fn lowland(&self, plot: PlotId) -> Option<crate::climate::Lowland> {
+        self.lowlands[plot.index()]
+    }
+    pub fn lowland_order(&self) -> &[PlotId] {
+        &self.lowland_order
+    }
+    pub fn is_flooded(&self, plot: PlotId) -> bool {
+        self.flooded.contains(plot.index())
+    }
+    pub fn is_submerged(&self, plot: PlotId) -> bool {
+        self.submerged.contains(plot.index())
+    }
+    pub fn flooded_count(&self) -> usize {
+        self.flooded.iter_ones().count()
+    }
+    pub fn submerged_count(&self) -> usize {
+        self.submerged.iter_ones().count()
     }
 
     #[inline]
