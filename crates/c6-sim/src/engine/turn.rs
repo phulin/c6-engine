@@ -632,5 +632,13 @@ impl Simulator {
 
         lifecycle::ownership::queue_accession(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);
+        if player_kind == PlayerKind::Major {
+            crate::espionage::survey(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                &mut self.runtime,
+                actor,
+            );
+        }
     }
 }

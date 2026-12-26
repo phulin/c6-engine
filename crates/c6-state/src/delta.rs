@@ -42,6 +42,9 @@ pub enum Delta {
     TreasuryChanged {
         player: PlayerId,
     },
+    ArmyReportsChanged {
+        player: PlayerId,
+    },
     EspionageChanged {
         player: PlayerId,
     },
@@ -249,6 +252,7 @@ impl DeltaLog {
                 self.dirty
                     .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
+            Delta::ArmyReportsChanged { .. } => {}
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
             Delta::WorksChanged { .. }
             | Delta::ArsenalChanged { .. }

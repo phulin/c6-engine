@@ -722,6 +722,9 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    if def.melee > 0 {
+        world.observe_armies(owner, &[unit], false);
+    }
     if matches!(
         def.promotion_class,
         c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle

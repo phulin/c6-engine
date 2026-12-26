@@ -734,3 +734,78 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
 
 #[path = "espionage/districts.rs"]
 mod districts;
+
+#[test]
+fn army_reports_refresh_visible_units_and_expire_on_the_twenty_second_activation() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (known, hidden)) = scenario(
+        &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 10);
+            found(w, C, 20);
+            (spawn(w, C, ids.warrior, 12), spawn(w, C, ids.archer, 19))
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    let reports = sim.state().players().get(B).unwrap().espionage.armies();
+    assert!(reports.iter().any(|r| r.unit == known && r.age == 0));
+    assert!(!reports.iter().any(|r| r.unit == hidden));
+    let mut state: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.observe_armies(B, &[known, known], true);
+    w.remove_unit(known);
+    for _ in 0..21 {
+        w.observe_armies(B, &[], true);
+    }
+    let reports = w.state().players().get(B).unwrap().espionage.armies();
+    assert_eq!(
+        reports
+            .iter()
+            .filter(|r| r.unit == known && r.age == 21)
+            .count(),
+        1
+    );
+    w.observe_armies(B, &[], true);
+    assert!(
+        w.state()
+            .players()
+            .get(B)
+            .unwrap()
+            .espionage
+            .armies()
+            .is_empty()
+    );
+}
+
+#[test]
+fn unit_combat_reveals_the_attacker_to_the_defenders_military_records() {
+    let ids = stock_rules().1;
+    let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 20);
+        w.set_war(A, B, true);
+        spawn(w, B, ids.warrior, 11);
+        spawn(w, A, ids.warrior, 10)
+    });
+    attack(&mut sim, attacker, 11);
+    let reports = sim.state().players().get(B).unwrap().espionage.armies();
+    assert!(
+        reports
+            .iter()
+            .any(|r| r.owner == A && r.unit == attacker && r.kind == ids.warrior)
+    );
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).forget_army(A);
+    assert!(
+        state
+            .players()
+            .get(B)
+            .unwrap()
+            .espionage
+            .armies()
+            .is_empty()
+    );
+}

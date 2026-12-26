@@ -42,15 +42,30 @@ pub struct Spy {
     pub captured_by: Option<PlayerId>,
 }
 
+/// Military sightings used when the game chooses rebel forces. Identity is
+/// scoped to owner and type, so upgrades do not rewrite old observations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArmyReport {
+    pub unit: c6_core::UnitId,
+    pub owner: PlayerId,
+    pub kind: c6_core::UnitKind,
+    pub age: u8,
+}
+
 /// Intelligence belongs to the player and the target city, even if the
 /// agent that recruited the sources leaves or dies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Espionage {
+    pub(crate) armies: Vec<ArmyReport>,
     pub spies: Vec<Option<Spy>>,
     pub(crate) sources: Vec<(PlayerId, CityId, u32)>,
 }
 
 impl Espionage {
+    pub fn armies(&self) -> &[ArmyReport] {
+        &self.armies
+    }
+
     pub fn sources_until(&self, owner: PlayerId, city: CityId) -> u32 {
         self.sources
             .iter()

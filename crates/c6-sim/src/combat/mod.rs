@@ -500,6 +500,9 @@ pub fn apply_unit_attack(
                 };
             }
 
+            if let Some(defender) = world.state().units().get(def_id) {
+                world.observe_armies(defender.owner, &[plan.attacker], false);
+            }
             // Apply damage & XP.
             let def_remaining_hp = {
                 let mut rem = 0i16;

@@ -4,6 +4,66 @@ use crate::espionage::{Mission, Station};
 use c6_core::{CityId, PlayerId};
 
 impl WorldMut<'_> {
+    /// ArmyKnowledge removes an entry on the tick after it reaches age 21.
+    /// Observations during production and combat do not age other entries.
+    pub fn observe_armies(&mut self, player: PlayerId, ids: &[c6_core::UnitId], activation: bool) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        if !p.alive || p.kind != crate::PlayerKind::Major {
+            return;
+        }
+        let reports = &mut p.espionage.armies;
+        let mut changed = activation && !reports.is_empty();
+        if changed {
+            reports.retain_mut(|report| {
+                if report.age >= 21 {
+                    return false;
+                }
+                report.age += 1;
+                true
+            });
+        }
+        for &unit in ids {
+            let Some(u) = self.state.units.get(unit) else {
+                continue;
+            };
+            let key = (unit, u.owner, u.kind);
+            match reports.binary_search_by_key(&key, |r| (r.unit, r.owner, r.kind)) {
+                Ok(i) => {
+                    changed |= reports[i].age != 0;
+                    reports[i].age = 0;
+                }
+                Err(i) => {
+                    reports.insert(
+                        i,
+                        crate::espionage::ArmyReport {
+                            unit,
+                            owner: u.owner,
+                            kind: u.kind,
+                            age: 0,
+                        },
+                    );
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.deltas.push(Delta::ArmyReportsChanged { player });
+        }
+    }
+
+    pub fn forget_army(&mut self, defeated: PlayerId) {
+        for (player, p) in self.state.players.iter_mut() {
+            let reports = &mut p.espionage.armies;
+            let old = reports.len();
+            reports.retain(|r| r.owner != defeated && player != defeated);
+            if old != reports.len() {
+                self.deltas.push(Delta::ArmyReportsChanged { player });
+            }
+        }
+    }
+
     pub fn add_spy_sources(&mut self, player: PlayerId, owner: PlayerId, city: CityId, until: u32) {
         let Some(p) = self.state.players.get_mut(player) else {
             return;

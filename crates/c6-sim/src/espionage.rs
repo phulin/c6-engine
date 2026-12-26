@@ -55,6 +55,31 @@ pub enum Outcome {
     Aborted,
 }
 
+/// At activation, count only combat units visible on the primary map layer.
+pub(crate) fn survey(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &mut crate::SimRuntime,
+    actor: PlayerId,
+) {
+    let state = world.state();
+    let Some(p) = state.players().get(actor) else {
+        return;
+    };
+    let mut seen = std::mem::take(&mut runtime.scratch.spotted);
+    seen.clear();
+    seen.extend(runtime.visible_units(&p.visible).filter(|&id| {
+        state.units().get(id).is_some_and(|u| {
+            let def = rules.unit(u.kind);
+            def.melee > 0
+                && def.domain != c6_rules::Domain::Air
+                && crate::visibility::sees_unit(rules, state, p, u)
+        })
+    }));
+    world.observe_armies(actor, &seen, true);
+    runtime.scratch.spotted = seen;
+}
+
 pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
     player
         .civics
