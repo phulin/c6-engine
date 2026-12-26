@@ -115,26 +115,17 @@ pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
 /// Culture Victory: a living major player's Visiting Tourists strictly exceed every
 /// other living major player's Domestic Tourists (requires at least 1 visiting tourist).
 pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
-    let majors: Vec<PlayerId> = state
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-        .map(|(id, _)| id)
-        .collect();
-    if majors.len() < 2 {
-        return None;
-    }
-    for &pid in &majors {
+    let majors = || state.players().iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major);
+    for (pid, _) in majors() {
         let visiting = visiting_tourists(state, pid);
         if visiting <= 0 {
             continue;
         }
-        let max_rival_domestic = majors
-            .iter()
-            .filter(|&&other| other != pid)
-            .map(|&other| domestic_tourists(state, other))
-            .max()
-            .unwrap_or(0);
+        let max_rival_domestic = majors()
+            .filter(|(other, _)| *other != pid)
+            .map(|(other, _)| domestic_tourists(state, other))
+            .max()?;
         if visiting > max_rival_domestic {
             return Some(Victory {
                 winner: pid,

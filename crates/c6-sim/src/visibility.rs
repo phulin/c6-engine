@@ -23,6 +23,23 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
     if sight == 1 {
         return;
     }
+    // With range two, every neighbor of a transparent adjacent plot is
+    // reachable. Re-inserting the center and ring one is idempotent and
+    // avoids a wrapped hex distance computation for each edge.
+    if sight == 2 {
+        for p in ring1.into_iter().filter_map(PlotId::into_option) {
+            if !is_los_blocker(board, p, elevated) {
+                for n in geom
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                {
+                    out.insert(n.index());
+                }
+            }
+        }
+        return;
+    }
     let mut frontier = [(PlotId::NONE, 0u32); 64];
     let mut head = 0usize;
     let mut tail = 0usize;
@@ -102,7 +119,9 @@ pub fn snapshot_plot_for_player(
         route: b.route(plot),
         owner_slot,
         resource,
-        improvement: b.improvement(plot).unwrap_or(c6_core::ImprovementKind::NONE),
+        improvement: b
+            .improvement(plot)
+            .unwrap_or(c6_core::ImprovementKind::NONE),
         district_kind,
         wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
     }
@@ -159,25 +178,32 @@ pub fn refresh_player_mask(
         // Detect first contacts across currently visible tiles into a single 64-bit mask.
         let met_mask = world.state().diplomacy().met_mask(pid);
         let mut new_contacts = BitMask64::EMPTY;
-        for plot_idx in runtime.scratch.sight_buf.iter_ones() {
-            let plot = PlotId::from_index(plot_idx);
-            if let Some(owner) = world.state().board().owner(plot)
-                && owner != pid
-                && !met_mask.contains(owner.index())
-            {
-                new_contacts.insert(owner.index());
-            }
-            for uid in runtime.units_at(plot) {
-                if let Some(u) = world.state().units().get(uid)
-                    && u.owner != pid
-                    && !met_mask.contains(u.owner.index())
+        let mut known = met_mask;
+        known.insert(pid.index());
+        if (known.count() as usize) < world.state().players().slot_count() {
+            for plot_idx in runtime.scratch.sight_buf.iter_ones() {
+                let plot = PlotId::from_index(plot_idx);
+                if let Some(owner) = world.state().board().owner(plot)
+                    && owner != pid
+                    && !met_mask.contains(owner.index())
                 {
-                    new_contacts.insert(u.owner.index());
+                    new_contacts.insert(owner.index());
+                }
+                for uid in runtime.units_at(plot) {
+                    if let Some(u) = world.state().units().get(uid)
+                        && u.owner != pid
+                        && !met_mask.contains(u.owner.index())
+                    {
+                        new_contacts.insert(u.owner.index());
+                    }
                 }
             }
         }
         for other_idx in new_contacts.iter_ones() {
-            runtime.scratch.contacts.push((pid, PlayerId::from_index(other_idx)));
+            runtime
+                .scratch
+                .contacts
+                .push((pid, PlayerId::from_index(other_idx)));
         }
 
         // Update player's visible, discovered, and remembered plots in-place (ZERO heap allocations).
@@ -210,7 +236,9 @@ pub fn refresh_player_mask(
                     route: b.route(plot),
                     owner_slot,
                     resource,
-                    improvement: b.improvement(plot).unwrap_or(c6_core::ImprovementKind::NONE),
+                    improvement: b
+                        .improvement(plot)
+                        .unwrap_or(c6_core::ImprovementKind::NONE),
                     district_kind,
                     wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
                 };
@@ -233,4 +261,44 @@ pub fn refresh_all(rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &mu
         }
     }
     refresh_player_mask(rules, world, runtime, mask);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_tile_sight_matches_distance_and_blockers_including_map_edges() {
+        let sim = crate::Simulator::new_stock(crate::MatchConfig::default());
+        let board = sim.state().board();
+        let geometry = board.geometry();
+        let mut actual = BitSet::new(board.plot_count());
+        let mut expected = actual.clone();
+        for i in 0..board.plot_count() {
+            let origin = PlotId::from_index(i);
+            actual.clear();
+            expected.clear();
+            reveal_from_observer(board, origin, 2, &mut actual);
+            expected.insert(i);
+            for p in geometry
+                .neighbors_raw(origin)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                expected.insert(p.index());
+                if !is_los_blocker(board, p, board.is_hills(origin)) {
+                    for n in geometry
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                    {
+                        if geometry.distance(origin, n) == 2 {
+                            expected.insert(n.index());
+                        }
+                    }
+                }
+            }
+            assert_eq!(actual, expected, "sight from {origin:?}");
+        }
+    }
 }

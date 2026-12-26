@@ -208,6 +208,9 @@ pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// Religious Victory: a founded religion is the majority religion in strictly >50% of
 /// cities of EVERY living major civilization.
 pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
+    if state.religions().is_empty() {
+        return None;
+    }
     let living_majors: Vec<PlayerId> = state
         .players()
         .iter()

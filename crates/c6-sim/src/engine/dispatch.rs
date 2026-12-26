@@ -22,7 +22,7 @@ impl Simulator {
     ) -> Result<CommandReport, CommandError> {
         let plan = self.prepare(actor, &command)?;
         self.deltas.clear();
-        let mut events = Vec::with_capacity(4);
+        let mut events = Vec::new();
 
         match plan {
             Plan::ChooseDedication(d) => {

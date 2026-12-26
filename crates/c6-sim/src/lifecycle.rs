@@ -138,19 +138,12 @@ pub fn apply_found_city(
 /// Eliminate any player with 0 cities and 0 settlers (except Barbarians with live camps/units).
 pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec<PlayerId> {
     let mut defeated = Vec::new();
-    let check_ids: Vec<PlayerId> = world
-        .state()
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind != PlayerKind::Barbarian)
-        .map(|(id, _)| id)
-        .collect();
-
-    for pid in check_ids {
+    for slot in 0..world.state().players().slot_count() {
+        let pid = PlayerId::from_index(slot);
         let Some(p) = world.state().players().get(pid) else {
             continue;
         };
-        if !p.cities.is_empty() {
+        if !p.alive || p.kind == PlayerKind::Barbarian || !p.cities.is_empty() {
             continue;
         }
         let has_settler = p.units.iter().any(|&uid| {
@@ -186,45 +179,36 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     let turn = state.turn();
 
     // 1. Living major civilizations check.
-    let living_majors: Vec<PlayerId> = state
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-        .map(|(id, _)| id)
-        .collect();
-
-    if living_majors.len() == 1 {
-        return Some(Victory {
-            winner: living_majors[0],
-            kind: VictoryKind::Domination,
-            turn,
-        });
-    }
-
-    // 2. Domination Victory: one major player owns ALL original major capitals.
-    let original_capitals: Vec<CityId> = state
-        .players()
-        .iter()
-        .filter(|(_, p)| p.kind == PlayerKind::Major && p.original_capital.is_some())
-        .map(|(_, p)| p.original_capital)
-        .collect();
-    if original_capitals.len() >= 2 {
-        for &major in &living_majors {
-            if original_capitals
-                .iter()
-                .all(|&cid| state.cities().get(cid).is_some_and(|c| c.owner == major))
-            {
-                return Some(Victory {
-                    winner: major,
-                    kind: VictoryKind::Domination,
-                    turn,
-                });
-            }
+    let mut living_majors = c6_core::BitMask64::EMPTY;
+    let mut capitals = 0;
+    let mut sole_owner = None;
+    for (id, p) in state.players().iter().filter(|(_, p)| p.kind == PlayerKind::Major) {
+        if p.alive {
+            living_majors.insert(id.index());
         }
+        if p.original_capital.is_some() {
+            let owner = state.cities().get(p.original_capital).map(|c| c.owner);
+            if capitals == 0 {
+                sole_owner = owner;
+            } else if owner != sole_owner {
+                sole_owner = None;
+            }
+            capitals += 1;
+        }
+    }
+    let majors = || living_majors.iter_ones().map(PlayerId::from_index);
+
+    // 2. Last major standing or sole owner of all original capitals.
+    if let Some(winner) = if living_majors.count() == 1 {
+        majors().next()
+    } else {
+        sole_owner.filter(|id| capitals >= 2 && living_majors.contains(id.index()))
+    } {
+        return Some(Victory { winner, kind: VictoryKind::Domination, turn });
     }
 
     // 3. Science Victory: completed all 4 space race milestones.
-    for &major in &living_majors {
+    for major in majors() {
         if state
             .players()
             .get(major)
@@ -249,7 +233,7 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     }
 
     // 6. Diplomatic Victory: >= 20 Diplomatic Victory Points.
-    for &major in &living_majors {
+    for major in majors() {
         if state
             .players()
             .get(major)
@@ -265,8 +249,7 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
 
     // 5. Score Victory at turn limit.
     if state.turn_limit() > 0 && turn >= state.turn_limit() {
-        let winner = living_majors
-            .into_iter()
+        let winner = majors()
             .max_by_key(|&pid| {
                 let p = state.players().get(pid).unwrap();
                 let pop: u32 = p
