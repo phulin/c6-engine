@@ -240,7 +240,7 @@ pub fn collect_strategic_resources(
     }
 }
 
-pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+pub fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
     let actor = player.id;
     let mut gains = extraction(rules, state, player);
     if state.has_city_state_bonus(actor, c6_rules::CityState::Hattusa) {

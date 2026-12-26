@@ -802,7 +802,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_upgrade_unit(&self, unit: UnitId) -> bool {
-        economy::actions::prepare_upgrade(self.rules, self.state, self.actor, unit).is_ok()
+        self.upgrade_quote(unit).is_some()
     }
 
     /// AI Targets only includes active Traders. An idle Trader can still

@@ -161,7 +161,9 @@ impl NpcDriver {
                 return Command::Raid(cmd);
             }
             if kind == PlayerKind::CityState {
-                if let Some(command) = production::choose(view, &mut self.state.savings, rng) {
+                if let Some(command) =
+                    production::choose(view, &mut self.state.savings, &self.state.observations, rng)
+                {
                     return command;
                 }
             } else {

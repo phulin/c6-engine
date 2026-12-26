@@ -178,7 +178,7 @@ pub(super) fn can_resume(
     }
 }
 
-pub(super) fn valid(
+pub fn valid(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
@@ -295,7 +295,7 @@ pub(super) fn sea_resource_site(
 
 /// CityPlots checks a water body of size one, so even a lake permits
 /// production. A complete naval district also qualifies an inland city.
-pub(super) fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> bool {
+pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> bool {
     let b = s.board();
     b.geometry()
         .neighbors_raw(c.plot)

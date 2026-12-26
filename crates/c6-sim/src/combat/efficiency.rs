@@ -27,10 +27,10 @@ fn exchange(a: &UnitDef, b: &UnitDef) -> (i64, i64) {
     )
 }
 
-/// Relative efficiency of a known unit against a potential rebel, in Q8.
+/// Relative efficiency of a known unit against a candidate, in Q8.
 /// The first definition gets the strict range comparison, even when the
 /// query asks for the reverse matchup.
-pub(crate) fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
+pub fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
     if known.kind == candidate.kind {
         return ONE;
     }

@@ -113,3 +113,99 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
         200
     );
 }
+
+#[test]
+fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
+    let (_, i) = stock_rules();
+    let mut units = Vec::new();
+    let (mut sim, _) = minor(|w, _| {
+        units.push(spawn(w, C, i.slinger, 11));
+        units.push(spawn(w, C, i.slinger, 12));
+        let mut p = w.player_mut(C).unwrap();
+        p.insert_tech(i.archery);
+        p.set_gold(50_000);
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let (kind, cost) = v.upgrade_quote(units[0]).unwrap();
+    assert_eq!(kind, i.archer);
+    assert_eq!(v.upgrade_quote(units[1]), Some((kind, cost)));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .upgrade_quote(units[0]),
+        None
+    );
+    let mut driver = NpcDriver::new();
+    let cmd = next(&sim, &mut driver);
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::UpgradeUnit { unit: units[0] })
+    );
+    sim.execute(C, cmd).unwrap();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(v.player().gold, 50_000 - cost);
+    assert!(v.own_unit(units[0]).is_none());
+    assert!(v.owned_units().any(|(_, u)| u.kind == kind));
+    assert!(v.can_upgrade_unit(units[1]));
+    let bytes = serde_json::to_vec(driver.state()).unwrap();
+    let mut restored = NpcDriver::from_state(serde_json::from_slice(&bytes).unwrap());
+    let after = next(&sim, &mut restored);
+    assert_eq!(after, next(&sim, &mut driver));
+    assert!(!matches!(
+        after,
+        Command::Unit(UnitOrder::UpgradeUnit { .. })
+    ));
+    sim.execute(C, after).unwrap();
+}
+
+#[test]
+fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
+    let (_, i) = stock_rules();
+    let (sim, _) = minor(|w, _| {
+        spawn(w, C, i.slinger, 11);
+        let mut p = w.player_mut(C).unwrap();
+        p.insert_tech(i.archery);
+        p.set_gold(6000);
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let unit = v
+        .owned_units()
+        .find(|(_, u)| u.kind == i.slinger)
+        .unwrap()
+        .0;
+    assert_eq!(v.upgrade_quote(unit), Some((i.archer, 6000)));
+    assert!(!matches!(
+        next(&sim, &mut NpcDriver::new()),
+        Command::Unit(UnitOrder::UpgradeUnit { .. })
+    ));
+}
+
+#[test]
+fn specialty_preserves_the_farm_when_an_open_site_is_available() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) = minor(|w, _| {
+        spawn(w, C, i.builder, 11);
+        w.set_improvement(plot(12), i.farm);
+        let mut p = w.player_mut(C).unwrap();
+        p.set_city_state(
+            CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific),
+        );
+        p.insert_tech(i.writing);
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.district_site_valid(city, i.campus, plot(12)));
+    assert!(!v.district_site_valid(city, i.campus, plot(11)));
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .district_site_valid(city, i.campus, plot(12))
+    );
+    let cmd = next(&sim, &mut NpcDriver::new());
+    assert!(
+        matches!(&cmd,Command::City(CityOrder::SetProduction{item:ProductionItem::District{kind,plot:p},..}) if *kind==i.campus&&*p!=plot(12)),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+}

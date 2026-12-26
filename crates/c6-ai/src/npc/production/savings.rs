@@ -11,6 +11,9 @@ const RESERVE: usize = 0;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Savings {
     turn: Option<u32>,
+    /// Non-positional knowledge lasts beyond tactical target memory.
+    #[serde(default)]
+    pub(super) armies: Vec<c6_state::espionage::ArmyReport>,
     balance: i64,
     accounts: [i64; 4],
     pub(super) managed: Vec<CityId>,
@@ -23,9 +26,9 @@ fn q8(gold: i64) -> i64 {
 }
 
 impl Savings {
-    pub(super) fn start(&mut self, turn: u32, gold: i64, people: bool) {
+    pub(super) fn start(&mut self, turn: u32, gold: i64, people: bool) -> bool {
         if self.turn == Some(turn) {
-            return;
+            return false;
         }
         self.turn = Some(turn);
         self.managed.clear();
@@ -54,6 +57,7 @@ impl Savings {
             let deficit = -std::mem::take(&mut self.accounts[RESERVE]);
             self.debit_all(deficit);
         }
+        true
     }
 
     fn debit_all(&mut self, mut amount: i64) {
@@ -62,6 +66,26 @@ impl Savings {
             *account -= debit;
             amount -= debit;
         }
+    }
+
+    /// Economic::CanAfford permits exactly half from reserve for upgrades.
+    pub(super) fn can_upgrade(&self, price: i64) -> bool {
+        let amount = q8(price);
+        let saved = self.accounts[UNITS];
+        saved >= amount / 2 && saved + self.accounts[RESERVE] >= amount
+    }
+
+    fn debit_with_reserve(&mut self, slot: usize, amount: i64) {
+        let debit = self.accounts[slot].min(amount);
+        self.accounts[slot] -= debit;
+        self.accounts[RESERVE] -= amount - debit;
+    }
+
+    pub(super) fn upgrade(&mut self, price: i64) {
+        debug_assert!(self.can_upgrade(price));
+        let amount = q8(price);
+        self.debit_with_reserve(UNITS, amount);
+        self.balance -= amount;
     }
 
     /// Prices have already passed the simulation's legality and balance checks.
@@ -80,8 +104,7 @@ impl Savings {
             {
                 return false;
             }
-            self.accounts[slot] = (saved - amount).max(0);
-            self.accounts[RESERVE] -= (amount - saved).max(0);
+            self.debit_with_reserve(slot, amount);
         }
         self.balance -= amount;
         true
@@ -91,6 +114,25 @@ impl Savings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn upgrades_allow_exact_half_reserve_and_complete_depletion() {
+        let mut s = Savings {
+            accounts: [30 * 256, 30 * 256, 10 * 256, 0],
+            balance: 70 * 256,
+            ..Default::default()
+        };
+        assert!(!s.can_upgrade(6001));
+        s.accounts[UNITS] -= 1;
+        s.accounts[RESERVE] += 1;
+        assert!(!s.can_upgrade(6000));
+        s.accounts[UNITS] += 1;
+        s.accounts[RESERVE] -= 1;
+        assert!(s.can_upgrade(6000));
+        s.upgrade(6000);
+        assert_eq!(s.accounts, [0, 0, 10 * 256, 0]);
+        assert_eq!(s.balance, 10 * 256);
+    }
+
     #[test]
     fn savings_carry_across_turns_and_use_strict_peacetime_thresholds() {
         let mut s = Savings::default();

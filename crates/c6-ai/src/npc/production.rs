@@ -2,7 +2,7 @@
 mod military;
 mod savings;
 mod values;
-use super::{tactics::workers, value};
+use super::{Sighting, tactics::workers, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
 use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
@@ -15,6 +15,7 @@ use values::Evaluation;
 pub(super) fn choose(
     v: &PlayerView<'_>,
     accounts: &mut Vec<Savings>,
+    memory: &[Sighting],
     rng: &mut Rng,
 ) -> Option<Command> {
     if v.player().cities.is_empty() {
@@ -26,11 +27,22 @@ pub(super) fn choose(
         accounts.resize_with(index + 1, Savings::default);
     }
     let budget = &mut accounts[index];
-    budget.start(
+    let first = budget.start(
         v.turn(),
         if minor { v.player().gold } else { 0 },
         v.has_great_people_available(),
     );
+    // Control::Manager activates Economic (priority 3) before Military
+    // (priority 2), and runs the city build loop only after activation.
+    if first {
+        military::observe(v, budget, memory);
+    }
+    if first
+        && minor
+        && let Some(order) = military::upgrade(v, budget, memory)
+    {
+        return Some(Command::Unit(order));
+    }
     for (id, c) in v.owned_cities() {
         if budget.managed.contains(&id) {
             continue;
@@ -45,7 +57,7 @@ pub(super) fn choose(
                 }));
             }
         }
-        if let Some(order) = city_order(v, c, minor, budget, rng) {
+        if let Some(order) = city_order(v, c, minor, budget, memory, rng) {
             return Some(Command::City(order));
         }
         budget.managed.push(id);
@@ -102,6 +114,7 @@ fn city_order(
     c: &City,
     minor: bool,
     budget: &mut Savings,
+    memory: &[Sighting],
     rng: &mut Rng,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
@@ -110,7 +123,7 @@ fn city_order(
     if !idle && (!minor || v.player().gold <= 0) {
         return None;
     }
-    let military = Military::assess(v, c);
+    let military = Military::assess(v, c, memory, budget);
     let mut worker = None;
     let mut defense = None;
     let mut selected = None;
@@ -277,27 +290,44 @@ fn specialty(category: CityStateCategory) -> DistrictRole {
     }
 }
 
+/// Best currently buildable district value before tactical exclusions.
+/// Worker planners compare this with their improvement value.
+pub(super) fn district_value(v: &PlayerView<'_>, city: CityId, plot: PlotId) -> Option<i32> {
+    let (_, c) = v.owned_cities().find(|(id, _)| *id == city)?;
+    let military = Military::default();
+    let eval = Evaluation::new(v, c, &military);
+    district_candidates(v, city)
+        .filter_map(|(kind, favored)| {
+            eval.district(kind, plot, ProductionItem::District { kind, plot }, favored)
+        })
+        .max()
+}
+
+fn district_candidates<'a>(
+    v: &'a PlayerView<'_>,
+    city: CityId,
+) -> impl Iterator<Item = (c6_core::DistrictKind, bool)> + 'a {
+    let favored = v.player().city_state.map(|k| specialty(k.category()));
+    // MinorCivDistricts rejects all specialties except the category
+    // override and Harbor. Neighborhood is absent from the deny list.
+    v.iter_district_sites(city).filter_map(move |item| {
+        let ProductionItem::District { kind, .. } = item else {
+            return None;
+        };
+        let def = v.rules().district(kind);
+        let preferred = Some(def.role) == favored;
+        (preferred || matches!(def.role, DistrictRole::Harbor | DistrictRole::Neighborhood))
+            .then_some((kind, preferred))
+    })
+}
+
 fn district(
     v: &PlayerView<'_>,
     c: &City,
     eval: &Evaluation<'_>,
     rng: &mut Rng,
 ) -> Option<(i32, ProductionItem)> {
-    let favored = v.player().city_state.map(|k| specialty(k.category()));
-    // MinorCivDistricts rejects all specialties except the category
-    // override and Harbor. Neighborhood is absent from the deny list.
-    let mut candidates: Vec<_> = v
-        .iter_district_sites(c.id)
-        .filter_map(|item| {
-            let ProductionItem::District { kind, .. } = item else {
-                return None;
-            };
-            let def = v.rules().district(kind);
-            let preferred = Some(def.role) == favored;
-            (preferred || matches!(def.role, DistrictRole::Harbor | DistrictRole::Neighborhood))
-                .then_some((kind, preferred))
-        })
-        .collect();
+    let mut candidates: Vec<_> = district_candidates(v, c.id).collect();
     if candidates.is_empty() {
         return None;
     }

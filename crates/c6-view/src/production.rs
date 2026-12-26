@@ -153,9 +153,92 @@ impl<'a> PlayerView<'a> {
 }
 
 impl<'a> PlayerView<'a> {
-    pub fn observed_owner_kind(&self, unit: UnitId) -> Option<PlayerKind> {
-        let observed = self.iter_visible_foreign_units().find(|u| u.id == unit)?;
-        self.state.players().get(observed.owner).map(|p| p.kind)
+    /// Legal replacement and its current treasury debit in hundredths of gold.
+    pub fn upgrade_quote(&self, unit: UnitId) -> Option<(c6_core::UnitKind, i64)> {
+        let plan =
+            economy::actions::prepare_upgrade(self.rules, self.state, self.actor, unit).ok()?;
+        Some((plan.next_kind, plan.gold_cost_hundredths))
+    }
+
+    /// Per-turn accumulation after current military demand, before industry.
+    pub fn net_military_supply(&self, resource: c6_core::ResourceKind) -> Option<i32> {
+        self.rules.resources.get(resource.index())?;
+        let gross = *self.strategic_accumulation().get(resource.index())?;
+        let demand = self
+            .owned_units()
+            .map(|(_, u)| self.rules.unit(u.kind))
+            .filter(|d| d.prereq_resource == Some(resource))
+            .map(|d| i32::from(d.resource_upkeep))
+            .sum::<i32>();
+        Some(gross - demand)
+    }
+
+    pub fn free_city_power(&self, city: CityId) -> Option<i32> {
+        let c = self
+            .state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        Some(economy::power::free_power(self.rules, self.state, c))
+    }
+
+    pub fn strategic_accumulation(&self) -> [i32; 64] {
+        economy::stockpile::accumulation(self.rules, self.state, self.player)
+    }
+
+    pub fn can_train_naval(&self, city: CityId) -> bool {
+        self.state.cities().get(city).is_some_and(|c| {
+            c.owner == self.actor && economy::can_train_naval(self.rules, self.state, c)
+        })
+    }
+
+    /// Terrain, occupancy and working-city checks without the district's
+    /// tech, civic or population requirements.
+    pub fn district_site_valid(
+        &self,
+        city: CityId,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    ) -> bool {
+        let Some(c) = self
+            .state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+        else {
+            return false;
+        };
+        let Some(d) = self.rules.districts.get(kind.index()) else {
+            return false;
+        };
+        c.territory.contains(&plot)
+            && plot != c.plot
+            && self.is_visible(plot)
+            && self.distance(c.plot, plot) <= economy::CITY_WORK_RADIUS
+            && !self.state.board().has_structure(plot)
+            && !self.state.in_park(plot)
+            && economy::valid_district_terrain(self.rules, self.state, c, self.player, d, plot)
+                .is_ok()
+    }
+
+    pub fn district_site_housing(&self, kind: c6_core::DistrictKind, plot: PlotId) -> Option<i32> {
+        let d = self.rules.districts.get(kind.index())?;
+        if plot.index() >= self.plot_count()
+            || !self.is_visible(plot)
+            || self.state.board().owner(plot) != Some(self.actor)
+        {
+            return None;
+        }
+        let bonus = if d.appeal_housing.is_empty() {
+            0
+        } else {
+            let appeal = progression::parks::appeal(self.rules, self.state, plot);
+            d.appeal_housing
+                .iter()
+                .find(|(minimum, _)| appeal >= *minimum)
+                .map_or(0, |(_, n)| *n)
+        };
+        Some(d.housing + bonus)
     }
 
     pub fn owns_wonder_in(&self, city: CityId) -> bool {
@@ -191,9 +274,20 @@ impl<'a> PlayerView<'a> {
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)?;
-        if let ProductionItem::District { kind, plot } = item
-            && (kind.index() >= self.rules.districts.len() || !c.territory.contains(&plot))
-        {
+        use ProductionItem::*;
+        let valid = match item {
+            District { kind, plot } => {
+                kind.index() < self.rules.districts.len() && c.territory.contains(&plot)
+            }
+            Wonder { kind, plot } => {
+                kind.index() < self.rules.wonders.len() && c.territory.contains(&plot)
+            }
+            Unit(k) | Formation { kind: k, .. } => k.index() < self.rules.units.len(),
+            Building(k) | RepairBuilding(k) => k.index() < self.rules.buildings.len(),
+            Project(k) => k.index() < self.rules.projects.len(),
+            RepairDistrict(id) => c.districts.contains(&id),
+        };
+        if !valid {
             return None;
         }
         economy::can_produce(self.rules, self.state, city, item).ok()?;
@@ -208,6 +302,7 @@ impl<'a> PlayerView<'a> {
         plot: PlotId,
     ) -> Option<Yields> {
         if kind.index() >= self.rules.districts.len()
+            || plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.state.board().owner(plot) != Some(self.actor)
         {

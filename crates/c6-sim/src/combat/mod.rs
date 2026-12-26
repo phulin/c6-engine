@@ -81,6 +81,7 @@ pub use district::besieged;
 pub(crate) use district::outer_hp as district_outer_hp;
 pub(crate) mod efficiency;
 pub use damage::compute_damage;
+pub use efficiency::against as neutral_efficiency;
 
 mod strength;
 use strength::city_strike_strength;

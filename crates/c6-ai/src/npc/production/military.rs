@@ -2,8 +2,9 @@
 //! contributors come exclusively from units in the actor's observation.
 use super::*;
 use c6_rules::{Domain, UnitClass, UnitDef};
-use c6_sim::combat::{COMBAT_FORECAST_ROLL, compute_damage};
+use c6_sim::combat::neutral_efficiency;
 
+#[derive(Default)]
 pub(super) struct Military {
     pub threat: Option<i32>,
     pub defensive: bool,
@@ -16,9 +17,6 @@ pub(super) struct Military {
 fn strength(u: &UnitDef) -> i32 {
     i32::from(u.melee.max(u.ranged))
 }
-fn attacker(u: &UnitDef) -> i32 {
-    strength(u).max(i32::from(u.bombard))
-}
 fn scout(u: &UnitDef) -> bool {
     u.promotion_class == UnitClass::Recon
 }
@@ -30,11 +28,77 @@ fn eligible(u: &UnitDef) -> bool {
         )
 }
 
+/// ArmyKnowledge ages counts separately from the two-turn position
+/// query. An upgrade contributes a new identity rather than revising history.
+pub(super) fn observe(v: &PlayerView<'_>, budget: &mut Savings, memory: &[Sighting]) {
+    use c6_state::espionage::ArmyReport;
+    let reports = &mut budget.armies;
+    reports.retain_mut(|entry| {
+        entry.age = entry.age.saturating_add(1);
+        entry.age <= 21
+    });
+    let mut remember = |owner, unit, kind| {
+        if v.rules().unit(kind).melee == 0 {
+            return;
+        }
+        let report = ArmyReport {
+            owner,
+            unit,
+            kind,
+            age: 0,
+        };
+        match reports.binary_search_by_key(&(unit, owner, kind), |r| (r.unit, r.owner, r.kind)) {
+            Ok(index) => reports[index].age = 0,
+            Err(index) => reports.insert(index, report),
+        }
+    };
+    for (id, u) in v.owned_units() {
+        remember(v.actor(), id, u.kind);
+    }
+    for s in memory
+        .iter()
+        .filter(|s| s.observer == v.actor() && s.turn == v.turn())
+    {
+        remember(s.owner, s.unit, s.kind);
+    }
+}
+
+/// Military::UpgradeUnits selects only one strictly positive gain and
+/// keeps the first tied unit in the player's list.
+pub(super) fn upgrade(
+    v: &PlayerView<'_>,
+    budget: &mut Savings,
+    memory: &[Sighting],
+) -> Option<c6_sim::UnitOrder> {
+    let mut best = None;
+    let mut gain = 0;
+    let (_, city) = v.owned_cities().next()?;
+    let mut analysis = None;
+    for (unit, u) in v.owned_units() {
+        let Some((target, price)) = v.upgrade_quote(unit) else {
+            continue;
+        };
+        if !budget.can_upgrade(price) {
+            continue;
+        }
+        let comparison = analysis.get_or_insert_with(|| Military::assess(v, city, memory, budget));
+        let delta = comparison.efficiencies(v, v.rules().unit(target)).1
+            - comparison.efficiencies(v, v.rules().unit(u.kind)).1;
+        if delta > gain {
+            gain = delta;
+            best = Some((unit, price));
+        }
+    }
+    let (unit, price) = best?;
+    budget.upgrade(price);
+    Some(c6_sim::UnitOrder::UpgradeUnit { unit })
+}
+
 impl Military {
-    pub fn assess(v: &PlayerView<'_>, city: &City) -> Self {
+    pub fn assess(v: &PlayerView<'_>, city: &City, memory: &[Sighting], budget: &Savings) -> Self {
         let p = v.player();
         let r = v.rules();
-        let defense = v.own_city_defense(city.id).unwrap_or(1);
+        let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
         let reference = i32::from(
             p.highest_melee_strength
                 .max(p.highest_ranged_strength)
@@ -46,12 +110,24 @@ impl Military {
         };
         let mut own = 0;
         let mut defenders = 0;
-        let mut opponents = Vec::new();
+        let opponents = budget
+            .armies
+            .iter()
+            .filter(|report| {
+                let d = r.unit(report.kind);
+                d.melee > 0 && !scout(d) && !d.obsolete_tech.is_some_and(|k| p.has_tech(k))
+            })
+            .map(|report| {
+                (
+                    report.kind,
+                    report.owner != v.actor() && v.is_at_war(report.owner),
+                )
+            })
+            .collect();
         for (_, u) in v.owned_units() {
             let d = r.unit(u.kind);
             own += regional(u.kind);
             if eligible(d) {
-                opponents.push((u.kind, false));
                 defenders += i32::from(d.domain != Domain::Air);
             }
         }
@@ -71,36 +147,34 @@ impl Military {
         let mut under_attack = false;
         let mut major_war = false;
         let mut outmatched = false;
-        let foreign = v.visible_foreign_units();
+        let foreign = memory
+            .iter()
+            .filter(|s| s.observer == v.actor() && v.turn().saturating_sub(s.turn) <= 2);
         let mut known = v.known_players();
-        for u in &foreign {
-            if !known.iter().any(|x| x.0 == u.owner)
-                && let Some(k) = v.observed_owner_kind(u.id)
-            {
-                known.push((u.owner, k, v.is_at_war(u.owner)));
+        for u in foreign.clone() {
+            if !known.iter().any(|x| x.0 == u.owner) {
+                known.push((u.owner, u.side, v.is_at_war(u.owner)));
             }
         }
         for (id, kind, war) in known {
             let barbarian = kind == PlayerKind::Barbarian;
             let major = kind == PlayerKind::Major;
             let at_war = war && !barbarian;
+            let hostile = barbarian || at_war || v.denounced_either_way(id);
             major_war |= at_war && major;
             let radius = if major { 5 } else { 3 };
             let mut pressure = 0;
             let mut close = 0;
             let mut army = 0;
-            for u in foreign.iter().filter(|u| u.owner == id) {
+            for u in foreign.clone().filter(|u| u.owner == id) {
                 let d = r.unit(u.kind);
-                if eligible(d) && !d.obsolete_tech.is_some_and(|k| p.has_tech(k)) {
-                    opponents.push((u.kind, war));
-                }
                 army += regional(u.kind);
-                outmatched |= at_war && major && i32::from(d.melee) > defense;
+                outmatched |= hostile && major && i32::from(d.melee) > defense;
                 let distance = v.distance(city.plot, u.plot);
                 if distance > radius || !d.is_combat() {
                     continue;
                 }
-                if distance <= 2 {
+                if distance <= 2 && strength(d) >= 5 {
                     close += 1;
                 }
                 if scout(d) || (barbarian && d.promotion_class == UnitClass::AntiCavalry) {
@@ -130,8 +204,9 @@ impl Military {
                 continue;
             }
             under_attack |= close > 2;
-            let hostile = barbarian || at_war;
-            if (at_war && under_attack) || pressure >= defense + if hostile { 5 } else { 20 } {
+            if (at_war && under_attack)
+                || pressure >= defense + if hostile { 5 } else { 20.max(bonus) }
+            {
                 threat = Some(if hostile {
                     2 + i32::from(city.districts.len() > 2)
                         + 2 * i32::from(p.capital == city.id)
@@ -183,21 +258,27 @@ impl Military {
         let mut enemies = 0i64;
         let mut count = 0i64;
         for &(k, war) in &self.opponents {
-            let score = i64::from(efficiency(v.rules().unit(k), d));
+            let score = neutral_efficiency(v.rules().unit(k), d);
             all += score;
             if war {
                 count += 1;
                 enemies += score;
             }
         }
+        let divisor = d
+            .prereq_resource
+            .filter(|_| d.resource_upkeep > 0)
+            .and_then(|resource| v.net_military_supply(resource))
+            .map_or(1, |net| (i32::from(d.resource_upkeep) - net).max(1));
         let inverse = |n: i64, total: i64| {
-            if self.opponents.is_empty() {
+            let raw = if self.opponents.is_empty() {
                 256
             } else if total <= 0 {
                 0
             } else {
                 (65536 * n / total) as i32
-            }
+            };
+            (if d.flags.unique { raw * 5 / 4 } else { raw }) / divisor
         };
         (
             inverse(count, enemies),
@@ -223,53 +304,5 @@ impl Military {
             value = value * self.preference >> 8;
         }
         Some(value)
-    }
-}
-
-// UnitEfficiencyManager uses damage in both attack directions. Ranged
-// exchanges do not deal retaliation damage. Longer range can buy free turns.
-fn efficiency(a: &UnitDef, b: &UnitDef) -> i32 {
-    if a.kind == b.kind {
-        return 256;
-    }
-    let kill = |att: &UnitDef, def: &UnitDef| {
-        let damage = compute_damage(
-            attacker(att),
-            i32::from(def.melee),
-            COMBAT_FORECAST_ROLL,
-            100,
-        );
-        let counter = if def.range == 0 {
-            compute_damage(
-                i32::from(att.melee),
-                i32::from(def.melee),
-                COMBAT_FORECAST_ROLL,
-                100,
-            )
-        } else {
-            0
-        };
-        let free = if def.range >= att.base_movement
-            && def.range > att.range
-            && def.anti_air == 0
-            && att.anti_air == 0
-        {
-            i32::from(
-                def.range
-                    .saturating_sub(1)
-                    .div_ceil(att.base_movement.max(1)),
-            )
-        } else {
-            0
-        };
-        free * 256 + 25600 / (damage + counter).max(1)
-    };
-    let base = kill(b, a) * 256 / kill(a, b).max(1);
-    if b.domain == Domain::Air && a.anti_air > 0 {
-        base + base.max(i32::from(a.anti_air) * 12)
-    } else if a.domain == Domain::Air && b.anti_air > 0 {
-        (base - i32::from(b.anti_air) * 12).max(0)
-    } else {
-        base
     }
 }
