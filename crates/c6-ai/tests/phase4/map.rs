@@ -7,10 +7,11 @@ use c6_sim::{MapProfile, MatchConfig};
 fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
     for (profile, count, wonders, map_seed, floodplains) in [
         // Cover both outcomes of the four-bank floodplain threshold.
-        (MapProfile::DuelPangaea, 2, 2, 1, 8),
-        (MapProfile::DuelPangaea, 2, 2, 2, 0),
-        (MapProfile::DuelPangaea, 2, 2, 3, 16),
-        (MapProfile::StandardContinents, 6, 5, 1, 20),
+        (MapProfile::DuelPangaea, 2, 2, 1, 5),
+        (MapProfile::DuelPangaea, 2, 2, 2, 13),
+        (MapProfile::DuelPangaea, 2, 2, 3, 5),
+        (MapProfile::DuelPangaea, 2, 2, 4, 0),
+        (MapProfile::StandardContinents, 6, 5, 1, 17),
     ] {
         let config = MatchConfig {
             profile,
@@ -88,12 +89,12 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
         }
         if count == 6 {
             // The major regions are visited in reverse fertility order.
-            // The first two players can be on the same continent.
+            // All four named continents receive at least one major.
             let continents: Vec<_> = starts[..count as usize]
                 .iter()
                 .map(|&p| b.continent(p))
                 .collect();
-            assert_eq!(continents, [2, 2, 2, 2, 1, 1]);
+            assert_eq!(continents, [36, 18, 36, 36, 33, 30]);
         }
     }
 }

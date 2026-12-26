@@ -174,8 +174,8 @@ pub fn generate_with_options(
 
     // 1. Generate the selected terrain script or retain the custom grid policy.
     let mut vegetation = Vec::new();
-    let bases = if let Some((_, script)) = stock {
-        terrain::generate(&mut world, script, options)
+    let (bases, preliminary) = if let Some((size, script)) = stock {
+        terrain::generate(&mut world, script, options, size)
     } else {
         let mut bases = vec![Terrain::Ocean; plot_count];
         for y in 0..h {
@@ -261,10 +261,8 @@ pub fn generate_with_options(
             world.set_terrain(p, Terrain::Coast, false);
         }
 
-        bases
+        (bases, regions::preliminary(world.state().board()))
     };
-    // Settlement warnings use the same regions even if camps are disabled.
-    let preliminary = regions::preliminary(world.state().board());
     landscape::lakes(&mut world);
 
     // 2. Trace short river segments from distinct land sources.
@@ -293,7 +291,6 @@ pub fn generate_with_options(
         }
     }
     if stock.is_some() {
-        landscape::volcanoes(&mut world);
         let rainfall = options.rainfall.level(world.map_rng());
         landscape::floodplains(&mut world, &river_edges);
         coast::ice(&mut world);

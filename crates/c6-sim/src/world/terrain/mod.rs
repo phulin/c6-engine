@@ -2,6 +2,8 @@
 //! in landmass rejection, rifting, coastal peaks and tectonic weights.
 mod fractal;
 mod rift;
+mod stamp;
+mod volcanoes;
 use super::{MapOptions, MapScript, landscape::neighbors};
 use Relief::*;
 use c6_core::{EntityId, PlotId, StockRng};
@@ -322,21 +324,15 @@ pub(super) fn generate(
     world: &mut WorldMut<'_>,
     kind: MapScript,
     options: MapOptions,
-) -> Vec<Terrain> {
+    size: super::MapSize,
+) -> (Vec<Terrain>, Vec<super::regions::Cut>) {
     let mut rng = *world.map_rng();
     let script = Script::new(world.state().board(), kind, options, &mut rng);
     let (plots, bases) = script.generate(&mut rng);
-    let w = script.w;
+    let age = script.age;
     *world.map_rng() = rng;
     for (i, (&p, &base)) in plots.iter().zip(&bases).enumerate() {
         let plot = PlotId::from_index(i);
-        if p != Ocean {
-            // Retain the existing downstream continent labels independently
-            // of the fractal terrain until native region stamping.
-            let east = kind == MapScript::Continents
-                && (i % w).abs_diff(3 * w / 4) < (i % w).abs_diff(w / 4);
-            world.set_continent(plot, 1 + u8::from(east));
-        }
         world.set_terrain(
             plot,
             if p == Mountain {
@@ -347,7 +343,10 @@ pub(super) fn generate(
             p == Hills,
         );
     }
-    bases
+    let cuts = super::regions::preliminary(world.state().board());
+    stamp::assign(world, super::MapSettings::stock(size));
+    volcanoes::place(world, &bases, age);
+    (bases, cuts)
 }
 
 #[cfg(test)]

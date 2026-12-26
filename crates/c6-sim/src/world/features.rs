@@ -138,12 +138,15 @@ pub(super) fn vegetation(w: &mut WorldMut<'_>, rainfall: u32) -> Land {
         rainfall,
     }
 }
-fn boundary(b: &Board, p: PlotId) -> bool {
+pub(super) fn boundary_distance(b: &Board, p: PlotId) -> Option<u32> {
     let c = b.continent(p);
-    c != 0
-        && b.geometry()
-            .neighborhood(p, 3)
-            .any(|q| !b.terrain(q).is_water() && b.continent(q) != c)
+    if c == 0 || b.terrain(p).is_water() {
+        return None;
+    }
+    let g = b.geometry();
+    g.neighborhood(p, 3)
+        .find(|&q| b.continent(q) != c && !b.terrain(q).is_water())
+        .map(|q| g.distance(p, q))
 }
 
 fn oasis(b: &Board, p: PlotId) -> bool {
@@ -175,7 +178,7 @@ pub(super) fn fissures(w: &mut WorldMut<'_>, land: Land) {
         if oases.allows(land.rainfall) && oasis(b, p) && rng.below(4) == 1 {
             w.set_feature(p, Feature::Oasis);
             oases.placed += 1;
-        } else if boundary(b, p) {
+        } else if boundary_distance(b, p).is_some() {
             border.push(p);
         } else {
             other.push(p);
@@ -252,7 +255,7 @@ mod tests {
                     assert_eq!(b.terrain(p), Terrain::Plains);
                 }
                 if f == Feature::GeothermalFissure {
-                    assert!(boundary(b, p));
+                    assert!(boundary_distance(b, p).is_some());
                 }
                 totals[f as usize] += 1;
                 checksum += (1 + p.index()) * (f as usize);

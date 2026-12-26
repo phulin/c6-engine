@@ -120,7 +120,7 @@ pub fn features(
     super::natural::place(rules, world, bases);
     volcanoes(world);
 }
-pub(super) fn volcanoes(world: &mut WorldMut<'_>) {
+fn volcanoes(world: &mut WorldMut<'_>) {
     let n = world.state().board().plot_count();
     let mut mountains: Vec<_> = (0..n)
         .map(PlotId::from_index)
