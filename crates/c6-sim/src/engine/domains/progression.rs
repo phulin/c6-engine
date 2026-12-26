@@ -43,7 +43,7 @@ pub(in crate::engine) enum Plan {
     ChooseTech(TechKind),
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
-    SetPolicies(Vec<PolicyKind>),
+    SetPolicies(Vec<PolicyKind>, i64),
 }
 
 impl Simulator {
@@ -98,7 +98,18 @@ impl Simulator {
             ProgressionOrder::SetPolicies { policies } => {
                 progression::validate_policies(&self.rules, &self.state, actor, policies)
                     .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::SetPolicies(policies.clone()))
+                let player = self.state.players().get(actor).unwrap();
+                let price = if player.active_policies == *policies {
+                    0
+                } else {
+                    progression::policy_unlock_cost(&self.rules, &self.state, actor)
+                };
+                if price > 0 && player.gold < price {
+                    return Err(CommandError::Rule(
+                        "insufficient gold to unlock policies".into(),
+                    ));
+                }
+                Ok(Plan::SetPolicies(policies.clone(), price))
             }
         }
     }
@@ -166,6 +177,7 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
                     p.set_government(gov);
+                    p.set_last_policy_change(None);
                     p.set_policy_unlocked_this_turn(true);
                     p.active_policies_mut().clear();
                 }
@@ -183,11 +195,18 @@ impl Simulator {
                     self.rules.government(gov).tier,
                 );
             }
-            Plan::SetPolicies(policies) => {
+            Plan::SetPolicies(policies, price) => {
+                let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {
-                    *p.active_policies_mut() = policies;
-                    p.set_policy_unlocked_this_turn(false);
+                    if p.active_policies != policies {
+                        if price > 0 {
+                            *p.gold_mut() -= price;
+                            p.set_policy_unlocked_this_turn(true);
+                        }
+                        p.set_last_policy_change(Some(turn));
+                        *p.active_policies_mut() = policies;
+                    }
                 }
                 movement::borders::policies(&self.rules, &mut world, actor);
             }

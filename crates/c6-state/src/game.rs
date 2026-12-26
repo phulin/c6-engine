@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 73;
+pub const SNAPSHOT_VERSION: u32 = 74;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -122,6 +122,7 @@ pub struct GameState {
     pub(crate) map_seed: u64,
     pub(crate) turn: u32,
     pub(crate) turn_limit: u32,
+    game_speed: c6_rules::GameSpeed,
     pub(crate) world_era: Era,
     pub(crate) era_start_turn: u32,
     pub(crate) era_transition_turn: Option<u32>,
@@ -183,7 +184,26 @@ impl GameState {
         board: Board,
         wonder_count: usize,
     ) -> Self {
+        Self::new_at_speed(
+            seed,
+            map_seed,
+            turn_limit,
+            board,
+            wonder_count,
+            c6_rules::GameSpeed::Standard,
+        )
+    }
+
+    pub fn new_at_speed(
+        seed: u64,
+        map_seed: u64,
+        turn_limit: u32,
+        board: Board,
+        wonder_count: usize,
+        game_speed: c6_rules::GameSpeed,
+    ) -> Self {
         Self {
+            game_speed,
             schema_version: SNAPSHOT_VERSION,
             seed,
             map_seed,
@@ -249,6 +269,11 @@ impl GameState {
     #[inline]
     pub fn turn(&self) -> u32 {
         self.turn
+    }
+
+    #[inline]
+    pub fn game_speed(&self) -> c6_rules::GameSpeed {
+        self.game_speed
     }
 
     #[inline]

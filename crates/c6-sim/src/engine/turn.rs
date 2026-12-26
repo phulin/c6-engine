@@ -201,6 +201,9 @@ impl Simulator {
 
     /// End current player's activation (healing, round wrap, advance to next living player).
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        if let Some(mut p) = self.state.world_mut(&mut self.deltas).player_mut(actor) {
+            p.set_policy_unlocked_this_turn(false);
+        }
         diplomacy::intelligence::deactivate(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
@@ -637,6 +640,13 @@ impl Simulator {
             // 3. Culture (Civics).
             let completed_civic = {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let first_era_turn = world.state().turn() == world.state().era_start_turn();
+                if let Some(mut p) = world.player_mut(actor)
+                    && (p.current_civic.is_none()
+                        || first_era_turn && p.ages.age != c6_rules::Age::Normal)
+                {
+                    p.set_policy_unlocked_this_turn(true);
+                }
                 let completed =
                     progression::credit_culture(&self.rules, &mut world, actor, total.culture);
                 progression::culture::settle_tourism(&self.rules, &mut world, actor);

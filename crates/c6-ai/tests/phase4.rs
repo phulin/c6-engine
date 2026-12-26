@@ -57,13 +57,22 @@ fn scenario<T>(
     players: &[PlayerKind],
     setup: impl FnOnce(&mut WorldMut<'_>) -> T,
 ) -> (Simulator, T) {
+    scenario_at_speed(players, c6_rules::GameSpeed::Standard, setup)
+}
+
+fn scenario_at_speed<T>(
+    players: &[PlayerKind],
+    speed: c6_rules::GameSpeed,
+    setup: impl FnOnce(&mut WorldMut<'_>) -> T,
+) -> (Simulator, T) {
     let (rules, ids) = stock_rules();
-    let mut state = GameState::new(
+    let mut state = GameState::new_at_speed(
         1,
         1,
         200,
         Board::new(24, 8, false, Terrain::Grassland),
         rules.wonders.len(),
+        speed,
     );
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -564,6 +573,8 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
 
 #[path = "phase4/command_replay.rs"]
 mod command_replay;
+#[path = "phase4/game_speed.rs"]
+mod game_speed;
 #[path = "phase4/world_eras.rs"]
 mod world_eras;
 

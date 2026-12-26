@@ -351,6 +351,7 @@ player_fields! {
         set_lifetime_culture: lifetime_culture: i64,
         set_new_favor: new_favor: i32,
         set_pantheon: pantheon: Option<BeliefId>,
+        set_last_policy_change: last_policy_change: Option<u32>,
         set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
         set_religion: religion: Option<ReligionId>,
         set_science_overflow: science_overflow: i32,

@@ -314,20 +314,30 @@ pub fn available(p: &Player, era: Era) -> impl Iterator<Item = Dedication> + '_ 
     })
 }
 
+/// Standard-speed reference. Live matches use thresholds_at_speed.
 pub fn thresholds(p: &Player) -> (u32, u32) {
+    thresholds_at_speed(p, Default::default())
+}
+
+pub fn thresholds_at_speed(p: &Player, speed: c6_rules::GameSpeed) -> (u32, u32) {
     let shift = p.ages.era_start_shift + i32::from(p.ages.age_threshold_adjustment);
-    let threshold = |base| p.ages.era_start_score.saturating_add_signed(base + shift);
+    let threshold = |base| {
+        p.ages
+            .era_start_score
+            .saturating_add_signed(speed.slight(base) + shift)
+    };
     (threshold(14), threshold(28))
 }
 
-// Standard speed. Check readiness ten turns before each potential end turn.
+// Check readiness ten turns before each potential end turn.
 // Ages settle before Congress and before the first player's activation.
 pub(crate) fn begin_round(
     rules: &c6_rules::CompiledRules,
     world: &mut WorldMut<'_>,
 ) -> Vec<(PlayerId, Age)> {
-    const MIN_DURATION: u32 = 40;
-    const MAX_DURATION: u32 = 60;
+    let speed = world.state().game_speed();
+    let min_duration = speed.adjust(40) as u32;
+    let max_duration = speed.adjust(60) as u32;
     const COUNTDOWN: u32 = 10;
 
     let state = world.state();
@@ -353,7 +363,7 @@ pub(crate) fn begin_round(
     }
 
     let elapsed = turn.saturating_sub(state.era_start_turn());
-    if elapsed < MIN_DURATION - COUNTDOWN {
+    if elapsed < min_duration - COUNTDOWN {
         return Vec::new();
     }
     let mut ahead = 0;
@@ -364,7 +374,7 @@ pub(crate) fn begin_round(
             ahead += i32::from(player.era > era);
         }
     }
-    if 2 * ahead >= total || elapsed >= MAX_DURATION - COUNTDOWN {
+    if 2 * ahead >= total || elapsed >= max_duration - COUNTDOWN {
         world.schedule_era_transition(turn + COUNTDOWN);
     }
     Vec::new()
@@ -389,7 +399,7 @@ fn advance_with_rules(
         .iter()
         .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
         .map(|(id, p)| {
-            let (normal, golden) = thresholds(p);
+            let (normal, golden) = thresholds_at_speed(p, world.state().game_speed());
             let age = if p.ages.era_score < normal {
                 Age::Dark
             } else if p.ages.era_score < golden {

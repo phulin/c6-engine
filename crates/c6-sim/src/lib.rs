@@ -19,6 +19,7 @@ mod traits;
 pub mod visibility;
 pub mod world;
 
+pub use c6_rules::GameSpeed;
 pub use economy::actions::BuilderAction;
 pub use engine::{
     CityOrder, CombatOrder, Command, CommandError, CommandReport, CultureOrder, DiplomacyOrder,

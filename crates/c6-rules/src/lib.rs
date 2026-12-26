@@ -26,6 +26,8 @@ pub mod modifier;
 pub mod natural;
 mod promotions;
 mod research;
+mod speed;
+pub use speed::GameSpeed;
 pub mod starts;
 mod structures;
 pub mod training;

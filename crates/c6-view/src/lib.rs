@@ -125,6 +125,15 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn game_speed(&self) -> c6_rules::GameSpeed {
+        self.state.game_speed()
+    }
+    pub fn era_thresholds(&self) -> (u32, u32) {
+        progression::ages::thresholds_at_speed(self.player, self.game_speed())
+    }
+    pub fn policy_unlock_cost(&self) -> i64 {
+        progression::policy_unlock_cost(self.rules, self.state, self.actor)
+    }
     pub fn turn(&self) -> u32 {
         self.state.turn()
     }

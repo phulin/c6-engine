@@ -16,8 +16,9 @@ pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};
 
 use crate::progression;
 use crate::runtime::SimRuntime;
-use crate::world::{MatchConfig, generate_game};
+use crate::world::MatchConfig;
 use c6_core::PlayerId;
+use c6_rules::GameSpeed;
 use c6_rules::{CompiledRules, StockIds, stock_rules};
 use c6_state::{DeltaLog, GameState, PlayerKind};
 use std::sync::Arc;
@@ -42,11 +43,20 @@ pub struct Simulator {
 
 impl Simulator {
     pub fn new_stock(cfg: MatchConfig) -> Self {
-        let (rules, stock_ids) = stock_rules();
-        let state = generate_game(rules, stock_ids, cfg);
-        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
-        sim.initialize_match();
-        sim
+        Self::new_stock_at_speed(cfg, GameSpeed::Standard)
+    }
+
+    /// Game speed never overwrites cfg.turn_limit. Use MatchConfig::with_stock_turn_limit
+    /// to select the normal duration for the selected speed.
+    pub fn new_stock_at_speed(cfg: MatchConfig, speed: GameSpeed) -> Self {
+        Self::new_stock_with_options_at_speed(
+            cfg,
+            &[],
+            Default::default(),
+            Default::default(),
+            speed,
+        )
+        .expect("default city-state selection")
     }
 
     /// Assign leaders in major-player order. Unspecified slots use neutral rules.
@@ -71,9 +81,19 @@ impl Simulator {
         minors: crate::CityStateSelection<'_>,
         options: crate::MapOptions,
     ) -> Result<Self, crate::CityStateSelectionError> {
+        Self::new_stock_with_options_at_speed(cfg, leaders, minors, options, GameSpeed::Standard)
+    }
+    pub fn new_stock_with_options_at_speed(
+        cfg: MatchConfig,
+        leaders: &[c6_rules::Leader],
+        minors: crate::CityStateSelection<'_>,
+        options: crate::MapOptions,
+        speed: GameSpeed,
+    ) -> Result<Self, crate::CityStateSelectionError> {
         let (rules, stock_ids) = stock_rules();
-        let state =
-            crate::world::generate_with_options(rules, stock_ids, cfg, leaders, minors, options)?;
+        let state = crate::world::generate_at_speed(
+            rules, stock_ids, cfg, leaders, minors, options, speed,
+        )?;
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
         Ok(sim)
@@ -88,9 +108,26 @@ impl Simulator {
         options: crate::MapOptions,
         teams: &[c6_core::TeamId],
     ) -> Result<Self, TeamMatchError> {
+        Self::new_stock_with_teams_at_speed(
+            cfg,
+            leaders,
+            minors,
+            options,
+            teams,
+            GameSpeed::Standard,
+        )
+    }
+    pub fn new_stock_with_teams_at_speed(
+        cfg: MatchConfig,
+        leaders: &[c6_rules::Leader],
+        minors: crate::CityStateSelection<'_>,
+        options: crate::MapOptions,
+        teams: &[c6_core::TeamId],
+        speed: GameSpeed,
+    ) -> Result<Self, TeamMatchError> {
         let (rules, stock_ids) = stock_rules();
         let mut state =
-            crate::world::generate_with_options(rules, stock_ids, cfg, leaders, minors, options)
+            crate::world::generate_at_speed(rules, stock_ids, cfg, leaders, minors, options, speed)
                 .map_err(TeamMatchError::CityStates)?;
         state
             .world_mut(&mut DeltaLog::new())

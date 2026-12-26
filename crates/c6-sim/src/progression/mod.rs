@@ -136,6 +136,7 @@ fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Civ
         p.repeat_civic()
     }
     p.insert_civic(def.kind);
+    p.set_last_policy_change(None);
     p.set_policy_unlocked_this_turn(true);
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
@@ -464,19 +465,14 @@ pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     cards.retain(|k| policy_available(&p, era, rules.policy(*k)));
     *p.active_policies_mut() = cards;
     if p.active_policies.len() != before {
+        p.set_last_policy_change(None);
         p.set_policy_unlocked_this_turn(true);
         crate::movement::borders::policies(rules, world, actor);
     }
 }
 
-/// Validate a policy card loadout against `actor`'s current government slots.
-pub fn validate_policies(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    policies: &[PolicyKind],
-) -> Result<(), &'static str> {
-    let p = state.players().get(actor).ok_or("unknown player")?;
+fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
+    let actor = p.id;
     let gov = rules.government(p.government);
     let bonus = |channel| {
         crate::modifiers::sum_i32(
@@ -513,6 +509,52 @@ pub fn validate_policies(
     let diplomatic_slots = gov
         .diplomatic_slots
         .saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
+    [
+        military_slots,
+        economic_slots,
+        diplomatic_slots,
+        wildcard_slots,
+    ]
+}
+
+/// Gold in hundredths. XP2 escalates and truncates each speed parameter
+/// separately, then rounds the final price down to a multiple of five.
+pub fn policy_unlock_cost(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+    let Some(p) = state.players().get(actor) else {
+        return 0;
+    };
+    if p.policy_unlocked_this_turn
+        || p.active_policies.len()
+            < policy_slots(rules, state, p)
+                .into_iter()
+                .map(usize::from)
+                .sum::<usize>()
+    {
+        return 0;
+    }
+    let progress = crate::economy::actions::progress_percent(rules, state, actor);
+    let [max, drop, min] = state
+        .game_speed()
+        .policy_costs()
+        .map(|base| i64::from(base) * (100 + 9 * progress) / 100);
+    let elapsed = i64::from(state.turn()) - 1 - p.last_policy_change.map_or(-1, i64::from);
+    (max - elapsed * drop).max(min) / 5 * 500
+}
+
+/// Validate a policy card loadout against `actor`'s current government slots.
+pub fn validate_policies(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    policies: &[PolicyKind],
+) -> Result<(), &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    let [
+        military_slots,
+        economic_slots,
+        diplomatic_slots,
+        wildcard_slots,
+    ] = policy_slots(rules, state, p);
     let mut mil = 0u8;
     let mut eco = 0u8;
     let mut dip = 0u8;

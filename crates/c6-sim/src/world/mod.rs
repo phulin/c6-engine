@@ -105,6 +105,14 @@ pub struct MatchConfig {
     pub turn_limit: u32,
 }
 
+impl MatchConfig {
+    /// Use the stock calendar limit in place of an explicit turn limit.
+    pub fn with_stock_turn_limit(mut self, speed: c6_rules::GameSpeed) -> Self {
+        self.turn_limit = speed.turn_limit();
+        self
+    }
+}
+
 impl Default for MatchConfig {
     fn default() -> Self {
         Self {
@@ -152,15 +160,36 @@ pub fn generate_with_options(
     minors: CityStateSelection<'_>,
     options: MapOptions,
 ) -> Result<GameState, CityStateSelectionError> {
+    generate_at_speed(
+        rules,
+        ids,
+        cfg,
+        leaders,
+        minors,
+        options,
+        Default::default(),
+    )
+}
+
+pub fn generate_at_speed(
+    rules: &CompiledRules,
+    ids: StockIds,
+    cfg: MatchConfig,
+    leaders: &[c6_rules::Leader],
+    minors: CityStateSelection<'_>,
+    options: MapOptions,
+    speed: c6_rules::GameSpeed,
+) -> Result<GameState, CityStateSelectionError> {
     let (width, height, wrap_x) = cfg.profile.dimensions();
     let stock = cfg.profile.stock_selection();
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
-    let mut state = GameState::new(
+    let mut state = GameState::new_at_speed(
         cfg.seed,
         cfg.map_seed,
         cfg.turn_limit,
         board,
         rules.wonders.len(),
+        speed,
     );
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
