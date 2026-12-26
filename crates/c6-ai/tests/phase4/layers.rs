@@ -35,10 +35,16 @@ fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
     );
     sim.execute(A, Command::MoveUnit { unit, to: plot(10) })
         .unwrap();
+    assert!(sim.state().units().get(stack[0]).is_none());
+    let replacement = *sim.state().players().get(A).unwrap().units.last().unwrap();
+    assert_eq!(sim.state().captured_from(replacement), Some(B));
     assert_eq!(
-        stack.map(|id| sim.state().units().get(id).unwrap().owner),
-        [A, B, B, B]
+        sim.state().units().get(replacement).unwrap().kind,
+        ids.builder
     );
+    for &id in &stack[1..] {
+        assert_eq!(sim.state().units().get(id).unwrap().owner, B);
+    }
 }
 
 #[test]

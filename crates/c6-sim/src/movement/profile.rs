@@ -150,7 +150,7 @@ pub(super) struct Occupants {
     friendly: u8,
     neutral: u8,
     hostile: u8,
-    capturable: bool,
+    pub capturable: bool,
 }
 impl Occupants {
     pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool) {
@@ -159,7 +159,7 @@ impl Occupants {
             self.friendly |= bit;
         } else if !war {
             self.neutral |= bit;
-        } else if def.domain == Domain::Air || def.flags.capturable_civilian {
+        } else if def.domain == Domain::Air || def.on_primary_layer() && !def.is_combat() {
             self.capturable = true;
         } else {
             self.hostile |= def.layer_mask();
@@ -182,6 +182,7 @@ pub(super) struct Member {
     pub stack: u8,
     pub religion: Option<c6_core::ReligionId>,
     combat: bool,
+    captures: bool,
     ocean: bool,
     cliffs: bool,
     hills: bool,
@@ -227,6 +228,7 @@ impl Member {
             stack: def.stack_bit(),
             religion: u.religion,
             combat: def.is_combat(),
+            captures: def.can_capture_on_entry(),
             can_embark: p.kind != c6_state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
                     || def.early_embark.is_some_and(|t| p.has_tech(t))),
@@ -304,7 +306,7 @@ impl Member {
         let mask = self.stack;
         if self.blocked_district(guarded)
             || occupants.hostile & mask != 0
-            || occupants.capturable && !self.combat && mask & UnitDef::PRIMARY != 0
+            || occupants.capturable && !self.captures && mask & UnitDef::PRIMARY != 0
             || occupants.neutral & mask != 0
         {
             return Err(MoveError::BlockedByEnemy);
@@ -497,7 +499,16 @@ impl UnitMoveProfile {
         }
     }
     #[inline]
+    fn group_edge(&self, mut edge: Edge) -> Edge {
+        if edge.occupants.capturable && (self.lead.captures || self.partners().any(|m| m.captures))
+        {
+            edge.occupants.capturable = false;
+        }
+        edge
+    }
+
     pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
+        let edge = self.group_edge(edge);
         let Ok(_) = self.lead.entry(edge, embarked, true) else {
             return false;
         };
@@ -514,6 +525,7 @@ impl UnitMoveProfile {
 
     #[inline]
     pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
+        let edge = self.group_edge(edge);
         let mut step = self.lead.step(edge, embarked, true).ok()?;
         for partner in self.partners() {
             let other = partner

@@ -1,0 +1,135 @@
+//! XP2 melee advance charges a formation edge. A stalled attack against a
+//! unit charges only the attacker. Defensible districts charge the group.
+use super::{AttackPlan, CombatTarget};
+use crate::{SimRuntime, movement};
+use c6_core::MovementPoints;
+use c6_rules::{AttackMode, CompiledRules, Domain};
+use c6_state::{GameState, WorldMut};
+
+#[derive(Clone, Copy)]
+pub(super) struct Advance {
+    order: AttackPlan,
+    cost: MovementPoints,
+    legal: bool,
+}
+impl Advance {
+    pub fn new(r: &CompiledRules, s: &GameState, rt: &SimRuntime, order: AttackPlan) -> Self {
+        let (cost, legal) = if order.mode == AttackMode::Melee {
+            movement::combat_edge(r, s, rt, order.attacker, order.target_plot)
+        } else {
+            (MovementPoints::ZERO, false)
+        };
+        Self { order, cost, legal }
+    }
+    pub fn resolve(
+        self,
+        r: &CompiledRules,
+        w: &mut WorldMut<'_>,
+        rt: &SimRuntime,
+        victory: bool,
+    ) -> bool {
+        let AttackPlan {
+            attacker,
+            target_plot: to,
+            target,
+            mode,
+            ..
+        } = self.order;
+        if mode != AttackMode::Melee {
+            return false;
+        }
+        let Some(u) = w.state().units().get(attacker) else {
+            return false;
+        };
+        let owner = u.owner;
+        let group = w.state().escort_group(attacker);
+        let defending = rt
+            .units_at(to)
+            .filter_map(|id| w.state().units().get(id))
+            .any(|v| {
+                let d = r.unit(v.kind);
+                v.plot == to
+                    && w.state().is_at_war(owner, v.owner)
+                    && d.domain != Domain::Air
+                    && d.on_primary_layer()
+                    && d.is_combat()
+            });
+        let advance = victory
+            && self.legal
+            && !defending
+            && super::district::target(r, w.state(), owner, to).is_none();
+        if advance {
+            movement::capture::clear(r, w, rt, attacker, to);
+            let u = w.state().units().get(attacker).unwrap();
+            let zoc = movement::is_in_enemy_zoc(r, w.state(), rt, attacker, to, false);
+            let plan = movement::StepPlan {
+                unit: attacker,
+                from: u.plot,
+                to,
+                cost: self.cost,
+                parked: false,
+                next_embarked: false,
+                triggers_zoc: zoc,
+                exit_cost: MovementPoints::ZERO,
+            };
+            movement::move_and_spend(r, w, plan);
+            if crate::world::barbarians::enter_camp(r, w, to, attacker) {
+                w.report_camp_cleared(owner, to);
+            }
+            return movement::villages::enter(r, w, to, attacker);
+        }
+        for id in group.members() {
+            if id == attacker || !matches!(target, CombatTarget::Unit(_)) {
+                w.edit_unit(id, |u| u.movement = u.movement.spend(self.cost));
+            }
+        }
+        false
+    }
+}
+
+/// AttackInto handles a civilian before normal combat. It attempts a normal
+/// move after capture and never consumes an attack or awards combat XP.
+pub(super) fn civilian(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    order: AttackPlan,
+    id: c6_core::UnitId,
+    attacker_strength: i32,
+) -> super::CombatOutcome {
+    let attacker = order.attacker;
+    let owner = w.state().units().get(attacker).unwrap().owner;
+    w.edit_unit(attacker, |u| {
+        u.fortified_turns = 0;
+        u.standing_order = c6_state::StandingOrder::None;
+    });
+    let captive = movement::capture::resolve(r, w, rt, attacker, id, None);
+    let killed = captive.is_none() && w.state().units().get(id).is_none();
+    let to = order.target_plot;
+    let mut claimed_village = false;
+    if !rt
+        .units_at(to)
+        .filter_map(|i| w.state().units().get(i))
+        .any(|v| {
+            v.plot == to && w.state().is_at_war(owner, v.owner) && r.unit(v.kind).on_primary_layer()
+        })
+        && let Ok(step) = movement::prepare_step(r, w.state(), rt, owner, attacker, to)
+    {
+        let outcome = movement::apply_step(r, w, rt, step);
+        if outcome.cleared_camp {
+            w.report_camp_cleared(owner, to);
+        }
+        claimed_village = outcome.claimed_village;
+    }
+    super::CombatOutcome {
+        attacker_strength,
+        defender_strength: 0,
+        defender_damage: 0,
+        attacker_damage: 0,
+        wall_damage: 0,
+        defender_killed: killed,
+        attacker_killed: false,
+        claimed_village,
+        city_captured: None,
+    }
+}

@@ -71,7 +71,10 @@ fn melee_breaks_a_fort_after_ranged_depletion_and_captures_its_occupants() {
             .has_operating_building(ids.barracks)
     );
     assert!(s.units().get(guard).is_none());
-    assert_eq!(s.units().get(civilian).unwrap().owner, A);
+    assert!(s.units().get(civilian).is_none());
+    let new = *s.players().get(A).unwrap().units.last().unwrap();
+    assert_eq!(s.captured_from(new), Some(B));
+    assert_eq!(s.units().get(new).unwrap().kind, ids.builder);
     let u = s.units().get(soldier).unwrap();
     assert_eq!((u.plot, u.xp), (plot(6), 3));
     assert_eq!(s.cities().get(city).unwrap().owner, B);

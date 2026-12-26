@@ -343,3 +343,229 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
         assert_eq!(game.state().units().get(id).unwrap().plot, plot(4));
     }
 }
+
+#[test]
+fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
+    let ids = stock_rules().1;
+    for compatible in [true, false] {
+        let (mut sim, (guard, charge, captive)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 19);
+            w.set_war(A, B, true);
+            let guard = spawn(w, A, ids.warrior, 7);
+            let charge = spawn(
+                w,
+                A,
+                if compatible {
+                    ids.battering_ram
+                } else {
+                    ids.settler
+                },
+                7,
+            );
+            w.link_escort(charge, guard);
+            let captive = spawn(w, B, ids.builder, 8);
+            w.edit_unit(captive, |u| {
+                u.hp = 66;
+                u.charges = 1;
+                u.xp = 17;
+            });
+            w.edit_unit_grants(captive, |g| g.experience_percent = 50);
+            (guard, charge, captive)
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        for id in [guard, charge] {
+            assert!(v.can_step(id, plot(8)));
+            assert!(v.spatial_queries().route(id, plot(8)).is_some());
+        }
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: charge,
+                to: plot(8),
+            },
+        )
+        .unwrap();
+        assert_group(&sim, &[charge, guard]);
+        let s = sim.state();
+        assert!(s.units().get(captive).is_none());
+        assert_eq!(s.unit_grants(captive), Default::default());
+        let replacement = s.units().iter().find(|(_, v)| v.kind == ids.builder);
+        assert_eq!(replacement.is_some(), compatible);
+        if let Some((id, v)) = replacement {
+            assert_eq!(s.captured_from(id), Some(B));
+            assert_eq!(
+                (v.plot, v.owner, v.hp, v.charges, v.xp),
+                (plot(8), A, 66, 1, 0)
+            );
+            assert_eq!(s.unit_grants(id), Default::default());
+            assert!(v.movement.is_zero() && v.acted_this_turn && v.escort.is_none());
+            assert!(s.arrival_order(guard) < s.arrival_order(id));
+        }
+    }
+}
+
+#[test]
+fn melee_places_the_whole_group_after_resolving_garrison_and_clears_lost_levy() {
+    let ids = stock_rules().1;
+    for city in [true, false] {
+        let (mut sim, (guard, charge, target, captive)) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 19);
+                found(w, C, 14);
+                w.set_war(A, B, true);
+                if city {
+                    let c = found(w, B, 8);
+                    w.edit_city(c, |v| v.hp = 1);
+                }
+                let guard = spawn(w, A, ids.warrior, 7);
+                let charge = spawn(w, A, ids.battering_ram, 7);
+                w.link_escort(charge, guard);
+                let target = spawn(w, B, ids.warrior, 8);
+                w.edit_unit(target, |u| u.hp = 1);
+                w.add_levy(c6_state::diplomacy::Levy {
+                    city_state: C,
+                    commander: B,
+                    expires: 30,
+                    units: vec![target],
+                });
+                let captive = spawn(w, B, ids.builder, 8);
+                w.link_escort(target, captive);
+                (guard, charge, target, captive)
+            },
+        );
+        attack(&mut sim, guard, 8);
+        assert_group(&sim, &[charge, guard]);
+        let s = sim.state();
+        for id in [guard, charge] {
+            let u = s.units().get(id).unwrap();
+            assert_eq!(u.plot, plot(8));
+            assert!(u.movement.is_zero() && u.has_moved);
+        }
+        assert!(!s.diplomacy().is_levied(target));
+        assert!(s.units().get(target).is_none());
+        assert!(s.units().get(captive).is_none());
+        assert!(!s.units().iter().any(|(_, v)| v.kind == ids.builder));
+        assert!(s.units().get(guard).unwrap().xp > 0);
+        assert_eq!(s.units().get(charge).unwrap().xp, 0);
+    }
+}
+
+#[test]
+fn a_solo_melee_victor_can_capture_a_second_occupant_but_civilians_do_not_spend_attacks() {
+    let ids = stock_rules().1;
+    for defended in [true, false] {
+        let (mut sim, (guard, captive)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 19);
+            w.set_war(A, B, true);
+            if defended {
+                let target = spawn(w, B, ids.warrior, 8);
+                w.edit_unit(target, |u| u.hp = 1);
+            }
+            (spawn(w, A, ids.warrior, 7), spawn(w, B, ids.builder, 8))
+        });
+        attack(&mut sim, guard, 8);
+        let s = sim.state();
+        assert!(s.units().get(captive).is_none());
+        let replacement = *s.players().get(A).unwrap().units.last().unwrap();
+        assert_eq!(s.captured_from(replacement), Some(B));
+        let u = s.units().get(guard).unwrap();
+        assert_eq!(u.plot, plot(8));
+        assert_eq!(u.attacks_remaining, u8::from(!defended));
+        assert_eq!(
+            u.movement,
+            if defended {
+                MovementPoints::ZERO
+            } else {
+                MovementPoints::ONE
+            }
+        );
+        assert_eq!(u.xp > 0, defended);
+    }
+}
+
+#[test]
+fn remaining_attacks_preserve_independent_pools_until_the_last_shot() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 19);
+        w.set_war(A, B, true);
+        let guard = spawn(w, A, ids.archer, 7);
+        let charge = spawn(w, A, ids.builder, 7);
+        w.edit_unit(guard, |u| u.attacks_remaining = 2);
+        w.edit_unit(charge, |u| u.movement = MovementPoints::ONE);
+        w.link_escort(charge, guard);
+        spawn(w, B, ids.infantry, 9);
+        (guard, charge)
+    });
+    for last in [false, true] {
+        sim.execute(
+            A,
+            Command::Attack {
+                attacker: guard,
+                plot: plot(9),
+                mode: AttackMode::Ranged,
+            },
+        )
+        .unwrap();
+        assert_group(&sim, &[charge, guard]);
+        let pools = [guard, charge].map(|id| sim.state().units().get(id).unwrap().movement);
+        assert_eq!(
+            pools,
+            if last {
+                [MovementPoints::ZERO; 2]
+            } else {
+                [MovementPoints::from_whole(2), MovementPoints::ONE]
+            }
+        );
+    }
+}
+
+#[test]
+fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() {
+    let (rules, ids) = stock_rules();
+    for retreat in [true, false] {
+        let kind = rules
+            .units
+            .iter()
+            .find(|d| {
+                d.key
+                    == if retreat {
+                        "naturalist"
+                    } else {
+                        "military_engineer"
+                    }
+            })
+            .unwrap()
+            .kind;
+        let (mut sim, (guard, target)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 19);
+            w.set_war(A, B, true);
+            (spawn(w, A, ids.warrior, 7), spawn(w, B, kind, 8))
+        });
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: guard,
+                to: plot(8),
+            },
+        )
+        .unwrap();
+        let s = sim.state();
+        if retreat {
+            let u = s.units().get(target).unwrap();
+            assert_eq!(
+                (u.plot, u.owner, u.movement),
+                (plot(19), B, MovementPoints::ZERO)
+            );
+        } else {
+            assert!(!s.units().iter().any(|(_, u)| u.kind == kind));
+        }
+        sim.runtime().verify_matches_rebuild(s).unwrap();
+    }
+}

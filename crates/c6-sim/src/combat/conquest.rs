@@ -1,7 +1,7 @@
 //! XP2 melee overkill, city-center destruction and transfer.
 use crate::{SimRuntime, economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::CompiledRules;
 use c6_state::{PendingCapture, PlayerKind, WorldMut};
 
 /// Compare overkill before applying the non-major raze protection.
@@ -33,7 +33,6 @@ pub(super) fn take_city(
     let u = w.state().units().get(attacker)?;
     let owner = u.owner;
     let major = w.state().players().get(owner)?.kind == PlayerKind::Major;
-    let advance = major || rules.unit(u.kind).domain != Domain::Sea;
     let c = w.state().cities().get(city)?;
     let plot = c.plot;
     let previous_owner = c.owner;
@@ -83,10 +82,6 @@ pub(super) fn take_city(
         crate::combat::air::evacuate_city(rules, w, city);
         w.remove_city(city);
     }
-    if advance {
-        w.move_unit(attacker, plot);
-        crate::visibility::scout_discoveries(rules, w, attacker);
-    }
     major.then_some(city)
 }
 
@@ -126,13 +121,8 @@ fn clear_garrison(
             continue;
         };
         let def = r.unit(u.kind);
-        if def.great_person
-            && let Some(plan) =
-                crate::movement::transfer::retreat_excluding(r, w.state(), rt, &u, offlimits)
-        {
-            plan.apply(w);
-        } else if def.flags.capturable_civilian {
-            crate::movement::capture_civilian(w, attacker, id);
+        if def.retreats_when_captured() || def.flags.capturable_civilian {
+            crate::movement::capture::resolve(r, w, rt, attacker, id, offlimits);
         } else {
             if def.religious_strength > 0 {
                 super::theology::impact(r, w, None, &u);
@@ -180,20 +170,6 @@ pub(super) fn take_district(
     clear_garrison(r, w, rt, attacker, d.plot, owner, None);
     destroy_buildings(r, w, d.city, d.plot);
     w.edit_district(id, |d| d.pillaged = true);
-    let unit = w.state().units().get(attacker).unwrap();
-    let actor = unit.owner;
-    let def = r.unit(unit.kind);
-    if def.ranged <= def.melee
-        && def.bombard <= def.melee
-        && !rt.units_at(d.plot).any(|id| {
-            w.state().units().get(id).is_some_and(|other| {
-                w.state().is_at_war(actor, other.owner) && r.unit(other.kind).on_primary_layer()
-            })
-        })
-    {
-        w.move_unit(attacker, d.plot);
-        crate::visibility::scout_discoveries(r, w, attacker);
-    }
 }
 
 #[test]

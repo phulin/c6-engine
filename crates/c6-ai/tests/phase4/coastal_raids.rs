@@ -518,3 +518,26 @@ fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer()
     );
     assert_eq!(sim.state().tribes()[tribe.index()].rampage_target, Some(B));
 }
+
+#[test]
+fn a_linked_raider_cannot_add_a_builder_from_a_different_location() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, builder, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        w.set_war(A, B, true);
+        let unit = ship(w, "ottoman_barbary_corsair");
+        let guard = spawn(w, A, ids.warrior, 8);
+        w.edit_unit(guard, |u| u.embarked = true);
+        w.link_escort(unit, guard);
+        let builder = spawn(w, B, ids.builder, 9);
+        (unit, builder, guard)
+    });
+    sim.execute(A, raid(unit, 9)).unwrap();
+    let s = sim.state();
+    assert_eq!(s.units().get(builder).unwrap().owner, B);
+    assert_eq!(
+        s.escort_group(unit).members().collect::<Vec<_>>(),
+        [unit, guard]
+    );
+}

@@ -419,6 +419,22 @@ impl UnitDef {
         }
     }
 
+    /// CanCapture defaults to true for support units and Rock Bands.
+    pub fn can_capture_on_entry(&self) -> bool {
+        self.on_primary_layer()
+            && self.domain != Domain::Air
+            && (self.formation != FormationClass::Civilian
+                || self.promotion_class == UnitClass::RockBand)
+    }
+
+    /// Stock primary-layer civilians outside UnitCaptures have
+    /// CanRetreatWhenCaptured (including Rock Bands and Archaeologists).
+    pub fn retreats_when_captured(&self) -> bool {
+        self.on_primary_layer()
+            && self.formation == FormationClass::Civilian
+            && !self.flags.capturable_civilian
+    }
+
     /// Placement uses separate layers for traders, spies and religious units.
     pub fn on_primary_layer(&self) -> bool {
         self.stack_bit() & Self::PRIMARY != 0

@@ -2,6 +2,7 @@
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
 pub(crate) mod borders;
+pub(crate) mod capture;
 mod escorts;
 pub use escorts::can_escort;
 pub(crate) use escorts::{Cursor, formation_cursor};
@@ -287,6 +288,14 @@ fn group_step(
             );
         }
     }
+    if occupants.capturable
+        && state.escort_group(unit_id).members().any(|id| {
+            let d = rules.unit(state.units().get(id).unwrap().kind);
+            (!parked || d.domain != Domain::Sea) && d.can_capture_on_entry()
+        })
+    {
+        occupants.capturable = false;
+    }
     let edge = Edge {
         from: TileNav::live(rules, state, from),
         to: TileNav::live(rules, state, to),
@@ -507,17 +516,6 @@ pub struct StepOutcome {
     pub claimed_village: bool,
 }
 
-pub(crate) fn capture_civilian(world: &mut WorldMut<'_>, captor: UnitId, captive: UnitId) {
-    let u = world.state().units().get(captor).expect("validated captor");
-    let (owner, tribe) = (u.owner, u.tribe);
-    world.transfer_unit(captive, owner);
-    world.edit_unit(captive, |u| {
-        u.tribe = tribe;
-        u.movement = MovementPoints::ZERO;
-        u.standing_order = StandingOrder::None;
-    });
-}
-
 pub fn apply_step(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -537,35 +535,11 @@ pub fn apply_step(
             world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
         }
     }
-    let mover = world
-        .state()
-        .units()
-        .get(plan.unit)
-        .expect("validated mover");
-    let actor = mover.owner;
-    let mut outcome = StepOutcome::default();
-
-    // Other layers can share a plot without occupying it militarily.
-    if rules.unit(mover.kind).on_primary_layer() {
-        for id in runtime.units_at(plan.to) {
-            let Some(other) = world.state().units().get(id) else {
-                continue;
-            };
-            if !world.state().is_at_war(actor, other.owner) {
-                continue;
-            }
-            let def = rules.unit(other.kind);
-            if def.flags.capturable_civilian {
-                capture_civilian(world, plan.unit, id);
-                outcome.captured_civilians.push(id);
-            } else if def.domain == Domain::Air {
-                // Grounded aircraft cannot hold their base against occupation.
-                world.remove_unit(id);
-            }
-        }
-    }
     move_and_spend(rules, world, plan);
-
+    let mut outcome = StepOutcome {
+        captured_civilians: capture::clear(rules, world, runtime, plan.unit, plan.to),
+        ..Default::default()
+    };
     outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
     outcome.claimed_village = villages::enter(rules, world, plan.to, plan.unit);
     outcome
@@ -662,4 +636,50 @@ pub(crate) fn melee_approach(
         dir as usize,
         u.embarked,
     )
+}
+
+/// Melee resolution computes movement cost before the defender is removed.
+/// Hostile occupants and defensive districts are resolved by combat. Other
+/// entry restrictions still decide whether the whole group can advance.
+pub(crate) fn combat_edge(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    id: UnitId,
+    to: PlotId,
+) -> (MovementPoints, bool) {
+    use profile::{Edge, Member, Occupants, TileNav};
+    let u = s.units().get(id).unwrap();
+    let mut occupants = Occupants::default();
+    for other in rt.units_at(to).filter_map(|id| s.units().get(id)) {
+        if !s.is_at_war(u.owner, other.owner) {
+            occupants.add(r.unit(other.kind), u.owner == other.owner, false);
+        }
+    }
+    let edge = Edge {
+        from: TileNav::live(r, s, u.plot),
+        to: TileNav::live(r, s, to),
+        dir: s
+            .board()
+            .geometry()
+            .direction_between(u.plot, to)
+            .expect("adjacent melee") as usize,
+        closed: false,
+        owner: s.board().owner(to),
+        guarded: None,
+        occupants,
+    };
+    let mut cost = MovementPoints::ZERO;
+    let mut legal = true;
+    for member in s.escort_group(id).members() {
+        let unit = s.units().get(member).unwrap();
+        let m = Member::resolve(r, s, unit).unwrap();
+        legal &= !occupants.conflict(m.stack);
+        if let Ok(step) = m.step(edge, unit.embarked, true) {
+            cost = cost.max(step.cost);
+        } else {
+            legal = false;
+        }
+    }
+    (cost, legal)
 }

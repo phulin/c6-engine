@@ -238,6 +238,9 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
             let plan = movement::prepare_step(r, &s, &rt, BARB, unit, p).unwrap();
             movement::apply_step(r, &mut s.world_mut(&mut log), &rt, plan);
         }
+        assert!(s.units().get(captive).is_none());
+        let captive = *s.players().get(BARB).unwrap().units.last().unwrap();
+        assert_eq!(s.captured_from(captive), Some(major));
         let u = s.units().get(captive).unwrap();
         assert_eq!((u.owner, u.tribe), (BARB, Some(ID)));
         assert!(u.movement.is_zero());

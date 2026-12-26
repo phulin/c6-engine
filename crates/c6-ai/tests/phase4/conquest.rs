@@ -406,3 +406,38 @@ fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
         );
     }
 }
+
+#[test]
+fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links() {
+    let (mut sim, city) = pending(WarCause::Formal, |_, _, _| {});
+    resolve(&mut sim, city, Choice::Keep);
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let guard = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.plot == plot(8) && u.owner == A)
+        .unwrap()
+        .0;
+    let builder = spawn(&mut w, A, stock_rules().1.builder, 8);
+    let ram = spawn(&mut w, A, stock_rules().1.battering_ram, 8);
+    w.link_escort(ram, guard);
+    w.link_escort(ram, builder);
+    let sim = reload(&Simulator::from_snapshot(s), A, 11);
+    let mut t = terms(&sim);
+    t.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
+    let settled = agree(sim, t);
+    let s = settled.state();
+    let p = s.units().get(guard).unwrap().plot;
+    assert_ne!(s.board().city_owner(p), Some(city));
+    assert_eq!(
+        s.escort_group(guard).members().collect::<Vec<_>>(),
+        [ram, guard, builder]
+    );
+    for id in [ram, builder] {
+        assert_eq!(s.units().get(id).unwrap().plot, p);
+    }
+    settled.runtime().verify_matches_rebuild(s).unwrap();
+}

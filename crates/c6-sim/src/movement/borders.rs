@@ -96,17 +96,26 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, zone: Exclusion) {
         );
         return;
     }
-    if def.flags.spy
-        || def.flags.is_trader
-        || (u.escort.is_some() && s.escort_group(id).first() != id)
+    if def.flags.spy || def.flags.is_trader {
+        return;
+    }
+    // Validate in formation order. Expulsion on transfer visits the plot's
+    // occupants in arrival order and removes just the current unit on failure.
+    // Re-evaluate the survivors, even when their old captain was visited last.
+    let group = s.escort_group(id);
+    let must_leave = !matches!(zone, Exclusion::Flipped(_) | Exclusion::Tile(_))
+        && group
+            .members()
+            .any(|m| !exempt(r.unit(s.units().get(m).unwrap().kind)));
+    if !must_leave
+        && group
+            .members()
+            .all(|m| placement::legal_here(r, s, s.units().get(m).unwrap()))
     {
         return;
     }
-    let must_leave = !exempt(def) && !matches!(zone, Exclusion::Flipped(_) | Exclusion::Tile(_));
-    if !must_leave && placement::legal_here(r, s, u) {
-        return;
-    }
-    if let Some(dest) = placement::alternate(r, s, u, |p| must_leave && zone.contains(s, p)) {
+    let captain = s.units().get(group.first()).unwrap();
+    if let Some(dest) = placement::alternate(r, s, captain, |p| must_leave && zone.contains(s, p)) {
         placement::relocate(r, w, id, dest);
     } else if matches!(zone, Exclusion::Transferred(_) | Exclusion::Flipped(_)) {
         w.remove_unit(id);

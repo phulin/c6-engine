@@ -89,10 +89,12 @@ pub(crate) fn prepare(
         }
         if od.formation == FormationClass::Support {
             Target::Destroy(id)
-        } else if od.flags.capturable_civilian {
+        } else if od.flags.capturable_civilian && movement::capture::compatible(r, s, unit, id) {
             Target::Capture(id)
-        } else {
+        } else if od.retreats_when_captured() {
             Target::Retreat(movement::transfer::retreat(r, s, rt, other))
+        } else {
+            Target::Retreat(None)
         }
     } else {
         raidable_tile(r, s, player, unit, plot, cost)?
@@ -149,23 +151,8 @@ impl Plan {
         } = self;
         match target {
             Target::Capture(id) => {
-                // TryCaptureUnit creates a new unit on the shore. The old
-                // instance passed back to the operation is already dying.
-                let previous = w.remove_unit(id).expect("validated captive");
-                let ship = w.state().units().get(unit).expect("validated raider");
-                let replacement =
-                    crate::world::spawn_unit(r, w, player, previous.kind, plot, ship.tribe);
-                w.record_capture(replacement, previous.owner);
-                activate_site(r, w, plot, Some(replacement));
-                w.edit_unit(replacement, |u| {
-                    if previous.charges > 0 {
-                        u.charges = previous.charges;
-                    }
-                    u.hp = previous.hp;
-                    u.embarked = previous.embarked;
-                    u.religion = previous.religion;
-                    u.movement = MovementPoints::ZERO;
-                    u.acted_this_turn = true;
+                movement::capture::replace(r, w, unit, id, |w, new| {
+                    activate_site(r, w, plot, Some(new));
                 });
             }
             Target::Destroy(id) => {

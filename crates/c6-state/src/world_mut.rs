@@ -323,6 +323,21 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
+        let unit = self.remove_for_replacement(id)?;
+        for levy in &mut self.state.diplomacy.levies {
+            if let Some(pos) = levy.units.iter().position(|u| *u == id) {
+                levy.units.remove(pos);
+                self.deltas.push(Delta::DiplomacyChanged {
+                    a: levy.commander,
+                    b: levy.city_state,
+                });
+            }
+        }
+        Some(unit)
+    }
+
+    /// Only a same-owner upgrade carries a levy contract to the new ID.
+    pub fn remove_for_replacement(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
         self.clear_unit_grants(id);

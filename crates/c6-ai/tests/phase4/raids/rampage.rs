@@ -98,7 +98,12 @@ fn an_undefended_civilian_is_captured_by_movement() {
         }
     );
     sim.execute(C, cmd).unwrap();
-    assert_eq!(sim.state().units().get(unit).unwrap().owner, C);
+    assert!(sim.state().units().get(unit).is_none());
+    let replacement = *sim.state().players().get(C).unwrap().units.last().unwrap();
+    assert_eq!(sim.state().captured_from(replacement), Some(A));
+    let captive = sim.state().units().get(replacement).unwrap();
+    assert_eq!(captive.kind, ids.builder);
+    assert_eq!(captive.tribe, sim.state().units().get(scout).unwrap().tribe);
 }
 
 #[test]

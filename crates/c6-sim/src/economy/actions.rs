@@ -144,7 +144,9 @@ pub fn apply_upgrade(
     let grants = world.state().unit_grants(plan.unit);
     let base = world.state().flight(plan.unit).map(|flight| flight.base);
     let original = world.state().captured_from(plan.unit);
-    let old = world.remove_unit(plan.unit).expect("validated upgrade");
+    let old = world
+        .remove_for_replacement(plan.unit)
+        .expect("validated upgrade");
     let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
     world.edit_unit(id, |u| {
         u.embarked = old.embarked;

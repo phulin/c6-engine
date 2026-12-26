@@ -4,6 +4,7 @@
 //! Forecasts and execution share strength and damage calculations, retaining
 //! Q8 precision for air strikes.
 
+mod advance;
 pub mod air;
 mod conquest;
 mod experience;
@@ -427,15 +428,23 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
         if stationary && u.has_moved {
             u.attacks_remaining = 0;
         }
-        u.movement = if move_after || u.attacks_remaining > 0 {
-            u.movement.spend(MovementPoints::ONE)
-        } else {
-            MovementPoints::ZERO
-        };
         u.acted_this_turn = true;
         u.fortified_turns = 0;
         u.standing_order = StandingOrder::None;
     });
+    if !move_after
+        && world
+            .state()
+            .units()
+            .get(attacker)
+            .unwrap()
+            .attacks_remaining
+            == 0
+    {
+        for id in world.state().escort_group(attacker).members() {
+            world.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+        }
+    }
 }
 
 pub fn apply_unit_attack(
@@ -478,49 +487,28 @@ pub fn apply_unit_attack(
         // An air pillage sets the location but has no defending combat member.
         CombatTarget::Location(_) => None,
     };
-    let mut claimed_village = false;
+    let mut victory = false;
+    let advance = advance::Advance::new(rules, world.state(), runtime, plan);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
 
-    spend_attack(rules, world, plan.attacker);
     match plan.target {
         CombatTarget::Unit(def_id) => {
-            let is_capturable = world
-                .state()
-                .units()
-                .get(def_id)
-                .is_some_and(|u| rules.unit(u.kind).flags.capturable_civilian);
-            if is_capturable && plan.mode == AttackMode::Melee {
-                crate::movement::capture_civilian(world, plan.attacker, def_id);
-                world.move_unit(plan.attacker, plan.target_plot);
-                crate::visibility::scout_discoveries(rules, world, plan.attacker);
-                if crate::world::barbarians::enter_camp(
+            if plan.mode == AttackMode::Melee
+                && !rules
+                    .unit(world.state().units().get(def_id).unwrap().kind)
+                    .is_combat()
+            {
+                return advance::civilian(
                     rules,
                     world,
-                    plan.target_plot,
-                    plan.attacker,
-                ) {
-                    world.report_camp_cleared(attacker_owner, plan.target_plot);
-                }
-                return CombatOutcome {
-                    attacker_strength: nums.attacker_strength,
-                    defender_strength: 0,
-                    defender_damage: 0,
-                    attacker_damage: 0,
-                    wall_damage: 0,
-                    defender_killed: false,
-                    attacker_killed: false,
-                    claimed_village: crate::movement::villages::enter(
-                        rules,
-                        world,
-                        plan.target_plot,
-                        plan.attacker,
-                    ),
-                    city_captured: None,
-                };
+                    runtime,
+                    plan,
+                    def_id,
+                    nums.attacker_strength,
+                );
             }
-
             if let Some(defender) = world.state().units().get(def_id) {
                 world.observe_armies(defender.owner, &[plan.attacker], false);
             }
@@ -667,34 +655,7 @@ pub fn apply_unit_attack(
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }
-            // Melee victor advances into cleared plot (if no other enemies remain).
-            if plan.mode == AttackMode::Melee && defender_killed && !attacker_killed {
-                let remaining_enemy = runtime.units_at(plan.target_plot).any(|uid| {
-                    uid != def_id
-                        && world.state().units().get(uid).is_some_and(|u| {
-                            world.state().is_at_war(attacker_owner, u.owner)
-                                && rules.unit(u.kind).is_combat()
-                        })
-                });
-                if !remaining_enemy && world.state().city_at_plot(plan.target_plot).is_none() {
-                    world.move_unit(plan.attacker, plan.target_plot);
-                    crate::visibility::scout_discoveries(rules, world, plan.attacker);
-                    claimed_village = crate::movement::villages::enter(
-                        rules,
-                        world,
-                        plan.target_plot,
-                        plan.attacker,
-                    );
-                    if crate::world::barbarians::enter_camp(
-                        rules,
-                        world,
-                        plan.target_plot,
-                        plan.attacker,
-                    ) {
-                        world.report_camp_cleared(attacker_owner, plan.target_plot);
-                    }
-                }
-            }
+            victory = defender_killed;
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot).unwrap();
@@ -775,6 +736,7 @@ pub fn apply_unit_attack(
                 && let CombatTarget::District(id) = plan.target
             {
                 conquest::take_district(rules, world, runtime, plan.attacker, id);
+                victory = true;
             }
             if plan.mode == AttackMode::Melee
                 && !attacker_killed
@@ -782,10 +744,19 @@ pub fn apply_unit_attack(
                 && world.state().cities().get(city_id).unwrap().hp <= 0
             {
                 city_captured = conquest::take_city(rules, world, runtime, plan.attacker, city_id);
+                victory = city_captured.is_some()
+                    || rules
+                        .unit(world.state().units().get(plan.attacker).unwrap().kind)
+                        .domain
+                        != Domain::Sea;
             }
         }
     }
 
+    let claimed_village = advance.resolve(rules, world, runtime, victory);
+    if !attacker_killed {
+        spend_attack(rules, world, plan.attacker);
+    }
     if let Some(defender) = opponent {
         crate::progression::archaeology::battle(
             world,
