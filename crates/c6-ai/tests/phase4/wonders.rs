@@ -100,3 +100,63 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
         )
     );
 }
+#[test]
+fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_centers_within_six() {
+    let (r, i) = stock_rules();
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "jebel_barkal")
+        .unwrap()
+        .kind;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let near = found(w, A, 9);
+        let far = found(w, A, 14);
+        let enemy = found(w, B, 6);
+        let item = ProductionItem::Wonder {
+            kind,
+            plot: plot(3),
+        };
+        w.set_terrain(plot(3), Terrain::Desert, true);
+        assert!(economy::can_produce(r, w.state(), city, item).is_err());
+        w.player_mut(A).unwrap().insert_tech(i.iron_working);
+        for (t, hills, legal) in [
+            (Terrain::Grassland, true, false),
+            (Terrain::Desert, false, false),
+            (Terrain::Desert, true, true),
+        ] {
+            w.set_terrain(plot(3), t, hills);
+            assert_eq!(
+                economy::can_produce(r, w.state(), city, item).is_ok(),
+                legal
+            );
+        }
+        economy::complete_item(r, w, &SimRuntime::rebuild(w.state()), city, item);
+        for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
+            assert_eq!(
+                c6_sim::modifiers::sum_yields(
+                    r,
+                    w.state(),
+                    TargetKind::City,
+                    Channel::YieldFlat,
+                    &EvalContext::for_city(owner, c)
+                )
+                .faith,
+                faith
+            );
+        }
+        for stock in [6, 12] {
+            economy::collect_strategic_resources(r, w, A);
+            economy::collect_strategic_resources(r, w, B);
+            assert_eq!(
+                w.state().players().get(A).unwrap().strategic_stock[i.iron.index()],
+                stock
+            );
+            assert_eq!(
+                w.state().players().get(B).unwrap().strategic_stock[i.iron.index()],
+                0
+            );
+        }
+    });
+}

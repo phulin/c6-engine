@@ -577,7 +577,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             rules.buildings.len(),
             rules.wonders.len()
         ),
-        (30, 78, 47)
+        (30, 78, 48)
     );
     let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -950,6 +950,8 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
 mod archaeology;
 #[path = "phase4/boosts.rs"]
 mod boosts;
+#[path = "phase4/citizens.rs"]
+mod citizens;
 #[path = "phase4/city_transfer.rs"]
 mod city_transfer;
 #[path = "phase4/collections.rs"]
@@ -960,6 +962,8 @@ mod dedications;
 mod district_cost;
 #[path = "phase4/dominance.rs"]
 mod dominance;
+#[path = "phase4/engineering.rs"]
+mod engineering;
 #[path = "phase4/escorts.rs"]
 mod escorts;
 #[path = "phase4/exchanges.rs"]
@@ -994,9 +998,3 @@ mod upgrades;
 mod war_agreements;
 #[path = "phase4/wonder_sites.rs"]
 mod wonder_sites;
-
-#[path = "phase4/engineering.rs"]
-mod engineering;
-
-#[path = "phase4/citizens.rs"]
-mod citizens;

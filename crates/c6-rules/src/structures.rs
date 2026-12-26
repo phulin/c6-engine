@@ -548,6 +548,7 @@ pub(crate) fn install(r: &mut Ruleset) {
 
     wonder!("halicarnassus_mausoleum", "Mausoleum at Halicarnassus", Civic("defensive_tactics"), 400, 0, 0, Yields::ZERO, false, false, false, "harbor", "", "", &[]);
 
+    wonder!("jebel_barkal", "Jebel Barkal", Tech("iron_working"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
@@ -598,6 +599,7 @@ fn terrain_mask(key: &str) -> u16 {
         "oxford_university" | "terracotta_army" => {
             (1 << (Terrain::Grassland as u8)) | (1 << (Terrain::Plains as u8))
         }
+        "jebel_barkal" => 1 << (Terrain::Desert as u8 + 8),
         "pyramids" | "petra" => 1 << (Terrain::Desert as u8),
         "amundsen_scott_research_station" => {
             (1 << (Terrain::Snow as u8 + 8)) | (1 << (Terrain::Snow as u8))

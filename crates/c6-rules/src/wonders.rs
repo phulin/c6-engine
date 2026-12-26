@@ -133,6 +133,16 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 ]),
                 Y::whole(2, 1, 2, 0, 0, 0),
             )],
+            "jebel_barkal" => vec![
+                effect(
+                    City,
+                    YieldFlat,
+                    NearWonder(w.kind, 6),
+                    AddYields(Y::whole(0, 0, 0, 0, 0, 4)),
+                ),
+                // XP2 sets the amount to six despite the modifier name.
+                effect(City, FreeResource, here(), ResourceGrant(ids.iron, 6)),
+            ],
             "colosseum" => {
                 w.amenities = 0;
                 w.yields = Y::ZERO;
