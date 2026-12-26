@@ -69,6 +69,11 @@ pub struct StockIds {
     pub barracks: BuildingKind,
     pub amphitheater: BuildingKind,
     pub workshop: BuildingKind,
+    pub factory: BuildingKind,
+    pub coal_plant: BuildingKind,
+    pub oil_plant: BuildingKind,
+    pub nuclear_plant: BuildingKind,
+    pub research_lab: BuildingKind,
     pub arena: BuildingKind,
     // Improvements
     pub farm: ImprovementKind,
@@ -80,6 +85,7 @@ pub struct StockIds {
     pub fishing_boats: ImprovementKind,
     pub lumber_mill: ImprovementKind,
     pub fort: ImprovementKind,
+    pub oil_well: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
@@ -87,6 +93,10 @@ pub struct StockIds {
     pub iron: ResourceKind,
     pub horses: ResourceKind,
     pub niter: ResourceKind,
+    pub coal: ResourceKind,
+    pub oil: ResourceKind,
+    pub uranium: ResourceKind,
+    pub aluminum: ResourceKind,
     pub wine: ResourceKind,
     pub silk: ResourceKind,
     pub diamonds: ResourceKind,
@@ -241,6 +251,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
             mine: key == "mine",
+            requires_resource: key == "oil_well",
             kind,
             key: key.into(),
             name: name.into(),
@@ -268,6 +279,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let lumber_mill = add_imp("lumber_mill", "Lumber Mill", Some(construction), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
     let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
 
+    let oil_well = add_imp("oil_well", "Oil Well", Some(tech("refining")), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
+
     let harvest = |tech, food, production, gold| HarvestDef {
         tech, yields: Yields::whole(food, production, gold, 0, 0, 0),
     };
@@ -287,6 +300,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> ResourceKind {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
+            extraction: match key {
+                "oil" => 3,
+                "uranium" => 1,
+                _ if class == ResourceClass::Strategic => 2,
+                _ => 0,
+            },
             harvest: match key {
                 "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
                 "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
@@ -314,11 +333,16 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let stone = add_res("stone", "Stone", ResourceClass::Bonus, None, quarry, Yields::whole(0, 1, 0, 0, 0, 0));
     let iron = add_res("iron", "Iron", ResourceClass::Strategic, Some(bronze_working), mine, Yields::whole(0, 0, 0, 1, 0, 0));
     let horses = add_res("horses", "Horses", ResourceClass::Strategic, Some(animal_husbandry), pasture, Yields::whole(1, 1, 0, 0, 0, 0));
-    let niter = add_res("niter", "Niter", ResourceClass::Strategic, Some(gunpowder), mine, Yields::whole(1, 1, 0, 0, 0, 0));
+    let niter = add_res("niter", "Niter", ResourceClass::Strategic, Some(tech("military_engineering")), mine, Yields::whole(1, 1, 0, 0, 0, 0));
     let wine = add_res("wine", "Wine", ResourceClass::Luxury, None, plantation, Yields::whole(1, 0, 1, 0, 0, 0));
     let silk = add_res("silk", "Silk", ResourceClass::Luxury, None, plantation, Yields::whole(0, 0, 0, 0, 1, 0));
     let diamonds = add_res("diamonds", "Diamonds", ResourceClass::Luxury, None, mine, Yields::whole(0, 0, 3, 0, 0, 0));
     let fish = add_res("fish", "Fish", ResourceClass::Bonus, None, fishing_boats, Yields::whole(1, 0, 0, 0, 0, 0));
+
+    let coal = add_res("coal", "Coal", ResourceClass::Strategic, Some(tech("industrialization")), mine, Yields::whole(0, 2, 0, 0, 0, 0));
+    let oil = add_res("oil", "Oil", ResourceClass::Strategic, Some(tech("refining")), oil_well, Yields::whole(0, 3, 0, 0, 0, 0));
+    let uranium = add_res("uranium", "Uranium", ResourceClass::Strategic, Some(tech("combined_arms")), mine, Yields::whole(0, 2, 0, 0, 0, 0));
+    let aluminum = add_res("aluminum", "Aluminum", ResourceClass::Strategic, Some(tech("radio")), mine, Yields::whole(0, 0, 0, 1, 0, 0));
 
     // --- Districts ---
     let mut add_dist = |key: &str,
@@ -403,6 +427,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> BuildingKind {
         let kind = BuildingKind::new(r.buildings.len() as u16);
         r.buildings.push(BuildingDef {
+            power_demand: 0,
+            plant: None,
             palace: key == "palace",
             grants_trade_route: matches!(key, "market" | "lighthouse"),
             tourism: if key == "amphitheater" { 2 } else { 0 },
@@ -442,6 +468,29 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let workshop = add_bldg("workshop", "Workshop", industrial_zone, None, Some(apprenticeship), 195, 1, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
     let arena = add_bldg("arena", "Arena", entertainment_complex, None, None, 150, 1, Yields::whole(0, 0, 0, 0, 1, 0), 0, 2, 0, 0);
 
+    let factory = add_bldg("factory", "Factory", industrial_zone, Some(workshop), Some(tech("industrialization")), 330, 2, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
+    let coal_plant = add_bldg("coal_power_plant", "Coal Power Plant", industrial_zone, Some(factory), Some(tech("industrialization")), 300, 3, Yields::ZERO, 0, 0, 0, 0);
+    let oil_plant = add_bldg("oil_power_plant", "Oil Power Plant", industrial_zone, Some(factory), Some(tech("electricity")), 360, 3, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
+    let nuclear_plant = add_bldg("nuclear_power_plant", "Nuclear Power Plant", industrial_zone, Some(factory), Some(tech("nuclear_fission")), 480, 3, Yields::whole(0, 4, 0, 3, 0, 0), 0, 0, 0, 0);
+    let research_lab = add_bldg("research_lab", "Research Lab", campus, Some(university), Some(tech("chemistry")), 440, 3, Yields::whole(0, 0, 0, 3, 0, 0), 0, 0, 0, 0);
+    for (kind, fuel, output_per_fuel) in [(coal_plant, coal, 4), (oil_plant, oil, 4), (nuclear_plant, uranium, 16)] {
+        r.buildings[kind.index()].plant = Some(PowerPlant {fuel, output_per_fuel, range: 6});
+    }
+    for (kind, demand, bonus) in [
+        (factory, 2, Yields::whole(0, 3, 0, 0, 0, 0)),
+        (research_lab, 3, Yields::whole(0, 0, 0, 5, 0, 0)),
+    ] {
+        let def = &mut r.buildings[kind.index()];
+        def.power_demand = demand;
+        def.modifiers.push(ModifierDef {
+            target: TargetKind::City, channel: Channel::YieldFlat,
+            predicate: Predicate::CityPowered, op: ModifierOp::AddYields(bonus),
+        });
+    }
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Combat, channel: Channel::CombatStrength,
+        predicate: Predicate::ResourceShortage, op: ModifierOp::Add(-5),
+    });
     r.buildings[monument.index()].modifiers.push(ModifierDef {
         target: TargetKind::City,
         channel: Channel::LoyaltyPerTurn,
@@ -504,6 +553,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -537,6 +587,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -570,6 +621,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: melee_flags,
@@ -599,6 +651,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: Some(iron_working),
         upgrade_to: None,
         flags: melee_flags,
@@ -628,6 +681,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: Some(archery),
         upgrade_to: None,
         flags: ranged_flags,
@@ -657,6 +711,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: Some(machinery),
         upgrade_to: None,
         flags: ranged_flags,
@@ -686,6 +741,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: melee_flags,
@@ -715,6 +771,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: Some(stirrups),
         upgrade_to: None,
         flags: cav_flags,
@@ -744,6 +801,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: Some(horses),
         resource_cost: 20,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: cav_flags,
@@ -773,6 +831,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: Some(iron),
         resource_cost: 20,
+        resource_upkeep: 0,
         obsolete_tech: Some(gunpowder),
         upgrade_to: None,
         flags: melee_flags,
@@ -802,6 +861,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: siege_flags,
@@ -831,6 +891,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: Some(iron),
         resource_cost: 20,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: cav_flags,
@@ -860,6 +921,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: ranged_flags,
@@ -889,6 +951,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: Some(niter),
         resource_cost: 20,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: melee_flags,
@@ -914,10 +977,11 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         population_cost: 0,
         maintenance: 6,
         charges: 0,
-        prereq_tech: Some(rocketry),
+        prereq_tech: Some(tech("replaceable_parts")),
         prereq_civic: None,
-        prereq_resource: None,
-        resource_cost: 0,
+        prereq_resource: Some(oil),
+        resource_cost: 1,
+        resource_upkeep: 1,
         obsolete_tech: None,
         upgrade_to: None,
         flags: melee_flags,
@@ -947,6 +1011,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: Some(cartography),
         upgrade_to: None,
         flags: melee_flags,
@@ -976,6 +1041,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1009,6 +1075,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: Some(c_foreign_trade),
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1042,6 +1109,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1075,6 +1143,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1108,6 +1177,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1140,6 +1210,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         prereq_civic: None,
         prereq_resource: None,
         resource_cost: 0,
+        resource_upkeep: 0,
         obsolete_tech: None,
         upgrade_to: None,
         flags: UnitFlags {
@@ -1610,6 +1681,11 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         barracks,
         amphitheater,
         workshop,
+        factory,
+        coal_plant,
+        oil_plant,
+        nuclear_plant,
+        research_lab,
         arena,
         farm,
         mine,
@@ -1620,12 +1696,17 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         fishing_boats,
         lumber_mill,
         fort,
+        oil_well,
         wheat,
         cattle,
         stone,
         iron,
         horses,
         niter,
+        coal,
+        oil,
+        uranium,
+        aluminum,
         wine,
         silk,
         diamonds,

@@ -204,12 +204,16 @@ pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> 
         if t == Terrain::Coast && roll < 12 {
             world.set_resource(p, ids.fish);
         } else if t.is_passable_land() && roll < 14 {
-            let res = match roll % 9 {
+            let res = match roll {
+                9 => ids.coal,
+                10 => ids.oil,
+                11 => ids.uranium,
+                12 => ids.aluminum,
                 0 if !hills => ids.wheat,
                 1 if !hills => ids.cattle,
                 2 => ids.stone,
                 3 if hills => ids.iron,
-                4 if !hills => ids.horses,
+                4 | 13 if !hills => ids.horses,
                 5 if hills => ids.niter,
                 6 => ids.wine,
                 7 => ids.silk,

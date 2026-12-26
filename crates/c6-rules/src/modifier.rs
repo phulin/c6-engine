@@ -82,6 +82,8 @@ pub enum ModifierOp {
 pub enum Predicate {
     Always,
     IsCapital,
+    CityPowered,
+    ResourceShortage,
     CityLoyalty { min: i16, max: i16 },
     AtWar,
     HasDistrict(DistrictKind),

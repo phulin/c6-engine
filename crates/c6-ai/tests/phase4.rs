@@ -485,3 +485,74 @@ fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
     wire["remembered"] = dense;
     assert_eq!(serde_json::from_value::<Player>(wire).unwrap(), *player);
 }
+
+#[test]
+fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
+    use c6_sim::combat::evaluate_unit_strength;
+    use c6_state::ProductionItem::District;
+    let (rules, ids) = stock_rules();
+    for (plant, fuel) in [
+        (ids.coal_plant, ids.coal),
+        (ids.oil_plant, ids.oil),
+        (ids.nuclear_plant, ids.uranium),
+    ] {
+        let (sim, (home, near, far, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 2);
+            let near = found(w, A, 8);
+            let far = found(w, A, 14);
+            found(w, B, 20);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                rules,
+                w,
+                &rt,
+                home,
+                District {
+                    kind: ids.industrial_zone,
+                    plot: plot(3),
+                },
+            );
+            for city in [home, near, far] {
+                w.add_city_building(city, ids.factory);
+            }
+            w.add_city_building(home, plant);
+            let p = w.player_mut(A).unwrap();
+            p.strategic_stock[ids.oil.index()] = 1;
+            p.strategic_stock[fuel.index()] += 1;
+            (home, near, far, spawn(w, A, ids.infantry, 2))
+        });
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let strength = |s: &GameState| {
+            evaluate_unit_strength(
+                rules,
+                s,
+                sim.runtime(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(2),
+                plot(3),
+            )
+        };
+        let base = strength(w.state());
+        let unpowered = economy::city_yields(rules, w.state(), home);
+        economy::power::settle(rules, &mut w, A);
+        assert_eq!(strength(w.state()), base);
+        assert_eq!(
+            w.state().players().get(A).unwrap().strategic_amount(fuel),
+            0
+        );
+        assert_eq!(
+            economy::city_yields(rules, w.state(), home).production,
+            unpowered.production + 300
+        );
+        assert_eq!(w.state().cities().get(near).unwrap().power_supplied, 2);
+        assert_eq!(w.state().cities().get(far).unwrap().power_supplied, 0);
+        economy::power::settle(rules, &mut w, A);
+        assert_eq!(strength(w.state()), base - 5);
+        assert_eq!(economy::city_yields(rules, w.state(), home), unpowered);
+    }
+}

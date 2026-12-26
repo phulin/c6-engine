@@ -92,6 +92,8 @@ pub fn apply_found_city(
         culture_stored: 0,
         culture_border_count: 0,
         loyalty: 100,
+        power_demand: 0,
+        power_supplied: 0,
         hp: 200,
         max_hp: 200,
         outer_hp: 0,

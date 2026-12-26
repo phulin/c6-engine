@@ -309,6 +309,7 @@ pub struct UnitDef {
     pub prereq_civic: Option<CivicKind>,
     pub prereq_resource: Option<ResourceKind>,
     pub resource_cost: u16,
+    pub resource_upkeep: u8,
     pub obsolete_tech: Option<TechKind>,
     pub upgrade_to: Option<UnitKind>,
     pub flags: UnitFlags,
@@ -363,7 +364,16 @@ pub struct DistrictDef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PowerPlant {
+    pub fuel: ResourceKind,
+    pub output_per_fuel: u16,
+    pub range: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub power_demand: u16,
+    pub plant: Option<PowerPlant>,
     pub grants_trade_route: bool,
     pub tourism: i32,
     pub palace: bool,
@@ -386,6 +396,7 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub requires_resource: bool,
     pub mine: bool,
     pub kind: ImprovementKind,
     pub key: String,
@@ -411,6 +422,7 @@ pub struct HarvestDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceDef {
+    pub extraction: i32,
     pub harvest: Option<HarvestDef>,
     pub kind: ResourceKind,
     pub key: String,

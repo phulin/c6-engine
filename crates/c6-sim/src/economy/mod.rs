@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod queue;
+pub mod power;
 pub mod trade;
 
 use crate::modifiers::{self, EvalContext};
@@ -520,6 +521,9 @@ pub fn can_produce(
             if def.palace || def.cost <= 0 {
                 return Err("building cannot be constructed");
             }
+            if def.plant.is_some() && city.buildings.iter_ones().any(|i| rules.buildings[i].plant.is_some()) {
+                return Err("city already has a power plant");
+            }
             if city.has_building(kind) {
                 return Err("building already constructed");
             }
@@ -754,6 +758,10 @@ pub fn complete_item(
                 religion: unit_religion,
             });
             if let Some(p) = world.player_mut(owner) {
+                if let Some(resource) = def.prereq_resource {
+                    let stock = &mut p.strategic_stock[resource.index()];
+                    *stock = (*stock - def.resource_cost as i32).max(0);
+                }
                 if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
                     *slot = slot.saturating_add(1);
                 }
@@ -998,7 +1006,7 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
                 if let Some(res) = b.resource(p) {
                     let rdef = rules.resource(res);
                     if rdef.class == ResourceClass::Luxury
-                        && (p == c.plot
+                        && (p == c.plot || b.district(p).is_some()
                             || (b.improvement(p) == Some(rdef.improvement)
                                 && !b.is_improvement_pillaged(p)))
                     {
@@ -1040,11 +1048,11 @@ pub fn collect_strategic_resources(rules: &CompiledRules, world: &mut WorldMut<'
                     let rdef = rules.resource(res);
                     if rdef.class == ResourceClass::Strategic
                         && rdef.reveal_tech.is_none_or(|t| player.has_tech(t))
-                        && (p == c.plot
+                        && (p == c.plot || b.district(p).is_some()
                             || (b.improvement(p) == Some(rdef.improvement)
                                 && !b.is_improvement_pillaged(p)))
                     {
-                        gains[res.index()] += 2;
+                        gains[res.index()] += rdef.extraction;
                     }
                 }
             }
@@ -1094,6 +1102,9 @@ pub fn can_build_improvement(
     }
     if b.district(plot).is_some() || b.wonder(plot).is_some() || b.improvement(plot).is_some() {
         return Err("plot already has improvement or district");
+    }
+    if idef.requires_resource && !b.resource(plot).is_some_and(|r| rules.resource(r).improvement == kind) {
+        return Err("missing resource");
     }
     if idef.requires_hills && !b.is_hills(plot) {
         // Mines can also be built on flat tiles if the tile has a mine resource (iron/diamonds).

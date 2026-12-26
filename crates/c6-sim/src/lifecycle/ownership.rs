@@ -62,6 +62,7 @@ pub(crate) fn transfer(
     world.transfer_city(city, recipient);
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
+        c.power_supplied = 0;
         c.queue.clear();
         c.production_overflow = 0;
     });

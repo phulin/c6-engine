@@ -122,6 +122,8 @@ pub struct Player {
     pub culture_overflow: i32,
     pub unit_counts: Vec<u16>,
     pub strategic_stock: Vec<i32>,
+    #[serde(default)]
+    pub shortages: BitMask64,
     pub highest_melee_strength: i16,
     pub highest_ranged_strength: i16,
     pub envoys_available: u16,
@@ -192,6 +194,7 @@ impl Player {
             culture_overflow: 0,
             unit_counts: vec![0; unit_count],
             strategic_stock: vec![0; resource_count],
+            shortages: BitMask64::EMPTY,
             highest_melee_strength: 10,
             highest_ranged_strength: 0,
             envoys_available: 0,
@@ -260,6 +263,10 @@ pub struct City {
     pub culture_border_count: u16,
     /// Loyalty `0..=100`.
     pub loyalty: i16,
+    #[serde(default)]
+    pub power_demand: u16,
+    #[serde(default)]
+    pub power_supplied: u16,
     /// City garrison HP (`0..=200`).
     pub hp: i16,
     pub max_hp: i16,

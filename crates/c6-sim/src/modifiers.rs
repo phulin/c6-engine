@@ -112,6 +112,15 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::CityPowered => ctx.city.and_then(|id| state.cities().get(id))
+            .is_some_and(|c| c.power_demand > 0 && c.power_supplied >= c.power_demand),
+        Predicate::ResourceShortage => ctx.unit.and_then(|id| state.units().get(id))
+            .is_some_and(|u| {
+                let def = rules.unit(u.kind);
+                def.resource_upkeep > 0 && def.prereq_resource.is_some_and(|res| {
+                    state.players().get(u.owner).is_some_and(|p| p.shortages.contains(res.index()))
+                })
+            }),
         Predicate::CityLoyalty { min, max } => ctx.city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| (*min..=*max).contains(&c.loyalty)),

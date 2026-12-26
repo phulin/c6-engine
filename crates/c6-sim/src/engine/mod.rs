@@ -1583,6 +1583,11 @@ impl Simulator {
                 .get(actor)
                 .map(|p| p.cities.clone())
                 .unwrap_or_default();
+            {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::collect_strategic_resources(&self.rules, &mut world, actor);
+                economy::power::settle(&self.rules, &mut world, actor);
+            }
             let mut total = Yields::ZERO;
             let mut bldg_maint = 0i32;
             for &cid in &cities {
@@ -1658,7 +1663,6 @@ impl Simulator {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::settle_influence(&mut world, actor);
-                economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 progression::religion::settle_passive_pressure(&mut world, actor);
                 progression::great_people::settle_great_people(
                     &self.rules,
