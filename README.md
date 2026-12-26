@@ -9,6 +9,7 @@ Use a stable Rust toolchain with edition 2024 support. The workspace test comman
 ```sh
 cargo nextest run --workspace
 cargo run --release -p c6-ai --example self_play
+cargo run --release -p c6-ai --example navigation
 python3 scripts/check_self_play.py
 ```
 
@@ -39,6 +40,26 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 - Branch with `Simulator::snapshot` and `Simulator::from_snapshot` for stock rules. `MatchRunner::snapshot` also includes NPC operations and the policy RNG. Resume with `MatchRunner::from_snapshot` and supply major policies. Save any additional private policy state separately.
 - The in-memory board and remembered plots stay dense. JSON streams nonempty entries for sparse columns, stores terrain as numeric codes and rebuilds hex neighbors on load. The reader accepts the earlier dense arrays and named terrain.
 
+## Navigation
+
+The `navigation` example times single-threaded queries after warming the runtime on a fixed 84×54 board. It reports nanoseconds per query and sums the sizes of the returned paths or reachable sets. It includes the cost of collecting the compatibility APIs into vectors. First-query preparation and map construction are outside the measurements.
+
+Use `PlayerView::spatial_queries()` to batch queries on a read-only observation. The batch borrows the snapshot and owns its scratch buffers. Reuse it across units and targets.
+
+| Query | Result |
+| --- | --- |
+| `reach(unit, turns)` | Earliest legal stops over one or two activations, excluding the starting plot |
+| `route(unit, goal)` | Planned steps through discovered territory, including friendly transit, turn boundaries and tunnel crossings |
+| `frontier(unit)` | Route to the first legal stop adjacent to undiscovered territory, empty if already there |
+| `attack_origins(unit, mode, target, turns)` | Reachable firing or melee positions against a visible target, including the current plot when legal |
+| `danger()` | Distinct visible hostile units covering each discovered plot with their remaining movement and attacks, assuming a potential target there |
+
+Simulation callers can use `movement::route` and `movement::tactical_reach` with a synchronized `SimRuntime`. The returned slices borrow reusable storage. Turn zero is the current activation. Movement is stored in Q8 with 256 units per point. A step with `can_stop == false` must be traversed before the turn ends. `exit_cost` is charged on the next step and cleared on refill.
+
+`NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
+
+The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Exact stock path selection and sight parity remain unverified. Older JSON snapshots lack remembered edge masks and district status until those plots are seen again.
+
 ## Architecture
 
 ```text
@@ -62,7 +83,7 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | --- | --- |
 | Cities | Capture decisions, rebellions, loyalty penalties, governors, ages, production queues, reserved districts, pillage and repair |
 | Economy | Strategic upkeep, fuel and regional power, shortages, bankruptcy, chopping, harvesting, trade and purchases |
-| Movement | Swaps, escorts, directed costs, embarkation carry, canals, bridges, forts and explicit tunnel crossings |
+| Movement | Swaps, escorts, directed costs, embarkation carry, canals, bridges, forts and tunnel routing |
 | Combat | Corps and armies, fleets, siege support, embarked defense, city and district strikes, theological and air combat, interception, carriers, nuclear projects and fallout |
 | Progression | Research, boosts, governments, policies, faith, beliefs, Great People, Great Works, relics, parks, tourism and six victory checks |
 | Diplomacy | War, peace, envoys, levies, timed deals, five alliance types, espionage, favor and Congress votes |
@@ -76,4 +97,4 @@ The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 b
 - Future research uses fixed prerequisites. The leading major era drives transitions. Historic moments, boosts, the four available dedications and Great Person rewards are selective. Religious followers use proportional pressure estimates. Art theming uses creator identity.
 - Congress has a fixed agenda of Military Advisory, Patronage and later Diplomatic Victory. Alliances use initial bonuses. Deals cover gold, recurring gold, favor, strategic resources, borders, friendship and alliances. Counterspying is city-wide.
 - The map generator models five single-tile natural wonders. Volcanoes and floodplains are terrain features. Dynamic disasters, climate progression and detailed start balancing remain incomplete.
-- Air interception, nuclear delivery and resource allocation use simplified rules. Tunnel crossing is an explicit command. Heuristic self-play exercises only part of the command surface. See [scenario tests](crates/c6-ai/tests/phase4) and [invariant tests](crates/c6-ai/tests/invariants.rs) for the tested behavior.
+- Air interception, nuclear delivery and resource allocation use simplified rules. Heuristic self-play exercises only part of the command surface. See [scenario tests](crates/c6-ai/tests/phase4) and [invariant tests](crates/c6-ai/tests/invariants.rs) for the tested behavior.
