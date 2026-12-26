@@ -35,16 +35,19 @@ impl<'a> WorldMut<'a> {
 
     #[inline]
     pub fn gameplay_rng(&mut self) -> &mut Rng {
+        self.deltas.push(Delta::GameplayRngAccessed);
         &mut self.state.rng.gameplay
     }
 
     #[inline]
     pub fn map_rng(&mut self) -> &mut Rng {
+        self.deltas.push(Delta::MapRngAccessed);
         &mut self.state.rng.map
     }
 
     #[inline]
     pub fn policy_rng(&mut self) -> &mut Rng {
+        self.deltas.push(Delta::PolicyRngAccessed);
         &mut self.state.rng.policy
     }
 
@@ -59,23 +62,28 @@ impl<'a> WorldMut<'a> {
             });
         }
         self.state.turn = turn;
+        self.deltas.push(Delta::TurnChanged);
     }
 
     pub fn set_active_player(&mut self, player: PlayerId) {
         self.state.active_player = player;
+        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_phase(&mut self, phase: Phase) {
         self.state.phase = phase;
+        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_victory(&mut self, victory: Victory) {
         self.state.victory = Some(victory);
         self.state.phase = Phase::Finished;
+        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_world_era(&mut self, era: Era) {
         self.state.world_era = era;
+        self.deltas.push(Delta::EraChanged);
     }
 
     // --- Players ---
@@ -103,6 +111,7 @@ impl<'a> WorldMut<'a> {
         let inserted = self.state.players.insert(player);
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
+        self.deltas.push(Delta::PlayerAdded { player: id });
         // Keep tourism vectors sized to player count.
         let n = self.state.players.slot_count();
         for (_, p) in self.state.players.iter_mut() {
@@ -114,7 +123,9 @@ impl<'a> WorldMut<'a> {
 
     #[inline]
     pub fn player_mut(&mut self, id: PlayerId) -> Option<&mut Player> {
-        self.state.players.get_mut(id)
+        let player = self.state.players.get_mut(id)?;
+        self.deltas.push(Delta::PlayerChanged { player: id });
+        Some(player)
     }
 
     pub fn edit_spies(&mut self, player: PlayerId, update: impl FnOnce(&mut Vec<Option<crate::espionage::Spy>>)) {
@@ -157,6 +168,7 @@ impl<'a> WorldMut<'a> {
         let districts = &self.state.districts;
         if let Some(p) = self.state.players.get_mut(player) {
             update(p, board, districts);
+            self.deltas.push(Delta::FogUpdated { player });
         }
     }
 
@@ -164,6 +176,7 @@ impl<'a> WorldMut<'a> {
         if let Some(p) = self.state.players.get_mut(player) {
             p.discovered.insert(plot.index());
             p.remembered[plot.index()] = snapshot;
+            self.deltas.push(Delta::FogUpdated { player });
         }
     }
 
@@ -356,7 +369,12 @@ impl<'a> WorldMut<'a> {
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
         if let Some(c) = self.state.cities.get_mut(id) {
+            let owner=c.owner;
+            let plot=c.plot;
             f(c);
+            debug_assert_eq!(owner,c.owner,"use WorldMut::transfer_city to change owner");
+            debug_assert_eq!(plot,c.plot,"a city cannot move");
+            self.deltas.push(Delta::CityChanged { city: id });
         }
     }
 
@@ -640,16 +658,19 @@ impl<'a> WorldMut<'a> {
         if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
             self.state.board.cliff_mask[a.index()] |= dir.bit();
             self.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
+            self.deltas.push(Delta::PlotChanged { plot: b });
             self.deltas.push(Delta::PlotChanged { plot: a });
         }
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
+        self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn recompute_fresh_water(&mut self) {
         self.state.board.recompute_fresh_water();
+        self.deltas.push(Delta::FreshWaterChanged);
     }
 
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
@@ -675,6 +696,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn camps_mut(&mut self) -> &mut [BarbarianCamp] {
+        self.deltas.push(Delta::CampsChanged);
         &mut self.state.camps
     }
 
@@ -695,14 +717,18 @@ impl<'a> WorldMut<'a> {
     // --- Trade routes ---
 
     pub fn add_trade_route(&mut self, route: TradeRoute) -> TradeRouteId {
+        self.deltas.push(Delta::TradeRoutesChanged);
         self.state.trade_routes.insert(route)
     }
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
-        self.state.trade_routes.remove(id)
+        let removed=self.state.trade_routes.remove(id)?;
+        self.deltas.push(Delta::TradeRoutesChanged);
+        Some(removed)
     }
 
     pub fn trade_routes_mut(&mut self) -> &mut c6_core::EntityStore<TradeRouteId, TradeRoute> {
+        self.deltas.push(Delta::TradeRoutesChanged);
         &mut self.state.trade_routes
     }
 
@@ -740,6 +766,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn bump_gp_threshold(&mut self, class: GreatPersonClass, delta: i32) {
+        self.deltas.push(Delta::GreatPersonThresholdChanged);
         self.state.gp_thresholds[class as usize] =
             self.state.gp_thresholds[class as usize].saturating_add(delta);
     }

@@ -7,6 +7,20 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
+    PlayerChanged { player: PlayerId },
+    CityChanged { city: CityId },
+    PlayerAdded { player: PlayerId },
+    FogUpdated { player: PlayerId },
+    TurnChanged,
+    PhaseChanged,
+    EraChanged,
+    GameplayRngAccessed,
+    MapRngAccessed,
+    PolicyRngAccessed,
+    TradeRoutesChanged,
+    CampsChanged,
+    GreatPersonThresholdChanged,
+    FreshWaterChanged,
     TreasuryChanged { player: PlayerId },
     EspionageChanged { player: PlayerId },
     ArsenalChanged { player: PlayerId },
@@ -131,7 +145,21 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::CaptureDecisionChanged { .. } => {}
+            Delta::CaptureDecisionChanged { .. }
+            | Delta::FogUpdated { .. }
+            | Delta::TurnChanged
+            | Delta::PhaseChanged
+            | Delta::GameplayRngAccessed
+            | Delta::MapRngAccessed
+            | Delta::PolicyRngAccessed
+            | Delta::CampsChanged => {}
+            Delta::CityChanged { .. }
+            | Delta::PlayerChanged { .. }
+            | Delta::PlayerAdded { .. }
+            | Delta::TradeRoutesChanged
+            | Delta::GreatPersonThresholdChanged
+            | Delta::FreshWaterChanged
+            | Delta::EraChanged => self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS),
             Delta::UnitSpawned { .. } | Delta::UnitMoved { .. } | Delta::UnitRemoved { .. } => {
                 self.dirty
                     .set(DirtyMask::SPATIAL | DirtyMask::VISIBILITY | DirtyMask::BOOSTS);

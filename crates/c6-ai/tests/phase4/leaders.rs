@@ -152,3 +152,33 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
     assert!(enhanced.state().units().get(victim).is_none());
     assert!(enhanced.state().units().get(warrior).unwrap().hp > 50);
 }
+
+#[test]
+fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
+    for (i, pair) in Leader::ALL.chunks(2).enumerate() {
+        let cfg = MatchConfig {
+            seed: i as u64 + 10,
+            map_seed: i as u64 + 10,
+            turn_limit: 60,
+            ..Default::default()
+        };
+        let run = |verify| {
+            let sim =
+                Simulator::new_stock_with_leaders(cfg, pair).with_runtime_verification(verify);
+            let mut runner = c6_ai::stock_heuristic_runner(sim);
+            let stats = runner.run_until(60).unwrap_or_else(|e| {
+                panic!("{pair:?} at turn {}: {e:?}", runner.sim.state().turn())
+            });
+            runner
+                .sim
+                .runtime()
+                .verify_matches_rebuild(runner.sim.state())
+                .unwrap();
+            (stats.commands_executed, runner.sim.snapshot())
+        };
+        let (n, fast) = run(false);
+        let (m, checked) = run(true);
+        assert_eq!(n, m, "{pair:?}");
+        assert!(fast == checked, "{pair:?} state diverged");
+    }
+}

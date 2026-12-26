@@ -413,3 +413,29 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         Some(VictoryKind::Religion)
     );
 }
+
+#[test]
+fn nonspatial_writes_are_logged_without_replaying_a_move() {
+    use c6_state::{Delta,DeltaLog};
+    let sim=Simulator::new_stock(MatchConfig::default());
+    let mut state=sim.snapshot();
+    let actor=state.active_player();
+    let unit=state.players().get(actor).unwrap().units[0];
+    let origin=state.units().get(unit).unwrap().plot;
+    let to=state.board().geometry().neighbors_raw(origin).into_iter().find(|p|p.is_some()).unwrap();
+    let mut runtime=c6_sim::SimRuntime::rebuild(&state);
+    let mut log=DeltaLog::new();
+    state.world_mut(&mut log).move_unit(unit,to);
+    runtime.sync_spatial(&state,&mut log);
+    let mut w=state.world_mut(&mut log);
+    w.player_mut(actor).unwrap().gold+=100;
+    w.set_turn(10);
+    w.gameplay_rng().below(10);
+    assert!(log.entries().contains(&Delta::PlayerChanged{player:actor}));
+    assert!(log.entries().contains(&Delta::TurnChanged));
+    assert!(log.entries().contains(&Delta::GameplayRngAccessed));
+    runtime.sync_spatial(&state,&mut log);
+    runtime.sync_spatial(&state,&mut log);
+    assert!(log.take_unsynced_spatial().is_empty());
+    runtime.verify_matches_rebuild(&state).unwrap();
+}
