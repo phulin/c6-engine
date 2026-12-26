@@ -253,7 +253,7 @@ impl NpcAiState {
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if let Some((unit, to)) = self.activation.sheltered.take()
+        if let Some((unit, to)) = self.activation.scout_shelter.take()
             && let Some(u) = v.own_unit(unit)
             && u.plot == to
             && !u.movement.is_zero()
@@ -294,7 +294,7 @@ impl NpcAiState {
         let (unit, to, cmd) = result?;
         self.activation.replan();
         self.activation.done.push(unit);
-        self.activation.sheltered = Some((unit, to));
+        self.activation.scout_shelter = Some((unit, to));
         Some(cmd)
     }
 }

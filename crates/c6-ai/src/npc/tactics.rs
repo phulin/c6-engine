@@ -55,7 +55,7 @@ pub struct Activation {
     #[serde(default)]
     coastal_follow_up: Option<(UnitId, PlotId)>,
     #[serde(default)]
-    sheltered: Option<(UnitId, PlotId)>,
+    scout_shelter: Option<(UnitId, PlotId)>,
 }
 
 impl Activation {
@@ -74,7 +74,7 @@ impl Activation {
         self.done.clear();
         self.sheltered.clear();
         self.exploration.reset();
-        self.sheltered = None;
+        self.scout_shelter = None;
         self.coastal_follow_up = None;
         self.rampage_complete = false;
         self.follow_up = None;
