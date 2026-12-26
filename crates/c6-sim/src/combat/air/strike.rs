@@ -1,10 +1,10 @@
-use super::{defense::combat_base, *};
+use super::*;
+use crate::combat::experience::{award, versus_unit};
 use crate::{
     SimRuntime,
     combat::{AttackPlan, CombatForecast, CombatTarget, damage::damage_q8, district, strength},
 };
 use c6_rules::AttackMode;
-use c6_state::PlayerKind;
 
 #[derive(Default)]
 pub(in crate::combat) struct Exchange {
@@ -15,45 +15,6 @@ pub(in crate::combat) struct Exchange {
     pub support_kill: Option<UnitId>,
 }
 
-fn experience(
-    rules: &CompiledRules,
-    state: &GameState,
-    unit: &Unit,
-    opponent: &Unit,
-    attack: i32,
-    defense: i32,
-    method: AttackMode,
-    attacking: bool,
-    kill: bool,
-) -> u16 {
-    if !rules.unit(unit.kind).is_combat()
-        || rules.unit(unit.kind).promotion_class == UnitClass::GiantDeathRobot
-    {
-        return 0;
-    }
-    if unit.level >= 1
-        && state
-            .players()
-            .get(opponent.owner)
-            .is_some_and(|p| matches!(p.kind, PlayerKind::Barbarian | PlayerKind::FreeCities))
-    {
-        return 1;
-    }
-    if attack <= 0 || defense <= 0 {
-        return 0;
-    }
-    let (other, own) = if attacking {
-        (defense, attack)
-    } else {
-        (attack, defense)
-    };
-    let ratio = (if kill { 2 } else { 1 }) * other * 256 / own;
-    let base = if method == AttackMode::Melee { 2 } else { 1 };
-    let raw = base + i32::from(attacking) + (ratio + 255) / 256;
-    let modifier = modifiers::unit_bonus(rules, state, unit, Channel::ExperiencePercent);
-    ((raw * (100 + modifier) + 99) / 100).clamp(0, 10) as u16
-}
-
 impl Exchange {
     pub(in crate::combat) fn apply_support(
         &self,
@@ -61,6 +22,7 @@ impl Exchange {
         world: &mut WorldMut<'_>,
         attacker: UnitId,
         interceptor: Option<UnitId>,
+        location: PlotId,
     ) {
         if let Some(killer) = self.support_kill {
             crate::traits::kill(rules, world, killer, attacker);
@@ -69,8 +31,15 @@ impl Exchange {
             world.record_interception(id);
             world.edit_unit(id, |u| {
                 u.hp -= self.interceptor_damage as i16;
-                u.xp = u.xp.saturating_add(self.interceptor_xp);
             });
+            award(
+                rules,
+                world,
+                id,
+                self.interceptor_xp,
+                Some(world.state().units().get(attacker).unwrap().owner),
+                location,
+            );
             if world.state().units().get(id).unwrap().hp <= 0 {
                 crate::traits::kill(rules, world, attacker, id);
                 world.remove_unit(id);
@@ -86,11 +55,10 @@ pub(in crate::combat) fn support_exchange(
     plane: &Unit,
     plot: PlotId,
     support: Defense,
-    location: bool,
+    target: CombatTarget,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
     let mut exchange = Exchange::default();
-    let def = rules.unit(plane.kind);
     let strength = |id, attacking, method, target| {
         strength::unit_strength_q8(
             rules,
@@ -122,29 +90,19 @@ pub(in crate::combat) fn support_exchange(
         let b = defense(id, method);
         incoming += hit(b, a, roll());
         exchange.interceptor_damage = hit(a, b, roll());
-        exchange.interceptor_xp = experience(
+        exchange.interceptor_xp = versus_unit(
             rules,
             state,
             interceptor,
             plane,
-            i32::from(def.melee),
-            combat_base(rules, state, interceptor),
             method,
             false,
-            location && exchange.interceptor_damage >= i32::from(interceptor.hp),
+            !matches!(target, CombatTarget::Unit(_))
+                && exchange.interceptor_damage >= i32::from(interceptor.hp),
         );
-        if location {
-            exchange.attacker_xp = experience(
-                rules,
-                state,
-                plane,
-                interceptor,
-                i32::from(def.melee),
-                combat_base(rules, state, interceptor),
-                method,
-                true,
-                false,
-            );
+        if matches!(target, CombatTarget::Location(_)) {
+            exchange.attacker_xp =
+                versus_unit(rules, state, plane, interceptor, method, true, false);
         }
         if incoming >= i32::from(plane.hp) {
             exchange.support_kill = Some(id);
@@ -178,7 +136,7 @@ pub(in crate::combat) fn simulate(
         plane,
         plan.target_plot,
         plan.defense,
-        matches!(plan.target, CombatTarget::Location(_)),
+        plan.target,
         &mut roll,
     );
     if let CombatTarget::Location(plot) = plan.target {
@@ -239,25 +197,16 @@ pub(in crate::combat) fn simulate(
             if target.class == UnitClass::AirFighter || target.anti_air > 0 {
                 incoming += hit(b, a, roll());
             }
-            let atk = i32::from(match method {
-                AttackMode::Ranged => def.ranged,
-                AttackMode::Bombard => def.bombard,
-                _ => def.melee,
-            });
-            let base = combat_base(rules, state, u);
-            exchange.attacker_xp = experience(
+            exchange.attacker_xp = versus_unit(
                 rules,
                 state,
                 plane,
                 u,
-                atk,
-                base,
                 method,
                 true,
                 damage >= i32::from(u.hp),
             );
-            exchange.defender_xp =
-                experience(rules, state, u, plane, atk, base, method, false, false);
+            exchange.defender_xp = versus_unit(rules, state, u, plane, method, false, false);
             (b, damage, 0)
         }
         CombatTarget::Location(_) => unreachable!(),

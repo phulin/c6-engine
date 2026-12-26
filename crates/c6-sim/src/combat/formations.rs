@@ -121,6 +121,11 @@ pub(super) fn siege_support(
     {
         return (false, 15);
     }
+    let mut percent = if state.has_city_state_bonus(attacker.owner, c6_rules::CityState::Akkad) {
+        100
+    } else {
+        15
+    };
     let city = state
         .districts()
         .get(state.board().district(plot).unwrap())
@@ -128,7 +133,7 @@ pub(super) fn siege_support(
         .city;
     let c = state.cities().get(city).unwrap();
     if crate::economy::defenses::urban(rules, state, c) > 0 {
-        return (false, 15);
+        return (false, percent);
     }
     let mut ram = true;
     let mut tower = true;
@@ -140,10 +145,10 @@ pub(super) fn siege_support(
         }
     }
     if !ram && !tower {
-        return (false, 15);
+        return (false, percent);
     }
     let mut bypass = false;
-    let mut percent = 15;
+
     for p in state
         .board()
         .geometry()

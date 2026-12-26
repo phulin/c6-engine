@@ -307,7 +307,10 @@ pub(crate) fn populate(
             crate::RuleFlag::ExcludeGreatPerson,
             GpClass(G::Prophet),
         )],
-        Leader::Gilgamesh => vec![player(AllianceWarPoints, 2)],
+        Leader::Gilgamesh => vec![
+            player(AllianceWarPoints, 2),
+            player(JointWarExperienceRange, 5),
+        ],
         Leader::Poundmaker => [ids.camp, ids.pasture]
             .into_iter()
             .flat_map(|improvement| {

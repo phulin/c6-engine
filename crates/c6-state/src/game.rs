@@ -461,6 +461,16 @@ impl GameState {
         })
     }
 
+    /// Check the live envoy lead and Economic alliance sharing for a named minor.
+    pub fn has_city_state_bonus(&self, player: PlayerId, city: c6_rules::CityState) -> bool {
+        self.players.iter().any(|(id, p)| {
+            p.alive
+                && p.kind == crate::entities::PlayerKind::CityState
+                && p.city_state == Some(city)
+                && self.receives_suzerain_bonus(player, id)
+        })
+    }
+
     /// Helper: look up the city centered on `plot`, if any.
     #[inline]
     pub fn city_at_plot(&self, plot: PlotId) -> Option<(CityId, &City)> {

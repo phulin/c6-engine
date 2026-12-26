@@ -1,0 +1,201 @@
+//! Combat awards use unmodified weapon strengths and round twice. Joint war
+//! partners receive the award before the recipient's promotion cap.
+use super::*;
+use c6_rules::MilitaryFormation;
+use c6_rules::{CityState, GreatPersonClass};
+use c6_state::PlayerKind;
+
+pub(super) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
+    r.unit(u.kind).earns_experience() && !u.can_promote()
+}
+
+pub(super) fn modified(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    raw: i32,
+    attacking: bool,
+) -> u16 {
+    let mut percent = 100 + modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent);
+    if attacking && s.has_city_state_bonus(u.owner, CityState::Kabul) {
+        percent += 100;
+    }
+    let multiplier = percent.max(0) * 256 / 100;
+    ((raw * multiplier + 255) / 256) as u16
+}
+
+pub(super) fn versus_unit(
+    r: &CompiledRules,
+    s: &GameState,
+    unit: &Unit,
+    opponent: &Unit,
+    method: AttackMode,
+    attacking: bool,
+    defeated: bool,
+) -> u16 {
+    if !eligible(r, unit)
+        || (!attacking && !r.unit(unit.kind).is_combat())
+        || method == AttackMode::Theological
+    {
+        return 0;
+    }
+    if unit.level >= 1
+        && s.players()
+            .get(opponent.owner)
+            .is_some_and(|p| matches!(p.kind, PlayerKind::Barbarian | PlayerKind::FreeCities))
+    {
+        return 1;
+    }
+    let (a, b) = if attacking {
+        (unit, opponent)
+    } else {
+        (opponent, unit)
+    };
+    let d = r.unit(a.kind);
+    let attack = match method {
+        AttackMode::Melee => air::combat_base(r, s, a),
+        AttackMode::Ranged | AttackMode::Bombard => {
+            let base = i32::from(if method == AttackMode::Ranged {
+                d.ranged
+            } else {
+                d.bombard
+            });
+            if base == 0 {
+                return 0;
+            }
+            base + match a.formation {
+                MilitaryFormation::Single => 0,
+                MilitaryFormation::Corps => 10,
+                MilitaryFormation::Army => 17,
+            }
+        }
+        AttackMode::Theological => unreachable!(),
+    };
+    let defense = air::combat_base(r, s, b);
+    if attack <= 0 || defense <= 0 {
+        return 0;
+    }
+    let (other, own) = if attacking {
+        (defense, attack)
+    } else {
+        (attack, defense)
+    };
+    let ratio = (if defeated { 2 } else { 1 }) * other * 256 / own;
+    let base = if method == AttackMode::Melee { 2 } else { 1 };
+    let raw = base + i32::from(attacking) + (ratio + 255) / 256;
+    modified(r, s, unit, raw, attacking).min(8)
+}
+
+fn change(w: &mut WorldMut<'_>, id: UnitId, xp: u16) {
+    if w.state().units().get(id).is_some_and(|u| {
+        u.hp > 0
+            && !u.can_promote()
+            && w.state()
+                .players()
+                .get(u.owner)
+                .is_some_and(|p| p.kind != PlayerKind::Barbarian)
+    }) {
+        w.edit_unit(id, |u| {
+            u.xp = u.xp.saturating_add(xp).min(u.xp_for_next_level())
+        });
+    }
+}
+
+pub(super) fn award(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    unit: UnitId,
+    xp: u16,
+    opponent: Option<PlayerId>,
+    location: PlotId,
+) {
+    if xp == 0 {
+        return;
+    }
+    change(w, unit, xp);
+    let Some(opponent) = opponent else { return };
+    let s = w.state();
+    if s.players()
+        .get(opponent)
+        .is_none_or(|p| p.kind == PlayerKind::Barbarian)
+    {
+        return;
+    }
+    let combatant = s.units().get(unit).unwrap().owner;
+    let at_war = || {
+        s.players()
+            .iter()
+            .filter(|(id, p)| p.alive && p.kind == PlayerKind::Major && s.is_at_war(*id, opponent))
+    };
+    // The last qualifying major supplies the range. Eligible allies are
+    // visited in player and unit order, replacing only on strictly less distance.
+    let Some((source, range)) = at_war()
+        .filter_map(|(id, _)| {
+            let range = modifiers::sum_i32(
+                r,
+                s,
+                TargetKind::Player,
+                Channel::JointWarExperienceRange,
+                &EvalContext::for_player(id),
+            );
+            (range > 0).then_some((id, range as u32))
+        })
+        .last()
+    else {
+        return;
+    };
+    let mut nearest = None;
+    let mut best = range + 1;
+    for (pid, p) in at_war() {
+        if pid == combatant || (pid != source && !s.diplomacy().get(source, pid).alliance) {
+            continue;
+        }
+        for &id in &p.units {
+            let Some(u) = s.units().get(id) else { continue };
+            if !r.unit(u.kind).is_combat() || u.can_promote() {
+                continue;
+            }
+            let distance = s.board().geometry().distance(u.plot, location);
+            if distance < best {
+                best = distance;
+                nearest = Some(id);
+            }
+        }
+    }
+    if let Some(id) = nearest {
+        change(w, id, xp);
+    }
+}
+
+pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+    use crate::progression::great_people;
+    let s = w.state();
+    let victor = s.units().get(winner).unwrap();
+    let victim = s.units().get(loser).unwrap();
+    if !s
+        .players()
+        .get(victim.owner)
+        .is_some_and(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
+        || !s.has_city_state_bonus(victor.owner, CityState::Wolin)
+    {
+        return;
+    }
+    let class = match r.unit(victor.kind).promotion_class {
+        UnitClass::Melee
+        | UnitClass::Ranged
+        | UnitClass::AntiCavalry
+        | UnitClass::HeavyCavalry
+        | UnitClass::LightCavalry
+        | UnitClass::Recon
+        | UnitClass::Siege
+        | UnitClass::Monk => GreatPersonClass::General,
+        UnitClass::NavalMelee | UnitClass::NavalRanged | UnitClass::NavalRaider => {
+            GreatPersonClass::Admiral
+        }
+        _ => return,
+    };
+    let points = air::combat_base(r, s, victim) * 25 / 100;
+    if points > 0 && great_people::can_earn_class(r, s, victor.owner, class) {
+        great_people::change_points(r, w, victor.owner, class, points * 100);
+    }
+}

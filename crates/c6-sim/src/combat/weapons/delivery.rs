@@ -45,7 +45,16 @@ fn simulate(
     });
     let plane = unit.filter(|u| rules.unit(u.kind).domain == Domain::Air);
     let (damage, exchange) = if let Some(u) = plane {
-        air::support_exchange(rules, state, rt, u, target, support, true, roll)
+        air::support_exchange(
+            rules,
+            state,
+            rt,
+            u,
+            target,
+            support,
+            CombatTarget::Location(target),
+            roll,
+        )
     } else if let Some(id) = support.anti_air {
         let (origin, attack) = match source {
             CombatTarget::Unit(uid) => {
@@ -127,7 +136,7 @@ pub(super) fn resolve(
             }
         }
         Launcher::Unit(id) => {
-            exchange.apply_support(rules, world, id, support.interceptor);
+            exchange.apply_support(rules, world, id, support.interceptor, strike.target);
             crate::combat::spend_attack(rules, world, id);
             if result.launcher_destroyed {
                 world.remove_unit(id);
@@ -138,8 +147,15 @@ pub(super) fn resolve(
             {
                 world.edit_unit(id, |u| {
                     u.hp -= result.damage as i16;
-                    u.xp = u.xp.saturating_add(exchange.attacker_xp);
                 });
+                crate::combat::experience::award(
+                    rules,
+                    world,
+                    id,
+                    exchange.attacker_xp,
+                    world.state().board().owner(strike.target),
+                    strike.target,
+                );
             }
         }
     }

@@ -201,3 +201,6 @@ mod ground;
 mod robot;
 #[path = "combat/urban.rs"]
 mod urban;
+
+#[path = "combat/experience.rs"]
+mod experience;

@@ -228,3 +228,50 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     assert!(options.contains(&Building(ids.medieval_walls)));
     assert!(!options.contains(&item));
 }
+
+#[test]
+fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
+    let (_, ids) = stock_rules();
+    for (kind, percent) in [(ids.warrior, 100), (ids.spearman, 100), (ids.horseman, 15)] {
+        let (mut sim, (city, unit)) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                let city = found(w, B, 8);
+                steel(w, B);
+                w.set_war(A, B, true);
+                w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Akkad);
+                w.add_envoys(A, C, 3);
+                (city, spawn(w, A, kind, 7))
+            },
+        );
+        let preview = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_attacks(unit)
+            .find(|a| a.target_plot == plot(8))
+            .unwrap()
+            .forecast;
+        let mut rng = sim.state().rng().gameplay;
+        rng.below(12);
+        rng.below(12);
+        let roll = rng.below(12) as i32;
+        let wall = |roll| {
+            c6_sim::combat::compute_damage(
+                preview.attacker_strength,
+                preview.defender_strength,
+                roll,
+                200,
+            ) * percent
+                / 100
+        };
+        assert_eq!(
+            preview.wall_damage,
+            wall(c6_sim::combat::COMBAT_FORECAST_ROLL)
+        );
+        attack(&mut sim, unit, 8);
+        assert_eq!(
+            i32::from(sim.state().cities().get(city).unwrap().outer_hp),
+            400 - wall(roll)
+        );
+    }
+}

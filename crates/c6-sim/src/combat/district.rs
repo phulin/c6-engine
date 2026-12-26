@@ -168,7 +168,7 @@ pub(super) fn experience(
     captured: bool,
 ) -> u16 {
     let u = s.units().get(id).unwrap();
-    if !r.unit(u.kind).earns_experience() {
+    if !super::experience::eligible(r, u) {
         return 0;
     }
     let xp = if u.level >= 1
@@ -182,8 +182,7 @@ pub(super) fn experience(
     } else {
         3
     };
-    let modifier = modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent);
-    ((xp * (100 + modifier) + 99) / 100).max(0) as u16
+    super::experience::modified(r, s, u, xp, true)
 }
 
 pub(super) fn simulate(

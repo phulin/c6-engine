@@ -198,6 +198,7 @@ pub enum Channel {
     FaithAdjacencyFoodPercent,
     JumpRange,
     FlankingPercent,
+    JointWarExperienceRange,
 }
 }
 

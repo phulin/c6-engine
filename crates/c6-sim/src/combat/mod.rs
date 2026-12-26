@@ -6,6 +6,8 @@
 
 pub mod air;
 mod conquest;
+mod experience;
+
 pub mod formations;
 pub mod occupation;
 pub mod strikes;
@@ -451,26 +453,17 @@ pub fn apply_unit_attack(
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
-    let experience = |s: &GameState, id, amount| {
-        if is_air {
-            return if id == plan.attacker {
-                exchange.attacker_xp
-            } else {
-                exchange.defender_xp
-            };
-        }
-        let Some(u) = s.units().get(id) else { return 0 };
-        if !rules.unit(u.kind).earns_experience() {
-            return 0;
-        }
-        let bonus = modifiers::unit_bonus(rules, s, u, Channel::ExperiencePercent);
-        (amount * (100 + bonus).max(0) / 100) as u16
-    };
     // A support unit can die in the same exchange as the attacking plane.
     let support_owner = exchange
         .support_kill
         .and_then(|id| world.state().units().get(id).map(|u| u.owner));
-    exchange.apply_support(rules, world, plan.attacker, plan.defense.interceptor);
+    exchange.apply_support(
+        rules,
+        world,
+        plan.attacker,
+        plan.defense.interceptor,
+        plan.target_plot,
+    );
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
     let weariness = crate::diplomacy::weariness::Battle::unit(world.state(), attacker_owner, plan);
     let opponent = match plan.target {
@@ -531,31 +524,63 @@ pub fn apply_unit_attack(
             if let Some(defender) = world.state().units().get(def_id) {
                 world.observe_armies(defender.owner, &[plan.attacker], false);
             }
-            // Apply damage & XP.
+            let s = world.state();
+            let attacker = s.units().get(plan.attacker).unwrap();
+            let defender = s.units().get(def_id).unwrap();
+            let (atk_xp, def_xp) = if is_air {
+                (exchange.attacker_xp, exchange.defender_xp)
+            } else {
+                let defeated = nums.defender_damage >= i32::from(defender.hp);
+                (
+                    experience::versus_unit(
+                        rules, s, attacker, defender, plan.mode, true, defeated,
+                    ),
+                    experience::versus_unit(
+                        rules,
+                        s,
+                        defender,
+                        attacker,
+                        plan.mode,
+                        false,
+                        defeated && plan.mode == AttackMode::Melee,
+                    ),
+                )
+            };
             let def_remaining_hp = {
                 let mut rem = 0i16;
-                let xp = experience(world.state(), def_id, 2);
+
                 world.edit_unit(def_id, |u| {
                     u.hp = u.hp.saturating_sub(nums.defender_damage as i16);
-                    u.xp = u.xp.saturating_add(xp);
+
                     rem = u.hp;
                 });
                 rem
             };
             let atk_remaining_hp = {
                 let mut rem = 0i16;
-                let xp_gain = experience(
-                    world.state(),
-                    plan.attacker,
-                    if plan.mode == AttackMode::Melee { 4 } else { 2 },
-                );
                 world.edit_unit(plan.attacker, |u| {
                     u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
-                    u.xp = u.xp.saturating_add(xp_gain);
+
                     rem = u.hp;
                 });
                 rem
             };
+            experience::award(
+                rules,
+                world,
+                def_id,
+                def_xp,
+                Some(attacker_owner),
+                plan.target_plot,
+            );
+            experience::award(
+                rules,
+                world,
+                plan.attacker,
+                atk_xp,
+                opponent,
+                plan.target_plot,
+            );
 
             if def_remaining_hp <= 0 {
                 crate::world::barbarians::combat_loss(rules, world, plan.attacker, def_id);
@@ -576,6 +601,13 @@ pub fn apply_unit_attack(
                     (def_id, plan.attacker)
                 };
                 theology::victory(rules, world, winner, loser);
+            }
+            // Post-combat strength rewards use the primary combat pair, even
+            // when the lethal damage came from an interceptor.
+            if atk_remaining_hp <= 0 {
+                experience::kill_points(rules, world, def_id, plan.attacker);
+            } else if def_remaining_hp <= 0 {
+                experience::kill_points(rules, world, plan.attacker, def_id);
             }
             if plan.mode != AttackMode::Theological {
                 if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
@@ -664,9 +696,19 @@ pub fn apply_unit_attack(
             let mut atk_hp_after = 0i16;
             world.edit_unit(plan.attacker, |u| {
                 u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
-                u.xp = u.xp.saturating_add(xp);
+
                 atk_hp_after = u.hp;
             });
+            // XP2 melee district resolution shares only the district's zero award.
+            let share_with = (plan.mode != AttackMode::Melee).then_some(owner);
+            experience::award(
+                rules,
+                world,
+                plan.attacker,
+                xp,
+                share_with,
+                plan.target_plot,
+            );
             if atk_hp_after <= 0 {
                 let owner = support_owner.unwrap_or(owner);
                 crate::progression::ages::quests::kill(

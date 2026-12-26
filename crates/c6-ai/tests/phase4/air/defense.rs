@@ -90,6 +90,8 @@ fn independent_patrol_and_battery_exchange_in_rng_order() {
     assert_eq!(units.get(infantry).unwrap().hp, 100 - strike);
     assert_eq!(units.get(fighter).unwrap().hp, 100 - counter as i16);
     assert_eq!(units.get(fighter).unwrap().xp, 4);
+    assert_eq!(units.get(plane).unwrap().xp, 3);
+    assert_eq!(units.get(infantry).unwrap().xp, 3);
     assert_eq!(units.get(aa).unwrap().xp, 0);
 }
 

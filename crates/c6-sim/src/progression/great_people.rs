@@ -246,7 +246,12 @@ fn spawn_plot(
     best.map(|(_, plot)| plot).or(fallback)
 }
 
-fn can_earn_class(rules: &CompiledRules, s: &GameState, actor: PlayerId, class: Class) -> bool {
+pub(crate) fn can_earn_class(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    class: Class,
+) -> bool {
     let Some(p) = s.players().get(actor) else {
         return false;
     };

@@ -177,6 +177,17 @@ pub(crate) fn apply(
     world.edit_unit(plan.target, |u| {
         u.hp = u.hp.saturating_sub(result.defender_damage as i16)
     });
+    let target = world.state().units().get(plan.target).unwrap();
+    if super::experience::eligible(rules, target) && rules.unit(target.kind).is_combat() {
+        super::experience::award(
+            rules,
+            world,
+            plan.target,
+            2,
+            Some(world.state().cities().get(plan.city).unwrap().owner),
+            target.plot,
+        );
+    }
     let killed = world
         .state()
         .units()
