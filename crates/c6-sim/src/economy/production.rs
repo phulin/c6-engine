@@ -95,6 +95,48 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
     scale
 }
 
+/// BuildQueue::GetTurnsLeft shares the unit/rank account, district site
+/// investment and production multiplier with the actual queue. Overflow
+/// is credit already earned, so it does not increase the nominal rate.
+pub fn production_turns(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    production_hundredths: i32,
+) -> Option<i32> {
+    let rate = value(production_hundredths, 0) / TICK * multiplier(rules, state, city, item) / ONE;
+    if rate <= 0 {
+        return None;
+    }
+    let invested = city
+        .queue
+        .iter()
+        .chain(&city.suspended)
+        .find(|q| q.item.shares_progress(item) && q.has_progress())
+        .map(|q| value(q.progress, q.fraction))
+        .or_else(|| {
+            let site = match item {
+                ProductionItem::District { kind, plot } => {
+                    let site = state.districts().get(state.board().district(plot)?)?;
+                    if site.kind != kind {
+                        return None;
+                    }
+                    site
+                }
+                ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
+                _ => return None,
+            };
+            (site.city == city.id).then(|| value(site.suspended_progress, site.suspended_fraction))
+        })
+        .unwrap_or(0);
+    let cost = super::city_production_cost_hundredths(rules, state, city, item);
+    let done = (invested + value(city.production_overflow, city.overflow_fraction)) / TICK;
+    let left = value(cost, 0) / TICK - done;
+    // Utilities::ComputeTurnsLeft always needs one turn to finish an order.
+    Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
+}
+
 pub(super) enum Credit {
     Yield(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.

@@ -9,6 +9,7 @@ pub(super) struct Military {
     pub threat: Option<i32>,
     pub defensive: bool,
     pub major_war: bool,
+    pub major_wars: i32,
     pub outmatched: bool,
     preference: i32,
     opponents: Vec<(UnitKind, bool)>,
@@ -145,7 +146,7 @@ impl Military {
         let mut minimum = -128;
         let mut threat = None;
         let mut under_attack = false;
-        let mut major_war = false;
+        let mut major_wars = 0;
         let mut outmatched = false;
         let foreign = memory
             .iter()
@@ -161,7 +162,7 @@ impl Military {
             let major = kind == PlayerKind::Major;
             let at_war = war && !barbarian;
             let hostile = barbarian || at_war || v.denounced_either_way(id);
-            major_war |= at_war && major;
+            major_wars += i32::from(at_war && major);
             let radius = if major { 5 } else { 3 };
             let mut pressure = 0;
             let mut close = 0;
@@ -243,7 +244,8 @@ impl Military {
         }
         Self {
             threat,
-            major_war,
+            major_war: major_wars > 0,
+            major_wars,
             defensive: threat.is_some() && (city.hp < city.max_hp || under_attack),
             outmatched,
             preference: 256 + boost + 25 * (needed - defenders),
@@ -287,7 +289,7 @@ impl Military {
         )
     }
 
-    pub fn unit_income(&self, v: &PlayerView<'_>, d: &UnitDef) -> Option<i32> {
+    pub fn unit_income(&self, v: &PlayerView<'_>, city: &City, d: &UnitDef) -> Option<i32> {
         if !eligible(d)
             || d.flags.can_found_city
             || d.build_charges
@@ -300,8 +302,50 @@ impl Military {
         if d.melee > v.player().highest_melee_strength {
             value += 128 * v.player().cities.len() as i32;
         }
-        if d.domain == Domain::Land {
-            value = value * self.preference >> 8;
+        if d.domain == Domain::Air {
+            let (used, total) = v.aerodrome_capacity(city.id)?;
+            value += 256
+                * if used == 0 {
+                    30
+                } else {
+                    (total - used).max(0) * 5
+                };
+        } else if d.domain == Domain::Sea && d.ranged == 0 && !v.coastal_city(city.id) {
+            let harbor = city
+                .districts
+                .iter()
+                .filter_map(|&id| v.own_district(id))
+                .find(|site| {
+                    site.completed && v.rules().district(site.kind).role == DistrictRole::Harbor
+                })?;
+            if v.remembered_plot(harbor.plot)?.feature == c6_rules::Feature::Lake {
+                return None;
+            }
+        }
+        if d.flags.wmd_capable {
+            value += 2 * 256 + self.major_wars * 256;
+        }
+        value *= v.trained_copies(city.id, d.kind)?;
+        if let Some(res) = d.prereq_resource
+            && v.player().strategic_amount(res) <= 0
+            && !v
+                .owned_cities()
+                .flat_map(|(_, c)| &c.territory)
+                .filter_map(|&plot| v.remembered_plot(plot))
+                .any(|m| m.resource == res && (m.improvement.is_none() || m.improvement_pillaged))
+        {
+            return Some(0);
+        }
+        // AnalyzeForces only assigns desired naval explorers to majors.
+        // The minor's -1 preference cancels the naval combat pseudo-yield.
+        value = match d.domain {
+            Domain::Land => value * self.preference.max(0) >> 8,
+            Domain::Sea => 0,
+            Domain::Air => value * 3,
+        };
+        use c6_rules::Difficulty::*;
+        if matches!(v.player().difficulty(), Some(Settler | Chieftain | Warlord)) {
+            value -= 128 * (d.maintenance - v.unit_maintenance_discount()).max(0);
         }
         Some(value)
     }

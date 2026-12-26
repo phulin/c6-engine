@@ -249,3 +249,65 @@ mod bonus;
 mod geothermal;
 #[path = "production/natural.rs"]
 mod natural;
+
+#[test]
+fn production_turns_use_shared_investment_overflow_and_current_modifiers() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) = setup(|w, city| {
+        w.player_mut(A).unwrap().active_policies_mut().push(i.agoge);
+        w.edit_city(city, |c| c.production_overflow = 500);
+    });
+    let unit = Train(i.warrior);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    let rate = v.city_yields(city).production * 256 / 100 * 384 / 256;
+    assert_eq!(
+        v.production_turns(city, unit),
+        Some((35 * 256 + rate - 1) / rate)
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .production_turns(city, unit)
+            .is_none()
+    );
+    set(&mut sim, city, unit);
+    credit(&mut sim, city, 100);
+    set(&mut sim, city, Building(i.monument));
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(
+        v.production_turns(city, unit),
+        Some((31 * 256 + rate - 1) / rate)
+    );
+    let (sim, city) = setup(|w, city| w.edit_city(city, |c| c.production_overflow = 5000));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .production_turns(city, unit),
+        Some(1)
+    );
+}
+
+#[test]
+fn project_collection_order_and_prerequisites_survive_internal_id_order() {
+    use c6_rules::{Device, WeaponProject};
+    let (rules, _) = stock_rules();
+    let lookup = |device| {
+        rules
+            .projects
+            .iter()
+            .find(|p| matches!(p.weapon,Some(WeaponProject::Unlock(d)) if d==device))
+            .unwrap()
+    };
+    let first = lookup(Device::Nuclear);
+    let second = lookup(Device::Thermonuclear);
+    assert_eq!(second.prerequisite, Some(first.kind));
+    assert_eq!((first.collection_index, second.collection_index), (7, 8));
+    let (sim, city) = setup(|w, _| {
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(second.prereq_tech.unwrap());
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.production_cost(city, Project(second.kind)).is_none());
+    assert!(v.production_turns(city, Project(second.kind)).is_some());
+}

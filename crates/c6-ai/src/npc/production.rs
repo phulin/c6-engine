@@ -127,6 +127,8 @@ fn city_order(
     let mut worker = None;
     let mut defense = None;
     let mut selected = None;
+    let mut unit_value = i32::MIN;
+    let mut project_value = if military.defensive { 0 } else { i32::MIN };
     let mut best_building = None;
     let eval = Evaluation::new(v, c, &military);
     for item in v.iter_city_construction(city) {
@@ -160,6 +162,7 @@ fn city_order(
                     }
                 }
                 if idle && let Some(score) = eval.unit(k) {
+                    unit_value = unit_value.max(score);
                     select(
                         &mut selected,
                         score,
@@ -236,7 +239,14 @@ fn city_order(
             if let Project(k) = item
                 && let Some(score) = eval.project(k)
             {
-                select(&mut selected, score, 0, k.index() as u16, item);
+                project_value = project_value.max(score);
+                select(
+                    &mut selected,
+                    score,
+                    0,
+                    v.rules().project(k).collection_index,
+                    item,
+                );
             }
         }
     }
@@ -250,9 +260,8 @@ fn city_order(
         contract = Some((score, item));
     }
     if let Some((score, item)) = contract
-        && selected.is_none_or(|(best, priority, _, _)| {
-            score >= best - if priority == 1 { 256 } else { 0 }
-        })
+        && score >= unit_value.saturating_sub(256)
+        && score >= project_value
     {
         return Some(CityOrder::SetProduction { city, item });
     }

@@ -217,10 +217,12 @@ pub fn gold_purchase_cost_hundredths(
         }
         ProductionItem::Building(b) if rules.buildings.get(b.index())?.worship => None,
         ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. }
-            if rules
-                .units
-                .get(k.index())
-                .is_none_or(|d| d.flags.spy || d.flags.faith_purchase) =>
+            if rules.units.get(k.index()).is_none_or(|d| {
+                d.flags.spy
+                    || d.flags.faith_purchase
+                    || (d.domain == Domain::Air
+                        && !crate::combat::air::can_train_aircraft(rules, state, city_id))
+            }) =>
         {
             None
         }

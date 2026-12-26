@@ -781,6 +781,18 @@ pub fn improvement_adjacency(
     plot: PlotId,
     def: &c6_rules::ImprovementDef,
 ) -> Yields {
+    improvement_adjacency_with_site(rules, state, plot, def, None)
+}
+
+/// Evaluate an added district without placing it. Each adjacency row is
+/// divided separately before and after the change.
+pub fn improvement_adjacency_with_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    def: &c6_rules::ImprovementDef,
+    added: Option<(PlotId, c6_core::DistrictKind)>,
+) -> Yields {
     if def.adjacency.is_empty() {
         return Yields::ZERO;
     }
@@ -828,6 +840,8 @@ pub fn improvement_adjacency(
                             && owner.discovered.contains(p.index())
                             && state.sees_resource(owner, res)
                     }),
+                    OwnedDistrict if added.is_some_and(|(site, _)| site == p) => true,
+                    District(k) if added == Some((p, k)) => true,
                     OwnedDistrict | District(_) => b
                         .district(p)
                         .and_then(|id| state.districts().get(id))

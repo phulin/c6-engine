@@ -181,3 +181,73 @@ mod deployment;
 
 #[path = "air/strips.rs"]
 mod strips;
+
+#[test]
+fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot() {
+    let (rules, i) = stock_rules();
+    let plane = i.fighter;
+    let item = ProductionItem::Unit(plane);
+    let kind = rules
+        .districts
+        .iter()
+        .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
+        .unwrap()
+        .kind;
+    for (district, pillaged, used, allowed) in [
+        (false, false, 0, false),
+        (true, true, 0, false),
+        (true, false, 4, false),
+        (true, false, 3, true),
+    ] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 19);
+            if district {
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    rules,
+                    w,
+                    &rt,
+                    city,
+                    ProductionItem::District {
+                        kind,
+                        plot: plot(4),
+                    },
+                );
+                let id = w.state().board().district(plot(4)).unwrap();
+                if pillaged {
+                    w.edit_district(id, |d| d.pillaged = true);
+                }
+            }
+            for _ in 0..used {
+                train(w, city, plane);
+            }
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(rules.unit(plane).prereq_tech.unwrap());
+            p.set_gold(1_000_000);
+            p.strategic_stock_mut()[i.aluminum.index()] = 10;
+            city
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(available_base(rules, sim.state(), A, Base::Center(city)).is_some());
+        assert_eq!(
+            v.aerodrome_capacity(city),
+            (district && !pillaged).then_some((used, 4))
+        );
+        assert_eq!(v.production_cost(city, item).is_some(), allowed);
+        assert_eq!(v.gold_purchase_cost(city, item).is_some(), allowed);
+        assert_eq!(
+            sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
+                .is_ok(),
+            allowed
+        );
+        if allowed {
+            assert_eq!(
+                PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .aerodrome_capacity(city),
+                Some((4, 4))
+            );
+        }
+    }
+}

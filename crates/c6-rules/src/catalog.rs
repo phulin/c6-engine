@@ -455,6 +455,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            collection_index: 0,
+            prerequisite: None,
             aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
@@ -532,6 +534,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                collection_index: 0,
+                prerequisite: None,
                 aid_score: 0,
                 competition: None,
                 repair_outer_defenses: false,
@@ -557,6 +561,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            collection_index: 0,
+            prerequisite: None,
             aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
@@ -589,40 +595,11 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         "Terrestrial Laser Station",
         SpaceProject::TerrestrialLaser,
     );
-    for (key, district_key) in [
-        ("bread_and_circuses", "entertainment_complex"),
-        ("water_bread_and_circuses", "water_entertainment_complex"),
-    ] {
-        let district = r
-            .districts
-            .iter()
-            .find(|d| d.key == district_key)
-            .expect("stock entertainment district")
-            .kind;
-        r.projects.push(ProjectDef {
-            aid_score: 0,
-            competition: None,
-            repair_outer_defenses: false,
-            plant: None,
-            prereq_civic: None,
-            recapture: None,
-            activity: None,
-            once_per_player: false,
-            kind: ProjectKind::new(r.projects.len() as u16),
-            key: key.into(),
-            name: "Bread and Circuses".into(),
-            district,
-            cost: 25,
-            progress_target_percent: Some(1500),
-            citizen_pressure_q8: 256,
-            completion_loyalty: 20,
-            prereq_tech: None,
-            weapon: None,
-            space: None,
-        });
-    }
+    projects::pressure(&mut r);
     projects::district_activities(&mut r);
     r.projects.push(ProjectDef {
+        collection_index: 0,
+        prerequisite: None,
         aid_score: 0,
         competition: None,
         repair_outer_defenses: false,
@@ -650,6 +627,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     });
     projects::power_plants(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
     r.projects.push(ProjectDef {
+        collection_index: 0,
+        prerequisite: None,
         aid_score: 0,
         competition: None,
         repair_outer_defenses: true,
@@ -688,6 +667,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         ("send_aid", "Send Aid", city_center, None, 200),
     ] {
         r.projects.push(ProjectDef {
+            collection_index: 0,
+            prerequisite: None,
             aid_score,
             kind: ProjectKind::new(r.projects.len() as u16),
             key: key.into(),
@@ -710,6 +691,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         });
     }
     projects::decommission(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
+    projects::links(&mut r);
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");

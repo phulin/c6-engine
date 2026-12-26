@@ -22,6 +22,7 @@ mod placement;
 pub use placement::{can_train_naval, valid as valid_district_terrain};
 pub mod power;
 mod production;
+pub use production::production_turns;
 pub mod queue;
 mod regional;
 pub mod routes;

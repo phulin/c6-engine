@@ -166,9 +166,9 @@ pub(super) fn check_item(
                 return Err("insufficient strategic resource");
             }
             if def.domain == Domain::Air
-                && crate::combat::air::production_base(rules, state, city_id).is_none()
+                && !crate::combat::air::can_train_aircraft(rules, state, city_id)
             {
-                return Err("no available aircraft base");
+                return Err("requires a free slot at an operational aerodrome");
             }
             if def.domain == Domain::Sea && !super::placement::can_train_naval(rules, state, city) {
                 return Err("naval unit requires coastal city or harbor");
@@ -329,6 +329,12 @@ pub(super) fn check_item(
             }
             if let Some(weapon) = def.weapon {
                 use c6_rules::WeaponProject::*;
+                if let Some(required) = def.prerequisite
+                    && let Some(Unlock(program)) = rules.project(required).weapon
+                    && !player.arsenal.weapon_programs[program as usize]
+                {
+                    return Err("missing prerequisite project");
+                }
                 match weapon {
                     Unlock(d) if player.arsenal.weapon_programs[d as usize] => {
                         return Err("program already completed");

@@ -28,6 +28,10 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
+            if device == Device::Thermonuclear {
+                assert!(economy::can_produce(rules, w.state(), home, program).is_err());
+                w.edit_arsenal(A, |a| a.weapon_programs[Device::Nuclear as usize] = true);
+            }
             assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
             economy::complete_item(rules, w, &rt, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());

@@ -755,6 +755,11 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    /// Project collection order is distinct from the simulator's stable IDs.
+    #[serde(default)]
+    pub collection_index: u16,
+    #[serde(default)]
+    pub prerequisite: Option<ProjectKind>,
     /// Awarded once per enrolled aid request, independent of its target.
     #[serde(default)]
     pub aid_score: i32,

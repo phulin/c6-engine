@@ -30,6 +30,25 @@ pub fn available_base(
     Some(plot)
 }
 
+/// Occupied and total air slots at the city's operational Aerodrome.
+/// New production cannot use the separate city center base.
+pub fn aerodrome_capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+) -> Option<(i32, i32)> {
+    let c = state.cities().get(city)?;
+    c.districts.iter().find_map(|&id| {
+        let base = Base::Aerodrome(id);
+        let (plot, slots) = base_capacity(rules, state, c.owner, base, None)?;
+        if state.fallout(plot) > 0 || fields::occupied(rules, state, c.owner, plot) {
+            return None;
+        }
+        let used = state.flights().iter().filter(|f| f.base == base).count() as i32;
+        Some((used, slots))
+    })
+}
+
 fn base_slot(
     rules: &CompiledRules,
     state: &GameState,
@@ -37,6 +56,22 @@ fn base_slot(
     base: Base,
     returning: Option<UnitId>,
 ) -> Option<PlotId> {
+    let (plot, slots) = base_capacity(rules, state, actor, base, returning)?;
+    let used = state
+        .flights()
+        .iter()
+        .filter(|f| f.base == base && Some(f.unit) != returning)
+        .count() as i32;
+    (used < slots).then_some(plot)
+}
+
+fn base_capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    base: Base,
+    returning: Option<UnitId>,
+) -> Option<(PlotId, i32)> {
     let (plot, slots) = match base {
         Base::Center(id) => {
             let c = state.cities().get(id).filter(|c| c.owner == actor)?;
@@ -82,12 +117,11 @@ fn base_slot(
             )
         }
     };
-    let used = state
-        .flights()
-        .iter()
-        .filter(|f| f.base == base && Some(f.unit) != returning)
-        .count() as i32;
-    (used < slots).then_some(plot)
+    Some((plot, slots))
+}
+
+pub fn can_train_aircraft(rules: &CompiledRules, state: &GameState, city: CityId) -> bool {
+    aerodrome_capacity(rules, state, city).is_some_and(|(used, slots)| used < slots)
 }
 
 pub fn production_base(

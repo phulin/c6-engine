@@ -186,6 +186,60 @@ impl<'a> PlayerView<'a> {
         economy::stockpile::accumulation(self.rules, self.state, self.player)
     }
 
+    pub fn aerodrome_capacity(&self, city: CityId) -> Option<(i32, i32)> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        combat::air::aerodrome_capacity(self.rules, self.state, city)
+    }
+    pub fn trained_copies(&self, city: CityId, kind: c6_core::UnitKind) -> Option<i32> {
+        use c6_sim::modifiers::{EvalContext, has_flag};
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        let def = self.rules.units.get(kind.index())?;
+        Some(
+            1 + i32::from(
+                def.domain == c6_rules::Domain::Sea
+                    && has_flag(
+                        self.rules,
+                        self.state,
+                        c6_rules::RuleFlag::DoubleNavalTraining,
+                        &EvalContext::for_city(self.actor, city),
+                    ),
+            ),
+        )
+    }
+    pub fn unit_maintenance_discount(&self) -> i32 {
+        use c6_sim::modifiers::{EvalContext, sum_i32};
+        sum_i32(
+            self.rules,
+            self.state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::MaintenanceDiscount,
+            &EvalContext::for_player(self.actor),
+        )
+    }
+    pub fn coastal_city(&self, city: CityId) -> bool {
+        self.state
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.owner == self.actor && self.state.board().is_coastal_land(c.plot))
+    }
+    pub fn current_loyalty_rate_q8(&self, city: CityId) -> Option<i32> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        Some(diplomacy::loyalty::loyalty_per_turn_q8(
+            self.rules,
+            self.state,
+            self.runtime,
+            city,
+        ))
+    }
     pub fn can_train_naval(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             c.owner == self.actor && economy::can_train_naval(self.rules, self.state, c)
@@ -267,8 +321,7 @@ impl<'a> PlayerView<'a> {
         Some(d)
     }
 
-    /// Cost in hundredths of production for an item that can start now.
-    pub fn production_cost(&self, city: CityId, item: ProductionItem) -> Option<i32> {
+    fn production_city(&self, city: CityId, item: ProductionItem) -> Option<&'a City> {
         let c = self
             .state
             .cities()
@@ -287,9 +340,25 @@ impl<'a> PlayerView<'a> {
             Project(k) => k.index() < self.rules.projects.len(),
             RepairDistrict(id) => c.districts.contains(&id),
         };
-        if !valid {
-            return None;
-        }
+        valid.then_some(c)
+    }
+
+    /// Estimate at this city's current output even if prerequisites are
+    /// pending. Use production_cost separately for start eligibility.
+    pub fn production_turns(&self, city: CityId, item: ProductionItem) -> Option<i32> {
+        let c = self.production_city(city, item)?;
+        economy::production_turns(
+            self.rules,
+            self.state,
+            c,
+            item,
+            self.city_yields(city).production,
+        )
+    }
+
+    /// Cost in hundredths of production for an item that can start now.
+    pub fn production_cost(&self, city: CityId, item: ProductionItem) -> Option<i32> {
+        let c = self.production_city(city, item)?;
         economy::can_produce(self.rules, self.state, city, item).ok()?;
         Some(economy::city_production_cost_hundredths(
             self.rules, self.state, c, item,
@@ -311,6 +380,116 @@ impl<'a> PlayerView<'a> {
         Some(economy::district_adjacency_yields(
             self.rules, self.state, kind, plot,
         ))
+    }
+
+    /// Net changes to neighboring improvements, including thresholds
+    /// such as one yield for every two adjacent districts.
+    pub fn district_neighbor_change(
+        &self,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    ) -> Option<Yields> {
+        self.rules.districts.get(kind.index())?;
+        if plot.index() >= self.plot_count()
+            || !self.is_visible(plot)
+            || self.state.board().owner(plot) != Some(self.actor)
+        {
+            return None;
+        }
+        let mut delta = Yields::ZERO;
+        for n in self
+            .neighbors(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            let Some(m) = self.remembered_plot(n) else {
+                continue;
+            };
+            if !self.is_visible(n)
+                || m.owner() != Some(self.actor)
+                || m.improvement.is_none()
+                || m.improvement_pillaged
+            {
+                continue;
+            }
+            let d = self.rules.improvement(m.improvement);
+            delta += economy::improvement_adjacency_with_site(
+                self.rules,
+                self.state,
+                n,
+                d,
+                Some((plot, kind)),
+            ) - economy::improvement_adjacency(self.rules, self.state, n, d);
+        }
+        Some(delta)
+    }
+
+    /// Project the building's own yield, prior to specialist reassignment.
+    pub fn building_output(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<Yields> {
+        use c6_rules::{
+            Channel::*, DistrictCopy, DistrictRole, ModifierOp, Predicate, TargetKind::City,
+        };
+        use c6_sim::modifiers::{self, EvalContext};
+        let c = self
+            .state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        let b = self.rules.buildings.get(kind.index())?;
+        let mut y = b.yields;
+        let mut ctx = EvalContext::for_city(self.actor, city);
+        let flat = |channel, ctx: &EvalContext| {
+            modifiers::sum_i32(self.rules, self.state, City, channel, ctx)
+        };
+        let local = modifiers::sum_yields(self.rules, self.state, City, LocalYieldPercent, &ctx);
+        let pct =
+            flat(YieldPercent, &ctx) + economy::amenity_modifiers(self.city_net_amenities(city)?).1;
+        let role = self.rules.district(b.district).role;
+        if let Some(d) = c
+            .districts
+            .iter()
+            .filter_map(|&id| self.own_district(id))
+            .find(|d| d.completed && self.rules.district(d.kind).role == role)
+        {
+            ctx.plot = Some(d.plot);
+            let adj = self
+                .district_site_yields(d.kind, d.plot)?
+                .scale_percent(flat(DistrictAdjacencyPercent, &ctx));
+            let mut bonus = Yields::ZERO;
+            match b.district_copy.as_ref() {
+                Some(DistrictCopy::ScienceToFaith) => bonus.faith = adj.science,
+                Some(DistrictCopy::GoldToProduction) => bonus.production = adj.gold,
+                Some(DistrictCopy::ProductionToProduction) => bonus.production = adj.production,
+                None => {}
+            }
+            ctx.adjacency = match role {
+                DistrictRole::Campus => adj.science,
+                DistrictRole::HolySite => adj.faith,
+                DistrictRole::CommercialHub => adj.gold,
+                DistrictRole::TheaterSquare => adj.culture,
+                _ => 0,
+            } / 100;
+            y = y.scale_percent(flat(BuildingYieldPercent, &ctx));
+            y += bonus;
+        }
+        for m in &b.modifiers {
+            if m.channel == YieldFlat
+                && m.target == City
+                && (m.predicate == Predicate::Always
+                    || (m.predicate == Predicate::CityPowered && c.fully_powered(self.rules)))
+                && let ModifierOp::AddYields(extra) = m.op
+            {
+                y += extra;
+            }
+        }
+        let apply = |n: i32, m: i32| n * (100 + m).max(0) / 100;
+        y.food = apply(y.food, local.food);
+        y.production = apply(y.production, pct + local.production);
+        y.gold = apply(y.gold, pct + local.gold);
+        y.culture = apply(y.culture, pct + local.culture);
+        y.faith = apply(y.faith, pct + local.faith);
+        y.science = apply(y.science, pct + local.science);
+        Some(y)
     }
 
     pub fn iter_city_projects(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {

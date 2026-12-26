@@ -26,26 +26,24 @@ impl<'a> Evaluation<'a> {
     }
 
     fn delay(&self, item: ProductionItem) -> Option<i32> {
-        let cost = self.v.production_cost(self.c.id, item)?;
-        let invested = self
-            .c
-            .suspended
-            .iter()
-            .find(|q| q.item.shares_progress(item))
-            .map_or(0, |q| q.progress);
-        if self.production <= 0 {
-            return None;
-        }
-        let mut turns = ((cost - invested - self.c.production_overflow).max(0) + self.production
-            - 1)
-            / self.production;
+        self.v.production_cost(self.c.id, item)?;
+        let mut turns = self.v.production_turns(self.c.id, item)?;
         if let ProductionItem::Unit(k) = item {
             let unit = self.v.rules().unit(k);
             if unit.prereq_tech.is_some() || unit.prereq_civic.is_some() {
                 turns += 5;
             }
         }
-        if self.c.active_order().is_some_and(|q| q.item != item) {
+        if matches!(
+            item,
+            ProductionItem::Unit(_)
+                | ProductionItem::Building(_)
+                | ProductionItem::RepairBuilding(_)
+        ) && self
+            .c
+            .active_order()
+            .is_some_and(|q| !q.item.shares_progress(item))
+        {
             turns += 10;
         }
         (turns < self.horizon).then_some(turns)
@@ -56,15 +54,25 @@ impl<'a> Evaluation<'a> {
             - value::income(amount, self.discount, start)
     }
     pub fn unit(&self, k: UnitKind) -> Option<i32> {
-        let income = self.military.unit_income(self.v, self.v.rules().unit(k))?;
+        let income = self
+            .military
+            .unit_income(self.v, self.c, self.v.rules().unit(k))?;
         Some(self.stream(income, self.delay(ProductionItem::Unit(k))?))
     }
 
     pub fn building(&self, k: BuildingKind, item: ProductionItem) -> Option<i32> {
-        let turn = self.delay(item)?;
+        Some(self.building_at(
+            k,
+            self.delay(item)?,
+            matches!(item, ProductionItem::RepairBuilding(_)),
+        ))
+    }
+
+    fn building_at(&self, k: BuildingKind, turn: i32, repair: bool) -> i32 {
         let r = self.v.rules();
         let b = r.building(k);
-        let mut income = value::normalize(b.yields) + 256 * self.v.player().era as i32;
+        let mut income = value::normalize(self.v.building_output(self.c.id, k).unwrap_or(b.yields))
+            + 256 * self.v.player().era as i32;
         income += b
             .person_points
             .iter()
@@ -150,7 +158,8 @@ impl<'a> Evaluation<'a> {
         }
         let demand = i32::from(b.power_demand);
         if demand > 0
-            && v.free_city_power(self.c.id)? < i32::from(self.c.required_power(r)) + demand
+            && v.free_city_power(self.c.id).unwrap_or(0)
+                < i32::from(self.c.required_power(r)) + demand
         {
             let gains = v.strategic_accumulation();
             let mut fuels = c6_core::BitMask64::EMPTY;
@@ -193,10 +202,10 @@ impl<'a> Evaluation<'a> {
             pv += value::housing(v, self.c.id, b.housing, self.discount, self.horizon)
                 - value::housing(v, self.c.id, b.housing, self.discount, turn);
         }
-        if matches!(item, ProductionItem::RepairBuilding(_)) {
+        if repair {
             pv *= 2;
         }
-        Some(pv)
+        pv
     }
 
     fn competing_adjacency(&self, kind: DistrictKind, plot: PlotId) -> i32 {
@@ -311,9 +320,12 @@ impl<'a> Evaluation<'a> {
             return Some(pv);
         }
         let chron = self.v.player().era as i32 + 1;
-        let mut income = 4 * 256 + 2 * 256 * chron;
+        // GrandStrategic::PseudoYieldBonus adds half the era chronology
+        // before ValueManager applies its open-capacity and repair bonuses.
+        let base = 4 * 256 + 2 * 256 * chron;
+        let mut income = base + base * chron / 2;
         if tile.district_kind == kind {
-            income += 4 * 256 * chron;
+            income += base * chron;
         }
         if def.defensible {
             income += if def.role == DistrictRole::Center {
@@ -356,6 +368,9 @@ impl<'a> Evaluation<'a> {
             .sum::<i32>();
         pv +=
             value::income(income, self.discount, end) - value::income(income, self.discount, turn);
+        let change = value::normalize(v.district_neighbor_change(kind, plot)?);
+        pv +=
+            value::income(change, self.discount, end) - value::income(change, self.discount, turn);
         let housing = v.district_site_housing(kind, plot)?;
         if housing > 0 {
             pv += value::housing(v, self.c.id, housing, self.discount, end)
@@ -371,9 +386,57 @@ impl<'a> Evaluation<'a> {
     }
 
     pub fn project(&self, k: ProjectKind) -> Option<i32> {
-        let turn = self.delay(ProductionItem::Project(k))?;
-        let def = self.v.rules().project(k);
+        let turns = self.delay(ProductionItem::Project(k))?;
+        self.project_at(k, turns, self.horizon)
+    }
+
+    fn project_at(&self, k: ProjectKind, turn: i32, end: i32) -> Option<i32> {
+        use c6_rules::{PlantProject, SpaceProject, WeaponProject};
+        use c6_state::congress::Stage;
+        let v = self.v;
+        let r = v.rules();
+        let def = r.project(k);
+        let space = &v.player().space;
+        if turn >= end
+            || def.once_per_player
+                && (def
+                    .space
+                    .is_some_and(|m| space.space_stage > m.required_stage())
+                    || matches!(def.weapon,Some(WeaponProject::Unlock(device)) if v.player().arsenal.weapon_programs[device as usize]))
+        {
+            return None;
+        }
         let mut points = 0;
+        // XP2 includes each descendant at a floor of 200, even when
+        // its completion lies beyond the current forecast horizon.
+        for child in r.projects.iter().filter(|p| p.prerequisite == Some(k)) {
+            let future = v
+                .production_turns(self.c.id, ProductionItem::Project(child.kind))
+                .and_then(|delay| self.project_at(child.kind, turn + delay, end));
+            points += future.unwrap_or(0).max(200 * 256);
+            if matches!(child.weapon, Some(WeaponProject::Produce(..)))
+                || matches!(child.space, Some(SpaceProject::LagrangeLaser(_)))
+            {
+                let base = 25 * 256;
+                let weight = base + 25 * 128 * self.military.major_wars;
+                points += 250 * weight + 500 * (weight - base);
+            }
+        }
+        if let Some(mission) = def.space {
+            let level = i32::from(mission.required_stage()) + 1;
+            let advanced = i32::from(space.space_stage)
+                + i32::from(space.lagrange_lasers > 0)
+                + i32::from(v.owned_cities().any(|(_, c)| c.terrestrial_lasers > 0));
+            points += 100 * 256 * (level * level + advanced);
+        }
+        if let Some(activity) = &def.activity {
+            let progress = v.game_progress_percent();
+            for &(_, base) in &activity.points {
+                let base = i32::from(base);
+                let target = base * i32::from(activity.points_target_percent) / 100;
+                points += 2 * 256 * (base + (target - base) * progress / 100);
+            }
+        }
         if def.repair_outer_defenses {
             let mut count = 0;
             let mut damage = self.c.outer_max_hp - self.c.outer_hp;
@@ -381,22 +444,51 @@ impl<'a> Evaluation<'a> {
                 .c
                 .districts
                 .iter()
-                .filter_map(|&d| self.v.own_district(d))
+                .filter_map(|&id| v.own_district(id))
                 .filter(|d| d.completed)
             {
                 count += 1;
                 damage = damage.max(d.outer_max_hp - d.outer_hp);
             }
-            points = 10 * i32::from(damage) * count * i32::from(self.c.population);
+            points +=
+                (10 * i32::from(damage) * count * i32::from(self.c.population)).saturating_mul(256);
         }
-        if let Some(activity) = &def.activity {
-            let progress = self.v.game_progress_percent();
-            for &(_, base) in &activity.points {
-                let base = i32::from(base);
-                let target = base * i32::from(activity.points_target_percent) / 100;
-                points += 2 * (base + (target - base) * progress / 100);
+        let mut emergencies = 0;
+        if def.aid_score != 0 {
+            emergencies += v
+                .emergencies()
+                .filter(|e| {
+                    e.key.kind.aid() && e.stage == Stage::Active && e.score(v.actor()).is_some()
+                })
+                .count() as i32;
+        }
+        if let Some((kind, _)) = def.competition {
+            emergencies += v
+                .competitions()
+                .filter(|e| {
+                    e.kind == kind && e.stage == Stage::Active && e.score(v.actor()).is_some()
+                })
+                .count() as i32;
+        }
+        points += 50 * 256 * (1 + v.player().era as i32) * emergencies;
+        let mut pv = value::fixed(points, self.discount, turn);
+        if def.citizen_pressure_q8 != 0 && v.current_loyalty_rate_q8(self.c.id)? < 0 {
+            let rate = i32::from(def.citizen_pressure_q8) * i32::from(self.c.population);
+            pv += value::income(rate, self.discount, turn) - value::income(rate, self.discount, 0);
+        }
+        if let Some(PlantProject::Convert { create, consume }) = def.plant {
+            pv += self.building_at(create, turn, false);
+            let mut any = false;
+            for k in consume {
+                if self.c.has_building(k) {
+                    any = true;
+                    pv -= self.building_at(k, turn, false);
+                }
+            }
+            if !any {
+                return None;
             }
         }
-        (points > 0).then(|| value::fixed(points.saturating_mul(256), self.discount, turn))
+        Some(pv)
     }
 }
