@@ -211,6 +211,15 @@ pub fn credit_culture(
     }
 }
 
+/// Unit, class and prerequisite validation for both the view and execution.
+pub fn can_promote(rules: &CompiledRules, unit: &c6_state::Unit, promotion: c6_core::PromotionKind) -> bool {
+    let Some(def) = rules.promotions.get(promotion.index()) else { return false };
+    !unit.movement.is_zero() && unit.can_promote() && !unit.has_promotion(promotion)
+        && rules.unit(unit.kind).promotion_class == def.unit_class
+        && def.unit_class != c6_rules::UnitClass::GiantDeathRobot
+        && (def.parents.is_empty() || def.parents.iter().any(|&k| unit.has_promotion(k)))
+}
+
 /// Slot-independent availability, shared by the view and command validation.
 pub fn policy_available(p: &c6_state::Player, era: c6_rules::Era, def: &c6_rules::PolicyDef) -> bool {
     use c6_rules::PolicyRestriction::*;

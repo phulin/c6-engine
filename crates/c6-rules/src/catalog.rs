@@ -486,82 +486,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         op: ModifierOp::Add(1),
     });
 
-    // --- Promotions (100% declarative modifiers!) ---
-    let mut add_promo = |key: &str,
-                         name: &str,
-                         class: UnitClass,
-                         tier: u8,
-                         modifiers: Vec<ModifierDef>|
-     -> PromotionKind {
-        let kind = PromotionKind::new(r.promotions.len() as u16);
-        r.promotions.push(PromotionDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            unit_class: class,
-            tier,
-            modifiers,
-        });
-        kind
-    };
-
-    let battlecry = add_promo(
-        "battlecry",
-        "Battlecry",
-        UnitClass::Melee,
-        1,
-        vec![ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::Any(vec![
-                Predicate::CombatVsUnitClass(UnitClass::Melee),
-                Predicate::CombatVsUnitClass(UnitClass::Ranged),
-            ]),
-            op: ModifierOp::Add(7),
-        }],
-    );
-    let tortoise = add_promo(
-        "tortoise",
-        "Tortoise",
-        UnitClass::Melee,
-        1,
-        vec![ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::All(vec![
-                Predicate::CombatDefending,
-                Predicate::CombatMethod(AttackMode::Ranged),
-            ]),
-            op: ModifierOp::Add(10),
-        }],
-    );
-    let volley = add_promo(
-        "volley",
-        "Volley",
-        UnitClass::Ranged,
-        1,
-        vec![ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::All(vec![
-                Predicate::CombatAttacking,
-                Predicate::CombatMethod(AttackMode::Ranged),
-            ]),
-            op: ModifierOp::Add(5),
-        }],
-    );
-    let garrison = add_promo(
-        "garrison",
-        "Garrison",
-        UnitClass::Ranged,
-        1,
-        vec![ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::CombatOnDistrictOrCity,
-            op: ModifierOp::Add(10),
-        }],
-    );
+    crate::promotions::populate(&mut r);
+    let promotion = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
+    let battlecry = promotion("battlecry");
+    let tortoise = promotion("tortoise");
+    let volley = promotion("volley");
+    let garrison = promotion("garrison");
 
     // --- Projects (Space Race) ---
     let mut add_proj = |key: &str, name: &str, cost: i32, stage: u8| -> ProjectKind {

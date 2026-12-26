@@ -367,7 +367,7 @@ impl Simulator {
                             charges: 0,
                             xp: 0,
                             level: 0,
-                            promotions: c6_core::BitMask64::EMPTY,
+                            promotions: Default::default(),
                             fortified_turns: 0,
                             embarked: false,
                             standing_order: StandingOrder::None,
@@ -556,11 +556,9 @@ impl Simulator {
             .unwrap_or_default();
         for uid in &units {
             let max_mp = movement::max_movement(&self.rules, &self.state, *uid);
-            let is_combat = self
-                .state
-                .units()
-                .get(*uid)
-                .is_some_and(|u| self.rules.unit(u.kind).is_combat());
+            let attacks = self.state.units().get(*uid).map_or(0, |u| {
+                crate::combat::attacks_per_turn(&self.rules, &self.state, u)
+            });
             let mut world = self.state.world_mut(&mut self.deltas);
             world.edit_unit(*uid, |u| {
                 if u.standing_order == StandingOrder::Fortify && !u.acted_this_turn {
@@ -572,7 +570,7 @@ impl Simulator {
                 u.movement = max_mp;
                 u.movement_start = max_mp;
                 u.has_moved = false;
-                u.attacks_remaining = if is_combat { 1 } else { 0 };
+                u.attacks_remaining = attacks;
                 u.acted_this_turn = false;
             });
         }

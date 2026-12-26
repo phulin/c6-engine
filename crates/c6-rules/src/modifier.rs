@@ -60,10 +60,15 @@ pub enum Channel {
     CitizenPressurePercent = 17,
     EurekaPercent = 18,
     InspirationPercent = 19,
+    AttackRange = 20,
+    ExtraAttacks = 21,
+    UnitAbilities = 22,
+    AirSlots = 23,
+    SpreadCharges = 24,
 }
 
 impl Channel {
-    pub const COUNT: usize = 20;
+    pub const COUNT: usize = 25;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -71,6 +76,12 @@ pub enum RuleFlag {
     IgnoresTerrainCost,
     IgnoresRiverPenalty,
     MoveAfterAttack,
+    ScaleCliffs,
+    IgnoreHills,
+    IgnoreWoods,
+    AttackAfterMoving,
+    StationaryExtraAttack,
+    ExertZoneOfControl,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -115,6 +126,8 @@ pub enum Predicate {
     CombatVsUnitClass(UnitClass),
     CombatVsCityOrDistrict,
     CombatVsWounded,
+    CombatVsDomain(Domain),
+    CombatVsFortified,
     CombatOnRoughTerrain,
     CombatOnDistrictOrCity,
     CombatVsBarbarian,
@@ -140,6 +153,9 @@ pub struct CompiledModifier {
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
     buckets: Vec<Vec<CompiledModifier>>,
+    /// Fast rejection for channels sourced entirely by promotions. A mixed
+    /// channel must still run the standard predicate evaluator.
+    promotion_sources: Vec<Option<c6_core::BitMask192>>,
 }
 
 impl CompiledModifiers {
@@ -183,7 +199,21 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
-        Self { buckets }
+        let promotion_sources = buckets.iter().map(|bucket| {
+            let mut mask = c6_core::BitMask192::default();
+            for m in bucket {
+                let ModifierSource::Promotion(id) = m.source else { return None };
+                mask.insert(id.index());
+            }
+            Some(mask)
+        }).collect();
+        Self { buckets, promotion_sources }
+    }
+
+    #[inline]
+    pub fn may_modify_unit(&self, channel: Channel, learned: &c6_core::BitMask192) -> bool {
+        self.promotion_sources[Self::bucket_index(TargetKind::Unit, channel)]
+            .as_ref().is_none_or(|mask| mask.intersects(learned))
     }
 
     #[inline]

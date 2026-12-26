@@ -124,6 +124,46 @@ impl BitMask128 {
     }
 }
 
+/// Three words cover the promotion catalog without a per-unit allocation.
+/// The original single-word encoding remains readable in JSON checkpoints.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
+#[serde(transparent)]
+pub struct BitMask192([u64; 3]);
+
+impl<'de> Deserialize<'de> for BitMask192 {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr { Words([u64; 3]), Legacy(u64) }
+        if !d.is_human_readable() {
+            return <[u64; 3]>::deserialize(d).map(Self);
+        }
+        Ok(match Repr::deserialize(d)? {
+            Repr::Words(words) => Self(words),
+            Repr::Legacy(lo) => Self([lo, 0, 0]),
+        })
+    }
+}
+
+impl BitMask192 {
+    #[inline]
+    pub fn contains(&self, index: usize) -> bool {
+        index < 192 && self.0[index / 64] & (1 << (index % 64)) != 0
+    }
+
+    #[inline]
+    pub fn insert(&mut self, index: usize) -> bool {
+        let new = !self.contains(index);
+        self.0[index / 64] |= 1 << (index % 64);
+        new
+    }
+
+    #[inline]
+    pub fn intersects(&self, other: &Self) -> bool {
+        (self.0[0] & other.0[0]) | (self.0[1] & other.0[1]) | (self.0[2] & other.0[2]) != 0
+    }
+}
+
 /// Dense variable-length bitset backed by `Vec<u64>` (used for board plots:
 /// hills, visibility, discovery, city territory).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

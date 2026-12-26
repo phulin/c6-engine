@@ -375,7 +375,7 @@ impl<'a> PlayerView<'a> {
                 [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard].into_iter()
                     .filter(move |&mode| def.supports_attack_mode(mode))
                     .flat_map(move |mode| {
-                        let range = if mode == AttackMode::Melee { 1 } else { def.range as u32 };
+                        let range = combat::attack_range(self.rules, self.state, u, mode);
                         self.state.board().geometry().in_radius(u.plot, range).skip(1)
                             .filter_map(move |(plot, _)| {
                                 if !self.runtime.has_any_unit(plot) && self.state.city_at_plot(plot).is_none() {
@@ -429,19 +429,14 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn legal_promotions(&self, unit: UnitId) -> Vec<PromotionKind> {
-        let Some(u) = self.state.units().get(unit) else {
-            return Vec::new();
-        };
-        if u.owner != self.actor || u.movement.is_zero() || !u.can_promote() {
-            return Vec::new();
-        }
-        let cls = self.rules.unit(u.kind).class;
-        self.rules
-            .promotions
-            .iter()
-            .filter(|pr| pr.unit_class == cls && !u.has_promotion(pr.kind))
-            .map(|pr| pr.kind)
-            .collect()
+        self.iter_legal_promotions(unit).collect()
+    }
+
+    pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
+        self.state.units().get(unit).filter(|u| u.owner == self.actor && u.can_promote() && !u.movement.is_zero())
+            .into_iter().flat_map(move |u| self.rules.promotions.iter()
+                .filter(move |p| progression::can_promote(self.rules, u, p.kind))
+                .map(|p| p.kind))
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {

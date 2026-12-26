@@ -8,6 +8,7 @@ mod research;
 mod units;
 mod structures;
 mod governance;
+mod promotions;
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;

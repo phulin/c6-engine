@@ -193,8 +193,9 @@ impl<'a> WorldMut<'a> {
             let old_plot = u.plot;
             let old_owner = u.owner;
             let old_kind = u.kind;
+            let old_promotions = u.promotions;
             f(u);
-            if old_kind != u.kind {
+            if old_kind != u.kind || old_promotions != u.promotions {
                 self.deltas.push(Delta::SightChanged { owner: old_owner });
             }
             debug_assert_eq!(u.plot, old_plot, "use WorldMut::move_unit to change plot");

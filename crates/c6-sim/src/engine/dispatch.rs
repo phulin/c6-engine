@@ -246,6 +246,15 @@ impl Simulator {
                 });
             }
             Plan::Promote { unit, promotion } => {
+                let charges = |state: &c6_state::GameState| {
+                    modifiers::unit_bonus(
+                        &self.rules,
+                        state,
+                        state.units().get(unit).unwrap(),
+                        c6_rules::Channel::SpreadCharges,
+                    )
+                };
+                let old = charges(&self.state);
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
                     u.promotions.insert(promotion.index());
@@ -254,6 +263,10 @@ impl Simulator {
                     u.movement = MovementPoints::ZERO;
                     u.acted_this_turn = true;
                 });
+                let extra = charges(world.state()) - old;
+                if extra > 0 {
+                    world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));
+                }
             }
             Plan::Upgrade(up) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -600,15 +613,8 @@ impl Simulator {
                     .units()
                     .get(*unit)
                     .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
-                if u.owner != actor || u.movement.is_zero() || !u.can_promote() {
-                    return Err(CommandError::Rule("unit cannot promote".into()));
-                }
-                if u.has_promotion(*promotion) {
-                    return Err(CommandError::Rule("promotion already learned".into()));
-                }
-                let pdef = self.rules.promotion(*promotion);
-                if pdef.unit_class != self.rules.unit(u.kind).class {
-                    return Err(CommandError::Rule("promotion class mismatch".into()));
+                if u.owner != actor || !progression::can_promote(&self.rules, u, *promotion) {
+                    return Err(CommandError::Rule("promotion unavailable".into()));
                 }
                 Ok(Plan::Promote {
                     unit: *unit,

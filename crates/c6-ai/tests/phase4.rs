@@ -799,3 +799,40 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     sim.execute(A, policy).unwrap();
     assert!(sim.state().players().get(A).unwrap().has_policy(ids.oligarchic_legacy));
 }
+
+#[test]
+fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
+    let (r, ids) = stock_rules();
+    let promo = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
+    let band = r.units.iter().find(|u| u.key == "rock_band").unwrap().kind;
+    let (mut sim, (warrior, rock)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 19);
+        let warrior = spawn(w, A, ids.warrior, 5);
+        let rock = spawn(w, A, band, 6);
+        w.edit_unit(warrior, |u| {
+            u.promotions.insert(ids.battlecry.index());
+            u.level = 1;
+            u.xp = 45;
+        });
+        w.edit_unit(rock, |u| u.xp = 15);
+        (warrior, rock)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let options = view.legal_promotions(warrior);
+    assert!(options.contains(&promo("commando")));
+    assert!(!options.contains(&promo("amphibious")));
+    for def in &r.promotions {
+        let cmd = Command::PromoteUnit { unit: warrior, promotion: def.kind };
+        assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind));
+    }
+    let high = promo("surf_rock");
+    assert!(high.index() >= 128);
+    sim.execute(A, Command::PromoteUnit { unit: rock, promotion: high }).unwrap();
+    sim.execute(A, Command::PromoteUnit { unit: warrior, promotion: promo("commando") }).unwrap();
+    assert_eq!(c6_sim::movement::max_movement(r, sim.state(), warrior), MovementPoints::from_whole(3));
+    let loaded: GameState = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    assert!(loaded.units().get(rock).unwrap().has_promotion(high));
+    let legacy: c6_core::BitMask192 = serde_json::from_str("9223372036854775809").unwrap();
+    assert!(legacy.contains(0) && legacy.contains(63) && !legacy.contains(64));
+}

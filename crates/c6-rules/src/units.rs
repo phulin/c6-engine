@@ -33,6 +33,14 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                promotion_class: match $key {
+                    "apostle" => UnitClass::Apostle,
+                    "spy" => UnitClass::Spy,
+                    "warrior_monk" => UnitClass::Monk,
+                    "rock_band" => UnitClass::RockBand,
+                    "giant_death_robot" => UnitClass::GiantDeathRobot,
+                    _ => UnitClass::$class,
+                },
                 kind: UnitKind::new(r.units.len() as u16), key: $key.into(), name: $name.into(),
                 era, domain: Domain::$domain, formation: FormationClass::$formation, class: UnitClass::$class,
                 cost: $cost, base_movement: $moves, sight: $sight, maintenance: $maintenance,

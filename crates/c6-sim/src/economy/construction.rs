@@ -555,7 +555,7 @@ pub fn complete_item(
                 charges: def.charges.saturating_add(extra_charges),
                 xp: 0,
                 level: 0,
-                promotions: c6_core::BitMask64::EMPTY,
+                promotions: Default::default(),
                 fortified_turns: 0,
                 embarked: false,
                 standing_order: StandingOrder::None,

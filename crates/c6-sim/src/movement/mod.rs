@@ -108,7 +108,7 @@ pub fn is_in_enemy_zoc(
                 continue;
             }
             let other_def = rules.unit(other.kind);
-            if !other_def.flags.exerts_zoc
+            if (!other_def.flags.exerts_zoc && !modifiers::has_ability(rules,state,other,c6_rules::RuleFlag::ExertZoneOfControl))
                 || (state.city_at_plot(n).is_none() && board.crosses_river(dest, n))
             {
                 continue;
@@ -180,14 +180,16 @@ pub fn evaluate_step(
                     return Err(MoveError::CannotEnterOcean);
                 }
                 if !embarked {
-                    if !to_is_city && board.has_cliff_edge(from, dir) {
+                    if !to_is_city && board.has_cliff_edge(from, dir)
+                        && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::ScaleCliffs) {
                         return Err(MoveError::CliffBlocked);
                     }
                     embark_transition = true;
                     next_embarked = true;
                 }
             } else if embarked {
-                if !to_is_city && board.has_cliff_edge(from, dir) {
+                if !to_is_city && board.has_cliff_edge(from, dir)
+                        && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::ScaleCliffs) {
                     return Err(MoveError::CliffBlocked);
                 }
                 embark_transition = true;
@@ -247,12 +249,14 @@ pub fn evaluate_step(
     // Compute directed step cost using Civ VI's regular / soft_max / hard_min model.
     let mut regular_whole: u32 = 1;
     if !to_is_water {
-        if board.is_hills(to) && !def.flags.ignores_hills {
+        if board.is_hills(to) && !def.flags.ignores_hills
+            && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::IgnoreHills) {
             regular_whole += 1;
         }
         let feat_cost = to_feature.movement_surcharge();
         if feat_cost > 0
-            && !(def.flags.ignores_woods && matches!(to_feature, Feature::Woods | Feature::Rainforest))
+            && !(matches!(to_feature, Feature::Woods | Feature::Rainforest)
+                && (def.flags.ignores_woods || modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::IgnoreWoods)))
         {
             regular_whole += feat_cost;
         }

@@ -189,6 +189,8 @@ pub fn evaluate_unit_strength(
             attacking,
             method,
             opponent_class: opp_class,
+            opponent_domain: opp_def.map(|d| d.domain),
+            opponent_fortified: opp_unit.is_some_and(|u|u.fortified_turns > 0),
             opponent_is_barbarian: opp_owner
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
             opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
@@ -217,7 +219,8 @@ pub fn evaluate_unit_strength(
         }
     }
     if attacking {
-        if method == AttackMode::Melee && unit.embarked {
+        if method == AttackMode::Melee && unit.embarked
+            && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::IgnoresRiverPenalty) {
             total -= 10;
         }
         if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
@@ -241,6 +244,7 @@ pub fn evaluate_unit_strength(
             total += (unit.fortified_turns.min(2) as i32) * 3;
         }
         if method == AttackMode::Melee && state.board().crosses_river(attacker_plot, defender_plot)
+            && !opp_unit.is_some_and(|u|modifiers::has_ability(rules,state,u,c6_rules::RuleFlag::IgnoresRiverPenalty))
         {
             total += 5;
         }
@@ -413,6 +417,16 @@ pub fn resolve_target_on_plot(
     best_civilian
 }
 
+pub fn attack_range(rules: &CompiledRules, state: &GameState, unit: &Unit, mode: AttackMode) -> u32 {
+    if mode == AttackMode::Melee { return 1; }
+    (rules.unit(unit.kind).range as i32 + modifiers::unit_bonus(rules, state, unit, Channel::AttackRange)).max(0) as u32
+}
+
+pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
+    if !rules.unit(u.kind).is_combat() { return 0; }
+    (1 + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks)).clamp(0,255) as u8
+}
+
 pub fn prepare_unit_attack(
     rules: &CompiledRules,
     state: &GameState,
@@ -433,7 +447,8 @@ pub fn prepare_unit_attack(
     if !def.supports_attack_mode(mode) {
         return Err(CombatError::UnsupportedMode);
     }
-    if mode != AttackMode::Melee && unit.has_moved && !def.flags.can_attack_after_moving {
+    if mode != AttackMode::Melee && unit.has_moved && !def.flags.can_attack_after_moving
+        && !modifiers::has_ability(rules,state,unit,c6_rules::RuleFlag::AttackAfterMoving) {
         return Err(CombatError::CannotAttack);
     }
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
@@ -441,11 +456,7 @@ pub fn prepare_unit_attack(
         return Err(CombatError::NotVisible);
     }
     let dist = state.board().geometry().distance(unit.plot, target_plot);
-    let max_range = if mode == AttackMode::Melee {
-        1
-    } else {
-        def.range as u32
-    };
+    let max_range = attack_range(rules,state,unit,mode);
     if dist == 0 || dist > max_range {
         return Err(CombatError::OutOfRange);
     }
@@ -603,9 +614,17 @@ pub fn apply_unit_attack(
     let mut city_captured = None;
 
     // Spend attacker's attack & movement.
+    let unit = world.state().units().get(plan.attacker).unwrap();
+    let move_after = modifiers::has_ability(rules,world.state(),unit,c6_rules::RuleFlag::MoveAfterAttack);
+    let stationary = modifiers::has_ability(rules,world.state(),unit,c6_rules::RuleFlag::StationaryExtraAttack);
     world.edit_unit(plan.attacker, |u| {
         u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
-        u.movement = MovementPoints::ZERO;
+        if stationary && u.has_moved { u.attacks_remaining = 0; }
+        u.movement = if move_after || u.attacks_remaining > 0 {
+            u.movement.spend(MovementPoints::ONE)
+        } else {
+            MovementPoints::ZERO
+        };
         u.acted_this_turn = true;
         u.fortified_turns = 0;
         u.standing_order = StandingOrder::None;

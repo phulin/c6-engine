@@ -1,0 +1,442 @@
+//! Class-specific promotion trees. Preserve the four original indices.
+use crate::*;
+use c6_core::PromotionKind;
+
+pub(super) fn populate(r: &mut Ruleset) {
+    use UnitClass::*;
+    let mut edges = Vec::new();
+    let mut add = |key: &str, unit_class, tier, parents: &'static [&'static str]| {
+        let kind = PromotionKind::new(r.promotions.len() as u16);
+        let name = key
+            .split('_')
+            .map(|part| {
+                let mut word = part.to_string();
+                word[..1].make_ascii_uppercase();
+                word
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        r.promotions.push(PromotionDef {
+            kind,
+            key: key.into(),
+            name,
+            unit_class,
+            tier,
+            parents: Vec::new(),
+            modifiers: effects(key),
+        });
+        edges.push(parents);
+    };
+    add("battlecry", Melee, 1, &[]);
+    add("tortoise", Melee, 1, &[]);
+    add("volley", Ranged, 1, &[]);
+    add("garrison", Ranged, 1, &[]);
+    add("ranger", Recon, 1, &[]);
+    add("alpine", Recon, 1, &[]);
+    add("sentry", Recon, 2, &["ranger", "alpine"]);
+    add("guerrilla", Recon, 2, &["ranger", "alpine"]);
+    add("spyglass", Recon, 3, &["sentry"]);
+    add("ambush", Recon, 3, &["guerrilla"]);
+    add("camouflage", Recon, 4, &["spyglass", "ambush"]);
+    add("commando", Melee, 2, &["battlecry", "amphibious"]);
+    add("amphibious", Melee, 2, &["tortoise", "commando"]);
+    add("zweihander", Melee, 3, &["commando", "amphibious"]);
+    add("urban_warfare", Melee, 3, &["commando", "amphibious"]);
+    add("elite_guard", Melee, 4, &["zweihander", "urban_warfare"]);
+    add("arrow_storm", Ranged, 2, &["volley"]);
+    add("incendiaries", Ranged, 2, &["garrison"]);
+    add("suppression", Ranged, 3, &["incendiaries", "arrow_storm"]);
+    add("emplacement", Ranged, 3, &["incendiaries", "arrow_storm"]);
+    add(
+        "expert_marksman",
+        Ranged,
+        4,
+        &["suppression", "emplacement"],
+    );
+    add("grape_shot", Siege, 1, &[]);
+    add("crew_weapons", Siege, 1, &[]);
+    add("shrapnel", Siege, 2, &["grape_shot"]);
+    add("shells", Siege, 2, &["crew_weapons"]);
+    add("advanced_rangefinding", Siege, 3, &["shrapnel", "shells"]);
+    add("expert_crew", Siege, 3, &["shrapnel", "shells"]);
+    add(
+        "forward_observers",
+        Siege,
+        4,
+        &["advanced_rangefinding", "expert_crew"],
+    );
+    add("echelon", AntiCavalry, 1, &[]);
+    add("thrust", AntiCavalry, 1, &[]);
+    add("square", AntiCavalry, 2, &["echelon"]);
+    add("schiltron", AntiCavalry, 2, &["thrust"]);
+    add("redeploy", AntiCavalry, 3, &["square", "schiltron"]);
+    add("choke_points", AntiCavalry, 3, &["square", "schiltron"]);
+    add(
+        "hold_the_line",
+        AntiCavalry,
+        4,
+        &["redeploy", "choke_points"],
+    );
+    add("caparison", LightCavalry, 1, &[]);
+    add("coursers", LightCavalry, 1, &[]);
+    add("depredation", LightCavalry, 2, &["caparison"]);
+    add("double_envelopment", LightCavalry, 2, &["coursers"]);
+    add(
+        "spiking_the_guns",
+        LightCavalry,
+        3,
+        &["depredation", "double_envelopment"],
+    );
+    add(
+        "pursuit",
+        LightCavalry,
+        3,
+        &["depredation", "double_envelopment"],
+    );
+    add(
+        "escort_mobility",
+        LightCavalry,
+        4,
+        &["spiking_the_guns", "pursuit"],
+    );
+    add("charge", HeavyCavalry, 1, &[]);
+    add("barding", HeavyCavalry, 1, &[]);
+    add("marauding", HeavyCavalry, 2, &["charge", "rout"]);
+    add("rout", HeavyCavalry, 2, &["barding", "marauding"]);
+    add("armor_piercing", HeavyCavalry, 3, &["marauding"]);
+    add("reactive_armor", HeavyCavalry, 3, &["rout"]);
+    add(
+        "breakthrough",
+        HeavyCavalry,
+        4,
+        &["armor_piercing", "reactive_armor"],
+    );
+    add("dogfighting", AirFighter, 1, &[]);
+    add("cockpit_armor", AirFighter, 1, &[]);
+    add("interceptor", AirFighter, 2, &["dogfighting"]);
+    add("strafe", AirFighter, 2, &["cockpit_armor"]);
+    add("ground_crews", AirFighter, 3, &["interceptor"]);
+    add("tank_buster", AirFighter, 3, &["strafe"]);
+    add(
+        "drop_tanks",
+        AirFighter,
+        4,
+        &["ground_crews", "tank_buster"],
+    );
+    add("box_formation", AirBomber, 1, &[]);
+    add("evasive_maneuvers", AirBomber, 1, &[]);
+    add(
+        "torpedo_bomber",
+        AirBomber,
+        2,
+        &["box_formation", "evasive_maneuvers"],
+    );
+    add(
+        "close_air_support",
+        AirBomber,
+        2,
+        &["evasive_maneuvers", "box_formation"],
+    );
+    add("tactical_maintenance", AirBomber, 3, &["torpedo_bomber"]);
+    add("long_range", AirBomber, 3, &["close_air_support"]);
+    add(
+        "superfortress",
+        AirBomber,
+        4,
+        &["tactical_maintenance", "long_range"],
+    );
+    add("embolon", NavalMelee, 1, &[]);
+    add("helmsman", NavalMelee, 1, &[]);
+    add("reinforced_hull", NavalMelee, 2, &["embolon"]);
+    add("rutter", NavalMelee, 2, &["helmsman"]);
+    add(
+        "auxiliary_ships",
+        NavalMelee,
+        3,
+        &["reinforced_hull", "rutter"],
+    );
+    add("convoy", NavalMelee, 3, &["reinforced_hull", "rutter"]);
+    add(
+        "creeping_attack",
+        NavalMelee,
+        4,
+        &["auxiliary_ships", "convoy"],
+    );
+    add("line_of_battle", NavalRanged, 1, &[]);
+    add("bombardment", NavalRanged, 1, &[]);
+    add("preparatory_fire", NavalRanged, 2, &["line_of_battle"]);
+    add("rolling_barrage", NavalRanged, 2, &["bombardment"]);
+    add(
+        "supply_fleet",
+        NavalRanged,
+        3,
+        &["preparatory_fire", "rolling_barrage"],
+    );
+    add(
+        "proximity_fuses",
+        NavalRanged,
+        3,
+        &["preparatory_fire", "rolling_barrage"],
+    );
+    add(
+        "coincidence_rangefinding",
+        NavalRanged,
+        4,
+        &["supply_fleet", "proximity_fuses"],
+    );
+    add("flight_deck", NavalCarrier, 1, &[]);
+    add("hangar_deck", NavalCarrier, 2, &["flight_deck"]);
+    add("folding_wings", NavalCarrier, 3, &["hangar_deck"]);
+    add("scout_planes", NavalCarrier, 1, &[]);
+    add(
+        "advanced_engines",
+        NavalCarrier,
+        2,
+        &["scout_planes", "hangar_deck"],
+    );
+    add(
+        "deck_crews",
+        NavalCarrier,
+        3,
+        &["advanced_engines", "folding_wings"],
+    );
+    add(
+        "super_carrier",
+        NavalCarrier,
+        4,
+        &["folding_wings", "deck_crews"],
+    );
+    add("loot", NavalRaider, 1, &[]);
+    add("boarding", NavalRaider, 1, &[]);
+    add("swift_keel", NavalRaider, 2, &["loot", "homing_torpedoes"]);
+    add(
+        "homing_torpedoes",
+        NavalRaider,
+        2,
+        &["boarding", "swift_keel"],
+    );
+    add("observation", NavalRaider, 3, &["swift_keel"]);
+    add("silent_running", NavalRaider, 3, &["homing_torpedoes"]);
+    add(
+        "wolfpack",
+        NavalRaider,
+        4,
+        &["observation", "silent_running"],
+    );
+    add("orator", Apostle, 1, &[]);
+    add("proselytizer", Apostle, 1, &[]);
+    add("translator", Apostle, 1, &[]);
+    add("pilgrim", Apostle, 1, &[]);
+    add("indulgence_vendor", Apostle, 1, &[]);
+    add("heathen_conversion", Apostle, 1, &[]);
+    add("debater", Apostle, 1, &[]);
+    add("martyr", Apostle, 1, &[]);
+    add("chaplain", Apostle, 1, &[]);
+    add("monk_shadow_strike", Monk, 1, &[]);
+    add("monk_twilight_veil", Monk, 1, &[]);
+    add(
+        "monk_exploding_palms",
+        Monk,
+        2,
+        &["monk_shadow_strike", "monk_twilight_veil"],
+    );
+    add(
+        "monk_disciples",
+        Monk,
+        2,
+        &["monk_shadow_strike", "monk_twilight_veil"],
+    );
+    add(
+        "monk_sweeping_wind",
+        Monk,
+        3,
+        &["monk_exploding_palms", "monk_disciples"],
+    );
+    add(
+        "monk_dancing_crane",
+        Monk,
+        3,
+        &["monk_exploding_palms", "monk_disciples"],
+    );
+    add(
+        "monk_cobra_strike",
+        Monk,
+        4,
+        &["monk_sweeping_wind", "monk_dancing_crane"],
+    );
+    add("spy_technologist", Spy, 1, &[]);
+    add("spy_cat_burglar", Spy, 1, &[]);
+    add("spy_demolitions", Spy, 1, &[]);
+    add("spy_con_artist", Spy, 1, &[]);
+    add("spy_guerilla_leader", Spy, 1, &[]);
+    add("spy_rocket_scientist", Spy, 1, &[]);
+    add("spy_seduction", Spy, 1, &[]);
+    add("spy_disguise", Spy, 1, &[]);
+    add("spy_linguist", Spy, 1, &[]);
+    add("spy_quartermaster", Spy, 1, &[]);
+    add("spy_ace_driver", Spy, 1, &[]);
+    add("spy_smear_campaign", Spy, 1, &[]);
+    add("spy_covert_action", Spy, 1, &[]);
+    add("spy_license_to_kill", Spy, 1, &[]);
+    add("album_cover_art", RockBand, 1, &[]);
+    add("arena_rock", RockBand, 1, &[]);
+    add("glam_rock", RockBand, 1, &[]);
+    add("goes_to", RockBand, 1, &[]);
+    add("indie", RockBand, 1, &[]);
+    add("music_festival", RockBand, 1, &[]);
+    add("pop", RockBand, 1, &[]);
+    add("reggae_rock", RockBand, 1, &[]);
+    add("religious_rock", RockBand, 1, &[]);
+    add("roadies", RockBand, 1, &[]);
+    add("space_rock", RockBand, 1, &[]);
+    add("surf_rock", RockBand, 1, &[]);
+    add("spy_satchel_charges", Spy, 1, &[]);
+    add("spy_surveillance", Spy, 1, &[]);
+    add("spy_polygraph", Spy, 1, &[]);
+    add("gdr_aa_defense", GiantDeathRobot, 1, &[]);
+    add("gdr_siege_laser", GiantDeathRobot, 1, &[]);
+    add("gdr_bonus_movement", GiantDeathRobot, 1, &[]);
+    add("gdr_armor_upgrade", GiantDeathRobot, 1, &[]);
+
+    for (i, parents) in edges.into_iter().enumerate() {
+        r.promotions[i].parents = parents
+            .iter()
+            .map(|&key| {
+                r.promotions
+                    .iter()
+                    .find(|p| p.key == key)
+                    .expect("promotion parent")
+                    .kind
+            })
+            .collect();
+    }
+}
+
+fn effects(key: &str) -> Vec<ModifierDef> {
+    use crate::UnitClass as Class;
+    use Channel::*;
+    use Predicate::*;
+    use RuleFlag::*;
+    let bonus = |predicate, n| ModifierDef {
+        target: TargetKind::Combat,
+        channel: CombatStrength,
+        predicate,
+        op: ModifierOp::Add(n),
+    };
+    let stat = |channel, n| ModifierDef {
+        target: TargetKind::Unit,
+        channel,
+        predicate: Always,
+        op: ModifierOp::Add(n),
+    };
+    let flag = |f| ModifierDef {
+        target: TargetKind::Unit,
+        channel: UnitAbilities,
+        predicate: Always,
+        op: ModifierOp::SetFlag(f),
+    };
+    let defending = |mode| All(vec![CombatDefending, CombatMethod(mode)]);
+    let versus = |classes: &[Class]| Any(classes.iter().copied().map(CombatVsUnitClass).collect());
+    let land = || CombatVsDomain(Domain::Land);
+    let sea = || CombatVsDomain(Domain::Sea);
+    match key {
+        "battlecry" => vec![bonus(versus(&[Class::Melee, Class::Ranged]), 7)],
+        "tortoise" | "barding" => vec![bonus(defending(AttackMode::Ranged), 10)],
+        "volley" => vec![bonus(All(vec![CombatAttacking, land()]), 5)],
+        "garrison" => vec![bonus(CombatOnDistrictOrCity, 10)],
+        "ranger" => vec![flag(IgnoreWoods)],
+        "alpine" => vec![flag(IgnoreHills)],
+        "guerrilla" => vec![flag(MoveAfterAttack)],
+        "spyglass" | "rutter" | "observation" | "scout_planes" => vec![stat(SightRange, 1)],
+        "ambush" => vec![bonus(Always, 20)],
+        "commando" => vec![stat(MovementAllowance, 1), flag(ScaleCliffs)],
+        "redeploy" | "helmsman" | "swift_keel" | "advanced_engines" => {
+            vec![stat(MovementAllowance, 1)]
+        }
+        "amphibious" => vec![flag(IgnoresRiverPenalty)],
+        "zweihander" => vec![bonus(CombatVsUnitClass(Class::AntiCavalry), 7)],
+        "urban_warfare" => vec![bonus(CombatOnDistrictOrCity, 10)],
+        "elite_guard" | "breakthrough" => vec![stat(ExtraAttacks, 1), flag(MoveAfterAttack)],
+        "arrow_storm" => vec![bonus(
+            All(vec![CombatAttacking, Any(vec![land(), sea()])]),
+            7,
+        )],
+        "incendiaries" => vec![bonus(CombatVsCityOrDistrict, 7)],
+        "suppression" => vec![flag(ExertZoneOfControl)],
+        "emplacement" => vec![bonus(CombatDefending, 10)],
+        "expert_marksman" => vec![stat(ExtraAttacks, 1), flag(StationaryExtraAttack)],
+        "grape_shot" => vec![bonus(All(vec![CombatAttacking, land()]), 7)],
+        "crew_weapons" => vec![bonus(CombatDefending, 7)],
+        "shrapnel" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
+        "shells" => vec![bonus(CombatVsCityOrDistrict, 10)],
+        "advanced_rangefinding" => vec![bonus(All(vec![CombatAttacking, sea()]), 10)],
+        "expert_crew" => vec![flag(AttackAfterMoving)],
+        "forward_observers" | "coincidence_rangefinding" => vec![stat(AttackRange, 1)],
+        "echelon" => vec![bonus(
+            versus(&[Class::LightCavalry, Class::HeavyCavalry]),
+            5,
+        )],
+        "thrust" => vec![bonus(CombatVsUnitClass(Class::Melee), 10)],
+        "schiltron" => vec![bonus(defending(AttackMode::Melee), 10)],
+        "choke_points" => vec![bonus(All(vec![CombatDefending, CombatOnRoughTerrain]), 7)],
+        "caparison" => vec![bonus(CombatVsUnitClass(Class::AntiCavalry), 5)],
+        "coursers" => vec![bonus(versus(&[Class::Ranged, Class::Siege]), 5)],
+        "spiking_the_guns" => vec![bonus(CombatVsUnitClass(Class::Siege), 7)],
+        "pursuit" => vec![stat(MovementAllowance, 1)],
+        "charge" => vec![bonus(All(vec![CombatAttacking, CombatVsFortified]), 10)],
+        "marauding" => vec![bonus(CombatOnDistrictOrCity, 7)],
+        "rout" => vec![bonus(CombatVsWounded, 5)],
+        "armor_piercing" => vec![bonus(CombatVsUnitClass(Class::HeavyCavalry), 7)],
+        "embolon" => vec![bonus(sea(), 7)],
+        "reinforced_hull" => vec![bonus(defending(AttackMode::Ranged), 10)],
+        "line_of_battle" => vec![bonus(All(vec![CombatAttacking, sea()]), 7)],
+        "bombardment" => vec![bonus(CombatVsCityOrDistrict, 7)],
+        "rolling_barrage" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
+        "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
+        "orator" => vec![stat(SpreadCharges, 2)],
+        "monk_exploding_palms" => vec![bonus(Always, 10)],
+        "monk_cobra_strike" => vec![bonus(Always, 15)],
+        "monk_sweeping_wind" => vec![stat(ExtraAttacks, 1)],
+        "monk_dancing_crane" => vec![stat(MovementAllowance, 1)],
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn promotion_edges_are_class_local_and_all_nodes_reachable() {
+        let r = crate::stock_rules().0;
+        assert_eq!(r.promotions.len(), 140);
+        assert_eq!(
+            r.promotions.iter().map(|p| p.parents.len()).sum::<usize>(),
+            114
+        );
+        for def in &r.promotions {
+            for &parent in &def.parents {
+                let p = r.promotion(parent);
+                assert_eq!(p.unit_class, def.unit_class);
+            }
+        }
+
+        // Same-tier edges can be reciprocal. Learning any one parent suffices.
+        let mut learned = c6_core::BitMask192::default();
+        loop {
+            let before = learned;
+            for def in &r.promotions {
+                if def.parents.is_empty() || def.parents.iter().any(|k| learned.contains(k.index()))
+                {
+                    learned.insert(def.kind.index());
+                }
+            }
+            if before == learned {
+                break;
+            }
+        }
+        assert!(
+            r.promotions
+                .iter()
+                .all(|d| learned.contains(d.kind.index()))
+        );
+    }
+}

@@ -24,6 +24,8 @@ pub struct CombatEvalFacts {
     pub attacking: bool,
     pub method: AttackMode,
     pub opponent_class: Option<UnitClass>,
+    pub opponent_domain: Option<c6_rules::Domain>,
+    pub opponent_fortified: bool,
     pub opponent_is_barbarian: bool,
     pub opponent_is_wounded: bool,
     pub opponent_is_site: bool,
@@ -204,6 +206,8 @@ fn predicate_matches(
             .combat
             .is_some_and(|c| c.opponent_class == Some(*cls)),
         Predicate::CombatVsCityOrDistrict => ctx.combat.is_some_and(|c| c.opponent_is_site),
+        Predicate::CombatVsDomain(d) => ctx.combat.is_some_and(|c| c.opponent_domain == Some(*d)),
+        Predicate::CombatVsFortified => ctx.combat.is_some_and(|c| c.opponent_fortified),
         Predicate::CombatVsWounded => ctx.combat.is_some_and(|c| c.opponent_is_wounded),
         Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| {
             let b = state.board();
@@ -242,6 +246,20 @@ fn matching_modifiers<'r>(
             source_is_active(state, ctx, m.source)
                 && predicate_matches(rules, state, ctx, &m.def.predicate)
         })
+}
+
+#[inline]
+pub fn unit_bonus(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit, channel: Channel) -> i32 {
+    if !rules.modifiers.may_modify_unit(channel, &u.promotions) { return 0; }
+    sum_i32(rules, state, TargetKind::Unit, channel, &EvalContext::for_unit(u.owner, u.id, u.plot))
+}
+
+#[inline]
+pub fn has_ability(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit, flag: c6_rules::RuleFlag) -> bool {
+    if !rules.modifiers.may_modify_unit(Channel::UnitAbilities, &u.promotions) { return false; }
+    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
+    matching_modifiers(rules, state, TargetKind::Unit, Channel::UnitAbilities, &ctx)
+        .any(|m| m.def.op == ModifierOp::SetFlag(flag))
 }
 
 /// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.

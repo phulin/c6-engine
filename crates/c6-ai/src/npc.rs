@@ -124,7 +124,7 @@ impl NpcDriver {
                 continue;
             }
             // Promote ready units.
-            if let Some(&promo) = view.legal_promotions(uid).first() {
+            if let Some(promo) = view.iter_legal_promotions(uid).next() {
                 self.acted_units.push(uid);
                 return Command::PromoteUnit {
                     unit: uid,

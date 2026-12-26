@@ -142,6 +142,11 @@ fn snapshot(
     }
 }
 
+fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) -> u32 {
+    let extra = crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::SightRange);
+    (rules.unit(unit.kind).sight as i32 + extra).max(0) as u32
+}
+
 fn rebuild_paths(
     rules: &CompiledRules,
     state: &GameState,
@@ -160,7 +165,7 @@ fn rebuild_paths(
             visit_sight(
                 state.board(),
                 u.plot,
-                rules.unit(u.kind).sight as u32,
+                sight_range(rules, state, u),
                 &mut add,
             );
         }
@@ -234,9 +239,11 @@ pub(crate) fn refresh_move(
     else {
         return false;
     };
-    let sight = rules
-        .unit(world.state().units().get(unit).unwrap().kind)
-        .sight as u32;
+    let sight = sight_range(
+        rules,
+        world.state(),
+        world.state().units().get(unit).unwrap(),
+    );
     world.update_player_sight(pid, |p, b, districts| {
         // Add before subtracting so overlapping footprints stay visible.
         visit_sight(b, to, sight, |i| {

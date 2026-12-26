@@ -390,7 +390,7 @@ pub struct Unit {
     pub charges: u8,
     pub xp: u16,
     pub level: u8,
-    pub promotions: BitMask64,
+    pub promotions: c6_core::BitMask192,
     pub fortified_turns: u8,
     pub embarked: bool,
     pub standing_order: StandingOrder,

@@ -9,7 +9,7 @@ pub mod ids;
 pub mod rng;
 pub mod store;
 
-pub use bitset::{BitMask64, BitMask128, BitSet};
+pub use bitset::{BitMask64, BitMask128, BitMask192, BitSet};
 pub use fixed::{MovementPoints, RouteTier, Yields};
 pub use hex::{Direction, HexCoord, HexGeometry};
 pub use ids::{

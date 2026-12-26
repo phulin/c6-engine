@@ -83,6 +83,11 @@ pub enum UnitClass {
     Civilian = 13,
     Religious = 14,
     Support = 15,
+    Apostle = 16,
+    Monk = 17,
+    Spy = 18,
+    RockBand = 19,
+    GiantDeathRobot = 20,
 }
 
 #[repr(u8)]
@@ -319,6 +324,7 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    pub promotion_class: UnitClass,
     pub kind: UnitKind,
     pub key: String,
     pub name: String,
@@ -583,6 +589,8 @@ pub struct WonderDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PromotionDef {
+    /// At least one parent must be learned. Empty for roots.
+    pub parents: Vec<PromotionKind>,
     pub kind: PromotionKind,
     pub key: String,
     pub name: String,
