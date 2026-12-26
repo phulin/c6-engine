@@ -280,3 +280,170 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
         (2, A, VictoryKind::Culture)
     );
 }
+
+fn hand_visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId, visitors: i32) {
+    w.set_met(host, source);
+    let n = w.state().players().slot_count();
+    let mut player = w.player_mut(host).unwrap();
+    player.tourism_mut().from.resize(n, Default::default());
+    player.tourism_mut().from[source.index()].visitors = visitors;
+}
+
+#[test]
+fn turn_start_follows_team_then_row_order_even_when_a_team_returns() {
+    for (revive, teammate, host, expected) in [
+        (false, false, B, (A, VictoryKind::Diplomacy)),
+        (true, false, B, (B, VictoryKind::Culture)),
+        (true, true, B, (A, VictoryKind::Diplomacy)),
+        (false, false, A, (A, VictoryKind::Culture)),
+    ] {
+        let (sim, ()) = scenario(&[MAJOR; 3], |w| {
+            if teammate {
+                w.initialize_teams(&TEAMS).unwrap();
+            }
+            let a = found(w, A, 2);
+            found(w, B, 10);
+            spawn(w, C, stock_rules().1.settler, 18);
+            w.set_active_player(C);
+            if revive {
+                w.transfer_city(a, B);
+                assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [A]);
+                w.transfer_city(a, A);
+            }
+            w.player_mut(A).unwrap().set_diplomatic_victory_points(20);
+            hand_visitors(w, host, if host == A { B } else { A }, 1);
+        });
+        for mut live in [restore(&sim), sim] {
+            let report = live.execute(C, Command::EndTurn).unwrap();
+            let result = live.state().victory().unwrap();
+            assert_eq!(
+                (result.winner, result.kind),
+                expected,
+                "revived {revive}, teammate {teammate}"
+            );
+            assert_eq!(
+                report
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
+fn removing_the_last_blocker_can_win_before_the_next_activation() {
+    let (mut sim, ()) = scenario(&[MAJOR; 3], |w| {
+        for id in [A, B] {
+            spawn(w, id, stock_rules().1.settler, 2 + id.raw() * 8);
+        }
+        let unit = spawn(w, C, stock_rules().1.settler, 18);
+        w.player_mut(C).unwrap().set_lifetime_culture(30_000);
+        hand_visitors(w, A, B, 1);
+        w.remove_unit(unit);
+    });
+    let events = sim.execute(A, Command::EndTurn).unwrap().events;
+    assert!(events.contains(&GameEvent::PlayerEliminated { player: C }));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, GameEvent::TurnStarted { .. }))
+    );
+    assert_eq!(sim.state().victory().unwrap().kind, VictoryKind::Culture);
+}
+
+fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
+    let ids = stock_rules().1;
+    w.insert_religion(c6_state::Religion {
+        id: ReligionId::NONE,
+        founder,
+        holy_city,
+        founder_belief: ids.belief_tithe,
+        follower_belief: ids.belief_work_ethic,
+        worship: None,
+        enhancer: None,
+    })
+}
+
+#[test]
+fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
+    for religion in [true, false] {
+        let (mut sim, ()) = scenario(&[PlayerKind::CityState, MAJOR, MAJOR], |w| {
+            w.set_victory_options(VictoryOptions {
+                religion,
+                ..Default::default()
+            });
+            found(w, A, 20);
+            let holy = found(w, B, 3);
+            let target = found(w, C, 9);
+            let f = faith(w, B, holy);
+            w.edit_city(target, |c| c.add_religion_pressure(f, 46));
+            let mut actor = w.player_mut(B).unwrap();
+            actor.space_mut().space_stage = 4;
+            actor.space_mut().expedition_distance = 49;
+        });
+        let events = sim.execute(A, Command::EndTurn).unwrap().events;
+        let victory = sim.state().victory().unwrap();
+        assert_eq!(
+            victory.kind,
+            if religion {
+                VictoryKind::Religion
+            } else {
+                VictoryKind::Science
+            }
+        );
+        let won = events
+            .iter()
+            .position(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+            .unwrap();
+        let advanced = events
+            .iter()
+            .position(|e| matches!(e, GameEvent::ExpeditionAdvanced { .. }))
+            .unwrap();
+        assert_eq!(won < advanced, religion);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_capital_win() {
+    let (mut sim, (a, b, unit, f)) = scenario(&[MAJOR; 2], |w| {
+        let a = found(w, A, 2);
+        let b = found(w, B, 8);
+        found(w, B, 16);
+        let f = faith(w, B, b);
+        w.edit_city(a, |c| c.add_religion_pressure(f, 46));
+        w.edit_city(b, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (a, b, spawn(w, A, stock_rules().1.warrior, 7), f)
+    });
+    attack(&mut sim, unit, 8);
+    let mut s = sim.snapshot();
+    assert_eq!(s.pending_capture().unwrap().city, b);
+    progression::religion::settle_passive_pressure(&mut s.world_mut(&mut DeltaLog::new()), B);
+    assert_eq!(s.cities().get(a).unwrap().majority_religion(), Some(f));
+    let claim = s.pending_victory().unwrap();
+    assert_eq!((claim.winner, claim.kind), (B, VictoryKind::Religion));
+    assert!(s.victory().is_none() && lifecycle::evaluate_victory(&s).is_none());
+    let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    for mut live in [restore(&sim), sim] {
+        live.execute(
+            A,
+            Command::City(CityOrder::ResolveCapture {
+                city: b,
+                disposition: Choice::Keep,
+            }),
+        )
+        .unwrap();
+        assert_eq!(live.state().victory(), Some(claim));
+        assert_eq!(live.state().pending_victory(), None);
+    }
+}

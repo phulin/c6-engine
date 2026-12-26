@@ -79,6 +79,12 @@ impl Simulator {
                 events,
             );
         }
+        let lost_major = defeated.iter().any(|&pid| {
+            self.state
+                .players()
+                .get(pid)
+                .is_some_and(|p| p.kind == PlayerKind::Major)
+        });
         for pid in defeated {
             events.push(GameEvent::PlayerEliminated { player: pid });
         }
@@ -115,7 +121,7 @@ impl Simulator {
         self.reconciled = self.state.pending_capture().is_none();
 
         // 6. Victory check.
-        if let Some(v) = lifecycle::action_victory(&self.state) {
+        if let Some(v) = lifecycle::action_victory(&self.state, lost_major) {
             self.declare_victory(v, events);
         } else if self.state.starting_majors() > 0
             && !self
@@ -136,6 +142,14 @@ impl Simulator {
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
         self.deltas.clear();
+    }
+
+    fn publish_claim(&mut self, events: &mut Vec<GameEvent>) {
+        if self.state.pending_capture().is_none()
+            && let Some(v) = self.state.pending_victory()
+        {
+            self.declare_victory(v, events);
+        }
     }
 
     fn declare_victory(&mut self, v: c6_state::Victory, events: &mut Vec<GameEvent>) {
@@ -602,7 +616,6 @@ impl Simulator {
                 crate::climate::reset_consumption(&mut world, actor);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
-                progression::space::advance(&self.rules, &mut world, actor, events);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             cities.clear();
@@ -689,6 +702,16 @@ impl Simulator {
                     actor,
                 );
             }
+            // Player Stats advances the expedition after passive conversions
+            // and before the individual cities process their opening turns.
+            self.publish_claim(events);
+            progression::space::advance(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                events,
+            );
+            self.publish_claim(events);
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
             // 5. Settle production, growth and citizen assignments before loyalty.

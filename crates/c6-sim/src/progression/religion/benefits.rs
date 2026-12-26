@@ -137,7 +137,9 @@ pub(crate) fn change(
     }
     let c = w.state().cities().get(city)?;
     if before != c.majority_religion() {
+        let owner = c.owner;
         gossip::majority(w, city);
+        super::city_converted(w, owner);
         crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
     }
     let c = w.state().cities().get(city)?;

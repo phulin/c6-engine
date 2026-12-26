@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 81;
+pub const SNAPSHOT_VERSION: u32 = 82;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -137,6 +137,7 @@ pub struct GameState {
     pub(crate) pending_capture: Option<PendingCapture>,
     pub(crate) victory: Option<Victory>,
     pub(crate) victory_options: crate::VictoryOptions,
+    pub(crate) victory_order: crate::victory::VictoryOrder,
     pub(crate) had_units: BitMask64,
     pub(crate) had_cities: BitMask64,
     #[serde(default)]
@@ -223,6 +224,7 @@ impl GameState {
             pending_capture: None,
             victory: None,
             victory_options: crate::VictoryOptions::default(),
+            victory_order: crate::victory::VictoryOrder::default(),
             had_units: BitMask64::EMPTY,
             had_cities: BitMask64::EMPTY,
             fallout: Vec::new(),

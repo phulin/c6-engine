@@ -501,22 +501,21 @@ pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
             .iter()
             .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
     };
-    for (pid, _) in majors() {
-        let visiting = visiting_tourists(state, pid);
-        if visiting <= 0 {
-            continue;
-        }
-        let max_rival_domestic = majors()
-            .filter(|(other, _)| !state.same_team(*other, pid))
-            .map(|(other, _)| domestic_tourists(state, other))
-            .max()?;
-        if visiting > max_rival_domestic {
-            return Some(Victory {
+    majors()
+        .filter_map(|(pid, _)| {
+            let visiting = visiting_tourists(state, pid);
+            if visiting <= 0 {
+                return None;
+            }
+            let max_rival_domestic = majors()
+                .filter(|(other, _)| !state.same_team(*other, pid))
+                .map(|(other, _)| domestic_tourists(state, other))
+                .max()?;
+            (visiting > max_rival_domestic).then_some(Victory {
                 winner: state.team_representative(pid)?,
                 kind: VictoryKind::Culture,
                 turn: state.turn(),
-            });
-        }
-    }
-    None
+            })
+        })
+        .min_by_key(|v| state.victory_priority(v.winner))
 }

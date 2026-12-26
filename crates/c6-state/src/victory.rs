@@ -52,3 +52,31 @@ impl GameState {
                 .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
     }
 }
+
+/// A team registers on its first living seat. Complete elimination removes
+/// its listeners, so a revived team registers again behind surviving teams.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct VictoryOrder {
+    pub(crate) returned: Vec<c6_core::TeamId>,
+    pub(crate) first: Option<crate::Victory>,
+}
+
+impl GameState {
+    pub fn victory_priority(&self, member: PlayerId) -> usize {
+        let Some(team) = self.team_of(member) else {
+            return usize::MAX;
+        };
+        if let Some(position) = self.victory_order.returned.iter().position(|&t| t == team) {
+            return self.players().slot_count() + position;
+        }
+        self.players()
+            .iter()
+            .find_map(|(id, p)| (p.team == team).then_some(id.index()))
+            .unwrap_or(usize::MAX)
+    }
+
+    /// An earlier signal can be waiting for a capture decision across a save.
+    pub fn pending_victory(&self) -> Option<crate::Victory> {
+        self.victory_order.first
+    }
+}

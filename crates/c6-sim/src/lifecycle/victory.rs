@@ -89,12 +89,53 @@ pub fn evaluate_victory(s: &GameState) -> Option<Victory> {
     if s.victory().is_some() || s.pending_capture().is_some() {
         return s.victory();
     }
-    if s.reached_turn_limit() {
-        return score(c6_rules::stock_rules().0, s);
+    if let Some(v) = s.pending_victory() {
+        return Some(v);
     }
-    action_victory(s)
-        .or_else(|| crate::progression::culture::evaluate_culture_victory(s))
-        .or_else(|| diplomatic(s, None))
+    if s.reached_turn_limit() && !s.victory_options().score {
+        return None;
+    }
+    first(
+        s,
+        [
+            score(c6_rules::stock_rules().0, s),
+            conquest(s),
+            crate::progression::culture::evaluate_culture_victory(s),
+            crate::progression::religion::evaluate_religious_victory(s),
+            s.players()
+                .iter()
+                .filter_map(|(id, _)| science(s, id))
+                .min_by_key(|v| s.victory_priority(v.winner)),
+            diplomatic(s, None),
+        ],
+    )
+}
+
+// XP2 registers requirements in team order, then victory-definition row
+// order. Signal listeners run synchronously in registration order. A tie
+// within one team keeps the first of the supplied definition rows.
+fn first<const N: usize>(s: &GameState, rows: [Option<Victory>; N]) -> Option<Victory> {
+    rows.into_iter()
+        .flatten()
+        .min_by_key(|v| s.victory_priority(v.winner))
+}
+
+pub(crate) fn science(s: &GameState, actor: PlayerId) -> Option<Victory> {
+    let p = s.players().get(actor)?;
+    if s.victory_options().science
+        && p.alive
+        && p.kind == PlayerKind::Major
+        && p.space.space_stage >= 4
+        && p.space.expedition_distance >= c6_rules::SpaceProject::distance(s.game_speed())
+    {
+        Some(result(
+            s,
+            s.team_representative(actor)?,
+            VictoryKind::Science,
+        ))
+    } else {
+        None
+    }
 }
 
 fn result(s: &GameState, winner: PlayerId, kind: VictoryKind) -> Victory {
@@ -106,7 +147,7 @@ fn result(s: &GameState, winner: PlayerId, kind: VictoryKind) -> Victory {
 }
 
 fn score(r: &CompiledRules, s: &GameState) -> Option<Victory> {
-    if !s.victory_options().score {
+    if !s.reached_turn_limit() || !s.victory_options().score {
         return None;
     }
     score_leader(r, s).map(|winner| result(s, winner, VictoryKind::Score))
@@ -116,12 +157,16 @@ fn diplomatic(s: &GameState, activating: Option<PlayerId>) -> Option<Victory> {
     if !s.victory_options().diplomacy {
         return None;
     }
-    let (id, _) = s.players().iter().find(|(id, p)| {
-        p.alive
-            && p.kind == PlayerKind::Major
-            && activating.is_none_or(|actor| s.same_team(actor, *id))
-            && p.diplomatic_victory_points >= 20
-    })?;
+    let (id, _) = s
+        .players()
+        .iter()
+        .filter(|(id, p)| {
+            p.alive
+                && p.kind == PlayerKind::Major
+                && activating.is_none_or(|actor| s.same_team(actor, *id))
+                && p.diplomatic_victory_points >= 20
+        })
+        .min_by_key(|(id, _)| s.victory_priority(*id))?;
     Some(result(
         s,
         s.team_representative(id)?,
@@ -140,31 +185,55 @@ pub(crate) fn activation_victory(
     if s.victory().is_some() || s.pending_capture().is_some() {
         return None;
     }
-    if s.reached_turn_limit() {
-        return score(r, s);
+    if let Some(v) = s.pending_victory() {
+        return Some(v);
     }
+    let timed = score(r, s);
     if s.players().get(actor)?.kind != PlayerKind::Major {
-        return None;
+        return timed;
     }
-    crate::progression::culture::evaluate_culture_victory(s).or_else(|| diplomatic(s, Some(actor)))
+    first(
+        s,
+        [
+            timed,
+            crate::progression::culture::evaluate_culture_victory(s),
+            diplomatic(s, Some(actor)),
+        ],
+    )
 }
 
-/// City and player removal, completed projects, expedition movement and
-/// conversion can win inside the round. Wait for a capture disposition.
-pub(crate) fn action_victory(s: &GameState) -> Option<Victory> {
+/// Player destruction removes a rival from each opposing collection, so
+/// both comparisons can become satisfied between activations.
+pub(crate) fn action_victory(s: &GameState, lost_major: bool) -> Option<Victory> {
     if s.victory().is_some()
         || s.pending_capture().is_some()
         || s.phase() == c6_state::Phase::Finished
     {
         return None;
     }
+    if let Some(v) = s.pending_victory() {
+        return Some(v);
+    }
+    let capitals = conquest(s);
+    if !lost_major {
+        return capitals;
+    }
+    first(
+        s,
+        [
+            capitals,
+            crate::progression::culture::evaluate_culture_victory(s),
+            crate::progression::religion::evaluate_religious_victory(s),
+        ],
+    )
+}
+
+fn conquest(s: &GameState) -> Option<Victory> {
     let options = s.victory_options();
-    let distance = c6_rules::SpaceProject::distance(s.game_speed());
     let mut first = None;
     let mut split = false;
     let mut capitals_ready = true;
     let mut capital_holder = None;
-    let mut science = None;
     for (id, p) in s.players().iter() {
         if p.kind != PlayerKind::Major {
             continue;
@@ -173,13 +242,6 @@ pub(crate) fn action_victory(s: &GameState) -> Option<Victory> {
             let representative = *first.get_or_insert(id);
             split |= !s.same_team(representative, id);
             capitals_ready &= p.original_capital.is_some();
-            if options.science
-                && science.is_none()
-                && p.space.space_stage >= 4
-                && p.space.expedition_distance >= distance
-            {
-                science = Some(id);
-            }
         }
         // Destroyed capitals disappear from the requirement. A major's
         // original capital held by a minor or Free Cities still blocks.
@@ -209,8 +271,5 @@ pub(crate) fn action_victory(s: &GameState) -> Option<Victory> {
             return Some(result(s, winner, VictoryKind::Domination));
         }
     }
-    if let Some(winner) = science.and_then(|p| s.team_representative(p)) {
-        return Some(result(s, winner, VictoryKind::Science));
-    }
-    crate::progression::religion::evaluate_religious_victory(s)
+    None
 }

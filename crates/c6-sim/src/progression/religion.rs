@@ -495,32 +495,61 @@ pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
     if !state.victory_options().religion || state.religions().is_empty() {
         return None;
     }
-    let living = || {
-        state
-            .players()
-            .iter()
-            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-    };
-    for (owner, _) in living() {
-        if state.team_representative(owner) != Some(owner) {
-            continue;
-        }
-        let mut rivals = living()
-            .filter(|(other, _)| !state.same_team(owner, *other))
-            .peekable();
-        if rivals.peek().is_some()
-            && rivals.all(|(_, p)| {
-                super::culture::majority_religion(state, p)
-                    .and_then(|id| state.religions().get(id))
-                    .is_some_and(|r| state.same_team(owner, r.founder))
-            })
-        {
-            return Some(Victory {
-                winner: owner,
-                kind: VictoryKind::Religion,
-                turn: state.turn(),
-            });
-        }
+    state
+        .players()
+        .iter()
+        .filter(|(owner, p)| {
+            p.alive
+                && p.kind == PlayerKind::Major
+                && state.team_representative(*owner) == Some(*owner)
+        })
+        .filter_map(|(owner, _)| team_result(state, owner))
+        .min_by_key(|v| state.victory_priority(v.winner))
+}
+
+fn team_result(state: &GameState, owner: PlayerId) -> Option<Victory> {
+    let mut rivals = state
+        .players()
+        .iter()
+        .filter(|(id, p)| p.alive && p.kind == PlayerKind::Major && !state.same_team(owner, *id))
+        .peekable();
+    rivals.peek()?;
+    rivals
+        .all(|(_, p)| {
+            super::culture::majority_religion(state, p)
+                .and_then(|id| state.religions().get(id))
+                .is_some_and(|r| state.same_team(owner, r.founder))
+        })
+        .then_some(Victory {
+            winner: owner,
+            kind: VictoryKind::Religion,
+            turn: state.turn(),
+        })
+}
+
+/// Only the opposing major whose city changed religion invalidates this
+/// comparison. An eliminated founder's religion still belongs to their team.
+fn city_converted(world: &mut WorldMut<'_>, owner: PlayerId) {
+    let s = world.state();
+    if !s.victory_options().religion || s.victory().is_some() || s.pending_victory().is_some() {
+        return;
     }
-    None
+    let Some(p) = s
+        .players()
+        .get(owner)
+        .filter(|p| p.alive && p.kind == PlayerKind::Major)
+    else {
+        return;
+    };
+    let Some(team) = super::culture::majority_religion(s, p)
+        .and_then(|faith| s.religions().get(faith))
+        .and_then(|r| s.team_representative(r.founder))
+    else {
+        return;
+    };
+    if !s.same_team(owner, team)
+        && let Some(result) = team_result(s, team)
+    {
+        world.claim_victory(result);
+    }
 }

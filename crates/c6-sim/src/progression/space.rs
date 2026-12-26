@@ -130,4 +130,7 @@ pub(crate) fn advance(
         distance: p.space.expedition_distance,
         speed,
     });
+    if let Some(v) = crate::lifecycle::science(world.state(), actor) {
+        world.claim_victory(v);
+    }
 }

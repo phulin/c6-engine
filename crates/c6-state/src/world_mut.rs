@@ -17,6 +17,7 @@ mod orders;
 mod terrain;
 mod trade;
 mod tribes;
+mod victory;
 mod war;
 use crate::air::Base;
 use crate::{
@@ -99,17 +100,6 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_phase(&mut self, phase: Phase) {
         self.state.phase = phase;
-        self.deltas.push(Delta::PhaseChanged);
-    }
-
-    pub fn set_victory_options(&mut self, options: crate::VictoryOptions) {
-        self.state.victory_options = options;
-        self.deltas.push(Delta::PhaseChanged);
-    }
-
-    pub fn set_victory(&mut self, victory: Victory) {
-        self.state.victory = Some(victory);
-        self.state.phase = Phase::Finished;
         self.deltas.push(Delta::PhaseChanged);
     }
 
@@ -609,6 +599,7 @@ impl<'a> WorldMut<'a> {
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         self.detach_city(city_id, old_owner);
+        self.register_return(new_owner);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
             self.state.had_cities.insert(new_owner.index());
