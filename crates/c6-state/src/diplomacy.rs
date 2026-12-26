@@ -12,6 +12,9 @@ pub struct Relation {
     pub alliance: bool,
     #[serde(default)]
     pub alliance_kind: Option<c6_rules::Alliance>,
+    /// Quarter points earned with this partner. XP2 keeps the balance between treaties.
+    #[serde(default)]
+    pub alliance_points: i32,
     pub grievances: i32,
     #[serde(default)]
     pub weariness: i32,
@@ -42,7 +45,34 @@ pub struct Levy {
     pub units: Vec<c6_core::UnitId>,
 }
 
+impl Relation {
+    /// Active level at standard speed.
+    pub fn alliance_level(self) -> u8 {
+        if !self.alliance {
+            return 0;
+        }
+        1 + u8::from(self.alliance_points >= 320) + u8::from(self.alliance_points >= 960)
+    }
+}
+
 impl DiplomacyMatrix {
+    pub fn ally_at_level(
+        &self,
+        owner: PlayerId,
+        kind: c6_rules::Alliance,
+        level: u8,
+    ) -> Option<PlayerId> {
+        self.allies(owner).find_map(|(other, k)| {
+            (k == kind && self.get(owner, other).alliance_level() >= level).then_some(other)
+        })
+    }
+
+    pub(crate) fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
+        for idx in [self.idx(a, b), self.idx(b, a)] {
+            self.cells[idx].alliance_points = points;
+        }
+    }
+
     pub fn levies(&self) -> &[Levy] {
         &self.levies
     }

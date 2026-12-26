@@ -1,5 +1,6 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
+pub mod alliances;
 pub mod congress;
 pub mod deals;
 pub mod intelligence;
@@ -201,8 +202,26 @@ pub fn settle_influence_with_rules(
             )
         })
         .sum::<i32>();
-    let allies = state.diplomacy().allies(actor).count() as i32;
     let pollution = state.climate().favor_change(actor);
+    let allies = state
+        .diplomacy()
+        .allies(actor)
+        .map(|(id, _)| i32::from(state.diplomacy().get(actor, id).alliance_level()))
+        .sum::<i32>();
+    let ally_bonus = state
+        .diplomacy()
+        .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
+        .map_or(0, |ally| {
+            state
+                .players()
+                .iter()
+                .filter(|(id, other)| {
+                    other.alive
+                        && other.kind == PlayerKind::CityState
+                        && state.suzerain(*id) == Some(ally)
+                })
+                .count() as i32
+        });
     let mut p = world.player_mut(actor).unwrap();
     p.diplomatic_favor = p
         .diplomatic_favor
@@ -211,7 +230,7 @@ pub fn settle_influence_with_rules(
     if disabled {
         return;
     }
-    p.influence_points += (gov.influence as i32 + bonus) * 100;
+    p.influence_points += (gov.influence as i32 + bonus + ally_bonus) * 100;
     let threshold = gov.influence_threshold as i32 * 100;
     while threshold > 0 && p.influence_points >= threshold {
         p.influence_points -= threshold;

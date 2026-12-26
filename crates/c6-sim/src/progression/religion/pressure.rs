@@ -101,6 +101,7 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
             continue;
         }
         let plot = source.plot;
+        let source_owner = source.owner;
         let base = local_pressure(rules, s, source, holy);
         if !trade.is_empty() {
             route_pressure(rules, s, from, &mut trade);
@@ -123,6 +124,13 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
                 amount += route.outgoing + route.returning;
             }
             if amount > 0 && !blocked(s, target, faith, actor) {
+                if s.diplomacy()
+                    .ally_at_level(source_owner, Alliance::Religious, 3)
+                    .and_then(|id| s.players().get(id)?.religion)
+                    .is_some_and(|ally_religion| target.followers(ally_religion) == 0)
+                {
+                    amount = amount * (256 + 20 * 256 / 100) / 256;
+                }
                 benefits::change(rules, w, to, |c| c.add_pressure_q8(faith, amount));
             }
         }

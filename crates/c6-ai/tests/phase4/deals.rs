@@ -143,12 +143,12 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
     assert!(sim.state().diplomacy().has_open_borders(B, A));
     assert!(sim.state().diplomacy().has_open_borders(A, B));
     assert!(
-        PlayerView::from_simulator(&sim, A)
+        !PlayerView::from_simulator(&sim, A)
             .unwrap()
             .is_visible(plot(10))
     );
     assert!(
-        PlayerView::from_simulator(&sim, B)
+        !PlayerView::from_simulator(&sim, B)
             .unwrap()
             .is_visible(plot(3))
     );

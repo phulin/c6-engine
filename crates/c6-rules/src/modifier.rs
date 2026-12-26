@@ -150,6 +150,9 @@ pub enum Channel {
     PlotCostPercent,
     LoyaltyPerTitle,
     InquisitionCharges,
+    AlliancePoints,
+    AllianceTradePoints,
+    AllianceWarPoints,
     DiplomaticVisibility,
     StrengthPerVisibilityLevel,
     SpyCapacity,
@@ -253,6 +256,7 @@ pub enum RuleFlag {
     FreePromotion,
     DisableGrievanceDecay,
     ProtectReligiousTourism,
+    ShareAllianceSight,
 }
 
 impl RuleFlag {
@@ -269,6 +273,7 @@ impl RuleFlag {
             | BlockRockBands
             | UnlimitedPromotionChoices
             | DisableInfluence
+            | ShareAllianceSight
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
@@ -321,6 +326,9 @@ pub enum Predicate {
     Always,
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,
+    MilitaryAllianceProduction,
+    CulturalAllianceRoute,
+    SharedResearch,
     HomeContinent,
     FoundedCoastalHomeContinent,
     FoundedByAnotherPlayer,

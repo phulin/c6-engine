@@ -191,6 +191,44 @@ pub(super) fn predicate_matches(
             .is_some_and(|other| {
                 state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)
             }),
+        Predicate::MilitaryAllianceProduction => ctx.target_unit_kind.is_some_and(|kind| {
+            rules.unit(kind).formation != c6_rules::FormationClass::Civilian
+                && state
+                    .diplomacy()
+                    .ally_at_level(ctx.player, c6_rules::Alliance::Military, 2)
+                    .is_some_and(|ally| {
+                        state.players().iter().any(|(other, p)| {
+                            p.alive
+                                && p.kind == c6_state::PlayerKind::Major
+                                && (state.is_at_war(ctx.player, other)
+                                    || state.is_at_war(ally, other))
+                        })
+                    })
+        }),
+        Predicate::CulturalAllianceRoute => ctx.city.is_some_and(|city| {
+            state
+                .diplomacy()
+                .ally_at_level(ctx.player, c6_rules::Alliance::Cultural, 2)
+                .is_some_and(|ally| {
+                    state.trade_routes().iter().any(|(_, route)| {
+                        route.origin == city
+                            && state
+                                .cities()
+                                .get(route.destination)
+                                .is_some_and(|dest| dest.owner == ally)
+                    })
+                })
+        }),
+        Predicate::SharedResearch => state
+            .diplomacy()
+            .ally_at_level(ctx.player, c6_rules::Alliance::Research, 3)
+            .and_then(|id| state.players().get(id))
+            .zip(state.players().get(ctx.player))
+            .is_some_and(|(ally, p)| {
+                p.current_tech == ally.current_tech
+                    || p.current_tech.is_some_and(|tech| ally.has_tech(tech))
+                    || ally.current_tech.is_some_and(|tech| p.has_tech(tech))
+            }),
         Predicate::CommonMilitaryEnemy => {
             ctx.combat
                 .and_then(|c| c.opponent_owner)

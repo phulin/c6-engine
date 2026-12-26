@@ -6,6 +6,7 @@ pub use escape::routes as escape_routes;
 mod partisans;
 mod resolution;
 mod sabotage;
+pub(crate) use sabotage::best_boost;
 mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, DistrictId, PlayerId};

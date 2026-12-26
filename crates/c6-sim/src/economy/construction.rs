@@ -636,16 +636,23 @@ pub(crate) fn grant_unit(
     };
     let (owner, city_plot) = (city.owner, city.plot);
     let def = rules.unit(kind);
+    let promotion = world
+        .state()
+        .diplomacy()
+        .ally_at_level(owner, c6_rules::Alliance::Military, 3)
+        .is_some();
     if def.flags.spy {
         let mut agent = c6_state::espionage::Spy::default();
         let mut ctx = EvalContext::for_player(owner);
         ctx.target_unit_kind = Some(kind);
-        if modifiers::has_flag(
-            rules,
-            world.state(),
-            c6_rules::RuleFlag::FreePromotion,
-            &ctx,
-        ) {
+        if promotion
+            || modifiers::has_flag(
+                rules,
+                world.state(),
+                c6_rules::RuleFlag::FreePromotion,
+                &ctx,
+            )
+        {
             agent.choices = crate::progression::choices::spy(rules, world, owner, kind);
         }
         world.edit_spies(owner, |spies| {
@@ -729,6 +736,9 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {
+        world.edit_unit(unit, |u| u.xp = u.xp_for_next_level());
+    }
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);
     }

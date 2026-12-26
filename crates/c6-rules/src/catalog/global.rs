@@ -96,6 +96,29 @@ pub(super) fn install(r: &mut Ruleset) {
         predicate: Predicate::CommonMilitaryEnemy,
         op: ModifierOp::Add(5),
     });
+    r.global_modifiers.extend([
+        ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::UnitProductionPercent,
+            predicate: Predicate::MilitaryAllianceProduction,
+            op: ModifierOp::AddPercent(15),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::GreatPersonPointsFlat,
+            predicate: Predicate::CulturalAllianceRoute,
+            op: ModifierOp::Add(1),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
+            channel: Channel::LocalYieldPercent,
+            predicate: Predicate::SharedResearch,
+            op: ModifierOp::AddYields(Yields {
+                science: 10,
+                ..Yields::ZERO
+            }),
+        },
+    ]);
     for (age, percent) in [(Age::Dark, -50), (Age::Golden, 50), (Age::Heroic, 50)] {
         r.global_modifiers.push(ModifierDef {
             target: TargetKind::Player,

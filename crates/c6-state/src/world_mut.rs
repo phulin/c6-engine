@@ -895,6 +895,19 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::CongressChanged);
     }
 
+    pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
+        let old = self.state.diplomacy.get(a, b);
+        self.state.diplomacy.set_alliance_points(a, b, points);
+        // Ordinary progress cannot change the shared sight graph.
+        self.deltas.push(
+            if old.alliance_level() != self.state.diplomacy.get(a, b).alliance_level() {
+                Delta::DiplomacyChanged { a, b }
+            } else {
+                Delta::DiplomaticOpinionChanged { a, b }
+            },
+        );
+    }
+
     pub fn add_deal(&mut self, deal: crate::diplomacy::Deal) {
         let (a, b) = (deal.from, deal.to);
         self.state.diplomacy.deals.push(deal);

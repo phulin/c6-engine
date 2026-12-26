@@ -3,7 +3,7 @@ use super::{CompiledRules, GameState, Mission, PlayerId, Station, WorldMut, dist
 use crate::economy::actions::pillageable_building;
 use c6_core::{BuildingKind, CityId, TechKind};
 
-pub(super) fn best_boost(
+pub(crate) fn best_boost(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,

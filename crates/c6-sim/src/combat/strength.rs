@@ -93,7 +93,20 @@ pub fn evaluate_unit_strength(
     });
 
     if method == AttackMode::Theological {
-        return theology::strength(rules, state, unit) + intelligence;
+        let alliance = state
+            .diplomacy()
+            .ally_at_level(unit.owner, c6_rules::Alliance::Religious, 2)
+            .zip(opp_unit)
+            .is_some_and(|(ally, other)| {
+                other.owner != ally
+                    && [unit.owner, ally].into_iter().all(|id| {
+                        state
+                            .players()
+                            .get(id)
+                            .is_some_and(|p| p.religion != other.religion)
+                    })
+            });
+        return theology::strength(rules, state, unit) + intelligence + 10 * i32::from(alliance);
     }
 
     // 1. Base strength for this role.

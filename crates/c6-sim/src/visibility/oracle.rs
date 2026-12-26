@@ -121,6 +121,7 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
                 ..Default::default()
             },
         });
+        w.set_alliance_points(recipient, ally, 320);
         let unit = w.state().players().get(owner).unwrap().units[0];
         let mut rt = SimRuntime::rebuild(w.state());
         super::refresh_all(rules, &mut w, &mut rt);
@@ -144,7 +145,7 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
                 to,
                 id: unit,
             }];
-            let mask = super::recipients(w.state(), c6_core::BitMask64::bit(owner.index()));
+            let mask = super::recipients(rules, w.state(), c6_core::BitMask64::bit(owner.index()));
             assert!(!super::units::plan(rules, w.state(), &mut rt, mask, &step));
             assert_eq!(rt.sight_paths[owner.index()], old);
             rt.sight_paths[recipient.index()] = row;

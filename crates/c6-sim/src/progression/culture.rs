@@ -236,7 +236,16 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         return;
     };
     let out = output(r, s, p);
+    // The cultural alliance adds its share after all destination modifiers.
+    // GetTourismFromAlliances uses city output, excluding reciprocal sharing.
+    let shared_q8 = s
+        .diplomacy()
+        .ally_at_level(actor, c6_rules::Alliance::Cultural, 3)
+        .map_or(0, |ally| {
+            i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)
+        });
     if out.secular == 0
+        && shared_q8 == 0
         && out.religious.is_empty()
         && p.tourism.from.is_empty()
         && p.tourism.dominant_over.is_empty()
@@ -261,7 +270,7 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
             continue;
         };
-        let gain = gain_q8(r, s, p, other, &out, protected);
+        let gain = gain_q8(r, s, p, other, &out, protected) + shared_q8;
         credit(world, actor, id, gain);
     }
     let s = world.state();

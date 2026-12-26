@@ -223,6 +223,15 @@ impl SimRuntime {
         state: &GameState,
         deltas: &DeltaLog,
     ) -> (BitMask64, BitMask64) {
+        self.sight_updates_with_rules(c6_rules::stock_rules().0, state, deltas)
+    }
+
+    pub(crate) fn sight_updates_with_rules(
+        &self,
+        rules: &c6_rules::CompiledRules,
+        state: &GameState,
+        deltas: &DeltaLog,
+    ) -> (BitMask64, BitMask64) {
         if !deltas.dirty().has(DirtyMask::VISIBILITY) {
             return (BitMask64::EMPTY, BitMask64::EMPTY);
         }
@@ -313,7 +322,7 @@ impl SimRuntime {
                 }
             }
         }
-        let paths = crate::visibility::recipients(state, mask);
+        let paths = crate::visibility::recipients(rules, state, mask);
         // Incremental sight changes only snapshot newly visible plots.
         // The same observer can also need a still-visible road or district.
         (paths, memory)

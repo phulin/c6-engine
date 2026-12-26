@@ -364,10 +364,26 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
                 .any(|d| s.board().geometry().distance(d.plot, u.plot) <= 1))
 }
 
-fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
+fn allied_sight(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    let rel = state.diplomacy().get(a, b);
+    rel.alliance
+        && ((rel.alliance_kind == Some(c6_rules::Alliance::Military) && rel.alliance_level() >= 2)
+            || [a, b].into_iter().any(|id| {
+                crate::modifiers::has_flag(
+                    rules,
+                    state,
+                    c6_rules::RuleFlag::ShareAllianceSight,
+                    &crate::modifiers::EvalContext::for_player(id),
+                )
+            }))
+}
+
+fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> BitMask64 {
     let mut recipients = BitMask64::EMPTY;
     for (ally, _) in state.diplomacy().allies(owner) {
-        recipients.insert(ally.index());
+        if allied_sight(rules, state, owner, ally) {
+            recipients.insert(ally.index());
+        }
     }
     if state
         .players()
@@ -380,10 +396,10 @@ fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
     recipients
 }
 
-pub(crate) fn recipients(state: &GameState, dirty: BitMask64) -> BitMask64 {
+pub(crate) fn recipients(rules: &CompiledRules, state: &GameState, dirty: BitMask64) -> BitMask64 {
     let mut targets = dirty;
     for i in dirty.iter_ones() {
-        targets.0 |= shares_with(state, PlayerId::from_index(i)).0;
+        targets.0 |= shares_with(rules, state, PlayerId::from_index(i)).0;
     }
     targets
 }
@@ -415,8 +431,7 @@ fn rebuild_paths(
             if !source.alive || id == player.id {
                 continue;
             }
-            let relation = state.diplomacy().get(player.id, id);
-            if relation.alliance
+            if allied_sight(rules, state, player.id, id)
                 || (source.kind == c6_state::PlayerKind::CityState
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))

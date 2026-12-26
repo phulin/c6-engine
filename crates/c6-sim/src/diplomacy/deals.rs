@@ -146,8 +146,22 @@ pub(crate) fn prepare(
         return Err("already friends");
     }
     if let Some(kind) = terms.alliance {
-        if !rel.friendship || rel.alliance {
-            return Err("alliance requires unallied friends");
+        if !rel.friendship {
+            return Err("alliance requires friendship");
+        }
+        if rel.alliance {
+            if terms.give != Payment::default()
+                || terms.request != Payment::default()
+                || !deals.iter().any(|d| {
+                    d.active
+                        && d.between(from, to)
+                        && d.terms.alliance == Some(kind)
+                        && d.expires <= state.turn() + 5
+                })
+            {
+                return Err("only the current alliance can be renewed in its final five turns");
+            }
+            return Ok(plan);
         }
         for id in [from, to] {
             if !state
@@ -185,7 +199,12 @@ fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: Pay
     }
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) -> GameEvent {
+pub(crate) fn apply(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut WorldMut<'_>,
+    plan: Plan,
+) -> GameEvent {
     let mut d = plan.deal;
     if let Some(index) = plan.index {
         world.remove_deal(index);
@@ -197,14 +216,36 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) -> GameEvent {
         let t = d.terms;
         transfer(world, d.from, d.to, t.give);
         transfer(world, d.to, d.from, t.request);
-        if t.friendship
-            || t.alliance.is_some()
-            || t.give.open_borders
+        // Treaty dates are inclusive in XP2. Keep any payments separate so
+        // renewal cannot extend their term or add a thirty-first payment.
+        d.active = true;
+        d.expires = world.state().turn() + DURATION;
+        if t.alliance.is_some() || t.friendship {
+            if t.alliance.is_some()
+                && let Some(i) = world.state().diplomacy().deals().iter().position(|old| {
+                    old.active && old.between(d.from, d.to) && old.terms.alliance.is_some()
+                })
+            {
+                world.remove_deal(i);
+            }
+            world.add_deal(Deal {
+                terms: Terms {
+                    friendship: t.friendship,
+                    alliance: t.alliance,
+                    ..Default::default()
+                },
+                ..d
+            });
+            if t.alliance.is_some() {
+                super::alliances::check_chemistry(rules, ids, world, d.from, d.to);
+            }
+            d.terms.friendship = false;
+            d.terms.alliance = None;
+        }
+        if t.give.open_borders
             || t.request.open_borders
             || t.give.gold_per_turn != t.request.gold_per_turn
         {
-            d.active = true;
-            d.expires = world.state().turn() + DURATION;
             world.add_deal(d);
         }
     }
@@ -218,6 +259,17 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) -> GameEvent {
 // Pay at round end, including the final round. Net opposite payments and cap at
 // available treasury so an insolvent partner cannot create money.
 pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    let (rules, ids) = c6_rules::stock_rules();
+    settle_with_rules(rules, ids, world, events);
+}
+
+pub(crate) fn settle_with_rules(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
+    super::alliances::advance(rules, ids, world);
     for i in (0..world.state().diplomacy().deals().len()).rev() {
         let d = world.state().diplomacy().deals()[i];
         let alive = [d.from, d.to]
@@ -238,7 +290,11 @@ pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
                 world.player_mut(recipient).unwrap().gold += payment;
             }
         }
-        if !alive || world.state().turn() >= d.expires {
+        let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
+        if !alive
+            || world.state().turn() > d.expires
+            || (!treaty && world.state().turn() == d.expires)
+        {
             world.remove_deal(i);
             events.push(GameEvent::DealChanged {
                 from: d.from,

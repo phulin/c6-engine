@@ -222,6 +222,7 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Gilgamesh => vec![player(AllianceWarPoints, 2)],
         Leader::Poundmaker => [ids.camp, ids.pasture]
             .into_iter()
             .flat_map(|improvement| {
@@ -240,6 +241,10 @@ pub(crate) fn populate(
                     ),
                 ]
             })
+            .chain([ModifierDef::flag(
+                crate::RuleFlag::ShareAllianceSight,
+                Always,
+            )])
             .collect(),
         Leader::Pachacuti => vec![effect(
             City,
@@ -251,6 +256,7 @@ pub(crate) fn populate(
         Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5)],
         Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
         Leader::Cleopatra => vec![
+            player(AllianceTradePoints, 1),
             route(Y::whole(0, 0, 4, 0, 0, 0)),
             effect(
                 City,

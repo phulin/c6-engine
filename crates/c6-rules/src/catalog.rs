@@ -76,6 +76,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let iron_working = tech("iron_working");
     let currency = tech("currency");
     let engineering = tech("engineering");
+    let chemistry = tech("chemistry");
     let construction = tech("construction");
     let machinery = tech("machinery");
     let stirrups = tech("stirrups");
@@ -733,6 +734,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         iron_working,
         currency,
         engineering,
+        chemistry,
         construction,
         machinery,
         stirrups,

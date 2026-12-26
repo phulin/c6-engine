@@ -102,7 +102,7 @@ pub(crate) fn plan(
             .units()
             .get(id)
             .map(|u| Source::resolve(rules, state, u));
-        let observers = |src: Source| recipients(state, BitMask64::bit(src.owner.index()));
+        let observers = |src: Source| recipients(rules, state, BitMask64::bit(src.owner.index()));
         // Patrols contribute an independent source, handled by the full path.
         if before
             .into_iter()

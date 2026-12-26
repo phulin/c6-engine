@@ -89,7 +89,9 @@ impl Simulator {
 
     pub(super) fn publish_sight(&mut self) {
         // 5. Refresh visibility only for players touched by deltas.
-        let (dirty_vis, memory) = self.runtime.sight_updates(&self.state, &self.deltas);
+        let (dirty_vis, memory) =
+            self.runtime
+                .sight_updates_with_rules(&self.rules, &self.state, &self.deltas);
         if dirty_vis.is_empty() && memory.is_empty() {
             self.deltas.mark_sight_published();
             return;
@@ -203,7 +205,12 @@ impl Simulator {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.set_turn(new_turn);
-                diplomacy::deals::settle(&mut world, events);
+                diplomacy::deals::settle_with_rules(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    events,
+                );
             }
             crate::climate::advance(
                 &self.rules,
@@ -422,6 +429,7 @@ impl Simulator {
             );
             total.science = total.science * (100 + pct.science) / 100;
             total.culture = total.culture * (100 + pct.culture) / 100;
+            diplomacy::alliances::add_yields(&self.rules, &self.state, actor, &mut total);
             let unit_disc = modifiers::sum_i32(
                 &self.rules,
                 &self.state,

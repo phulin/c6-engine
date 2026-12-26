@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 13;
+pub const SNAPSHOT_VERSION: u32 = 14;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -386,6 +386,18 @@ impl GameState {
             }
         }
         if tied { None } else { best_player }
+    }
+
+    /// XP2 PlayerIsSuzerain requirement. Economic partners share the city-state
+    /// bonus, while levy rights, envoy counts and sight use the actual suzerain.
+    pub fn receives_suzerain_bonus(&self, player: PlayerId, city_state: PlayerId) -> bool {
+        self.suzerain(city_state).is_some_and(|owner| {
+            owner == player
+                || self
+                    .diplomacy
+                    .ally_at_level(player, c6_rules::Alliance::Economic, 3)
+                    == Some(owner)
+        })
     }
 
     /// Helper: look up the city centered on `plot`, if any.

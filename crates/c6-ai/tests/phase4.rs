@@ -795,6 +795,8 @@ mod layers;
 #[path = "phase4/strikes.rs"]
 mod strikes;
 
+#[path = "phase4/alliances.rs"]
+mod alliances;
 #[path = "phase4/deals.rs"]
 mod deals;
 

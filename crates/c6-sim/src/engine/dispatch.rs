@@ -608,7 +608,12 @@ impl Simulator {
             }
             Plan::Deal(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                events.push(diplomacy::deals::apply(&mut world, plan));
+                events.push(diplomacy::deals::apply(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    plan,
+                ));
             }
             Plan::DeclareWar(target) => {
                 {
