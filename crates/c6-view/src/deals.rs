@@ -25,6 +25,20 @@ impl<'a> PlayerView<'a> {
             .filter(|d| d.partner(self.actor).is_some())
     }
 
+    pub fn available_mission(
+        &self,
+        host: PlayerId,
+    ) -> Option<c6_state::diplomacy::DiplomaticMission> {
+        diplomacy::missions::available(self.stock_ids, self.state, self.actor, host)
+    }
+
+    pub fn incoming_mission(
+        &self,
+        sender: PlayerId,
+    ) -> Option<c6_state::diplomacy::DiplomaticMission> {
+        diplomacy::missions::pending(self.state, self.actor, sender)
+    }
+
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
         self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Surprise)
             || self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Formal)

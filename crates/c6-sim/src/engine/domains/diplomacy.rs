@@ -1,10 +1,19 @@
 use crate::diplomacy;
 use crate::engine::{CommandError, GameEvent, Simulator};
 use c6_core::PlayerId;
+use c6_state::diplomacy::{DiplomaticMission, Representation};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiplomacyOrder {
+    OfferMission {
+        target: PlayerId,
+        mission: DiplomaticMission,
+    },
+    AnswerMission {
+        sender: PlayerId,
+        accept: bool,
+    },
     ProposeEmergency(c6_state::congress::EmergencyKey),
     DeclareWar {
         target: PlayerId,
@@ -44,6 +53,8 @@ pub enum DiplomacyOrder {
 }
 
 pub(in crate::engine) enum Plan {
+    OfferMission(PlayerId, DiplomaticMission),
+    AnswerMission(PlayerId, DiplomaticMission, bool),
     ProposeEmergency(c6_state::congress::EmergencyKey),
     DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
     Denounce(PlayerId),
@@ -62,6 +73,17 @@ impl Simulator {
         player: &c6_state::Player,
     ) -> Result<Plan, CommandError> {
         match command {
+            DiplomacyOrder::OfferMission { target, mission } => {
+                diplomacy::missions::available(self.stock_ids, &self.state, actor, *target)
+                    .filter(|kind| kind == mission)
+                    .map(|kind| Plan::OfferMission(*target, kind))
+                    .ok_or_else(|| CommandError::Rule("diplomatic mission unavailable".into()))
+            }
+            DiplomacyOrder::AnswerMission { sender, accept } => {
+                diplomacy::missions::pending(&self.state, actor, *sender)
+                    .map(|kind| Plan::AnswerMission(*sender, kind, *accept))
+                    .ok_or_else(|| CommandError::Rule("no proposed diplomatic mission".into()))
+            }
             DiplomacyOrder::ProposeEmergency(key) => {
                 diplomacy::congress::emergency::proposals(&self.state, actor)
                     .any(|e| e == *key)
@@ -148,6 +170,34 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::OfferMission(host, mission) => {
+                self.state.world_mut(&mut self.deltas).set_representation(
+                    actor,
+                    host,
+                    Representation::Proposed(mission),
+                );
+                events.push(GameEvent::MissionOffered {
+                    sender: actor,
+                    host,
+                    mission,
+                });
+            }
+            Plan::AnswerMission(sender, mission, accept) => {
+                let established = diplomacy::missions::answer(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    sender,
+                    actor,
+                    mission,
+                    accept,
+                );
+                events.push(GameEvent::MissionResolved {
+                    sender,
+                    host: actor,
+                    mission,
+                    established,
+                });
+            }
             Plan::ProposeEmergency(key) => diplomacy::congress::emergency::submit(
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,

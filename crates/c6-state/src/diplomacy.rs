@@ -97,8 +97,35 @@ pub struct Promise {
     pub expired: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiplomaticMission {
+    Delegation,
+    Embassy,
+}
+
+impl DiplomaticMission {
+    /// DiplomaticActions cost on Standard speed, in treasury hundredths.
+    pub const fn cost(self) -> i64 {
+        match self {
+            Self::Delegation => 2500,
+            Self::Embassy => 5000,
+        }
+    }
+}
+
+/// A representation is directed from the sending player to the host.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Representation {
+    #[default]
+    None,
+    Proposed(DiplomaticMission),
+    Present(DiplomaticMission),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Relation {
+    #[serde(default)]
+    pub representation: Representation,
     #[serde(default)]
     pub history: DiplomaticHistory,
     pub met: bool,
@@ -204,6 +231,16 @@ impl DiplomacyMatrix {
         self.allies(owner).find_map(|(other, k)| {
             (k == kind && self.get(owner, other).alliance_level() >= level).then_some(other)
         })
+    }
+
+    pub(crate) fn set_representation(
+        &mut self,
+        sender: PlayerId,
+        host: PlayerId,
+        value: Representation,
+    ) {
+        let i = self.idx(sender, host);
+        self.cells[i].representation = value;
     }
 
     pub(crate) fn set_history(&mut self, a: PlayerId, b: PlayerId, history: DiplomaticHistory) {
@@ -401,6 +438,8 @@ impl DiplomacyMatrix {
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
+            self.cells[ab].representation = Representation::None;
+            self.cells[ba].representation = Representation::None;
             self.cells[ab].history.denounced_on = None;
             self.cells[ba].history.denounced_on = None;
             self.cells[ab].met = true;

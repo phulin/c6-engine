@@ -253,6 +253,9 @@ pub fn boost_civic(
         boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
+        if def.enables_embassies {
+            crate::diplomacy::missions::expire(world, actor);
+        }
         if def.enforces_borders {
             crate::movement::borders::enforce(rules, world, actor);
         }
@@ -380,6 +383,9 @@ pub fn credit_culture(
         boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
+        if def.enables_embassies {
+            crate::diplomacy::missions::expire(world, actor);
+        }
         if def.enforces_borders {
             crate::movement::borders::enforce(rules, world, actor);
         }

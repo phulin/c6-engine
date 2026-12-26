@@ -4,7 +4,7 @@ use crate::GameEvent;
 use c6_core::{CityId, EntityId, PlayerId, ReligionId};
 use c6_state::{City, GameState, PlayerKind, WorldMut, diplomacy::Promise};
 
-fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
+pub(super) fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     a != b
         && [a, b].into_iter().all(|id| {
             s.players()

@@ -31,7 +31,12 @@ pub fn visibility(
         Channel::DiplomaticVisibility,
         &ctx,
     );
-    level += i32::from(state.diplomacy().get(observer, target).alliance);
+    let relation = state.diplomacy().get(observer, target);
+    level += i32::from(matches!(
+        relation.representation,
+        c6_state::diplomacy::Representation::Present(_)
+    ));
+    level += i32::from(relation.alliance);
     level += i32::from(state.trade_routes().iter().any(|(_, route)| {
         route.owner == observer
             && state

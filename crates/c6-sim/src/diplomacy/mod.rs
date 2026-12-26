@@ -13,6 +13,7 @@ pub(crate) mod influence;
 pub mod intelligence;
 pub mod levy;
 pub mod loyalty;
+pub mod missions;
 pub(crate) mod quests;
 pub mod statements;
 pub mod weariness;
@@ -290,25 +291,26 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
         c6_rules::Channel::FavorPerSuzerainty,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let extra = crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::Player,
-        c6_rules::Channel::DiplomaticFavor,
-        &ctx,
-    ) + p
-        .cities
-        .iter()
-        .map(|&city| {
-            crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::DiplomaticFavor,
-                &crate::modifiers::EvalContext::for_city(actor, city),
-            )
-        })
-        .sum::<i32>();
+    let extra = missions::favor(rules, state, actor)
+        + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::DiplomaticFavor,
+            &ctx,
+        )
+        + p.cities
+            .iter()
+            .map(|&city| {
+                crate::modifiers::sum_i32(
+                    rules,
+                    state,
+                    c6_rules::TargetKind::City,
+                    c6_rules::Channel::DiplomaticFavor,
+                    &crate::modifiers::EvalContext::for_city(actor, city),
+                )
+            })
+            .sum::<i32>();
     let pollution = state.climate().favor_change(actor);
     let allies = state
         .diplomacy()

@@ -2,6 +2,17 @@ use super::{Delta, PlayerId, WorldMut};
 use crate::diplomacy::WarCause;
 
 impl WorldMut<'_> {
+    pub fn set_representation(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        value: crate::diplomacy::Representation,
+    ) {
+        if self.state.diplomacy.get(a, b).representation != value {
+            self.state.diplomacy.set_representation(a, b, value);
+            self.deltas.push(Delta::DiplomacyChanged { a, b });
+        }
+    }
     pub fn set_promise(
         &mut self,
         a: PlayerId,

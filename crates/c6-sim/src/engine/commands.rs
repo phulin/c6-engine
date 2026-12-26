@@ -203,6 +203,17 @@ pub enum GameEvent {
         to: PlayerId,
         status: crate::diplomacy::deals::Status,
     },
+    MissionOffered {
+        sender: PlayerId,
+        host: PlayerId,
+        mission: c6_state::diplomacy::DiplomaticMission,
+    },
+    MissionResolved {
+        sender: PlayerId,
+        host: PlayerId,
+        mission: c6_state::diplomacy::DiplomaticMission,
+        established: bool,
+    },
     Denounced {
         actor: PlayerId,
         target: PlayerId,

@@ -843,6 +843,8 @@ mod luxuries;
 mod map;
 #[path = "phase4/minors.rs"]
 mod minors;
+#[path = "phase4/missions.rs"]
+mod missions;
 #[path = "phase4/movement.rs"]
 mod movement;
 #[path = "phase4/navigation.rs"]
