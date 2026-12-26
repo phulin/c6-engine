@@ -572,6 +572,19 @@ impl<'a> PlayerView<'a> {
         movement::SpatialQueries::new(self.rules, self.state, self.runtime, self.actor)
     }
 
+    pub fn spatial_queries_with_scratch(
+        &self,
+        scratch: movement::SpatialScratch,
+    ) -> movement::SpatialQueries<'a> {
+        movement::SpatialQueries::with_scratch(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            scratch,
+        )
+    }
+
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
         self.iter_legal_step_moves(unit).collect()
     }

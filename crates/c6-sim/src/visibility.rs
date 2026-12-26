@@ -511,70 +511,86 @@ pub(crate) fn refresh_move(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &mut SimRuntime,
+    targets: BitMask64,
     (pid, from, to, unit): (PlayerId, PlotId, PlotId, c6_core::UnitId),
 ) -> bool {
-    if !shares_with(world.state(), pid).is_empty() {
-        return false;
+    // A cold recipient forces a rebuild for the whole group. Preflight all
+    // rows before changing any counters so a fallback cannot double-add.
+    let state = world.state();
+    debug_assert_eq!(targets, recipients(state, BitMask64::bit(pid.index())));
+    for i in targets.iter_ones() {
+        let id = PlayerId::from_index(i);
+        if !state
+            .players()
+            .get(id)
+            .is_some_and(|p| p.alive && (id == pid || p.kind == c6_state::PlayerKind::Major))
+            || runtime
+                .sight_paths
+                .get(i)
+                .is_none_or(|row| row.len() != state.board().plot_count())
+        {
+            return false;
+        }
     }
-    let Some(paths) = runtime
-        .sight_paths
-        .get_mut(pid.index())
-        .filter(|p| !p.is_empty())
-    else {
-        return false;
-    };
     let Some(u) = world.state().units().get(unit) else {
         return false;
     };
     let source = rules.unit(u.kind);
     let through = through_features(rules, world.state(), u);
     let sight = sight_range(rules, world.state(), u);
-    world.update_player_sight(pid, |p, b, districts| {
-        // Add before subtracting so overlapping footprints stay visible.
-        unit_sight(
-            b,
-            to,
-            sight,
-            elevated(rules, b, districts, to),
-            through,
-            source,
-            |i, detected| {
-                if detected {
-                    paths[i].detected += 1;
-                    if paths[i].detected == 1 {
-                        p.detection.insert(i);
+    for i in targets.iter_ones() {
+        let paths = &mut runtime.sight_paths[i];
+        world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
+            // Add before subtracting so overlapping footprints stay visible.
+            unit_sight(
+                b,
+                to,
+                sight,
+                elevated(rules, b, districts, to),
+                through,
+                source,
+                |i, detected| {
+                    if detected {
+                        paths[i].detected += 1;
+                        if paths[i].detected == 1 {
+                            p.detection.insert(i);
+                        }
                     }
-                }
-                paths[i].visible += 1;
-                if paths[i].visible == 1 {
-                    p.visible.insert(i);
-                    p.discovered.insert(i);
-                    p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
-                }
-            },
-        );
-        unit_sight(
-            b,
-            from,
-            sight,
-            elevated(rules, b, districts, from),
-            through,
-            source,
-            |i, detected| {
-                if detected {
-                    paths[i].detected -= 1;
-                    if paths[i].detected == 0 {
-                        p.detection.remove(i);
+                    paths[i].visible += 1;
+                    if paths[i].visible == 1 {
+                        p.visible.insert(i);
+                        p.discovered.insert(i);
+                        p.remembered[i] =
+                            snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
                     }
-                }
-                paths[i].visible -= 1;
-                if paths[i].visible == 0 {
-                    p.visible.remove(i);
-                }
-            },
-        );
-    });
-    detect_contacts(rules, world, pid);
+                },
+            );
+            unit_sight(
+                b,
+                from,
+                sight,
+                elevated(rules, b, districts, from),
+                through,
+                source,
+                |i, detected| {
+                    if detected {
+                        paths[i].detected -= 1;
+                        if paths[i].detected == 0 {
+                            p.detection.remove(i);
+                        }
+                    }
+                    paths[i].visible -= 1;
+                    if paths[i].visible == 0 {
+                        p.visible.remove(i);
+                    }
+                },
+            );
+        });
+    }
+    // Contact tests consult the other player's visibility too.
+    for i in targets.iter_ones() {
+        detect_contacts(rules, world, PlayerId::from_index(i));
+    }
     true
 }
 

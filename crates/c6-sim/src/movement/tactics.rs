@@ -2,27 +2,43 @@
 //! cached observations cannot outlive the state that produced them.
 use super::{
     Arrival, NavView,
+    frontier::{Frontiers, borders_fog},
     navigation::Navigation,
-    search::{self, PathScratch},
+    search::{self, PathScratch, Target},
 };
 use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
 use c6_state::{GameState, Unit};
 
+/// Reusable capacity. The next batch invalidates all observations before
+/// any query can read the buffers, even across players and different maps.
+#[derive(Default)]
+pub struct SpatialScratch {
+    nav: Navigation,
+    paths: PathScratch,
+    frontiers: Frontiers,
+    origins: Vec<PlotId>,
+    danger: Vec<u16>,
+    attackers: Vec<u32>,
+    threats: Vec<(PlayerId, UnitId)>,
+}
+
+impl std::fmt::Debug for SpatialScratch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SpatialScratch").finish_non_exhaustive()
+    }
+}
+
 pub struct SpatialQueries<'a> {
     rules: &'a CompiledRules,
     state: &'a GameState,
     runtime: &'a SimRuntime,
     actor: PlayerId,
-    nav: Navigation,
-    paths: PathScratch,
+    scratch: SpatialScratch,
     last_path: Option<UnitId>,
     last_reach: Option<(UnitId, u32)>,
-    origins: Vec<PlotId>,
-    danger: Vec<u16>,
     next_activation: bool,
-    attackers: Vec<u32>,
 }
 
 impl<'a> SpatialQueries<'a> {
@@ -32,20 +48,37 @@ impl<'a> SpatialQueries<'a> {
         runtime: &'a SimRuntime,
         actor: PlayerId,
     ) -> Self {
+        Self::with_scratch(rules, state, runtime, actor, SpatialScratch::default())
+    }
+
+    pub fn with_scratch(
+        rules: &'a CompiledRules,
+        state: &'a GameState,
+        runtime: &'a SimRuntime,
+        actor: PlayerId,
+        mut scratch: SpatialScratch,
+    ) -> Self {
+        scratch.nav.clear_observations();
+        scratch.frontiers.clear();
+        scratch.danger.clear();
         Self {
             rules,
             state,
             runtime,
             actor,
-            nav: Default::default(),
-            paths: Default::default(),
+            scratch,
             last_path: None,
             last_reach: None,
-            origins: Vec::new(),
-            danger: Vec::new(),
             next_activation: false,
-            attackers: Vec::new(),
         }
+    }
+
+    /// Return the batch's storage, optionally including a detached danger map.
+    pub fn into_scratch(mut self, detached: Option<Vec<u16>>) -> SpatialScratch {
+        if let Some(map) = detached {
+            self.scratch.danger = map;
+        }
+        self.scratch
     }
 
     fn own(&self, id: UnitId) -> Option<&'a Unit> {
@@ -64,23 +97,25 @@ impl<'a> SpatialQueries<'a> {
             Some(1) => search::run::<true>(
                 self.rules,
                 self.state,
-                &mut self.nav,
-                &mut self.paths,
+                &mut self.scratch.nav,
+                &mut self.scratch.paths,
                 u,
                 view,
-                goal,
-                turns,
+                Target::Reach(1),
                 usize::MAX,
             ),
             Some(2) | None => search::run::<false>(
                 self.rules,
                 self.state,
-                &mut self.nav,
-                &mut self.paths,
+                &mut self.scratch.nav,
+                &mut self.scratch.paths,
                 u,
                 view,
-                goal,
-                turns,
+                match (goal, turns) {
+                    (Some(g), _) => Target::Plot(g),
+                    (_, Some(n)) => Target::Reach(n),
+                    _ => Target::Frontier(&mut self.scratch.frontiers),
+                },
                 usize::MAX,
             ),
             _ => false,
@@ -101,7 +136,7 @@ impl<'a> SpatialQueries<'a> {
         if !self.search(u, None, Some(turns.into())) {
             return &[];
         }
-        &self.paths.results
+        &self.scratch.paths.results
     }
     /// Extract a stop from the last reach, frontier or route without a second
     /// search. Returns None if the stop was not part of that unit's query.
@@ -111,7 +146,7 @@ impl<'a> SpatialQueries<'a> {
             return None;
         }
         if self.last_reach.is_some_and(|(id, _)| id == unit) {
-            if !self.paths.path_to_stop(goal) {
+            if !self.scratch.paths.path_to_stop(goal) {
                 return None;
             }
             self.last_reach = None;
@@ -120,24 +155,56 @@ impl<'a> SpatialQueries<'a> {
         }
         self.last_path = None;
         let i = self
+            .scratch
             .paths
             .results
             .iter()
             .position(|a| a.plot == goal && a.can_stop)?;
-        Some(&self.paths.results[..=i])
+        Some(&self.scratch.paths.results[..=i])
     }
 
     pub fn route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         let u = self.own(unit)?;
         self.search(u, Some(goal), None)
-            .then_some(&self.paths.results)
+            .then_some(&self.scratch.paths.results)
     }
 
     /// A least-turn path through known land or water to a legal stop
     /// adjacent to an undiscovered hex. Empty if already on the frontier.
     pub fn frontier(&mut self, unit: UnitId) -> Option<&[Arrival]> {
         let u = self.own(unit)?;
-        self.search(u, None, None).then_some(&self.paths.results)
+        let seen = &self.state.players().get(self.actor)?.discovered;
+        let geom = self.state.board().geometry();
+        if borders_fog(geom, seen, u.plot) {
+            self.last_path = None;
+            self.last_reach = None;
+            return Some(&[]);
+        }
+        // Dial pops the same turn-zero stops in remaining-MP and insertion
+        // order. Keep the completed reach available for the caller's fallback.
+        if self.search(u, None, Some(1))
+            && let Some(a) = self
+                .scratch
+                .paths
+                .results
+                .iter()
+                .find(|a| borders_fog(geom, seen, a.plot))
+            && self.scratch.paths.path_to_stop(a.plot)
+        {
+            self.last_reach = None;
+            self.last_path = Some(unit);
+            return Some(&self.scratch.paths.results);
+        }
+        let reach = self.last_reach;
+        let generation = self.scratch.paths.generation;
+        if self.search(u, None, None) {
+            return Some(&self.scratch.paths.results);
+        }
+        if self.scratch.paths.generation == generation {
+            // A disconnected start was rejected before touching the queue.
+            self.last_reach = reach;
+        }
+        None
     }
 
     /// Intersect the target's range disk with the movement labels. Includes
@@ -162,7 +229,7 @@ impl<'a> SpatialQueries<'a> {
             return &[];
         }
         let range = combat::attack_range(self.rules, self.state, u, mode);
-        self.origins.clear();
+        self.scratch.origins.clear();
         for (plot, _) in self
             .state
             .board()
@@ -173,7 +240,7 @@ impl<'a> SpatialQueries<'a> {
             let mut preview = *u;
             let mut turn = 0;
             if plot != u.plot {
-                let Some(a) = self.paths.arrival(plot) else {
+                let Some(a) = self.scratch.paths.arrival(plot) else {
                     continue;
                 };
                 preview.plot = plot;
@@ -198,18 +265,18 @@ impl<'a> SpatialQueries<'a> {
                 .is_ok()
             };
             if ready(&preview) {
-                self.origins.push(plot);
+                self.scratch.origins.push(plot);
             } else if turns == 2 && turn == 0 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
                 preview.movement =
                     super::formation_allowance(self.rules, self.state, &preview, preview.embarked);
                 preview.has_moved = false;
                 if ready(&preview) {
-                    self.origins.push(plot);
+                    self.scratch.origins.push(plot);
                 }
             }
         }
-        &self.origins
+        &self.scratch.origins
     }
 
     /// Number of distinct visible hostile units and strike sites whose
@@ -228,23 +295,26 @@ impl<'a> SpatialQueries<'a> {
     /// Transfer the map to a planner that continues to use this batch for routes.
     pub fn take_next_turn_danger(&mut self) -> Vec<u16> {
         self.coverage(true);
-        std::mem::take(&mut self.danger)
+        std::mem::take(&mut self.scratch.danger)
     }
 
     fn coverage(&mut self, next: bool) -> &[u16] {
-        if !self.danger.is_empty() && self.next_activation == next {
-            return &self.danger;
+        if !self.scratch.danger.is_empty() && self.next_activation == next {
+            return &self.scratch.danger;
         }
         let Some(player) = self.state.players().get(self.actor) else {
             return &[];
         };
         let g = self.state.board().geometry();
         self.next_activation = next;
-        self.danger.clear();
-        self.attackers.clear();
-        self.danger.resize(g.plot_count(), 0);
-        self.attackers.resize(g.plot_count(), 0);
+        self.scratch.danger.clear();
+        self.scratch.attackers.clear();
+        self.scratch.danger.resize(g.plot_count(), 0);
+        self.scratch.attackers.resize(g.plot_count(), 0);
         let mut source = 0;
+        // Danger adds distinct attackers, so grouping by owner preserves the
+        // result and materializes each hostile occupancy/ZoC layer once.
+        self.scratch.threats.clear();
         for id in self.runtime.visible_units(&player.visible) {
             let Some(u) = self.state.units().get(id) else {
                 continue;
@@ -254,6 +324,16 @@ impl<'a> SpatialQueries<'a> {
             {
                 continue;
             }
+            self.scratch.threats.push((u.owner, id));
+        }
+        self.scratch
+            .threats
+            .sort_unstable_by_key(|&(owner, _)| owner);
+        for i in 0..self.scratch.threats.len() {
+            let (_, id) = self.scratch.threats[i];
+            let Some(u) = self.state.units().get(id) else {
+                continue;
+            };
             let mut preview = *u;
             if next {
                 preview.has_moved = false;
@@ -289,9 +369,9 @@ impl<'a> SpatialQueries<'a> {
             };
             let mut scatter = |origin: PlotId, embarked: bool| {
                 let mut hit = |i: usize| {
-                    if self.attackers[i] != source {
-                        self.attackers[i] = source;
-                        self.danger[i] = self.danger[i].saturating_add(1);
+                    if self.scratch.attackers[i] != source {
+                        self.scratch.attackers[i] = source;
+                        self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
                     }
                 };
                 if let Some(member) = melee {
@@ -320,7 +400,7 @@ impl<'a> SpatialQueries<'a> {
             };
             scatter(u.plot, u.embarked);
             if mobile {
-                for a in &self.paths.results {
+                for a in &self.scratch.paths.results {
                     if a.can_stop && a.remaining > MovementPoints::ZERO {
                         scatter(a.plot, a.embarked);
                     }
@@ -344,13 +424,13 @@ impl<'a> SpatialQueries<'a> {
                 }
                 source += 1;
                 crate::visibility::fire_arc(self.rules, self.state, player, plot, 2, false, |i| {
-                    if self.attackers[i] != source {
-                        self.attackers[i] = source;
-                        self.danger[i] = self.danger[i].saturating_add(1);
+                    if self.scratch.attackers[i] != source {
+                        self.scratch.attackers[i] = source;
+                        self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
                     }
                 });
             }
         }
-        &self.danger
+        &self.scratch.danger
     }
 }

@@ -96,3 +96,67 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
         }
     }
 }
+
+#[test]
+fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
+    use crate::{MatchConfig, SimRuntime, Simulator};
+    use c6_core::PlayerId;
+    use c6_state::diplomacy::{Deal, Terms};
+    let (rules, _) = c6_rules::stock_rules();
+    let recipient = PlayerId::new(0);
+    let ally = PlayerId::new(1);
+    let minor = PlayerId::new(2);
+    for owner in [ally, minor] {
+        let mut s = Simulator::new_stock(MatchConfig::default()).snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.add_envoys(recipient, minor, 3);
+        w.add_deal(Deal {
+            from: recipient,
+            to: ally,
+            active: true,
+            expires: 30,
+            terms: Terms {
+                alliance: Some(c6_rules::Alliance::Military),
+                ..Default::default()
+            },
+        });
+        let unit = w.state().players().get(owner).unwrap().units[0];
+        let mut rt = SimRuntime::rebuild(w.state());
+        super::refresh_all(rules, &mut w, &mut rt);
+        let start = w.state().units().get(unit).unwrap().plot;
+        let path = w.state().board().geometry().neighbors_raw(start);
+        for to in path.into_iter().filter(|p| p.is_some()).chain([start]) {
+            let from = w.state().units().get(unit).unwrap().plot;
+            w.move_unit(unit, to);
+            let mut expected = w.state().clone();
+            let mut reference = SimRuntime::rebuild(&expected);
+            super::refresh_all(
+                rules,
+                &mut expected.world_mut(&mut DeltaLog::new()),
+                &mut reference,
+            );
+            let row = std::mem::take(&mut rt.sight_paths[recipient.index()]);
+            let old = rt.sight_paths[owner.index()].clone();
+            let step = (owner, from, to, unit);
+            let mask = super::recipients(w.state(), c6_core::BitMask64::bit(owner.index()));
+            assert!(!super::refresh_move(rules, &mut w, &mut rt, mask, step));
+            assert_eq!(rt.sight_paths[owner.index()], old);
+            rt.sight_paths[recipient.index()] = row;
+            assert!(super::refresh_move(rules, &mut w, &mut rt, mask, step));
+            for id in [owner, recipient, ally, minor] {
+                let a = w.state().players().get(id).unwrap();
+                let b = expected.players().get(id).unwrap();
+                assert_eq!(a.visible, b.visible);
+                assert_eq!(a.detection, b.detection);
+                assert_eq!(a.discovered, b.discovered);
+                assert!(a.remembered == b.remembered);
+                assert_eq!(
+                    rt.sight_paths[id.index()],
+                    reference.sight_paths[id.index()]
+                );
+            }
+            assert_eq!(w.state().diplomacy(), expected.diplomacy());
+        }
+    }
+}

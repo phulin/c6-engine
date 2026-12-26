@@ -677,3 +677,51 @@ fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
         );
     }
 }
+
+#[test]
+fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
+    let ids = stock_rules().1;
+    let mut scratch = movement::SpatialScratch::default();
+    for mountain in [true, false, true] {
+        let (sim, units) = scenario(&[PlayerKind::Major; 3], |w| {
+            w.set_war(A, B, true);
+            w.set_war(A, C, true);
+            if mountain {
+                w.set_terrain(plot(7), Terrain::Mountain, false);
+            }
+            let units = [
+                spawn(w, A, ids.archer, 4),
+                spawn(w, B, ids.warrior, 6),
+                spawn(w, C, ids.archer, 2),
+            ];
+            spawn(w, B, ids.warrior, 3);
+            for i in 0..192 {
+                let p = PlotId::new(i);
+                if i % 24 < 10 {
+                    let m = c6_sim::visibility::snapshot_plot_for_player(
+                        stock_rules().0,
+                        w.state(),
+                        A,
+                        p,
+                    );
+                    w.remember_plot(A, p, m);
+                }
+            }
+            units
+        });
+        for actor in [A, B, C, A] {
+            let view = PlayerView::from_simulator(&sim, actor).unwrap();
+            let unit = units[actor.index()];
+            let mut fresh = view.spatial_queries();
+            let mut reuse = view.spatial_queries_with_scratch(scratch);
+            assert!(reuse.take_path_to(unit, plot(5)).is_none());
+            let danger = reuse.take_next_turn_danger();
+            assert_eq!(danger, fresh.next_turn_danger());
+            assert_eq!(reuse.frontier(unit), fresh.frontier(unit));
+            assert_eq!(reuse.route(unit, plot(8)), fresh.route(unit, plot(8)));
+            assert_eq!(reuse.reach(unit, 2), fresh.reach(unit, 2));
+            assert_eq!(reuse.danger(), fresh.danger());
+            scratch = reuse.into_scratch(Some(danger));
+        }
+    }
+}

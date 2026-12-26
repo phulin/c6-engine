@@ -3,7 +3,11 @@
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain, PlunderKind};
-use c6_sim::{Command, combat::CombatTarget, movement::SpatialQueries};
+use c6_sim::{
+    Command,
+    combat::CombatTarget,
+    movement::{SpatialQueries, SpatialScratch},
+};
 use c6_state::{StandingOrder, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
@@ -31,7 +35,12 @@ impl Activation {
 }
 
 impl NpcAiState {
-    pub(super) fn tactics(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+    pub(super) fn tactics(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        scratch: &mut SpatialScratch,
+    ) -> Command {
         let mut best = None;
         let mut priority = i32::MIN;
         for (id, u) in v.owned_units() {
@@ -116,7 +125,7 @@ impl NpcAiState {
             return command;
         }
         if !self.activation.planned {
-            self.plan_moves(v, rng);
+            self.plan_moves(v, rng, scratch);
             self.activation.planned = true;
         }
         while let Some((unit, from, to)) = self.activation.steps.pop() {
@@ -167,8 +176,8 @@ impl NpcAiState {
         Command::EndTurn
     }
 
-    fn plan_moves(&mut self, v: &PlayerView<'_>, rng: &mut Rng) {
-        let mut q = v.spatial_queries();
+    fn plan_moves(&mut self, v: &PlayerView<'_>, rng: &mut Rng, scratch: &mut SpatialScratch) {
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         let mut danger = None;
         let mut reserved = Vec::new();
         // Garrison and raiding orders precede independent exploration.
@@ -383,6 +392,7 @@ impl NpcAiState {
                 }
             }
         }
+        *scratch = q.into_scratch(danger);
         self.activation.steps.reverse();
         let n = self.activation.steps.len();
         for (index, _) in &mut self.activation.transits {

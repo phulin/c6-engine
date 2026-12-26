@@ -152,7 +152,7 @@ impl Occupants {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Member {
     pub domain: Domain,
     pub can_embark: bool,

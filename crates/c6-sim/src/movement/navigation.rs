@@ -158,6 +158,18 @@ impl Navigation {
             _ => {}
         }
     }
+    /// Retain allocation capacity only. In particular a sparse observer
+    /// must never inherit a tile or site from the previous observer.
+    pub(super) fn clear_observations(&mut self) {
+        self.view = None;
+        self.actor = None;
+        self.tiles.clear();
+        self.sites.clear();
+        self.land.clear();
+        self.sea.clear();
+        self.land_span.clear();
+    }
+
     pub(super) fn prepare(
         &mut self,
         r: &CompiledRules,
@@ -494,6 +506,9 @@ impl Navigation {
     }
     pub(super) fn conflict(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
         self.occupants[p.index()].conflict(profile.formations)
+    }
+    pub(super) fn has_portals(&self) -> bool {
+        self.max_span != 0
     }
     pub(super) fn portals(&self, p: PlotId) -> &[PlotId] {
         self.portals.get(p.index()).map_or(&[], Vec::as_slice)

@@ -1,6 +1,7 @@
 //! Unified movement domain: step cost rules, Zone of Control, embarkation,
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
+mod frontier;
 pub mod infrastructure;
 pub(crate) mod navigation;
 mod profile;
@@ -9,7 +10,7 @@ pub mod search;
 mod tactics;
 mod zoc;
 pub use navigation::NavView;
-pub use tactics::SpatialQueries;
+pub use tactics::{SpatialQueries, SpatialScratch};
 
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;

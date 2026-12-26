@@ -1,6 +1,7 @@
 //! Turn-aware A* and bounded tactical reach on the same directed edges.
 use super::{
     NavView,
+    frontier::{Frontiers, borders_fog},
     navigation::Navigation,
     profile::UnitMoveProfile,
     queue::{Dial, Heap},
@@ -33,7 +34,7 @@ struct Label {
 }
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PathScratch {
-    generation: u32,
+    pub(super) generation: u32,
     heads: Vec<(u32, u32)>,
     emitted: Vec<u32>,
     labels: Vec<Label>,
@@ -81,6 +82,11 @@ impl PathScratch {
 
     #[inline(always)]
     fn insert(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
+        if let Some(best) = q.tie_bound
+            && q.priority(at) > best
+        {
+            return;
+        }
         let slot = &mut self.heads[at.plot.index() * 2 + at.embarked as usize];
         let prior = if slot.0 == self.generation {
             slot.1
@@ -117,7 +123,12 @@ impl PathScratch {
                 id,
             );
         } else {
-            self.heap.push(q.priority(at), id);
+            let key = if q.tie_bound.is_some() {
+                q.key(at, 0)
+            } else {
+                q.priority(at)
+            };
+            self.heap.push(key, id);
         }
     }
 
@@ -150,7 +161,17 @@ impl PathScratch {
     }
 }
 
+pub(super) enum Target<'a> {
+    Reach(u32),
+    Plot(PlotId),
+    Frontier(&'a mut Frontiers),
+    #[cfg(test)]
+    ExhaustiveFrontier,
+}
+
 struct Query<'a> {
+    hops: Option<&'a [u32]>,
+    tie_bound: Option<u64>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
     profile: UnitMoveProfile,
@@ -183,7 +204,14 @@ impl Query<'_> {
     fn priority(&self, a: Arrival) -> u64 {
         // Optimistically spend the distance lower bound using the largest
         // possible future refill. A fresh minimum move still spends >= min_edge.
-        let distance = self.goal.map_or(0, |g| self.geom.distance(a.plot, g));
+        let distance = match self.hops {
+            Some(hops) => hops[a.plot.index()],
+            None => self.goal.map_or(0, |g| self.geom.distance(a.plot, g)),
+        };
+        self.key(a, distance)
+    }
+
+    fn key(&self, a: Arrival, distance: u32) -> u64 {
         let h = distance.saturating_mul(self.min_edge);
         let left = a.remaining.q8();
         let (turn, remaining) = if h <= left {
@@ -313,10 +341,16 @@ pub(super) fn run<const SINGLE: bool>(
     s: &mut PathScratch,
     u: &Unit,
     view: NavView,
-    goal: Option<PlotId>,
-    bound: Option<u32>,
+    target: Target<'_>,
     limit: usize,
 ) -> bool {
+    let (goal, bound, fields) = match target {
+        Target::Plot(p) => (Some(p), None, None),
+        Target::Reach(n) => (None, Some(n), None),
+        Target::Frontier(f) => (None, None, Some(f)),
+        #[cfg(test)]
+        Target::ExhaustiveFrontier => (None, None, None),
+    };
     let start = u.plot;
     let geom = state.board().geometry();
     if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
@@ -344,8 +378,31 @@ pub(super) fn run<const SINGLE: bool>(
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
     }
-    let q = Query {
+    let frontier = if goal.is_none() && bound.is_none() {
+        state.players().get(u.owner).map(|p| &p.discovered)
+    } else {
+        None
+    };
+    let hops = match (fields, frontier) {
+        (Some(fields), Some(seen))
+            if !nav.has_portals()
+                && !borders_fog(geom, seen, start)
+                && nav
+                    .step(&profile, start, start, 0, nav.embarked(start))
+                    .is_some() =>
+        {
+            let hops = fields.distances(geom, nav, seen, &profile);
+            if hops[start.index()] == u32::MAX {
+                return false;
+            }
+            Some(hops)
+        }
+        _ => None,
+    };
+    let mut q = Query {
         nav,
+        hops,
+        tie_bound: None,
         geom,
         profile,
         goal,
@@ -355,27 +412,42 @@ pub(super) fn run<const SINGLE: bool>(
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
     };
-    // An unbounded search without a fixed target stops at the first
-    // legal fog-revealing location in turn/MP order.
-    let frontier = if goal.is_none() && bound.is_none() {
-        state.players().get(u.owner).map(|p| &p.discovered)
-    } else {
-        None
+    let origin = Arrival {
+        plot: start,
+        turn: 0,
+        remaining,
+        exit_cost: cursor.exit_cost,
+        embarked: u.embarked,
+        tunnel: false,
+        can_stop: true,
     };
-    s.reset(geom.plot_count(), bound, maximum.max(remaining));
-    s.insert(
-        &q,
-        Arrival {
-            plot: start,
-            turn: 0,
-            remaining,
-            exit_cost: cursor.exit_cost,
-            embarked: u.embarked,
-            tunnel: false,
-            can_stop: true,
-        },
-        NONE,
-    );
+    let capacity = maximum.max(remaining);
+    if !walk::<SINGLE>(&q, s, origin, capacity, frontier, limit) {
+        return false;
+    }
+    if hops.is_some()
+        && let Some(&end) = s.results.last()
+    {
+        // A* supplies the exact best cost. Replay only the labels that
+        // can tie it in original Dijkstra order. This preserves the final
+        // insertion-order tie, including intermediate waypoints.
+        q.tie_bound = Some(q.key(end, 0));
+        return walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
+    }
+    true
+}
+
+fn walk<const SINGLE: bool>(
+    q: &Query<'_>,
+    s: &mut PathScratch,
+    origin: Arrival,
+    capacity: Mp,
+    frontier: Option<&c6_core::BitSet>,
+    limit: usize,
+) -> bool {
+    let (nav, geom, bound, goal, start) = (q.nav, q.geom, q.bound, q.goal, origin.plot);
+    s.reset(geom.plot_count(), bound, capacity);
+    s.insert(q, origin, NONE);
     let mut expanded = 0usize;
     while let Some(id) = s.pop() {
         let label = s.labels[id as usize];
@@ -384,12 +456,7 @@ pub(super) fn run<const SINGLE: bool>(
         }
         let a = label.at;
         if goal == Some(a.plot)
-            || a.can_stop
-                && frontier.is_some_and(|seen| {
-                    geom.neighbors_raw(a.plot)
-                        .into_iter()
-                        .any(|p| p.is_some() && !seen.contains(p.index()))
-                })
+            || a.can_stop && frontier.is_some_and(|seen| borders_fog(geom, seen, a.plot))
         {
             s.path(id);
             return true;
@@ -445,8 +512,7 @@ pub fn tactical_reach<'a>(
             &mut rt.scratch.paths,
             u,
             view,
-            None,
-            Some(1),
+            Target::Reach(1),
             usize::MAX,
         ),
         2 => run::<false>(
@@ -456,8 +522,7 @@ pub fn tactical_reach<'a>(
             &mut rt.scratch.paths,
             u,
             view,
-            None,
-            Some(2),
+            Target::Reach(2),
             usize::MAX,
         ),
         _ => false,
@@ -497,8 +562,7 @@ pub fn route<'a>(
         &mut rt.scratch.paths,
         state.units().get(unit)?,
         view,
-        Some(goal),
-        None,
+        Target::Plot(goal),
         max_expansions,
     )
     .then_some(&rt.scratch.paths.results)

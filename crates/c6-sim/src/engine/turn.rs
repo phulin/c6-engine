@@ -88,11 +88,10 @@ impl Simulator {
             .runtime
             .dirty_visibility_mask(&self.state, &self.deltas);
         if !dirty_vis.is_empty() {
-            let movement =
-                visibility::single_move(self.deltas.entries()).filter(|_| dirty_vis.count() == 1);
+            let movement = visibility::single_move(self.deltas.entries());
             let mut world = self.state.world_mut(&mut self.deltas);
             if !movement.is_some_and(|m| {
-                visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, m)
+                visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, dirty_vis, m)
             }) {
                 visibility::refresh_player_mask(
                     &self.rules,

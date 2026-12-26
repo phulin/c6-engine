@@ -174,14 +174,24 @@ impl Simulator {
                 // friendly stacks. Never strand a formation on a stack.
                 let displacement = crate::visibility::single_move(&self.deltas.entries()[start..]);
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let observers = crate::visibility::recipients(
+                    world.state(),
+                    c6_core::BitMask64::bit(actor.index()),
+                );
                 if !displacement.is_some_and(|m| {
-                    crate::visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, m)
+                    crate::visibility::refresh_move(
+                        &self.rules,
+                        &mut world,
+                        &mut self.runtime,
+                        observers,
+                        m,
+                    )
                 }) {
                     crate::visibility::refresh_player_mask(
                         &self.rules,
                         &mut world,
                         &mut self.runtime,
-                        c6_core::BitMask64::bit(actor.index()),
+                        observers,
                     );
                 }
                 interrupted |= self.visible_enemies(actor).any(|id| !spotted.contains(&id));
