@@ -97,6 +97,7 @@ pub fn apply_found_city(
     }
 
     let city_id = world.insert_city(City {
+        siphoned_gold: 0,
         works: Vec::new(),
         id: CityId::NONE,
         owner: actor,

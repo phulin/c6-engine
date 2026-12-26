@@ -8,6 +8,28 @@ pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
     (rules.unit(u.kind).maintenance * u.formation.cost_percent() / 100 - discount).max(0)
 }
 
+/// Losses are charged only against whole gold produced by the affected city.
+/// City yields remain unchanged for all other consumers.
+pub(crate) fn apply_siphon_losses(
+    world: &mut WorldMut<'_>,
+    cities: &[(c6_core::CityId, super::OpeningYields)],
+) -> i64 {
+    let mut losses = 0i64;
+    for &(id, opening) in cities {
+        let Some(city) = world.state().cities().get(id) else {
+            continue;
+        };
+        if city.siphoned_gold > 0 {
+            let amount = city.siphoned_gold.min(opening.yields.gold / 100);
+            if amount != 0 {
+                world.edit_city(id, |c| c.siphoned_gold -= amount);
+                losses += i64::from(amount) * 100;
+            }
+        }
+    }
+    losses
+}
+
 pub fn settle(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,

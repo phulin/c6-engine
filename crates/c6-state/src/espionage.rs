@@ -8,6 +8,8 @@ pub use c6_rules::Mission;
 pub struct Assignment {
     pub mission: Mission,
     pub completes: u32,
+    /// Highest qualifying payout measured before completion, in whole gold.
+    pub siphon: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

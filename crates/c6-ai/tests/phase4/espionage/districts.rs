@@ -1,0 +1,345 @@
+use super::*;
+
+fn dam_mission(established: bool) -> (Simulator, CityId) {
+    use c6_core::Direction;
+    use c6_rules::{DistrictRole, Feature, GovernorPromotion};
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let home = sim.state().players().get(A).unwrap().capital;
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (x, river, owner) in [(3, 2, home), (1, 3, home), (15, 1, city), (17, 1, city)] {
+        w.claim_plot_for_city(owner, plot(x));
+        w.set_feature(plot(x), Feature::Floodplains);
+        w.set_river(plot(x), Direction::East);
+        w.set_river(plot(x), Direction::NorthEast);
+        w.set_floodplain(plot(x), river, 0x3f);
+        if owner == home {
+            w.set_improvement(plot(x), ids.farm);
+        }
+    }
+    w.set_river(plot(17), Direction::West);
+    w.add_floodplain_edge(plot(17), 2, Direction::West.bit());
+    let kind = rules
+        .districts
+        .iter()
+        .find(|d| d.role == DistrictRole::Dam)
+        .unwrap()
+        .kind;
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind,
+            plot: plot(17),
+        },
+    );
+    {
+        let promo = GovernorPromotion::ReinforcedMaterials;
+        let g = promo.governor();
+        let mut p = w.player_mut(B).unwrap();
+        p.governors.earned[g as usize] = 1 | promo.bit();
+        p.governor_assignments[g as usize] = city;
+        p.governors
+            .sites
+            .push((g, city, g.turns_to_establish() - u8::from(!established)));
+    }
+    *w.gameplay_rng() = roll_seed(196..216);
+    let (mut sim, _) = advance(state, 8);
+    sim.execute(A, operate(Mission::BreachDam)).unwrap();
+    (sim, city)
+}
+
+#[test]
+fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() {
+    let ids = stock_rules().1;
+    for established in [false, true] {
+        let (sim, city) = dam_mission(established);
+        assert_eq!(completion(&sim), 16);
+        let (sim, events) = advance(sim.snapshot(), 16);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Success,
+                ..
+            }]
+        ));
+        let state = sim.state();
+        let board = state.board();
+        let damaged = |x| {
+            state
+                .districts()
+                .get(board.district(plot(x)).unwrap())
+                .unwrap()
+                .pillaged
+        };
+        assert!(damaged(17));
+        assert_eq!(damaged(15), !established);
+        for kind in [ids.factory, ids.workshop] {
+            assert_eq!(
+                state
+                    .cities()
+                    .get(city)
+                    .unwrap()
+                    .has_operating_building(kind),
+                established
+            );
+        }
+        assert!(board.is_improvement_pillaged(plot(3)));
+        assert!(!board.is_improvement_pillaged(plot(1)));
+        assert_eq!(board.floodplain(plot(17)).unwrap().edges.count_ones(), 2);
+    }
+}
+
+#[test]
+fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
+    let (sim, _) = dam_mission(false);
+    for fallout in [false, true] {
+        let mut state = sim.snapshot();
+        let id = state.board().district(plot(17)).unwrap();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        if fallout {
+            w.set_fallout(plot(17), 5);
+        } else {
+            w.edit_district(id, |d| d.pillaged = true);
+        }
+        let (mut after, events) = advance(state, 9);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        assert!(after.execute(A, operate(Mission::BreachDam)).is_err());
+    }
+}
+
+#[test]
+fn fallout_on_a_second_dam_invalidates_the_first_target() {
+    let (sim, city) = dam_mission(false);
+    let mut state = sim.snapshot();
+    let kind = state
+        .districts()
+        .get(state.board().district(plot(17)).unwrap())
+        .unwrap()
+        .kind;
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.claim_plot_for_city(city, plot(18));
+    economy::complete_item(
+        sim.rules(),
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind,
+            plot: plot(18),
+        },
+    );
+    w.set_fallout(plot(18), 5);
+    let (_, events) = advance(state, 9);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Aborted,
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_completed_research() {
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind: ids.campus,
+            plot: plot(17),
+        },
+    );
+    let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
+    w.player_mut(B)
+        .unwrap()
+        .techs
+        .insert(tech("future_tech").index());
+    let mut empty = Simulator::from_snapshot(state.clone());
+    assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
+    let normal = tech("robotics");
+    for (available, expected) in [
+        ([ids.writing, ids.archery], ids.writing),
+        ([ids.rocketry, normal], ids.rocketry),
+        ([ids.rocketry, tech("advanced_ai")], tech("advanced_ai")),
+    ] {
+        let mut prepared = state.clone();
+        let mut w = prepared.world_mut(&mut log);
+        w.player_mut(B)
+            .unwrap()
+            .tech_boosts
+            .insert(expected.index());
+        for k in available {
+            if k != expected {
+                w.player_mut(B).unwrap().techs.insert(k.index());
+            }
+        }
+        *w.gameplay_rng() = roll_seed(196..216);
+        let mut sim = Simulator::from_snapshot(prepared);
+        sim.execute(A, operate(Mission::StealTechBoost)).unwrap();
+        let mut lost = sim.snapshot();
+        for t in available {
+            lost.world_mut(&mut log)
+                .player_mut(A)
+                .unwrap()
+                .techs
+                .insert(t.index());
+        }
+        let (after, events) = advance(lost, 9);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        let (after, _) = advance(sim.snapshot(), 16);
+        let boosts = &after.state().players().get(A).unwrap().tech_boosts;
+        for t in available {
+            assert_eq!(boosts.contains(t.index()), t == expected);
+        }
+    }
+}
+
+fn siphon_mission() -> (Simulator, CityId) {
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind: ids.commercial_hub,
+            plot: plot(17),
+        },
+    );
+    w.player_mut(B).unwrap().gold = 0;
+    *w.gameplay_rng() = roll_seed(196..216);
+    let (mut sim, _) = advance(state, 8);
+    sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
+    (sim, city)
+}
+
+#[test]
+fn siphon_records_peak_before_completion_then_charges_future_city_income() {
+    let (rules, ids) = stock_rules();
+    let (sim, city) = siphon_mission();
+    let start = sim.state().players().get(A).unwrap().gold;
+    let (sim, _) = advance(sim.snapshot(), 9);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    state
+        .world_mut(&mut log)
+        .add_city_building(city, ids.market);
+    let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
+    let (sim, _) = advance(state, 10);
+    let mut state: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    state.world_mut(&mut log).pillage_building(city, ids.market);
+    assert!((economy::city_yields(rules, &state, city).gold / 100 + 1) * 8 < payout);
+    let (sim, _) = advance(state, 15);
+    let (sim, events) = advance(sim.snapshot(), 16);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Success,
+            ..
+        }]
+    ));
+    assert_eq!(
+        sim.state().players().get(A).unwrap().gold,
+        start + i64::from(payout) * 100
+    );
+    assert_eq!(sim.state().players().get(B).unwrap().gold, 0);
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().siphoned_gold,
+        payout
+    );
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(B).unwrap().gold = 10000;
+    let home = w.state().players().get(A).unwrap().capital;
+    w.edit_city(home, |c| {
+        c.queue.push(c6_state::ProductionOrder {
+            item: ProductionItem::Unit(ids.warrior),
+            cost: 100000,
+            progress: 0,
+            fraction: 0,
+        })
+    });
+    {
+        let mut p = w.player_mut(A).unwrap();
+        p.current_tech = Some(ids.rocketry);
+        p.current_civic = Some(rules.civics.last().unwrap().kind);
+    }
+    let income = economy::city_yields(rules, &state, city).gold / 100;
+    assert!(income > 1);
+    let activation = |mut state: GameState, owed: i32| {
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_city(city, |c| c.siphoned_gold = owed);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.execute(A, Command::EndTurn).unwrap();
+        (
+            sim.state().players().get(B).unwrap().gold,
+            sim.state().cities().get(city).unwrap().siphoned_gold,
+        )
+    };
+    let (untouched, _) = activation(state.clone(), 0);
+    assert_eq!(
+        activation(state.clone(), payout),
+        (untouched - i64::from(income) * 100, payout - income)
+    );
+    assert_eq!(activation(state, 1), (untouched - 100, 0));
+}
+
+#[test]
+fn siphon_does_not_sample_the_completion_turn() {
+    let (sim, city) = siphon_mission();
+    let (sim, _) = advance(sim.snapshot(), 15);
+    let mut state = sim.snapshot();
+    let (rules, ids) = stock_rules();
+    let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
+    state
+        .world_mut(&mut DeltaLog::new())
+        .add_city_building(city, ids.market);
+    let (sim, _) = advance(state, 16);
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().siphoned_gold,
+        payout
+    );
+}

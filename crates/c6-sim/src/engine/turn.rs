@@ -358,6 +358,7 @@ impl Simulator {
                 &EvalContext::for_player(actor),
             );
             let mut bldg_maint = 0i32;
+            let mut has_siphon = false;
             let Some(player) = self.state.players().get(actor) else {
                 return;
             };
@@ -368,6 +369,7 @@ impl Simulator {
                 cities.push((cid, opening));
                 total += opening.yields;
                 if let Some(c) = self.state.cities().get(cid) {
+                    has_siphon |= c.siphoned_gold > 0;
                     for bi in c.buildings.iter_ones() {
                         if !c.pillaged_buildings.contains(bi) {
                             bldg_maint += self.rules.buildings[bi].maintenance;
@@ -431,7 +433,13 @@ impl Simulator {
             // 2. Gold treasury & maintenance.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let losses = if has_siphon {
+                    economy::treasury::apply_siphon_losses(&mut world, &cities)
+                } else {
+                    0
+                };
                 let net_gold = (total.gold as i64)
+                    - losses
                     - ((bldg_maint + unit_maint) as i64) * 100
                     - i64::from(weapons);
                 economy::treasury::settle(

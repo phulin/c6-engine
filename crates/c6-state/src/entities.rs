@@ -370,6 +370,8 @@ pub struct CityIdentity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
+    /// Whole gold still owed against this city's future income.
+    pub siphoned_gold: i32,
     #[serde(default)]
     pub works: Vec<crate::works::Work>,
     pub id: CityId,

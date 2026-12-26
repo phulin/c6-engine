@@ -248,6 +248,42 @@ fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Cha
     )
 }
 
+fn mission_duration(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    agent: Spy,
+    mission: Mission,
+) -> u32 {
+    if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
+        return 16;
+    }
+    let mut ctx = modifiers::EvalContext::for_player(actor);
+    ctx.plot = agent
+        .station
+        .and_then(|station| state.cities().get(station.city))
+        .map(|c| c.plot);
+    let change = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::SpyTimePercent,
+        &ctx,
+    );
+    let reduction = effects(rules, agent)
+        .filter_map(|e| match e {
+            Effect::MissionReduction(n) if mission.linguist_applies() => Some(i32::from(n)),
+            _ => None,
+        })
+        .sum::<i32>();
+    let turns = if mission == Mission::FabricateScandal {
+        16
+    } else {
+        8
+    };
+    (turns * (100 + (change - reduction).min(0)) / 100).max(0) as u32
+}
+
 pub(crate) fn apply(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -298,6 +334,7 @@ pub(crate) fn apply(
                     city,
                     owner,
                     assignment: Some(Assignment {
+                        siphon: 0,
                         mission: Mission::Travel,
                         completes: turn + u32::from(travel) + establish,
                     }),
@@ -305,42 +342,9 @@ pub(crate) fn apply(
             });
         }
         Order::Operate { spy, mission } => {
-            let duration = if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
-                16
-            } else {
-                let state = world.state();
-                let mut ctx = modifiers::EvalContext::for_player(actor);
-                ctx.plot = state
-                    .players()
-                    .get(actor)
-                    .and_then(|p| p.espionage.spies.get(spy as usize))
-                    .and_then(|agent| agent.as_ref()?.station)
-                    .and_then(|station| state.cities().get(station.city))
-                    .map(|c| c.plot);
-                let change = modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Player,
-                    Channel::SpyTimePercent,
-                    &ctx,
-                );
-                let agent =
-                    state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
-                let reduction = effects(rules, agent)
-                    .filter_map(|e| match e {
-                        Effect::MissionReduction(n) if mission.linguist_applies() => {
-                            Some(i32::from(n))
-                        }
-                        _ => None,
-                    })
-                    .sum::<i32>();
-                let turns = if mission == Mission::FabricateScandal {
-                    16
-                } else {
-                    8
-                };
-                (turns * (100 + (change - reduction).min(0)) / 100).max(0) as u32
-            };
+            let state = world.state();
+            let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
+            let duration = mission_duration(rules, state, actor, agent, mission);
             world.edit_spies(actor, |agents| {
                 agents[spy as usize]
                     .as_mut()
@@ -349,6 +353,7 @@ pub(crate) fn apply(
                     .as_mut()
                     .unwrap()
                     .assignment = Some(Assignment {
+                    siphon: 0,
                     mission,
                     completes: turn + duration,
                 })
@@ -524,9 +529,10 @@ fn reward(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     s: Station,
-    m: Mission,
+    job: Assignment,
     rank: u8,
 ) {
+    let m = job.mission;
     match m {
         Mission::ListeningPost
         | Mission::Travel
@@ -565,14 +571,12 @@ fn reward(
             });
         }
         Mission::SiphonFunds => {
-            let amount = i64::from(
-                economy::city_yields(rules, world.state(), s.city)
-                    .gold
-                    .max(0),
-            ) * 8;
-            let lost = amount.min(world.state().players().get(s.owner).unwrap().gold);
-            world.player_mut(s.owner).unwrap().gold -= lost;
-            world.player_mut(actor).unwrap().gold += lost;
+            if job.siphon > 0 {
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.gold += i64::from(job.siphon) * 100;
+                }
+                world.edit_city(s.city, |city| city.siphoned_gold += job.siphon);
+            }
         }
         Mission::StealTechBoost => {
             let count = 1 + bonus(rules, world.state(), actor, Channel::ExtraTechBoosts);
@@ -661,6 +665,22 @@ pub fn settle(
             _ => mission_allowed(rules, world.state(), actor, s, mission),
         };
         if job.completes > turn && valid {
+            if mission == Mission::SiphonFunds {
+                // TurnStartCheck resamples the full duration, even if a time
+                // modifier changed after the end turn was set. A gain of one
+                // gold or a falling yield leaves the recorded payout alone.
+                let duration = mission_duration(rules, world.state(), actor, spy, mission) as i32;
+                let gold = economy::city_yields(rules, world.state(), s.city).gold / 100;
+                let amount = (gold + 1) * duration;
+                if amount - job.siphon >= 2 {
+                    s.assignment = Some(Assignment {
+                        siphon: amount,
+                        ..job
+                    });
+                    spy.station = Some(s);
+                    world.edit_spies(actor, |agents| agents[index] = Some(spy));
+                }
+            }
             continue;
         }
         s.assignment = None;
@@ -682,7 +702,7 @@ pub fn settle(
                     Mission::GreatWorkHeist | Mission::SiphonFunds | Mission::StealTechBoost
                 ));
         if delivered {
-            reward(rules, world, actor, s, mission, spy.rank);
+            reward(rules, world, actor, s, job, spy.rank);
             if !matches!(
                 mission,
                 Mission::GainSources
