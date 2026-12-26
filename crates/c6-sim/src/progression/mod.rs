@@ -18,6 +18,18 @@ use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
 use c6_state::{GameState, WorldMut};
 
+/// Real unit creation includes replacements and Great People. Levy transfers
+/// use the boost trigger directly, without awarding creation moments.
+pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core::UnitId) {
+    let s = w.state();
+    let u = s.units().get(id).unwrap();
+    let (owner, kind) = (u.owner, u.kind);
+    if !s.diplomacy().is_levied(id) {
+        ages::military::created(r, w, owner, kind);
+    }
+    boosts::unit_created(r, w, owner, kind);
+}
+
 /// Called for newly constructed improvements, including rebuilds during
 /// annexation. Ordinary repairs recheck boosts separately.
 pub(crate) fn constructed_improvement(

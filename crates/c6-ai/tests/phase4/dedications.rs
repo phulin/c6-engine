@@ -410,8 +410,9 @@ fn combat_quests_count_formation_and_attacking_robot() {
     let (r, ids) = stock_rules();
     use c6_rules::MilitaryFormation::*;
     for (choice, formation, points) in [
-        (ToArms, Corps, 1),
-        (ToArms, Army, 2),
+        // Defeating a larger formation also earns one historic moment.
+        (ToArms, Corps, 2),
+        (ToArms, Army, 3),
         (ToArms, Single, 0),
         (AutomatonWarfare, Single, 1),
     ] {

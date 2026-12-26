@@ -572,6 +572,7 @@ pub fn apply_unit_attack(
             );
 
             if def_remaining_hp <= 0 {
+                crate::progression::ages::military::killed(rules, world, plan.attacker, def_id);
                 crate::progression::boosts::kill(
                     rules,
                     world,

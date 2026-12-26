@@ -374,13 +374,23 @@ pub(crate) fn apply(
             escape::resolve(rules, ids, world, actor, spy, route, events)
         }
         Order::Promote { spy, promotion } => {
+            let mut mastered = false;
             world.edit_spies(actor, |agents| {
                 if let Some(s) = &mut agents[spy as usize] {
+                    mastered = s.rank == 2;
                     s.promotions.insert(promotion.index());
                     s.choices = Default::default();
                     s.rank += 1;
                 }
             });
+            if mastered {
+                progression::ages::record_with_rules(
+                    rules,
+                    world,
+                    actor,
+                    progression::ages::Moment::MasterSpy,
+                );
+            }
             progression::choices::selected(world, actor, promotion);
         }
         Order::Dispatch { spy, city } => {

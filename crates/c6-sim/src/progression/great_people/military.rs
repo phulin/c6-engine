@@ -89,7 +89,7 @@ pub(super) fn convert(
             u.movement = MovementPoints::ZERO;
             u.acted_this_turn = true;
         });
-        crate::progression::boosts::unit_created(r, w, owner, old.kind);
+        crate::progression::unit_created(r, w, new);
     }
 }
 
@@ -114,7 +114,7 @@ pub(super) fn reinforce(
         return;
     };
     let new = world::spawn_unit(r, w, owner, def.kind, plot, None);
-    crate::progression::boosts::unit_created(r, w, owner, def.kind);
+    crate::progression::unit_created(r, w, new);
     let embarked =
         def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
     w.edit_unit(new, |u| {

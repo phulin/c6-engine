@@ -573,7 +573,7 @@ fn grant(
         acted_this_turn: false,
         religion: None,
     });
-    super::boosts::unit_created(rules, world, actor, kind);
+    super::unit_created(rules, world, unit);
     pool::replace(rules, world, person, Some((actor, unit)));
     crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);

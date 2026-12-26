@@ -74,6 +74,17 @@ pub enum MomentKey {
     PostInEveryEmpire,
     ReturnedCity(PlotId),
     FirstSuzerain(PlayerId),
+    UniqueUnit(c6_core::UnitKind),
+    StrategicUnit(c6_core::ResourceKind),
+    FirstShip,
+    FirstAircraft,
+    Formation {
+        naval: bool,
+        rank: c6_rules::MilitaryFormation,
+    },
+    Veteran,
+    MasterSpy,
+    CommanderVictory(c6_rules::great_people::IndividualId),
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

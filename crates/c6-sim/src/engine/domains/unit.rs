@@ -225,6 +225,7 @@ impl Simulator {
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::formations::apply(&mut world, merge);
+                progression::ages::military::formed(&self.rules, &mut world, merge.primary);
                 progression::boosts::formations(
                     &self.rules,
                     &mut world,
@@ -337,6 +338,15 @@ impl Simulator {
                     c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
                 ) {
                     progression::choices::selected(&mut world, actor, promotion);
+                }
+                // XP2 starts at level one. Unit.level counts earned promotions.
+                if world.state().units().get(unit).unwrap().level == 4 {
+                    progression::ages::record_with_rules(
+                        &self.rules,
+                        &mut world,
+                        actor,
+                        progression::ages::Moment::Veteran,
+                    );
                 }
                 let extra = charges(world.state()) - old;
                 if extra > 0 {

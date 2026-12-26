@@ -1,6 +1,7 @@
 //! Era score is cumulative. Only points earned since the last world-era transition
 //! count toward the next age.
 pub(crate) mod exploration;
+pub(crate) mod military;
 pub(crate) mod ownership;
 pub mod quests;
 pub(crate) mod settlement;
@@ -31,6 +32,10 @@ pub enum Moment {
     MetEveryone { world_first: bool },
     CasusBelli,
     LastCityTaken,
+    Veteran,
+    MasterSpy,
+    DefeatedVeteran,
+    DefeatedFormation,
     ForeignCapital,
     AccessionKept,
     LevyCanceled,
@@ -157,6 +162,14 @@ pub(crate) fn record_with_rules(
         | Moment::LevyCanceled
         | Moment::EnemySuzerainOusted => 2,
         Moment::LastCityTaken => 5,
+        Moment::DefeatedFormation => 1,
+        Moment::DefeatedVeteran => 3,
+        Moment::Veteran => {
+            // Both the first and subsequent level-five units earn one.
+            world.remember_moment(actor, MomentKey::Veteran);
+            1
+        }
+        Moment::MasterSpy => 1 + u32::from(world.remember_moment(actor, MomentKey::MasterSpy)),
         Moment::ForeignCapital => 4,
         Moment::Levied { near_enemy } => 1 + u32::from(near_enemy),
         Moment::First(key) => {
@@ -169,7 +182,12 @@ pub(crate) fn record_with_rules(
                 | MomentKey::SettledNearFloodplain
                 | MomentKey::DisasterFertility => (1, 0),
                 MomentKey::CitySize(_) => (1, 1),
-                MomentKey::UniqueBuilding(_)
+                MomentKey::StrategicUnit(_) | MomentKey::Formation { .. } => (1, 1),
+                MomentKey::CommanderVictory(_) => (2, 0),
+                MomentKey::FirstShip => (2, 1),
+                MomentKey::FirstAircraft => (3, 2),
+                MomentKey::UniqueUnit(_)
+                | MomentKey::UniqueBuilding(_)
                 | MomentKey::UniqueDistrict(_)
                 | MomentKey::UniqueImprovement(_) => (4, 0),
                 MomentKey::Canal | MomentKey::ReturnedCity(_) => (2, 0),

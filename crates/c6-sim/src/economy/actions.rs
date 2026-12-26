@@ -171,7 +171,7 @@ pub fn apply_upgrade(
     if let Some(base) = base {
         world.base_aircraft(id, base);
     }
-    crate::progression::boosts::unit_created(rules, world, actor, plan.next_kind);
+    crate::progression::unit_created(rules, world, id);
     id
 }
 

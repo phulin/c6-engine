@@ -146,5 +146,10 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
         assert!(!sim.state().diplomacy().is_levied(unit));
         let replacement = *sim.state().players().get(A).unwrap().units.last().unwrap();
         assert!(sim.state().diplomacy().is_levied(replacement));
+        assert!(
+            !sim.state()
+                .history()
+                .contains(&(A, c6_state::MomentKey::StrategicUnit(ids.iron)))
+        );
     }
 }

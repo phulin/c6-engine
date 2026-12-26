@@ -1,0 +1,105 @@
+//! History for XP2 unit creation, military formations, promotion and combat.
+use super::{Moment, record_with_rules as record};
+use c6_core::{PlayerId, UnitId, UnitKind};
+use c6_rules::{CompiledRules, Domain, GreatPersonClass, MilitaryFormation};
+use c6_state::{MomentKey, PlayerKind, WorldMut};
+
+pub(crate) fn created(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
+    let s = w.state();
+    let p = s.players().get(actor).unwrap();
+    if p.kind != PlayerKind::Major {
+        return;
+    }
+    let d = r.unit(kind);
+    let unique = d.flags.unique && p.unique_units.contains(kind.index());
+    let strategic = d.prereq_resource.filter(|_| {
+        (!d.flags.unique || unique)
+            && !d.flags.untrainable
+            && r.leader(p.leader).is_none_or(|l| l.unit(kind) == kind)
+    });
+    if unique {
+        record(r, w, actor, Moment::First(MomentKey::UniqueUnit(kind)));
+    }
+    if let Some(resource) = strategic {
+        record(
+            r,
+            w,
+            actor,
+            Moment::First(MomentKey::StrategicUnit(resource)),
+        );
+    }
+    match d.domain {
+        Domain::Sea => record(r, w, actor, Moment::First(MomentKey::FirstShip)),
+        Domain::Air => record(r, w, actor, Moment::First(MomentKey::FirstAircraft)),
+        Domain::Land => {}
+    }
+}
+
+pub(crate) fn formed(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
+    let u = w.state().units().get(unit).unwrap();
+    if u.formation == MilitaryFormation::Single {
+        return;
+    }
+    let naval = r.unit(u.kind).domain == Domain::Sea;
+    record(
+        r,
+        w,
+        u.owner,
+        Moment::First(MomentKey::Formation {
+            naval,
+            rank: u.formation,
+        }),
+    );
+}
+
+pub(crate) fn killed(r: &CompiledRules, w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId) {
+    let s = w.state();
+    let Some(a) = s.units().get(attacker) else {
+        return;
+    };
+    let Some(b) = s.units().get(defender) else {
+        return;
+    };
+    let owner = a.owner;
+    // XP2 selects a single award. The aura enables a search of all
+    // uncredited commanders of the same class within two tiles.
+    if crate::progression::great_people::military::commanded(r, s, a, a.plot) {
+        let class = if r.unit(a.kind).domain == Domain::Sea {
+            GreatPersonClass::Admiral
+        } else {
+            GreatPersonClass::General
+        };
+        let nearest = s
+            .players()
+            .get(owner)
+            .unwrap()
+            .units
+            .iter()
+            .filter_map(|&id| {
+                let candidate = s.units().get(id)?;
+                if !r.unit(candidate.kind).great_person {
+                    return None;
+                }
+                let distance = s.board().geometry().distance(a.plot, candidate.plot);
+                if distance > 2 {
+                    return None;
+                }
+                let individual = s.great_people().individual(id)?;
+                if individual.definition()?.class != class {
+                    return None;
+                }
+                let key = MomentKey::CommanderVictory(individual);
+                (!s.history().contains(&(owner, key))).then_some((distance, key))
+            })
+            .min_by_key(|&(distance, _)| distance);
+        if let Some((_, key)) = nearest {
+            record(r, w, owner, Moment::First(key));
+            return;
+        }
+    }
+    if u16::from(a.level) + 2 <= u16::from(b.level) {
+        record(r, w, owner, Moment::DefeatedVeteran);
+    } else if (a.formation as u8) < (b.formation as u8) {
+        record(r, w, owner, Moment::DefeatedFormation);
+    }
+}

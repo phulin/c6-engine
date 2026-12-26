@@ -215,7 +215,12 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
                 )
                 .is_err()
         );
+        let start = sim.state().players().get(A).unwrap().ages.era_score;
         activate(&mut sim, gp);
+        assert_eq!(
+            sim.state().players().get(A).unwrap().ages.era_score,
+            start + 2
+        );
         assert_eq!(sim.state().units().get(id).unwrap().formation, rank);
     }
 }

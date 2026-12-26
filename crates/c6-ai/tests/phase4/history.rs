@@ -7,6 +7,8 @@ use c6_sim::progression::{
 };
 use c6_state::MomentKey;
 
+#[path = "history/military.rs"]
+mod military;
 #[path = "history/ownership.rs"]
 mod ownership;
 

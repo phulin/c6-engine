@@ -599,7 +599,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
-    crate::progression::boosts::unit_created(rules, world, owner, kind);
+    crate::progression::unit_created(rules, world, unit);
     crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::world::activate_site(rules, world, spawn_plot, Some(unit));

@@ -416,7 +416,9 @@ impl Activation {
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
                 Convert => super::military::convert(r, w, rt, actor, plot),
                 Form(rank) => {
-                    w.edit_unit(self.target.unwrap(), |u| u.formation = rank);
+                    let unit = self.target.unwrap();
+                    w.edit_unit(unit, |u| u.formation = rank);
+                    progression::ages::military::formed(r, w, unit);
                     crate::progression::boosts::formations(r, w, actor, Some(rank));
                 }
                 Promote => w.edit_unit(self.target.unwrap(), |u| u.xp = u.xp_for_next_level()),
