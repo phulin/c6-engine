@@ -128,6 +128,22 @@ impl<'a> PlayerView<'a> {
             .then(|| self.state.board().lowland(plot))
             .flatten()
     }
+    pub fn fertility(&self, plot: PlotId) -> Option<c6_core::Yields> {
+        self.is_visible(plot)
+            .then(|| self.state.climate().disasters.fertility(plot))
+    }
+    pub fn volcano_active(&self, plot: PlotId) -> Option<bool> {
+        if !self.is_discovered(plot) {
+            return None;
+        }
+        self.state
+            .climate()
+            .disasters
+            .volcanoes
+            .iter()
+            .find(|v| v.plot == plot)
+            .map(|v| v.active_since.is_some())
+    }
     pub fn flooded(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
             .then(|| self.state.board().is_flooded(plot))

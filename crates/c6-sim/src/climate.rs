@@ -165,6 +165,16 @@ pub(crate) fn advance(
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
+    let phase = world.state().climate().phase;
+    warming(rules, world, events);
+    let sea_level = world.state().climate().phase != phase;
+    crate::disasters::advance(rules, world, sea_level, events);
+    if sea_level {
+        coast::apply(rules, world, phase + 1);
+    }
+}
+
+fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let state = world.state();
     let climate = state.climate();
     if climate.initial_removable.is_none() {
@@ -183,7 +193,6 @@ pub(crate) fn advance(
     if state.climate().accounts.is_empty() {
         return;
     }
-    let phase = state.climate().phase;
     let turn = state.turn();
     let mut majors = Vec::new();
     let mut observed = false;
@@ -220,9 +229,6 @@ pub(crate) fn advance(
             events.push(GameEvent::ClimatePhaseChanged { phase: c.phase });
         }
     });
-    if world.state().climate().phase != phase {
-        coast::apply(rules, world, phase + 1);
-    }
 }
 
 #[cfg(test)]

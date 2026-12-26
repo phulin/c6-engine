@@ -71,6 +71,10 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
             seaside_resort: key == "beach_resort",
+            disaster_resistant: matches!(
+                key,
+                "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
+            ),
             engineer_only: matches!(key, "missile_silo" | "mountain_tunnel"),
             tile_zoc: key == "fort",
             adjacent_zoc: key == "fort",

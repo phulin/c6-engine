@@ -6,6 +6,7 @@ mod beliefs;
 pub mod catalog;
 mod concerts;
 pub mod defs;
+pub mod disasters;
 pub use concerts::{ConcertEffect, Venue};
 mod espionage;
 pub use espionage::{Mission, SpyEffect};

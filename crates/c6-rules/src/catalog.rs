@@ -36,6 +36,11 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         .map(|(name, volcano, adjacent)| NaturalWonderDef {
             name: name.into(),
             volcano,
+            eruption: match name {
+                "Mount Kilimanjaro" => Some(crate::disasters::Source::Kilimanjaro),
+                "Mount Vesuvius" => Some(crate::disasters::Source::Vesuvius),
+                _ => None,
+            },
             adjacent,
         })
         .collect(),

@@ -25,6 +25,21 @@ pub fn plot_yields(
         y.production += 100;
     }
     y += b.feature(plot).yields_on(b.terrain(plot));
+    let disasters = &state.climate().disasters;
+    y += disasters.fertility(plot);
+    // Great Bath counts all historical floods of the plot's river, including
+    // events before construction and floods mitigated by a Dam.
+    if b.feature(plot) == c6_rules::Feature::Floodplains
+        && let Some(floodplain) = b.floodplain(plot)
+        && let Some(river) = disasters.river(floodplain.river)
+        && let Some(city) = b.city_owner(plot)
+        && rules
+            .wonders
+            .iter()
+            .any(|w| w.prevents_floods && state.wonder_city(w.kind) == Some(city))
+    {
+        y.faith += 100 * river.floods.iter().sum::<u32>() as i32;
+    }
     for n in b
         .geometry()
         .neighbors_raw(plot)

@@ -145,6 +145,7 @@ pub fn generate_with_leaders(
     let h = height as i32;
 
     // 1. Sculpt land elevation & terrain bands (latitude-based climate + continent blobs).
+    let mut vegetation = Vec::new();
     let mut elevation = vec![0i32; plot_count];
     let centers: Vec<(i32, i32)> = if continents == 1 {
         vec![(w / 2, h / 2)]
@@ -213,7 +214,7 @@ pub fn generate_with_leaders(
                     2
                 };
 
-                // Place features on passable land.
+                // Sample here, then place only where rivers and ice leave room.
                 if terrain.is_passable_land() {
                     let froll = world.map_rng().below(100);
                     let feat = match terrain {
@@ -233,7 +234,7 @@ pub fn generate_with_leaders(
                         _ => Feature::None,
                     };
                     if feat != Feature::None {
-                        world.set_feature(plot, feat);
+                        vegetation.push((plot, feat));
                     }
                 }
             }
@@ -289,16 +290,8 @@ pub fn generate_with_leaders(
             }
         }
     }
-    landscape::features(rules, &mut world);
-    // Keep the source that first reached each floodplain. At confluences
-    // another river's edges must not count toward the Dam requirement.
-    for (plot, river, edge) in river_edges {
-        let board = world.state().board();
-        if board.feature(plot) != Feature::Floodplains {
-            continue;
-        }
-        world.add_floodplain_edge(plot, river, edge);
-    }
+    landscape::floodplains(&mut world, &river_edges);
+    landscape::features(rules, &mut world, vegetation);
     if let Some(cuts) = preliminary {
         regions::assign(&mut world, cuts);
     }

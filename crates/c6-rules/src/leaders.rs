@@ -109,6 +109,7 @@ pub enum Unlock {
 pub struct LeaderDef {
     pub leader: Leader,
     pub civilization: Civilization,
+    pub avoids_floods: bool,
     pub bias: StartBias,
     pub unlocks: Vec<Unlock>,
     pub abilities: Vec<ModifierDef>,
@@ -471,6 +472,7 @@ impl Leader {
         };
         let mut def = LeaderDef {
             leader: self,
+            avoids_floods: civilization == Civilization::Egypt,
             civilization,
             bias,
             unlocks: unlocks.to_vec(),

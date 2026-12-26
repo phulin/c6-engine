@@ -10,6 +10,7 @@ pub mod climate;
 pub mod congress;
 pub mod delta;
 pub mod diplomacy;
+pub mod disasters;
 pub mod entities;
 pub mod espionage;
 pub mod game;

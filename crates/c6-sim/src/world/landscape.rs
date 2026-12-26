@@ -70,25 +70,58 @@ pub fn lakes(world: &mut WorldMut<'_>) {
     }
 }
 
-pub fn features(rules: &CompiledRules, world: &mut WorldMut<'_>) {
-    let n = world.state().board().plot_count();
-    let mut mountains = Vec::new();
-    for p in (0..n).map(PlotId::from_index) {
-        let b = world.state().board();
-        if b.terrain(p) == Terrain::Mountain {
-            mountains.push(p)
-        } else if b.has_any_river(p)
-            && !b.is_hills(p)
-            && matches!(
-                b.terrain(p),
-                Terrain::Grassland | Terrain::Plains | Terrain::Desert
-            )
-            && !matches!(b.feature(p), Feature::Oasis | Feature::Marsh)
-        {
-            world.set_feature(p, Feature::Floodplains);
+/// Pangaea and Continents trace inland to coast. XP2 scans distinct bank
+/// plots in reverse insertion order and keeps the first run of 4 to 10.
+pub(super) fn floodplains(w: &mut WorldMut<'_>, edges: &[(PlotId, u32, u8)]) {
+    for group in edges.chunk_by(|a, b| a.1 == b.1) {
+        let river = group[0].1;
+        let mut banks = Vec::new();
+        for &(p, _, edge) in group {
+            if let Some((_, mask)) = banks.iter_mut().find(|(plot, _)| *plot == p) {
+                *mask |= edge;
+            } else {
+                banks.push((p, edge));
+            }
+        }
+        banks.reverse();
+        for &(p, _) in &banks {
+            w.add_river_bank(p, river);
+        }
+        let b = w.state().board();
+        let invalid = |&(p, _): &(PlotId, u8)| {
+            b.is_hills(p)
+                || !matches!(
+                    b.terrain(p),
+                    Terrain::Grassland | Terrain::Plains | Terrain::Desert
+                )
+                || !matches!(b.feature(p), Feature::None | Feature::Floodplains)
+        };
+        if let Some(run) = banks.split(invalid).find(|run| run.len() >= 4) {
+            for &(p, mask) in run.iter().take(10) {
+                w.set_feature(p, Feature::Floodplains);
+                w.add_floodplain_edge(p, river, mask);
+            }
         }
     }
+}
+
+pub fn features(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    vegetation: Vec<(PlotId, Feature)>,
+) {
+    let n = world.state().board().plot_count();
+    let mut mountains: Vec<_> = (0..n)
+        .map(PlotId::from_index)
+        .filter(|&p| world.state().board().terrain(p) == Terrain::Mountain)
+        .collect();
     super::coast::ice(world);
+    for (p, feature) in vegetation {
+        let b = world.state().board();
+        if b.is_passable_land(p) && b.feature(p) == Feature::None {
+            world.set_feature(p, feature);
+        }
+    }
     world.map_rng().shuffle(&mut mountains);
     let count = if n >= 3000 {
         5
@@ -123,20 +156,6 @@ pub fn features(rules: &CompiledRules, world: &mut WorldMut<'_>) {
         }
         world.set_feature(p, Feature::Volcano);
         volcanoes += 1;
-        for q in world
-            .state()
-            .board()
-            .geometry()
-            .neighbors_raw(p)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-        {
-            let b = world.state().board();
-            if b.is_passable_land(q) && b.feature(q) == Feature::None {
-                world.set_feature(q, Feature::VolcanicSoil);
-                break;
-            }
-        }
     }
 }
 
@@ -237,4 +256,35 @@ pub fn starts(
         }
     }
     starts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_core::Direction;
+    use c6_state::{DeltaLog, GameState};
+
+    #[test]
+    fn mouth_first_run_skips_short_stretches_and_caps_at_ten_banks() {
+        let mut state = GameState::new(1, 1, 500, Board::new(16, 2, false, Terrain::Plains), 0);
+        let mut log = DeltaLog::new();
+        let mut world = state.world_mut(&mut log);
+        let mut segments = Vec::new();
+        for i in 0..15 {
+            world.set_river(PlotId::new(i), Direction::East);
+            segments.push((PlotId::new(i), 1, Direction::East.bit()));
+            segments.push((PlotId::new(i + 1), 1, Direction::West.bit()));
+        }
+        world.set_terrain(PlotId::new(12), Terrain::Plains, true);
+        floodplains(&mut world, &segments);
+        let board = world.state().board();
+        let plots: Vec<_> = board.floodplains().map(|f| f.plot.index()).collect();
+        assert_eq!(plots, (2..12).collect::<Vec<_>>());
+        assert_eq!(
+            board.floodplain(PlotId::new(4)).unwrap().edges.count_ones(),
+            2
+        );
+        let river = world.state().climate().disasters.river(1).unwrap();
+        assert_eq!(river.banks[0], PlotId::new(15));
+    }
 }

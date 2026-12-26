@@ -208,10 +208,28 @@ mod tests {
             assert_eq!(state.board(), second.board());
             assert_eq!(state.climate(), second.climate());
             assert!(!state.climate().melting_ice.is_empty());
+            let sites = &state.climate().disasters;
+            assert!(!sites.volcanoes.is_empty());
+            assert!(sites.history.is_empty());
+            for river in &sites.rivers {
+                let count = river
+                    .banks
+                    .iter()
+                    .filter(|&&p| {
+                        state
+                            .board()
+                            .floodplain_rivers(p)
+                            .iter()
+                            .any(|f| f.river == river.id)
+                    })
+                    .count();
+                assert!(count == 0 || (4..=10).contains(&count));
+            }
             let b = state.board();
             let mut scores = Vec::new();
             let mut groups = [0usize; 3];
             for p in (0..b.plot_count()).map(PlotId::from_index) {
+                assert_ne!(b.feature(p), Feature::VolcanicSoil);
                 if let Some(value) = score(b, p) {
                     scores.push((b.lowland(p).map_or(3, |zone| zone as usize), value));
                 } else {

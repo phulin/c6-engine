@@ -296,6 +296,7 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    Disaster(c6_state::disasters::Occurrence),
     ClimatePhaseChanged {
         phase: u8,
     },

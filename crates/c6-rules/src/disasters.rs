@@ -1,0 +1,101 @@
+//! XP2 RealismSettings and per-site RandomEvent_Frequencies, in tenths of
+//! an occurrence per game. The collection order also determines draw order.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Intensity {
+    Minimal,
+    Light,
+    #[default]
+    Moderate,
+    Heavy,
+    Hyperreal,
+}
+
+impl Intensity {
+    pub fn active_percent(self) -> u32 {
+        [45, 60, 70, 80, 95][self as usize]
+    }
+    pub fn extra_range(self) -> bool {
+        matches!(self, Self::Heavy | Self::Hyperreal)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Source {
+    River,
+    Kilimanjaro,
+    Vesuvius,
+    Volcano,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Severity {
+    Minor,
+    Major,
+    Extreme,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Event {
+    pub source: Source,
+    pub severity: Severity,
+    pub frequency: [u32; 5],
+    /// Chance to destroy an improvement or pillage a district.
+    pub destruction: u32,
+    /// Chance to remove one citizen or kill civilians.
+    pub casualties: u32,
+    /// Base land unit, garrison and defense damage, before a 0..20 roll.
+    pub damage: i16,
+    /// Food, production, science, culture percentages on adjacent plots.
+    pub fertility: [u32; 4],
+}
+
+impl Event {
+    pub fn weight(self, intensity: Intensity, first: bool, warming: f32) -> u32 {
+        let base = self.frequency[intensity as usize] * if first { 130 } else { 100 } / 100;
+        let increase = if self.source == Source::River { 20 } else { 0 };
+        base.saturating_add_signed(((base * increase) as f32 * warming) as i32 / 100)
+    }
+}
+
+use Severity::*;
+use Source::*;
+
+const fn event(
+    source: Source,
+    severity: Severity,
+    frequency: [u32; 5],
+    damage: (u32, u32, i16),
+    fertility: [u32; 4],
+) -> Event {
+    Event {
+        source,
+        severity,
+        frequency,
+        destruction: damage.0,
+        casualties: damage.1,
+        damage: damage.2,
+        fertility,
+    }
+}
+
+#[rustfmt::skip]
+pub const EVENTS: [Event; 9] = [
+    event(River, Minor, [10,15,20,30,15], (0,0,0), [0;4]),
+    event(River, Major, [6,10,15,20,20], (50,15,30), [0;4]),
+    event(River, Extreme, [0,6,10,15,30], (80,25,50), [0;4]),
+    event(Kilimanjaro, Minor, [20,30,40,60,40], (0,0,0), [50,25,0,0]),
+    event(Kilimanjaro, Major, [10,20,25,40,60], (80,20,40), [50,35,15,0]),
+    event(Vesuvius, Extreme, [30,50,70,90,90], (80,100,70), [25,25,25,50]),
+    event(Volcano, Minor, [20,30,40,60,20], (0,0,0), [35,15,0,0]),
+    event(Volcano, Major, [10,20,25,40,40], (75,20,40), [50,25,10,0]),
+    event(Volcano, Extreme, [5,10,15,20,60], (80,35,60), [75,35,15,0]),
+];
+
+/// Food and production rolls for desert, grassland and plains respectively.
+pub const FLOOD_YIELDS: [[[u32; 2]; 3]; 3] = [
+    [[25, 0], [15, 0], [30, 0]],
+    [[30, 15], [25, 30], [45, 10]],
+    [[45, 25], [40, 40], [60, 15]],
+];

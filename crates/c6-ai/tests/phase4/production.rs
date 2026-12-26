@@ -216,6 +216,8 @@ fn repairing_a_holy_site_uses_hojos_district_multiplier() {
 mod climate;
 #[path = "production/coast.rs"]
 mod coast;
+#[path = "production/disasters.rs"]
+mod disasters;
 #[path = "production/projects.rs"]
 mod projects;
 #[path = "production/stockpile.rs"]

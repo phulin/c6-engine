@@ -1,0 +1,343 @@
+//! Gathering Storm makes one weighted draw for all eligible sites each round.
+use super::damage;
+use crate::GameEvent;
+use c6_core::EntityId;
+use c6_core::{PlotId, Yields};
+use c6_rules::{
+    CompiledRules, DistrictRole, Feature, ResourceClass, Terrain,
+    disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
+};
+use c6_state::{GameState, PlayerKind, WorldMut, disasters::Occurrence};
+
+fn discover(w: &mut WorldMut<'_>) {
+    let s = w.state();
+    let sites = &s.climate().disasters;
+    let revealed = |p: PlotId| {
+        s.players().iter().any(|(_, owner)| {
+            owner.kind == PlayerKind::Major && owner.discovered.contains(p.index())
+        })
+    };
+    let mut rivers = Vec::new();
+    let mut volcanoes = Vec::new();
+    for (i, r) in sites.rivers.iter().enumerate() {
+        if !r.named && r.banks.iter().copied().any(revealed) {
+            rivers.push(i);
+        }
+    }
+    for (i, v) in sites.volcanoes.iter().enumerate() {
+        if !v.named && revealed(v.plot) {
+            volcanoes.push(i);
+        }
+    }
+    if rivers.is_empty() && volcanoes.is_empty() {
+        return;
+    }
+    w.edit_climate(|c| {
+        for i in rivers {
+            c.disasters.rivers[i].named = true;
+        }
+        for i in volcanoes {
+            c.disasters.volcanoes[i].named = true;
+        }
+    });
+}
+
+fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
+    // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
+    w.gameplay_rng()
+        .draw_index(usize::from((limit as u16).max(1))) as u32
+}
+
+fn activity(w: &mut WorldMut<'_>, turns: u32) {
+    let s = w.state();
+    let sites = &s.climate().disasters;
+    let mut named = 0u32;
+    let mut active = 0u32;
+    let mut normal = 0u32;
+    for v in &sites.volcanoes {
+        if s.board().natural_wonder(v.plot).is_none() {
+            normal += 1;
+            named += u32::from(v.named);
+            active += u32::from(v.active_since.is_some());
+        }
+    }
+    if named == 0 {
+        return;
+    }
+    let total = sites.volcanoes.len() as u32;
+    let percent = (active + total - normal) * 100 / total;
+    let target = sites.intensity.active_percent();
+    let activate = percent < target;
+    let mut interval = turns / (normal * 2);
+    let count = if activate {
+        interval /= ((target - percent) * named / 100).max(1);
+        named - active
+    } else {
+        active
+    };
+    if count == 0 || roll(w, interval) != 0 {
+        return;
+    }
+    let index = roll(w, count) as usize;
+    let s = w.state();
+    let chosen = s
+        .climate()
+        .disasters
+        .volcanoes
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| {
+            s.board().natural_wonder(v.plot).is_none()
+                && v.named
+                && v.active_since.is_none() == activate
+        })
+        .nth(index)
+        .unwrap()
+        .0;
+    let turn = s.turn();
+    w.edit_climate(|c| c.disasters.volcanoes[chosen].active_since = activate.then_some(turn));
+}
+
+#[derive(Clone, Copy)]
+struct Candidate {
+    event: Event,
+    site: usize,
+    weight: u32,
+}
+
+fn floodplains<'a>(
+    s: &'a GameState,
+    river: &'a c6_state::disasters::River,
+) -> impl Iterator<Item = PlotId> + 'a {
+    river.banks.iter().copied().filter(move |&p| {
+        s.board()
+            .floodplain_rivers(p)
+            .iter()
+            .any(|f| f.river == river.id)
+    })
+}
+
+fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
+    let sites = &s.climate().disasters;
+    let temp = s.climate().temperature_change(r);
+    let mut result = Vec::new();
+    for event in EVENTS {
+        let mut add = |site, counts: [u32; 3]| {
+            let weight = event.weight(sites.intensity, counts[event.severity as usize] == 0, temp);
+            if weight > 0 {
+                result.push(Candidate {
+                    event,
+                    site,
+                    weight,
+                });
+            }
+        };
+        if event.source == Source::River {
+            for (i, river) in sites.rivers.iter().enumerate() {
+                if river.named && floodplains(s, river).next().is_some() {
+                    add(i, river.floods);
+                }
+            }
+        } else {
+            for (i, v) in sites.volcanoes.iter().enumerate() {
+                let source = match s.board().natural_wonder(v.plot) {
+                    Some(k) => r.natural_wonders[k.index()].eruption,
+                    None => (v.named && v.active_since.is_some()).then_some(Source::Volcano),
+                };
+                if Some(event.source) == source {
+                    add(i, v.eruptions);
+                }
+            }
+        }
+    }
+    result
+}
+
+pub(crate) fn advance(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    forced: bool,
+    events: &mut Vec<GameEvent>,
+) {
+    if w.state().turn() < 2 {
+        return;
+    }
+    discover(w);
+    let turns = match w.state().turn_limit() {
+        0 => 500,
+        n => n,
+    };
+    activity(w, turns);
+    if forced {
+        // Sea level replaces all ordinary candidates with one weight-1 event.
+        roll(w, 1);
+        return;
+    }
+    let choices = candidates(r, w.state());
+    if choices.is_empty() {
+        return;
+    }
+    let weight = choices.iter().map(|x| x.weight).sum::<u32>();
+    let mut ticket = roll(w, weight.max(turns.saturating_mul(10)));
+    for choice in choices {
+        if ticket < choice.weight {
+            let result = apply(r, w, choice);
+            events.push(GameEvent::Disaster(result));
+            return;
+        }
+        ticket -= choice.weight;
+    }
+    // All remaining weight belongs to the final no-event entry.
+}
+
+fn protected(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> bool {
+    let b = s.board();
+    plots.iter().any(|&p| {
+        b.district(p)
+            .and_then(|id| s.districts().get(id))
+            .is_some_and(|d| {
+                d.completed && !d.pillaged && r.district(d.kind).role == DistrictRole::Dam
+            })
+            || b.wonder(p)
+                .is_some_and(|k| r.wonders[k.index()].prevents_floods)
+    })
+}
+
+fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
+    let event = c.event;
+    let s = w.state();
+    let sites = &s.climate().disasters;
+    let b = s.board();
+    let river = (event.source == Source::River).then(|| sites.rivers[c.site].id);
+    let (plot, targets) = if river.is_some() {
+        let plots: Vec<_> = floodplains(s, &sites.rivers[c.site]).collect();
+        (plots[0], plots)
+    } else {
+        let p = sites.volcanoes[c.site].plot;
+        (
+            p,
+            b.geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .filter(|&n| {
+                    (b.is_navigable_water(n) || b.is_passable_land(n))
+                        && matches!(
+                            b.feature(n),
+                            Feature::None
+                                | Feature::Woods
+                                | Feature::Rainforest
+                                | Feature::Marsh
+                                | Feature::VolcanicSoil
+                                | Feature::Lake
+                        )
+                })
+                .collect(),
+        )
+    };
+    let mut record = Occurrence {
+        turn: s.turn(),
+        source: event.source,
+        severity: event.severity,
+        plot,
+        river,
+        mitigated: river.is_some() && protected(r, s, &targets),
+        fertility_added: 0,
+        population_lost: 0,
+        units_lost: 0,
+    };
+    w.edit_climate(|climate| {
+        let d = &mut climate.disasters;
+        let counts = if river.is_some() {
+            &mut d.rivers[c.site].floods
+        } else {
+            &mut d.volcanoes[c.site].eruptions
+        };
+        counts[event.severity as usize] += 1;
+    });
+    if !record.mitigated {
+        if river.is_none() {
+            for &p in &targets {
+                if w.state()
+                    .board()
+                    .resource(p)
+                    .is_some_and(|k| r.resource(k).class == ResourceClass::Bonus)
+                {
+                    w.set_resource(p, c6_core::ResourceKind::NONE);
+                }
+            }
+        }
+        damage::resolve(r, w, event, &targets, &mut record);
+    }
+    record.fertility_added = if river.is_some() {
+        flood_yields(w, event, &targets, record.mitigated)
+    } else {
+        eruption_yields(w, event, &targets)
+    };
+    let mut cities = Vec::new();
+    for p in targets {
+        if let Some(id) = w.state().board().city_owner(p)
+            && !cities.contains(&id)
+        {
+            cities.push(id);
+            crate::economy::reassign_citizens(r, w, id);
+        }
+    }
+    w.edit_climate(|climate| climate.disasters.history.push(record));
+    record
+}
+
+const GAINS: [Yields; 4] = [
+    Yields::whole(1, 0, 0, 0, 0, 0),
+    Yields::whole(0, 1, 0, 0, 0, 0),
+    Yields::whole(0, 0, 0, 1, 0, 0),
+    Yields::whole(0, 0, 0, 0, 1, 0),
+];
+
+fn flood_yields(w: &mut WorldMut<'_>, event: Event, plots: &[PlotId], protected: bool) -> u32 {
+    if w.state().climate().halts_fertility() {
+        return 0;
+    }
+    let mut added = 0;
+    for (terrain, rows) in [Terrain::Desert, Terrain::Grassland, Terrain::Plains]
+        .into_iter()
+        .zip(FLOOD_YIELDS[event.severity as usize])
+    {
+        for (chance, gain) in rows.into_iter().zip(GAINS) {
+            if chance == 0 {
+                continue;
+            }
+            let chance = if protected { chance / 2 } else { chance };
+            for &p in plots {
+                // XP2 rolls each row before checking the matching floodplain.
+                if roll(w, 100) < chance
+                    && w.state().board().feature(p) == Feature::Floodplains
+                    && w.state().board().terrain(p) == terrain
+                {
+                    w.add_fertility(p, gain);
+                    added += 1;
+                }
+            }
+        }
+    }
+    added
+}
+
+fn eruption_yields(w: &mut WorldMut<'_>, event: Event, plots: &[PlotId]) -> u32 {
+    let mut added = 0;
+    for (chance, gain) in event.fertility.into_iter().zip(GAINS) {
+        if chance == 0 {
+            continue;
+        }
+        for &p in plots {
+            if w.state().board().is_passable_land(p) && roll(w, 100) < chance {
+                if w.state().board().feature(p) != Feature::VolcanicSoil {
+                    w.set_feature(p, Feature::VolcanicSoil);
+                }
+                w.add_fertility(p, gain);
+                added += 1;
+            }
+        }
+    }
+    added
+}

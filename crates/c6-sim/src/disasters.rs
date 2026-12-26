@@ -1,8 +1,11 @@
 //! Structural damage from river floods and espionage.
+mod damage;
+mod events;
 use crate::economy::queue::prioritize_repair;
 use c6_core::{DistrictId, PlotId};
 use c6_rules::{CompiledRules, DistrictRole, GovernorPromotion};
 use c6_state::WorldMut;
+pub(crate) use events::advance;
 
 pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, id: DistrictId) {
     let Some(d) = world.state().districts().get(id) else {

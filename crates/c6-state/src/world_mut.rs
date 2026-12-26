@@ -4,6 +4,7 @@
 
 mod air;
 mod coast;
+mod disasters;
 mod espionage;
 mod player;
 mod structures;
@@ -685,6 +686,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
+        self.track_volcano(plot, feature);
         if self.state.board.feature(plot) != feature
             && let Some(owner) = self.state.board.owner(plot)
             && self.state.players.iter().any(|(id, p)| {
@@ -750,48 +752,6 @@ impl<'a> WorldMut<'a> {
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
         self.state.board.route[plot.index()] = tier;
         self.state.board.route_pillaged.remove(plot.index());
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    /// Associate a floodplain with a named river. Unassigned floodplains
-    /// cannot flood and are ineligible for Dams.
-    pub fn set_floodplain(&mut self, plot: PlotId, river: u32, edges: u8) {
-        let board = &mut self.state.board;
-        let record = crate::board::Floodplain {
-            plot,
-            river,
-            edges: edges & board.river_mask[plot.index()],
-        };
-        let start = board
-            .floodplains
-            .partition_point(|f| f.plot.index() < plot.index());
-        let end = start + board.floodplain_rivers(plot).len();
-        board.floodplains.splice(start..end, [record]);
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    /// Record one river segment without changing the primary assignment at a confluence.
-    pub fn add_floodplain_edge(&mut self, plot: PlotId, river: u32, edge: u8) {
-        let board = &mut self.state.board;
-        let edges = edge & board.river_mask[plot.index()];
-        if edges == 0 {
-            return;
-        }
-        let end = board
-            .floodplains
-            .partition_point(|f| f.plot.index() <= plot.index());
-        if let Some(record) = board.floodplains[..end]
-            .iter_mut()
-            .rev()
-            .take_while(|f| f.plot == plot)
-            .find(|f| f.river == river)
-        {
-            record.edges |= edges;
-        } else {
-            board
-                .floodplains
-                .insert(end, crate::board::Floodplain { plot, river, edges });
-        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

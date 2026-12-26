@@ -91,6 +91,7 @@ pub enum Deforestation {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Climate {
+    pub disasters: crate::disasters::Disasters,
     /// Only seasonal ice is scheduled for loss. Permanent ice has no entry.
     pub melting_ice: Vec<(c6_core::PlotId, u8)>,
     pub map_size: Option<MapSize>,
