@@ -21,6 +21,7 @@ pub mod natural;
 mod promotions;
 mod research;
 mod structures;
+pub mod training;
 mod traits;
 mod units;
 pub mod villages;

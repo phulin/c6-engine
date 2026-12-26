@@ -117,7 +117,7 @@ pub enum Effect {
     RegionalEntertainment,
     Promote,
     ExperienceBonus(i32),
-    TrainingAbility(i32),
+    TrainingAbility(crate::training::Training),
     Form(crate::MilitaryFormation),
     Spawn(Reinforcement, bool),
     Loyalty(i16),
@@ -192,23 +192,43 @@ impl super::Individual {
             "aethelflaed" => (center, &[Loyalty(2)]),
             "el_cid" | "gaius_duilius" => (Single, &[Form(Corps)]),
             "genghis_khan" => (Experience, &[Promote, ExperienceBonus(25)]),
-            "timur" => (Experience, &[Promote, TrainingAbility(25)]),
+            "timur" => (
+                Experience,
+                &[Promote, TrainingAbility(crate::training::Training::Timur)],
+            ),
             "gustavus_adolphus" => (Vacant, &[Spawn(Bombard, true)]),
             "joan_of_arc" => (RelicSlot, &[Relic]),
             "ana_nzinga" => (Any, &[Envoys(1)]),
             "napoleon_bonaparte" | "santa_cruz" => (Single, &[Form(Army)]),
             "rani_lakshmibai" => (Vacant, &[Spawn(Cavalry, true)]),
             "simon_bolivar" => (center, &[Loyalty(4)]),
-            "john_monash" => (Experience, &[Promote, TrainingAbility(75)]),
+            "john_monash" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::JohnMonash),
+                ],
+            ),
             "marina_raskova" => (District(D::Aerodrome), &[AirSlot]),
             "samori_ture" => (Vacant, &[Spawn(SpecOps, true)]),
             "dwight_eisenhower" => (Any, &[Retire(MilitaryProduction)]),
             "georgy_zhukov" => (Any, &[Retire(LandFlanking)]),
             "douglas_macarthur" => (Vacant, &[Spawn(Tank, true), Retire(TankOil)]),
             "ahmad_shah_massoud" => (Vacant, &[Spawn(ModernAt, true)]),
-            "vijaya_wimalaratne" | "sergey_gorshkov" => {
-                (Experience, &[Promote, TrainingAbility(100)])
-            }
+            "vijaya_wimalaratne" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::VijayaWimalaratne),
+                ],
+            ),
+            "sergey_gorshkov" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::SergeyGorshkov),
+                ],
+            ),
             "sudirman" => (center, &[Loyalty(6)]),
             "themistocles" => (
                 Vacant,
@@ -228,7 +248,13 @@ impl super::Individual {
                     Grant(Building::Shipyard),
                 ],
             ),
-            "laskarina_bouboulina" => (Experience, &[Promote, TrainingAbility(50)]),
+            "laskarina_bouboulina" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::LaskarinaBouboulina),
+                ],
+            ),
             "franz_von_hipper" => (Vacant, &[Spawn(Battleship, true), Retire(BattleshipCoal)]),
             "joaquim_marques_lisboa" => (Any, &[Retire(ReducedWeariness)]),
             "chester_nimitz" => (
@@ -240,7 +266,13 @@ impl super::Individual {
                 ],
             ),
             "grace_hopper" => (Any, &[Technologies(2)]),
-            "clancy_fernando" => (Experience, &[Promote, TrainingAbility(200)]),
+            "clancy_fernando" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::ClancyFernando),
+                ],
+            ),
             "ferdinand_magellan" => (VisibleLuxury, &[CopyResource, Gold(300)]),
             "togo_heihachiro" => (harbor, &[Loyalty(6)]),
             "bi_sheng" => (center, &[ExtraDistrict, Eureka(Technology::Printing)]),

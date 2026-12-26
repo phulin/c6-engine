@@ -63,6 +63,8 @@ pub fn prepare(
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Merge) {
+    let other = world.state().unit_grants(plan.reinforcement);
+    world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
     let b = world
         .remove_unit(plan.reinforcement)
         .expect("validated reinforcement");

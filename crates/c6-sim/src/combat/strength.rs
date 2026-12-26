@@ -237,6 +237,10 @@ pub(super) fn unit_strength_q8(
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
     let unit_plot = air::position(rules, state, unit);
+    total += state
+        .unit_grants(unit.id)
+        .training
+        .strength(state.board().is_hills(unit_plot));
     let eval_ctx = EvalContext {
         friendly_territory: None,
         enemy_territory: None,

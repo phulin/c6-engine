@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 39;
+pub const SNAPSHOT_VERSION: u32 = 40;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -112,6 +112,7 @@ pub struct GameState {
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) placements: Placements,
+    pub(crate) unit_grants: Vec<crate::UnitGrants>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
@@ -166,6 +167,7 @@ impl GameState {
             waypoints: Vec::new(),
             units: EntityStore::new(),
             placements: Placements::default(),
+            unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),
             religions: EntityStore::new(),
             pantheons_claimed: BitMask64::EMPTY,

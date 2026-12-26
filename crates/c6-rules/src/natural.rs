@@ -53,6 +53,7 @@ impl WonderTerrain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Landmark {
     pub order: u8,
+    pub adjacent_training: Option<crate::training::Training>,
     pub healing: u8,
     pub era_yields: Option<(crate::Era, Yields)>,
     pub person_points: Option<[(crate::GreatPersonClass, u8); 2]>,
@@ -99,6 +100,7 @@ const fn any(base: u32) -> u32 {
 const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
     Landmark {
         order,
+        adjacent_training: None,
         healing: 0,
         era_yields: None,
         person_points: None,
@@ -142,6 +144,7 @@ pub const SITES: [(&str, Landmark); 26] = [
     (
         "Matterhorn",
         Landmark {
+            adjacent_training: Some(crate::training::Training::Alpine),
             impassable: true,
             sight: 2,
             adjacent_land: true,
@@ -164,6 +167,7 @@ pub const SITES: [(&str, Landmark); 26] = [
     (
         "Mount Everest",
         Landmark {
+            adjacent_training: Some(crate::training::Training::Altitude),
             impassable: true,
             sight: 2,
             adjacent_land: true,

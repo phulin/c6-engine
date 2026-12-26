@@ -5,6 +5,7 @@ mod dispatch;
 mod orders;
 #[cfg(test)]
 mod tests;
+mod training;
 mod turn;
 mod validation;
 

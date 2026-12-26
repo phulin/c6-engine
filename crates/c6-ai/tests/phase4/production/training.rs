@@ -1,0 +1,145 @@
+use super::*;
+use c6_rules::{MilitaryFormation, training::Training};
+
+#[test]
+fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_own_hill() {
+    let (r, ids) = stock_rules();
+    for (wonder, kind_id, grant) in [
+        ("Matterhorn", ids.warrior, Some(Training::Alpine)),
+        ("Matterhorn", ids.missionary, None),
+        ("Mount Everest", ids.warrior, None),
+        ("Mount Everest", ids.missionary, Some(Training::Altitude)),
+        ("Matterhorn", ids.builder, None),
+    ] {
+        let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 17);
+            w.set_natural_wonder(plot(5), kind(wonder));
+            w.set_terrain(plot(7), Terrain::Grassland, true);
+            let id = spawn(w, A, kind_id, 7);
+            w.edit_unit(id, |u| {
+                u.movement = MovementPoints::from_whole(3);
+                u.movement_start = u.movement;
+            });
+            id
+        });
+        let strength = |sim: &Simulator| {
+            combat::evaluate_unit_strength(
+                r,
+                sim.state(),
+                sim.runtime(),
+                u,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(7),
+                plot(8),
+            )
+        };
+        let base = strength(&sim);
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: u,
+                to: plot(6),
+            },
+        )
+        .unwrap();
+        let step = movement::evaluate_step(
+            r,
+            sim.state(),
+            sim.runtime(),
+            u,
+            plot(6),
+            plot(7),
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            step.cost,
+            MovementPoints::from_whole(if grant.is_some() { 1 } else { 2 }),
+            "{wonder} {kind_id:?}"
+        );
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: u,
+                to: plot(7),
+            },
+        )
+        .unwrap();
+        let saved = serde_json::to_vec(sim.state()).unwrap();
+        let sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
+        let flags = sim.state().unit_grants(u).training;
+        for t in [Training::Altitude, Training::Alpine] {
+            assert_eq!(flags.has(t), grant == Some(t));
+        }
+        if kind_id == ids.warrior {
+            assert_eq!(
+                strength(&sim),
+                base + 3 * i32::from(grant == Some(Training::Alpine))
+            );
+        }
+    }
+}
+
+#[test]
+fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitializes() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 17);
+        let primary = spawn(w, A, ids.warrior, 3);
+        let reinforcement = spawn(w, A, ids.warrior, 4);
+        w.edit_unit_grants(primary, |g| {
+            g.experience_percent = 25;
+            g.training.insert(Training::Timur);
+        });
+        w.edit_unit_grants(reinforcement, |g| {
+            g.training.insert(Training::Alpine);
+            g.training.insert(Training::Timur);
+            g.training.insert(Training::JohnMonash);
+        });
+        let mut p = w.player_mut(A).unwrap();
+        p.civics.insert(
+            r.civics
+                .iter()
+                .find(|c| c.unlocks_formation == Some(MilitaryFormation::Corps))
+                .unwrap()
+                .kind
+                .index(),
+        );
+        p.techs.insert(ids.iron_working.index());
+        p.strategic_stock[ids.iron.index()] = 40;
+        p.gold = 100_000;
+        (primary, reinforcement)
+    });
+    sim.execute(
+        A,
+        Command::MergeUnits {
+            primary,
+            reinforcement,
+        },
+    )
+    .unwrap();
+    let grants = sim.state().unit_grants(primary);
+    assert_eq!(grants.training.xp_bonus(), 100);
+    assert_eq!(grants.experience_percent, 25);
+    assert!(grants.training.has(Training::Alpine));
+    assert_eq!(sim.state().unit_grants(reinforcement), Default::default());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).edit_unit(primary, |u| {
+        u.movement = MovementPoints::ONE;
+        u.acted_this_turn = false;
+    });
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(A, Command::UpgradeUnit { unit: primary })
+        .unwrap();
+    assert_eq!(sim.state().unit_grants(primary), grants);
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .transfer_unit(primary, B);
+    assert_eq!(state.unit_grants(primary), Default::default());
+}

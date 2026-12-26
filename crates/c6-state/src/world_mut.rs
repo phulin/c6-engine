@@ -3,6 +3,8 @@
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
 mod air;
+mod grants;
+pub use grants::UnitGrants;
 mod archaeology;
 mod coast;
 mod disasters;
@@ -331,6 +333,7 @@ impl<'a> WorldMut<'a> {
             self.leave_tribe(tribe, id);
         }
         if old_owner != new_owner {
+            self.clear_unit_grants(id);
             self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
@@ -356,6 +359,7 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        self.clear_unit_grants(id);
         self.release_archaeologist(id);
         self.state
             .placements

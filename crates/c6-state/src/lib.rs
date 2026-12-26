@@ -24,6 +24,7 @@ mod tribes;
 pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};
 pub mod works;
 pub mod world_mut;
+pub use world_mut::UnitGrants;
 
 pub use board::{Board, RememberedPlot, WonderSite};
 pub use delta::{Delta, DeltaLog, DirtyMask};

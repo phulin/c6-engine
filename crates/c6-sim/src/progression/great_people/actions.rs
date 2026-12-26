@@ -414,13 +414,13 @@ impl Activation {
                 Convert => super::military::convert(r, w, rt, actor, plot),
                 Form(rank) => w.edit_unit(self.target.unwrap(), |u| u.formation = rank),
                 Promote => w.edit_unit(self.target.unwrap(), |u| u.xp = u.xp_for_next_level()),
-                ExperienceBonus(amount) | TrainingAbility(amount) => {
+                ExperienceBonus(amount) => {
+                    w.edit_unit_grants(self.target.unwrap(), |g| g.experience_percent += amount)
+                }
+                TrainingAbility(ability) => {
                     let id = self.target.unwrap();
-                    if matches!(effect, ExperienceBonus(_))
-                        || r.unit(w.state().units().get(id).unwrap().kind)
-                            .military_ability_class()
-                    {
-                        w.edit_great_people(|gp| gp.experience.push((id, amount)))
+                    if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
+                        w.edit_unit_grants(id, |g| g.training.insert(ability));
                     }
                 }
                 Spawn(kind, promote) => {

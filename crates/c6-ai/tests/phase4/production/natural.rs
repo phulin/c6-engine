@@ -220,3 +220,6 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().hp, 100);
 }
+
+#[path = "training.rs"]
+mod training;

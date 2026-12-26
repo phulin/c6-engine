@@ -274,13 +274,8 @@ pub fn unit_bonus(
     channel: Channel,
 ) -> i32 {
     let training = if channel == Channel::ExperiencePercent {
-        state
-            .great_people()
-            .experience
-            .iter()
-            .filter(|(id, _)| *id == u.id)
-            .map(|(_, n)| n)
-            .sum::<i32>()
+        let grants = state.unit_grants(u.id);
+        grants.experience_percent + grants.training.xp_bonus()
     } else {
         0
     };
@@ -313,6 +308,9 @@ pub fn has_ability(
     u: &c6_state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
+    if flag == c6_rules::RuleFlag::IgnoreHills && state.unit_grants(u.id).training.ignores_hills() {
+        return true;
+    }
     let leader = state.players().get(u.owner).and_then(|p| p.leader);
     if !rules.modifiers.may_grant_flag(leader, flag, &u.promotions) {
         return false;
