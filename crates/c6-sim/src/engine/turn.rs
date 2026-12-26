@@ -126,11 +126,6 @@ impl Simulator {
 
     /// End current player's activation (healing, round wrap, advance to next living player).
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        // End-of-turn Tourism + unit & city healing (verified Civ VI order: runs at deactivation).
-        {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            progression::culture::settle_tourism(&self.rules, &mut world, actor);
-        }
         self.settle_deactivation_healing(actor);
         crate::combat::weapons::expose(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);
@@ -413,7 +408,10 @@ impl Simulator {
             // 3. Culture (Civics).
             let completed_civic = {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::credit_culture(&self.rules, &mut world, actor, total.culture)
+                let completed =
+                    progression::credit_culture(&self.rules, &mut world, actor, total.culture);
+                progression::culture::settle_tourism(&self.rules, &mut world, actor);
+                completed
             };
             if let Some(civic) = completed_civic {
                 events.push(GameEvent::CivicCompleted {

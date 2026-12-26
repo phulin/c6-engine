@@ -61,7 +61,7 @@ pub(super) fn reward(
 }
 
 // Complete a random eligible entry through the normal research path without
-// consuming the player's overflow, or adding to lifetime culture.
+// consuming the player's overflow. Granted civic progress counts toward lifetime culture.
 fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, civic: bool) {
     let era = w.state().world_era();
     if civic {
@@ -79,7 +79,7 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
         let mut p = w.player_mut(owner).unwrap();
         let cost = progression::scaled_research_cost(c.cost, c.era, era)
             - p.civic_progress[c.kind.index()];
-        let (old, overflow, lifetime) = (p.current_civic, p.culture_overflow, p.lifetime_culture);
+        let (old, overflow) = (p.current_civic, p.culture_overflow);
         p.current_civic = Some(c.kind);
         p.culture_overflow = 0;
         drop(p);
@@ -87,7 +87,6 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
         let mut p = w.player_mut(owner).unwrap();
         p.current_civic = old.filter(|&k| k != c.kind);
         p.culture_overflow = overflow;
-        p.lifetime_culture = lifetime;
     } else {
         let choices: Vec<_> = rules
             .techs

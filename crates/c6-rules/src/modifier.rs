@@ -120,6 +120,8 @@ pub enum Channel {
     TradeToOrigin,
     TradeYieldPercent,
     TradeTourismPercent,
+    TourismFlat,
+    ForeignPressurePercent,
     Triggered,
 }
 
@@ -158,6 +160,7 @@ impl Channel {
             | PillageYieldPercent
             | PlunderYieldPercent
             | TradeYieldPercent
+            | ForeignPressurePercent
             | TradeTourismPercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
@@ -298,6 +301,7 @@ pub enum Predicate {
     CommonMilitaryEnemy,
     HomeContinent,
     InternationalRoute,
+    DominantOverPlotOwner,
     AlliedRoute,
     SuzerainRoute,
     CityStateRoute,

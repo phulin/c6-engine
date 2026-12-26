@@ -233,3 +233,19 @@ fn letters_of_marque_halves_transport_gold_before_converting_to_hundredths() {
     // 8/9 in Q8 is 227. (3*256 + 3*227) / 2 truncates to 724, or 2.82.
     assert_eq!(income(&sim, start).gold, 282);
 }
+
+#[test]
+fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
+    let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 8));
+    send(&mut sim, trader, dest);
+    let old = (income(&sim, start), income(&sim, dest));
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(B).unwrap().lifetime_culture = 10_000;
+    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
+    let sim = Simulator::from_snapshot(s);
+    assert_eq!(income(&sim, start), old.0 + Yields::whole(0, 0, 4, 0, 0, 0));
+    assert_eq!(income(&sim, dest), old.1);
+}

@@ -137,9 +137,11 @@ pub fn boost_civic(
     }
     p.civic_boosts.insert(civic.index());
     let mut new_era = false;
-    let slot = &mut p.civic_progress[civic.index()];
-    *slot = (*slot + boost).min(cost);
-    if *slot >= cost {
+    let before = p.civic_progress[civic.index()];
+    let progress = before.saturating_add(boost).min(cost);
+    p.civic_progress[civic.index()] = progress;
+    p.lifetime_culture += i64::from((progress - before).max(0));
+    if progress >= cost {
         p.civics.insert(civic.index());
         if p.current_civic == Some(civic) {
             p.current_civic = None;
@@ -155,6 +157,9 @@ pub fn boost_civic(
     }
     let completed = p.civics.contains(civic.index());
     drop(p);
+    if progress > before {
+        culture::refresh_departures(world, actor);
+    }
     if new_era {
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
@@ -222,11 +227,10 @@ pub fn credit_culture(
     actor: PlayerId,
     culture_hundredths: i32,
 ) -> Option<CivicKind> {
-    if culture_hundredths <= 0 {
+    if culture_hundredths < 0
+        || (culture_hundredths == 0 && world.state().players().get(actor)?.culture_overflow == 0)
+    {
         return None;
-    }
-    if let Some(mut p) = world.player_mut(actor) {
-        p.lifetime_culture = p.lifetime_culture.saturating_add(culture_hundredths as i64);
     }
     let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_civic;
@@ -241,7 +245,10 @@ pub fn credit_culture(
     let mut new_era = false;
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
-        let gain = culture_hundredths + std::mem::take(&mut p.culture_overflow);
+        let gain = culture_hundredths.saturating_add(std::mem::take(&mut p.culture_overflow));
+        // Only the positive change to capped civic progress creates tourists.
+        let remaining = (cost - p.civic_progress[civic.index()]).max(0);
+        p.lifetime_culture += i64::from(gain.min(remaining));
         let prog = &mut p.civic_progress[civic.index()];
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
@@ -261,6 +268,7 @@ pub fn credit_culture(
             completed = true;
         }
     }
+    culture::refresh_departures(world, actor);
     if new_era {
         ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }

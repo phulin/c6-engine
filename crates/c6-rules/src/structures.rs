@@ -74,6 +74,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("cothon", "Cothon", Tech("celestial_navigation"), DistrictRole::General, PlunderKind::Gold, true, false, true, true, 27, 0, 0, Yields::whole(1, 0, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
     district("suguba", "Suguba", Tech("currency"), DistrictRole::General, PlunderKind::Gold, true, false, false, true, 27, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
     let district_id = |key: &str| r.districts.iter().find(|d| d.key == key).expect("district").kind;
+    let conservation = r.civics.iter().find(|c| c.key == "conservation").expect("Conservation").kind;
     let mut buildings: Vec<&str> = Vec::new();
     macro_rules! building {
         ($key:literal,$name:literal,$district:literal,$req:expr,$cost:literal,$maintenance:literal,
@@ -211,6 +212,14 @@ pub(crate) fn install(r: &mut Ruleset) {
     links(&mut r.buildings[id("stable").index()], &[], &[id("barracks")]);
     links(&mut r.buildings[id("temple").index()], &[id("shrine")], &[]);
     links(&mut r.buildings[id("stave_church").index()], &[id("shrine")], &[]);
+    for (wall, amount) in [("ancient_walls",1),("medieval_walls",2),("renaissance_walls",3),("tsikhe",3)] {
+        r.buildings[id(wall).index()].modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::TourismFlat,
+            predicate: Predicate::HasCivic(conservation),
+            op: ModifierOp::Add(amount),
+        });
+    }
     links(&mut r.buildings[id("medieval_walls").index()], &[id("ancient_walls")], &[]);
     links(&mut r.buildings[id("university").index()], &[id("library")], &[]);
     links(&mut r.buildings[id("madrasa").index()], &[id("library")], &[]);

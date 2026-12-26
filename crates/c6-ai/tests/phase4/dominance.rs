@@ -1,0 +1,233 @@
+use super::*;
+use c6_sim::progression::{self, culture::*};
+
+fn settle(s: &mut GameState, who: PlayerId) {
+    settle_tourism(stock_rules().0, &mut s.world_mut(&mut DeltaLog::new()), who);
+}
+
+#[test]
+fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
+    let (sim, ()) = scenario(&[PlayerKind::Major; 3], |w| {
+        w.set_met(A, B);
+        w.set_met(B, C);
+        w.player_mut(B).unwrap().lifetime_culture = 50_000;
+        w.player_mut(C).unwrap().lifetime_culture = 30_000;
+        // At three starting majors, A attracts 4 and C attracts 3 from B.
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 2400;
+        w.player_mut(C).unwrap().cumulative_tourism[B.index()] = 1800;
+        w.player_mut(C).unwrap().cumulative_tourism[A.index()] = 9000;
+        w.player_mut(A).unwrap().lifetime_culture = 100_000;
+    });
+    let mut s = sim.snapshot();
+    settle(&mut s, A);
+    assert_eq!(visiting_tourists(&s, A), 2);
+    assert_eq!(domestic_tourists(&s, B), 3);
+    assert_eq!(visiting_tourists(&s, C), 0);
+    settle(&mut s, C);
+    assert_eq!(visiting_tourists(&s, C), 2);
+    assert_eq!(domestic_tourists(&s, B), 1);
+    assert_eq!(domestic_tourists(&s, A), 10);
+    assert!(
+        !s.players()
+            .get(A)
+            .unwrap()
+            .tourism
+            .dominant_over
+            .contains(B.index())
+    );
+    settle(&mut s, A);
+    assert_eq!(domestic_tourists(&s, B), 1);
+    assert!(
+        s.players()
+            .get(A)
+            .unwrap()
+            .tourism
+            .dominant_over
+            .contains(B.index())
+    );
+    assert!(evaluate_culture_victory(&s).is_none());
+}
+
+#[test]
+fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_met(A, B);
+        w.player_mut(B).unwrap().lifetime_culture = 20_000;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    });
+    let mut s = sim.snapshot();
+    for (citizens, dominant, victory) in [
+        (2, false, false),
+        (1, true, true),
+        (2, true, false),
+        (3, false, false),
+    ] {
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(B)
+            .unwrap()
+            .lifetime_culture = citizens * 10000;
+        settle(&mut s, A);
+        let restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(s, restored);
+        let sim = Simulator::from_snapshot(restored);
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.visiting_tourists(), 1);
+        assert_eq!(view.culturally_dominant_over(B), dominant);
+        assert_eq!(domestic_tourists(&s, B), citizens - 1);
+        assert_eq!(evaluate_culture_victory(&s).is_some(), victory);
+    }
+}
+
+#[test]
+fn fractional_tourism_survives_reload_and_applies_government_and_border_modifiers() {
+    let rules = stock_rules().0;
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 16);
+        w.set_met(A, B);
+        w.set_open_borders(B, A, true);
+        w.complete_wonder(rules.wonders[0].kind, city, plot(3));
+    });
+    let mut s = sim.snapshot();
+    assert_eq!(player_tourism_per_turn(rules, &s, A), 2);
+    settle(&mut s, A);
+    assert_eq!(
+        s.players().get(A).unwrap().tourism.from[B.index()].fraction_q8,
+        128
+    );
+    s = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    settle(&mut s, A);
+    assert_eq!(s.players().get(A).unwrap().cumulative_tourism[B.index()], 5);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_open_borders(B, A, false);
+    w.player_mut(B).unwrap().government = rules
+        .governments
+        .iter()
+        .find(|g| g.key == "democracy")
+        .unwrap()
+        .kind;
+    settle(&mut s, A);
+    let p = s.players().get(A).unwrap();
+    assert_eq!(p.cumulative_tourism[B.index()], 6);
+    assert_eq!(p.tourism.from[B.index()].fraction_q8, 153);
+}
+
+#[test]
+fn only_applied_civic_progress_counts_for_domestic_tourists() {
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |_| {});
+    let (rules, ids) = stock_rules();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    progression::credit_culture(rules, &mut w, A, 100_000);
+    assert_eq!(domestic_tourists(w.state(), A), 0);
+    let civic = ids.c_military_tradition;
+    assert!(progression::boost_civic(rules, &mut w, A, civic));
+    let p = w.state().players().get(A).unwrap();
+    assert!(p.lifetime_culture > 0);
+    assert_eq!(
+        p.lifetime_culture,
+        i64::from(p.civic_progress[civic.index()])
+    );
+    w.player_mut(A).unwrap().current_civic = Some(civic);
+    assert_eq!(
+        progression::credit_culture(rules, &mut w, A, 0),
+        Some(civic)
+    );
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!(
+        p.lifetime_culture,
+        i64::from(p.civic_progress[civic.index()])
+    );
+    assert!(p.culture_overflow > 0);
+}
+
+#[test]
+fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
+    let (rules, ids) = stock_rules();
+    let (sim, b) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 2);
+        let b = found(w, B, 7);
+        w.edit_city(a, |c| c.population = 2);
+        w.add_city_building(a, ids.ancient_walls);
+        w.add_city_building(a, ids.medieval_walls);
+        w.set_met(A, B);
+        w.player_mut(B).unwrap().lifetime_culture = 10_000;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+        b
+    });
+    let mut state = sim.snapshot();
+    let pressure =
+        |s: &GameState| c6_sim::diplomacy::loyalty::loyalty_per_turn(rules, s, sim.runtime(), b);
+    assert_eq!(player_tourism_per_turn(rules, &state, A), 0);
+    let before = pressure(&state);
+    settle(&mut state, A);
+    assert!(pressure(&state) < before);
+    let civic = rules
+        .civics
+        .iter()
+        .find(|c| c.key == "conservation")
+        .unwrap()
+        .kind;
+    state
+        .world_mut(&mut DeltaLog::new())
+        .player_mut(A)
+        .unwrap()
+        .civics
+        .insert(civic.index());
+    assert_eq!(player_tourism_per_turn(rules, &state, A), 3);
+}
+
+#[test]
+fn religious_tourism_checks_the_destination_majority_and_enlightenment_separately() {
+    let (rules, ids) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 2);
+        let b = found(w, B, 16);
+        w.set_met(A, B);
+        for (owner, city, belief) in [
+            (A, a, ids.belief_work_ethic),
+            (B, b, ids.belief_choral_music),
+        ] {
+            w.insert_religion(c6_state::Religion {
+                id: c6_core::ReligionId::NONE,
+                founder: owner,
+                holy_city: city,
+                founder_belief: ids.belief_tithe,
+                follower_belief: belief,
+                worship: None,
+                enhancer: None,
+            });
+        }
+        a
+    });
+    let mut s = sim.snapshot();
+    let gained = |s: &mut GameState| {
+        let old = s.players().get(A).unwrap().cumulative_tourism[B.index()];
+        settle(s, A);
+        s.players().get(A).unwrap().cumulative_tourism[B.index()] - old
+    };
+    assert_eq!(gained(&mut s), 4);
+    let civic = rules
+        .civics
+        .iter()
+        .find(|c| c.key == "the_enlightenment")
+        .unwrap()
+        .kind;
+    s.world_mut(&mut DeltaLog::new())
+        .player_mut(B)
+        .unwrap()
+        .civics
+        .insert(civic.index());
+    assert_eq!(gained(&mut s), 2);
+    let cristo = rules
+        .wonders
+        .iter()
+        .find(|w| w.key == "cristo_redentor")
+        .unwrap()
+        .kind;
+    s.world_mut(&mut DeltaLog::new())
+        .complete_wonder(cristo, city, plot(3));
+    assert_eq!(gained(&mut s), 4 + 2);
+}

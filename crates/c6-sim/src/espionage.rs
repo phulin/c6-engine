@@ -191,8 +191,23 @@ pub(crate) fn apply(
             let duration = if mission == Mission::Counterspy {
                 16
             } else {
-                (8 * (100 + bonus(rules, world.state(), actor, Channel::SpyTimePercent)) / 100)
-                    .max(1) as u32
+                let state = world.state();
+                let mut ctx = modifiers::EvalContext::for_player(actor);
+                ctx.plot = state
+                    .players()
+                    .get(actor)
+                    .and_then(|p| p.spies.get(spy as usize))
+                    .and_then(|agent| agent.as_ref()?.station)
+                    .and_then(|station| state.cities().get(station.city))
+                    .map(|c| c.plot);
+                let change = modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Player,
+                    Channel::SpyTimePercent,
+                    &ctx,
+                );
+                (8 * (100 + change.min(0)) / 100).max(0) as u32
             };
             world.edit_spies(actor, |agents| {
                 agents[spy as usize]

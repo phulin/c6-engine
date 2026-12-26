@@ -225,6 +225,13 @@ fn predicate_matches(
                             .is_some_and(|p| p.kind == PlayerKind::CityState),
                     }
             }),
+        Predicate::DominantOverPlotOwner => ctx
+            .plot
+            .and_then(|plot| state.board().owner(plot))
+            .zip(state.players().get(ctx.player))
+            .is_some_and(|(target, p)| {
+                target != ctx.player && p.tourism.dominant_over.contains(target.index())
+            }),
         Predicate::InternationalRoute => ctx
             .plot
             .and_then(|p| state.board().owner(p))

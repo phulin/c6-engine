@@ -1,158 +1,321 @@
-//! Culture & Tourism progression and Culture Victory evaluation.
+//! Tourism is applied during DoCulture. Each destination keeps its own
+//! visitor count, which can change even when this turn's output is zero.
+use crate::modifiers::{self, EvalContext};
+use c6_core::{BitMask64, PlayerId, ReligionId};
+use c6_rules::{Channel, CompiledRules, RuleFlag, TargetKind};
+use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind, WorldMut};
 
-use c6_core::PlayerId;
-use c6_rules::CompiledRules;
-use c6_state::{GameState, PlayerKind, Victory, VictoryKind, WorldMut};
+#[derive(Default)]
+struct Output {
+    secular: i32,
+    // Religious reductions round down separately in each city.
+    religious: Vec<i32>,
+}
 
-/// Per-turn Tourism output of `actor` (whole tourism points).
-pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i32 {
-    let Some(p) = state.players().get(actor) else {
-        return 0;
+fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i32 {
+    modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::Player,
+        channel,
+        &EvalContext::for_player(id),
+    )
+}
+
+fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
+    let mut total = Output::default();
+    let actor = player.id;
+    let percent = (100 + bonus(r, s, actor, Channel::TourismPercent)).max(0);
+    let holy_city = player
+        .religion
+        .and_then(|id| s.religions().get(id))
+        .map(|rel| rel.holy_city);
+    // Visit empire-wide lists once. Only keep a per-city subtotal when a
+    // percentage modifier makes the individual city rounding observable.
+    let mut by_city = Vec::new();
+    let mut add = |city: c6_core::CityId, amount: i32| {
+        if percent == 100 {
+            total.secular += amount;
+        } else {
+            if by_city.is_empty() {
+                by_city.resize(s.cities().slot_count(), 0);
+            }
+            by_city[city.index()] += amount;
+        }
     };
-    let mut tourism = 0i32;
-
-    for park in state.parks() {
-        if state
-            .cities()
-            .get(park.city)
-            .is_some_and(|c| c.owner == actor)
-        {
-            tourism += park
-                .plots
-                .iter()
-                .map(|&plot| super::parks::appeal(rules, state, plot).max(0))
-                .sum::<i32>();
+    for park in s.parks() {
+        if s.cities().get(park.city).is_some_and(|c| c.owner == actor) {
+            add(
+                park.city,
+                park.plots
+                    .iter()
+                    .map(|&p| super::parks::appeal(r, s, p).max(0))
+                    .sum(),
+            );
         }
     }
-
-    // Completed World Wonders: +2 base + 1 per era after wonder's era.
-    for w in &rules.wonders {
-        if let Some(cid) = state.wonder_city(w.kind)
-            && state.cities().get(cid).is_some_and(|c| c.owner == actor)
+    for w in &r.wonders {
+        if let Some(id) = s.wonder_city(w.kind)
+            && s.cities().get(id).is_some_and(|c| c.owner == actor)
         {
-            let era_diff = (p.era as i32 - w.era as i32).max(0);
-            tourism += 2 + era_diff;
+            add(id, 2 + (player.era as i32 - w.era as i32).max(0));
         }
     }
-
-    // Walls & Theater Squares / Amphitheaters & Holy Cities.
-    for &cid in &p.cities {
-        let Some(c) = state.cities().get(cid) else {
+    for &id in &player.cities {
+        let Some(city) = s.cities().get(id) else {
             continue;
         };
-        tourism += super::works::owner_output(rules, state, c).1;
-        if c.outer_max_hp > 0 {
-            tourism += 1;
+        let (_, mut regular, mut religious) = super::works::split_output(r, s, city);
+        if holy_city == Some(id) {
+            religious += 8;
         }
-        for bi in c.buildings.iter_ones() {
-            if !c.pillaged_buildings.contains(bi) {
-                tourism += rules.buildings[bi].tourism;
+        if religious > 0 {
+            total.religious.push(religious * percent / 100);
+        }
+        if let Some(extra) = by_city.get(id.index()) {
+            regular += extra;
+        }
+        regular += modifiers::sum_i32(
+            r,
+            s,
+            TargetKind::City,
+            Channel::TourismFlat,
+            &EvalContext::for_city(actor, id),
+        );
+        for i in city.buildings.iter_ones() {
+            if !city.pillaged_buildings.contains(i) {
+                regular += r.buildings[i].tourism;
             }
         }
-        if let Some(rid) = p.religion
-            && state
-                .religions()
-                .get(rid)
-                .is_some_and(|r| r.holy_city == cid)
-        {
-            tourism += 8;
-        }
+        total.secular += regular * percent / 100;
     }
-    let percent = crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::Player,
-        c6_rules::Channel::TourismPercent,
-        &crate::modifiers::EvalContext::for_player(actor),
-    );
-    tourism * (100 + percent).max(0) / 100
+    total
 }
 
-/// Settle per-turn Tourism against every met living major rival.
-pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let base = player_tourism_per_turn(rules, world.state(), actor) as i64;
+pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId) -> i32 {
+    let Some(p) = s.players().get(actor) else {
+        return 0;
+    };
+    let out = output(r, s, p);
+    out.secular + out.religious.iter().sum::<i32>()
+}
+
+fn majority_religion(s: &GameState, p: &Player) -> Option<ReligionId> {
+    s.religions().iter().find_map(|(id, _)| {
+        let cities = p
+            .cities
+            .iter()
+            .filter(|&&c| s.cities().get(c).and_then(|city| city.majority_religion()) == Some(id))
+            .count();
+        (cities > p.cities.len() / 2).then_some(id)
+    })
+}
+
+fn gain_q8(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+    rival: &Player,
+    out: &Output,
+    protected: bool,
+) -> i64 {
+    let mut base = out.secular;
+    let id = rival.id;
+    if !out.religious.is_empty() {
+        let reduction = if protected {
+            0
+        } else {
+            bonus(r, s, id, Channel::ReligiousTourismPenalty).max(0)
+        };
+        let different = p
+            .religion
+            .zip(majority_religion(s, rival))
+            .is_some_and(|(a, b)| a != b);
+        for &city in &out.religious {
+            let reduced = city * (100 - reduction) / 100;
+            base += if different { reduced / 2 } else { reduced };
+        }
+    }
     if base <= 0 {
+        return 0;
+    }
+    let mut pct = 100;
+    if s.diplomacy().has_open_borders(id, p.id) {
+        pct += 25;
+    }
+    if crate::economy::trade::connected(s, p.id, id) {
+        pct += 25 + bonus(r, s, p.id, Channel::TradeTourismPercent);
+    }
+    if p.government != rival.government && p.government.is_some() && rival.government.is_some() {
+        pct += r.government(p.government).other_government_intolerance
+            + r.government(rival.government).other_government_intolerance;
+    }
+    i64::from(base) * i64::from(pct.max(0)) * 256 / 100
+}
+
+fn rivals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = &Player> {
+    s.players().iter().filter_map(move |(id, p)| {
+        (id != actor && p.alive && p.kind == PlayerKind::Major && s.diplomacy().has_met(actor, id))
+            .then_some(p)
+    })
+}
+
+fn demand(s: &GameState, destination: &Player, source: PlayerId) -> i64 {
+    let tourism = destination
+        .cumulative_tourism
+        .get(source.index())
+        .copied()
+        .unwrap_or_default();
+    tourism / 200 / i64::from(s.starting_majors().max(1))
+}
+
+fn citizens(p: &Player) -> i64 {
+    p.lifetime_culture / 10_000
+}
+
+/// ComputeTouristsFrom prorates oversubscribed demand, flooring each share.
+fn allocated(s: &GameState, source: &Player, actor: PlayerId, desired: i64) -> i32 {
+    let supply = citizens(source);
+    if desired == 0 || supply == 0 {
+        return 0;
+    }
+    // Include the new demand in the denominator before committing the flow.
+    let total = desired
+        + rivals(s, source.id)
+            .filter(|p| p.id != actor)
+            .map(|p| demand(s, p, source.id))
+            .sum::<i64>();
+    if supply < total {
+        (desired * supply / total) as i32
+    } else {
+        desired as i32
+    }
+}
+
+/// When civic progress increases, the source recomputes its staycationers
+/// from current demand, independently of the destinations' last turns.
+pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let s = world.state();
+    let Some(p) = s.players().get(actor) else {
+        return;
+    };
+    if p.kind != PlayerKind::Major || citizens(p) == 0 {
         return;
     }
-    let bonus = |id, ch| {
-        crate::modifiers::sum_i32(
-            rules,
-            world.state(),
-            c6_rules::TargetKind::Player,
-            ch,
-            &crate::modifiers::EvalContext::for_player(id),
-        )
-    };
-    let religious = if crate::modifiers::has_flag(
-        rules,
-        world.state(),
-        c6_rules::RuleFlag::ProtectReligiousTourism,
-        &crate::modifiers::EvalContext::for_player(actor),
-    ) {
-        0
+    let supply = citizens(p);
+    let desired = || rivals(s, actor).map(|dest| demand(s, dest, actor));
+    let total: i64 = desired().sum();
+    let left = if total > supply {
+        desired().map(|n| n * supply / total).sum()
     } else {
-        super::works::relic_tourism(rules, world.state(), actor) as i64
+        total
     };
-    let targets: Vec<(usize, i64)> = world
-        .state()
-        .players()
-        .iter()
-        .filter(|&(id, p)| {
-            id != actor
-                && p.alive
-                && p.kind == PlayerKind::Major
-                && world.state().diplomacy().has_met(actor, id)
-        })
-        .map(|(id, _)| {
-            // +25% for Open Borders, +25% for a trade connection in either direction.
-            let mut pct = 100i64;
-            if world.state().diplomacy().has_open_borders(id, actor) {
-                pct += 25;
-            }
-            if crate::economy::trade::connected(world.state(), actor, id) {
-                pct += 25 + i64::from(bonus(actor, c6_rules::Channel::TradeTourismPercent));
-            }
-            let penalty = if religious > 0 {
-                i64::from(bonus(id, c6_rules::Channel::ReligiousTourismPenalty))
-            } else {
-                0
-            };
-            (
-                id.index(),
-                ((base - religious * penalty / 100).max(0) * pct) / 100,
-            )
-        })
-        .collect();
-
-    if let Some(mut p) = world.player_mut(actor) {
-        for (idx, gain) in targets {
-            if idx < p.cumulative_tourism.len() {
-                p.cumulative_tourism[idx] = p.cumulative_tourism[idx].saturating_add(gain);
-            }
-        }
+    if i64::from(p.tourism.departed) != left
+        && let Some(mut p) = world.player_mut(actor)
+    {
+        p.tourism.departed = left as i32;
     }
 }
 
-/// Domestic Tourists = `floor(lifetime_culture_whole / 100)`.
-#[inline]
+pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let s = world.state();
+    let Some(p) = s
+        .players()
+        .get(actor)
+        .filter(|p| p.alive && p.kind == PlayerKind::Major)
+    else {
+        return;
+    };
+    let out = output(r, s, p);
+    if out.secular == 0
+        && out.religious.is_empty()
+        && p.tourism.from.is_empty()
+        && p.tourism.dominant_over.is_empty()
+        && p.cumulative_tourism.iter().all(|&n| n == 0)
+    {
+        return;
+    }
+    let protected = !out.religious.is_empty()
+        && modifiers::has_flag(
+            r,
+            s,
+            RuleFlag::ProtectReligiousTourism,
+            &EvalContext::for_player(actor),
+        );
+    let mut targets = BitMask64::EMPTY;
+    for other in rivals(s, actor) {
+        targets.insert(other.id.index());
+    }
+    for i in targets.iter_ones() {
+        let s = world.state();
+        let id = PlayerId::new(i as u32);
+        let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
+            continue;
+        };
+        let prev = p.tourism.from.get(i).copied().unwrap_or_default();
+        let gain = gain_q8(r, s, p, other, &out, protected);
+        let raw = gain + i64::from(prev.fraction_q8);
+        let whole = p.cumulative_tourism[i] + raw / 256;
+        if gain == 0 && whole == 0 && prev.visitors == 0 {
+            continue;
+        }
+        let desired = whole / 200 / i64::from(s.starting_majors().max(1));
+        let visitors = allocated(s, other, actor, desired);
+        if (gain != 0 || visitors != prev.visitors)
+            && let Some(mut p) = world.player_mut(actor)
+        {
+            p.cumulative_tourism[i] = whole;
+            let n = p.cumulative_tourism.len();
+            p.tourism.from.resize(n, Default::default());
+            p.tourism.from[i] = c6_state::entities::TourismFlow {
+                fraction_q8: raw as u8,
+                visitors,
+            };
+        }
+        if visitors != prev.visitors
+            && let Some(mut source) = world.player_mut(id)
+        {
+            source.tourism.departed += visitors - prev.visitors;
+        }
+    }
+    let s = world.state();
+    let visitors = visiting_tourists(s, actor);
+    let previous = s
+        .players()
+        .get(actor)
+        .map_or(BitMask64::EMPTY, |p| p.tourism.dominant_over);
+    let mut mask = BitMask64::EMPTY;
+    for other in rivals(s, actor) {
+        let domestic = domestic_tourists(s, other.id);
+        let i = other.id.index();
+        if visitors > domestic || visitors == domestic && previous.contains(i) {
+            mask.insert(i);
+        }
+    }
+    if previous != mask
+        && let Some(mut p) = world.player_mut(actor)
+    {
+        p.tourism.dominant_over = mask;
+    }
+}
+
 pub fn domestic_tourists(state: &GameState, player: PlayerId) -> i64 {
     state
         .players()
         .get(player)
-        .map_or(0, |p| (p.lifetime_culture / 100) / 100)
+        .map_or(0, |p| citizens(p) - i64::from(p.tourism.departed))
 }
 
-/// Visiting Foreign Tourists = sum over rivals of `floor(cumulative_tourism[r] / (200 * starting_majors))`.
 pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
     let Some(p) = state.players().get(player) else {
         return 0;
     };
-    let denom = (200i64 * (state.starting_majors().max(2) as i64)).max(200);
-    p.cumulative_tourism
-        .iter()
-        .enumerate()
-        .filter(|&(idx, _)| idx != player.index())
-        .map(|(_, &t)| t / denom)
+    if p.tourism.from.is_empty() {
+        return 0;
+    }
+    rivals(state, player)
+        .filter_map(|r| p.tourism.from.get(r.id.index()))
+        .map(|t| i64::from(t.visitors))
         .sum()
 }
 

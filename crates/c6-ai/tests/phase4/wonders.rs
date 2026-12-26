@@ -78,7 +78,7 @@ fn petra_bonuses_stay_within_host_territory_and_exclude_floodplains() {
 }
 
 #[test]
-fn free_research_preserves_overflow_and_lifetime_culture() {
+fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
@@ -94,6 +94,10 @@ fn free_research_preserves_overflow_and_lifetime_culture() {
     assert_eq!((p.techs.count(), p.civics.count()), (2, 2));
     assert_eq!(
         (p.science_overflow, p.culture_overflow, p.lifetime_culture),
-        (200, 300, 123)
+        (
+            200,
+            300,
+            123 + p.civic_progress.iter().map(|&v| i64::from(v)).sum::<i64>()
+        )
     );
 }

@@ -14,12 +14,22 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    output_with_theme(city, 0, |_| false)
+    let (y, t, relics) = output_with_theme(city, 0, |_| false);
+    (y, t + relics)
 }
 
 pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Yields, i32) {
+    let (y, t, relics) = split_output(rules, state, city);
+    (y, t + relics)
+}
+
+pub(super) fn split_output(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+) -> (Yields, i32, i32) {
     if city.works.is_empty() {
-        return (Yields::ZERO, 0);
+        return (Yields::ZERO, 0, 0);
     }
     let auto = crate::modifiers::has_flag(
         rules,
@@ -50,7 +60,8 @@ fn output_with_theme(
     city: &City,
     relic: i32,
     themed: impl Fn(c6_core::BuildingKind) -> bool,
-) -> (Yields, i32) {
+) -> (Yields, i32, i32) {
+    let mut religious = 0;
     let mut yields = Yields::ZERO;
     let mut tourism = 0;
     for work in &city.works {
@@ -91,9 +102,13 @@ fn output_with_theme(
             }
         }
         yields += y;
-        tourism += t;
+        if work.kind == WorkKind::Relic {
+            religious += t;
+        } else {
+            tourism += t;
+        }
     }
-    (yields, tourism)
+    (yields, tourism, religious)
 }
 
 pub fn compatible(rules: &CompiledRules, city: &City, slot: Slot, kind: WorkKind) -> bool {
@@ -256,29 +271,4 @@ pub(crate) fn relic(
             })
         });
     }
-}
-
-pub(crate) fn relic_tourism(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i32 {
-    let mut total = 0;
-    for &id in &state.players().get(actor).unwrap().cities {
-        let Some(city) = state.cities().get(id) else {
-            continue;
-        };
-        let count = city
-            .works
-            .iter()
-            .filter(|w| w.kind == WorkKind::Relic && city.has_operating_building(w.slot.building))
-            .count();
-        if count > 0 {
-            let pct = crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::RelicPercent,
-                &crate::modifiers::EvalContext::for_city(actor, id),
-            );
-            total += count as i32 * WorkKind::Relic.yield_and_tourism().1 * (100 + pct) / 100;
-        }
-    }
-    total
 }

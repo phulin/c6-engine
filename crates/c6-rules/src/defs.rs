@@ -732,6 +732,8 @@ pub struct PolicyDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GovernmentDef {
+    #[serde(default)]
+    pub other_government_intolerance: i32,
     pub tier: u8,
     pub influence: u16,
     pub influence_threshold: u16,

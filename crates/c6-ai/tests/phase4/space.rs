@@ -59,7 +59,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert_eq!(p.visible, before);
         assert_eq!(p.remembered[plot(19).index()].terrain, Terrain::Tundra);
         assert_eq!(p.culture_overflow, if i == 0 { 0 } else { science * 10 });
-        assert_eq!(p.lifetime_culture, i64::from(p.culture_overflow));
+        assert_eq!(p.lifetime_culture, 0, "overflow has not advanced a civic");
     }
     assert!(lifecycle::evaluate_victory(&s).is_none());
     let sim = Simulator::from_snapshot(s);

@@ -33,6 +33,7 @@ pub(super) fn populate(r: &mut Ruleset) {
             wildcard_slots,
         ] = slots;
         r.governments.push(GovernmentDef {
+            other_government_intolerance: if tier >= 3 { -20 } else { 0 },
             kind,
             key: key.into(),
             name: name.into(),

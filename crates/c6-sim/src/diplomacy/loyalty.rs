@@ -95,7 +95,16 @@ pub fn loyalty_per_turn(
             } else if state.diplomacy().get(owner, other.owner).alliance_kind
                 != Some(c6_rules::Alliance::Cultural)
             {
-                foreign_pressure += p;
+                let mut ctx = crate::modifiers::EvalContext::for_player(other.owner);
+                ctx.plot = Some(city.plot);
+                let bonus = crate::modifiers::sum_i32(
+                    rules,
+                    state,
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::ForeignPressurePercent,
+                    &ctx,
+                );
+                foreign_pressure += p * f64::from(100 + bonus) / 100.0;
                 if !other.works.is_empty() {
                     let works = other
                         .works

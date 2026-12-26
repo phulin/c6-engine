@@ -138,3 +138,24 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     }
     assert!(found_success);
 }
+
+#[test]
+fn dominance_halves_operations_in_the_target_civilization() {
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 4);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(B).unwrap().lifetime_culture = 10_000;
+    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
+    c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(A, operate(Mission::GainSources)).unwrap();
+    let station = sim.state().players().get(A).unwrap().spies[0]
+        .unwrap()
+        .station
+        .unwrap();
+    assert_eq!(station.assignment.unwrap().completes, 8);
+}

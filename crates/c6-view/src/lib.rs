@@ -258,6 +258,18 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    pub fn domestic_tourists(&self) -> i64 {
+        progression::culture::domestic_tourists(self.state, self.actor)
+    }
+
+    pub fn visiting_tourists(&self) -> i64 {
+        progression::culture::visiting_tourists(self.state, self.actor)
+    }
+
+    pub fn culturally_dominant_over(&self, target: PlayerId) -> bool {
+        self.player.tourism.dominant_over.contains(target.index())
+    }
+
     pub fn spy_capacity(&self) -> usize {
         c6_sim::espionage::capacity(self.rules, self.player)
     }

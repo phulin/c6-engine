@@ -122,6 +122,21 @@ pub struct SpaceProgress {
     pub lagrange_lasers: u16,
 }
 
+/// XP2 recomputes visits from each civilization when the destination
+/// applies tourism. Other destinations keep their previous count until then.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TourismFlow {
+    pub fraction_q8: u8,
+    pub visitors: i32,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TourismProgress {
+    pub from: Vec<TourismFlow>,
+    pub departed: i32,
+    pub dominant_over: BitMask64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
@@ -190,6 +205,8 @@ pub struct Player {
     pub lifetime_culture: i64,
     /// Cumulative Tourism sent to each player slot (for Foreign Tourists).
     pub cumulative_tourism: Vec<i64>,
+    #[serde(default)]
+    pub tourism: TourismProgress,
     /// Great Person points accrued per class (hundredths).
     #[serde(deserialize_with = "crate::works::points")]
     pub gp_points: [i32; GreatPersonClass::COUNT],
@@ -272,6 +289,7 @@ impl Player {
             religion: None,
             lifetime_culture: 0,
             cumulative_tourism: Vec::new(),
+            tourism: TourismProgress::default(),
             gp_points: [0; GreatPersonClass::COUNT],
             governor_titles: 0,
             governor_assignments: [CityId::NONE; GovernorKind::COUNT],

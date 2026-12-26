@@ -32,6 +32,30 @@ pub(super) fn install(r: &mut Ruleset) {
             op: ModifierOp::AddPercent(100 * sign),
         });
     }
+    for (target, channel, op) in [
+        (
+            TargetKind::City,
+            Channel::TradeSent,
+            ModifierOp::AddYields(Yields::whole(0, 0, 4, 0, 0, 0)),
+        ),
+        (
+            TargetKind::Player,
+            Channel::ForeignPressurePercent,
+            ModifierOp::AddPercent(25),
+        ),
+        (
+            TargetKind::Player,
+            Channel::SpyTimePercent,
+            ModifierOp::AddPercent(-50),
+        ),
+    ] {
+        r.global_modifiers.push(ModifierDef {
+            target,
+            channel,
+            predicate: Predicate::DominantOverPlotOwner,
+            op,
+        });
+    }
     for (alliance, outgoing, incoming) in [
         (
             Alliance::Economic,
