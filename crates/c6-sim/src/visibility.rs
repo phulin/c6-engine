@@ -555,6 +555,8 @@ pub(crate) fn single_move(
     for entry in entries {
         match *entry {
             Delta::UnitChanged { .. }
+            | Delta::OrderChanged { .. }
+            | Delta::DiplomaticOpinionChanged { .. }
             | Delta::RaidCooldownChanged { .. }
             | Delta::TribeChanged { .. } => {}
             Delta::UnitMoved {

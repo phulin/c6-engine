@@ -86,18 +86,19 @@ impl Simulator {
         // 5. Refresh visibility only for players touched by deltas.
         let (dirty_vis, memory) = self.runtime.sight_updates(&self.state, &self.deltas);
         if dirty_vis.is_empty() && memory.is_empty() {
+            self.deltas.mark_sight_published();
             return;
         }
         if !memory.is_empty() {
             let plots = &mut self.runtime.scratch.seen_changes;
             plots.clear();
-            plots.extend(self.deltas.entries().iter().filter_map(|d| match d {
+            plots.extend(self.deltas.pending_sight().iter().filter_map(|d| match d {
                 c6_state::Delta::PlotChanged { plot }
                 | c6_state::Delta::DistrictChanged { plot, .. } => Some(*plot),
                 _ => None,
             }));
         }
-        let movement = visibility::single_move(self.deltas.entries());
+        let movement = visibility::single_move(self.deltas.pending_sight());
         let mut world = self.state.world_mut(&mut self.deltas);
         if !dirty_vis.is_empty()
             && !movement.is_some_and(|m| {
@@ -114,6 +115,7 @@ impl Simulator {
                 &self.runtime.scratch.seen_changes,
             );
         }
+        self.deltas.mark_sight_published();
         if self.verify_runtime {
             visibility::verify_sight(
                 &self.rules,

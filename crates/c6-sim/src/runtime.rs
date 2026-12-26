@@ -222,7 +222,7 @@ impl SimRuntime {
         let mut memory = BitMask64::EMPTY;
         let mut all = false;
         let mut mask = c6_core::BitMask64::EMPTY;
-        for &d in deltas.entries() {
+        for &d in deltas.pending_sight() {
             match d {
                 Delta::PlotChanged { plot } | Delta::DistrictChanged { plot, .. } => {
                     for (id, player) in state.players().iter() {

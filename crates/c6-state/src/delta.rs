@@ -113,6 +113,10 @@ pub enum Delta {
     PlotChanged {
         plot: PlotId,
     },
+    DiplomaticOpinionChanged {
+        a: PlayerId,
+        b: PlayerId,
+    },
     DiplomacyChanged {
         a: PlayerId,
         b: PlayerId,
@@ -169,6 +173,7 @@ impl DirtyMask {
 pub struct DeltaLog {
     entries: Vec<Delta>,
     spatial_cursor: usize,
+    sight_cursor: usize,
     dirty: DirtyMask,
 }
 
@@ -234,6 +239,7 @@ impl DeltaLog {
                 self.dirty
                     .set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES | DirtyMask::BOOSTS);
             }
+            Delta::DiplomaticOpinionChanged { .. } => self.dirty.set(DirtyMask::MODIFIERS),
             Delta::DiplomacyChanged { .. } => {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
             }
@@ -276,6 +282,18 @@ impl DeltaLog {
     }
 
     #[inline]
+    pub fn pending_sight(&self) -> &[Delta] {
+        &self.entries[self.sight_cursor..]
+    }
+
+    /// A command can publish several intermediate footprints. Retain all
+    /// deltas for spatial, waypoint and settlement consumers.
+    #[inline]
+    pub fn mark_sight_published(&mut self) {
+        self.sight_cursor = self.entries.len();
+    }
+
+    #[inline]
     pub fn entries(&self) -> &[Delta] {
         &self.entries
     }
@@ -289,6 +307,7 @@ impl DeltaLog {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.spatial_cursor = 0;
+        self.sight_cursor = 0;
         self.dirty.clear();
     }
 }

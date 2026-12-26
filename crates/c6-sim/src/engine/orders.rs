@@ -161,7 +161,6 @@ impl Simulator {
             retry = false;
             let mut interrupted = false;
             for &step in &segment {
-                let start = self.deltas.entries().len();
                 steps.pop();
                 let outcome = movement::apply_step(
                     &self.rules,
@@ -172,28 +171,7 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 // Reveal every crossed footprint, including transit-only
                 // friendly stacks. Never strand a formation on a stack.
-                let displacement = crate::visibility::single_move(&self.deltas.entries()[start..]);
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let observers = crate::visibility::recipients(
-                    world.state(),
-                    c6_core::BitMask64::bit(actor.index()),
-                );
-                if !displacement.is_some_and(|m| {
-                    crate::visibility::refresh_move(
-                        &self.rules,
-                        &mut world,
-                        &mut self.runtime,
-                        observers,
-                        m,
-                    )
-                }) {
-                    crate::visibility::refresh_player_mask(
-                        &self.rules,
-                        &mut world,
-                        &mut self.runtime,
-                        observers,
-                    );
-                }
+                self.publish_sight();
                 interrupted |= self.visible_enemies(actor).any(|id| !spotted.contains(&id));
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 events.push(GameEvent::UnitMoved {

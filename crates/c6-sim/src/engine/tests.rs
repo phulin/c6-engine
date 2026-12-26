@@ -267,3 +267,73 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
         RouteTier::Ancient
     );
 }
+
+#[test]
+fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
+    let mut sim = Simulator::new_stock(MatchConfig {
+        seed: 42,
+        map_seed: 42,
+        profile: MapProfile::DuelPangaea,
+        major_players: 2,
+        city_states: 1,
+        barbarians: false,
+        tribal_villages: false,
+        turn_limit: 50,
+    })
+    .with_runtime_verification(true);
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(1);
+    let uid = sim.state.players().get(a).unwrap().units[0];
+    let at = sim.state.units().get(uid).unwrap().plot;
+    let other = sim
+        .state
+        .board()
+        .geometry()
+        .neighbors_raw(at)
+        .into_iter()
+        .find(|p| p.is_some())
+        .unwrap();
+    let baseline = sim.runtime.sight_paths.clone();
+    for to in [other, at] {
+        sim.state.world_mut(&mut sim.deltas).move_unit(uid, to);
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        assert!(
+            sim.runtime
+                .dirty_visibility_mask(&sim.state, &sim.deltas)
+                .contains(a.index())
+        );
+        sim.publish_sight();
+        assert!(
+            sim.runtime
+                .dirty_visibility_mask(&sim.state, &sim.deltas)
+                .is_empty()
+        );
+        let n = sim.deltas.entries().len();
+        sim.publish_sight();
+        assert_eq!(sim.deltas.entries().len(), n);
+    }
+    assert_eq!(sim.runtime.sight_paths, baseline);
+    assert_eq!(
+        sim.deltas
+            .entries()
+            .iter()
+            .filter(|d| matches!(d, c6_state::Delta::UnitMoved { .. }))
+            .count(),
+        2
+    );
+    sim.deltas.clear();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.change_weariness(a, b, 50);
+    w.add_grievances(b, a, 10);
+    assert!(
+        sim.runtime
+            .dirty_visibility_mask(&sim.state, &sim.deltas)
+            .is_empty()
+    );
+    sim.state.world_mut(&mut sim.deltas).move_unit(uid, other);
+    assert!(
+        sim.runtime
+            .dirty_visibility_mask(&sim.state, &sim.deltas)
+            .contains(a.index())
+    );
+}
