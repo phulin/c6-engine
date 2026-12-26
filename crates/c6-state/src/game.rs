@@ -239,6 +239,12 @@ impl GameState {
         !self.fallout.is_empty()
     }
 
+    pub fn fallout_expiring(&self, turn: u32) -> impl Iterator<Item = PlotId> + '_ {
+        self.fallout
+            .iter()
+            .filter_map(move |&(p, until)| (until <= turn).then_some(p))
+    }
+
     pub fn silo_fired(&self, plot: PlotId) -> bool {
         self.fired_silos.contains(&plot)
     }

@@ -122,7 +122,7 @@ impl Simulator {
             Plan::BuilderAction(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let city = plan.city;
-                let pop = world.state().cities().get(city).unwrap().population;
+                let pop = world.state().cities().get(city).map_or(0, |c| c.population);
                 if let Some(item) = economy::actions::apply_builder_action(
                     &self.rules,
                     &mut world,
@@ -139,7 +139,7 @@ impl Simulator {
                     );
                     events.push(GameEvent::ProductionCompleted { city, item });
                 }
-                let new_pop = world.state().cities().get(city).unwrap().population;
+                let new_pop = world.state().cities().get(city).map_or(0, |c| c.population);
                 if new_pop > pop {
                     progression::boosts::on_city_grew(
                         &self.rules,
@@ -624,8 +624,15 @@ impl Simulator {
             }
             Plan::Launch(strike) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                let intercepted =
-                    combat::weapons::apply(&self.rules, &mut world, &self.runtime, actor, strike);
+                let intercepted = combat::weapons::apply(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    &self.runtime,
+                    actor,
+                    strike,
+                    &mut events,
+                );
                 events.push(GameEvent::DeviceLaunched {
                     player: actor,
                     strike,

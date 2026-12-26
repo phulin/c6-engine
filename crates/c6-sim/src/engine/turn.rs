@@ -200,7 +200,11 @@ impl Simulator {
             actor,
         );
         self.settle_deactivation_healing(actor);
-        crate::combat::weapons::expose(&mut self.state.world_mut(&mut self.deltas), actor);
+        crate::combat::weapons::expose(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+            actor,
+        );
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
             return;
@@ -236,7 +240,18 @@ impl Simulator {
             let new_turn = self.state.turn() + 1;
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let mut reopened = Vec::new();
+                for p in world.state().fallout_expiring(new_turn) {
+                    if let Some(city) = world.state().board().city_owner(p)
+                        && !reopened.contains(&city)
+                    {
+                        reopened.push(city);
+                    }
+                }
                 world.set_turn(new_turn);
+                for city in reopened {
+                    economy::reassign_citizens(&self.rules, &mut world, city);
+                }
                 diplomacy::deals::settle_with_rules(
                     &self.rules,
                     self.stock_ids,
@@ -284,7 +299,20 @@ impl Simulator {
             let Some(u) = self.state.units().get(uid) else {
                 continue;
             };
-            if u.acted_this_turn || u.hp >= Unit::MAX_HP {
+            if u.acted_this_turn
+                || u.hp >= Unit::MAX_HP
+                || (self.state.has_fallout()
+                    && self.state.fallout(crate::combat::air::position(
+                        &self.rules,
+                        &self.state,
+                        u,
+                    )) > 0
+                    && self
+                        .state
+                        .players()
+                        .get(actor)
+                        .is_some_and(|p| p.kind != c6_state::PlayerKind::Barbarian))
+            {
                 continue;
             }
             let def = self.rules.unit(u.kind);

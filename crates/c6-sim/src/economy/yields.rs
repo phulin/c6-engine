@@ -546,6 +546,7 @@ pub fn reassign_citizens(rules: &CompiledRules, world: &mut WorldMut<'_>, city_i
         .copied()
         .filter(|&p| {
             p != center
+                && world.state().fallout(p) == 0
                 && geom.distance(center, p) <= CITY_WORK_RADIUS
                 && world.state().board().terrain(p) != Terrain::Mountain
                 && !world.state().board().has_structure(p)

@@ -1,10 +1,13 @@
-//! Weapon projects produce a stockpile. Launchers consume it independently
-//! of their normal attack, and fallout expires on round boundaries.
-use super::{compute_damage, health_penalty};
-use crate::SimRuntime;
-use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
-use c6_rules::{CompiledRules, Device, DistrictRole, Domain};
+//! Delivery and blast resolution are separate. An intercepted device
+//! costs a weapon but causes no fallout.
+mod blast;
+mod delivery;
+use super::air;
+use crate::{SimRuntime, diplomacy, modifiers};
+use c6_core::{PlayerId, PlotId, UnitId};
+use c6_rules::{AttackMode, CompiledRules, Device, Domain, RuleFlag};
 use c6_state::{GameState, Player, Unit, WorldMut};
+pub use delivery::{Forecast, forecast};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +30,16 @@ pub fn maintenance(p: &Player) -> i32 {
         .sum()
 }
 
+fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
+    if rules.unit(unit.kind).flags.advanced_pillaging
+        || modifiers::has_ability(rules, state, unit, RuleFlag::AdvancedPillaging)
+    {
+        1
+    } else {
+        50
+    }
+}
+
 pub fn validate(
     rules: &CompiledRules,
     state: &GameState,
@@ -39,25 +52,31 @@ pub fn validate(
         return Err("no device available");
     }
     let b = state.board();
-    if !p.visible.contains(strike.target.index()) {
-        return Err("target is not visible");
+    if strike.target.index() >= b.plot_count() || !p.discovered.contains(strike.target.index()) {
+        return Err("target is not revealed");
     }
     let (origin, range) = match strike.launcher {
         Launcher::Unit(id) => {
             let unit = state
                 .units()
                 .get(id)
-                .filter(|u| u.owner == actor && u.attacks_remaining > 0 && !u.movement.is_zero())
+                .filter(|u| u.owner == actor)
                 .ok_or("unavailable launcher")?;
             let def = rules.unit(unit.kind);
-            if !def.flags.wmd_capable {
+            if !def.flags.wmd_capable || !def.is_combat() {
                 return Err("incompatible launcher");
+            }
+            if i32::from(unit.hp) < required_hp(rules, state, unit) {
+                return Err("launcher too damaged");
             }
             if def.domain == Domain::Air {
                 if state.flight(id).is_none() {
                     return Err("aircraft needs a base");
                 }
-                (unit.plot, u32::from(def.range))
+                (
+                    air::position(rules, state, unit),
+                    super::attack_range(rules, state, unit, AttackMode::Bombard),
+                )
             } else {
                 (unit.plot, strike.device.range())
             }
@@ -69,7 +88,10 @@ pub fn validate(
                 || !b
                     .improvement(plot)
                     .is_some_and(|k| rules.improvement(k).silo)
-                || state.silo_fired(plot)
+                || !b
+                    .city_owner(plot)
+                    .and_then(|id| state.cities().get(id))
+                    .is_some_and(|c| c.owner == actor)
             {
                 return Err("silo unavailable");
             }
@@ -77,23 +99,38 @@ pub fn validate(
         }
     };
     let distance = b.geometry().distance(origin, strike.target);
-    if distance == 0 || distance > range {
+    if distance <= strike.device.radius() || distance > range {
         return Err("target outside launch range");
     }
-    for (plot, _) in b
+    // XP2 checks only the center and the perimeter. The eventual blast
+    // also reaches the intervening ring of a thermonuclear device.
+    let can_hit = |owner| {
+        owner == actor
+            || state.is_at_war(actor, owner)
+            || diplomacy::can_declare_war(state, actor, owner).is_ok()
+    };
+    for (plot, dist) in b
         .geometry()
         .in_radius(strike.target, strike.device.radius())
     {
-        if b.owner(plot)
-            .into_iter()
-            .chain(
-                runtime
-                    .units_at(plot)
-                    .filter_map(|id| state.units().get(id).map(|u| u.owner)),
-            )
-            .any(|owner| owner != actor && !state.is_at_war(actor, owner))
+        if dist != 0 && dist != strike.device.radius() {
+            continue;
+        }
+        let occupants = runtime
+            .units_at(plot)
+            .filter_map(|id| state.units().get(id))
+            .filter(|u| {
+                rules.unit(u.kind).on_primary_layer() && air::position(rules, state, u) == plot
+            });
+        let patrols = state
+            .flights()
+            .iter()
+            .filter(|f| f.patrol == Some(plot))
+            .filter_map(|f| state.units().get(f.unit));
+        if b.owner(plot).is_some_and(|owner| !can_hit(owner))
+            || occupants.chain(patrols).any(|u| !can_hit(u.owner))
         {
-            return Err("declare war before striking foreign territory");
+            return Err("strike would violate diplomatic restrictions");
         }
     }
     Ok(())
@@ -101,180 +138,46 @@ pub fn validate(
 
 pub(crate) fn apply(
     rules: &CompiledRules,
+    ids: c6_rules::StockIds,
     world: &mut WorldMut<'_>,
     rt: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
+    events: &mut Vec<crate::GameEvent>,
 ) -> bool {
     let battle = crate::diplomacy::weariness::Battle::weapon(world.state(), actor, strike);
-    world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
-    match strike.launcher {
-        Launcher::Silo(plot) => world.fire_silo(plot),
-        Launcher::Unit(id) => {
-            world.edit_unit(id, |u| {
-                u.movement = MovementPoints::ZERO;
-                u.attacks_remaining = 0;
-                u.acted_this_turn = true;
-            });
-            let unit = *world.state().units().get(id).unwrap();
-            let def = rules.unit(unit.kind);
-            if def.domain == Domain::Air
-                && let Some(i) = intercept(rules, world.state(), rt, &unit, strike.target)
-            {
-                let defense = i32::from(def.melee) + health_penalty(unit.hp, Unit::MAX_HP);
-                let damage = compute_damage(
-                    i.strength,
-                    defense,
-                    world.gameplay_rng().below(super::COMBAT_MAX_EXTRA_DAMAGE) as i32,
-                    100,
-                ) as i16;
-                world.record_interception(i.unit);
-                if damage >= unit.hp {
-                    if let Some(b) = battle {
-                        b.apply(rules, world, true, false);
-                    }
-                    world.remove_unit(id);
-                    return true;
-                }
-                world.edit_unit(id, |u| u.hp -= damage);
-            }
-        }
+    let result = delivery::resolve(rules, world, rt, actor, strike);
+    if !result.intercepted {
+        blast::detonate(rules, ids, world, actor, strike, events);
     }
     if let Some(b) = battle {
-        b.apply(rules, world, false, false);
+        b.apply(rules, world, result.launcher_destroyed, false);
     }
-    let plots: Vec<_> = world
-        .state()
-        .board()
-        .geometry()
-        .in_radius(strike.target, strike.device.radius())
-        .map(|(p, _)| p)
-        .collect();
-    let mut victims = c6_core::BitMask64::EMPTY;
-    for plot in plots {
-        if let Some(owner) = world.state().board().owner(plot)
-            && owner != actor
-        {
-            victims.insert(owner.index());
-        }
-        for id in rt.units_at(plot) {
-            if let Some(u) = world.remove_unit(id)
-                && u.owner != actor
-            {
-                victims.insert(u.owner.index());
-            }
-        }
-        if let Some((city, _)) = world.state().city_at_plot(plot) {
-            crate::progression::religion::benefits::change(rules, world, city, |c| {
-                c.population = (c.population / 2).max(1);
-                c.hp = 0;
-                c.outer_hp = 0;
-                c.worked_plots.clear();
-            });
-        }
-        if let Some(id) = world.state().board().district(plot) {
-            let d = world.state().districts().get(id).unwrap();
-            let (city, kind) = (d.city, d.kind);
-            let buildings: Vec<_> = world
-                .state()
-                .cities()
-                .get(city)
-                .unwrap()
-                .buildings
-                .iter_ones()
-                .map(|i| &rules.buildings[i])
-                .filter(|b| b.district == kind && !b.palace)
-                .map(|b| b.kind)
-                .collect();
-            for k in buildings {
-                world.pillage_building(city, k);
-            }
-            if rules.district(kind).role != DistrictRole::Center {
-                world.edit_district(id, |d| d.pillaged = true);
-                crate::economy::queue::prioritize_repair(rules, world, city, id);
-            }
-        }
-        if world.state().board().improvement(plot).is_some() {
-            world.set_improvement_pillaged(plot, true);
-        }
-        world.set_route(plot, RouteTier::None);
-        world.remove_camp(rules, plot);
-        let duration = strike.device.duration().max(world.state().fallout(plot));
-        world.set_fallout(plot, duration);
-    }
-    for i in victims.iter_ones() {
-        world.add_grievances(actor, PlayerId::new(i as u32), 200);
-    }
-    false
+    result.intercepted
 }
 
-pub(crate) fn expose(world: &mut WorldMut<'_>, actor: PlayerId) {
+pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     if !world.state().has_fallout() {
         return;
     }
-    let Some(p) = world.state().players().get(actor) else {
+    let Some(p) = world
+        .state()
+        .players()
+        .get(actor)
+        .filter(|p| p.kind != c6_state::PlayerKind::Barbarian)
+    else {
         return;
     };
-    let units = p.units.clone();
-    for id in units {
+    for id in p.units.clone() {
         let Some(u) = world.state().units().get(id) else {
             continue;
         };
-        if world.state().fallout(u.plot) == 0 {
-            continue;
-        }
-        if u.hp <= 50 {
-            world.remove_unit(id);
-        } else {
-            world.edit_unit(id, |u| u.hp -= 50);
+        if world
+            .state()
+            .fallout(air::position(rules, world.state(), u))
+            > 0
+        {
+            blast::damage(world, id, 50, rules.unit(u.kind).fallout_resistance);
         }
     }
-}
-
-// Nuclear delivery has its own combat procedure.
-#[derive(Clone, Copy, Debug)]
-struct Interceptor {
-    pub unit: UnitId,
-    pub strength: i32,
-}
-
-fn intercept(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &crate::SimRuntime,
-    attacker: &Unit,
-    target: PlotId,
-) -> Option<Interceptor> {
-    let geom = state.board().geometry();
-    let hostile = |id| {
-        state
-            .units()
-            .get(id)
-            .filter(|u| state.is_at_war(attacker.owner, u.owner) && !u.embarked)
-    };
-    let batteries = geom
-        .in_radius(target, 1)
-        .flat_map(|(p, _)| runtime.units_at(p))
-        .filter_map(|id| {
-            let u = hostile(id)?;
-            let aa = rules.unit(u.kind).anti_air;
-            (aa > 0).then(|| Interceptor {
-                unit: id,
-                strength: i32::from(aa) + super::health_penalty(u.hp, Unit::MAX_HP),
-            })
-        });
-    let patrols = state.flights().iter().filter_map(|f| {
-        if f.last_intercept == Some(state.turn()) || geom.distance(f.patrol?, target) > 1 {
-            return None;
-        }
-        let u = hostile(f.unit)?;
-        Some(Interceptor {
-            unit: f.unit,
-            strength: i32::from(rules.unit(u.kind).melee)
-                + super::health_penalty(u.hp, Unit::MAX_HP),
-        })
-    });
-    batteries
-        .chain(patrols)
-        .max_by_key(|i| (i.strength, std::cmp::Reverse(i.unit)))
 }

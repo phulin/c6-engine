@@ -466,6 +466,12 @@ pub struct UnitDef {
     pub population_cost: u8,
     /// Gold maintenance per turn (whole gold).
     pub maintenance: i32,
+    #[serde(default)]
+    pub blast_resistance: u8,
+    #[serde(default)]
+    pub fallout_resistance: u8,
+    #[serde(default)]
+    pub build_charges: bool,
     /// Build/spread charges (`0` for normal combat units).
     pub charges: u8,
     pub religion_evict_percent: u8,

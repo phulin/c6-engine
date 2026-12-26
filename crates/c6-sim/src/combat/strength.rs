@@ -115,6 +115,7 @@ pub(super) enum StrengthRole {
     Primary,
     SupportComparison,
     AgainstBattery,
+    MissileDefense,
 }
 
 // A support comparison has no target plot in XP2. Positional support and
@@ -145,8 +146,14 @@ pub(super) fn unit_strength_q8(
         None => (None, None, false),
     };
     let vs_air = opp_unit.is_some_and(|o| rules.unit(o.kind).domain == Domain::Air);
-    let anti_air = !attacking && def.anti_air > 0 && vs_air;
-    let air_defense = !attacking && (def.domain == Domain::Air || anti_air);
+    let anti_air = !attacking
+        && def.anti_air > 0
+        && (vs_air
+            || matches!(
+                role,
+                StrengthRole::MissileDefense | StrengthRole::SupportComparison
+            ));
+    let air_defense = !attacking && (def.domain == Domain::Air || (anti_air && vs_air));
     let intelligence = if air_defense {
         0
     } else {
@@ -206,7 +213,7 @@ pub(super) fn unit_strength_q8(
         total -= i32::from(unit.fuel_penalty);
     }
     let mut fractional = 0;
-    if def.domain == Domain::Air || vs_air {
+    if def.domain == Domain::Air || vs_air || role != StrengthRole::Primary {
         fractional -= wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
     } else if unit.hp < Unit::MAX_HP {
         let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
@@ -272,7 +279,7 @@ pub(super) fn unit_strength_q8(
             total -= 10;
         }
     } else {
-        if air_defense {
+        if air_defense || role == StrengthRole::SupportComparison {
             if role != StrengthRole::SupportComparison {
                 fractional += air::support_bonus(rules, state, runtime, unit, defender_plot);
             }

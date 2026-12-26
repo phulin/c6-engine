@@ -85,17 +85,31 @@ pub(in crate::combat) fn choose_defense(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
-    attacker: &Unit,
+    source: CombatTarget,
     plot: PlotId,
-    primary: CombatTarget,
+    primary: Option<CombatTarget>,
 ) -> Defense {
+    let (owner, origin, air) = match source {
+        CombatTarget::Unit(id) => {
+            let u = state.units().get(id).unwrap();
+            (
+                u.owner,
+                position(rules, state, u),
+                rules.unit(u.kind).domain == Domain::Air,
+            )
+        }
+        CombatTarget::City(id) => {
+            let c = state.cities().get(id).unwrap();
+            (c.owner, c.plot, false)
+        }
+    };
     let mut result = Defense::default();
     let mut best_air = i32::MIN;
     let mut best_aa = i32::MIN;
     // AirAttackInto uses NO_OPTIONS. Support excludes the attacker's owner
     // and primary defender, without a war, sight, moves or once/turn test.
     let eligible =
-        |u: &Unit| u.hp > 0 && u.owner != attacker.owner && primary != CombatTarget::Unit(u.id);
+        |u: &Unit| u.hp > 0 && u.owner != owner && primary != Some(CombatTarget::Unit(u.id));
     let score = |u: &Unit| {
         strength::unit_strength_q8(
             rules,
@@ -104,14 +118,14 @@ pub(in crate::combat) fn choose_defense(
             u.id,
             false,
             AttackMode::Ranged,
-            Some(CombatTarget::Unit(attacker.id)),
-            attacker.plot,
+            Some(source),
+            origin,
             plot,
             strength::StrengthRole::SupportComparison,
         )
     };
     let neighbors = state.board().geometry().neighbors_raw(plot);
-    let (mut center_air, mut center_aa) = (false, false);
+    let (mut center_air, mut center_aa) = (!air, false);
     for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
         if !center_air {
             for u in patrols(state, tile) {
@@ -133,7 +147,12 @@ pub(in crate::combat) fn choose_defense(
             .filter_map(|id| state.units().get(id))
         {
             let d = rules.unit(u.kind);
-            if eligible(u) && d.anti_air > 0 && (!u.embarked || d.flags.fights_embarked) {
+            if eligible(u)
+                && d.anti_air > 0
+                && (!u.embarked
+                    || d.flags.fights_embarked
+                    || matches!(source, CombatTarget::City(_)))
+            {
                 let value = score(u);
                 if value > best_aa {
                     best_aa = value;
@@ -142,7 +161,7 @@ pub(in crate::combat) fn choose_defense(
             }
         }
         if tile == plot {
-            center_air = result.interceptor.is_some();
+            center_air |= result.interceptor.is_some();
             center_aa = result.anti_air.is_some();
             if center_air && center_aa {
                 break;

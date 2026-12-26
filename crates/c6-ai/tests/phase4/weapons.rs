@@ -39,7 +39,10 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             assert_eq!(p.strategic_amount(ids.uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
             assert_eq!(p.ages.era_score, 2);
-            w.edit_city(city, |c| c.population = 10);
+            w.edit_city(city, |c| {
+                c.population = 10;
+                c.worked_plots = vec![plot(9), plot(11)];
+            });
             let engineer = spawn(w, A, ids.military_engineer, 4);
             spawn(w, A, ids.scout, 8);
             let inside = spawn(w, B, ids.warrior, 10 + device.radius());
@@ -68,7 +71,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         assert_eq!(state.players().get(A).unwrap().arsenal.weapons, [0, 0]);
         assert!(state.units().get(inside).is_none());
         assert!(state.units().get(outside).is_some());
-        assert_eq!(state.cities().get(city).unwrap().population, 5);
+        assert_eq!(state.cities().get(city).unwrap().population, 8);
         assert_eq!(state.fallout(plot(10 + device.radius())), device.duration());
         assert_eq!(state.fallout(plot(11 + device.radius())), 0);
         let mut state = sim.snapshot();
@@ -76,4 +79,47 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         state.world_mut(&mut log).set_turn(device.duration() + 1);
         assert!(!state.has_fallout());
     }
+}
+
+#[path = "weapons/blast.rs"]
+mod blast;
+#[path = "weapons/delivery.rs"]
+mod delivery;
+
+fn kind(key: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|u| u.key == key)
+        .unwrap()
+        .kind
+}
+fn arm(w: &mut WorldMut<'_>) {
+    w.edit_arsenal(A, |a| a.weapons = [2, 1]);
+    w.update_player_sight(A, |p, _, _| {
+        for x in 1..23 {
+            p.discovered.insert(plot(x).index());
+        }
+    });
+}
+fn silo(w: &mut WorldMut<'_>) -> Strike {
+    found(w, A, 3);
+    arm(w);
+    w.set_improvement(plot(4), stock_rules().1.missile_silo);
+    Strike {
+        device: Device::Nuclear,
+        launcher: Launcher::Silo(plot(4)),
+        target: plot(10),
+    }
+}
+fn launch(sim: &mut Simulator, strike: Strike, intercepted: bool) -> Vec<GameEvent> {
+    let report = sim.execute(A, Command::Launch(strike)).unwrap();
+    assert!(
+        report
+            .events
+            .iter()
+            .any(|e| matches!(e,GameEvent::DeviceLaunched{intercepted:i,..} if *i==intercepted))
+    );
+    report.events
 }

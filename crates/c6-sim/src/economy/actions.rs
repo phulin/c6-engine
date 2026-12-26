@@ -385,34 +385,35 @@ pub fn prepare_builder_action(
     action: BuilderAction,
 ) -> Result<BuilderPlan, &'static str> {
     let u = state.units().get(builder).ok_or("unknown builder")?;
-    if u.owner != actor
-        || !rules.unit(u.kind).flags.can_improve
-        || u.charges == 0
-        || u.movement.is_zero()
-    {
+    if u.owner != actor || u.charges == 0 || u.movement.is_zero() {
         return Err("builder unavailable");
     }
     let b = state.board();
     let plot = u.plot;
-    if state.in_park(plot) && action != BuilderAction::CleanFallout {
-        return Err("protected national park");
-    }
-    let city = b.city_owner(plot).ok_or("unowned plot")?;
-    if b.owner(plot) != Some(actor) || b.has_structure(plot) {
-        return Err("requires an owned plot without a district or wonder");
-    }
     let mut plan = BuilderPlan {
         builder,
-        city,
+        city: b.city_owner(plot).unwrap_or(c6_core::CityId::NONE),
         plot,
         action,
         yields: c6_core::Yields::ZERO,
     };
     if action == BuilderAction::CleanFallout {
+        if !rules.unit(u.kind).build_charges {
+            return Err("requires build charges");
+        }
         if state.fallout(plot) == 0 {
             return Err("no fallout");
         }
         return Ok(plan);
+    }
+    if !rules.unit(u.kind).flags.can_improve {
+        return Err("builder unavailable");
+    }
+    if state.in_park(plot) {
+        return Err("protected national park");
+    }
+    if plan.city.is_none() || b.owner(plot) != Some(actor) || b.has_structure(plot) {
+        return Err("requires an owned plot without a district or wonder");
     }
     if action == BuilderAction::RepairImprovement {
         if b.is_flooded(plot) {
@@ -456,7 +457,7 @@ pub fn prepare_builder_action(
         state,
         c6_rules::TargetKind::City,
         c6_rules::Channel::HarvestPercent,
-        &crate::modifiers::EvalContext::for_city(actor, city),
+        &crate::modifiers::EvalContext::for_city(actor, plan.city),
     );
     let scale = |v: i32| ((v * factor / 10_000) * (100 + bonus) / 100) * 100;
     plan.yields.food = scale(harvest.yields.food);
@@ -481,7 +482,22 @@ pub fn apply_builder_action(
     plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
     match plan.action {
-        BuilderAction::CleanFallout => world.set_fallout(plan.plot, 0),
+        BuilderAction::CleanFallout => {
+            world.set_fallout(plan.plot, 0);
+            let u = world.state().units().get(plan.builder).unwrap();
+            if u.charges == 1 && rules.unit(u.kind).is_combat() {
+                world.edit_unit(plan.builder, |u| {
+                    u.charges = 0;
+                    u.acted_this_turn = true;
+                });
+            } else {
+                super::consume_builder_charge(world, plan.builder);
+            }
+            if !plan.city.is_none() {
+                super::reassign_citizens(rules, world, plan.city);
+            }
+            return None;
+        }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
             world.edit_unit(plan.builder, |u| {

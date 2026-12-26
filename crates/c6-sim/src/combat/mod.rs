@@ -278,7 +278,14 @@ pub(crate) fn prepare_attack_from(
 
     Ok(AttackPlan {
         defense: if def.domain == Domain::Air {
-            air::choose_defense(rules, state, runtime, unit, target_plot, target)
+            air::choose_defense(
+                rules,
+                state,
+                runtime,
+                CombatTarget::Unit(unit.id),
+                target_plot,
+                Some(target),
+            )
         } else {
             Default::default()
         },
@@ -419,6 +426,37 @@ fn simulate_numbers(
     }
 }
 
+fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitId) {
+    // Spend attacker's attack & movement.
+    let unit = world.state().units().get(attacker).unwrap();
+    let move_after = modifiers::has_ability(
+        rules,
+        world.state(),
+        unit,
+        c6_rules::RuleFlag::MoveAfterAttack,
+    );
+    let stationary = modifiers::has_ability(
+        rules,
+        world.state(),
+        unit,
+        c6_rules::RuleFlag::StationaryExtraAttack,
+    );
+    world.edit_unit(attacker, |u| {
+        u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
+        if stationary && u.has_moved {
+            u.attacks_remaining = 0;
+        }
+        u.movement = if move_after || u.attacks_remaining > 0 {
+            u.movement.spend(MovementPoints::ONE)
+        } else {
+            MovementPoints::ZERO
+        };
+        u.acted_this_turn = true;
+        u.fortified_turns = 0;
+        u.standing_order = StandingOrder::None;
+    });
+}
+
 pub fn apply_unit_attack(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -465,20 +503,7 @@ pub fn apply_unit_attack(
     let support_owner = exchange
         .support_kill
         .and_then(|id| world.state().units().get(id).map(|u| u.owner));
-    if let Some(killer) = exchange.support_kill {
-        crate::traits::kill(rules, world, killer, plan.attacker);
-    }
-    if let Some(id) = plan.defense.interceptor {
-        world.record_interception(id);
-        world.edit_unit(id, |u| {
-            u.hp -= exchange.interceptor_damage as i16;
-            u.xp = u.xp.saturating_add(exchange.interceptor_xp);
-        });
-        if world.state().units().get(id).unwrap().hp <= 0 {
-            crate::traits::kill(rules, world, plan.attacker, id);
-            world.remove_unit(id);
-        }
-    }
+    exchange.apply_support(rules, world, plan.attacker, plan.defense.interceptor);
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
     let weariness = crate::diplomacy::weariness::Battle::unit(world.state(), attacker_owner, plan);
     let mut claimed_village = false;
@@ -486,35 +511,7 @@ pub fn apply_unit_attack(
     let mut attacker_killed = false;
     let mut city_captured = None;
 
-    // Spend attacker's attack & movement.
-    let unit = world.state().units().get(plan.attacker).unwrap();
-    let move_after = modifiers::has_ability(
-        rules,
-        world.state(),
-        unit,
-        c6_rules::RuleFlag::MoveAfterAttack,
-    );
-    let stationary = modifiers::has_ability(
-        rules,
-        world.state(),
-        unit,
-        c6_rules::RuleFlag::StationaryExtraAttack,
-    );
-    world.edit_unit(plan.attacker, |u| {
-        u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
-        if stationary && u.has_moved {
-            u.attacks_remaining = 0;
-        }
-        u.movement = if move_after || u.attacks_remaining > 0 {
-            u.movement.spend(MovementPoints::ONE)
-        } else {
-            MovementPoints::ZERO
-        };
-        u.acted_this_turn = true;
-        u.fortified_turns = 0;
-        u.standing_order = StandingOrder::None;
-    });
-
+    spend_attack(rules, world, plan.attacker);
     match plan.target {
         CombatTarget::Unit(def_id) => {
             let is_capturable = world

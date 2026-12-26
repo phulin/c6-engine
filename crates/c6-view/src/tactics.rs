@@ -235,6 +235,24 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    /// Average damage from defenses when the entire blast area is in sight.
+    /// Revealed targets in fog can still be attacked.
+    pub fn forecast_launch(
+        &self,
+        strike: combat::weapons::Strike,
+    ) -> Option<combat::weapons::Forecast> {
+        let board = self.state.board();
+        if strike.target.index() >= board.plot_count()
+            || !board
+                .geometry()
+                .in_radius(strike.target, strike.device.radius())
+                .all(|(p, _)| self.is_visible(p))
+        {
+            return None;
+        }
+        combat::weapons::forecast(self.rules, self.state, self.runtime, self.actor, strike).ok()
+    }
+
     pub fn forecast_strike(
         &self,
         site: combat::strikes::Site,

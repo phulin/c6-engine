@@ -57,15 +57,42 @@ fn experience(
     ((raw * (100 + modifier) + 99) / 100).clamp(0, 10) as u16
 }
 
-pub(in crate::combat) fn simulate(
+impl Exchange {
+    pub(in crate::combat) fn apply_support(
+        &self,
+        rules: &CompiledRules,
+        world: &mut WorldMut<'_>,
+        attacker: UnitId,
+        interceptor: Option<UnitId>,
+    ) {
+        if let Some(killer) = self.support_kill {
+            crate::traits::kill(rules, world, killer, attacker);
+        }
+        if let Some(id) = interceptor {
+            world.record_interception(id);
+            world.edit_unit(id, |u| {
+                u.hp -= self.interceptor_damage as i16;
+                u.xp = u.xp.saturating_add(self.interceptor_xp);
+            });
+            if world.state().units().get(id).unwrap().hp <= 0 {
+                crate::traits::kill(rules, world, attacker, id);
+                world.remove_unit(id);
+            }
+        }
+    }
+}
+
+pub(in crate::combat) fn support_exchange(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
-    plan: AttackPlan,
+    plane: &Unit,
+    plot: PlotId,
+    support: Defense,
+    location: bool,
     mut roll: impl FnMut() -> i32,
-) -> (CombatForecast, Exchange) {
+) -> (i32, Exchange) {
     let mut exchange = Exchange::default();
-    let plane = state.units().get(plan.attacker).unwrap();
     let def = rules.unit(plane.kind);
     let strength = |id, attacking, method, target| {
         strength::unit_strength_q8(
@@ -77,9 +104,8 @@ pub(in crate::combat) fn simulate(
             method,
             Some(target),
             position(rules, state, plane),
-            plan.target_plot,
-            if attacking
-                && matches!(target, CombatTarget::Unit(uid) if plan.defense.anti_air==Some(uid))
+            plot,
+            if attacking && matches!(target, CombatTarget::Unit(uid) if support.anti_air==Some(uid))
             {
                 strength::StrengthRole::AgainstBattery
             } else {
@@ -92,7 +118,7 @@ pub(in crate::combat) fn simulate(
     let mut incoming = 0;
     // XP2 generates every exchange before applying any casualties. Both
     // supporting attacks face the plane's original melee strength.
-    if let Some(id) = plan.defense.interceptor {
+    if let Some(id) = support.interceptor {
         let interceptor = state.units().get(id).unwrap();
         let method = AttackMode::Melee;
         let a = strength(plane.id, true, method, CombatTarget::Unit(id));
@@ -108,13 +134,26 @@ pub(in crate::combat) fn simulate(
             combat_base(rules, state, interceptor),
             method,
             false,
-            false,
+            location && exchange.interceptor_damage >= i32::from(interceptor.hp),
         );
+        if location {
+            exchange.attacker_xp = experience(
+                rules,
+                state,
+                plane,
+                interceptor,
+                i32::from(def.melee),
+                combat_base(rules, state, interceptor),
+                method,
+                true,
+                false,
+            );
+        }
         if incoming >= i32::from(plane.hp) {
             exchange.support_kill = Some(id);
         }
     }
-    if let Some(id) = plan.defense.anti_air {
+    if let Some(id) = support.anti_air {
         // AA proposes ranged combat but uses the aircraft's melee base.
         let a = strength(plane.id, true, AttackMode::Ranged, CombatTarget::Unit(id));
         let b = defense(id, AttackMode::Ranged);
@@ -123,6 +162,44 @@ pub(in crate::combat) fn simulate(
             exchange.support_kill.get_or_insert(id);
         }
     }
+    (incoming, exchange)
+}
+
+pub(in crate::combat) fn simulate(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+    mut roll: impl FnMut() -> i32,
+) -> (CombatForecast, Exchange) {
+    let plane = state.units().get(plan.attacker).unwrap();
+    let def = rules.unit(plane.kind);
+    let (mut incoming, mut exchange) = support_exchange(
+        rules,
+        state,
+        runtime,
+        plane,
+        plan.target_plot,
+        plan.defense,
+        false,
+        &mut roll,
+    );
+    let strength = |id, attacking, method, target| {
+        strength::unit_strength_q8(
+            rules,
+            state,
+            runtime,
+            id,
+            attacking,
+            method,
+            Some(target),
+            position(rules, state, plane),
+            plan.target_plot,
+            strength::StrengthRole::Primary,
+        )
+    };
+    let defense = |id, method| strength(id, false, method, CombatTarget::Unit(plane.id));
+    let hit = |a, b, r| damage_q8(a, b, r, 100, 0);
     let primary = match plan.target {
         CombatTarget::Unit(id) => state.units().get(id),
         CombatTarget::City(_) => None,

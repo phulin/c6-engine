@@ -183,4 +183,4 @@ mod defense;
 pub use defense::Defense;
 pub(super) use defense::{anti_air_strength, choose_defense, support_bonus, target};
 mod strike;
-pub(super) use strike::simulate;
+pub(super) use strike::{Exchange, simulate, support_exchange};

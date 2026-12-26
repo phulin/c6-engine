@@ -125,15 +125,32 @@ pub(crate) fn declare(
     b: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    if eligible(w.state(), a, b).is_err() {
-        return;
-    }
-    let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
-    let cause = if minor {
+    let cause = if w
+        .state()
+        .players()
+        .get(b)
+        .is_some_and(|p| p.kind == PlayerKind::CityState)
+    {
         WarCause::Surprise
     } else {
         WarCause::Formal
     };
+    declare_with_cause(rules, ids, w, a, b, cause, events);
+}
+
+pub(crate) fn declare_with_cause(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    cause: WarCause,
+    events: &mut Vec<GameEvent>,
+) {
+    if eligible(w.state(), a, b).is_err() {
+        return;
+    }
+    let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
     begin(w, a, b, cause, events);
     if !minor {
         progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
