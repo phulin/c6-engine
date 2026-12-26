@@ -368,3 +368,98 @@ impl<'a> PlayerView<'a> {
         ))
     }
 }
+
+/// Public combat properties of an observed opponent. Never retain the unit
+/// reference or expose its orders, current movement, or formation links.
+#[derive(Clone, Copy, Debug)]
+pub struct VisibleThreat {
+    pub unit: VisibleUnit,
+    pub barbarian: bool,
+    pub reach: Option<u32>,
+    pub max_movement: c6_core::MovementPoints,
+}
+
+impl PlayerView<'_> {
+    pub fn visible_threat(&self, id: UnitId) -> Option<VisibleThreat> {
+        let u = self.state.units().get(id)?;
+        if !self.is_at_war(u.owner)
+            || !c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u)
+        {
+            return None;
+        }
+        let def = self.rules.unit(u.kind);
+        let reach = [AttackMode::Ranged, AttackMode::Bombard]
+            .into_iter()
+            .filter(|&m| def.supports_attack_mode(m))
+            .map(|m| combat::attack_range(self.rules, self.state, u, m))
+            .max();
+        Some(VisibleThreat {
+            unit: VisibleUnit {
+                id,
+                owner: u.owner,
+                kind: u.kind,
+                plot: u.plot,
+                hp: u.hp,
+            },
+            barbarian: self.state.players().get(u.owner)?.kind == PlayerKind::Barbarian,
+            reach,
+            max_movement: movement::max_movement(self.rules, self.state, id),
+        })
+    }
+
+    /// Simulate the reverse exchange at the current firing position.
+    /// This is a strength comparison, independent of remaining attacks,
+    /// movement, and whether the target can currently reach that position.
+    pub fn forecast_return(&self, unit: UnitId, opponent: UnitId) -> Option<CombatForecast> {
+        let ours = self.own_unit(unit)?;
+        let enemy = self.state.units().get(opponent)?;
+        let def = self.rules.unit(enemy.kind);
+        if !self.is_at_war(enemy.owner)
+            || !c6_sim::visibility::sees_unit(self.rules, self.state, self.player, enemy)
+            || def.domain == c6_rules::Domain::Air
+            || !def.is_combat()
+        {
+            return None;
+        }
+        let mode = [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
+            .into_iter()
+            .find(|&m| def.supports_attack_mode(m))?;
+        Some(combat::forecast_attack(
+            self.rules,
+            self.state,
+            self.runtime,
+            combat::AttackPlan {
+                defense: Default::default(),
+                attacker: opponent,
+                target: combat::CombatTarget::Unit(unit),
+                target_plot: ours.plot,
+                mode,
+            },
+        ))
+    }
+
+    pub fn owned_district_plots(&self) -> impl Iterator<Item = PlotId> + '_ {
+        self.owned_cities()
+            .flat_map(|(_, c)| c.districts.iter())
+            .filter_map(|&id| self.state.districts().get(id).map(|d| d.plot))
+    }
+
+    pub fn in_defensible_district(&self, unit: UnitId) -> bool {
+        self.own_unit(unit)
+            .and_then(|u| self.state.board().district(u.plot))
+            .and_then(|id| self.state.districts().get(id))
+            .is_some_and(|d| self.rules.district(d.kind).defensible)
+    }
+
+    pub fn visible_allied_district_plots(&self) -> impl Iterator<Item = PlotId> + '_ {
+        self.state
+            .diplomacy()
+            .allies(self.actor)
+            .filter_map(|(id, _)| self.state.players().get(id))
+            .flat_map(|p| p.cities.iter())
+            .filter_map(|&id| self.state.cities().get(id))
+            .flat_map(|c| c.districts.iter())
+            .filter_map(|&id| self.state.districts().get(id).map(|d| d.plot))
+            .filter(|&plot| self.is_visible(plot))
+    }
+}

@@ -1,0 +1,196 @@
+use super::*;
+use c6_ai::NpcDriver;
+use c6_state::District;
+
+const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
+
+fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
+    loop {
+        let cmd = npc_order(s, ai);
+        match cmd {
+            Command::Progression(_) | Command::City(CityOrder::SetProduction { .. }) => {
+                s.execute(C, cmd).unwrap();
+            }
+            _ => return cmd,
+        }
+    }
+}
+
+#[test]
+fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
+    let ids = stock_rules().1;
+    let (mut s, (city, fort, weak, other)) = scenario(MINOR, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        let center = w.state().board().district(plot(10)).unwrap();
+        let template = *w.state().districts().get(center).unwrap();
+        let fort = w.insert_district(District {
+            city,
+            kind: ids.encampment,
+            plot: plot(9),
+            hp: 100,
+            max_hp: 100,
+            outer_max_hp: 100,
+            outer_hp: 100,
+            ..template
+        });
+        w.edit_city(city, |c| {
+            c.outer_max_hp = 100;
+            c.outer_hp = 100
+        });
+        w.set_war(C, A, true);
+        let other = spawn(w, A, ids.warrior, 8);
+        let weak = spawn(w, A, ids.warrior, 11);
+        w.edit_unit(weak, |u| u.hp = 1);
+        w.set_active_player(C);
+        (city, fort, weak, other)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = ready(&mut s, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::CityStrike { city, target: weak })
+    );
+    s.execute(C, cmd).unwrap();
+    assert!(s.state().units().get(weak).is_none());
+    let cmd = npc_order(&s, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::DistrictStrike {
+            district: fort,
+            target: other
+        })
+    );
+    s.execute(C, cmd).unwrap();
+}
+
+#[test]
+fn siege_preference_is_locked_only_by_an_improving_strike() {
+    let ids = stock_rules().1;
+    for siege_first in [true, false] {
+        let (mut s, (city, target)) = scenario(MINOR, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 10);
+            w.edit_city(city, |c| {
+                c.outer_max_hp = 100;
+                c.outer_hp = 100
+            });
+            w.set_war(C, A, true);
+            let siege = spawn(w, A, ids.catapult, if siege_first { 8 } else { 12 });
+            let weak = spawn(w, A, ids.warrior, if siege_first { 12 } else { 8 });
+            w.edit_unit(weak, |u| u.hp = 1);
+            w.set_active_player(C);
+            (city, if siege_first { siege } else { weak })
+        });
+        let cmd = ready(&mut s, &mut NpcDriver::new());
+        assert_eq!(
+            cmd,
+            Command::Combat(CombatOrder::CityStrike { city, target })
+        );
+        s.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
+    let ids = stock_rules().1;
+    let (mut s, (siege, healthy)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        w.place_camp(plot(10), 1);
+        let hurt = spawn(w, C, ids.archer, 9);
+        w.edit_unit(hurt, |u| u.hp = 70);
+        let healthy = spawn(w, C, ids.archer, 11);
+        let siege = spawn(w, C, ids.catapult, 10);
+        for x in [8, 12] {
+            let id = spawn(w, A, ids.warrior, x);
+            w.edit_unit(id, |u| u.hp = 1);
+        }
+        (siege, healthy)
+    });
+    let mut ai = NpcDriver::new();
+    for (attacker, mode, x) in [
+        (siege, AttackMode::Bombard, 8),
+        (healthy, AttackMode::Ranged, 12),
+    ] {
+        let mut copy = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+        );
+        let cmd = npc_order(&s, &mut ai);
+        assert_eq!(cmd, npc_order(&s, &mut copy));
+        assert_eq!(
+            cmd,
+            Command::Combat(CombatOrder::Attack {
+                attacker,
+                mode,
+                plot: plot(x)
+            })
+        );
+        s.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn high_threat_precedes_capture_and_hidden_opponents_have_no_reverse_forecast() {
+    let ids = stock_rules().1;
+    let (mut s, (unit, hidden)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(10), 1);
+        let unit = spawn(w, C, ids.warrior, 10);
+        spawn(w, A, ids.builder, 9);
+        spawn(w, A, ids.warrior, 11);
+        w.set_active_player(C);
+        (unit, spawn(w, A, ids.warrior, 19))
+    });
+    let v = PlayerView::from_simulator(&s, C).unwrap();
+    assert!(v.visible_threat(hidden).is_none());
+    assert!(v.forecast_return(unit, hidden).is_none());
+    let cmd = npc_order(&s, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: AttackMode::Melee,
+            plot: plot(11)
+        })
+    );
+    s.execute(C, cmd).unwrap();
+}
+
+#[test]
+fn ordinary_targets_require_favorable_return_exchange_and_capture_uses_live_unit() {
+    let ids = stock_rules().1;
+    for civilian in [true, false] {
+        let (mut s, (unit, target)) = scenario(BARBS, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            w.set_active_player(C);
+            let unit = spawn(w, C, ids.warrior, 10);
+            let target = spawn(w, A, if civilian { ids.builder } else { ids.swordsman }, 11);
+            (unit, target)
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = npc_order(&s, &mut ai);
+        if civilian {
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: unit,
+                    mode: AttackMode::Melee,
+                    plot: plot(11)
+                })
+            );
+            s.execute(C, cmd).unwrap();
+            assert!(s.state().units().get(target).is_none());
+        } else {
+            let v = PlayerView::from_simulator(&s, C).unwrap();
+            let reply = v.forecast_return(unit, target).unwrap();
+            assert!(reply.defender_damage > reply.attacker_damage);
+            assert!(!matches!(cmd, Command::Combat(CombatOrder::Attack { .. })));
+        }
+    }
+}

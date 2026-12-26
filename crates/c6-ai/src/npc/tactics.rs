@@ -1,6 +1,8 @@
 //! One observed movement batch per activation. Re-evaluate attacks against
 //! the live view between orders, including after a unit changes position.
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
+mod attacks;
+pub(super) use attacks::defensive_strike;
 mod rampage;
 mod routes;
 use super::{NpcAiState, NpcOperation::*};
@@ -159,108 +161,7 @@ impl NpcAiState {
         {
             return command;
         }
-        let mut best = None;
-        let mut priority = i32::MIN;
-        for (id, u) in v.owned_units() {
-            if u.movement.is_zero() || self.activation.done.contains(&id) {
-                continue;
-            }
-            let def = v.rules().unit(u.kind);
-            if def.flags.can_improve
-                && let Some(&improvement) = v.legal_improvements(id).first()
-            {
-                self.activation.done.push(id);
-                return Command::Unit(UnitOrder::ImproveTile {
-                    builder: id,
-                    improvement,
-                });
-            }
-            let order = targets
-                .orders
-                .get(id.index())
-                .and_then(|&i| self.operations.get(i));
-            if !def.is_combat() || matches!(order, Some(Scout { .. })) {
-                continue;
-            }
-            if let Some(promotion) = v.iter_legal_promotions(id).next() {
-                self.activation.done.push(id);
-                return Command::Unit(UnitOrder::PromoteUnit {
-                    unit: id,
-                    promotion,
-                });
-            }
-            if let Some(RaidCity {
-                target_city, phase, ..
-            }) = order
-                && phase.pillages()
-                && def.bombard == 0
-                && u.escort.is_none()
-                && v.visible_owning_city(u.plot) == Some(*target_city)
-                && v.can_pillage(id)
-            {
-                self.activation.done.push(id);
-                return Command::Combat(CombatOrder::Pillage { unit: id });
-            }
-            if !targets.in_range(v, u) {
-                continue;
-            }
-            let eligible = |plan: &c6_sim::combat::AttackPlan| match order {
-                Some(DefendHome { home_plot, .. }) => {
-                    !matches!(plan.target, CombatTarget::City(_))
-                        && v.distance(*home_plot, plan.target_plot) <= 4
-                }
-                Some(RaidCity {
-                    phase, target_plot, ..
-                }) if matches!(plan.target, CombatTarget::City(_)) => {
-                    *target_plot == plan.target_plot
-                        && phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i)))
-                }
-                _ => true,
-            };
-            for attack in v.iter_attacks_matching(id, eligible) {
-                let f = attack.forecast;
-                let damage = f.defender_damage + f.wall_damage;
-                if damage <= 0 || f.attacker_damage >= i32::from(u.hp) {
-                    continue;
-                }
-                let melee = attack.mode == AttackMode::Melee;
-                let city = matches!(
-                    attack.target,
-                    CombatTarget::City(_) | CombatTarget::District(_)
-                );
-                let kill = (!city || melee) && f.defender_damage >= i32::from(attack.target_hp);
-                if !kill && melee && damage * 2 < f.attacker_damage {
-                    continue;
-                }
-                if let Some(DefendHome { home_plot, .. }) = order {
-                    // Do not abandon the garrison to chase a second threat.
-                    if melee
-                        && u.plot == *home_plot
-                        && kill
-                        && targets.enemies.iter().any(|other| {
-                            other.plot != attack.target_plot
-                                && v.rules().unit(other.kind).is_combat()
-                                && v.distance(*home_plot, other.plot) <= 2
-                        })
-                    {
-                        continue;
-                    }
-                }
-                // Resolve kills first. Soften targets with ranged fire before
-                // committing melee units, then use the updated HP next pass.
-                let score = 2000 * i32::from(kill) + 500 * i32::from(!melee) + damage * 2
-                    - f.attacker_damage;
-                if score > priority {
-                    priority = score;
-                    best = Some(Command::Combat(CombatOrder::Attack {
-                        attacker: id,
-                        mode: attack.mode,
-                        plot: attack.target_plot,
-                    }));
-                }
-            }
-        }
-        if let Some(command) = best {
+        if let Some(command) = self.choose_action(v, targets) {
             return command;
         }
         if !self.activation.planned {

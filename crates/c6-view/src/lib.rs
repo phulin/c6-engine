@@ -897,3 +897,4 @@ impl<'a> PlayerView<'a> {
 }
 
 mod tactics;
+pub use tactics::VisibleThreat;

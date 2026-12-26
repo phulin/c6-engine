@@ -131,8 +131,8 @@ impl NpcDriver {
                     return Command::City(CityOrder::SetProduction { city, item });
                 }
             }
-            // Fire walled city ranged strikes at any enemy in range.
-            if let Some(strike) = crate::defensive_strike(view) {
+            // Resolve city and district batteries before field actions.
+            if let Some(strike) = tactics::defensive_strike(view) {
                 return strike;
             }
         }

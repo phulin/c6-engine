@@ -568,3 +568,6 @@ fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
 
 #[path = "minors/levies.rs"]
 mod levies;
+
+#[path = "minors/attacks.rs"]
+mod attacks;
