@@ -65,7 +65,7 @@ const SEED: u8 = 6;
 
 struct Field {
     lead: Member,
-    escort: Option<Member>,
+    escort: super::profile::Escorts,
     component: Option<u32>,
     distance: Vec<u32>,
     next: Vec<u8>,

@@ -8,6 +8,7 @@ pub use grants::UnitGrants;
 mod archaeology;
 mod coast;
 mod disasters;
+pub mod escorts;
 mod espionage;
 mod player;
 mod structures;
@@ -224,43 +225,8 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn break_escort(&mut self, id: UnitId) {
-        if let Some(partner) = self.state.units.get(id).and_then(|u| u.escort) {
-            self.edit_unit(id, |u| u.escort = None);
-            self.edit_unit(partner, |u| u.escort = None);
-        }
-    }
-
-    pub fn link_escort(&mut self, first: UnitId, second: UnitId) {
-        let (Some(a), Some(b)) = (self.state.units.get(first), self.state.units.get(second)) else {
-            return;
-        };
-        if first == second
-            || a.owner != b.owner
-            || a.plot != b.plot
-            || a.escort.is_some()
-            || b.escort.is_some()
-        {
-            return;
-        }
-        // The formation spends movement from each member independently.
-        for (id, other) in [(first, second), (second, first)] {
-            self.edit_unit(id, |u| {
-                u.escort = Some(other);
-                u.standing_order = crate::StandingOrder::None;
-            });
-        }
-    }
-
     pub fn move_unit(&mut self, id: UnitId, to: PlotId) {
         self.break_escort(id);
-        self.move_one(id, to);
-    }
-
-    pub fn move_formation(&mut self, id: UnitId, to: PlotId) {
-        if let Some(partner) = self.state.units.get(id).and_then(|u| u.escort) {
-            self.move_one(partner, to);
-        }
         self.move_one(id, to);
     }
 

@@ -205,7 +205,7 @@ impl Query<'_> {
         self.allowance(a.plot, self.water(a.plot, a.embarked))
     }
     fn allowance(&self, plot: PlotId, water: bool) -> Mp {
-        let mut led = [false; 2];
+        let mut led = [false; super::profile::CAPACITY];
         for &(index, source) in &self.commanders {
             led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= 2);
         }
@@ -411,7 +411,12 @@ pub(super) fn run<const SINGLE: bool>(
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
     let commanders: Vec<_> = std::iter::once(u)
-        .chain(u.escort.and_then(|id| state.units().get(id)))
+        .chain(
+            state
+                .escort_group(u.id)
+                .others(u.id)
+                .filter_map(|id| state.units().get(id)),
+        )
         .enumerate()
         .flat_map(|(index, m)| {
             crate::progression::great_people::military::commanders(r, state, m)

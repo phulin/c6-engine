@@ -144,7 +144,7 @@ fn paititi_pays_the_origin_once_for_international_routes() {
 #[test]
 fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_formation_once() {
     let (r, ids) = stock_rules();
-    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+    let (mut sim, (guard, charge, troop, ram)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);
         for t in [ids.shipbuilding, r.ocean_tech.unwrap()] {
@@ -160,23 +160,29 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
         let charge = spawn(w, A, ids.builder, 4);
         w.edit_unit(charge, |u| u.embarked = true);
         w.link_escort(guard, charge);
-        (guard, charge)
+        let troop = spawn(w, A, ids.warrior, 4);
+        let ram = spawn(w, A, ids.battering_ram, 4);
+        for member in [troop, ram] {
+            w.edit_unit(member, |u| u.embarked = true);
+            w.link_escort(guard, member);
+        }
+        (guard, charge, troop, ram)
     });
     let calls = sim.state().rng().gameplay.call_count();
     sim.execute(
         A,
         Command::MoveUnit {
-            unit: guard,
+            unit: ram,
             to: plot(5),
         },
     )
     .unwrap();
     let s = sim.state();
     assert_eq!(s.rng().gameplay.call_count(), calls + 1);
-    for id in [guard, charge] {
+    for id in [guard, charge, troop, ram] {
         let u = s.units().get(id).unwrap();
         assert_eq!(u.plot, plot(13));
-        assert_eq!(u.embarked, id == charge);
+        assert_eq!(u.embarked, id != guard);
         assert_eq!(
             s.unit_grants(id).training.has(Training::MysteriousCurrents),
             id == guard

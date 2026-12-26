@@ -14,9 +14,10 @@ pub use bitset::{BitMask64, BitMask128, BitMask192, BitSet};
 pub use fixed::{MovementPoints, RouteTier, Yields};
 pub use hex::{Direction, HexCoord, HexGeometry};
 pub use ids::{
-    BeliefId, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind, EntityId, GovernmentKind,
-    ImprovementKind, NaturalWonderKind, PlayerId, PlotId, PolicyKind, ProjectKind, PromotionKind,
-    ReligionId, ResourceKind, TechKind, TradeRouteId, TribeId, UnitId, UnitKind, WonderKind,
+    BeliefId, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind, EntityId, EscortId,
+    GovernmentKind, ImprovementKind, NaturalWonderKind, PlayerId, PlotId, PolicyKind, ProjectKind,
+    PromotionKind, ReligionId, ResourceKind, TechKind, TradeRouteId, TribeId, UnitId, UnitKind,
+    WonderKind,
 };
 pub use rng::{Rng, RngStreams};
 pub use stock_rng::StockRng;

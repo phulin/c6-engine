@@ -34,10 +34,10 @@ pub(crate) fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
 
 pub(super) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
     let s = w.state();
-    let partner = s.units().get(id).unwrap().escort;
+    let group = s.escort_group(id);
     let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
     w.move_formation(id, to);
-    for member in [Some(id), partner].into_iter().flatten() {
+    for member in group.members() {
         w.edit_unit(member, |u| {
             u.embarked = water && r.unit(u.kind).domain == Domain::Land;
             u.fortified_turns = 0;
@@ -90,10 +90,13 @@ pub(crate) fn alternate(
     let owner = s.players().get(u.owner)?;
     let def = r.unit(u.kind);
     let member = Member::resolve(r, s, u).ok()?;
-    let escort = u
-        .escort
-        .and_then(|id| s.units().get(id))
-        .and_then(|other| Some((other, Member::resolve(r, s, other).ok()?)));
+    let mut escort = Vec::new();
+    if u.escort.is_some() {
+        for other in s.escort_group(u.id).others(u.id) {
+            let unit = s.units().get(other)?;
+            escort.push((unit, Member::resolve(r, s, unit).ok()?));
+        }
+    }
     let mut area = BitSet::new(b.plot_count());
     let mut seed = u.plot;
     if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
@@ -158,8 +161,8 @@ pub(crate) fn alternate(
             }
             if !admissible(r, s, u, &member, p)
                 || escort
-                    .as_ref()
-                    .is_some_and(|(other, m)| !admissible(r, s, other, m, p))
+                    .iter()
+                    .any(|(other, m)| !admissible(r, s, other, m, p))
             {
                 continue;
             }
@@ -239,17 +242,10 @@ pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot
     if !b.terrain(plot).is_water() || r.unit(u.kind).domain == Domain::Air {
         return;
     }
-    // The guard leads an escort regardless of which member issued the order.
-    if let Some(other) = u.escort.and_then(|i| s.units().get(i)) {
-        use c6_rules::FormationClass::{LandCombat, Naval};
-        match (r.unit(u.kind).formation, r.unit(other.kind).formation) {
-            (Naval, _)
-            | (
-                LandCombat,
-                c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support,
-            ) => {}
-            _ => return,
-        }
+    // UnitTeleport selects formation member zero, regardless of which
+    // member issued the order or how many combat units are present.
+    if s.escort_group(id).first() != id {
+        return;
     }
     let Ok(member) = Member::resolve(r, s, u) else {
         return;

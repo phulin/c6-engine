@@ -135,6 +135,7 @@ entity_id_u32!(
     CityId,
     DistrictId,
     UnitId,
+    EscortId,
     TradeRouteId,
     TribeId,
     ReligionId,

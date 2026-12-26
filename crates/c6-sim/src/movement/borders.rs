@@ -2,7 +2,7 @@
 use super::placement;
 use crate::modifiers::{EvalContext, has_flag};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain, FormationClass, RuleFlag, UnitClass, UnitDef};
+use c6_rules::{CompiledRules, Domain, RuleFlag, UnitClass, UnitDef};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
 fn enforces(r: &CompiledRules, s: &GameState, host: PlayerId) -> bool {
@@ -98,7 +98,7 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, zone: Exclusion) {
     }
     if def.flags.spy
         || def.flags.is_trader
-        || (u.escort.is_some() && def.formation != FormationClass::LandCombat)
+        || (u.escort.is_some() && s.escort_group(id).first() != id)
     {
         return;
     }

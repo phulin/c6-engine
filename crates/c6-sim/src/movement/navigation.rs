@@ -693,10 +693,9 @@ impl Navigation {
         let mut step = if dir == 6 {
             if embarked
                 || profile.lead.domain != Domain::Land
-                || profile.escort.is_some_and(|m| m.domain != Domain::Land)
-                || [Some(profile.lead), profile.escort]
-                    .into_iter()
-                    .flatten()
+                || profile.partners().any(|m| m.domain != Domain::Land)
+                || std::iter::once(profile.lead)
+                    .chain(profile.partners())
                     .any(|m| m.tunnel_blocked(self.guarded(i), self.sites[i].owner))
                 || self.occupants[i].blocks_tunnel(profile.formations)
             {

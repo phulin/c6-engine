@@ -151,7 +151,10 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
             s.units().get(guard).unwrap().plot,
             s.units().get(worker).unwrap().plot
         );
-        assert_eq!(s.units().get(guard).unwrap().escort, Some(worker));
+        assert_eq!(
+            s.escort_group(guard).members().collect::<Vec<_>>(),
+            [guard, worker]
+        );
         assert_eq!(s.units().get(trader).unwrap().plot, plot(13));
     }
 }

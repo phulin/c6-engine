@@ -632,7 +632,7 @@ pub struct Unit {
     #[serde(default)]
     pub exit_cost: MovementPoints,
     #[serde(default)]
-    pub escort: Option<UnitId>,
+    pub escort: Option<c6_core::EscortId>,
     pub has_moved: bool,
     pub attacks_remaining: u8,
     pub charges: u8,

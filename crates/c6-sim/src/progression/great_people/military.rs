@@ -39,7 +39,7 @@ pub(crate) fn commanders<'a>(
         (source.owner == owner
             && Some(person.class) == class
             && (era as u8).wrapping_sub(person.era as u8) <= 1)
-            .then_some((escort != Some(id)).then_some(source.plot))
+            .then_some((escort.is_none() || escort != source.escort).then_some(source.plot))
     })
 }
 

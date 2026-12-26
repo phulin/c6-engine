@@ -50,6 +50,11 @@ impl<'a> PlayerView<'a> {
         .is_ok()
     }
 
+    /// All members in formation order, including the selected unit.
+    pub fn formation_members(&self, unit: UnitId) -> Option<impl Iterator<Item = UnitId>> {
+        self.own_unit(unit)?;
+        Some(self.state.escort_group(unit).members())
+    }
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
         movement::can_escort(self.rules, self.state, self.actor, guard, charge)
     }

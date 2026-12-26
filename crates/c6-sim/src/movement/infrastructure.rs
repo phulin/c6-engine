@@ -165,7 +165,7 @@ pub(crate) fn crossing_from(
     }
     let cost = MovementPoints::from_whole(2) + u.exit_cost;
     let mut zoc = false;
-    for id in [Some(unit), u.escort].into_iter().flatten() {
+    for id in state.escort_group(unit).members() {
         let member = state.units().get(id).ok_or(MoveError::UnknownUnit)?;
         let def = rules.unit(member.kind);
         if def.domain != Domain::Land || u.embarked {

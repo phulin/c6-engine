@@ -2,6 +2,9 @@
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
 pub(crate) mod borders;
+mod escorts;
+pub use escorts::can_escort;
+pub(crate) use escorts::formation_cursor;
 mod frontier;
 mod jump;
 pub use jump::prepare_jump;
@@ -21,7 +24,7 @@ pub use tactics::{SpatialQueries, SpatialScratch};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, Domain, FormationClass, TargetKind};
+use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
 use c6_state::{GameState, StandingOrder, WorldMut};
 
 pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
@@ -72,47 +75,15 @@ fn formation_moves(
             water && r.unit(v.kind).domain == Domain::Land,
         )
     };
-    let own = moves(u);
-    let Some(partner) = u.escort.and_then(|id| s.units().get(id)) else {
-        return own;
-    };
-    let other = moves(partner);
-    let mut limit = own.min(other);
-    if shares_mobility(r, s, u) {
-        limit = own;
+    if u.escort.is_none() {
+        return moves(u);
     }
-    if shares_mobility(r, s, partner) {
-        limit = limit.max(other);
+    let mut budget = escorts::Budget::new();
+    for id in s.escort_group(u.id).members() {
+        let v = s.units().get(id).unwrap();
+        budget.add(moves(v), shares_mobility(r, s, v));
     }
-    limit
-}
-
-pub fn can_escort(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    guard: UnitId,
-    charge: UnitId,
-) -> bool {
-    let (Some(a), Some(b)) = (state.units().get(guard), state.units().get(charge)) else {
-        return false;
-    };
-    a.owner == actor
-        && b.owner == actor
-        && a.plot == b.plot
-        && a.escort.is_none()
-        && b.escort.is_none()
-        && rules.unit(b.kind).on_primary_layer()
-        && match (rules.unit(a.kind).formation, rules.unit(b.kind).formation) {
-            (
-                FormationClass::Naval,
-                FormationClass::LandCombat | FormationClass::Civilian | FormationClass::Support,
-            ) => true,
-            (FormationClass::LandCombat, FormationClass::Civilian | FormationClass::Support) => {
-                a.embarked == b.embarked
-            }
-            _ => false,
-        }
+    budget.get()
 }
 
 fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
@@ -206,7 +177,15 @@ pub fn is_in_enemy_zoc(
         return false;
     };
     let def = rules.unit(u.kind);
-    if def.flags.ignores_zoc {
+    if def.flags.ignores_zoc
+        || u.escort.is_some()
+            && state.escort_group(unit_id).others(unit_id).any(|id| {
+                rules
+                    .unit(state.units().get(id).unwrap().kind)
+                    .flags
+                    .ignores_zoc
+            })
+    {
         return false;
     }
     let domain = if next_embarked {
@@ -265,16 +244,16 @@ pub fn evaluate_step(
         } else {
             profile.embarked_at(edge.from)
         };
-        let mut step = profile.step(edge, start, allow_pass_through_friendly)?;
-        step.triggers_zoc = is_in_enemy_zoc(rules, state, runtime, u.id, to, step.next_embarked);
-        Ok::<_, MoveError>(step)
+        profile.step(edge, start, allow_pass_through_friendly)
     };
     let mut step = member(unit)?;
-    if let Some(id) = unit.escort {
-        let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
-        step.cost = step.cost.max(partner.cost);
-        step.triggers_zoc |= partner.triggers_zoc;
+    if unit.escort.is_some() {
+        for id in state.escort_group(unit_id).others(unit_id) {
+            let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
+            step.cost = step.cost.max(partner.cost);
+        }
     }
+    step.triggers_zoc = is_in_enemy_zoc(rules, state, runtime, unit_id, to, step.next_embarked);
     Ok(step)
 }
 
@@ -381,38 +360,6 @@ fn prepare_directed_step(
     prepare_from(rules, state, runtime, &cursor, to, swapping)
 }
 
-/// Movement orders use the group's budget. Unit actions and detaching use
-/// the individual budgets, even if a member has already reached zero.
-pub(crate) fn formation_cursor(
-    rules: &CompiledRules,
-    state: &GameState,
-    mut unit: c6_state::Unit,
-) -> Result<c6_state::Unit, MoveError> {
-    if let Some(id) = unit.escort {
-        let other = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
-        if other.escort != Some(unit.id) || other.plot != unit.plot {
-            return Err(MoveError::InvalidEscort);
-        }
-        unit.has_moved |= other.has_moved
-            || other.movement != other.movement_start
-            || unit.movement != unit.movement_start;
-        let shares = [
-            shares_mobility(rules, state, &unit),
-            shares_mobility(rules, state, other),
-        ];
-        let budget = |a: MovementPoints, b: MovementPoints| match shares {
-            [false, false] => a.min(b),
-            [true, false] => a,
-            [false, true] => b,
-            [true, true] => a.max(b),
-        };
-        unit.movement = budget(unit.movement, other.movement);
-        unit.movement_start = budget(unit.movement_start, other.movement_start);
-        unit.exit_cost = unit.exit_cost.max(other.exit_cost);
-    }
-    Ok(unit)
-}
-
 pub(crate) fn prepare_from(
     rules: &CompiledRules,
     state: &GameState,
@@ -517,10 +464,18 @@ pub fn apply_step(
 }
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
-    let partner = world.state().units().get(plan.unit).unwrap().escort;
+    let group = world.state().escort_group(plan.unit);
     world.move_formation(plan.unit, plan.to);
-    crate::visibility::scout_discoveries(rules, world, plan.unit);
-    let arrival = partner.map(|_| profile::TileNav::live(rules, world.state(), plan.to));
+    for id in group.members() {
+        crate::visibility::scout_discoveries(rules, world, id);
+    }
+    let arrival = world
+        .state()
+        .units()
+        .get(plan.unit)
+        .unwrap()
+        .escort
+        .map(|_| profile::TileNav::live(rules, world.state(), plan.to));
     let spend = |u: &mut c6_state::Unit| {
         if plan.triggers_zoc || plan.cost >= u.movement {
             u.movement = MovementPoints::ZERO;
@@ -536,7 +491,7 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
         u.exit_cost = plan.exit_cost;
     };
     world.edit_unit(plan.unit, spend);
-    if let Some(id) = partner {
+    for id in group.others(plan.unit) {
         world.edit_unit(id, |u| {
             spend(u);
             u.standing_order = StandingOrder::None;
@@ -544,7 +499,7 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
     }
 }
 
-/// A formation may be ordered through its civilian member. Both
+/// A formation may be ordered through its civilian member. All
 /// members enter the tile, but its improvement can trigger only once.
 pub(crate) fn activating_unit<'a>(
     rules: &CompiledRules,
@@ -552,12 +507,11 @@ pub(crate) fn activating_unit<'a>(
     id: UnitId,
 ) -> Option<&'a c6_state::Unit> {
     let u = state.units().get(id)?;
-    if rules.unit(u.kind).activates_on_entry() {
-        return Some(u);
-    }
-    state.units().get(u.escort?).filter(|v| {
-        v.plot == u.plot && v.owner == u.owner && rules.unit(v.kind).activates_on_entry()
-    })
+    state
+        .escort_group(id)
+        .members()
+        .filter_map(|id| state.units().get(id))
+        .find(|v| v.plot == u.plot && v.owner == u.owner && rules.unit(v.kind).activates_on_entry())
 }
 
 /// Checks whether a unit can end on `plot` with same-formation friendly stacking check.

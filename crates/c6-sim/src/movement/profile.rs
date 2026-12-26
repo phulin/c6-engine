@@ -372,16 +372,19 @@ pub(super) struct Edge {
     pub occupants: Occupants,
 }
 
-/// Resolve every rule lookup once for both members of a formation.
+pub(super) use c6_state::world_mut::escorts::CAPACITY;
+pub(super) type Escorts = [Option<Member>; CAPACITY - 1];
+
+/// Resolve rule lookups once for every member of a formation.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct UnitMoveProfile {
     pub lead: Member,
-    pub escort: Option<Member>,
+    pub escort: Escorts,
     pub formations: u8,
     pub zoc: bool,
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
-    allowances: [[[Mp; 2]; 3]; 2],
-    shares: [bool; 2],
+    allowances: [[[Mp; 2]; 3]; CAPACITY],
+    shares: [bool; CAPACITY],
 }
 
 impl UnitMoveProfile {
@@ -389,17 +392,20 @@ impl UnitMoveProfile {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
-        let mut allowances = [[[Mp::MAX; 2]; 3]; 2];
-        let mut escort = None;
-        let mut shares = [false; 2];
+        let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
+        let mut escort = [None; CAPACITY - 1];
+        let mut shares = [false; CAPACITY];
         let embarked_base = super::embarked_base(r, s, u.owner);
-        for (index, id) in [Some(u.id), u.escort].into_iter().flatten().enumerate() {
+        for (index, id) in std::iter::once(u.id)
+            .chain(s.escort_group(u.id).others(u.id))
+            .enumerate()
+        {
             let member = s.units().get(id)?;
             if id != u.id {
                 let other = Member::resolve(r, s, member).ok()?;
                 formations |= other.stack;
-                zoc |= !other.ignores_zoc;
-                escort = Some(other);
+                zoc &= !other.ignores_zoc;
+                escort[index - 1] = Some(other);
             }
             let base = r.unit(member.kind).base_movement as u32;
             let bonuses = modifiers::movement_bonuses(r, s, member);
@@ -426,24 +432,27 @@ impl UnitMoveProfile {
         })
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
-        self.commanded(territory, water, [false; 2])
+        self.commanded(territory, water, [false; CAPACITY])
     }
-    pub fn commanded(&self, territory: usize, water: bool, led: [bool; 2]) -> Mp {
+    pub fn commanded(&self, territory: usize, water: bool, led: [bool; CAPACITY]) -> Mp {
         let mp = |index: usize| {
             self.allowances[index][territory][water as usize]
                 .add_signed_whole(i32::from(led[index]))
         };
         let a = mp(0);
-        if self.escort.is_none() {
+        if self.escort[0].is_none() {
             return a;
         }
-        let b = mp(1);
-        match self.shares {
-            [false, false] => a.min(b),
-            [true, false] => a,
-            [false, true] => b,
-            [true, true] => a.max(b),
+        let mut budget = super::escorts::Budget::new();
+        budget.add(a, self.shares[0]);
+        for (i, _) in self.partners().enumerate() {
+            budget.add(mp(i + 1), self.shares[i + 1]);
         }
+        budget.get()
+    }
+    #[inline]
+    pub fn partners(&self) -> impl Iterator<Item = Member> {
+        self.escort.iter().copied().map_while(|x| x)
     }
     pub fn maximum(self) -> Mp {
         let land = self
@@ -461,7 +470,7 @@ impl UnitMoveProfile {
         let Ok(_) = self.lead.entry(edge, embarked, true) else {
             return false;
         };
-        self.escort.is_none_or(|partner| {
+        self.partners().all(|partner| {
             partner
                 .entry(edge, partner.embarked_at(edge.from), true)
                 .is_ok()
@@ -469,13 +478,13 @@ impl UnitMoveProfile {
     }
 
     pub fn naval_lead(&self) -> bool {
-        self.lead.domain == Domain::Sea && self.escort.is_some()
+        self.lead.domain == Domain::Sea && self.escort[0].is_some()
     }
 
     #[inline]
     pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
         let mut step = self.lead.step(edge, embarked, true).ok()?;
-        if let Some(partner) = self.escort {
+        for partner in self.partners() {
             let other = partner
                 .step(edge, partner.embarked_at(edge.from), true)
                 .ok()?;
