@@ -456,6 +456,22 @@ pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
     }
 }
 
+/// A formation may be ordered through its civilian member. Both
+/// members enter the tile, but its improvement can trigger only once.
+pub(crate) fn activating_unit<'a>(
+    rules: &CompiledRules,
+    state: &'a GameState,
+    id: UnitId,
+) -> Option<&'a c6_state::Unit> {
+    let u = state.units().get(id)?;
+    if rules.unit(u.kind).activates_on_entry() {
+        return Some(u);
+    }
+    state.units().get(u.escort?).filter(|v| {
+        v.plot == u.plot && v.owner == u.owner && rules.unit(v.kind).activates_on_entry()
+    })
+}
+
 fn collect_plot_rewards(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -463,22 +479,22 @@ fn collect_plot_rewards(
     actor: PlayerId,
     outcome: &mut StepOutcome,
 ) {
-    // Clear barbarian camp if entered by a non-barbarian unit.
-    let is_barb = modifiers::is_barbarian_player(world.state(), actor);
-    if !is_barb && world.state().board().has_camp(plan.to) {
-        if world.remove_camp(plan.to) {
-            crate::progression::boosts::reward_camp(rules, world, actor, plan.unit);
-            outcome.cleared_camp = true;
-        }
+    outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
+    if !world.state().board().has_village(plan.to) {
+        return;
     }
+    let Some(unit) = activating_unit(rules, world.state(), plan.unit) else {
+        return;
+    };
 
+    let unit = unit.id;
     // Claim tribal village if entered by a major player.
     let is_major = world
         .state()
         .players()
         .get(actor)
         .is_some_and(|p| p.kind == c6_state::PlayerKind::Major);
-    if is_major && world.state().board().has_village(plan.to) {
+    if is_major {
         if world.take_village(plan.to) {
             outcome.claimed_village = true;
             // Deterministic village reward (gold/faith/XP/heal).
@@ -495,7 +511,7 @@ fn collect_plot_rewards(
                     }
                 }
                 2 => {
-                    world.edit_unit(plan.unit, |u| {
+                    world.edit_unit(unit, |u| {
                         u.xp = u.xp.saturating_add(20);
                         u.hp = (u.hp + 20).min(c6_state::Unit::MAX_HP);
                     });

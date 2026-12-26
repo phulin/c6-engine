@@ -60,14 +60,17 @@ pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: 
     }
 }
 
-pub(crate) fn camp(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, unit: UnitId) {
-    let plot = w.state().units().get(unit).unwrap().plot;
-    apply(
-        rules,
-        w,
-        EvalContext::for_unit(owner, unit, plot),
-        Event::Camp(unit),
-    );
+pub(crate) fn camp(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: c6_core::PlotId,
+    unit: Option<UnitId>,
+) {
+    let mut ctx = EvalContext::for_player(owner);
+    ctx.plot = Some(plot);
+    ctx.unit = unit;
+    apply(rules, w, ctx, Event::Camp(unit));
 }
 
 #[derive(Clone, Copy)]
@@ -75,7 +78,7 @@ enum Event {
     Start,
     Found(CityId, bool),
     Kill(UnitId, i32),
-    Camp(UnitId),
+    Camp(Option<UnitId>),
 }
 
 fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
@@ -111,7 +114,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(_)) => {}
             (Event::Kill(unit, _), Grant::HealOnKill(amount))
-            | (Event::Camp(unit), Grant::CampHeal(amount)) => {
+            | (Event::Camp(Some(unit)), Grant::CampHeal(amount)) => {
                 w.edit_unit(unit, |u| {
                     u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
                 });
@@ -122,6 +125,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Kill(_, strength), Grant::KillFaithPercent(pct)) => {
                 w.player_mut(owner).unwrap().faith += i64::from(strength * pct);
             }
+            (Event::Camp(None), Grant::CampHeal(_)) => {}
             (Event::Camp(_), Grant::CampFaith(n)) => {
                 w.player_mut(owner).unwrap().faith += i64::from(n) * 100
             }

@@ -1,5 +1,5 @@
 //! Barbarian world mechanics. Tactical orders are issued by c6-ai.
-use c6_core::{BitMask128, PlayerId};
+use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
 use c6_state::{PlayerKind, WorldMut};
 
@@ -42,6 +42,66 @@ pub(crate) fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor:
         p.techs = techs;
         p.civics = civics;
     }
+}
+
+pub(crate) fn annex_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
+    if world.state().board().has_camp(plot)
+        && let Some(owner) = world.state().board().owner(plot)
+    {
+        disperse(rules, world, owner, plot, None);
+    }
+}
+
+pub(crate) fn enter_camp(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    plot: PlotId,
+    id: UnitId,
+) -> bool {
+    if !world.state().board().has_camp(plot) {
+        return false;
+    }
+    let Some(unit) = crate::movement::activating_unit(rules, world.state(), id) else {
+        return false;
+    };
+    disperse(rules, world, unit.owner, plot, Some(unit.id))
+}
+
+/// XP2 UnitActivateImprovement has separate unit and annexation paths.
+/// Only a clearing unit earns the destruction moment and the inspiration.
+fn disperse(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plot: PlotId,
+    unit: Option<UnitId>,
+) -> bool {
+    use crate::progression::{ages, boost_civic};
+    let Some(p) = world.state().players().get(actor) else {
+        return false;
+    };
+    if p.kind == PlayerKind::Barbarian {
+        return false;
+    }
+    let human = if p.kind == PlayerKind::Major {
+        p.human_difficulty
+    } else {
+        None
+    };
+    if !world.remove_camp(plot) {
+        return false;
+    }
+    if let Some(mut p) = world.player_mut(actor) {
+        p.gold += 100 * c6_rules::barbarians::dispersal_gold(human);
+    }
+    crate::traits::camp(rules, world, actor, plot, unit);
+    if unit.is_some() {
+        ages::record_with_rules(rules, world, actor, ages::Moment::Camp { plot });
+        if let Some(civic) = rules.camp_inspiration {
+            boost_civic(rules, world, actor, civic);
+        }
+    }
+    true
 }
 
 #[cfg(test)]

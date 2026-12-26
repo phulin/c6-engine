@@ -127,6 +127,9 @@ pub struct Player {
     pub id: PlayerId,
     pub name: String,
     pub kind: PlayerKind,
+    /// None for computer-controlled seats, including default self-play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human_difficulty: Option<c6_rules::Difficulty>,
     pub alive: bool,
     pub capital: CityId,
     pub original_capital: CityId,
@@ -226,6 +229,7 @@ impl Player {
             id,
             name,
             kind,
+            human_difficulty: None,
             alive: true,
             capital: CityId::NONE,
             original_capital: CityId::NONE,

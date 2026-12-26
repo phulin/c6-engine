@@ -59,9 +59,7 @@ pub fn apply_found_city(
     name: String,
 ) -> CityId {
     world.remove_unit(settler_id);
-    // Clear any tribal village or barbarian camp on the founded plot.
     world.take_village(plot);
-    world.remove_camp(plot);
 
     let is_first_city = world
         .state()
@@ -72,7 +70,8 @@ pub fn apply_found_city(
     // Claim center + unowned ring-1 plots.
     let mut territory = Vec::with_capacity(7);
     territory.push(plot);
-    for n in world.state().board().geometry().neighbors_raw(plot) {
+    let adjacent = world.state().board().geometry().neighbors_raw(plot);
+    for n in adjacent {
         if let Some(np) = n.into_option()
             && world.state().board().owner(np).is_none()
         {
@@ -113,6 +112,13 @@ pub fn apply_found_city(
         luxury_amenities: 0,
         religion_pressure: Vec::new(),
     });
+
+    for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
+        if world.state().board().city_owner(claimed) == Some(city_id) {
+            crate::world::barbarians::annex_camp(rules, world, claimed);
+        }
+    }
+    crate::world::barbarians::annex_camp(rules, world, plot);
 
     // Install City Center district & Ancient Road under city.
     world.set_route(plot, c6_core::RouteTier::Ancient);

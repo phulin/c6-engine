@@ -69,6 +69,7 @@ pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
             crate::economy::reassign_citizens(rules, w, old);
         }
         w.claim_plot_for_city(city, p);
+        crate::world::barbarians::annex_camp(rules, w, p);
     }
     crate::economy::reassign_citizens(rules, w, city);
 }

@@ -18,6 +18,21 @@ use c6_core::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Stock Difficulties collection order, used by LinearScaleFromDefaultHandicap.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Difficulty {
+    Settler,
+    Chieftain,
+    Warlord,
+    #[default]
+    Prince,
+    King,
+    Emperor,
+    Immortal,
+    Deity,
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Age {
@@ -454,6 +469,12 @@ pub struct UnitDef {
 }
 
 impl UnitDef {
+    /// UnitActivateImprovement excludes trade units and CLASS_RELIGIOUS_ALL.
+    /// Great Prophets belong to the civilian class, outside this tag.
+    pub fn activates_on_entry(&self) -> bool {
+        !self.flags.is_trader && self.class != UnitClass::Religious
+    }
+
     /// Static eligibility. Player unlocks and city requirements are checked at selection time.
     #[inline]
     pub fn trainable(&self) -> bool {

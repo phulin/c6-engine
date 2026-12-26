@@ -875,17 +875,12 @@ pub fn apply_unit_attack(
                 });
                 if !remaining_enemy && world.state().city_at_plot(plan.target_plot).is_none() {
                     world.move_unit(plan.attacker, plan.target_plot);
-                    if !modifiers::is_barbarian_player(world.state(), attacker_owner)
-                        && world.state().board().has_camp(plan.target_plot)
-                        && world.remove_camp(plan.target_plot)
-                    {
-                        crate::progression::boosts::reward_camp(
-                            rules,
-                            world,
-                            attacker_owner,
-                            plan.attacker,
-                        );
-                    }
+                    crate::world::barbarians::enter_camp(
+                        rules,
+                        world,
+                        plan.target_plot,
+                        plan.attacker,
+                    );
                 }
             }
         }

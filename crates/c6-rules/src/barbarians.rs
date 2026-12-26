@@ -35,3 +35,10 @@ impl ResearchSharing {
         ((living_majors * BARBARIAN_TECH_PERCENT + 50) / 100).max(1)
     }
 }
+
+/// Standard speed. Improvements.DispersalGold plus the human major
+/// leader modifier BARBARIAN_CAMP_GOLD_SCALING.
+pub fn dispersal_gold(human: Option<crate::Difficulty>) -> i64 {
+    let steps = human.unwrap_or_default() as i64 - crate::Difficulty::Prince as i64;
+    50 - 5 * steps
+}

@@ -17,23 +17,6 @@ pub fn on_city_founded(
     }
 }
 
-/// Movement, queued movement and a melee advance all clear the same world object.
-pub(crate) fn reward_camp(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    unit: c6_core::UnitId,
-) {
-    world.player_mut(actor).unwrap().gold += 4000;
-    if let Some(plot) = world.state().units().get(unit).map(|u| u.plot) {
-        super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Camp { plot });
-    }
-    crate::traits::camp(rules, world, actor, unit);
-    if let Some(civic) = rules.camp_inspiration {
-        boost_civic(rules, world, actor, civic);
-    }
-}
-
 pub fn on_camp_cleared(
     rules: &CompiledRules,
     ids: StockIds,
