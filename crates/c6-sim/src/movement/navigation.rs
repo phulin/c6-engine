@@ -39,8 +39,8 @@ pub(crate) struct Navigation {
     occupants: Vec<Occupants>,
     land_zoc: BitSet,
     sea_zoc: BitSet,
-    land: Vec<u32>,
-    sea: Vec<u32>,
+    land: Components,
+    sea: Components,
     pending: Vec<PlotId>,
     seen: BitSet,
     entrances: Vec<PlotId>,
@@ -52,27 +52,56 @@ pub(crate) struct Navigation {
     land_span: Vec<u32>,
 }
 
-fn components(
-    geom: &HexGeometry,
-    tiles: &[TileNav],
-    labels: &mut Vec<u32>,
-    stack: &mut Vec<PlotId>,
-    pass: fn(TileNav) -> bool,
-) {
-    labels.clear();
-    labels.resize(tiles.len(), 0);
-    for (i, &t) in tiles.iter().enumerate() {
-        if labels[i] != 0 || !pass(t) {
-            continue;
+/// Zero labels identify exactly the impassable tiles. Validate those bits
+/// against the new observer's terrain before reusing a previous flood fill.
+#[derive(Clone, Debug, Default)]
+struct Components {
+    labels: Vec<u32>,
+    shape: Option<(u16, u16, bool)>,
+    valid: bool,
+}
+
+impl Components {
+    fn invalidate(&mut self) {
+        self.valid = false;
+    }
+
+    fn current(&self) -> &[u32] {
+        if self.valid { &self.labels } else { &[] }
+    }
+
+    fn prepare(
+        &mut self,
+        geom: &HexGeometry,
+        tiles: &[TileNav],
+        stack: &mut Vec<PlotId>,
+        pass: impl Fn(TileNav) -> bool,
+    ) {
+        let shape = (geom.width(), geom.height(), geom.wrap_x());
+        self.valid = true;
+        let labels = &mut self.labels;
+        if self.shape == Some(shape)
+            && labels.len() == tiles.len()
+            && labels.iter().zip(tiles).all(|(&l, &t)| (l != 0) == pass(t))
+        {
+            return;
         }
-        let label = i as u32 + 1;
-        labels[i] = label;
-        stack.push(PlotId::from_index(i));
-        while let Some(p) = stack.pop() {
-            for n in geom.neighbors_raw(p) {
-                if n.is_some() && labels[n.index()] == 0 && pass(tiles[n.index()]) {
-                    labels[n.index()] = label;
-                    stack.push(n);
+        self.shape = Some(shape);
+        labels.clear();
+        labels.resize(tiles.len(), 0);
+        for (i, &t) in tiles.iter().enumerate() {
+            if labels[i] != 0 || !pass(t) {
+                continue;
+            }
+            let label = i as u32 + 1;
+            labels[i] = label;
+            stack.push(PlotId::from_index(i));
+            while let Some(p) = stack.pop() {
+                for n in geom.neighbors_raw(p) {
+                    if n.is_some() && labels[n.index()] == 0 && pass(tiles[n.index()]) {
+                        labels[n.index()] = label;
+                        stack.push(n);
+                    }
                 }
             }
         }
@@ -96,18 +125,19 @@ impl Navigation {
         fresh
             .prepare(r, s, actor, view)
             .ok_or("missing navigation observer")?;
-        if !self.land.is_empty() {
+        if self.land.valid {
             fresh.label_land(s.board().geometry());
         }
-        if !self.sea.is_empty() {
+        if self.sea.valid {
             fresh.label_sea(s.board().geometry());
         }
         if self.tiles != fresh.tiles
             || self.sites != fresh.sites
             || self.sources != fresh.sources
             || (self.actor.is_some()
-                && (self.land != fresh.land || self.land_span != fresh.land_span))
-            || self.sea != fresh.sea
+                && (self.land.current() != fresh.land.current()
+                    || self.land_span != fresh.land_span))
+            || self.sea.current() != fresh.sea.current()
             || self.terrain_min != fresh.terrain_min
         {
             return Err("terrain or connected components drifted".into());
@@ -158,15 +188,15 @@ impl Navigation {
             _ => {}
         }
     }
-    /// Retain allocation capacity only. In particular a sparse observer
+    /// Invalidate all observations. In particular a sparse observer
     /// must never inherit a tile or site from the previous observer.
     pub(super) fn clear_observations(&mut self) {
         self.view = None;
         self.actor = None;
         self.tiles.clear();
         self.sites.clear();
-        self.land.clear();
-        self.sea.clear();
+        self.land.invalidate();
+        self.sea.invalidate();
         self.land_span.clear();
     }
 
@@ -238,8 +268,9 @@ impl Navigation {
                 }
             }
             if topology {
-                self.land.clear();
-                self.sea.clear();
+                self.land.invalidate();
+                self.land_span.clear();
+                self.sea.invalidate();
             }
             self.view = Some(view);
             self.actor = None;
@@ -249,7 +280,7 @@ impl Navigation {
         }
         // Portal destinations depend on the observer and border access.
         if !self.portals.is_empty() {
-            self.land.clear();
+            self.land.invalidate();
             self.land_span.clear();
         }
         self.max_span = 0;
@@ -333,7 +364,7 @@ impl Navigation {
             }
         }
         if tunnels {
-            self.land.clear();
+            self.land.invalidate();
             self.connect_tunnels(g, &observer.unwrap_or(s.players().get(actor)?).discovered);
         } else {
             self.portals.clear();
@@ -405,16 +436,14 @@ impl Navigation {
     }
     // Reach and frontier queries never need a full-map flood fill.
     fn label_land(&mut self, g: &HexGeometry) {
-        components(
-            g,
-            &self.tiles,
-            &mut self.land,
-            &mut self.pending,
-            TileNav::land,
-        );
+        self.land
+            .prepare(g, &self.tiles, &mut self.pending, TileNav::land);
         if self.max_span == 0 {
             return;
         }
+        // Portal merges are actor-specific. Never reuse merged labels as
+        // the ordinary terrain partition, even with identical passability.
+        self.land.shape = None;
         // Weak connectivity is conservative for directed exits. A one-way
         // link may permit a search but must never reject a legal route.
         fn root(parent: &mut [u32], mut x: u32) -> u32 {
@@ -427,21 +456,21 @@ impl Navigation {
         }
         let mut parent: Vec<u32> = (0..=self.tiles.len() as u32).collect();
         for (i, exits) in self.portals.iter().enumerate() {
-            if self.land[i] == 0 {
+            if self.land.labels[i] == 0 {
                 continue;
             }
             for p in exits {
-                let a = root(&mut parent, self.land[i]);
-                let b = root(&mut parent, self.land[p.index()]);
+                let a = root(&mut parent, self.land.labels[i]);
+                let b = root(&mut parent, self.land.labels[p.index()]);
                 parent[a.max(b) as usize] = a.min(b);
             }
         }
-        for label in &mut self.land {
+        for label in &mut self.land.labels {
             *label = root(&mut parent, *label);
         }
         self.land_span.resize(parent.len(), 0);
         for (i, exits) in self.portals.iter().enumerate() {
-            let span = &mut self.land_span[self.land[i] as usize];
+            let span = &mut self.land_span[self.land.labels[i] as usize];
             for &p in exits {
                 *span = (*span).max(g.distance(PlotId::from_index(i), p));
             }
@@ -454,12 +483,14 @@ impl Navigation {
         if self.max_span == 0 || profile.lead.domain != Domain::Land {
             return self.terrain_min;
         }
-        let span =
-            if profile.lead.can_embark || self.land.is_empty() || self.land[start.index()] == 0 {
-                self.max_span
-            } else {
-                self.land_span[self.land[start.index()] as usize]
-            };
+        let span = if profile.lead.can_embark
+            || !self.land.valid
+            || self.land.labels[start.index()] == 0
+        {
+            self.max_span
+        } else {
+            self.land_span[self.land.labels[start.index()] as usize]
+        };
         if span == 0 {
             self.terrain_min
         } else {
@@ -467,13 +498,8 @@ impl Navigation {
         }
     }
     fn label_sea(&mut self, g: &HexGeometry) {
-        components(
-            g,
-            &self.tiles,
-            &mut self.sea,
-            &mut self.pending,
-            TileNav::sea,
-        );
+        self.sea
+            .prepare(g, &self.tiles, &mut self.pending, TileNav::sea);
     }
     pub(super) fn connected(
         &mut self,
@@ -485,19 +511,19 @@ impl Navigation {
         let components = match profile.lead.domain {
             Domain::Air => return false,
             Domain::Sea => {
-                if self.sea.is_empty() {
+                if !self.sea.valid {
                     self.label_sea(g);
                 }
-                &self.sea
+                self.sea.current()
             }
             Domain::Land if profile.lead.can_embark => {
                 return !self.tiles[to.index()].blocked();
             }
             Domain::Land => {
-                if self.land.is_empty() {
+                if !self.land.valid {
                     self.label_land(g);
                 }
-                &self.land
+                self.land.current()
             }
         };
         let start = components[from.index()];
@@ -604,5 +630,36 @@ pub(super) fn observed_tile(
         remembered(r, &viewer.remembered[p.index()]).0
     } else {
         TileNav::unknown()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reuse_requires_the_same_shape_wrapping_and_passable_tiles() {
+        let mut c = Components::default();
+        let floor = TileNav::unexplored(Domain::Land);
+        let mut tiles = [TileNav::unknown(); 12];
+        tiles[0] = floor;
+        tiles[3] = floor;
+        let mut pending = Vec::new();
+        let mut connected = |width, height, wrap, tiles: &[TileNav]| {
+            let g = HexGeometry::new(width, height, wrap);
+            c.invalidate();
+            assert!(c.current().is_empty());
+            c.prepare(&g, tiles, &mut pending, TileNav::land);
+            c.current()[0] == c.current()[3]
+        };
+        assert!(!connected(4, 3, false, &tiles));
+        assert!(connected(4, 3, true, &tiles));
+        assert!(connected(4, 3, true, &tiles));
+        assert!(!connected(6, 2, true, &tiles));
+        tiles[1] = floor;
+        tiles[2] = floor;
+        assert!(connected(6, 2, true, &tiles));
+        tiles[1] = TileNav::unknown();
+        assert!(!connected(6, 2, true, &tiles));
     }
 }
