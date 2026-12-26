@@ -270,22 +270,44 @@ pub(super) fn settle(
         match term.settlement {
             CitySettlement::Cede => cede(w, id),
             CitySettlement::Return => {
-                let city = w.state().cities().get(id).unwrap();
-                let ledger = city.occupation_grievances.clone();
-                let loyalty = city.loyalty_q8();
-                ownership::transfer(rules, w, id, former_owner, 100);
-                w.edit_city(id, |c| c.set_loyalty_q8(loyalty));
-                crate::movement::borders::transferred(rules, w, id, false);
-                economy::reassign_citizens(rules, w, id);
-                for (observer, amount) in ledger {
-                    if w.state().players().get(observer).is_some_and(|p| p.alive)
-                        && w.state().diplomacy().has_met(observer, term.occupier)
-                    {
-                        forgive(w, term.occupier, observer, amount);
-                    }
-                }
+                exchange(rules, w, id, term.occupier, former_owner);
             }
         }
         events.push(GameEvent::CitySettled { term, former_owner });
+    }
+}
+
+pub(super) fn exchange(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: c6_core::CityId,
+    from: PlayerId,
+    to: PlayerId,
+) {
+    let city = w.state().cities().get(id).unwrap();
+    // A transfer by the founder who also held the city before any
+    // occupation needs no decision. Otherwise the recipient may choose
+    // liberation, including on a later activation.
+    let decision =
+        city.original_owner != from || city.owner_before_occupation.unwrap_or(from) != from;
+    let ledger = city.occupation_grievances.clone();
+    let loyalty = city.loyalty_q8();
+    ownership::transfer(rules, w, id, to, 100);
+    w.edit_city(id, |c| {
+        c.set_loyalty_q8(loyalty);
+        c.owner_before_occupation = Some(to);
+        c.identity.gifted_from = decision.then_some(from);
+    });
+    if decision && w.state().active_player() == to {
+        ownership::queue_accession(w, to);
+    }
+    crate::movement::borders::transferred(rules, w, id, false);
+    economy::reassign_citizens(rules, w, id);
+    for (observer, amount) in ledger {
+        if w.state().players().get(observer).is_some_and(|p| p.alive)
+            && w.state().diplomacy().has_met(observer, from)
+        {
+            forgive(w, from, observer, amount);
+        }
     }
 }

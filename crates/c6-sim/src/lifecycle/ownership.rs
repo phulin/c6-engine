@@ -171,11 +171,7 @@ pub(crate) fn resolve(
     choice: CaptureDisposition,
 ) {
     let actor = world.state().active_player();
-    let cultural = world
-        .state()
-        .cities()
-        .get(city)
-        .is_some_and(|c| c.identity.rebelled_from.is_some());
+    let identity = &world.state().cities().get(city).unwrap().identity;
     match choice {
         CaptureDisposition::Reject => {
             if let Some(free) = free_player(rules, ids, world) {
@@ -186,8 +182,15 @@ pub(crate) fn resolve(
                 change_allegiance(rules, world, city, free);
             }
         }
-        CaptureDisposition::Keep if cultural => {
-            world.edit_city(city, |c| c.identity.rebelled_from = None)
+        // Keeping a gift or accession never imposes occupation or
+        // triggers capture grievances.
+        CaptureDisposition::Keep
+            if identity.rebelled_from.is_some() || identity.gifted_from.is_some() =>
+        {
+            world.edit_city(city, |c| {
+                c.identity.rebelled_from = None;
+                c.identity.gifted_from = None;
+            })
         }
         CaptureDisposition::Keep => {
             let s = world.state();
@@ -232,7 +235,7 @@ pub(crate) fn resolve(
     queue_accession(world, actor);
 }
 
-/// Cultural transfers can happen during another player's activation.
+/// Cultural transfers and gifts may arrive during another player's activation.
 /// Present the decisions in city order when the recipient gets control.
 pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     let state = world.state();
@@ -243,7 +246,8 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     if let Some(pending) = p.cities.iter().find_map(|&city| {
-        let previous_owner = state.cities().get(city)?.identity.rebelled_from?;
+        let identity = &state.cities().get(city)?.identity;
+        let previous_owner = identity.rebelled_from.or(identity.gifted_from)?;
         Some(c6_state::PendingCapture {
             city,
             previous_owner,

@@ -37,6 +37,28 @@ pub struct Work {
     pub movable_on: u32,
 }
 
+/// A proposal follows a particular work even when its owner changes venues.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkIdentity {
+    Authored(c6_rules::works::WorkId),
+    Relic(u8),
+    Artifact { site: c6_core::PlotId, turn: u32 },
+}
+impl Work {
+    pub fn identity(&self) -> Option<WorkIdentity> {
+        if let Some(a) = self.authorship {
+            return Some(WorkIdentity::Authored(a.id));
+        }
+        if let Some(r) = self.relic {
+            return Some(WorkIdentity::Relic(r));
+        }
+        self.artifact.map(|a| WorkIdentity::Artifact {
+            site: a.site.plot,
+            turn: a.turn,
+        })
+    }
+}
+
 type Points = [i32; GreatPersonClass::COUNT];
 
 fn read<'de, D: serde::Deserializer<'de>>(de: D, default: i32) -> Result<Points, D::Error> {

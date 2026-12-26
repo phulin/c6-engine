@@ -26,6 +26,7 @@ pub enum Status {
 }
 
 pub(crate) struct Plan {
+    assets: super::assets::Plan,
     status: Status,
     deal: Deal,
     index: Option<usize>,
@@ -37,6 +38,7 @@ fn check_payment(
     state: &GameState,
     from: PlayerId,
     to: PlayerId,
+    terms: &Terms,
     payment: &Payment,
     check_balance: bool,
 ) -> Result<(), &'static str> {
@@ -54,8 +56,11 @@ fn check_payment(
     if !payment.luxuries.is_empty() {
         // Only validate a partner's private balance at acceptance. An offer
         // cannot be used to inspect another player's unrevealed resources.
-        let mut inventory =
-            check_balance.then(|| crate::economy::luxuries::inventory(rules, state, payer));
+        let mut inventory = check_balance.then(|| {
+            crate::economy::luxuries::inventory_from(rules, state, payer, |id| {
+                !super::assets::attached(terms, id)
+            })
+        });
         for &(k, n) in &payment.luxuries {
             if n == 0
                 || rules
@@ -105,12 +110,13 @@ pub(crate) fn prepare(
     order: Order,
 ) -> Result<Plan, &'static str> {
     let deals = state.diplomacy().deals();
-    let plan = match order {
+    let mut plan = match order {
         Order::Offer { to, terms } => {
             if deals.iter().any(|d| !d.active && d.between(actor, to)) {
                 return Err("already negotiating");
             }
             Plan {
+                assets: Default::default(),
                 status: Status::Proposed,
                 index: None,
                 deal: Deal {
@@ -139,12 +145,14 @@ pub(crate) fn prepare(
             let deal = deal.clone();
             if status != Status::Accepted {
                 return Ok(Plan {
+                    assets: Default::default(),
                     status,
                     deal,
                     index: Some(i),
                 });
             }
             Plan {
+                assets: Default::default(),
                 status,
                 deal,
                 index: Some(i),
@@ -221,16 +229,18 @@ pub(crate) fn prepare(
             }
         }
     }
-    check_payment(rules, ids, state, from, to, &terms.give, true)?;
+    check_payment(rules, ids, state, from, to, terms, &terms.give, true)?;
     check_payment(
         rules,
         ids,
         state,
         to,
         from,
+        terms,
         &terms.request,
         plan.status == Status::Accepted,
     )?;
+    plan.assets = super::assets::Plan::prepare(rules, state, &plan.deal)?;
     Ok(plan)
 }
 
@@ -260,8 +270,11 @@ pub(crate) fn apply(
     if plan.status == Status::Proposed {
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
-        if let Some(items) = d.terms.peace.take() {
+        if d.terms.peace.is_some() {
             super::war::peace(rules, world, from, to, events);
+        }
+        plan.assets.apply(rules, ids, world, &mut d, events);
+        if let Some(items) = d.terms.peace.take() {
             super::conquest::settle(rules, world, from, to, &items, events);
         }
         let t = &d.terms;

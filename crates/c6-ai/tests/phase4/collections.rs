@@ -10,7 +10,7 @@ use c6_state::{
     works::{Slot, Work},
 };
 
-fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> BuildingKind {
+pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> BuildingKind {
     let r = stock_rules().0;
     let b = r.buildings.iter().find(|b| b.key == key).unwrap();
     w.insert_district(c6_state::District {

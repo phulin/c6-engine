@@ -279,10 +279,13 @@ fn accepts(
         && collection(r, slot.venue).accepts(slot.index, kind, art)
 }
 
+pub(crate) fn compatible(r: &CompiledRules, s: &GameState, c: &City, slot: Slot, w: &Work) -> bool {
+    accepts(r, s, c, slot, w.kind, art(w))
+}
+
 pub(crate) fn vacancy(r: &CompiledRules, s: &GameState, c: &City, work: Work) -> Option<Slot> {
-    city_slots(r, s, c).find(|&slot| {
-        accepts(r, s, c, slot, work.kind, art(&work)) && !c.works.iter().any(|w| w.slot == slot)
-    })
+    city_slots(r, s, c)
+        .find(|&slot| compatible(r, s, c, slot, &work) && !c.works.iter().any(|w| w.slot == slot))
 }
 
 /// XP2 activates the individual at the current plot. The first free

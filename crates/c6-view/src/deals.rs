@@ -97,3 +97,60 @@ impl<'a> PlayerView<'a> {
         diplomacy::statements::can_answer(self.state, self.actor, requester)
     }
 }
+
+/// Individual items listed at the negotiating table. An exchange still
+/// needs compatible receiving slots after accounting for the other items.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DealAssets {
+    pub cities: Vec<c6_core::CityId>,
+    pub works: Vec<c6_state::works::WorkIdentity>,
+    pub captives: Vec<u16>,
+}
+
+impl PlayerView<'_> {
+    /// The observer must be one of the two parties. Only the receiving
+    /// player's own captured agents are eligible for release.
+    pub fn deal_assets(&self, from: PlayerId, to: PlayerId) -> Option<DealAssets> {
+        let payer = self.state.players().get(from)?;
+        let recipient = self.state.players().get(to)?;
+        if from == to
+            || ![from, to].contains(&self.actor)
+            || [payer, recipient]
+                .iter()
+                .any(|p| !p.alive || p.kind != c6_state::PlayerKind::Major)
+            || !self.state.diplomacy().has_met(from, to)
+        {
+            return None;
+        }
+        let peace = self.state.is_at_war(from, to);
+        let cities = payer
+            .cities
+            .iter()
+            .copied()
+            .filter(|&id| diplomacy::assets::tradable_city(self.state, id, from, to, peace))
+            .collect();
+        let works = payer
+            .cities
+            .iter()
+            .filter_map(|&id| self.state.cities().get(id))
+            .flat_map(|c| &c.works)
+            .filter_map(|w| w.identity())
+            .collect();
+        let captives = recipient
+            .espionage
+            .spies
+            .iter()
+            .enumerate()
+            .filter_map(|(i, spy)| {
+                (spy.as_ref()?.captured_by == Some(from)
+                    && self.state.cities().get(recipient.capital).is_some())
+                .then_some(i as u16)
+            })
+            .collect();
+        Some(DealAssets {
+            cities,
+            works,
+            captives,
+        })
+    }
+}

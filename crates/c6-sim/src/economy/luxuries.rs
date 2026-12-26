@@ -23,6 +23,7 @@ fn domestic(
     r: &CompiledRules,
     s: &GameState,
     player: &Player,
+    include: impl Fn(c6_core::CityId) -> bool,
     mut add: impl FnMut(ResourceKind, i32),
 ) {
     for &(k, n) in &player.free_luxuries {
@@ -30,6 +31,9 @@ fn domestic(
     }
     let b = s.board();
     for &city in &player.cities {
+        if !include(city) {
+            continue;
+        }
         let Some(c) = s.cities().get(city) else {
             continue;
         };
@@ -55,8 +59,19 @@ fn domestic(
 }
 
 pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {
+    inventory_from(r, s, p, |_| true)
+}
+
+/// Copies attached to a city in the same proposal cannot also be sold
+/// as independent shipments.
+pub(crate) fn inventory_from(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+    include: impl Fn(c6_core::CityId) -> bool,
+) -> [Supply; 64] {
     let mut supply = [Supply::default(); 64];
-    domestic(r, s, p, |k, n| supply[k.index()].domestic += n);
+    domestic(r, s, p, include, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {
         for deal in s.diplomacy().deals().iter().filter(|d| d.active) {
             let (give, take) = if deal.from == p.id {
@@ -79,7 +94,13 @@ pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply
             .filter(|(_, m)| m.kind == PlayerKind::CityState && m.alive)
         {
             if s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id) {
-                domestic(r, s, minor, |k, n| supply[k.index()].imported += n);
+                domestic(
+                    r,
+                    s,
+                    minor,
+                    |_| true,
+                    |k, n| supply[k.index()].imported += n,
+                );
             }
         }
     }

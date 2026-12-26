@@ -432,6 +432,9 @@ impl Player {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct CityIdentity {
+    /// A city formerly held by a foreign power was gifted or returned.
+    #[serde(default)]
+    pub gifted_from: Option<PlayerId>,
     pub inherited_urban_defenses: i16,
     pub fraction_q8: u8,
     pub liberator: Option<PlayerId>,

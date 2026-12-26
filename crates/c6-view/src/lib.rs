@@ -5,6 +5,7 @@
 //! `RefCell`), zero engine signaling backdoors.
 
 mod deals;
+pub use deals::DealAssets;
 
 use c6_core::{
     BeliefId, CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, PlayerId, PlotId,

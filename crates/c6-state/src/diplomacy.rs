@@ -480,6 +480,14 @@ pub struct Payment {
     /// Resource and number of copies supplied for the 30-turn agreement.
     #[serde(default)]
     pub luxuries: Vec<(c6_core::ResourceKind, u16)>,
+    /// Indices in the receiving player's roster of spies.
+    #[serde(default)]
+    pub captives: Vec<u16>,
+    #[serde(default)]
+    pub works: Vec<crate::works::WorkIdentity>,
+    /// Occupied cities are handled separately through peace terms.
+    #[serde(default)]
+    pub cities: Vec<c6_core::CityId>,
     pub open_borders: bool,
 }
 
