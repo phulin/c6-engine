@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierSource {
+    Global,
     Policy(PolicyKind),
     Government(GovernmentKind),
     Building(BuildingKind),
@@ -54,10 +55,12 @@ pub enum Channel {
     MaintenanceDiscount = 12,
     BuilderCharges = 13,
     InfluencePerTurn = 14,
+    GrowthPercent = 15,
+    LoyaltyPerTurn = 16,
 }
 
 impl Channel {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 17;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -79,6 +82,7 @@ pub enum ModifierOp {
 pub enum Predicate {
     Always,
     IsCapital,
+    CityLoyalty { min: i16, max: i16 },
     AtWar,
     HasDistrict(DistrictKind),
     HasBuilding(BuildingKind),
@@ -141,6 +145,7 @@ impl CompiledModifiers {
             }
         };
 
+        push(ModifierSource::Global, &rules.global_modifiers);
         for p in &rules.policies {
             push(ModifierSource::Policy(p.kind), &p.modifiers);
         }

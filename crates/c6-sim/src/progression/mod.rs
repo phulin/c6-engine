@@ -97,12 +97,8 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
         }
         p.policy_unlocked_this_turn = true;
         p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
-        if def.key == "foreign_trade" {
-            p.trade_capacity = p.trade_capacity.saturating_add(1);
-        }
-        if def.key == "state_workforce" || def.key == "early_empire" {
-            p.governor_titles = p.governor_titles.saturating_add(1);
-        }
+        p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
+        p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
         if def.era > p.era {
             p.era = def.era;
         }
@@ -190,12 +186,8 @@ pub fn credit_culture(
             p.current_civic = None;
             p.policy_unlocked_this_turn = true;
             p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
-            if def.key == "foreign_trade" {
-                p.trade_capacity = p.trade_capacity.saturating_add(1);
-            }
-            if def.key == "state_workforce" || def.key == "early_empire" {
-                p.governor_titles = p.governor_titles.saturating_add(1);
-            }
+            p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
+            p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
             if def.era > p.era {
                 p.era = def.era;
             }

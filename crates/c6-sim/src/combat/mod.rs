@@ -710,13 +710,15 @@ pub fn apply_unit_attack(
             if plan.mode == AttackMode::Melee && city_hp_after <= 0 && !attacker_killed {
                 // Capture the city! Transfer ownership, reset HP to half, pop -1 (min 1).
                 let city_plot = world.state().cities().get(city_id).unwrap().plot;
-                world.transfer_city(city_id, attacker_owner);
+                let previous_owner = world.state().cities().get(city_id).unwrap().owner;
+                crate::lifecycle::ownership::transfer(rules, world, city_id, attacker_owner, 50);
+                world.set_pending_capture(Some(c6_state::PendingCapture { city: city_id, previous_owner }));
                 world.edit_city(city_id, |c| {
                     c.hp = (c.max_hp / 2).max(50);
                     c.outer_hp = 0;
                     c.population = c.population.saturating_sub(1).max(1);
-                    c.queue.clear();
                 });
+                crate::economy::reassign_citizens(rules, world, city_id);
                 // Remove any remaining defeated enemy units inside the captured city.
                 let enemy_garrison: Vec<UnitId> = runtime
                     .units_at(city_plot)

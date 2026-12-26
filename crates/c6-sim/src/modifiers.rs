@@ -71,6 +71,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
         return false;
     };
     match source {
+        ModifierSource::Global => true,
         ModifierSource::Policy(kind) => player.has_policy(kind),
         ModifierSource::Government(kind) => player.government == kind,
         ModifierSource::Building(kind) => ctx
@@ -111,6 +112,9 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::CityLoyalty { min, max } => ctx.city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| (*min..=*max).contains(&c.loyalty)),
         Predicate::IsCapital => ctx
             .city
             .is_some_and(|cid| state.players().get(ctx.player).is_some_and(|p| p.capital == cid)),

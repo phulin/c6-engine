@@ -2,6 +2,7 @@
 //! single-timing `EventBus`, delta-driven `SimRuntime` synchronization, and
 //! Civ VI turn/activation settlement.
 
+use crate::CaptureDisposition;
 use crate::{
     combat::{self, CombatError, CombatOutcome},
     diplomacy, economy, lifecycle,
@@ -27,6 +28,10 @@ use std::sync::Arc;
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    ResolveCapture {
+        city: CityId,
+        disposition: CaptureDisposition,
+    },
     MoveUnit {
         unit: UnitId,
         to: PlotId,
@@ -129,6 +134,7 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Obligation {
+    ResolveCapture(CityId),
     ChooseTech,
     ChooseCivic,
     ChooseProduction(CityId),
@@ -159,6 +165,16 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    CaptureResolved {
+        city: CityId,
+        disposition: CaptureDisposition,
+        owner: Option<PlayerId>,
+    },
+    CityRebelled {
+        city: CityId,
+        previous_owner: PlayerId,
+        new_owner: PlayerId,
+    },
     TurnStarted {
         turn: u32,
         player: PlayerId,
@@ -227,6 +243,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 enum Plan {
+    ResolveCapture(CityId, CaptureDisposition),
     Move(movement::StepPlan),
     MoveTo {
         unit: UnitId,
@@ -391,11 +408,15 @@ impl Simulator {
         self.begin_activation(first, &mut events);
     }
 
-    /// Active obligations that must be resolved before `EndTurn` (major players only).
+    /// Capture decisions take precedence over all other obligations.
     pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {
         let Some(p) = self.state.players().get(actor) else {
             return Vec::new();
         };
+        if let Some(capture) = self.state.pending_capture()
+            && self.state.active_player() == actor {
+            return vec![Obligation::ResolveCapture(capture.city)];
+        }
         if !p.alive || p.kind != PlayerKind::Major {
             return Vec::new();
         }
@@ -446,6 +467,13 @@ impl Simulator {
         let mut events = Vec::with_capacity(4);
 
         match plan {
+            Plan::ResolveCapture(city, disposition) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                lifecycle::ownership::resolve(&self.rules, &mut world, city, disposition);
+                events.push(GameEvent::CaptureResolved {
+                    city, disposition, owner: self.state.cities().get(city).map(|c| c.owner),
+                });
+            }
             Plan::Move(step) => {
                 let outcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);
@@ -792,7 +820,16 @@ impl Simulator {
             return Err(CommandError::PlayerEliminated);
         }
 
+        if let Some(capture) = self.state.pending_capture()
+            && !matches!(command, Command::ResolveCapture { .. }) {
+            return Err(CommandError::PendingObligation(Obligation::ResolveCapture(capture.city)));
+        }
         match command {
+            Command::ResolveCapture { city, disposition } => {
+                lifecycle::ownership::validate_disposition(&self.state, actor, *city, *disposition)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::ResolveCapture(*city, *disposition))
+            }
             Command::MoveUnit { unit, to } => Ok(Plan::Move(movement::prepare_step(
                 &self.rules,
                 &self.state,
@@ -1209,7 +1246,9 @@ impl Simulator {
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
         // 2. Defeat check (e.g. last city captured or last settler taken).
-        let defeated = {
+        let defeated = if self.state.pending_capture().is_some() {
+            Vec::new()
+        } else {
             let mut world = self.state.world_mut(&mut self.deltas);
             lifecycle::reconcile_defeats(&self.rules, &mut world)
         };
@@ -1267,6 +1306,10 @@ impl Simulator {
             return;
         }
 
+        self.advance_roster(actor, events);
+    }
+
+    fn advance_roster(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         // Advance roster to next living player; wrap turn counter when looping back.
         let total = self.state.players().slot_count();
         let mut next = None;
@@ -1306,6 +1349,11 @@ impl Simulator {
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);
+        // A rebellion may have eliminated the newly activated player.
+        if self.state.phase() != Phase::Finished
+            && self.state.players().get(next_player).is_some_and(|p| !p.alive) {
+            self.advance_roster(next_player, events);
+        }
     }
 
     fn settle_deactivation_healing(&mut self, actor: PlayerId) {
@@ -1587,17 +1635,21 @@ impl Simulator {
                             pop,
                         );
                     }
-                    let _ = diplomacy::loyalty::settle_city_loyalty(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        cid,
-                    );
                     item
                 };
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 if let Some(item) = completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
+                }
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if player_kind != PlayerKind::FreeCities
+                    && diplomacy::loyalty::settle_city_loyalty(&self.rules, &mut world, &self.runtime, cid)
+                    && let Some(new_owner) = lifecycle::ownership::rebel(
+                        &self.rules, self.stock_ids, &mut world, cid,
+                    )
+                {
+                    events.push(GameEvent::CityRebelled { city: cid, previous_owner: actor, new_owner });
+                    self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
             }
         }

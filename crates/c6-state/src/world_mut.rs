@@ -281,6 +281,34 @@ impl<'a> WorldMut<'a> {
         });
     }
 
+    pub fn set_pending_capture(&mut self, pending: Option<crate::PendingCapture>) {
+        if let Some(capture) = pending.or(self.state.pending_capture) {
+            self.deltas.push(Delta::CaptureDecisionChanged { city: capture.city });
+        }
+        self.state.pending_capture = pending;
+    }
+
+    fn detach_city(&mut self, city_id: CityId, owner: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(owner) {
+            p.cities.retain(|&cid| cid != city_id);
+            if p.capital == city_id {
+                p.capital = p.cities.first().copied().unwrap_or(CityId::NONE);
+            }
+            for assignment in &mut p.governor_assignments {
+                if *assignment == city_id {
+                    *assignment = CityId::NONE;
+                    p.governor_titles = p.governor_titles.saturating_add(1);
+                }
+            }
+        }
+        let routes: Vec<_> = self.state.trade_routes.iter()
+            .filter(|(_, r)| r.origin == city_id || r.destination == city_id)
+            .map(|(id, _)| id).collect();
+        for id in routes {
+            self.remove_trade_route(id);
+        }
+    }
+
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
         let (old_owner, plot, territory) = {
             let city = self.state.cities.get_mut(city_id).expect("live city");
@@ -293,16 +321,13 @@ impl<'a> WorldMut<'a> {
         }
         for p in territory {
             self.state.board.owner[p.index()] = new_owner;
+            self.deltas.push(Delta::PlotChanged { plot: p });
         }
-        if let Some(old_p) = self.state.players.get_mut(old_owner) {
-            old_p.cities.retain(|&cid| cid != city_id);
-            if old_p.capital == city_id {
-                old_p.capital = old_p.cities.first().copied().unwrap_or(CityId::NONE);
-            }
-        }
+        self.detach_city(city_id, old_owner);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
-            if new_p.capital.is_none() {
+            new_p.alive = true;
+            if new_p.capital.is_none() || new_p.original_capital == city_id {
                 new_p.capital = city_id;
             }
         }
@@ -320,6 +345,12 @@ impl<'a> WorldMut<'a> {
             if self.state.board.city_owner[p.index()] == city_id {
                 self.state.board.owner[p.index()] = PlayerId::NONE;
                 self.state.board.city_owner[p.index()] = CityId::NONE;
+                let wonder = self.state.board.wonder[p.index()];
+                if wonder.is_some() {
+                    self.state.wonders_built[wonder.index()] = CityId::NONE;
+                    self.state.board.wonder[p.index()] = WonderKind::NONE;
+                }
+                self.deltas.push(Delta::PlotChanged { plot: p });
             }
         }
         for &did in &city.districts {
@@ -329,10 +360,10 @@ impl<'a> WorldMut<'a> {
                 self.state.board.district[d.plot.index()] = DistrictId::NONE;
             }
         }
-        if let Some(p) = self.state.players.get_mut(city.owner) {
-            p.cities.retain(|&cid| cid != city_id);
-            if p.capital == city_id {
-                p.capital = p.cities.first().copied().unwrap_or(CityId::NONE);
+        self.detach_city(city_id, city.owner);
+        for (_, religion) in self.state.religions.iter_mut() {
+            if religion.holy_city == city_id {
+                religion.holy_city = CityId::NONE;
             }
         }
         self.deltas.push(Delta::CityRemoved {

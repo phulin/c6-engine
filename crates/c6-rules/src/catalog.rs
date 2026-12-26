@@ -174,6 +174,18 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         ..Ruleset::default()
     };
 
+    // GS LoyaltyLevels. The highest band (76..=100) has no penalty.
+    for (min, max, yield_pct, growth_pct) in [(0, 25, -100, -100), (26, 50, -50, -75), (51, 75, -25, -25)] {
+        for (channel, percent) in [(Channel::YieldPercent, yield_pct), (Channel::GrowthPercent, growth_pct)] {
+            r.global_modifiers.push(ModifierDef {
+                target: TargetKind::City,
+                channel,
+                predicate: Predicate::CityLoyalty { min, max },
+                op: ModifierOp::AddPercent(percent),
+            });
+        }
+    }
+
     // --- Techs ---
     let mut add_tech = |key: &str,
                         name: &str,
@@ -376,6 +388,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             prereqs: mask_of(prereqs, CivicKind::index),
             unlocks_flanking: flanking,
             envoy_grant: envoys,
+            trade_routes: u8::from(key == "foreign_trade"),
+            governor_titles: u8::from(matches!(key, "state_workforce" | "early_empire")),
         });
         kind
     };
@@ -487,6 +501,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            mine: key == "mine",
             kind,
             key: key.into(),
             name: name.into(),
@@ -563,6 +578,17 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> DistrictKind {
         let kind = DistrictKind::new(r.districts.len() as u16);
         r.districts.push(DistrictDef {
+            role: match key {
+                "city_center" => DistrictRole::Center,
+                "campus" => DistrictRole::Campus,
+                "holy_site" => DistrictRole::HolySite,
+                "commercial_hub" => DistrictRole::CommercialHub,
+                "harbor" => DistrictRole::Harbor,
+                "industrial_zone" => DistrictRole::IndustrialZone,
+                "theater_square" => DistrictRole::TheaterSquare,
+                "encampment" => DistrictRole::Encampment,
+                _ => DistrictRole::General,
+            },
             kind,
             key: key.into(),
             name: name.into(),
@@ -611,6 +637,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> BuildingKind {
         let kind = BuildingKind::new(r.buildings.len() as u16);
         r.buildings.push(BuildingDef {
+            palace: key == "palace",
+            grants_trade_route: matches!(key, "market" | "lighthouse"),
+            tourism: if key == "amphitheater" { 2 } else { 0 },
             kind,
             key: key.into(),
             name: name.into(),
@@ -646,6 +675,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let amphitheater = add_bldg("amphitheater", "Amphitheater", theater_square, None, None, 150, 1, Yields::whole(0, 0, 0, 0, 2, 0), 0, 0, 0, 0);
     let workshop = add_bldg("workshop", "Workshop", industrial_zone, None, Some(apprenticeship), 195, 1, Yields::whole(0, 3, 0, 0, 0, 0), 0, 0, 0, 0);
     let arena = add_bldg("arena", "Arena", entertainment_complex, None, None, 150, 1, Yields::whole(0, 0, 0, 0, 1, 0), 0, 2, 0, 0);
+
+    r.buildings[monument.index()].modifiers.push(ModifierDef {
+        target: TargetKind::City,
+        channel: Channel::LoyaltyPerTurn,
+        predicate: Predicate::Always,
+        op: ModifierOp::Add(1),
+    });
 
     // --- Units ---
     let mut add_unit = |def: UnitDef| -> UnitKind {

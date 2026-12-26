@@ -64,6 +64,9 @@ impl NpcDriver {
             self.acted_units.clear();
         }
 
+        if let Some(city) = view.pending_capture() {
+            return Command::ResolveCapture { city, disposition: c6_sim::CaptureDisposition::Keep };
+        }
         let kind = view.player().kind;
         let ids = view.stock_ids();
 
@@ -77,7 +80,9 @@ impl NpcDriver {
                     };
                 }
             }
-            // Pick production for any idle city-state city (defenders & walls).
+        }
+        if matches!(kind, PlayerKind::CityState | PlayerKind::FreeCities) {
+            // Pick production for idle minor cities (defenders & walls).
             for (cid, c) in view.owned_cities() {
                 if c.queue.is_empty() {
                     let options = view.producible_items(cid);

@@ -189,7 +189,7 @@ pub fn district_adjacency_yields(
 ) -> Yields {
     let b = state.board();
     let geom = b.geometry();
-    let key = rules.district(district_kind).key.as_str();
+    use c6_rules::DistrictRole;
     let mut y = Yields::ZERO;
     let mut mountains = 0;
     let mut rainforest = 0;
@@ -216,24 +216,24 @@ pub fn district_adjacency_yields(
         }
         if let Some(imp) = b.improvement(n)
             && !b.is_improvement_pillaged(n)
-            && rules.improvement(imp).key == "mine"
+            && rules.improvement(imp).mine
         {
             mines += 1;
         }
     }
 
-    match key {
-        "campus" => {
+    match rules.district(district_kind).role {
+        DistrictRole::Campus => {
             y.science += (mountains + rainforest / 2 + districts_adj / 2) * 100;
         }
-        "holy_site" => {
+        DistrictRole::HolySite => {
             y.faith += (mountains + woods / 2 + districts_adj / 2) * 100;
         }
-        "commercial_hub" => {
+        DistrictRole::CommercialHub => {
             let river = if b.has_any_river(plot) { 2 } else { 0 };
             y.gold += (river + districts_adj / 2) * 100;
         }
-        "harbor" => {
+        DistrictRole::Harbor => {
             let city_adj = geom
                 .neighbors_raw(plot)
                 .into_iter()
@@ -241,10 +241,10 @@ pub fn district_adjacency_yields(
                 .any(|n| state.city_at_plot(n).is_some());
             y.gold += (if city_adj { 2 } else { 0 } + coast_res + districts_adj / 2) * 100;
         }
-        "industrial_zone" => {
+        DistrictRole::IndustrialZone => {
             y.production += (mines + districts_adj / 2) * 100;
         }
-        "theater_square" => {
+        DistrictRole::TheaterSquare => {
             let wonders_adj = geom
                 .neighbors_raw(plot)
                 .into_iter()
@@ -312,8 +312,10 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
     let ctx = EvalContext::for_city(city.owner, city_id);
     y += modifiers::sum_yields(rules, state, TargetKind::City, Channel::YieldFlat, &ctx);
 
-    // Non-food yield scaling from amenities.
-    let (_, non_food_pct) = amenity_modifiers(city_net_amenities(rules, state, city_id));
+    // Happiness and loyalty are additive percentage points on non-food yields.
+    let (_, amenity_pct) = amenity_modifiers(city_net_amenities(rules, state, city_id));
+    let non_food_pct = (amenity_pct
+        + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx)).max(-100);
     if non_food_pct != 0 {
         let food = y.food;
         y = y.scale_percent(non_food_pct);
@@ -638,7 +640,7 @@ pub fn faith_purchase_cost_hundredths(
             state
                 .districts()
                 .get(did)
-                .is_some_and(|d| d.completed && rules.district(d.kind).key == "holy_site")
+                .is_some_and(|d| d.completed && !d.pillaged && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite)
         });
         if !has_holy_site {
             return Err("requires completed Holy Site");
@@ -874,7 +876,9 @@ pub fn settle_city_activation(
         let (amen_g, _) = amenity_modifiers(net_amen);
         let house_g = housing_growth_percent(housing, pop);
         let after_amen = ((surplus as i64) * (100 + amen_g as i64).max(0)) / 100;
-        ((after_amen * house_g as i64) / 100) as i32
+        let growth = modifiers::sum_i32(rules, world.state(), TargetKind::City,
+            Channel::GrowthPercent, &EvalContext::for_city(owner, city_id));
+        ((after_amen * house_g as i64 * (100 + growth as i64).max(0)) / 10_000) as i32
     } else {
         surplus
     };

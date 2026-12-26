@@ -108,12 +108,10 @@ pub fn loyalty_per_turn(
     if city_has_governor(state, city_id) {
         delta += 8;
     }
-    // Monument: +1 loyalty.
-    if city.buildings.iter_ones().any(|bi| {
-        !city.pillaged_buildings.contains(bi) && rules.buildings[bi].key == "monument"
-    }) {
-        delta += 1;
-    }
+    delta += crate::modifiers::sum_i32(
+        rules, state, c6_rules::TargetKind::City, c6_rules::Channel::LoyaltyPerTurn,
+        &crate::modifiers::EvalContext::for_city(owner, city_id),
+    );
     // Garrisoned friendly combat unit: +2 loyalty.
     let garrisoned = runtime.units_at(city.plot).any(|uid| {
         state

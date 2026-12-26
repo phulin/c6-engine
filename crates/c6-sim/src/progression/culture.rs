@@ -30,8 +30,8 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
             tourism += 1;
         }
         for bi in c.buildings.iter_ones() {
-            if !c.pillaged_buildings.contains(bi) && rules.buildings[bi].key == "amphitheater" {
-                tourism += 2;
+            if !c.pillaged_buildings.contains(bi) {
+                tourism += rules.buildings[bi].tourism;
             }
         }
         if let Some(rid) = p.religion

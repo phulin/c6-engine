@@ -73,7 +73,7 @@ pub fn can_found_religion(
         state
             .districts()
             .get(did)
-            .is_some_and(|d| d.completed && rules.district(d.kind).key == "holy_site")
+            .is_some_and(|d| d.completed && !d.pillaged && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite)
     });
     if !has_holy_site {
         return Err("city requires a completed Holy Site");

@@ -1,5 +1,7 @@
 //! Entity lifecycle transitions: city founding, player defeat, and victory evaluation.
 
+pub mod ownership;
+
 use crate::economy;
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
@@ -175,6 +177,9 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
 pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     if let Some(v) = state.victory() {
         return Some(v);
+    }
+    if state.pending_capture().is_some() {
+        return None;
     }
     let turn = state.turn();
 

@@ -16,5 +16,6 @@ pub mod visibility;
 pub mod world;
 
 pub use engine::{Command, CommandError, CommandReport, GameEvent, Obligation, Simulator};
+pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{MapProfile, MatchConfig};

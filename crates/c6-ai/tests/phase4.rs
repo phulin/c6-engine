@@ -1,0 +1,267 @@
+use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_rules::{AttackMode, Terrain, stock_rules};
+use c6_sim::{
+    CaptureDisposition as Choice, Command, CommandError, GameEvent, Obligation, SimRuntime,
+    Simulator, economy, lifecycle,
+};
+use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+use c6_view::PlayerView;
+
+const A: PlayerId = PlayerId::new(0);
+const B: PlayerId = PlayerId::new(1);
+const C: PlayerId = PlayerId::new(2);
+
+fn plot(x: u32) -> PlotId {
+    PlotId::new(3 * 24 + x)
+}
+
+fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
+    let def = stock_rules().0.unit(kind);
+    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    w.spawn_unit(Unit {
+        id: UnitId::NONE,
+        owner,
+        kind,
+        plot: plot(x),
+        hp: 100,
+        movement: mp,
+        movement_start: mp,
+        has_moved: false,
+        attacks_remaining: 1,
+        charges: def.charges,
+        xp: 0,
+        level: 0,
+        promotions: Default::default(),
+        fortified_turns: 0,
+        embarked: false,
+        standing_order: StandingOrder::None,
+        acted_this_turn: false,
+        religion: None,
+    })
+}
+
+fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
+    let (rules, ids) = stock_rules();
+    let settler = spawn(w, owner, ids.settler, x);
+    lifecycle::apply_found_city(rules, ids, w, owner, settler, plot(x), format!("City {x}"))
+}
+
+fn scenario<T>(
+    players: &[PlayerKind],
+    setup: impl FnOnce(&mut WorldMut<'_>) -> T,
+) -> (Simulator, T) {
+    let (rules, ids) = stock_rules();
+    let mut state = GameState::new(
+        1,
+        1,
+        200,
+        Board::new(24, 8, false, Terrain::Grassland),
+        rules.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for &kind in players {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            format!("{kind:?}"),
+            kind,
+            192,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    let out = setup(&mut w);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(rules, &mut w, &mut rt);
+    (
+        Simulator::from_snapshot(state).with_runtime_verification(true),
+        out,
+    )
+}
+
+fn attack(sim: &mut Simulator, unit: UnitId, x: u32) {
+    sim.execute(
+        A,
+        Command::Attack {
+            attacker: unit,
+            plot: plot(x),
+            mode: AttackMode::Melee,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
+    let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 8);
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    let saved = sim.snapshot();
+    assert_eq!(saved.victory(), None);
+    assert_eq!(saved.cities().get(city).unwrap().loyalty, 50);
+    let mut sim = Simulator::from_snapshot(
+        serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(
+        view.legal_dispositions(city).collect::<Vec<_>>(),
+        [Choice::Keep]
+    );
+    assert_eq!(view.obligations(), sim.obligations(A));
+    assert_eq!(
+        sim.execute(A, Command::EndTurn),
+        Err(CommandError::PendingObligation(Obligation::ResolveCapture(
+            city
+        )))
+    );
+    for disposition in [Choice::Raze, Choice::Liberate] {
+        assert!(
+            sim.execute(A, Command::ResolveCapture { city, disposition })
+                .is_err()
+        );
+    }
+    assert_eq!(sim.state(), &saved);
+    sim.execute(
+        A,
+        Command::ResolveCapture {
+            city,
+            disposition: Choice::Keep,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().victory().unwrap().winner, A);
+    assert!(!sim.state().players().get(B).unwrap().alive);
+}
+
+#[test]
+fn raze_and_liberation_branch_from_one_capture() {
+    let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 3], |w| {
+        found(w, A, 2);
+        found(w, B, 14);
+        let city = found(w, C, 8);
+        w.transfer_city(city, B);
+        w.player_mut(C).unwrap().alive = false;
+        w.edit_city(city, |c| {
+            c.hp = 1;
+            c.is_original_capital = false;
+        });
+        w.set_war(A, B, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::ResolveCapture {
+            city,
+            disposition: Choice::Liberate,
+        },
+    )
+    .unwrap();
+    let restored = sim.state().players().get(C).unwrap();
+    assert!(restored.alive);
+    assert_eq!(restored.capital, city);
+    assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 100);
+    assert_ne!(sim.state().units().get(unit).unwrap().plot, plot(8));
+    let territory = sim.state().cities().get(city).unwrap().territory.clone();
+    branch
+        .execute(
+            A,
+            Command::ResolveCapture {
+                city,
+                disposition: Choice::Raze,
+            },
+        )
+        .unwrap();
+    assert!(branch.state().cities().get(city).is_none());
+    for p in territory {
+        assert_eq!(sim.state().board().owner(p), Some(C));
+        assert_eq!(branch.state().board().owner(p), None);
+        assert_eq!(branch.state().board().district(p), None);
+    }
+}
+
+#[test]
+fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
+    let (mut sim, cities) = scenario(
+        &[
+            PlayerKind::CityState,
+            PlayerKind::Major,
+            PlayerKind::Major,
+            PlayerKind::Major,
+        ],
+        |w| {
+            found(w, A, 21);
+            let cities = [found(w, B, 6), found(w, B, 14)];
+            let big = found(w, C, 10);
+            found(w, PlayerId::new(3), 2);
+            w.edit_city(big, |c| c.population = 30);
+            for city in cities {
+                w.edit_city(city, |c| c.loyalty = 1);
+            }
+            cities
+        },
+    );
+    let report = sim.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(
+        report
+            .events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::CityRebelled { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(sim.state().active_player(), C);
+    let free = PlayerId::new(4);
+    assert_eq!(sim.state().players().slot_count(), 5);
+    let p = sim.state().players().get(free).unwrap();
+    assert_eq!(p.kind, PlayerKind::FreeCities);
+    assert_eq!(p.cities, cities);
+    assert!(sim.state().is_at_war(free, C));
+    assert_eq!(sim.state().starting_majors(), 3);
+    for id in cities {
+        let city = sim.state().cities().get(id).unwrap();
+        assert_eq!(city.loyalty, 100);
+        assert_eq!(city.original_owner, B);
+        assert!(p.visible.contains(city.plot.index()));
+    }
+}
+
+#[test]
+fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, B, 14);
+        found(w, A, 2)
+    });
+    let base = economy::city_yields(sim.rules(), sim.state(), city);
+    assert_eq!(base.food, 400);
+    for (level, pct, growth) in [
+        (100, 0, 200),
+        (76, 0, 200),
+        (75, -25, 150),
+        (51, -25, 150),
+        (50, -50, 50),
+        (26, -50, 50),
+        (25, -100, 0),
+        (0, -100, 0),
+    ] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.edit_city(city, |c| c.loyalty = level);
+        let mut expected = base.scale_percent(pct);
+        expected.food = base.food;
+        assert_eq!(economy::city_yields(sim.rules(), w.state(), city), expected);
+        economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
+        assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);
+    }
+}

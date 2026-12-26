@@ -18,5 +18,5 @@ pub use entities::{
     BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind, ProductionItem,
     ProductionOrder, Religion, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
 };
-pub use game::GameState;
+pub use game::{GameState, PendingCapture};
 pub use world_mut::WorldMut;

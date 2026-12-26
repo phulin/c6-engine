@@ -17,6 +17,12 @@ use serde::{Deserialize, Serialize};
 
 pub const SNAPSHOT_VERSION: u32 = 1;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingCapture {
+    pub city: CityId,
+    pub previous_owner: PlayerId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     pub(crate) schema_version: u32,
@@ -27,6 +33,8 @@ pub struct GameState {
     pub(crate) world_era: Era,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
+    #[serde(default)]
+    pub(crate) pending_capture: Option<PendingCapture>,
     pub(crate) victory: Option<Victory>,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
@@ -62,6 +70,7 @@ impl GameState {
             world_era: Era::Ancient,
             active_player: PlayerId::new(0),
             phase: Phase::Decisions,
+            pending_capture: None,
             victory: None,
             board,
             players: EntityStore::new(),
@@ -118,6 +127,11 @@ impl GameState {
     #[inline]
     pub fn phase(&self) -> Phase {
         self.phase
+    }
+
+    #[inline]
+    pub fn pending_capture(&self) -> Option<PendingCapture> {
+        self.pending_capture
     }
 
     #[inline]

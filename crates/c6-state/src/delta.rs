@@ -27,6 +27,7 @@ pub enum Delta {
         id: UnitId,
         owner: PlayerId,
     },
+    CaptureDecisionChanged { city: CityId },
     CityFounded {
         id: CityId,
         owner: PlayerId,
@@ -122,6 +123,7 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
+            Delta::CaptureDecisionChanged { .. } => {}
             Delta::UnitSpawned { .. } | Delta::UnitMoved { .. } | Delta::UnitRemoved { .. } => {
                 self.dirty
                     .set(DirtyMask::SPATIAL | DirtyMask::VISIBILITY | DirtyMask::BOOSTS);

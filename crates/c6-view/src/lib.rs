@@ -240,7 +240,23 @@ impl<'a> PlayerView<'a> {
         }
     }
 
+    pub fn pending_capture(&self) -> Option<CityId> {
+        self.state.pending_capture()
+            .filter(|_| self.state.active_player() == self.actor)
+            .map(|capture| capture.city)
+    }
+
+    pub fn legal_dispositions(&self, city: CityId) -> impl Iterator<Item = c6_sim::CaptureDisposition> + '_ {
+        use c6_sim::CaptureDisposition::*;
+        [Keep, Raze, Liberate].into_iter().filter(move |&choice| {
+            lifecycle::ownership::validate_disposition(self.state, self.actor, city, choice).is_ok()
+        })
+    }
+
     pub fn obligations(&self) -> Vec<Obligation> {
+        if let Some(city) = self.pending_capture() {
+            return vec![Obligation::ResolveCapture(city)];
+        }
         if !self.player.alive || self.player.kind != PlayerKind::Major {
             return Vec::new();
         }

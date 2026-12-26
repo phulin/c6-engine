@@ -331,8 +331,14 @@ impl UnitDef {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DistrictRole {
+    General, Center, Campus, HolySite, CommercialHub, Harbor, IndustrialZone, TheaterSquare, Encampment,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub role: DistrictRole,
     pub kind: DistrictKind,
     pub key: String,
     pub name: String,
@@ -357,6 +363,9 @@ pub struct DistrictDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub grants_trade_route: bool,
+    pub tourism: i32,
+    pub palace: bool,
     pub kind: BuildingKind,
     pub key: String,
     pub name: String,
@@ -376,6 +385,7 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub mine: bool,
     pub kind: ImprovementKind,
     pub key: String,
     pub name: String,
@@ -425,6 +435,8 @@ pub struct CivicDef {
     pub prereqs: BitMask128,
     pub unlocks_flanking: bool,
     pub envoy_grant: u8,
+    pub trade_routes: u8,
+    pub governor_titles: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -491,6 +503,8 @@ pub struct ProjectDef {
 /// The complete immutable ruleset. All tables are dense `Vec`s indexed by `*Kind::index()`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
+    #[serde(default)]
+    pub global_modifiers: Vec<ModifierDef>,
     pub name: String,
     pub boost_percent: i32,
     pub units: Vec<UnitDef>,
