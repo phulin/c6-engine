@@ -706,6 +706,17 @@ pub(super) fn improvement_site(
     }
     if idef.air_slots > 0 {
         crate::combat::air::validate_strip(rules, state, actor, plot)?;
+    } else if idef.neutral_site {
+        if b.owner(plot).is_some_and(|o| o != actor)
+            || !matches!(
+                b.feature(plot),
+                c6_rules::Feature::None | c6_rules::Feature::VolcanicSoil
+            )
+            || b.resource(plot)
+                .is_some_and(|k| player.sees_resource(rules.resource(k)))
+        {
+            return Err("requires clear own or neutral land");
+        }
     } else if b.owner(plot) != Some(actor) {
         return Err("plot must be inside own territory");
     }
@@ -768,6 +779,20 @@ pub fn apply_build_improvement(
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.set_improvement_by(plot, kind, owner);
+    let turns = rules.improvement(kind).grant_fortification;
+    if turns != 0 {
+        let targets: Vec<_> = world
+            .state()
+            .units()
+            .iter()
+            .filter_map(|(id, u)| {
+                (u.plot == plot && rules.unit(u.kind).on_primary_layer()).then_some(id)
+            })
+            .collect();
+        for id in targets {
+            world.edit_unit(id, |u| u.fortified_turns = turns);
+        }
+    }
     if let Some(city) = world.state().board().city_owner(plot) {
         super::culture_bomb::trigger(rules, world, city, plot);
     }

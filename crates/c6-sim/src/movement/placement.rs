@@ -32,15 +32,23 @@ pub(crate) fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     }
 }
 
-pub(super) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+pub(super) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
+    let b = s.board();
+    b.improvement(to)
+        .filter(|_| !b.is_improvement_pillaged(to))
+        .map_or(0, |k| r.improvement(k).grant_fortification)
+}
+
+pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
     let s = w.state();
     let group = s.escort_group(id);
     let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
+    let turns = fortification(r, s, to);
     w.move_formation(id, to);
     for member in group.members() {
         w.edit_unit(member, |u| {
             u.embarked = water && r.unit(u.kind).domain == Domain::Land;
-            u.fortified_turns = 0;
+            u.fortified_turns = turns;
             u.standing_order = StandingOrder::None;
         });
     }
@@ -272,4 +280,35 @@ pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot
         let to = candidates[w.gameplay_rng().draw_index(candidates.len())];
         relocate(r, w, id, to);
     }
+}
+
+/// A forced retreat needs both a legal location for the intact formation
+/// and a path. TestMoveTo permits a path that starts next turn.
+pub(crate) fn retreat(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    candidates: [PlotId; 3],
+) -> Option<PlotId> {
+    use super::{NavView, search};
+    let mut nav = Default::default();
+    let mut paths = Default::default();
+    candidates
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .find(|&p| {
+            s.escort_group(u.id).members().all(|id| {
+                let unit = s.units().get(id).unwrap();
+                Member::resolve(r, s, unit).is_ok_and(|m| admissible(r, s, unit, &m, p))
+            }) && search::run::<false>(
+                r,
+                s,
+                &mut nav,
+                &mut paths,
+                u,
+                NavView::Actual,
+                search::Target::Plot(p),
+                usize::MAX,
+            )
+        })
 }

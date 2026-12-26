@@ -445,6 +445,8 @@ pub fn validate_policies(
     let military_slots = gov
         .military_slots
         .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
+    let converted = military_slots.min(bonus(c6_rules::Channel::MilitaryToWildcard));
+    let military_slots = military_slots - converted;
     let wildcard_slots = gov
         .wildcard_slots
         .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
@@ -457,7 +459,8 @@ pub fn validate_policies(
                 Some(false) => -1,
                 None => 0,
             },
-        );
+        )
+        .saturating_add(converted);
     let economic_slots = gov
         .economic_slots
         .saturating_add(bonus(c6_rules::Channel::EconomicSlots));

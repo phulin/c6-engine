@@ -44,6 +44,7 @@ pub enum Civilization {
     Indonesia,
     Australia,
     Aztec,
+    Poland,
 }
 
 #[repr(u8)]
@@ -91,6 +92,7 @@ pub enum Leader {
     Gitarja,
     JohnCurtin,
     Montezuma,
+    Jadwiga,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +124,7 @@ pub struct LeaderDef {
     /// Dynamic bonuses replacing the stock half-adjacency rows.
     #[serde(default)]
     pub full_district_adjacency: bool,
+    pub full_holy_site_adjacency: bool,
     #[serde(default)]
     pub replaces_rainforest_science: bool,
     pub citizen_names: u8,
@@ -134,7 +137,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -177,6 +180,7 @@ impl Leader {
         Self::Gitarja,
         Self::JohnCurtin,
         Self::Montezuma,
+        Self::Jadwiga,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -482,6 +486,14 @@ impl Leader {
                     Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
                 ],
             ),
+            Self::Jadwiga => (
+                Civilization::Poland,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("polish_hussar"), Some(unit("cuirassier"))),
+                    Unlock::Building(building("sukiennice"), Some(building("market"))),
+                ],
+            ),
             Self::Montezuma => (
                 Civilization::Aztec,
                 StartBias::None,
@@ -522,6 +534,7 @@ impl Leader {
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,
             full_district_adjacency: civilization == Civilization::Japan,
+            full_holy_site_adjacency: self == Leader::Jadwiga,
             replaces_rainforest_science: civilization == Civilization::Brazil,
             citizen_names: if civilization == Civilization::France {
                 42

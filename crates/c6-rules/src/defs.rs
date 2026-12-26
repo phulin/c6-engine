@@ -313,6 +313,7 @@ pub struct UnitFlags {
     pub can_transfer_to_city: bool,
     #[serde(default)]
     pub protects_traders: bool,
+    pub force_retreat: bool,
     pub can_spread_religion: bool,
     #[serde(default)]
     pub evangelize_belief: bool,
@@ -507,6 +508,8 @@ pub struct ImprovementDef {
     #[serde(default)]
     pub air_slots: u8,
     pub engineer_only: bool,
+    pub grant_fortification: u8,
+    pub neutral_site: bool,
     pub silo: bool,
     pub tile_zoc: bool,
     pub adjacent_zoc: bool,

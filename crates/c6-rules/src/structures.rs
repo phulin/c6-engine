@@ -9,7 +9,7 @@ fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
             vec![(General, 1)]
         }
         "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
-        "market" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
+        "market" | "sukiennice" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
         "library" | "university" | "madrasa" | "research_lab" => vec![(Scientist, 1)],
         "shrine" | "temple" | "stave_church" | "prasat" => vec![(Prophet, 1)],
         "workshop"
@@ -176,6 +176,14 @@ pub(crate) fn install(r: &mut Ruleset) {
                 modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::YieldFlat,
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
+            if $key == "sukiennice" {
+                for (predicate, y) in [
+                    (Predicate::Not(Box::new(Predicate::InternationalRoute)), Yields::whole(0,0,4,0,0,0)),
+                    (Predicate::InternationalRoute, Yields::whole(0,2,0,0,0,0)),
+                ] {
+                    modifiers.push(ModifierDef{target:TargetKind::City,channel:Channel::TradeSent,predicate,op:ModifierOp::AddYields(y)});
+                }
+            }
             buildings.push($key);
             use crate::works::Collection::*;
             let (work_slots, collection) = match $key {
@@ -226,7 +234,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 cost:$cost,maintenance:$maintenance,housing:$housing,amenities:$amenities,defense:$defense,
                 outer_defense_hp:$walls, yields:$yields, power_demand:$power, plant:None,
                 palace:$key == "palace",tourism:0,
-                grants_trade_route:matches!($key,"market"|"lighthouse"),modifiers,
+                grants_trade_route:matches!($key,"market"|"sukiennice"|"lighthouse"),modifiers,
             });
         }};
     }
@@ -347,6 +355,8 @@ pub(crate) fn install(r: &mut Ruleset) {
         building!("consulate","Consulate","diplomatic_quarter",Tech("mathematics"),150,1,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
         building!("chancery","Chancery","diplomatic_quarter",Civic("diplomatic_service"),290,2,0,0,0,0,false,false,Yields::ZERO,0,Yields::ZERO);
     }
+    building!("sukiennice", "Sukiennice", "commercial_hub", Tech("currency"), 120, 0, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 2, 0, 0, 0), 0, Yields::ZERO);
+
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     if r.content.ethiopia {
         links(&mut r.buildings[id("chancery").index()], &[id("consulate")], &[]);

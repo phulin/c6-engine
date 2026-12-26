@@ -31,6 +31,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
     if !capture {
         return;
     }
+    let converts = modifiers::has_flag(r, w.state(), RuleFlag::CultureBombConversion, &ctx);
     for p in w
         .state()
         .board()
@@ -74,6 +75,27 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             w.set_improvement(p, ImprovementKind::NONE);
         }
         crate::climate::coast::claim(r, w, city, p);
+        // XP2 checks the founder flag, but exports the current majority,
+        // which can be foreign or unaffiliated.
+        if converts
+            && let Some(player) = w
+                .state()
+                .players()
+                .get(owner)
+                .filter(|p| p.religion.is_some())
+        {
+            let faith = crate::progression::culture::majority_religion(w.state(), player);
+            if w.state()
+                .cities()
+                .get(loser)
+                .is_some_and(|c| c.majority_religion() != faith)
+            {
+                let id = faith.unwrap_or(c6_core::ReligionId::NONE);
+                crate::progression::religion::benefits::change(r, w, loser, |c| {
+                    c.add_pressure_q8(id, c.pressure_needed_q8(id).saturating_mul(2));
+                });
+            }
+        }
         let keep = |order: &c6_state::ProductionOrder| !matches!(order.item, ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } if plot == p);
         w.edit_city(loser, |c| {
             c.queue.retain(keep);

@@ -9,6 +9,7 @@ pub mod air;
 mod capture;
 mod conquest;
 mod experience;
+mod retreat;
 
 pub mod formations;
 pub mod occupation;
@@ -459,7 +460,7 @@ pub fn apply_unit_attack(
         .domain
         == Domain::Air;
     let mut rng = world.state().rng().gameplay;
-    let (nums, exchange) = simulate(rules, world.state(), runtime, plan, || {
+    let (mut nums, exchange) = simulate(rules, world.state(), runtime, plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
@@ -490,6 +491,10 @@ pub fn apply_unit_attack(
     };
     let mut victory = false;
     let advance = advance::Advance::new(rules, world.state(), runtime, plan);
+    // XP and ordinary melee advance use the original strike. A fatal
+    // blocked-retreat reroll is only lethal for post-combat effects.
+    let primary_hit = nums.defender_damage;
+    let retreat = retreat::prepare(rules, world, plan, &mut nums);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -516,10 +521,10 @@ pub fn apply_unit_attack(
             let s = world.state();
             let attacker = s.units().get(plan.attacker).unwrap();
             let defender = s.units().get(def_id).unwrap();
+            let defeated = primary_hit >= i32::from(defender.hp);
             let (atk_xp, def_xp) = if is_air {
                 (exchange.attacker_xp, exchange.defender_xp)
             } else {
-                let defeated = nums.defender_damage >= i32::from(defender.hp);
                 (
                     experience::versus_unit(
                         rules, s, attacker, defender, plan.mode, true, defeated,
@@ -661,7 +666,7 @@ pub fn apply_unit_attack(
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }
-            victory = defender_killed;
+            victory = defeated;
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot).unwrap();
@@ -762,6 +767,9 @@ pub fn apply_unit_attack(
     let claimed_village = advance.resolve(rules, world, runtime, victory);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
+        if let Some((defender, to)) = retreat {
+            retreat::resolve(rules, world, runtime, plan, defender, to);
+        }
     }
     if let Some(defender) = opponent {
         crate::progression::archaeology::battle(

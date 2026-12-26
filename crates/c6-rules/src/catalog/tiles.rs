@@ -49,7 +49,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
     let irrigation = tech("irrigation");
     let masonry = tech("masonry");
     let bronze_working = tech("bronze_working");
-    let engineering = tech("engineering");
+    let siege = tech("siege_tactics");
     let construction = tech("construction");
     let rocketry = tech("rocketry");
     let celestial_navigation = tech("celestial_navigation");
@@ -104,7 +104,12 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
             ),
             air_slots: if key == "airstrip" { 3 } else { 0 },
-            engineer_only: matches!(key, "missile_silo" | "mountain_tunnel" | "airstrip"),
+            grant_fortification: if key == "fort" { 2 } else { 0 },
+            neutral_site: key == "fort",
+            engineer_only: matches!(
+                key,
+                "fort" | "missile_silo" | "mountain_tunnel" | "airstrip"
+            ),
             tile_zoc: key == "fort",
             adjacent_zoc: key == "fort",
             tunnel: key == "mountain_tunnel",
@@ -248,7 +253,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
     let fort = add_imp(
         "fort",
         "Fort",
-        Some(engineering),
+        Some(siege),
         Yields::ZERO,
         0,
         4,

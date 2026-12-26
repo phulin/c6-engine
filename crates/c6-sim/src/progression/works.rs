@@ -17,8 +17,14 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    let (y, t, relics) =
-        output_with_theme(c6_rules::stock_rules().0, city, 0, None, |_| false, |_| 0);
+    let (y, t, relics) = output_with_theme(
+        c6_rules::stock_rules().0,
+        city,
+        0,
+        None,
+        |_| false,
+        |_| (Yields::ZERO, 0),
+    );
     (y, t + relics)
 }
 
@@ -64,11 +70,19 @@ pub(super) fn split_output(
                 c6_rules::Channel::WorkTourismPercent,
                 &ctx,
             );
-            if kind == WorkKind::Relic {
+            let flat = crate::modifiers::sum_yields(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::WorkYield,
+                &ctx,
+            );
+            let percent = if kind == WorkKind::Relic {
                 extra + super::culture::religious_tourism_bonus(rules, state, city)
             } else {
                 extra
-            }
+            };
+            (flat, percent)
         },
     )
 }
@@ -240,7 +254,7 @@ fn output_with_theme(
     relic: i32,
     congress: Option<&c6_state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
-    bonus: impl Fn(WorkKind) -> i32,
+    bonus: impl Fn(WorkKind) -> (Yields, i32),
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
     let mut yields = Yields::ZERO;
@@ -250,7 +264,9 @@ fn output_with_theme(
             continue;
         }
         let (mut y, mut t) = work.kind.yield_and_tourism();
-        let mut scale = 100 + bonus(work.kind);
+        let (flat, percent) = bonus(work.kind);
+        y += flat;
+        let mut scale = 100 + percent;
         if work.kind == WorkKind::Relic {
             y = y.scale_percent(relic);
             scale += relic;

@@ -558,6 +558,7 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
         .unwrap()
         .escort
         .map(|_| profile::TileNav::live(rules, world.state(), plan.to));
+    let turns = placement::fortification(rules, world.state(), plan.to);
     let spend = |u: &mut c6_state::Unit| {
         if plan.triggers_zoc || plan.cost >= u.movement {
             u.movement = MovementPoints::ZERO;
@@ -566,7 +567,7 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
         }
         u.has_moved = true;
         u.acted_this_turn = true;
-        u.fortified_turns = 0;
+        u.fortified_turns = turns;
         u.embarked = arrival.map_or(plan.next_embarked, |tile| {
             rules.unit(u.kind).domain == Domain::Land && !tile.land()
         });

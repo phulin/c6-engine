@@ -39,7 +39,9 @@ pub fn district_adjacency_yields(
     }
 
     let leader = player.and_then(|p| rules.leader(p.leader));
-    let full = leader.is_some_and(|l| l.full_district_adjacency);
+    let full = leader.is_some_and(|l| {
+        l.full_district_adjacency || (role == HolySite && l.full_holy_site_adjacency)
+    });
     let mut districts = 0;
     let mut bonus = 0;
     let mut features = 0;

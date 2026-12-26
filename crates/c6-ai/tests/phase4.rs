@@ -577,7 +577,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             rules.buildings.len(),
             rules.wonders.len()
         ),
-        (30, 76, 46)
+        (30, 77, 46)
     );
     let building = |key| rules.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -851,6 +851,8 @@ mod navigation;
 mod pacts;
 #[path = "phase4/pillage.rs"]
 mod pillage;
+#[path = "phase4/poland.rs"]
+mod poland;
 #[path = "phase4/policies.rs"]
 mod policies;
 #[path = "phase4/promises.rs"]

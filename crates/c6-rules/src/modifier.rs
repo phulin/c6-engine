@@ -206,6 +206,8 @@ pub enum Channel {
     DistrictChargePercent,
     OwnedLuxuryAmenities,
     OwnedLuxuryAttack,
+    WorkYield,
+    MilitaryToWildcard,
 }
 }
 
@@ -334,6 +336,7 @@ pub enum RuleFlag {
     EscortMobility,
     IgnoreShores,
     OceanAccess,
+    CultureBombConversion,
 }
 }
 
@@ -342,6 +345,7 @@ impl RuleFlag {
         use RuleFlag::*;
         match self {
             SettlementDisabled
+            | CultureBombConversion
             | AutomaticTheme
             | ConvertNewCities
             | PreventResourceHarvest
@@ -557,6 +561,7 @@ impl ModifierDef {
         let yields = matches!(
             self.channel,
             YieldFlat
+                | WorkYield
                 | LocalYieldPercent
                 | TradeSent
                 | TradeReceived

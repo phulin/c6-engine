@@ -266,6 +266,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(126, "lahore_nihang", "Nihang", Land, LandCombat, Melee, Start, 100, 2, 2, 2, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase, unique]);
     unit!(127, "digger", "Digger", Land, LandCombat, Melee, Tech("replaceable_parts"), 430, 2, 2, 6, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "mechanized_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(128, "aztec_eagle_warrior", "Eagle Warrior", Land, LandCombat, Melee, Start, 65, 2, 2, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(129, "polish_hussar", "Winged Hussar", Land, LandCombat, HeavyCavalry, Civic("mercantilism"), 330, 4, 2, 5, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "combustion", "tank", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique, force_retreat]);
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
         if unit.key=="aztec_eagle_warrior" {
@@ -310,7 +311,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 129);
+        assert_eq!(r.units.len(), 130);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

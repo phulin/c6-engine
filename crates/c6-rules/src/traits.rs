@@ -72,6 +72,17 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Poland => vec![
+            player(MilitaryToWildcard, 1),
+            ModifierDef::flag(
+                crate::RuleFlag::ImprovementCultureBombOwned,
+                Improvement(ids.fort),
+            ),
+            ModifierDef::flag(
+                crate::RuleFlag::DistrictCultureBombOwned,
+                DistrictRole(D::Encampment),
+            ),
+        ],
         C::Aztec => vec![player(DistrictChargePercent, 20)],
         C::Australia => {
             let mut abilities = vec![
@@ -301,7 +312,15 @@ pub(crate) fn populate(
     };
     def.abilities = match def.leader {
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
-        // Both sources are non-stacking diplomatic production modifiers.
+        Leader::Jadwiga => vec![
+            ModifierDef::flag(crate::RuleFlag::CultureBombConversion, Always),
+            effect(
+                City,
+                WorkYield,
+                Work(crate::WorkKind::Relic),
+                AddYields(Y::whole(0, 0, 4, 0, 2, 2)),
+            ),
+        ],
         Leader::Montezuma => vec![
             player(OwnedLuxuryAmenities, 2),
             effect(Unit, OwnedLuxuryAttack, Always, Add(1)),
