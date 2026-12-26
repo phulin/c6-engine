@@ -732,3 +732,70 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
     }
     assert_eq!(sim.state(), resumed.state());
 }
+
+#[test]
+fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
+    use c6_rules::{Age, Era};
+    use c6_sim::{diplomacy, progression};
+    let (r, ids) = stock_rules();
+    assert_eq!((r.governments.len(), r.policies.len()), (13, 145));
+    let card = |key: &str| r.policies.iter().find(|p| p.key == key).unwrap().kind;
+    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
+    let gov = |key: &str| r.governments.iter().find(|g| g.key == key).unwrap().kind;
+    let leader = card("charismatic_leader");
+    let monasticism = card("monasticism");
+    let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 20);
+        w.set_world_era(Era::Classical);
+        let p = w.player_mut(A).unwrap();
+        p.age = Age::Dark;
+        p.government = gov("monarchy");
+        p.influence_points = 14_500;
+        p.civics.insert(ids.c_political_philosophy.index());
+        p.civics.insert(civic("suffrage").index());
+        p.active_policies = vec![leader, monasticism];
+        p.current_civic = Some(civic("ideology"));
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let options = view.available_policies();
+    assert!(options.contains(&leader) && options.contains(&monasticism));
+    assert!(!options.contains(&ids.oligarchic_legacy));
+    assert!(!options.contains(&card("new_deal")));
+    for def in &r.policies {
+        let cmd = Command::SetPolicies { policies: vec![def.kind] };
+        assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind), "{}", def.key);
+    }
+    let mut state = sim.snapshot();
+    let mut deltas = DeltaLog::new();
+    let mut w = state.world_mut(&mut deltas);
+    diplomacy::settle_influence_with_rules(r, &mut w, A);
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!((p.envoys_available, p.influence_points, p.diplomatic_favor), (2, 200, 2));
+    progression::credit_culture(r, &mut w, A, 1_000_000);
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!(p.active_policies, [monasticism]);
+    assert!(!progression::policy_available(p, Era::Renaissance, r.policy(monasticism)));
+    assert!(!progression::policy_available(p, Era::Classical, r.policy(leader)));
+}
+
+#[test]
+fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
+    use c6_state::ProductionItem;
+    let (r, ids) = stock_rules();
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        found(w, B, 20);
+        let p = w.player_mut(A).unwrap();
+        p.civics.insert(ids.c_political_philosophy.index());
+        p.government = ids.oligarchy;
+        let plaza = r.buildings.iter().find(|b| b.key == "gov_tall").unwrap().kind;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, home, ProductionItem::Building(plaza));
+    });
+    let policy = Command::SetPolicies { policies: vec![ids.oligarchic_legacy] };
+    assert!(sim.validate(A, &policy).is_err());
+    sim.execute(A, Command::SetGovernment { government: ids.classical_republic }).unwrap();
+    sim.execute(A, policy).unwrap();
+    assert!(sim.state().players().get(A).unwrap().has_policy(ids.oligarchic_legacy));
+}

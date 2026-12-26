@@ -145,8 +145,7 @@ pub fn can_produce(
         }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
-            if !def.trainable()
-                || (def.flags.unique && !player.unique_units.contains(kind.index()))
+            if !def.trainable() || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");
             }
@@ -190,6 +189,9 @@ pub fn can_produce(
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);
+            if def.government_tier > rules.government(player.government).tier {
+                return Err("higher government tier required");
+            }
             if def.unique && !player.unique_buildings.contains(kind.index()) {
                 return Err("unique building unavailable");
             }
@@ -579,6 +581,15 @@ pub fn complete_item(
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
             world.add_city_building(city_id, kind);
+            if bdef.government_tier > 0
+                && let Some(p) = world.player_mut(owner)
+            {
+                p.governor_titles = p.governor_titles.saturating_add(1);
+                if rules.government(p.government).tier == bdef.government_tier {
+                    p.government_legacies.insert(p.government.index());
+                    world.mark_policies_changed(owner);
+                }
+            }
             if bdef.outer_defense_hp > 0 {
                 world.edit_city(city_id, |c| {
                     let add = bdef.outer_defense_hp as i16;

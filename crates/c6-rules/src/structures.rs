@@ -83,6 +83,12 @@ pub(crate) fn install(r: &mut Ruleset) {
             }
             buildings.push($key);
             r.buildings.push(BuildingDef {
+                government_tier: match $key {
+                    "gov_tall" | "gov_wide" | "gov_conquest" => 1,
+                    "gov_citystates" | "gov_spies" | "gov_faith" | "queens_bibliotheque" => 2,
+                    "gov_military" | "gov_culture" | "gov_science" => 3,
+                    _ => 0,
+                },
                 kind: BuildingKind::new(r.buildings.len() as u16), key:$key.into(),name:$name.into(),
                 district:district_id($district),prereq_tech,prereq_civic,prereq_building:None,
                 alternative_prereqs:Vec::new(),excludes:Vec::new(),unique:$unique,worship:$worship,

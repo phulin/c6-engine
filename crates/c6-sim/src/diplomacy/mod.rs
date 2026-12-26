@@ -80,17 +80,25 @@ pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: P
     world.add_envoys(actor, city_state, 1);
 }
 
-/// Settle per-turn influence points toward earning new Envoys (100 influence -> 1 envoy).
+/// Stock rules convenience entry point.
 pub fn settle_influence(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let Some(p) = world.player_mut(actor) else {
-        return;
-    };
-    if p.kind != PlayerKind::Major {
-        return;
-    }
-    p.influence_points += 100; // 1.0 base influence/turn (scaled *100)
-    if p.influence_points >= 10_000 {
-        p.influence_points -= 10_000;
-        p.envoys_available = p.envoys_available.saturating_add(1);
+    settle_influence_with_rules(c6_rules::stock_rules().0, world, actor);
+}
+
+pub fn settle_influence_with_rules(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let state = world.state();
+    let Some(p) = state.players().get(actor).filter(|p| p.kind == PlayerKind::Major) else { return };
+    let gov = rules.government(p.government);
+    let bonus = crate::modifiers::sum_i32(rules, state, c6_rules::TargetKind::Player,
+        c6_rules::Channel::InfluencePerTurn, &crate::modifiers::EvalContext::for_player(actor));
+    let suzerainties = state.players().iter().filter(|(id, other)|
+        other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)).count();
+    let p = world.player_mut(actor).unwrap();
+    p.diplomatic_favor = p.diplomatic_favor.saturating_add(gov.favor + suzerainties as i32);
+    p.influence_points += (gov.influence as i32 + bonus) * 100;
+    let threshold = gov.influence_threshold as i32 * 100;
+    while threshold > 0 && p.influence_points >= threshold {
+        p.influence_points -= threshold;
+        p.envoys_available = p.envoys_available.saturating_add(gov.envoys as u16);
     }
 }

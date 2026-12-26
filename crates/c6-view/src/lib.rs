@@ -298,10 +298,7 @@ impl<'a> PlayerView<'a> {
         self.rules
             .policies
             .iter()
-            .filter(|pol| {
-                pol.prereq_civic.is_none_or(|c| self.player.has_civic(c))
-                    && !pol.obsolete_civic.is_some_and(|c| self.player.has_civic(c))
-            })
+            .filter(|pol| progression::policy_available(self.player, self.state.world_era(), pol))
             .map(|pol| pol.kind)
             .collect()
     }

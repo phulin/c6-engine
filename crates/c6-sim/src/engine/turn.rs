@@ -315,6 +315,7 @@ impl Simulator {
         if max_era > self.state.world_era() {
             let mut world = self.state.world_mut(&mut self.deltas);
             for (player, age) in progression::ages::advance(&mut world, max_era) {
+                progression::expire_policies(&self.rules, &mut world, player);
                 events.push(GameEvent::AgeStarted {
                     player,
                     age,
@@ -479,7 +480,7 @@ impl Simulator {
             // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::settle_influence(&mut world, actor);
+                diplomacy::settle_influence_with_rules(&self.rules, &mut world, actor);
                 progression::religion::settle_passive_pressure(&mut world, actor);
                 progression::great_people::settle_great_people(
                     &self.rules,

@@ -422,6 +422,7 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub government_tier: u8,
     pub unique: bool,
     pub worship: bool,
     pub alternative_prereqs: Vec<BuildingKind>,
@@ -516,7 +517,17 @@ pub struct CivicDef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PolicyRestriction {
+    None,
+    DarkAge(Era, Era),
+    Government(GovernmentKind),
+    Legacy(GovernmentKind),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PolicyDef {
+    pub restriction: PolicyRestriction,
+    pub alternate_obsolete_civic: Option<CivicKind>,
     pub kind: PolicyKind,
     pub key: String,
     pub name: String,
@@ -528,6 +539,11 @@ pub struct PolicyDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GovernmentDef {
+    pub tier: u8,
+    pub influence: u16,
+    pub influence_threshold: u16,
+    pub envoys: u8,
+    pub favor: i32,
     pub kind: GovernmentKind,
     pub key: String,
     pub name: String,

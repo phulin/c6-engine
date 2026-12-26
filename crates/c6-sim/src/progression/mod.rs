@@ -107,6 +107,7 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
             ages::record(world, actor, ages::Moment::NewEra);
         }
         world.mark_research_changed(actor);
+        expire_policies(rules, world, actor);
     }
     ages::record(world, actor, ages::Moment::Inspiration);
     true
@@ -203,9 +204,37 @@ pub fn credit_culture(
     }
     if completed {
         world.mark_research_changed(actor);
+        expire_policies(rules, world, actor);
         Some(civic)
     } else {
         None
+    }
+}
+
+/// Slot-independent availability, shared by the view and command validation.
+pub fn policy_available(p: &c6_state::Player, era: c6_rules::Era, def: &c6_rules::PolicyDef) -> bool {
+    use c6_rules::PolicyRestriction::*;
+    def.prereq_civic.is_none_or(|c| p.has_civic(c))
+        && def.obsolete_civic.is_none_or(|c| !p.has_civic(c))
+        && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
+        && match def.restriction {
+            None => true,
+            DarkAge(min, max) => p.age == c6_rules::Age::Dark && (min..=max).contains(&era),
+            Government(gov) => p.government == gov,
+            Legacy(gov) => p.government != gov && p.government_legacies.contains(gov.index()),
+        }
+}
+
+pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let era = world.state().world_era();
+    let Some(p) = world.player_mut(actor) else { return };
+    let mut cards = std::mem::take(&mut p.active_policies);
+    let before = cards.len();
+    cards.retain(|k| policy_available(p, era, rules.policy(*k)));
+    p.active_policies = cards;
+    if p.active_policies.len() != before {
+        p.policy_unlocked_this_turn = true;
+        world.mark_policies_changed(actor);
     }
 }
 
@@ -227,16 +256,9 @@ pub fn validate_policies(
         if policies[..i].contains(&pk) {
             return Err("duplicate policy card");
         }
-        let def = rules.policy(pk);
-        if let Some(c) = def.prereq_civic
-            && !p.has_civic(c)
-        {
-            return Err("policy civic not unlocked");
-        }
-        if let Some(obs) = def.obsolete_civic
-            && p.has_civic(obs)
-        {
-            return Err("policy card is obsolete");
+        let def = rules.policies.get(pk.index()).ok_or("unknown policy")?;
+        if !policy_available(p, state.world_era(), def) {
+            return Err("policy is unavailable or obsolete");
         }
         match def.slot {
             PolicySlotKind::Military => {
@@ -285,7 +307,7 @@ pub fn can_adopt_government(
     gov: GovernmentKind,
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
-    let def = rules.government(gov);
+    let def = rules.governments.get(gov.index()).ok_or("unknown government")?;
     if let Some(c) = def.prereq_civic
         && !p.has_civic(c)
     {

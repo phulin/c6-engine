@@ -120,6 +120,10 @@ pub struct Player {
     #[serde(default)]
     pub dedication_choices: u8,
     pub government: GovernmentKind,
+    #[serde(default)]
+    pub government_legacies: BitMask64,
+    #[serde(default)]
+    pub diplomatic_favor: i32,
     pub active_policies: Vec<PolicyKind>,
     pub policy_unlocked_this_turn: bool,
     pub techs: BitMask128,
@@ -204,6 +208,8 @@ impl Player {
             dedications: BitMask64::EMPTY,
             dedication_choices: 0,
             government: default_gov,
+            government_legacies: BitMask64::EMPTY,
+            diplomatic_favor: 0,
             active_policies: Vec::new(),
             policy_unlocked_this_turn: false,
             techs: BitMask128::EMPTY,

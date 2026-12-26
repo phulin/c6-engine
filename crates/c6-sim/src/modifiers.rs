@@ -115,8 +115,26 @@ fn predicate_matches(
         Predicate::Age(age) => state.players().get(ctx.player).is_some_and(|p| p.age == *age),
         Predicate::GoldenDedication(d) => state.players().get(ctx.player)
             .is_some_and(|p| p.age.is_golden() && p.dedications.contains(*d as usize)),
-        Predicate::Builder => ctx.unit.and_then(|id| state.units().get(id))
-            .is_some_and(|u| rules.unit(u.kind).flags.can_improve),
+        Predicate::Builder | Predicate::Settler => ctx.target_unit_kind
+            .or_else(||ctx.unit.and_then(|id|state.units().get(id)).map(|u|u.kind))
+            .is_some_and(|kind| {
+                let flags = rules.unit(kind).flags;
+                if matches!(pred, Predicate::Builder) { flags.can_improve } else { flags.can_found_city }
+            }),
+        Predicate::FriendlyTerritory => ctx.plot.is_some_and(|p| state.board().owner(p) == Some(ctx.player)),
+        Predicate::HasGovernor => ctx.city.is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),
+        Predicate::SpecialtyDistricts(n) => ctx.city.and_then(|id|state.cities().get(id)).is_some_and(|c| {
+            c.districts.iter().filter_map(|&id|state.districts().get(id))
+                .filter(|d|d.completed && !d.pillaged && rules.district(d.kind).specialty)
+                .take(*n as usize).count() == *n as usize
+        }),
+        Predicate::ProducingWalls | Predicate::WonderEraAtMost(_) => ctx.city
+            .and_then(|id|state.cities().get(id)).and_then(|c|c.active_order())
+            .is_some_and(|order| match (pred,order.item) {
+                (Predicate::ProducingWalls, c6_state::ProductionItem::Building(k)) => rules.building(k).outer_defense_hp > 0,
+                (Predicate::WonderEraAtMost(era), c6_state::ProductionItem::Wonder{kind,..}) => rules.wonder(kind).era <= *era,
+                _ => false,
+            }),
         Predicate::SpreadsReligion => ctx.unit.and_then(|id| state.units().get(id))
             .is_some_and(|u| rules.unit(u.kind).flags.can_spread_religion),
         Predicate::CityPowered => ctx.city.and_then(|id| state.cities().get(id))

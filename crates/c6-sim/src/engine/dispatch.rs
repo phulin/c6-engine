@@ -378,6 +378,7 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(p) = world.player_mut(actor) {
                     p.government = gov;
+                    p.policy_unlocked_this_turn = true;
                     p.active_policies.clear();
                 }
                 world.mark_policies_changed(actor);
