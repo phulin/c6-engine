@@ -172,3 +172,93 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
     let sim = rested(&sim, builder);
     assert!(sim.validate(A, &command(builder, RemoveFeature)).is_err());
 }
+
+#[test]
+fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
+    use c6_rules::{GameSpeed::*, GovernorKind};
+    use c6_state::climate::{Consumption, Fuel, MapSize};
+    let (r, ids) = stock_rules();
+    for (speed, year, scaled, boosted, carbon) in [
+        (Online, -3920, 11, 16, 6),
+        (Quick, -3940, 15, 22, 4),
+        (Standard, -3960, 23, 34, 3),
+        (Epic, -3975, 34, 51, 2),
+        (Marathon, -3985, 69, 103, 1),
+    ] {
+        let mut state = GameState::new_at_speed(
+            1,
+            1,
+            500,
+            Board::new(24, 8, false, Terrain::Grassland),
+            r.wonders.len(),
+            speed,
+        );
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.add_player(Player::new(
+            A,
+            "A".into(),
+            PlayerKind::Major,
+            192,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+        let city = found(&mut w, A, 3);
+        w.set_turn(2);
+        w.edit_climate(|c| {
+            c.map_size = Some(MapSize::Duel);
+            c.account_mut(A).fuels.push(Fuel {
+                resource: ids.coal,
+                total: Consumption {
+                    weighted_q8: 256,
+                    raw_q8: 256,
+                },
+                turn: Consumption::default(),
+            });
+        });
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(ids.mining);
+        p.insert_tech(ids.pottery);
+        let wood = spawn(&mut w, A, ids.builder, 2);
+        let wheat = spawn(&mut w, A, ids.builder, 4);
+        w.set_feature(plot(2), Feature::Woods);
+        w.set_resource(plot(4), ids.wheat);
+        for (builder, action) in [(wood, RemoveFeature), (wheat, HarvestResource)] {
+            let y = economy::actions::prepare_builder_action(r, w.state(), A, builder, action)
+                .unwrap()
+                .yields;
+            assert_eq!(y.production + y.food, scaled * 100);
+        }
+        let governor = GovernorKind::Magnus;
+        w.edit_governors(A, |g, posts| {
+            g.earned[governor as usize] = 1;
+            posts[governor as usize] = city;
+            g.sites.push((governor, city, 20));
+        });
+        let mut rt = SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+        let sim = Simulator::from_snapshot(
+            bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+        );
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.calendar_year(), year);
+        assert_eq!(view.calendar_month(), year * 12);
+        assert_eq!((view.world_co2(), view.player_co2()), (carbon, carbon));
+        assert_eq!(view.temperature_change(), carbon as f32 / 500.);
+        assert_eq!(
+            view.builder_action_yields(wood, RemoveFeature)
+                .unwrap()
+                .production,
+            boosted * 100
+        );
+        assert_eq!(
+            view.builder_action_yields(wheat, HarvestResource)
+                .unwrap()
+                .food,
+            boosted * 100
+        );
+    }
+}

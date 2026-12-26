@@ -5,6 +5,8 @@ pub mod archaeology;
 pub mod barbarians;
 mod beliefs;
 pub mod boosts;
+mod calendar;
+pub use calendar::Calendar;
 pub mod catalog;
 mod city_states;
 pub mod resources;

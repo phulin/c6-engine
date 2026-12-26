@@ -16,7 +16,8 @@ pub(super) fn candidates(s: &GameState) -> Vec<Candidate> {
     let mut risks = Vec::new();
     for severity in [Severity::Minor, Severity::Major, Severity::Extreme] {
         for (site, reactor) in d.reactors.iter().enumerate() {
-            if let Some(weight) = accident_weight(d.intensity, severity, reactor.age)
+            if let Some(weight) =
+                accident_weight(d.intensity, severity, reactor.age, s.game_speed())
                 && s.cities()
                     .get(reactor.city)
                     .is_some_and(|c| c.has_operating_building(reactor.building))

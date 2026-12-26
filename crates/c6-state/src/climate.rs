@@ -1,7 +1,7 @@
 //! XP2 climate history. Footprints are derived from the recorded quantities,
 //! so fractional unit consumption survives both turn boundaries and snapshots.
 use c6_core::{PlayerId, ResourceKind};
-use c6_rules::CompiledRules;
+use c6_rules::{CompiledRules, GameSpeed};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,15 +49,16 @@ impl Fuel {
             * i64::from(rules.resource(self.resource).co2_per_resource)
     }
 
-    pub fn co2(&self, rules: &CompiledRules, turn_only: bool) -> i32 {
-        footprint(self.emissions(rules, turn_only), 0)
+    pub fn co2(&self, rules: &CompiledRules, speed: GameSpeed, turn_only: bool) -> i32 {
+        footprint(self.emissions(rules, turn_only), 0, speed)
     }
 }
 
-// Standard speed. The game divides by the cost multiplier before multiplying
+// The game divides by the cost multiplier before multiplying
 // back by 100, then subtracts capture and converts to display units.
-fn footprint(emissions: i64, captured: i32) -> i32 {
-    ((emissions / 100 * 100 - i64::from(captured)) / 1000).min(i64::from(i32::MAX)) as i32
+fn footprint(emissions: i64, captured: i32, speed: GameSpeed) -> i32 {
+    ((emissions / i64::from(speed.cost_multiplier()) * 100 - i64::from(captured)) / 1000)
+        .min(i64::from(i32::MAX)) as i32
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,13 +71,14 @@ pub struct CarbonAccount {
 }
 
 impl CarbonAccount {
-    pub fn co2(&self, rules: &CompiledRules, turn_only: bool) -> i32 {
+    pub fn co2(&self, rules: &CompiledRules, speed: GameSpeed, turn_only: bool) -> i32 {
         footprint(
             self.fuels
                 .iter()
                 .map(|f| f.emissions(rules, turn_only))
                 .sum(),
             self.captured,
+            speed,
         )
     }
 }
@@ -139,24 +141,24 @@ impl Climate {
         (total * i64::from(100 + self.modifier_percent) / 100).min(i64::from(i32::MAX)) as i32
     }
 
-    pub fn total_co2(&self, rules: &CompiledRules) -> i32 {
+    pub fn total_co2(&self, rules: &CompiledRules, speed: GameSpeed) -> i32 {
         self.adjusted(
             self.accounts
                 .iter()
-                .map(|a| i64::from(a.co2(rules, false)))
+                .map(|a| i64::from(a.co2(rules, speed, false)))
                 .sum(),
         )
     }
 
-    pub fn temperature_change(&self, rules: &CompiledRules) -> f32 {
+    pub fn temperature_change(&self, rules: &CompiledRules, speed: GameSpeed) -> f32 {
         self.map_size.map_or(0.0, |size| {
-            self.total_co2(rules) as f32 / size.co2_per_degree() as f32
+            self.total_co2(rules, speed) as f32 / size.co2_per_degree() as f32
         })
     }
 
     /// All five stock realism settings contribute zero additional points.
-    pub fn level(&self, rules: &CompiledRules) -> i32 {
-        ((self.temperature_change(rules) * 2.0 * 256.0) as i32) >> 8
+    pub fn level(&self, rules: &CompiledRules, speed: GameSpeed) -> i32 {
+        ((self.temperature_change(rules, speed) * 2.0 * 256.0) as i32) >> 8
     }
 
     pub fn halts_fertility(&self) -> bool {

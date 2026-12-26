@@ -277,6 +277,15 @@ impl GameState {
     }
 
     #[inline]
+    pub fn calendar_month(&self) -> i32 {
+        c6_rules::Calendar::Standard.turn_month(self.game_speed(), self.turn)
+    }
+
+    pub fn calendar_year(&self) -> i32 {
+        c6_rules::Calendar::Standard.turn_year(self.game_speed(), self.turn)
+    }
+
+    #[inline]
     pub fn turn_limit(&self) -> u32 {
         self.turn_limit
     }

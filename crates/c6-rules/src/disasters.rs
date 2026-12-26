@@ -123,8 +123,13 @@ pub const FLOOD_YIELDS: [[[u32; 2]; 3]; 3] = [
 
 /// Unlike global weather, reactor frequency multiplies age before subtracting
 /// MinTurnAtRisk. XP2 Minimal has twice the other settings' frequency.
-pub fn accident_weight(intensity: Intensity, severity: Severity, age: u32) -> Option<u32> {
-    let minimum = *[10, 20, 30].get(severity.index())?;
+pub fn accident_weight(
+    intensity: Intensity,
+    severity: Severity,
+    age: u32,
+    speed: crate::GameSpeed,
+) -> Option<u32> {
+    let minimum = speed.adjust(*[10, 20, 30].get(severity.index())?) as u32;
     (age >= minimum).then(|| {
         age * if intensity == Intensity::Minimal {
             2

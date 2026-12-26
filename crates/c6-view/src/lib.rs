@@ -138,6 +138,14 @@ impl<'a> PlayerView<'a> {
         self.state.turn()
     }
 
+    pub fn calendar_month(&self) -> i32 {
+        self.state.calendar_month()
+    }
+
+    pub fn calendar_year(&self) -> i32 {
+        self.state.calendar_year()
+    }
+
     pub fn natural_wonder(&self, plot: PlotId) -> Option<c6_core::NaturalWonderKind> {
         self.is_discovered(plot)
             .then(|| self.state.board().natural_wonder(plot))
@@ -219,18 +227,22 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn temperature_change(&self) -> f32 {
-        self.state.climate().temperature_change(self.rules)
+        self.state
+            .climate()
+            .temperature_change(self.rules, self.state.game_speed())
     }
 
     pub fn world_co2(&self) -> i32 {
-        self.state.climate().total_co2(self.rules)
+        self.state
+            .climate()
+            .total_co2(self.rules, self.state.game_speed())
     }
 
     pub fn player_co2(&self) -> i32 {
         self.state
             .climate()
             .account(self.actor)
-            .map_or(0, |a| a.co2(self.rules, false))
+            .map_or(0, |a| a.co2(self.rules, self.state.game_speed(), false))
     }
 
     #[inline]

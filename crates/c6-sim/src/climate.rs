@@ -5,7 +5,7 @@ use crate::{
     modifiers::{EvalContext, sum_i32},
 };
 use c6_core::{PlayerId, PlotId, ResourceKind};
-use c6_rules::{Channel, CompiledRules, Feature, TargetKind};
+use c6_rules::{Channel, CompiledRules, Feature, GameSpeed, TargetKind};
 use c6_state::{
     PlayerKind, WorldMut,
     climate::{Climate, Consumption, Deforestation, Fuel},
@@ -54,6 +54,13 @@ pub(crate) fn consume(
             weighted = weighted * (100 - reduction) / 100;
         }
     }
+    // Usage counters normalize each individual payment in Q8. The
+    // player accounts below keep raw quantities until the footprint query.
+    let emitted = world
+        .state()
+        .game_speed()
+        .inverse_q8(weighted.saturating_mul(rate))
+        / 256;
     world.edit_climate(|climate| {
         let emissions = match usage {
             Usage::Power => &mut climate.power_emissions,
@@ -61,7 +68,7 @@ pub(crate) fn consume(
             Usage::Unit => &mut climate.unit_emissions,
             Usage::Route => &mut climate.route_emissions,
         };
-        *emissions += weighted * rate / 256;
+        *emissions += emitted;
         let fuels = &mut climate.account_mut(owner).fuels;
         let record = match fuels.iter().position(|f| f.resource == resource) {
             Some(i) => &mut fuels[i],
@@ -144,14 +151,14 @@ fn deforestation(c: &mut Climate, turns: u32, observed: bool) {
     }
 }
 
-fn forecast(c: &mut Climate, rules: &CompiledRules, change: i32) {
+fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed, change: i32) {
     let Some(size) = c.map_size else { return };
     let change = c.adjusted(i64::from(change));
     if change <= 0 {
         return;
     }
-    let temp = c.temperature_change(rules);
-    let next = (c.level(rules) + 1).max(i32::from(c.phase) + 2);
+    let temp = c.temperature_change(rules, speed);
+    let next = (c.level(rules, speed) + 1).max(i32::from(c.phase) + 2);
     let turns = |level: i32| {
         ((level as f32 * 0.5 - temp) * size.co2_per_degree() as f32) as i32 / change + 1
     };
@@ -173,7 +180,9 @@ pub(crate) fn advance(
     let phase = c.phase;
     // Sea level replaces the weighted draw, but only after ongoing storms
     // have moved and applied their damage under the preceding climate phase.
-    let forced = turn >= 2 && phase < 7 && c.level(rules) >= i32::from(phase) + 2;
+    let forced = turn >= 2
+        && phase < 7
+        && c.level(rules, world.state().game_speed()) >= i32::from(phase) + 2;
     crate::disasters::advance(rules, world, forced, events);
     if forced {
         let phase = phase + 1;
@@ -221,6 +230,7 @@ fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
         return;
     }
     let turn = state.turn();
+    let speed = state.game_speed();
     let mut majors = Vec::new();
     let mut observed = false;
     for (id, p) in state.players().iter().filter(|(_, p)| p.alive) {
@@ -236,7 +246,7 @@ fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
         for player in &majors {
             let a = c.account_mut(*player);
             a.previous = a.current;
-            a.current = a.co2(rules, false);
+            a.current = a.co2(rules, speed, false);
             let delta = a.current - a.previous;
             change += delta;
             c.worst_change = c.worst_change.max(delta);
@@ -247,7 +257,7 @@ fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
         }
         if let Some(first) = c.first_consumption {
             deforestation(c, turn - first, observed);
-            forecast(c, rules, change);
+            forecast(c, rules, speed, change);
         }
     });
 }

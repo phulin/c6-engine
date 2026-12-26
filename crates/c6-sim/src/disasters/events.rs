@@ -47,6 +47,13 @@ pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     w.gameplay_rng().below(limit)
 }
 
+fn expected_turns(state: &GameState) -> u32 {
+    match state.turn_limit() {
+        0 => state.game_speed().turn_limit(),
+        n => n,
+    }
+}
+
 fn activity(w: &mut WorldMut<'_>, turns: u32) {
     let s = w.state();
     let sites = &s.climate().disasters;
@@ -118,7 +125,7 @@ fn floodplains<'a>(
 
 fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
     let sites = &s.climate().disasters;
-    let temp = s.climate().temperature_change(r);
+    let temp = s.climate().temperature_change(r, s.game_speed());
     let mut result = Vec::new();
     for event in EVENTS {
         let mut add = |site, counts: [u32; 3]| {
@@ -163,10 +170,7 @@ pub(crate) fn advance(
     }
     super::weather::resume(r, w, events);
     discover(w);
-    let turns = match w.state().turn_limit() {
-        0 => 500,
-        n => n,
-    };
+    let turns = expected_turns(w.state());
     activity(w, turns);
     if forced {
         // Sea level replaces all ordinary candidates with one weight-1 event.
@@ -397,4 +401,28 @@ fn eruption_yields(w: &mut WorldMut<'_>, event: Event, plots: &[PlotId]) -> u32 
         }
     }
     added
+}
+
+#[test]
+fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
+    use c6_rules::GameSpeed::*;
+    for (speed, turns) in [
+        (Online, 250),
+        (Quick, 330),
+        (Standard, 500),
+        (Epic, 750),
+        (Marathon, 1500),
+    ] {
+        for (limit, total) in [(0, turns), (135, 135)] {
+            let state = GameState::new_at_speed(
+                1,
+                2,
+                limit,
+                c6_state::Board::new(8, 8, true, Terrain::Plains),
+                0,
+                speed,
+            );
+            assert_eq!(expected_turns(&state), total);
+        }
+    }
 }

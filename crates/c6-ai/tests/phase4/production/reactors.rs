@@ -48,25 +48,26 @@ fn project(create: Option<BuildingKind>) -> ProductionItem {
 
 #[test]
 fn risk_uses_age_before_increment_and_fills_the_interval_between_storms_and_droughts() {
+    let speed = c6_rules::GameSpeed::Standard;
     for (severity, minimum) in [
         (Severity::Minor, 10),
         (Severity::Major, 20),
         (Severity::Extreme, 30),
     ] {
         assert_eq!(
-            accident_weight(Intensity::Minimal, severity, minimum - 1),
+            accident_weight(Intensity::Minimal, severity, minimum - 1, speed),
             None
         );
         assert_eq!(
-            accident_weight(Intensity::Minimal, severity, minimum),
+            accident_weight(Intensity::Minimal, severity, minimum, speed),
             Some(minimum)
         );
         assert_eq!(
-            accident_weight(Intensity::Moderate, severity, minimum),
+            accident_weight(Intensity::Moderate, severity, minimum, speed),
             Some(0)
         );
         assert_eq!(
-            accident_weight(Intensity::Hyperreal, severity, minimum + 1),
+            accident_weight(Intensity::Hyperreal, severity, minimum + 1, speed),
             Some(1)
         );
     }

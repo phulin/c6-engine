@@ -20,7 +20,7 @@ fn climate_stock_map_baseline_and_thresholds() {
         assert_eq!(c.map_size, Some(size));
         assert!(c.initial_removable.unwrap() > 0);
         assert_eq!(c.first_consumption, None);
-        assert_eq!(c.level(sim.rules()), 0);
+        assert_eq!(c.level(sim.rules(), sim.state().game_speed()), 0);
     }
 }
 
@@ -37,8 +37,8 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
         w.set_turn(u32::from(n) + 1);
         advance(rules, &mut w, &mut events);
         let c = w.state().climate();
-        assert_eq!(c.total_co2(rules), 2001);
-        assert_eq!(c.level(rules), 8);
+        assert_eq!(c.total_co2(rules, w.state().game_speed()), 2001);
+        assert_eq!(c.level(rules, w.state().game_speed()), 8);
         assert_eq!(c.phase, n);
         assert_eq!(c.halts_fertility(), n >= 4);
         assert_eq!(c.fertility_removal_chance(), n.saturating_sub(4) * 15);
@@ -58,7 +58,7 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
     assert!(events.is_empty());
     let c = w.state().climate();
     assert_eq!(c.phase, 7);
-    assert!(c.temperature_change(rules) < 0.);
+    assert!(c.temperature_change(rules, w.state().game_speed()) < 0.);
     assert_eq!(c.worst_change, 0);
 }
 
@@ -79,10 +79,16 @@ fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     advance(r, &mut w, &mut Vec::new());
     let c = w.state().climate();
     assert_eq!(c.project_emissions, 768);
-    assert_eq!(c.account(A).unwrap().co2(r, false), 2);
+    assert_eq!(
+        c.account(A).unwrap().co2(r, w.state().game_speed(), false),
+        2
+    );
     assert_eq!(c.average_change, 2);
-    assert_eq!(c.account(B).unwrap().co2(r, false), 1);
-    assert_eq!(c.total_co2(r), 2);
+    assert_eq!(
+        c.account(B).unwrap().co2(r, w.state().game_speed(), false),
+        1
+    );
+    assert_eq!(c.total_co2(r, w.state().game_speed()), 2);
 }
 
 #[test]
@@ -103,4 +109,62 @@ fn climate_deforestation_uses_strict_bounds_and_running_average() {
     deforestation(&mut c, 5, false);
     assert_eq!(c.deforestation_points, 8);
     assert_eq!(c.modifier_percent, 10);
+}
+
+#[test]
+fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player_rounding() {
+    use c6_rules::GameSpeed::*;
+    let (r, ids) = stock_rules();
+    for (speed, unit, display) in [
+        (Online, 1960, 656),
+        (Quick, 1462, 489),
+        (Standard, 980, 328),
+        (Epic, 653, 218),
+        (Marathon, 326, 109),
+    ] {
+        let mut state = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        consume(r, &mut w, A, ids.coal, 100, Usage::Power);
+        consume(r, &mut w, A, ids.oil, 1, Usage::Unit);
+        let c = w.state().climate();
+        let account = c.account(A).unwrap();
+        assert_eq!(c.unit_emissions, unit);
+        assert_eq!(account.fuels[1].total.weighted_q8, 128);
+        assert_eq!(account.fuels[1].co2(r, speed, false), 0);
+        assert_eq!(account.fuels[0].co2(r, speed, true), display);
+        assert_eq!(account.co2(r, speed, false), display);
+        assert_eq!(c.total_co2(r, speed), display);
+        w.set_turn(2);
+        warming(r, &mut w);
+        let c = w.state().climate();
+        assert_eq!(c.account(A).unwrap().current, display);
+        assert_eq!(c.total_co2(r, speed), display * 80 / 100);
+        assert_eq!(
+            c.temperature_change(r, speed),
+            (display * 80 / 100) as f32 / 500.
+        );
+    }
+}
+
+#[test]
+fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
+    let (r, ids) = stock_rules();
+    let speed = GameSpeed::Quick;
+    let mut s = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    consume(r, &mut w, A, ids.coal, 1, Usage::Power);
+    consume(r, &mut w, A, ids.oil, 1, Usage::Route);
+    let account = w.state().climate().account(A).unwrap();
+    assert_eq!(account.fuels[0].co2(r, speed, true), 4);
+    assert_eq!(account.fuels[1].co2(r, speed, true), 2);
+    assert_eq!(account.co2(r, speed, true), 7);
+    recapture(&mut w, A, 801, 0);
+    // 5240 / 67 * 100 - 801 = 6999.
+    assert_eq!(w.state().climate().total_co2(r, speed), 6);
+    reset_consumption(&mut w, A);
+    let account = w.state().climate().account(A).unwrap();
+    assert_eq!(account.co2(r, speed, true), 0);
+    assert_eq!(account.co2(r, speed, false), 6);
 }

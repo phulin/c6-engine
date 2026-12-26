@@ -610,7 +610,8 @@ pub fn prepare_builder_action(
         return Ok(plan);
     }
     let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
-    // Both removals and harvests truncate to whole yields before the local bonus.
+    // XP2 truncates the progression amount, applies game speed, then
+    // rounds down again after applying the local harvest bonus.
     let bonus = crate::modifiers::sum_i32(
         rules,
         state,
@@ -618,7 +619,8 @@ pub fn prepare_builder_action(
         c6_rules::Channel::HarvestPercent,
         &crate::modifiers::EvalContext::for_city(actor, plan.city),
     );
-    let scale = |v: i32| ((v * factor / 10_000) * (100 + bonus) / 100) * 100;
+    let scale =
+        |v: i32| (state.game_speed().adjust(v * factor / 10_000) * (100 + bonus) / 100) * 100;
     plan.yields.food = scale(harvest.yields.food);
     plan.yields.production = scale(harvest.yields.production);
     plan.yields.gold = scale(harvest.yields.gold);

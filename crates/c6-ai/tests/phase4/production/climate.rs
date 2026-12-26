@@ -107,7 +107,7 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
         }
     );
     assert_eq!(c.unit_emissions, 1960);
-    assert_eq!(a.co2(r, false), 1);
+    assert_eq!(a.co2(r, sim.state().game_speed(), false), 1);
 }
 
 #[test]

@@ -16,7 +16,7 @@ use c6_state::{
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
     let intensity = s.climate().disasters.intensity;
-    let warming = s.climate().temperature_change(r);
+    let warming = s.climate().temperature_change(r, s.game_speed());
     let plots = s.board().plot_count() as u32;
     STORMS
         .into_iter()
@@ -81,7 +81,13 @@ pub(super) fn start(
     let history = w.state().climate().disasters.history.len();
     let phase = w.state().climate().phase;
     let mut record = Occurrence::new(turn, event.source, event.severity, center);
-    record.end_turn += event.duration;
+    // Only droughts use a speed-adjusted lifetime. Storms keep their
+    // original number of movement steps on every speed.
+    record.end_turn += if event.source == Source::Drought {
+        w.state().game_speed().adjust(event.duration as i32) as u32
+    } else {
+        event.duration
+    };
     if center == PlotId::NONE {
         // ApplyEvent records even a failed search. It does not reroll.
         w.edit_climate(|c| c.disasters.history.push(record));
@@ -250,5 +256,76 @@ fn lose_fertility(w: &mut WorldMut<'_>, p: PlotId, phase: u8, record: &mut Occur
     );
     if delta != Yields::ZERO {
         w.add_fertility(p, delta);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_rules::{
+        GameSpeed::{self, *},
+        Terrain,
+        disasters::{Intensity, Severity, accident_weight},
+        stock_rules,
+    };
+    use c6_state::{Board, DeltaLog};
+
+    fn field(speed: GameSpeed, limit: u32) -> GameState {
+        GameState::new_at_speed(
+            9,
+            1,
+            limit,
+            Board::new(12, 10, false, Terrain::Plains),
+            stock_rules().0.wonders.len(),
+            speed,
+        )
+    }
+
+    #[test]
+    fn speed_scales_drought_expiry_and_risk_but_not_storm_duration() {
+        let (r, _) = stock_rules();
+        for (speed, days, minima) in [
+            (Online, 2, [5, 10, 15]),
+            (Quick, 3, [6, 13, 20]),
+            (Standard, 5, [10, 20, 30]),
+            (Epic, 7, [15, 30, 45]),
+            (Marathon, 15, [30, 60, 90]),
+        ] {
+            let mut s = field(speed, 0);
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.set_turn(20);
+            let mut messages = Vec::new();
+            start(r, &mut w, DROUGHTS[0], &mut messages);
+            let d = &w.state().climate().disasters;
+            assert_eq!(d.history[0].end_turn, 20 + days);
+            assert!(d.droughts[0].active);
+            w.set_turn(19 + days);
+            resume(r, &mut w, &mut messages);
+            assert!(w.state().climate().disasters.droughts[0].active);
+            w.set_turn(20 + days);
+            resume(r, &mut w, &mut messages);
+            assert!(!w.state().climate().disasters.droughts[0].active);
+            start(r, &mut w, STORMS[0], &mut messages);
+            let record = w.state().climate().disasters.history[1];
+            assert_eq!(record.end_turn, record.turn + 3);
+            for (severity, threshold) in [Severity::Minor, Severity::Major, Severity::Extreme]
+                .into_iter()
+                .zip(minima)
+            {
+                assert_eq!(
+                    accident_weight(Intensity::Moderate, severity, threshold - 1, speed),
+                    None
+                );
+                assert_eq!(
+                    accident_weight(Intensity::Moderate, severity, threshold, speed),
+                    Some(0)
+                );
+                assert_eq!(
+                    accident_weight(Intensity::Minimal, severity, threshold + 1, speed),
+                    Some(threshold + 2)
+                );
+            }
+        }
     }
 }
