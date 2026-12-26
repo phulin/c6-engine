@@ -84,7 +84,9 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
     if p.space.space_stage < 4 || p.space.expedition_distance >= SpaceProject::DISTANCE {
         return 0;
     }
-    let mut speed = 1u16.saturating_add(p.space.lagrange_lasers);
+    let mut speed = 1u16
+        .saturating_add(p.space.lagrange_lasers)
+        .saturating_add(p.competition_rewards.expedition_speed);
     for &id in &p.cities {
         let Some(c) = state.cities().get(id) else {
             continue;

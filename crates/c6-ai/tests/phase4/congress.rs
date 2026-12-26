@@ -174,3 +174,6 @@ pub(super) fn finish(sim: &mut Simulator) -> Vec<GameEvent> {
 }
 #[path = "congress/regular.rs"]
 mod regular;
+
+#[path = "congress/competitions.rs"]
+mod competitions;

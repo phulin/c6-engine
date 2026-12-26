@@ -72,3 +72,73 @@ impl Ruleset {
         })
     }
 }
+
+/// The seven targetless, scored discussions in regular XP2 sessions.
+/// The discussion collection determines the order of the uniform draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum CompetitionKind {
+    NobelLiterature,
+    NobelPeace,
+    NobelPhysics,
+    ClimateAccords,
+    WorldGames,
+    SpaceStation,
+    WorldsFair,
+}
+
+impl CompetitionKind {
+    pub const ALL: [Self; 7] = [
+        Self::NobelLiterature,
+        Self::NobelPeace,
+        Self::NobelPhysics,
+        Self::ClimateAccords,
+        Self::WorldGames,
+        Self::SpaceStation,
+        Self::WorldsFair,
+    ];
+    pub fn eligible(self, era: crate::Era, nobel: bool) -> bool {
+        use crate::Era::*;
+        match self {
+            Self::NobelLiterature | Self::NobelPeace | Self::NobelPhysics => {
+                nobel && era >= Industrial
+            }
+            Self::ClimateAccords => era >= Information,
+            Self::WorldGames => era >= Atomic,
+            Self::SpaceStation => era >= Future,
+            Self::WorldsFair => era == Modern,
+        }
+    }
+}
+
+impl crate::LeaderDef {
+    pub fn enables_nobel_prizes(&self) -> bool {
+        self.civilization == crate::Civilization::Sweden
+    }
+}
+
+impl crate::BuildingDef {
+    pub fn physics_prize_yield(&self, university: u16, lab: u16) -> i32 {
+        match self.key.as_str() {
+            "university" => i32::from(university),
+            "research_lab" => i32::from(lab),
+            _ => 0,
+        }
+    }
+}
+impl crate::DistrictDef {
+    pub fn games_tourism(
+        &self,
+        campus: u16,
+        venue: u16,
+        has: impl Fn(crate::RegionalGroup) -> bool,
+    ) -> i32 {
+        match self.key.as_str() {
+            "campus" => i32::from(campus),
+            "entertainment_complex" if has(crate::RegionalGroup::Stadium) => i32::from(venue),
+            "water_entertainment_complex" if has(crate::RegionalGroup::AquaticsCenter) => {
+                i32::from(venue)
+            }
+            _ => 0,
+        }
+    }
+}

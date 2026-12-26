@@ -260,6 +260,11 @@ pub(super) fn check_item(
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
+            if let Some((event, _)) = def.competition
+                && !state.congress().member(event, city.owner)
+            {
+                return Err("not participating in this competition");
+            }
             if def.repair_outer_defenses {
                 super::defenses::eligible(state, city)?;
             }

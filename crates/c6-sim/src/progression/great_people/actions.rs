@@ -233,7 +233,7 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
         .sum()
 }
 
-fn boosts<K>(
+pub(crate) fn boosts<K>(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,

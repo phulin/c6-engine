@@ -65,7 +65,11 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
         },
     );
     let c = sim.state().congress();
-    assert_eq!(c.agenda.len(), 3);
+    assert_eq!(c.agenda.len(), 4);
+    assert_eq!(
+        c.agenda[3],
+        Issue::Competition(c6_rules::CompetitionKind::WorldsFair)
+    );
     assert_ne!(c.agenda[0], c.agenda[1]);
     assert_eq!(c.agenda[2], Issue::DiplomaticVictory);
     assert_eq!(c.next_session, 60);
@@ -96,7 +100,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
     }
     let mut policy = HeuristicPolicy::new();
     let mut rng = c6_core::Rng::from_seed(17);
-    for (i, id) in [A, A, A, C, C, C].into_iter().enumerate() {
+    for (i, id) in [A, A, A, A, C, C, C, C].into_iter().enumerate() {
         assert_eq!(sim.state().active_player(), id);
         let view = PlayerView::from_simulator(&sim, id).unwrap();
         assert!(
@@ -117,7 +121,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
                 .iter()
                 .filter(|e| matches!(e, GameEvent::TurnStarted { .. }))
                 .count(),
-            usize::from(i == 5)
+            usize::from(i == 7)
         );
     }
     assert_eq!(sim.state().active_player(), A);

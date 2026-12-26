@@ -123,7 +123,7 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
         target,
         city,
         plot,
-        sales: band.sales,
+        sales: band.sales + i32::from(s.players().get(actor)?.competition_rewards.band_sales),
         base_tourism: base,
         weights: weights(level),
     })

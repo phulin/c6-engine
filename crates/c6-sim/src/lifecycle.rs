@@ -257,6 +257,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             // Recall borrowed forces before destroying the defeated player's army.
             crate::diplomacy::levy::recall_for(rules, world, pid);
             crate::diplomacy::statements::destroyed(world, pid);
+            crate::diplomacy::congress::competitions::destroyed(world, pid);
             let p = world.state().players().get(pid).unwrap();
             // Remove all remaining units of the defeated player.
             let units = p.units.clone();

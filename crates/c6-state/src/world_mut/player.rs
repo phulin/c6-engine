@@ -77,7 +77,23 @@ impl WorldMut<'_> {
         if *balance == next {
             return false;
         }
+        let change = (next - *balance) / 100;
         *balance = next;
+        if change > 0 && !self.state.congress().competitions.is_empty() {
+            use c6_rules::{CompetitionKind as K, GreatPersonClass::*};
+            if class != Prophet {
+                self.score_competition(player, K::WorldsFair, change);
+            }
+            match class {
+                Artist | Writer | Musician => {
+                    self.score_competition(player, K::NobelLiterature, change)
+                }
+                Engineer | Merchant | Scientist => {
+                    self.score_competition(player, K::NobelPhysics, change)
+                }
+                _ => {}
+            }
+        }
         self.deltas.push(Delta::GreatPeopleChanged);
         true
     }

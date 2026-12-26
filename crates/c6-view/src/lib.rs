@@ -421,6 +421,13 @@ impl<'a> PlayerView<'a> {
         c6_sim::diplomacy::congress::choices(self.rules, self.state, self.actor, issue)
     }
 
+    pub fn competitions(&self) -> impl Iterator<Item = &'a c6_state::congress::Competition> + '_ {
+        self.state
+            .congress()
+            .competitions
+            .iter()
+            .filter(|c| c.stage != c6_state::congress::Stage::Proposed)
+    }
     pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
         &self.state.congress().resolutions
     }

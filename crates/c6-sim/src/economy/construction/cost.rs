@@ -252,6 +252,12 @@ pub fn faith_purchase_cost_hundredths(
     ctx.target_unit_kind = Some(unit_kind);
     let discount = discount
         + military_discount(rules, state, city, unit_kind)
+        + if def.promotion_class == c6_rules::UnitClass::RockBand {
+            i32::from(p.competition_rewards.band_discount)
+        } else {
+            0
+        };
+    let discount = discount
         + modifiers::sum_i32(
             rules,
             state,

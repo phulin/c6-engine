@@ -271,7 +271,24 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                     Channel::ResourceExtraction,
                     &ctx,
                 );
-                gains[res.index()] += def.extraction + bonus.max(0);
+                let rewards = player.competition_rewards;
+                let prize = if rewards.university_accumulation + rewards.lab_accumulation > 0 {
+                    c.buildings
+                        .iter_ones()
+                        .filter(|&i| !c.pillaged_buildings.contains(i))
+                        .map(|i| {
+                            let building = &rules.buildings[i];
+                            let base = building.replaces.map_or(building, |k| rules.building(k));
+                            base.physics_prize_yield(
+                                rewards.university_accumulation,
+                                rewards.lab_accumulation,
+                            )
+                        })
+                        .sum()
+                } else {
+                    0
+                };
+                gains[res.index()] += def.extraction + bonus.max(0) + prize;
             }
         }
     }

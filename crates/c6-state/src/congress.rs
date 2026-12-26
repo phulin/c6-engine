@@ -24,6 +24,7 @@ pub enum Issue {
     DeforestationTreaty,
     PublicRelations,
     EspionagePact,
+    Competition(c6_rules::CompetitionKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +67,7 @@ pub enum Target {
     Feature(c6_rules::Feature),
     Grievances(PlayerId),
     Operation(c6_rules::Mission),
+    Competition(c6_rules::CompetitionKind),
 }
 
 impl Target {
@@ -90,6 +92,7 @@ impl Target {
             Self::Feature(_) => Issue::DeforestationTreaty,
             Self::Grievances(_) => Issue::PublicRelations,
             Self::Operation(_) => Issue::EspionagePact,
+            Self::Competition(kind) => Issue::Competition(kind),
         }
     }
 }
@@ -119,6 +122,7 @@ pub struct Congress {
     pub agenda: Vec<Issue>,
     pub ballots: Vec<(PlayerId, Vote)>,
     pub resolutions: Vec<Resolution>,
+    pub competitions: Vec<Competition>,
 }
 
 impl Congress {
@@ -142,5 +146,93 @@ impl Congress {
                 .iter()
                 .any(|(id, v)| *id == player && v.choice.target.issue() == issue)
         })
+    }
+}
+
+use c6_rules::CompetitionKind;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stage {
+    Proposed,
+    Approved,
+    Active,
+    Rejected,
+    Completed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entrant {
+    pub player: PlayerId,
+    pub score: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Competition {
+    pub kind: CompetitionKind,
+    pub stage: Stage,
+    pub start: u32,
+    pub end: u32,
+    pub entrants: Vec<Entrant>,
+}
+impl Competition {
+    pub fn score(&self, id: PlayerId) -> Option<i32> {
+        self.entrants
+            .iter()
+            .find(|e| e.player == id)
+            .map(|e| e.score)
+    }
+    pub fn accepting_scores(&self) -> bool {
+        matches!(self.stage, Stage::Approved | Stage::Active)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompetitionRewards {
+    pub free_points: u16,
+    pub space_production: u16,
+    pub expedition_speed: u16,
+    pub campus_tourism: u16,
+    pub stadium_tourism: u16,
+    pub university_accumulation: u16,
+    pub lab_accumulation: u16,
+    pub band_sales: u16,
+    pub band_discount: u16,
+}
+
+impl Congress {
+    pub fn competition(&self, kind: CompetitionKind) -> Option<&Competition> {
+        self.competitions.iter().find(|event| event.kind == kind)
+    }
+    /// Project grants attach on the round following the successful vote.
+    pub fn member(&self, kind: CompetitionKind, id: PlayerId) -> bool {
+        self.competition(kind)
+            .is_some_and(|event| event.stage == Stage::Active && event.score(id).is_some())
+    }
+}
+
+impl crate::WorldMut<'_> {
+    /// Ignore project completions and point awards from nonparticipants.
+    pub fn score_competition(&mut self, actor: PlayerId, kind: CompetitionKind, points: i32) {
+        if points <= 0
+            || !self
+                .state()
+                .congress()
+                .competition(kind)
+                .is_some_and(|c| c.accepting_scores() && c.score(actor).is_some())
+        {
+            return;
+        }
+        self.edit_congress(|c| {
+            let entry = c
+                .competitions
+                .iter_mut()
+                .find(|ev| ev.kind == kind)
+                .unwrap()
+                .entrants
+                .iter_mut()
+                .find(|e| e.player == actor)
+                .unwrap();
+            entry.score = entry.score.saturating_add(points);
+        });
     }
 }

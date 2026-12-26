@@ -457,11 +457,21 @@ pub(crate) fn begin_round(rules: &CompiledRules, w: &mut WorldMut<'_>) {
 }
 
 pub(crate) fn free_prophet(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    free_person(rules, w, actor, Class::Prophet)
+}
+pub(crate) fn free_person(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    class: Class,
+) -> bool {
     initialize(rules, w);
-    if !can_earn_class(rules, w.state(), actor, Class::Prophet) {
+    if class == Class::Prophet && !can_earn_class(rules, w.state(), actor, class) {
         return false;
     }
-    let offer = w.state().great_people().offer(Class::Prophet).unwrap();
+    let Some(offer) = w.state().great_people().offer(class) else {
+        return false;
+    };
     grant(rules, w, actor, offer.person, Recruitment::Points)
 }
 

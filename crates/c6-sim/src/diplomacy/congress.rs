@@ -2,7 +2,9 @@
 //! after the next session votes, before awards and refunds.
 mod agenda;
 mod ballots;
+pub(crate) mod competitions;
 mod effects;
+mod rewards;
 mod targets;
 use crate::GameEvent;
 use c6_core::PlayerId;
@@ -74,8 +76,13 @@ pub(crate) fn resolve(
         std::mem::swap(&mut agenda, &mut session.agenda);
     });
     ballots.retain(|(id, _)| major(world.state(), *id));
+    let competition = agenda.iter().find_map(|i| match i {
+        Issue::Competition(k) => Some(*k),
+        _ => None,
+    });
     let winners: Vec<Resolution> = agenda
         .into_iter()
+        .filter(|issue| !matches!(issue, Issue::Competition(_)))
         .filter_map(|issue| {
             let targets = targets::all(rules, world.state(), issue);
             ballots::tally(world.state(), &ballots, issue, &targets)
@@ -120,6 +127,9 @@ pub(crate) fn resolve(
         events.push(GameEvent::ResolutionPassed(winner));
     }
     crate::economy::congress::update_orders(rules, world, &previous);
+    if let Some(kind) = competition {
+        competitions::decide(world, kind, &ballots, events);
+    }
 }
 
 pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
@@ -141,7 +151,8 @@ pub(crate) fn advance_with_rules(
     {
         return;
     }
-    let selection = agenda::select(rules, world);
+    let mut selection = agenda::select(rules, world);
+    selection.extend(competitions::propose(rules, world));
     world.edit_congress(|session| {
         session.next_session = turn + INTERVAL;
         session.agenda = selection;

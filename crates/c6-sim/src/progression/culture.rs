@@ -124,6 +124,29 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 regular += r.buildings[i].tourism;
             }
         }
+        let rewards = player.competition_rewards;
+        if rewards.campus_tourism + rewards.stadium_tourism > 0 {
+            for d in city
+                .districts
+                .iter()
+                .filter_map(|&id| s.districts().get(id))
+                .filter(|d| d.completed && !d.pillaged)
+            {
+                regular += r.district(d.kind).games_tourism(
+                    rewards.campus_tourism,
+                    rewards.stadium_tourism,
+                    |group| {
+                        city.buildings.iter_ones().any(|i| {
+                            !city.pillaged_buildings.contains(i)
+                                && r.buildings[i]
+                                    .regional
+                                    .as_ref()
+                                    .is_some_and(|b| b.group == group)
+                        })
+                    },
+                );
+            }
+        }
         total.secular += regular * percent / 100;
     }
     total

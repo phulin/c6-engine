@@ -729,6 +729,9 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    /// An active competition unlocks the project and awards the given completion score.
+    #[serde(default)]
+    pub competition: Option<(crate::CompetitionKind, i32)>,
     #[serde(default)]
     pub repair_outer_defenses: bool,
     #[serde(default)]

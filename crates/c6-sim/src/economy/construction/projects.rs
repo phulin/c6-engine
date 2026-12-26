@@ -53,6 +53,9 @@ pub(super) fn finish(
     kind: ProjectKind,
 ) {
     let pdef = rules.project(kind);
+    if let Some((event, score)) = pdef.competition {
+        world.score_competition(owner, event, score);
+    }
     if let Some((amount, favor)) = pdef.recapture {
         crate::climate::recapture(world, owner, amount, favor);
     }

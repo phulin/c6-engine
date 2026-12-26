@@ -478,6 +478,7 @@ impl Simulator {
         }
 
         progression::great_people::begin_round(&self.rules, &mut world);
+        diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
         diplomacy::award_favor(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
@@ -498,6 +499,18 @@ impl Simulator {
             return;
         };
 
+        if player_kind == PlayerKind::Major
+            && self
+                .state
+                .players()
+                .get(actor)
+                .is_some_and(|p| p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0)
+        {
+            let mut w = self.state.world_mut(&mut self.deltas);
+            let mut p = w.player_mut(actor).unwrap();
+            p.new_favor = p.diplomatic_favor - p.favor_at_activation;
+            p.favor_at_activation = p.diplomatic_favor;
+        }
         if player_kind != PlayerKind::Barbarian {
             crate::combat::air::opening(
                 &self.rules,

@@ -433,6 +433,12 @@ pub enum GameEvent {
     },
     CongressOpened,
     ResolutionPassed(c6_state::congress::Resolution),
+    CompetitionVote {
+        kind: c6_rules::CompetitionKind,
+        passed: bool,
+    },
+    CompetitionStarted(c6_rules::CompetitionKind),
+    CompetitionCompleted(c6_rules::CompetitionKind),
     DealChanged {
         from: PlayerId,
         to: PlayerId,

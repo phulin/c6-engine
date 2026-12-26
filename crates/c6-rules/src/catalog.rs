@@ -439,6 +439,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            competition: None,
             repair_outer_defenses: false,
             plant: None,
             prereq_civic: None,
@@ -514,6 +515,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                competition: None,
                 repair_outer_defenses: false,
                 plant: None,
                 prereq_civic: None,
@@ -537,6 +539,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            competition: None,
             repair_outer_defenses: false,
             plant: None,
             prereq_civic: None,
@@ -578,6 +581,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
+            competition: None,
             repair_outer_defenses: false,
             plant: None,
             prereq_civic: None,
@@ -599,6 +603,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     }
     projects::district_activities(&mut r);
     r.projects.push(ProjectDef {
+        competition: None,
         repair_outer_defenses: false,
         plant: None,
         kind: ProjectKind::new(r.projects.len() as u16),
@@ -624,6 +629,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     });
     projects::power_plants(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
     r.projects.push(ProjectDef {
+        competition: None,
         repair_outer_defenses: true,
         plant: None,
         kind: ProjectKind::new(r.projects.len() as u16),
@@ -642,6 +648,43 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         weapon: None,
         space: None,
     });
+    for (key, name, district, kind, score) in [
+        (
+            "train_athletes",
+            "Train Athletes",
+            city_center,
+            crate::CompetitionKind::WorldGames,
+            50,
+        ),
+        (
+            "train_astronauts",
+            "Train Astronauts",
+            spaceport,
+            crate::CompetitionKind::SpaceStation,
+            30,
+        ),
+    ] {
+        r.projects.push(ProjectDef {
+            kind: ProjectKind::new(r.projects.len() as u16),
+            key: key.into(),
+            name: name.into(),
+            district,
+            competition: Some((kind, score)),
+            cost: 200,
+            repair_outer_defenses: false,
+            plant: None,
+            prereq_civic: None,
+            recapture: None,
+            activity: None,
+            once_per_player: false,
+            progress_target_percent: None,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
+            prereq_tech: None,
+            weapon: None,
+            space: None,
+        });
+    }
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");

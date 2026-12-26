@@ -57,6 +57,9 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
         ProductionItem::Wonder { .. } => Channel::WonderProductionPercent,
         ProductionItem::Project(k) => {
             if rules.project(k).space.is_some() {
+                if let Some(p) = state.players().get(city.owner) {
+                    scale += ONE * i64::from(p.competition_rewards.space_production) / 100;
+                }
                 scale += i64::from(modifiers::production_bonus_q8(
                     rules,
                     state,

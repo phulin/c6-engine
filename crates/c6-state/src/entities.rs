@@ -205,6 +205,9 @@ pub struct Player {
     pub liberation_war_turn: Option<u32>,
     #[serde(default)]
     pub diplomatic_favor: i32,
+    pub favor_at_activation: i32,
+    pub new_favor: i32,
+    pub competition_rewards: crate::congress::CompetitionRewards,
     pub active_policies: Vec<PolicyKind>,
     pub policy_unlocked_this_turn: bool,
     pub techs: BitMask128,
@@ -330,6 +333,9 @@ impl Player {
             territorial_war_turn: None,
             liberation_war_turn: None,
             diplomatic_favor: 0,
+            favor_at_activation: 0,
+            new_favor: 0,
+            competition_rewards: Default::default(),
             active_policies: Vec::new(),
             policy_unlocked_this_turn: false,
             techs: BitMask128::EMPTY,
@@ -396,14 +402,15 @@ impl Player {
                 && res.reveal_civic.is_none_or(|k| self.has_civic(k)))
     }
     pub fn free_person_points(&self) -> i32 {
-        if self
-            .gp_bonuses
-            .contains(c6_rules::great_people::actions::Legacy::FreePersonPoints as usize)
-        {
-            100
-        } else {
-            0
-        }
+        i32::from(self.competition_rewards.free_points)
+            + if self
+                .gp_bonuses
+                .contains(c6_rules::great_people::actions::Legacy::FreePersonPoints as usize)
+            {
+                100
+            } else {
+                0
+            }
     }
     /// Hundredths including points that cannot be spent down.
     pub fn person_points(&self, class: GreatPersonClass) -> i32 {
