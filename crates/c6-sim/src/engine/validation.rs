@@ -107,7 +107,9 @@ impl Simulator {
             .map(Plan::Merge)
             .map_err(|e| CommandError::Rule(e.into())),
             Command::ChooseDedication { dedication } => {
-                if !progression::ages::available(player).any(|d| d == *dedication) {
+                if !progression::ages::available(player, self.state.world_era())
+                    .any(|d| d == *dedication)
+                {
                     return Err(CommandError::Rule("dedication unavailable".into()));
                 }
                 Ok(Plan::ChooseDedication(*dedication))

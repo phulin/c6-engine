@@ -175,6 +175,13 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     }
     if remaining == 0 {
         if let Some(route) = world.remove_trade_route(id) {
+            crate::progression::ages::quests::award(
+                rules,
+                world,
+                route.owner,
+                c6_rules::Dedication::ReformTheCoinage,
+                1,
+            );
             for city in [route.origin, route.destination] {
                 world.edit_city(city, |c| {
                     c.trading_posts.insert(route.owner.index());

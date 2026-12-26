@@ -71,6 +71,7 @@ impl Simulator {
                     p.dedications.insert(d as usize);
                     p.dedication_choices -= 1;
                 });
+                crate::traits::dedicated(&self.rules, &mut world, actor, d);
             }
             Plan::Escort(id, other) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

@@ -71,10 +71,17 @@ pub fn can_escort(
 }
 
 fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
-    2 + s
-        .players()
-        .get(owner)
-        .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
+    let bonus = modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::Player,
+        Channel::EmbarkedMovement,
+        &EvalContext::for_player(owner),
+    );
+    2 + bonus.max(0) as u32
+        + s.players()
+            .get(owner)
+            .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
 }
 
 fn allowance(

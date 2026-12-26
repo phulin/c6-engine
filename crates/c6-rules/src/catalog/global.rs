@@ -127,31 +127,6 @@ pub(super) fn install(r: &mut Ruleset) {
             op: ModifierOp::AddPercent(percent),
         });
     }
-    for (dedication, channel) in [
-        (Dedication::FreeInquiry, Channel::EurekaPercent),
-        (Dedication::PenBrushAndVoice, Channel::InspirationPercent),
-    ] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Player,
-            channel,
-            predicate: Predicate::GoldenDedication(dedication),
-            op: ModifierOp::AddPercent(10),
-        });
-    }
-    for (dedication, unit) in [
-        (Dedication::Monumentality, Predicate::Builder),
-        (
-            Dedication::ExodusOfTheEvangelists,
-            Predicate::SpreadsReligion,
-        ),
-    ] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Unit,
-            channel: Channel::MovementAllowance,
-            predicate: Predicate::All(vec![Predicate::GoldenDedication(dedication), unit]),
-            op: ModifierOp::Add(2),
-        });
-    }
     // GS LoyaltyLevels. The highest band (76..=100) has no penalty.
     for (min, max, yield_pct, growth_pct) in
         [(0, 25, -100, -100), (26, 50, -50, -75), (51, 75, -25, -25)]

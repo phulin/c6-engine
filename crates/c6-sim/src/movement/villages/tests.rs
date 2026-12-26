@@ -360,7 +360,11 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let (mut s, id) = setup(ids.warrior, &[61]);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
+    w.set_world_era(Era::Classical);
     let mut p = w.player_mut(ACTOR).unwrap();
+    p.ages
+        .dedications
+        .insert(c6_rules::Dedication::FreeInquiry as usize);
     for d in &r.techs {
         if d.era == Era::Ancient && d.has_boost && d.kind != ids.archery {
             p.tech_boosts.insert(d.kind.index());
@@ -374,6 +378,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     assert_eq!(s.rng().gameplay, expected);
     let p = s.players().get(ACTOR).unwrap();
     assert!(p.tech_boosts.contains(ids.archery.index()));
+    assert_eq!(p.ages.era_score, 1);
     assert_eq!(p.tech_boosts.count(), 8);
 }
 

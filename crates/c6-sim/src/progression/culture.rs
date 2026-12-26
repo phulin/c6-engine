@@ -50,7 +50,9 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 park.plots
                     .iter()
                     .map(|&p| super::parks::appeal(r, s, p).max(0))
-                    .sum(),
+                    .sum::<i32>()
+                    * (100 + bonus(r, s, actor, Channel::ParkTourismPercent))
+                    / 100,
             );
         }
     }
@@ -58,7 +60,15 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         if let Some(id) = s.wonder_city(w.kind)
             && s.cities().get(id).is_some_and(|c| c.owner == actor)
         {
-            add(id, 2 + (player.era as i32 - w.era as i32).max(0));
+            let base = 2 + (player.era as i32 - w.era as i32).max(0);
+            let extra = modifiers::sum_i32(
+                r,
+                s,
+                TargetKind::City,
+                Channel::WonderTourismPercent,
+                &EvalContext::for_city(actor, id),
+            );
+            add(id, base * (100 + extra) / 100);
         }
     }
     for &id in &player.cities {

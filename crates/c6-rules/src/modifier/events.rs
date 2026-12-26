@@ -1,5 +1,6 @@
 use super::*;
 
+indexed_enum! {
 /// A grant determines its trigger. The compiler can never register a kill
 /// reward for a start-of-game event, even for a user-defined ruleset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,7 +13,9 @@ pub enum ModifierHook {
     TraderMoved,
     TechCompleted,
     UnitDefeated,
+    DedicationSelected,
     CampCleared,
+}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +27,7 @@ pub enum PostTrigger {
 pub enum UnitTrigger {
     CapitalFounded,
     Research(TechKind),
+    Dedication(crate::Dedication),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CombatTrigger {
@@ -41,6 +45,7 @@ pub enum Grant {
     FoundBuilding(BuildingKind),
     StartTech(TechKind),
     StartBoost(TechKind),
+    DedicationBoost(crate::Dedication, Era, TechKind),
     CapitalPopulation(u16),
     CapitalUnit(UnitTrigger, UnitKind),
     TradingPost(PostTrigger),
@@ -60,6 +65,9 @@ impl Grant {
         use Grant::*;
         match self {
             StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
+            DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {
+                ModifierHook::DedicationSelected
+            }
             FoundBuilding(_)
             | CapitalPopulation(_)
             | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,

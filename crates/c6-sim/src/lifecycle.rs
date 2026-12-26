@@ -98,6 +98,28 @@ pub fn apply_found_city(
         }
     }
 
+    let state = world.state();
+    let continent = state.board().continent(plot);
+    let overseas = state
+        .players()
+        .get(actor)
+        .and_then(|p| state.cities().get(p.capital))
+        .is_some_and(|c| {
+            let home = state.board().continent(c.plot);
+            home != 0 && continent != 0 && home != continent
+        });
+    let population = if overseas {
+        1 + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::OverseasPopulation,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .max(0) as u16
+    } else {
+        1
+    };
     let city_id = world.insert_city(City {
         siphoned_gold: 0,
         works: Vec::new(),
@@ -109,7 +131,7 @@ pub fn apply_found_city(
         is_original_capital: is_first_city,
         name,
         plot,
-        population: 1,
+        population,
         food_stored: 0,
         culture_stored: 0,
         culture_border_count: 0,

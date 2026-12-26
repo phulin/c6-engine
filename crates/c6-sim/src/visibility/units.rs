@@ -171,6 +171,8 @@ pub(crate) fn publish(
     }
     for i in targets.iter_ones() {
         let paths = &mut rt.sight_paths[i];
+        let mut discoveries =
+            super::Discoveries::start(rules, world.state(), PlayerId::from_index(i));
         world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
             // Add the entire batch first so overlaps never lose visibility.
             for ch in changes {
@@ -187,6 +189,9 @@ pub(crate) fn publish(
                         paths[i].visible += 1;
                         if paths[i].visible == 1 {
                             p.visible.insert(i);
+                            if let Some(found) = &mut discoveries {
+                                found.visit(p, b, i);
+                            }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
                             let memory = snapshot(rules, b, districts, Some(p), plot);
@@ -217,6 +222,9 @@ pub(crate) fn publish(
                 }
             }
         });
+        if let Some(found) = discoveries {
+            found.finish(world, PlayerId::from_index(i));
+        }
     }
     for i in targets.iter_ones() {
         detect_contacts(rules, world, PlayerId::from_index(i));

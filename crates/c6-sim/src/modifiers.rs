@@ -441,6 +441,27 @@ impl<'a> YieldBatch<'a> {
         for m in matching_modifiers(rules, state, target, channel, ctx) {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
+                ModifierOp::PerSpecialtyDistrict(y) => {
+                    let trade = channel == Channel::TradeSent;
+                    let city = if trade {
+                        ctx.plot
+                            .and_then(|plot| state.city_at_plot(plot))
+                            .map(|(_, city)| city)
+                    } else {
+                        ctx.city.and_then(|id| state.cities().get(id))
+                    };
+                    if let Some(city) = city {
+                        for &id in &city.districts {
+                            if let Some(d) = state.districts().get(id)
+                                && d.completed
+                                && (trade || !d.pillaged)
+                                && rules.district(d.kind).specialty
+                            {
+                                total += y;
+                            }
+                        }
+                    }
+                }
                 ModifierOp::PerReligion(metric, y) => {
                     let count = self.religion.count(rules, state, ctx.player, metric);
                     total += y.scale_percent((count - 1).saturating_mul(100));

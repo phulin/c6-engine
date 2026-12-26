@@ -509,7 +509,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn available_dedications(&self) -> impl Iterator<Item = c6_rules::Dedication> + '_ {
-        progression::ages::available(self.player)
+        progression::ages::available(self.player, self.state.world_era())
     }
 
     pub fn obligations(&self) -> Vec<Obligation> {
@@ -563,6 +563,14 @@ impl<'a> PlayerView<'a> {
             .filter(|pol| progression::policy_available(self.player, self.state.world_era(), pol))
             .map(|pol| pol.kind)
             .collect()
+    }
+
+    pub fn faith_unit_cost(&self, city: CityId, unit: c6_core::UnitKind) -> Option<i64> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        economy::faith_purchase_cost_hundredths(self.rules, self.state, city, unit).ok()
     }
 
     pub fn faith_building_cost(

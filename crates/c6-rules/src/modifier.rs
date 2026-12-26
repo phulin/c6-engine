@@ -26,6 +26,28 @@ pub enum ModifierSource {
     Unit(UnitKind),
 }
 
+// Every index used in the packed modifier tables must grow with its enum.
+// Keep the public discriminants dense and reject gaps at compile time.
+macro_rules! indexed_enum {
+    ($(#[$attr:meta])* pub enum $name:ident { $($item:ident $(= $id:literal)?),+ $(,)? }) => {
+        $(#[$attr])*
+        pub enum $name { $($item $(= $id)?),+ }
+
+        impl $name {
+            pub const COUNT: usize = {
+                let ids = [$(Self::$item as usize),+];
+                let mut i = 0;
+                while i < ids.len() {
+                    assert!(ids[i] == i);
+                    i += 1;
+                }
+                ids.len()
+            };
+        }
+    };
+}
+
+indexed_enum! {
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TargetKind {
@@ -35,11 +57,9 @@ pub enum TargetKind {
     Unit = 3,
     Combat = 4,
 }
-
-impl TargetKind {
-    pub const COUNT: usize = 5;
 }
 
+indexed_enum! {
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Channel {
@@ -159,12 +179,18 @@ pub enum Channel {
     HarvestPercent,
     TradePressurePercent,
     AntiAirStrength,
+    EmbarkedMovement,
+    OverseasPopulation,
+    SpyEstablishReduction,
+    ParkTourismPercent,
+    WonderTourismPercent,
+    GoldAdjacencySciencePercent,
+    ScienceAdjacencyProductionPercent,
     Triggered,
+}
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::Triggered as usize + 1;
-
     /// The scalar unit belongs to the channel, including percentage discounts.
     pub const fn scalar(self, value: i32) -> ModifierOp {
         use Channel::*;
@@ -188,6 +214,11 @@ impl Channel {
             | PressurePercent
             | TradePressurePercent
             | DistrictAdjacencyPercent
+            | SpyEstablishReduction
+            | ParkTourismPercent
+            | WonderTourismPercent
+            | GoldAdjacencySciencePercent
+            | ScienceAdjacencyProductionPercent
             | HolySiteProductionPercent
             | SpreadStrength
             | GreatPersonPointsPercent
@@ -223,6 +254,7 @@ impl Channel {
     }
 }
 
+indexed_enum! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RuleFlag {
     IgnoresTerrainCost,
@@ -256,8 +288,11 @@ pub enum RuleFlag {
     NoForeignHealing,
     FreePromotion,
     DisableGrievanceDecay,
+    TradePlunderImmunity,
+    GoldenAgeQuests,
     ProtectReligiousTourism,
     ShareAllianceSight,
+}
 }
 
 impl RuleFlag {
@@ -275,6 +310,7 @@ impl RuleFlag {
             | UnlimitedPromotionChoices
             | DisableInfluence
             | ShareAllianceSight
+            | GoldenAgeQuests
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
@@ -307,6 +343,7 @@ pub enum ModifierOp {
     AddYields(Yields),
     PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),
+    PerSpecialtyDistrict(Yields),
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
     PerSuzerainty(Yields),
@@ -478,6 +515,9 @@ impl ModifierDef {
                     && !matches!(self.channel, Triggered | Abilities | FreeResource)
                     && self.op == self.channel.scalar(n)
             }
+            PerSpecialtyDistrict(_) => {
+                self.target == TargetKind::City && matches!(self.channel, YieldFlat | TradeSent)
+            }
             PerDestinationImprovement(..) | PerDestinationResource(..) => {
                 self.target == TargetKind::City && matches!(self.channel, TradeSent | TradeReceived)
             }
@@ -495,7 +535,9 @@ impl ModifierDef {
 
     pub fn grant(grant: Grant, predicate: Predicate) -> Self {
         let target = match grant.hook() {
-            ModifierHook::GameStart | ModifierHook::TechCompleted => TargetKind::Player,
+            ModifierHook::GameStart
+            | ModifierHook::DedicationSelected
+            | ModifierHook::TechCompleted => TargetKind::Player,
             ModifierHook::CityAcquired | ModifierHook::RouteStarted => TargetKind::City,
             ModifierHook::TraderMoved => TargetKind::Plot,
             ModifierHook::CityFounded => TargetKind::City,
@@ -553,8 +595,8 @@ impl CompiledModifiers {
     }
 
     const HOOKS: usize = TargetKind::COUNT * Channel::COUNT;
-    const FLAGS: usize = Self::HOOKS + ModifierHook::CampCleared as usize + 1;
-    const STRIDE: usize = Self::FLAGS + RuleFlag::ProtectReligiousTourism as usize + 1;
+    const FLAGS: usize = Self::HOOKS + ModifierHook::COUNT;
+    const STRIDE: usize = Self::FLAGS + RuleFlag::COUNT;
 
     fn index(def: &ModifierDef) -> usize {
         match def.op {
@@ -852,82 +894,4 @@ impl std::ops::Deref for CompiledRules {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn invalid_scalar_units_are_rejected_before_play() {
-        use Channel::*;
-        use ModifierOp::*;
-        let (rules, _) = crate::stock_rules();
-        for (channel, op) in [
-            (GrowthPercent, Add(5)),
-            (Amenities, AddPercent(5)),
-            (YieldFlat, Add(10)),
-            (Abilities, Add(1)),
-        ] {
-            let mut data = rules.rules.clone();
-            data.global_modifiers.push(ModifierDef {
-                target: TargetKind::City,
-                channel,
-                predicate: Predicate::Always,
-                op,
-            });
-            assert_eq!(
-                CompiledRules::try_new(data).unwrap_err(),
-                (ModifierSource::Global, channel, op)
-            );
-        }
-    }
-
-    #[test]
-    fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
-        let (rules, _) = crate::stock_rules();
-        let flag = RuleFlag::ScaleCliffs;
-        let mut learned = c6_core::BitMask192::default();
-        assert!(!rules.modifiers.may_grant_flag(None, flag, &learned));
-        let entry = rules.modifiers.flags(None, flag).next().unwrap();
-        let ModifierSource::Promotion(id) = entry.source else {
-            panic!("promotion expected")
-        };
-        learned.insert(id.index());
-        assert!(rules.modifiers.may_grant_flag(None, flag, &learned));
-        let mut data = rules.rules.clone();
-        let leader = data.leaders[0].leader;
-        data.leaders[0].abilities.push(entry.def.clone());
-        let compiled = CompiledRules::new(data);
-        assert!(
-            compiled
-                .modifiers
-                .may_grant_flag(Some(leader), flag, &Default::default())
-        );
-        assert!(
-            !compiled
-                .modifiers
-                .may_grant_flag(None, flag, &Default::default())
-        );
-    }
-
-    #[test]
-    fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
-        let (rules, _) = crate::stock_rules();
-        let mut data = rules.rules.clone();
-        let flag = RuleFlag::Martyr;
-        let entries = rules.modifiers.flags(None, flag).collect::<Vec<_>>();
-        assert!(entries.len() >= 2);
-        assert!(
-            entries
-                .iter()
-                .all(|m| m.def.op == ModifierOp::SetFlag(flag))
-        );
-        let mut effect = ModifierDef::flag(flag, Predicate::Always);
-        effect.target = TargetKind::Player;
-        let leader = &mut data.leaders[0];
-        leader.abilities.push(effect);
-        let source = ModifierSource::Leader(leader.leader);
-        assert_eq!(
-            CompiledRules::try_new(data).unwrap_err(),
-            (source, Channel::Abilities, ModifierOp::SetFlag(flag))
-        );
-    }
-}
+mod tests;

@@ -428,3 +428,46 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
 
 #[path = "trade/policies.rs"]
 mod policies;
+
+#[test]
+fn reform_the_coinage_separates_route_completion_from_golden_income_and_protection() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let t = setup(w, 8);
+        w.edit_age(A, |p| {
+            p.dedications
+                .insert(c6_rules::Dedication::ReformTheCoinage as usize);
+        });
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            t.1,
+            ProductionItem::District {
+                kind: ids.campus,
+                plot: plot(9),
+            },
+        );
+        t
+    });
+    send(&mut sim, trader, dest);
+    let mut golden = sim.snapshot();
+    golden
+        .world_mut(&mut DeltaLog::new())
+        .edit_age(A, |p| p.age = c6_rules::Age::Golden);
+    let golden = Simulator::from_snapshot(golden);
+    assert_eq!(income(&golden, start).gold - income(&sim, start).gold, 300);
+    assert!(c6_sim::modifiers::has_ability(
+        r,
+        golden.state(),
+        golden.state().units().get(trader).unwrap(),
+        c6_rules::RuleFlag::TradePlunderImmunity
+    ));
+    for _ in 1..24 {
+        assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 0);
+        sim.execute(A, Command::EndTurn).unwrap();
+        sim.execute(B, Command::EndTurn).unwrap();
+    }
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 1);
+}

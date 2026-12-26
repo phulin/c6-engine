@@ -461,6 +461,10 @@ pub fn apply_unit_attack(
         });
         (amount * (100 + bonus).max(0) / 100) as u16
     };
+    // A support unit can die in the same exchange as the attacking plane.
+    let support_owner = exchange
+        .support_kill
+        .and_then(|id| world.state().units().get(id).map(|u| u.owner));
     if let Some(killer) = exchange.support_kill {
         crate::traits::kill(rules, world, killer, plan.attacker);
     }
@@ -599,7 +603,25 @@ pub fn apply_unit_attack(
                     crate::traits::kill(rules, world, def_id, plan.attacker);
                 }
             }
+            if atk_remaining_hp <= 0 {
+                let owner = support_owner
+                    .unwrap_or_else(|| world.state().units().get(def_id).unwrap().owner);
+                crate::progression::ages::quests::kill(
+                    rules,
+                    world,
+                    owner,
+                    Some(plan.attacker),
+                    plan.attacker,
+                );
+            }
             if def_remaining_hp <= 0 {
+                crate::progression::ages::quests::kill(
+                    rules,
+                    world,
+                    attacker_owner,
+                    Some(plan.attacker),
+                    def_id,
+                );
                 world.remove_unit(def_id);
                 defender_killed = true;
             }
@@ -651,6 +673,15 @@ pub fn apply_unit_attack(
                 atk_hp_after = u.hp;
             });
             if atk_hp_after <= 0 {
+                let owner = support_owner
+                    .unwrap_or_else(|| world.state().cities().get(city_id).unwrap().owner);
+                crate::progression::ages::quests::kill(
+                    rules,
+                    world,
+                    owner,
+                    Some(plan.attacker),
+                    plan.attacker,
+                );
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }

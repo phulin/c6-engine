@@ -947,3 +947,6 @@ mod production;
 
 #[path = "phase4/governors.rs"]
 mod governors;
+
+#[path = "phase4/dedications.rs"]
+mod dedications;

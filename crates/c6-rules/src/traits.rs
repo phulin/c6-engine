@@ -142,7 +142,10 @@ pub(crate) fn populate(
             river(D::IndustrialZone, production + production),
             river(D::TheaterSquare, culture + culture),
         ],
-        C::Georgia => vec![city(BuildingProductionPercent, ProducingWalls, 50)],
+        C::Georgia => vec![
+            city(BuildingProductionPercent, ProducingWalls, 50),
+            ModifierDef::flag(crate::RuleFlag::GoldenAgeQuests, Always),
+        ],
         C::Cree => vec![
             effect(
                 Player,

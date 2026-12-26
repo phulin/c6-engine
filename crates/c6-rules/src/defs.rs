@@ -49,23 +49,8 @@ impl Age {
     }
 }
 
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Dedication {
-    FreeInquiry,
-    PenBrushAndVoice,
-    Monumentality,
-    ExodusOfTheEvangelists,
-}
-
-impl Dedication {
-    pub const ALL: [Self; 4] = [
-        Self::FreeInquiry,
-        Self::PenBrushAndVoice,
-        Self::Monumentality,
-        Self::ExodusOfTheEvangelists,
-    ];
-}
+mod dedication;
+pub use dedication::Dedication;
 
 #[repr(u8)]
 #[derive(

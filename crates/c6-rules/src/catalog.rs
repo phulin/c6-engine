@@ -2,6 +2,7 @@
 //! Exposes `StockIds` with exact typed indices for fast lookups in tests,
 //! map generation, and policies without ever comparing strings.
 
+mod dedications;
 mod global;
 mod projects;
 mod tiles;
@@ -331,6 +332,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     });
 
     crate::units::install(&mut r);
+    dedications::install(&mut r);
     let unit = |key: &str| {
         r.units
             .iter()

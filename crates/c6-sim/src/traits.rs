@@ -82,6 +82,20 @@ pub(crate) fn trader_moved(
     );
 }
 
+pub(crate) fn dedicated(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    d: c6_rules::Dedication,
+) {
+    apply(
+        rules,
+        w,
+        EvalContext::for_player(owner),
+        Event::Dedication(d),
+    );
+}
+
 pub(crate) fn researched(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -134,6 +148,7 @@ enum Event {
     Route(CityId),
     TraderMoved(PlotId),
     Research(TechKind),
+    Dedication(c6_rules::Dedication),
     Found(CityId, bool),
     Kill(UnitId, i32, bool),
     Camp(Option<UnitId>),
@@ -148,6 +163,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
         Event::Route(_) => ModifierHook::RouteStarted,
         Event::TraderMoved(_) => ModifierHook::TraderMoved,
         Event::Research(_) => ModifierHook::TechCompleted,
+        Event::Dedication(_) => ModifierHook::DedicationSelected,
         Event::Found(..) => ModifierHook::CityFounded,
         Event::Kill(..) => ModifierHook::UnitDefeated,
         Event::Camp(..) => ModifierHook::CampCleared,
@@ -164,6 +180,22 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 let mut p = w.player_mut(owner).unwrap();
                 p.techs.insert(k.index());
                 p.district_discounts = None;
+            }
+            (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
+                if d == required && w.state().world_era() == era {
+                    crate::progression::boost_tech(rules, w, owner, tech);
+                }
+            }
+            (Event::Dedication(d), Grant::CapitalUnit(UnitTrigger::Dedication(required), kind)) => {
+                if d == required
+                    && let Some(capital) = w
+                        .state()
+                        .players()
+                        .get(owner)
+                        .and_then(|p| p.capital.into_option())
+                {
+                    crate::economy::construction::grant_unit(rules, w, None, capital, kind);
+                }
             }
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);

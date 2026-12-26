@@ -813,3 +813,47 @@ fn unit_combat_reveals_the_attacker_to_the_defenders_military_records() {
 }
 #[path = "espionage/partisans.rs"]
 mod partisans;
+
+#[test]
+fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
+    for golden in [false, true] {
+        let (sim, city) = training();
+        let mut state = sim.snapshot();
+        state.world_mut(&mut DeltaLog::new()).edit_age(A, |p| {
+            p.dedications
+                .insert(c6_rules::Dedication::BodyguardOfLies as usize);
+            p.age = if golden {
+                c6_rules::Age::Golden
+            } else {
+                c6_rules::Age::Dark
+            };
+        });
+        let mut sim = Simulator::from_snapshot(state);
+        sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+            .unwrap();
+        let arrival = if golden { 5 } else { 8 };
+        assert_eq!(completion(&sim), arrival);
+        let (mut sim, _) = advance(sim.snapshot(), arrival);
+        sim.execute(A, operate(Mission::SabotageProduction))
+            .unwrap();
+        let end = arrival + if golden { 6 } else { 8 };
+        assert_eq!(completion(&sim), end);
+        let mut state = sim.snapshot();
+        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(215..216);
+        let (after, events) = advance(state, end);
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                GameEvent::SpyMissionResolved {
+                    outcome: Outcome::Success,
+                    ..
+                }
+            )),
+            "{events:?}"
+        );
+        assert_eq!(
+            after.state().players().get(A).unwrap().ages.era_score,
+            u32::from(!golden)
+        );
+    }
+}

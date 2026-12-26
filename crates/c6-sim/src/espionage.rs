@@ -398,6 +398,16 @@ pub(crate) fn apply(
                     }
                 })
                 .unwrap_or(0);
+            let reduction = reduction.saturating_add(
+                modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Player,
+                    Channel::SpyEstablishReduction,
+                    &modifiers::EvalContext::for_player(actor),
+                )
+                .clamp(0, 100) as u8,
+            );
             let establish = if owner == actor {
                 0
             } else {
@@ -458,6 +468,15 @@ fn reward(
     rank: u8,
 ) {
     let m = job.mission;
+    if m.base_roll().is_some() {
+        crate::progression::ages::quests::award(
+            rules,
+            world,
+            actor,
+            c6_rules::Dedication::BodyguardOfLies,
+            1,
+        );
+    }
     match m {
         Mission::ListeningPost
         | Mission::Travel

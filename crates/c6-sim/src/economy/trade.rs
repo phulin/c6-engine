@@ -178,6 +178,14 @@ pub(crate) fn protected(
     trader: &c6_state::Unit,
     known: impl Fn(&c6_state::Unit) -> bool,
 ) -> bool {
+    if crate::modifiers::has_ability(
+        rules,
+        state,
+        trader,
+        c6_rules::RuleFlag::TradePlunderImmunity,
+    ) {
+        return true;
+    }
     let sea = state.board().terrain(trader.plot).is_water();
     state.players().get(trader.owner).is_some_and(|owner| {
         owner

@@ -1,0 +1,111 @@
+use super::*;
+
+#[test]
+fn invalid_scalar_units_are_rejected_before_play() {
+    use Channel::*;
+    use ModifierOp::*;
+    let (rules, _) = crate::stock_rules();
+    for (channel, op) in [
+        (GrowthPercent, Add(5)),
+        (Amenities, AddPercent(5)),
+        (YieldFlat, Add(10)),
+        (Abilities, Add(1)),
+    ] {
+        let mut data = rules.rules.clone();
+        data.global_modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate: Predicate::Always,
+            op,
+        });
+        assert_eq!(
+            CompiledRules::try_new(data).unwrap_err(),
+            (ModifierSource::Global, channel, op)
+        );
+    }
+}
+
+#[test]
+fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
+    let (rules, _) = crate::stock_rules();
+    let flag = RuleFlag::ScaleCliffs;
+    let mut learned = c6_core::BitMask192::default();
+    assert!(!rules.modifiers.may_grant_flag(None, flag, &learned));
+    let entry = rules.modifiers.flags(None, flag).next().unwrap();
+    let ModifierSource::Promotion(id) = entry.source else {
+        panic!("promotion expected")
+    };
+    learned.insert(id.index());
+    assert!(rules.modifiers.may_grant_flag(None, flag, &learned));
+    let mut data = rules.rules.clone();
+    let leader = data.leaders[0].leader;
+    data.leaders[0].abilities.push(entry.def.clone());
+    let compiled = CompiledRules::new(data);
+    assert!(
+        compiled
+            .modifiers
+            .may_grant_flag(Some(leader), flag, &Default::default())
+    );
+    assert!(
+        !compiled
+            .modifiers
+            .may_grant_flag(None, flag, &Default::default())
+    );
+}
+
+#[test]
+fn flags_are_indexed_by_ability_and_checked_for_scope_even_on_leaders() {
+    let (rules, _) = crate::stock_rules();
+    let mut data = rules.rules.clone();
+    let flag = RuleFlag::Martyr;
+    let entries = rules.modifiers.flags(None, flag).collect::<Vec<_>>();
+    assert!(entries.len() >= 2);
+    assert!(
+        entries
+            .iter()
+            .all(|m| m.def.op == ModifierOp::SetFlag(flag))
+    );
+    let mut effect = ModifierDef::flag(flag, Predicate::Always);
+    effect.target = TargetKind::Player;
+    let leader = &mut data.leaders[0];
+    leader.abilities.push(effect);
+    let source = ModifierSource::Leader(leader.leader);
+    assert_eq!(
+        CompiledRules::try_new(data).unwrap_err(),
+        (source, Channel::Abilities, ModifierOp::SetFlag(flag))
+    );
+}
+
+#[test]
+fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
+    use crate::Leader;
+    let mut data = crate::stock_rules().0.rules.clone();
+    let flag = RuleFlag::ShareAllianceSight;
+    let last = *Leader::ALL.last().unwrap();
+    data.leaders
+        .iter_mut()
+        .find(|d| d.leader == last)
+        .unwrap()
+        .abilities
+        .push(ModifierDef::flag(flag, Predicate::Always));
+    let rules = CompiledRules::new(data);
+    for &leader in &Leader::ALL {
+        let flags = rules
+            .modifiers
+            .flags(Some(leader), flag)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            flags.len(),
+            usize::from(leader == Leader::Poundmaker || leader == last)
+        );
+        assert!(flags.iter().all(|m| m.def.op == ModifierOp::SetFlag(flag)));
+        assert!(
+            rules
+                .modifiers
+                .traits(Some(leader), TargetKind::Player, Channel::YieldFlat)
+                .iter()
+                .all(|m| m.def.channel == Channel::YieldFlat)
+        );
+    }
+    assert_eq!(rules.modifiers.flags(None, flag).count(), 0);
+}

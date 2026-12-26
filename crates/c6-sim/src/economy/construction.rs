@@ -413,7 +413,12 @@ pub fn faith_purchase_cost_hundredths(
         return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
-        return Err("unit cannot be purchased with faith");
+        let mut ctx = EvalContext::for_city(city.owner, city_id);
+        ctx.target_unit_kind = Some(unit_kind);
+        if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
+            return Err("unit cannot be purchased with faith");
+        }
+        can_produce(rules, state, city_id, ProductionItem::Unit(unit_kind))?;
     }
     if def.religious_strength > 0 {
         let has_holy_site = city.districts.iter().any(|&did| {
@@ -528,6 +533,9 @@ pub(super) fn finish_funded(
             let bdef = rules.building(kind);
             let first_build = !city.has_building(kind);
             world.add_city_building(city_id, kind);
+            if first_build {
+                crate::progression::ages::quests::building(rules, world, owner, bdef);
+            }
             if first_build && let Some(unit) = bdef.free_unit {
                 grant_unit(rules, world, Some(runtime), city_id, unit);
             }
@@ -686,7 +694,7 @@ pub(crate) fn grant_unit(
             &ctx,
         )
         .max(0) as u8
-    } else if def.flags.can_spread_religion {
+    } else if def.flags.can_spread_religion || def.flags.requires_inquisition {
         let mut ctx = EvalContext::for_city(owner, city_id);
         ctx.target_unit_kind = Some(kind);
         modifiers::sum_i32(

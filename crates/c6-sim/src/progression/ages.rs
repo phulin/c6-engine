@@ -1,5 +1,6 @@
 //! Era score is cumulative. Only points earned since the last world-era transition
 //! count toward the next age.
+pub mod quests;
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::{Age, Dedication, Era};
 use c6_state::{Player, PlayerKind, WorldMut};
@@ -41,8 +42,7 @@ pub(crate) fn record_with_rules(
     if p.kind != PlayerKind::Major {
         return;
     }
-    let dedicated =
-        |d: Dedication| !p.ages.age.is_golden() && p.ages.dedications.contains(d as usize);
+    let dedicated = |d| quests::active(rules, world.state(), actor, d);
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
         // launch. Only the four space missions have a world-first variant.
@@ -82,6 +82,7 @@ pub(crate) fn record_with_rules(
         Moment::Religion if world.state().religions().is_empty() => 3,
         Moment::Religion => 2,
         Moment::Wonder => 4,
+        Moment::GreatPerson if dedicated(Dedication::SkyAndStars) => 2,
         Moment::GreatPerson | Moment::NewEra => 1,
         Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,
         Moment::Inspiration if dedicated(Dedication::PenBrushAndVoice) => 1,
@@ -89,8 +90,8 @@ pub(crate) fn record_with_rules(
         Moment::Conversion if dedicated(Dedication::ExodusOfTheEvangelists) => 2,
         _ => return,
     };
-    // Exodus grants era score directly, outside the historical moment bonus.
-    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion) {
+    // Quest points do not count toward the historical moment bonus.
+    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion | Moment::GreatPerson) {
         crate::modifiers::sum_i32(
             rules,
             world.state(),
@@ -111,10 +112,10 @@ pub(crate) fn record_with_rules(
     });
 }
 
-pub fn available(p: &Player) -> impl Iterator<Item = Dedication> + '_ {
-    Dedication::ALL
-        .into_iter()
-        .filter(move |&d| p.ages.dedication_choices > 0 && !p.ages.dedications.contains(d as usize))
+pub fn available(p: &Player, era: Era) -> impl Iterator<Item = Dedication> + '_ {
+    Dedication::ALL.into_iter().filter(move |&d| {
+        d.offered(era) && p.ages.dedication_choices > 0 && !p.ages.dedications.contains(d as usize)
+    })
 }
 
 pub fn thresholds(p: &Player) -> (u32, u32) {
@@ -194,6 +195,10 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
             (id, age)
         })
         .collect();
+    let options = Dedication::ALL
+        .into_iter()
+        .filter(|d| d.offered(era))
+        .count() as u8;
     for &(id, age) in &ages {
         let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
@@ -208,7 +213,7 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
                 Age::Normal => 0,
             };
             p.dedications = BitMask64::EMPTY;
-            p.dedication_choices = if age == Age::Heroic { 3 } else { 1 };
+            p.dedication_choices = options.min(if age == Age::Heroic { 3 } else { 1 });
         });
     }
     ages

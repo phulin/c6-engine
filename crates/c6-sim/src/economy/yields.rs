@@ -420,6 +420,27 @@ pub(crate) fn opening_yields(
                     }
                 }
             }
+            // Mirrored adjacency includes modifiers to the source yield.
+            if matches!(role, CommercialHub | Harbor) && adj.gold > 0 {
+                adj.science += adj.gold / 100
+                    * modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::City,
+                        Channel::GoldAdjacencySciencePercent,
+                        &ctx,
+                    );
+            }
+            if role == Campus && adj.science > 0 {
+                adj.production += adj.science / 100
+                    * modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::City,
+                        Channel::ScienceAdjacencyProductionPercent,
+                        &ctx,
+                    );
+            }
             if role == Neighborhood {
                 adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
             }

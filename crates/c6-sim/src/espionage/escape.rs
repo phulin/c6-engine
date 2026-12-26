@@ -144,6 +144,15 @@ pub(super) fn resolve(
             }
             Escape::Work(work) => heist::deliver(rules, world, actor, work),
         };
+        if promote && matches!(loot, Escape::Tech(_) | Escape::Work(_)) {
+            progression::ages::quests::award(
+                rules,
+                world,
+                actor,
+                c6_rules::Dedication::BodyguardOfLies,
+                1,
+            );
+        }
         if promote {
             offer_promotion(rules, world, actor, ids, &mut agent);
         }

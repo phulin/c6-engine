@@ -4,6 +4,7 @@
 mod oracle;
 mod rays;
 pub(crate) mod units;
+use crate::progression::ages::quests::Discoveries;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
@@ -106,12 +107,19 @@ pub fn snapshot_plot_for_player(
 
 /// Orbit reveals the terrain once. It does not keep foreign units visible.
 pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let mut discoveries = Discoveries::start(rules, world.state(), actor);
     world.update_player_sight(actor, |p, board, districts| {
         for i in 0..board.plot_count() {
+            if let Some(found) = &mut discoveries {
+                found.visit(p, board, i);
+            }
             p.discovered.insert(i);
             p.remembered[i] = snapshot(rules, board, districts, Some(p), PlotId::from_index(i));
         }
     });
+    if let Some(found) = discoveries {
+        found.finish(world, actor);
+    }
     world.mark_map_surveyed(actor);
 }
 
@@ -653,12 +661,18 @@ pub(crate) fn refresh_changed(
             detection,
             Some(&mut runtime.unit_sight),
         );
+        let mut discoveries = Discoveries::start(rules, world.state(), pid);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 p.detection = BitSet::new(plots);
             }
             p.detection.clear();
             p.detection.union_with(detection);
+            if let Some(found) = &mut discoveries {
+                for i in visible.difference(&p.discovered) {
+                    found.visit(p, b, i);
+                }
+            }
             p.discovered.union_with(visible);
             if all {
                 p.visible.clear();
@@ -681,6 +695,9 @@ pub(crate) fn refresh_changed(
             p.visible.clear();
             p.visible.union_with(visible);
         });
+        if let Some(found) = discoveries {
+            found.finish(world, pid);
+        }
     }
     for i in player_mask.iter_ones() {
         let pid = PlayerId::from_index(i);
