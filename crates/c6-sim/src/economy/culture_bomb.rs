@@ -12,7 +12,12 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
     let center = c.plot;
     let mut ctx = EvalContext::for_city(owner, city);
     ctx.plot = Some(plot);
-    let capture = modifiers::has_flag(r, w.state(), RuleFlag::DistrictCultureBombOwned, &ctx)
+    let capture = w
+        .state()
+        .congress()
+        .outcome(c6_state::congress::Target::Borders(owner))
+        == Some(true)
+        || modifiers::has_flag(r, w.state(), RuleFlag::DistrictCultureBombOwned, &ctx)
         || (w
             .state()
             .board()

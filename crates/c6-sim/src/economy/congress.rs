@@ -1,0 +1,108 @@
+//! Congress price and production rules. Currency-specific discounts are
+//! applied before purchase rounding and independently of production cost.
+use c6_core::{BuildingKind, PlayerId};
+use c6_rules::{CompiledRules, FormationClass, UnitDef};
+use c6_state::{
+    GameState, PlayerKind, ProductionItem, WorldMut,
+    congress::{Resolution, Target, UnitCost},
+};
+
+pub(super) fn price(s: &GameState, unit: &UnitDef, source: UnitCost, cost: i64) -> i64 {
+    if unit.formation == FormationClass::Civilian {
+        return cost;
+    }
+    // Purchases start from the current (rounded) production price. Undo
+    // the production modifier only after applying purchase discounts.
+    if source != UnitCost::Production {
+        match s.congress().outcome(Target::Cost(UnitCost::Production)) {
+            Some(true) => return cost / 2,
+            Some(false) => return 2 * cost,
+            None => {}
+        }
+    }
+    match s.congress().outcome(Target::Cost(source)) {
+        Some(true) => 2 * cost,
+        Some(false) => cost - cost / 2,
+        None => cost,
+    }
+}
+
+pub(super) fn banned(r: &CompiledRules, s: &GameState, id: PlayerId, b: BuildingKind) -> bool {
+    s.players()
+        .get(id)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+        && (s.congress().outcome(Target::PowerPlant(b)) == Some(true)
+            || s.congress()
+                .outcome(Target::District(r.building(b).district))
+                == Some(false))
+}
+
+pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: ProductionItem) -> i64 {
+    let c = s.congress();
+    match item {
+        ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
+            100 * i64::from(c.outcome(Target::PowerPlant(b)) == Some(false))
+                + 100 * i64::from(c.outcome(Target::District(r.building(b).district)) == Some(true))
+        }
+        ProductionItem::Project(k) => match c.outcome(Target::Project(k)) {
+            Some(true) => 100,
+            Some(false) => -50,
+            None => 0,
+        },
+        _ => 0,
+    }
+}
+
+/// The individual building ban interrupts ongoing construction. A change
+/// to the favored production yield reprices units, preserving invested work.
+pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &[Resolution]) {
+    let changed = previous
+        .iter()
+        .chain(&w.state().congress().resolutions)
+        .any(|x| {
+            matches!(
+                x.target,
+                Target::Cost(UnitCost::Production) | Target::PowerPlant(_)
+            )
+        });
+    if !changed {
+        return;
+    }
+    let cities: Vec<_> = w
+        .state()
+        .cities()
+        .iter()
+        .filter_map(|(id, c)| (!c.queue.is_empty()).then_some(id))
+        .collect();
+    for id in cities {
+        let city = w.state().cities().get(id).unwrap();
+        let owner = city.owner;
+        let front = city.queue[0];
+        let mut prices = Vec::new();
+        for (index, o) in city.queue.iter().enumerate() {
+            if matches!(o.item, ProductionItem::Unit(_)) {
+                let cost = super::production_cost_hundredths(r, w.state(), owner, o.item);
+                if cost != o.cost {
+                    prices.push((index, cost))
+                }
+            }
+        }
+        if !prices.is_empty() {
+            w.edit_city(id, |c| {
+                for (i, cost) in prices {
+                    c.queue[i].cost = cost;
+                }
+            });
+        }
+        if let ProductionItem::Building(b) = front.item
+            && w.state().congress().outcome(Target::PowerPlant(b)) == Some(true)
+            && banned(r, w.state(), owner, b)
+        {
+            super::queue::suspend(w, id, front);
+            w.edit_city(id, |c| {
+                c.queue.remove(0);
+            });
+            super::queue::activate_front(r, w, id);
+        }
+    }
+}

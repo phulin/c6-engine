@@ -188,7 +188,6 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
 
 #[test]
 fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
-    use c6_sim::diplomacy::congress::advance;
     use c6_state::congress::{Resolution, Target, Vote};
     let ids = stock_rules().1;
     let (mut sim, (unit, own, foreign, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -201,7 +200,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.edit_unit(own, |u| u.religion = Some(mine));
         w.edit_unit(foreign, |u| u.religion = Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
-        advance(w, &mut vec![]);
+        w.edit_congress(|c| c.agenda.push(c6_state::congress::Issue::WorldReligion));
         (spawn(w, A, ids.warrior, 9), own, foreign, faith)
     });
     let cmd = Command::CondemnHeretic { unit };
@@ -219,12 +218,8 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     };
     assert!(sim.validate(A, &vote(ReligionId::NONE)).is_err());
     sim.execute(A, vote(faith)).unwrap();
-    let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    w.set_turn(2);
-    advance(&mut w, &mut vec![]);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(B, vote(faith)).unwrap();
+    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     let before = sim.state().players().get(A).unwrap().diplomatic_favor;
     sim.execute(A, cmd).unwrap();
     assert_eq!(
@@ -234,6 +229,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     assert!(sim.state().units().get(foreign).is_none());
     assert!(sim.state().units().get(own).is_some());
     let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
     state.world_mut(&mut log).set_war(A, B, true);
     state
         .world_mut(&mut log)
@@ -330,7 +326,7 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         w.edit_unit(attacker, |u| u.religion = Some(second));
         w.edit_unit(defender, |u| u.religion = Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
-        advance(w, &mut vec![]);
+        w.edit_congress(|c| c.agenda.push(c6_state::congress::Issue::WorldReligion));
         (attacker, second)
     });
     let forecast = |sim: &Simulator| {
@@ -339,24 +335,21 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         (f.attacker_strength, f.defender_strength)
     };
     let (a, b) = forecast(&sim);
-    sim.execute(
-        A,
-        Command::Vote(Vote {
-            choice: Resolution {
-                target: Target::Religion(faith),
-                support: true,
-            },
-            votes: 1,
-        }),
-    )
-    .unwrap();
+    for actor in [A, B] {
+        sim.execute(
+            actor,
+            Command::Vote(Vote {
+                choice: Resolution {
+                    target: Target::Religion(faith),
+                    support: true,
+                },
+                votes: 1,
+            }),
+        )
+        .unwrap();
+    }
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
-    {
-        let mut w = state.world_mut(&mut log);
-        w.set_turn(2);
-        advance(&mut w, &mut vec![]);
-    }
     assert_eq!(
         forecast(&Simulator::from_snapshot(state.clone())),
         (a + 10, b)
@@ -365,7 +358,10 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
     w.set_world_era(c6_rules::Era::Modern);
     w.set_turn(31);
     advance(&mut w, &mut vec![]);
-    assert_eq!(forecast(&Simulator::from_snapshot(state)), (a, b));
+    let mut sim = Simulator::from_snapshot(state);
+    assert_eq!(forecast(&sim), (a + 10, b));
+    super::congress::finish(&mut sim);
+    assert_eq!(forecast(&sim), (a, b));
 }
 
 #[test]

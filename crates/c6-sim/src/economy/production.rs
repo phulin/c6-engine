@@ -68,6 +68,7 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
         }
     };
     scale = (scale + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx))).max(0);
+    scale = scale * (100 + super::congress::production_percent(rules, state, item)) / 100;
     if let ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } = item {
         let b = state.board();
         for site in b

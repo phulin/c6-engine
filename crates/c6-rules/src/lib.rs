@@ -8,6 +8,7 @@ pub mod catalog;
 mod city_states;
 pub use city_states::{CityState, CityStateCategory, CityStatePool};
 mod concerts;
+pub mod congress;
 pub mod defs;
 pub mod disasters;
 pub use concerts::{ConcertEffect, Venue};

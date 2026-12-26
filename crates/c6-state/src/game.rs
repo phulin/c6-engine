@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 46;
+pub const SNAPSHOT_VERSION: u32 = 47;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -452,6 +452,14 @@ impl GameState {
     /// XP2 PlayerIsSuzerain requirement. Economic partners share the city-state
     /// bonus, while levy rights, envoy counts and sight use the actual suzerain.
     pub fn receives_suzerain_bonus(&self, player: PlayerId, city_state: PlayerId) -> bool {
+        if let Some(kind) = self.players().get(city_state).and_then(|p| p.city_state)
+            && self
+                .congress()
+                .outcome(crate::congress::Target::CityStates(kind.category()))
+                == Some(false)
+        {
+            return false;
+        }
         self.suzerain(city_state).is_some_and(|owner| {
             owner == player
                 || self

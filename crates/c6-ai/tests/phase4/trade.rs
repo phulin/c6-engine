@@ -2,7 +2,7 @@ use super::*;
 use c6_core::RouteTier;
 use c6_state::{ProductionItem, ProductionOrder};
 
-fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
+pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
     let (rules, ids) = stock_rules();
     let start = found(w, A, 2);
     let dest = found(w, B, end);
@@ -29,7 +29,7 @@ fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
     (start, dest, spawn(w, A, ids.trader, 2))
 }
 
-fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
+pub(super) fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
     sim.execute(
         A,
         Command::EstablishTradeRoute {
@@ -106,7 +106,7 @@ fn war_recalls_the_trader_without_establishing_posts() {
     }
 }
 
-fn allowed(sim: &Simulator, trader: UnitId, destination: CityId) -> bool {
+pub(super) fn allowed(sim: &Simulator, trader: UnitId, destination: CityId) -> bool {
     let v = PlayerView::new(sim.rules(), sim.stock_ids(), sim.state(), sim.runtime(), A).unwrap();
     let shown = v.legal_trade_destinations(trader).contains(&destination);
     assert_eq!(

@@ -18,14 +18,15 @@ pub(super) fn install(r: &mut Ruleset) {
         predicate: Predicate::Always,
         op: ModifierOp::ParkAmenities,
     });
-    for (support, sign) in [(true, 1), (false, -1)] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::MilitaryAdvisory(support),
-            op: ModifierOp::Add(5 * sign),
-        });
-    }
+    // XP2's Military Advisory B supplies Amount where promotion-class
+    // attachment reads ModifierId. The empty ID is rejected, so only A
+    // attaches a combat modifier.
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Combat,
+        channel: Channel::CombatStrength,
+        predicate: Predicate::MilitaryAdvisory(true),
+        op: ModifierOp::Add(5),
+    });
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::Player,
         channel: Channel::GreatPersonPointsPercent,

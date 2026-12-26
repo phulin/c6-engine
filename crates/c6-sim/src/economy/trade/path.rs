@@ -90,6 +90,22 @@ impl<'a> Search<'a> {
             .get(destination)
             .ok_or("unknown destination city")?;
         if actor != dest.owner
+            && self.player.kind == c6_state::PlayerKind::Major
+            && self
+                .state
+                .players()
+                .get(dest.owner)
+                .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+            && [actor, dest.owner].into_iter().any(|id| {
+                self.state
+                    .congress()
+                    .outcome(c6_state::congress::Target::Trade(id))
+                    == Some(false)
+            })
+        {
+            return Err("international trade prohibited by Congress");
+        }
+        if actor != dest.owner
             && (!self.state.diplomacy().has_met(actor, dest.owner)
                 || self.state.is_at_war(actor, dest.owner))
         {

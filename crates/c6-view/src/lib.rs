@@ -414,6 +414,13 @@ impl<'a> PlayerView<'a> {
         self.state.religions().iter().map(|(id, _)| id)
     }
 
+    pub fn congress_targets(
+        &self,
+        issue: c6_state::congress::Issue,
+    ) -> Vec<c6_state::congress::Target> {
+        c6_sim::diplomacy::congress::choices(self.rules, self.state, self.actor, issue)
+    }
+
     pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
         &self.state.congress().resolutions
     }

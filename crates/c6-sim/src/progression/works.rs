@@ -17,7 +17,8 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    let (y, t, relics) = output_with_theme(c6_rules::stock_rules().0, city, 0, |_| false, |_| 0);
+    let (y, t, relics) =
+        output_with_theme(c6_rules::stock_rules().0, city, 0, None, |_| false, |_| 0);
     (y, t + relics)
 }
 
@@ -51,6 +52,7 @@ pub(super) fn split_output(
         rules,
         city,
         relic,
+        Some(state.congress()),
         |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
@@ -215,10 +217,28 @@ pub(super) fn automatic_theme(
         )
 }
 
+fn object_type(work: &Work) -> Option<c6_state::congress::WorkObject> {
+    use c6_state::congress::WorkObject as O;
+    Some(match work.kind {
+        WorkKind::Writing => O::Writing,
+        WorkKind::Music => O::Music,
+        WorkKind::Artifact => O::Artifact,
+        WorkKind::Relic => O::Relic,
+        WorkKind::Art => match work.authorship?.id.object()? {
+            Object::Art(Artwork::Sculpture) => O::Sculpture,
+            Object::Art(Artwork::Religious) => O::Religious,
+            Object::Art(Artwork::Landscape) => O::Landscape,
+            Object::Art(Artwork::Portrait) => O::Portrait,
+            _ => return None,
+        },
+    })
+}
+
 fn output_with_theme(
     rules: &CompiledRules,
     city: &City,
     relic: i32,
+    congress: Option<&c6_state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
     bonus: impl Fn(WorkKind) -> i32,
 ) -> (Yields, i32, i32) {
@@ -249,6 +269,15 @@ fn output_with_theme(
             };
             y.culture = culture * 100;
             t = tourism;
+        }
+        if let Some(c) = congress
+            && let Some(obj) = object_type(work)
+        {
+            match c.outcome(c6_state::congress::Target::Heritage(obj)) {
+                Some(true) => scale += 100,
+                Some(false) => t = 0,
+                None => {}
+            }
         }
         t = t * scale / 100;
         yields += y;

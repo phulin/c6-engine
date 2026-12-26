@@ -399,7 +399,17 @@ pub fn validate_policies(
         .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
     let wildcard_slots = gov
         .wildcard_slots
-        .saturating_add(bonus(c6_rules::Channel::WildcardSlots));
+        .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
+        .saturating_add_signed(
+            match state
+                .congress()
+                .outcome(c6_state::congress::Target::Government(p.government))
+            {
+                Some(true) => 1,
+                Some(false) => -1,
+                None => 0,
+            },
+        );
     let economic_slots = gov
         .economic_slots
         .saturating_add(bonus(c6_rules::Channel::EconomicSlots));

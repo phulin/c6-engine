@@ -11,7 +11,16 @@ fn session(era: Era) -> (Simulator, UnitId) {
         }
         let unit = spawn(w, A, stock_rules().1.warrior, 4);
         w.set_world_era(era);
-        advance(w, &mut vec![]);
+        w.edit_congress(|c| {
+            c.agenda = if era >= Era::Modern {
+                vec![Issue::DiplomaticVictory]
+            } else {
+                vec![Issue::MilitaryAdvisory, Issue::Patronage]
+            };
+            c.next_session = 31;
+        });
+        w.set_met(A, B);
+        w.set_met(A, C);
         unit
     })
 }
@@ -61,9 +70,10 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
         (B, UnitClass::Ranged, true, 2),
         (C, UnitClass::Siege, false, 4),
     ] {
-        let mut state: GameState =
+        let state: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        state.world_mut(&mut log).set_active_player(actor);
+        assert_eq!(state.active_player(), actor);
+        assert_eq!(strength(&sim), base);
         sim = Simulator::from_snapshot(state);
         sim.execute(actor, military(class, side, count)).unwrap();
         assert!(sim.execute(actor, military(class, side, 1)).is_err());
@@ -83,12 +93,6 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
                 .any(|o| matches!(o, Obligation::Vote(_)))
         );
     }
-    assert_eq!(strength(&sim), base);
-    let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
-    w.set_turn(2);
-    advance(&mut w, &mut vec![]);
-    let sim = Simulator::from_snapshot(state);
     assert_eq!(strength(&sim), base + 5);
     for (id, favor, points) in [(A, 70, 2), (B, 95, 1), (C, 100, 1)] {
         let p = sim.state().players().get(id).unwrap();
@@ -101,7 +105,10 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
     let mut w = state.world_mut(&mut log);
     w.set_turn(31);
     advance(&mut w, &mut vec![]);
-    assert_eq!(strength(&Simulator::from_snapshot(state)), base);
+    let mut sim = Simulator::from_snapshot(state);
+    assert_eq!(strength(&sim), base + 5);
+    finish(&mut sim);
+    assert_eq!(strength(&sim), base);
 }
 
 #[test]
@@ -119,9 +126,51 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.player_mut(A).unwrap().diplomatic_victory_points = 17;
-    w.set_turn(2);
-    advance(&mut w, &mut vec![]);
-    let victory = lifecycle::evaluate_victory(&state).unwrap();
+    let mut sim = Simulator::from_snapshot(state);
+    for voter in [B, C] {
+        sim.execute(
+            voter,
+            Command::Vote(Vote {
+                choice: Resolution {
+                    target: Player(A),
+                    support: true,
+                },
+                votes: 1,
+            }),
+        )
+        .unwrap();
+    }
+    let victory = sim.state().victory().unwrap();
     assert_eq!(victory.kind, c6_state::VictoryKind::Diplomacy);
     assert_eq!(victory.winner, A);
 }
+
+pub(super) fn finish(sim: &mut Simulator) -> Vec<GameEvent> {
+    let mut events = vec![];
+    while !sim.state().congress().agenda.is_empty() {
+        let actor = sim.state().active_player();
+        let view = PlayerView::from_simulator(sim, actor).unwrap();
+        let Obligation::Vote(issue) = view.iter_obligations().next().unwrap() else {
+            panic!()
+        };
+        let target = view.congress_targets(issue)[0];
+        assert!(sim.validate(actor, &Command::EndTurn).is_err());
+        events.extend(
+            sim.execute(
+                actor,
+                Command::Vote(Vote {
+                    choice: Resolution {
+                        target,
+                        support: true,
+                    },
+                    votes: 1,
+                }),
+            )
+            .unwrap()
+            .events,
+        );
+    }
+    events
+}
+#[path = "congress/regular.rs"]
+mod regular;

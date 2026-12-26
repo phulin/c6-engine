@@ -68,10 +68,31 @@ pub(super) fn origin_yields(
             .unwrap_or_default();
         total.gold += i32::from(gold) * 100;
     }
-    let sum = total
-        + path_income
-        + route_modifiers(rules, state, orig, dest, Channel::TradeSent)
-        + route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    // XP2 applies Sovereignty to the minor's flat category yields,
+    // independently of district and transport yields.
+    let mut offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    if !domestic && let Some(kind) = state.players().get(dest.owner).and_then(|p| p.city_state) {
+        use c6_rules::CityStateCategory::*;
+        let category = kind.category();
+        if state
+            .congress()
+            .outcome(c6_state::congress::Target::CityStates(category))
+            == Some(true)
+        {
+            match category {
+                Cultural => offer.culture += 100,
+                Scientific => offer.science += 100,
+                Religious => offer.faith += 100,
+                Militaristic | Industrial => offer.production += 100,
+                Trade => offer.gold += 200,
+            }
+            offer += offer;
+        } else {
+            offer = Yields::ZERO;
+        }
+    }
+    let sum =
+        total + path_income + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer;
     scale(rules, state, orig, sum, transport_gold_q8)
 }
 
@@ -81,8 +102,16 @@ pub(super) fn destination_yields(
     orig: &City,
     dest: &City,
 ) -> Yields {
-    let sum = route_modifiers(rules, state, dest, orig, Channel::TradeReceived)
+    let mut sum = route_modifiers(rules, state, dest, orig, Channel::TradeReceived)
         + route_modifiers(rules, state, orig, dest, Channel::TradeToDestination);
+    if orig.owner != dest.owner
+        && state
+            .congress()
+            .outcome(c6_state::congress::Target::Trade(dest.owner))
+            == Some(true)
+    {
+        sum.gold += 400;
+    }
     scale(rules, state, dest, sum, 0)
 }
 

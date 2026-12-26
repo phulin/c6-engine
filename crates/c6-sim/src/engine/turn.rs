@@ -274,8 +274,38 @@ impl Simulator {
             if self.state.phase() == Phase::Finished {
                 return;
             }
+            if let Some(voter) = diplomacy::congress::next_voter(&self.state) {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .set_active_player(voter);
+                return;
+            }
         }
+        self.start_roster_player(next_player, events);
+    }
 
+    pub(super) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
+        let mut world = self.state.world_mut(&mut self.deltas);
+        if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
+            world.set_active_player(voter);
+            self.settle_after_action(events);
+            return;
+        }
+        diplomacy::congress::resolve(&self.rules, &mut world, events);
+        self.settle_after_action(events);
+        let first = self
+            .state
+            .players()
+            .iter()
+            .find_map(|(id, p)| p.alive.then_some(id));
+        if self.state.phase() != Phase::Finished
+            && let Some(first) = first
+        {
+            self.start_roster_player(first, events);
+        }
+    }
+
+    fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
         {
             let mut world = self.state.world_mut(&mut self.deltas);
             world.set_active_player(next_player);
@@ -448,6 +478,7 @@ impl Simulator {
         }
 
         progression::great_people::begin_round(&self.rules, &mut world);
+        diplomacy::award_favor(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
             diplomacy::congress::advance_with_rules(&self.rules, &mut world, events);
@@ -637,7 +668,7 @@ impl Simulator {
             // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::settle_influence_with_rules(&self.rules, &mut world, actor);
+                diplomacy::influence_income(&self.rules, &mut world, actor);
                 progression::religion::settle_pressure(&self.rules, &mut world, actor);
                 progression::great_people::settle_great_people(
                     &self.rules,

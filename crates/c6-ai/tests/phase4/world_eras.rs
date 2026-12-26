@@ -191,7 +191,13 @@ fn minority_waits_for_maximum_and_congress_follows_medieval_policy_expiry() {
         sim.state().players().get(A).unwrap().active_policies,
         [card]
     );
-    let events = round(&mut sim);
+    let mut events = round(&mut sim);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, GameEvent::TurnStarted { .. }))
+    );
+    events.extend(super::congress::finish(&mut sim));
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.ages.age, Age::Normal);
     assert!(p.active_policies.is_empty());

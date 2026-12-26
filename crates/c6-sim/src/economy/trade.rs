@@ -28,6 +28,12 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
         return 0;
     };
     let mut cap = p.trade_capacity as usize
+        + usize::from(
+            state
+                .congress()
+                .outcome(c6_state::congress::Target::Trade(actor))
+                == Some(true),
+        )
         + crate::modifiers::sum_i32(
             rules,
             state,

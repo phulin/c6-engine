@@ -81,6 +81,13 @@ pub(super) fn result(
             _ => 0,
         })
         .sum::<i32>();
+    let offense = offense
+        + 2 * i32::from(
+            state
+                .congress()
+                .outcome(c6_state::congress::Target::Operation(mission))
+                == Some(true),
+        );
     let defense = counter.map_or(0, |(_, agent, adjacent)| {
         i32::from(agent.rank)
             + 3

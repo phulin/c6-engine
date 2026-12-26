@@ -141,6 +141,8 @@ pub fn iter_obligations<'a>(
         .filter(|_| player.is_some() && state.active_player() == actor)
         .map(|c| Obligation::ResolveCapture(c.city));
     let major = player.filter(|p| capture.is_none() && p.alive && p.kind == PlayerKind::Major);
+    let voter = major;
+    let major = major.filter(|_| state.congress().agenda.is_empty());
     let dedication = major
         .filter(|p| p.ages.dedication_choices > 0)
         .map(|_| Obligation::ChooseDedication);
@@ -193,7 +195,7 @@ pub fn iter_obligations<'a>(
             .filter(|(_, agent)| agent.as_ref().is_some_and(|s| s.escape.is_some()))
             .map(|(i, _)| Obligation::EscapeSpy(i as u16))
     });
-    let votes = major
+    let votes = voter
         .into_iter()
         .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
     capture

@@ -24,6 +24,11 @@ impl Simulator {
             return Err(CommandError::PlayerEliminated);
         }
 
+        if !matches!(command, Command::Vote(_))
+            && let Some(issue) = self.state.congress().pending(actor).next()
+        {
+            return Err(CommandError::PendingObligation(Obligation::Vote(issue)));
+        }
         if let Some(capture) = self.state.pending_capture()
             && !matches!(command, Command::ResolveCapture { .. })
         {
@@ -721,7 +726,7 @@ impl Simulator {
                 Ok(Plan::GreatWork(*order))
             }
             Command::Vote(vote) => {
-                diplomacy::congress::validate(&self.state, actor, *vote)
+                diplomacy::congress::validate_with_rules(&self.rules, &self.state, actor, *vote)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Vote(*vote))
             }

@@ -134,6 +134,13 @@ fn mission_allowed(
     let Some(city) = state.cities().get(station.city) else {
         return false;
     };
+    if state
+        .congress()
+        .outcome(c6_state::congress::Target::Operation(mission))
+        == Some(false)
+    {
+        return false;
+    }
     if city.owner != station.owner || state.diplomacy().get(actor, city.owner).alliance {
         return false;
     }

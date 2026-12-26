@@ -259,6 +259,14 @@ fn local(
             Channel::LoyaltyPerTurn,
             &ctx,
         );
+    points += match state
+        .congress()
+        .outcome(c6_state::congress::Target::Migration(owner))
+    {
+        Some(true) => -5,
+        Some(false) => 5,
+        None => 0,
+    };
     if let Some(g) = p.governor_at(city.id) {
         points += 8 + i32::from(p.governor_title_count(g))
             * sum_i32(

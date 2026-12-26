@@ -494,7 +494,13 @@ pub fn prepare_builder_action(
     if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
         return Err("resource harvest prohibited");
     }
+    let chop = state
+        .congress()
+        .outcome(c6_state::congress::Target::Feature(b.feature(plot)));
     let harvest = if action == BuilderAction::RemoveFeature {
+        if chop == Some(true) {
+            return Err("feature removal prohibited by Congress");
+        }
         rules
             .feature_removal
             .iter()
@@ -531,7 +537,11 @@ pub fn prepare_builder_action(
         c6_rules::Channel::HarvestFaith,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    plan.yields.faith = (plan.yields.food + plan.yields.production + plan.yields.gold) * pct / 100;
+    let harvested = plan.yields.food + plan.yields.production + plan.yields.gold;
+    plan.yields.faith = harvested * pct / 100;
+    if action == BuilderAction::RemoveFeature && chop == Some(false) {
+        plan.yields.gold += harvested;
+    }
     Ok(plan)
 }
 

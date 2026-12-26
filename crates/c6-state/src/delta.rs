@@ -284,10 +284,12 @@ impl DeltaLog {
             }
             Delta::ClimateChanged | Delta::ArmyReportsChanged { .. } => {}
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
+            Delta::CongressChanged => self
+                .dirty
+                .set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS | DirtyMask::AMENITIES),
             Delta::WorksChanged { .. }
             | Delta::ArsenalChanged { .. }
             | Delta::TreasuryChanged { .. }
-            | Delta::CongressChanged
             | Delta::ReligionChanged { .. }
             | Delta::AgeChanged { .. }
             | Delta::PlayerPoliciesChanged { .. } => {

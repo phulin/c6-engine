@@ -1,10 +1,15 @@
-//! Standard-speed World Congress. Ballots stay private for one full roster
-//! cycle and the previous resolutions expire when the next session opens.
+//! Standard-speed regular World Congress. Previous resolutions expire
+//! after the next session votes, before awards and refunds.
+mod agenda;
+mod ballots;
+mod effects;
+mod targets;
 use crate::GameEvent;
 use c6_core::PlayerId;
-use c6_rules::{Era, UnitClass};
-use c6_state::congress::{Issue, Resolution, Target, Vote};
+use c6_rules::{CompiledRules, Era};
+use c6_state::congress::{Issue, Resolution, Vote};
 use c6_state::{GameState, PlayerKind, WorldMut};
+pub use targets::choices;
 
 pub const INTERVAL: u32 = 30;
 
@@ -15,7 +20,16 @@ fn major(state: &GameState, id: PlayerId) -> bool {
         .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
 }
 
-pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
+pub fn validate(s: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
+    validate_with_rules(c6_rules::stock_rules().0, s, actor, vote)
+}
+
+pub(crate) fn validate_with_rules(
+    r: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    vote: Vote,
+) -> Result<(), &'static str> {
     let player = state.players().get(actor).ok_or("unknown voter")?;
     if !major(state, actor)
         || !state
@@ -28,19 +42,19 @@ pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'
     if vote.votes == 0 || vote.cost() > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");
     }
-    match vote.choice.target {
-        Target::Religion(id) if state.religions().get(id).is_none() => Err("unknown religion"),
-        Target::Player(id) if !major(state, id) => Err("target must be a living major player"),
-        Target::Units(
-            UnitClass::Civilian
-            | UnitClass::Religious
-            | UnitClass::Spy
-            | UnitClass::Support
-            | UnitClass::RockBand
-            | UnitClass::Apostle,
-        ) => Err("not a military class"),
-        _ => Ok(()),
+    if !choices(r, state, actor, vote.choice.target.issue()).contains(&vote.choice.target) {
+        return Err("unavailable resolution target");
     }
+    Ok(())
+}
+
+pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
+    if s.congress().agenda.is_empty() {
+        return None;
+    }
+    s.players().iter().find_map(|(id, _)| {
+        (major(s, id) && s.congress().pending(id).next().is_some()).then_some(id)
+    })
 }
 
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
@@ -48,36 +62,11 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     world.edit_congress(|session| session.ballots.push((actor, vote)));
 }
 
-fn tally(ballots: &[(PlayerId, Vote)], issue: Issue) -> Option<Resolution> {
-    let votes = || {
-        ballots
-            .iter()
-            .map(|(_, v)| v)
-            .filter(|v| v.choice.target.issue() == issue)
-    };
-    // Decide the outcome before tallying targets. Equal totals favor A,
-    // then the first target proposed in the deterministic activation order.
-    let mut sides = [0u32; 2];
-    for v in votes() {
-        sides[v.choice.support as usize] += u32::from(v.votes);
-    }
-    let support = sides[1] >= sides[0];
-    let mut best = None;
-    let mut most = 0;
-    for v in votes().filter(|v| v.choice.support == support) {
-        let count: u32 = votes()
-            .filter(|other| other.choice == v.choice)
-            .map(|other| u32::from(other.votes))
-            .sum();
-        if count > most {
-            most = count;
-            best = Some(v.choice);
-        }
-    }
-    best
-}
-
-fn resolve(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn resolve(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
     let mut ballots = Vec::new();
     let mut agenda = Vec::new();
     world.edit_congress(|session| {
@@ -85,10 +74,19 @@ fn resolve(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, events: &m
         std::mem::swap(&mut agenda, &mut session.agenda);
     });
     ballots.retain(|(id, _)| major(world.state(), *id));
-    for issue in agenda {
-        let Some(winner) = tally(&ballots, issue) else {
-            continue;
-        };
+    let winners: Vec<Resolution> = agenda
+        .into_iter()
+        .filter_map(|issue| {
+            let targets = targets::all(rules, world.state(), issue);
+            ballots::tally(world.state(), &ballots, issue, &targets)
+        })
+        .collect();
+    effects::reset_policies(rules, world, &winners);
+    let mut previous = vec![];
+    world.edit_congress(|session| std::mem::swap(&mut previous, &mut session.resolutions));
+    for winner in winners {
+        let issue = winner.target.issue();
+        effects::apply(world, winner);
         for &(id, v) in ballots
             .iter()
             .filter(|(_, v)| v.choice.target.issue() == issue)
@@ -119,19 +117,9 @@ fn resolve(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, events: &m
                 p.diplomatic_favor = p.diplomatic_favor.saturating_add(refund);
             }
         }
-        if let Target::Player(target) = winner.target {
-            let mut p = world.player_mut(target).unwrap();
-            let points = p.diplomatic_victory_points;
-            p.diplomatic_victory_points = if winner.support {
-                points.saturating_add(2)
-            } else {
-                points.saturating_sub(2)
-            };
-        } else {
-            world.edit_congress(|session| session.resolutions.push(winner));
-        }
         events.push(GameEvent::ResolutionPassed(winner));
     }
+    crate::economy::congress::update_orders(rules, world, &previous);
 }
 
 pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
@@ -148,24 +136,15 @@ pub(crate) fn advance_with_rules(
     if era < Era::Medieval {
         return;
     }
-    if !world.state().congress().agenda.is_empty() {
-        resolve(rules, world, events);
+    if !world.state().congress().agenda.is_empty()
+        || turn < world.state().congress().next_session.max(INTERVAL)
+    {
+        return;
     }
-    if turn >= world.state().congress().next_session {
-        let religion = era <= Era::Industrial && world.state().religions().iter().next().is_some();
-        world.edit_congress(|session| {
-            session.resolutions.clear();
-            session.next_session = turn + INTERVAL;
-            session
-                .agenda
-                .extend([Issue::MilitaryAdvisory, Issue::Patronage]);
-            if religion {
-                session.agenda.push(Issue::WorldReligion);
-            }
-            if era >= Era::Modern {
-                session.agenda.push(Issue::DiplomaticVictory);
-            }
-        });
-        events.push(GameEvent::CongressOpened);
-    }
+    let selection = agenda::select(rules, world);
+    world.edit_congress(|session| {
+        session.next_session = turn + INTERVAL;
+        session.agenda = selection;
+    });
+    events.push(GameEvent::CongressOpened);
 }

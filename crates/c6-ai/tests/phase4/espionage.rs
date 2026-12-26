@@ -2,7 +2,7 @@ use super::*;
 use c6_sim::espionage::{self, Order, Outcome};
 use c6_state::{ProductionItem, espionage::Mission};
 
-fn training() -> (Simulator, CityId) {
+pub(super) fn training() -> (Simulator, CityId) {
     let (rules, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
@@ -36,7 +36,7 @@ fn training() -> (Simulator, CityId) {
     })
 }
 
-fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
+pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let (rules, ids) = stock_rules();
@@ -51,7 +51,7 @@ fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
     )
 }
 
-fn operate(mission: Mission) -> Command {
+pub(super) fn operate(mission: Mission) -> Command {
     Command::Espionage(Order::Operate { spy: 0, mission })
 }
 
@@ -264,7 +264,7 @@ fn promotion(key: &str) -> usize {
         .index()
 }
 
-fn completion(sim: &Simulator) -> u32 {
+pub(super) fn completion(sim: &Simulator) -> u32 {
     sim.state().players().get(A).unwrap().espionage.spies[0]
         .unwrap()
         .station
@@ -274,7 +274,7 @@ fn completion(sim: &Simulator) -> u32 {
         .completes
 }
 
-fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
+pub(super) fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
     (0..10000)
         .map(c6_core::StockRng::from_seed)
         .find(|&rng| range.contains(&rng.clone().below(216)))

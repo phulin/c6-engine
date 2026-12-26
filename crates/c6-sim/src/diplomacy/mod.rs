@@ -1,5 +1,6 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
+use c6_core::EntityId;
 pub mod agreements;
 pub mod alliances;
 pub(crate) mod casus;
@@ -94,6 +95,15 @@ pub fn settle_influence_with_rules(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
+    favor_income(rules, world, actor);
+    influence_income(rules, world, actor)
+}
+
+pub(crate) fn influence_income(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
     let state = world.state();
     let Some(p) = state
         .players()
@@ -110,48 +120,9 @@ pub fn settle_influence_with_rules(
         c6_rules::Channel::InfluencePerTurn,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let suzerainties = state
-        .players()
-        .iter()
-        .filter(|(id, other)| {
-            other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)
-        })
-        .count();
-    let favor = 1 + crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::Player,
-        c6_rules::Channel::FavorPerSuzerainty,
-        &crate::modifiers::EvalContext::for_player(actor),
-    );
     let ctx = crate::modifiers::EvalContext::for_player(actor);
     let disabled =
         crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::DisableInfluence, &ctx);
-    let extra = crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::Player,
-        c6_rules::Channel::DiplomaticFavor,
-        &ctx,
-    ) + p
-        .cities
-        .iter()
-        .map(|&city| {
-            crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::City,
-                c6_rules::Channel::DiplomaticFavor,
-                &crate::modifiers::EvalContext::for_city(actor, city),
-            )
-        })
-        .sum::<i32>();
-    let pollution = state.climate().favor_change(actor);
-    let allies = state
-        .diplomacy()
-        .allies(actor)
-        .map(|(id, _)| i32::from(state.diplomacy().get(actor, id).alliance_level()))
-        .sum::<i32>();
     let ally_bonus = state
         .diplomacy()
         .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
@@ -167,10 +138,6 @@ pub fn settle_influence_with_rules(
                 .count() as i32
         });
     let mut p = world.player_mut(actor).unwrap();
-    p.diplomatic_favor = p
-        .diplomatic_favor
-        .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
-        .max(0);
     if disabled {
         return;
     }
@@ -223,4 +190,75 @@ pub fn decay_grievances(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_
             world.add_grievances(causer, holder, -decay.min(net.abs()));
         }
     }
+}
+
+pub(crate) fn award_favor(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>) {
+    for i in 0..world.state().players().slot_count() {
+        let actor = PlayerId::from_index(i);
+        if world
+            .state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        {
+            favor_income(rules, world, actor);
+        }
+    }
+}
+
+fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let state = world.state();
+    let Some(p) = state
+        .players()
+        .get(actor)
+        .filter(|p| p.kind == PlayerKind::Major)
+    else {
+        return;
+    };
+    let gov = rules.government(p.government);
+    let ctx = crate::modifiers::EvalContext::for_player(actor);
+    let suzerainties = state
+        .players()
+        .iter()
+        .filter(|(id, other)| {
+            other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)
+        })
+        .count();
+    let favor = 1 + crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::FavorPerSuzerainty,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
+    let extra = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::DiplomaticFavor,
+        &ctx,
+    ) + p
+        .cities
+        .iter()
+        .map(|&city| {
+            crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::DiplomaticFavor,
+                &crate::modifiers::EvalContext::for_city(actor, city),
+            )
+        })
+        .sum::<i32>();
+    let pollution = state.climate().favor_change(actor);
+    let allies = state
+        .diplomacy()
+        .allies(actor)
+        .map(|(id, _)| i32::from(state.diplomacy().get(actor, id).alliance_level()))
+        .sum::<i32>();
+    let mut p = world.player_mut(actor).unwrap();
+    p.diplomatic_favor = p
+        .diplomatic_favor
+        .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
+        .max(0);
 }

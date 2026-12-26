@@ -93,6 +93,16 @@ pub(crate) fn settle_opening(
             Channel::GrowthPercent,
             &EvalContext::for_city(owner, city_id),
         );
+        let growth = growth
+            + match world
+                .state()
+                .congress()
+                .outcome(c6_state::congress::Target::Migration(owner))
+            {
+                Some(true) => 20,
+                Some(false) => -20,
+                None => 0,
+            };
         ((after_amen * house_g as i64 * (100 + growth as i64).max(0)) / 10_000) as i32
     } else {
         surplus
@@ -108,8 +118,16 @@ pub(crate) fn settle_opening(
         &EvalContext::for_city(owner, city_id),
     );
     let border_culture = yields.culture.max(0) * (100 + border_pct) / 100;
+    let blocked = world
+        .state()
+        .congress()
+        .outcome(c6_state::congress::Target::Borders(owner))
+        == Some(false);
     let mut expand_border = false;
     world.edit_city(city_id, |c| {
+        if blocked {
+            return;
+        }
         c.culture_stored = c.culture_stored.saturating_add(border_culture);
         let cost = border_culture_cost_hundredths(c.culture_border_count);
         if c.culture_stored >= cost {
@@ -223,13 +241,25 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
         .iter()
         .zip(available)
         .filter_map(|(res, supply)| {
-            supply
-                .provides_amenities()
-                .then_some(usize::from(res.amenities))
+            if !supply.provides_amenities() {
+                return None;
+            }
+            let copies = match world
+                .state()
+                .congress()
+                .outcome(c6_state::congress::Target::Luxury(res.kind))
+            {
+                Some(false) => return None,
+                Some(true) => (supply.available() + supply.imported) as usize,
+                None => 1,
+            };
+            Some((usize::from(res.amenities) * copies, copies > 1))
         })
         .collect();
-    resources.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
-    let rank = resources.last().is_some_and(|&n| n < cities.len());
+    resources.sort_unstable_by_key(|&(n, _)| std::cmp::Reverse(n));
+    let rank = resources
+        .iter()
+        .any(|&(n, repeat)| n < cities.len() || repeat);
     let mut recipients: Vec<_> = cities
         .iter()
         .filter_map(|&cid| {
@@ -242,12 +272,16 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
             Some((cid, net, 0i16, c.luxury_amenities))
         })
         .collect();
-    for n in resources {
-        if n < recipients.len() {
+    if recipients.is_empty() {
+        return;
+    }
+    for (n, repeat) in resources {
+        if repeat || n < recipients.len() {
             recipients.sort_by_key(|&(_, net, received, _)| net + i32::from(received));
         }
-        for (_, _, received, _) in recipients.iter_mut().take(n) {
-            *received += 1;
+        let len = recipients.len();
+        for i in 0..if repeat { n } else { n.min(len) } {
+            recipients[i % len].2 += 1;
         }
     }
     for (cid, _, received, previous) in recipients {

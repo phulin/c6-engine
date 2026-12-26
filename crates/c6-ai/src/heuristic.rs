@@ -44,7 +44,11 @@ impl Policy for HeuristicPolicy {
                 }
                 Obligation::Vote(issue) => {
                     use c6_state::congress::{Issue, Resolution, Target, Vote};
-                    let target = match issue {
+                    let choices = view.congress_targets(issue);
+                    let Some(&first) = choices.first() else {
+                        continue;
+                    };
+                    let preferred = match issue {
                         Issue::MilitaryAdvisory => Target::Units(c6_rules::UnitClass::Melee),
                         Issue::Patronage => {
                             Target::GreatPeople(c6_rules::GreatPersonClass::Scientist)
@@ -60,6 +64,12 @@ impl Policy for HeuristicPolicy {
                             };
                             Target::Religion(id)
                         }
+                        _ => first,
+                    };
+                    let target = if choices.contains(&preferred) {
+                        preferred
+                    } else {
+                        first
                     };
                     let mut vote = Vote {
                         choice: Resolution {

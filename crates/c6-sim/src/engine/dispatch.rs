@@ -709,6 +709,8 @@ impl Simulator {
             Plan::Vote(vote) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::congress::cast(&mut world, actor, vote);
+                self.continue_session(&mut events);
+                return Ok(CommandReport { events });
             }
             Plan::Deal(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

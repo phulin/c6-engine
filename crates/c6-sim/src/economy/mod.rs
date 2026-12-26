@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod coastal_raid;
+pub(crate) mod congress;
 pub mod construction;
 mod culture_bomb;
 pub(crate) mod defenses;
