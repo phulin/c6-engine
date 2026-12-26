@@ -928,7 +928,8 @@ pub fn apply_build_improvement(
     plot: PlotId,
     kind: ImprovementKind,
 ) {
-    world.set_improvement(plot, kind);
+    let owner = world.state().units().get(builder_id).map(|u| u.owner);
+    world.set_improvement_by(plot, kind, owner);
     consume_builder_charge(world, builder_id);
 }
 

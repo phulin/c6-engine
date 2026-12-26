@@ -79,7 +79,7 @@ pub(crate) fn prepare(
             return None;
         }
         capturable |= od.religious_strength == 0;
-        first = Some(first.map_or(id, |prev: UnitId| prev.min(id)));
+        first.get_or_insert(id);
     }
     let target = if let Some(id) = first {
         let other = s.units().get(id)?;
@@ -117,8 +117,9 @@ fn raidable_tile(
     cost: MovementPoints,
 ) -> Option<Target> {
     let b = s.board();
-    if b.owner(plot)
-        .is_some_and(|owner| !s.is_at_war(player, owner))
+    if b.improvement_owner(plot) == Some(player)
+        || b.owner(plot)
+            .is_some_and(|owner| !s.is_at_war(player, owner))
     {
         return None;
     }
@@ -148,8 +149,24 @@ impl Plan {
         } = self;
         match target {
             Target::Capture(id) => {
-                movement::capture_civilian(w, unit, id);
-                activate_site(r, w, plot, Some(id));
+                // TryCaptureUnit creates a new unit on the shore. The old
+                // instance passed back to the operation is already dying.
+                let previous = w.remove_unit(id).expect("validated captive");
+                let ship = w.state().units().get(unit).expect("validated raider");
+                let replacement =
+                    crate::world::spawn_unit(r, w, player, previous.kind, plot, ship.tribe);
+                w.record_capture(replacement, previous.owner);
+                activate_site(r, w, plot, Some(replacement));
+                w.edit_unit(replacement, |u| {
+                    if previous.charges > 0 {
+                        u.charges = previous.charges;
+                    }
+                    u.hp = previous.hp;
+                    u.embarked = previous.embarked;
+                    u.religion = previous.religion;
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
             }
             Target::Destroy(id) => {
                 w.remove_unit(id);

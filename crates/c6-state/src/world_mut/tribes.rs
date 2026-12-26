@@ -7,7 +7,7 @@ impl WorldMut<'_> {
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
         if !self.state.board.camps.contains(plot.index()) {
             self.state.board.camps.insert(plot.index());
-            self.state.board.improvement_pillaged.remove(plot.index());
+            self.state.board.clear_improvement(plot);
             self.state.camps.push(BarbarianCamp {
                 plot,
                 spawned_turn: turn,
@@ -19,13 +19,13 @@ impl WorldMut<'_> {
 
     pub fn place_village(&mut self, plot: PlotId) {
         self.state.board.villages.insert(plot.index());
-        self.state.board.improvement_pillaged.remove(plot.index());
+        self.state.board.clear_improvement(plot);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn take_village(&mut self, plot: PlotId) -> bool {
         if self.state.board.villages.remove(plot.index()) {
-            self.state.board.improvement_pillaged.remove(plot.index());
+            self.state.board.clear_improvement(plot);
             self.deltas.push(Delta::PlotChanged { plot });
             true
         } else {
@@ -45,14 +45,20 @@ impl WorldMut<'_> {
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }
-        self.state.board.improvement_pillaged.remove(plot.index());
+        self.state.board.clear_improvement(plot);
         // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
-        let occupant = self.state.units().iter().find_map(|(_, u)| {
-            (u.plot == plot
-                && rules.unit(u.kind).on_primary_layer()
-                && self.state.players().get(u.owner)?.kind != crate::PlayerKind::Barbarian)
-                .then_some(u.owner)
-        });
+        let occupant = self
+            .state
+            .units()
+            .iter()
+            .filter_map(|(id, u)| {
+                (u.plot == plot
+                    && rules.unit(u.kind).on_primary_layer()
+                    && self.state.players().get(u.owner)?.kind != crate::PlayerKind::Barbarian)
+                    .then_some((id, u.owner))
+            })
+            .min_by_key(|(id, _)| self.state.arrival_order(*id))
+            .map(|(_, owner)| owner);
         // A camp may have been founded again on a previous tribe's site.
         for (i, t) in self.state.tribes.iter_mut().enumerate() {
             if t.camp != plot {

@@ -193,7 +193,12 @@ fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
             let unit = ship(w, "privateer");
             loot(w, unit);
             let civilian = spawn(w, B, kind(key), 9);
-            w.edit_unit(civilian, |u| u.hp = 72);
+            w.edit_unit(civilian, |u| {
+                u.hp = 72;
+                if key == "builder" {
+                    u.charges = 1;
+                }
+            });
             (unit, civilian)
         });
         sim.execute(A, raid(unit, 9)).unwrap();
@@ -205,15 +210,27 @@ fn civilian_capture_or_retreat_precedes_the_improvement_and_never_pays_loot() {
             assert!(survivor.is_none());
             continue;
         }
-        let u = survivor.unwrap();
-        assert_eq!(
-            (u.owner, u.plot),
-            if key == "great_general" {
-                (B, plot(10))
-            } else {
-                (A, plot(9))
+        let u = if key == "great_general" {
+            let u = survivor.unwrap();
+            assert_eq!((u.owner, u.plot), (B, plot(10)));
+            u
+        } else {
+            assert!(survivor.is_none());
+            let u = sim
+                .state()
+                .units()
+                .iter()
+                .find_map(|(_, u)| (u.kind == kind(key)).then_some(u))
+                .unwrap();
+            assert_ne!(u.id, civilian);
+            assert_eq!((u.owner, u.plot), (A, plot(9)));
+            assert_eq!(sim.state().captured_from(u.id), Some(B));
+            if key == "builder" {
+                assert_eq!(u.charges, 1);
             }
-        );
+            assert!(u.acted_this_turn);
+            u
+        };
         assert!(u.movement.is_zero());
         assert_eq!(u.hp, 72);
     }
@@ -369,4 +386,131 @@ fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
         assert!(!sim.state().board().has_camp(plot(9)));
         assert_eq!(sim.state().players().get(A).unwrap().gold, 5000);
     }
+}
+
+#[test]
+fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() {
+    let ids = stock_rules().1;
+    let (sim, (unit, builder, support)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        w.set_war(A, B, true);
+        let unit = ship(w, "ottoman_barbary_corsair");
+        let builder = spawn(w, B, ids.builder, 10);
+        let support = spawn(w, B, kind("military_engineer"), 9);
+        (unit, builder, support)
+    });
+    assert!(builder < support);
+    let mut state = sim.snapshot();
+    let mut rt = SimRuntime::rebuild(&state);
+    let mut deltas = DeltaLog::new();
+    state.world_mut(&mut deltas).move_unit(builder, plot(9));
+    rt.sync_spatial(&state, &mut deltas);
+    rt.verify_matches_rebuild(&state).unwrap();
+    assert_eq!(rt.units_at(plot(9)).collect::<Vec<_>>(), [support, builder]);
+    let wire = bincode::serialize(&state).unwrap();
+    let json = serde_json::to_string(&state).unwrap();
+    for restored in [
+        state,
+        bincode::deserialize(&wire).unwrap(),
+        serde_json::from_str(&json).unwrap(),
+    ] {
+        let mut sim = Simulator::from_snapshot(restored).with_runtime_verification(true);
+        sim.execute(A, raid(unit, 9)).unwrap();
+        assert!(sim.state().units().get(support).is_none());
+        assert_eq!(sim.state().units().get(builder).unwrap().owner, B);
+        sim.execute(A, raid(unit, 9)).unwrap();
+        assert!(sim.state().units().get(builder).is_none());
+        let new = sim.runtime().units_at(plot(9)).next().unwrap();
+        assert_ne!(new, builder);
+        assert_eq!(sim.state().captured_from(new), Some(B));
+        assert!(sim.validate(A, &raid(unit, 9)).is_err());
+    }
+}
+
+#[test]
+fn raiding_unclaimed_land_tests_improvement_ownership_independently() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        w.set_improvement_by(plot(7), ids.mine, Some(A));
+        w.set_improvement_by(plot(9), ids.mine, Some(B));
+        ship(w, "privateer")
+    });
+    for x in [7, 9] {
+        assert_eq!(sim.state().board().owner(plot(x)), None);
+    }
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(
+        view.iter_coastal_raid_targets(unit).collect::<Vec<_>>(),
+        [plot(9)]
+    );
+    assert!(sim.execute(A, raid(unit, 7)).is_err());
+    sim.execute(A, raid(unit, 9)).unwrap();
+    assert_eq!(sim.state().board().improvement_owner(plot(9)), Some(B));
+    assert!(sim.state().board().is_improvement_pillaged(plot(9)));
+}
+
+#[test]
+fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze_removes_it() {
+    let ids = stock_rules().1;
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 18);
+        w.player_mut(A).unwrap().gold = 100000;
+        w.set_improvement_by(plot(4), ids.mine, Some(B));
+        w.set_improvement_pillaged(plot(4), true);
+        city
+    });
+    sim.execute(
+        A,
+        Command::PurchasePlot {
+            city,
+            plot: plot(4),
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    assert_eq!(w.state().board().improvement_owner(plot(4)), Some(A));
+    assert!(!w.state().board().is_improvement_pillaged(plot(4)));
+    w.set_improvement_pillaged(plot(4), true);
+    w.transfer_city(city, B);
+    assert_eq!(w.state().board().improvement_owner(plot(4)), Some(B));
+    assert!(w.state().board().is_improvement_pillaged(plot(4)));
+    w.remove_city(city);
+    assert_eq!(w.state().board().improvement_owner(plot(4)), None);
+    assert_eq!(w.state().board().improvement(plot(4)), None);
+    assert!(!w.state().board().is_improvement_pillaged(plot(4)));
+}
+
+#[test]
+fn destroyed_camp_targets_the_first_non_barbarian_arrival_on_the_primary_layer() {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    let (r, ids) = stock_rules();
+    let (sim, tribe) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            w.place_camp(plot(9), 1);
+            let tribe = w
+                .start_tribe(
+                    plot(9),
+                    TribeName {
+                        kind: TribeKind::Melee,
+                        number: 1,
+                    },
+                )
+                .unwrap();
+            let late = spawn(w, A, ids.warrior, 10);
+            spawn(w, C, ids.warrior, 9);
+            spawn(w, A, ids.trader, 9);
+            spawn(w, B, ids.builder, 9);
+            w.move_unit(late, plot(9));
+            assert!(w.remove_camp(r, plot(9)));
+            tribe
+        },
+    );
+    assert_eq!(sim.state().tribes()[tribe.index()].rampage_target, Some(B));
 }

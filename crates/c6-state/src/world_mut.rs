@@ -203,12 +203,21 @@ impl<'a> WorldMut<'a> {
         let owner = unit.owner;
         let plot = unit.plot;
         let inserted = self.state.units.insert(unit);
+        self.state.placements.arrive(id);
         debug_assert_eq!(id, inserted);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.units.push(id);
         }
         self.deltas.push(Delta::UnitSpawned { id, owner, plot });
         id
+    }
+
+    /// Only new replacement units carry capture provenance.
+    pub fn record_capture(&mut self, id: UnitId, previous: PlayerId) {
+        if let Some(u) = self.state.units.get(id) {
+            self.state.placements.captured_from.push((id, previous));
+            self.deltas.push(Delta::UnitChanged { id, owner: u.owner });
+        }
     }
 
     pub fn break_escort(&mut self, id: UnitId) {
@@ -272,6 +281,7 @@ impl<'a> WorldMut<'a> {
             if !self.state.flights.is_empty() {
                 self.move_aircraft(id, to);
             }
+            self.state.placements.arrive(id);
             self.deltas.push(Delta::UnitMoved {
                 id,
                 owner,
@@ -339,6 +349,7 @@ impl<'a> WorldMut<'a> {
                 owner: old_owner,
                 plot,
             });
+            self.state.placements.arrive(id);
             self.deltas.push(Delta::UnitSpawned {
                 id,
                 owner: new_owner,
@@ -350,6 +361,10 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        self.state
+            .placements
+            .captured_from
+            .retain(|(u, _)| *u != id);
         // Plunder, disbanding and destruction all end the Trader's route.
         let route = self
             .state
@@ -393,7 +408,7 @@ impl<'a> WorldMut<'a> {
         let inserted = self.state.cities.insert(city);
         debug_assert_eq!(id, inserted);
         for p in territory {
-            self.state.board.owner[p.index()] = owner;
+            self.state.board.annex(p, owner);
             self.state.board.city_owner[p.index()] = id;
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
@@ -457,7 +472,7 @@ impl<'a> WorldMut<'a> {
             return;
         };
         let owner = city.owner;
-        self.state.board.owner[plot.index()] = owner;
+        self.state.board.annex(plot, owner);
         self.state.board.city_owner[plot.index()] = city_id;
         if !city.territory.contains(&plot) {
             city.territory.push(plot);
@@ -547,7 +562,14 @@ impl<'a> WorldMut<'a> {
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
         for p in territory {
-            self.state.board.owner[p.index()] = new_owner;
+            let b = &mut self.state.board;
+            b.owner[p.index()] = new_owner;
+            // City transfers preserve the previous owner's pillage flags.
+            if b.improvement_owner(p) == Some(old_owner) {
+                b.improvement_owner[p.index()] = new_owner;
+            } else if b.improvement(p).is_some() {
+                b.clear_improvement(p);
+            }
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         self.detach_city(city_id, old_owner);
@@ -589,6 +611,8 @@ impl<'a> WorldMut<'a> {
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
                 self.state.board.owner[p.index()] = PlayerId::NONE;
+                self.state.board.clear_improvement(p);
+                self.state.board.villages.remove(p.index());
                 self.state.board.city_owner[p.index()] = CityId::NONE;
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
@@ -693,7 +717,21 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_improvement(&mut self, plot: PlotId, kind: ImprovementKind) {
+        self.set_improvement_by(plot, kind, self.state.board.owner(plot));
+    }
+
+    pub fn set_improvement_by(
+        &mut self,
+        plot: PlotId,
+        kind: ImprovementKind,
+        builder: Option<PlayerId>,
+    ) {
         let i = plot.index();
+        self.state.board.improvement_owner[i] = if kind.is_some() {
+            builder.unwrap_or(PlayerId::NONE)
+        } else {
+            PlayerId::NONE
+        };
         self.state.board.improvement[i] = kind;
         self.state.board.improvement_pillaged.remove(i);
         self.deltas.push(Delta::PlotChanged { plot });

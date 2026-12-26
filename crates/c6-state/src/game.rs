@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 18;
+pub const SNAPSHOT_VERSION: u32 = 19;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -51,6 +51,27 @@ pub enum MomentKey {
     GovernmentTier(u8),
     AllGovernorsAppointed,
     GovernorFullyPromoted,
+}
+
+/// Arrival order is gameplay state. A civilian arriving after a support unit
+/// must remain second even if its ID precedes the support unit's ID.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Placements {
+    serial: u64,
+    arrivals: Vec<u64>,
+    pub(crate) captured_from: Vec<(UnitId, PlayerId)>,
+}
+
+impl Placements {
+    #[inline]
+    pub(crate) fn arrive(&mut self, id: UnitId) {
+        self.serial += 1;
+        if id.index() == self.arrivals.len() {
+            self.arrivals.push(self.serial);
+        } else {
+            self.arrivals[id.index()] = self.serial;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +110,7 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
+    pub(crate) placements: Placements,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
@@ -142,6 +164,7 @@ impl GameState {
             flights: Vec::new(),
             waypoints: Vec::new(),
             units: EntityStore::new(),
+            placements: Placements::default(),
             trade_routes: EntityStore::new(),
             religions: EntityStore::new(),
             pantheons_claimed: BitMask64::EMPTY,
@@ -285,6 +308,20 @@ impl GameState {
         self.flights.iter().find(|f| f.unit == unit)
     }
 
+    pub fn arrival_order(&self, id: UnitId) -> u64 {
+        self.placements.arrivals[id.index()]
+    }
+
+    /// The pre-capture owner recorded when a replacement unit was created.
+    pub fn captured_from(&self, id: UnitId) -> Option<PlayerId> {
+        self.placements
+            .captured_from
+            .iter()
+            .find(|(u, _)| *u == id)
+            .map(|(_, p)| *p)
+    }
+
+    #[inline]
     pub fn units(&self) -> &EntityStore<UnitId, Unit> {
         &self.units
     }

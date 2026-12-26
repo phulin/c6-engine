@@ -48,6 +48,7 @@ impl WorldMut<'_> {
                 let u = self.state.units.get_mut(flight.unit).unwrap();
                 let from = std::mem::replace(&mut u.plot, to);
                 flight.patrol = None;
+                self.state.placements.arrive(u.id);
                 self.deltas.push(Delta::UnitMoved {
                     id: u.id,
                     owner: u.owner,
