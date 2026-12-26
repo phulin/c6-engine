@@ -93,34 +93,74 @@ pub(crate) fn on_envoy(
     };
     let city = w.state().players().get(minor).unwrap().capital;
     if w.state().cities().get(city).is_some() {
-        w.edit_city(city, |c| c.add_religion_pressure(rel, pressure));
-        check_conversion(rules, w, city);
+        change(rules, w, city, |c| c.add_religion_pressure(rel, pressure));
     }
 }
 
-pub(crate) fn check_conversion(
+/// Resolve changes in majority and first initiation separately. A takeover
+/// can earn a historic moment even when this faith has led the city before.
+pub(crate) fn change(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
+    edit: impl FnOnce(&mut c6_state::City),
 ) -> Option<ReligionId> {
+    use crate::progression::ages::{Moment, record_with_rules};
+    use c6_state::MomentKey;
+    if w.state().religions().is_empty() {
+        w.edit_city(city, edit);
+        return None;
+    }
+    let previous = w.state().cities().get(city)?;
+    let before = previous.majority_religion();
+    let pending = before
+        .filter(|&id| !previous.initiated(id))
+        .map(|id| previous.followers(id));
+    w.edit_city(city, edit);
     let c = w.state().cities().get(city)?;
-    let minor = c.owner;
     let religion = c.majority_religion()?;
-    if c.initiated(religion) {
+    let owner = c.owner;
+    let plot = c.plot;
+    let first = !c.initiated(religion);
+    if before == Some(religion) && (!first || pending == Some(c.followers(religion))) {
+        return None;
+    }
+    let actor = w.state().religions().get(religion)?.founder;
+    let kind = w.state().players().get(owner)?.kind;
+    if before != Some(religion) {
+        if kind != PlayerKind::FreeCities
+            && w.state().is_at_war(actor, owner)
+            && w.remember_moment(actor, MomentKey::WartimeConversion(plot))
+        {
+            record_with_rules(rules, w, actor, Moment::WartimeConversion);
+        }
+        let history = w.state().history();
+        let holy = history.iter().find_map(|&(_, key)| match key {
+            MomentKey::ReligionFounded(other, p)
+                if p == plot
+                    && other != religion
+                    && !history.contains(&(actor, MomentKey::HolyCityConversion(other))) =>
+            {
+                Some(other)
+            }
+            _ => None,
+        });
+        if let Some(other) = holy {
+            w.remember_moment(actor, MomentKey::HolyCityConversion(other));
+            record_with_rules(rules, w, actor, Moment::HolyCityConversion);
+        }
+    }
+    if !first {
         return None;
     }
     w.edit_city(city, |c| {
         c.initiate_majority();
     });
-    if w.state()
-        .players()
-        .get(minor)
-        .is_some_and(|p| p.kind == PlayerKind::CityState)
-        && let Some(actor) = w.state().religions().get(religion).map(|r| r.founder)
-    {
+    record_with_rules(rules, w, actor, Moment::Conversion);
+    if kind == PlayerKind::CityState {
         let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
         if n > 0 {
-            w.add_envoys(actor, minor, n as u16);
+            w.add_envoys(actor, owner, n as u16);
             crate::diplomacy::levy::settle(w);
         }
     }

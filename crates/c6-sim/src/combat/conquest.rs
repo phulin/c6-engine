@@ -63,7 +63,7 @@ pub(super) fn take_city(
             city,
             previous_owner,
         }));
-        w.edit_city(city, |c| {
+        crate::progression::religion::benefits::change(rules, w, city, |c| {
             c.owner_before_occupation = Some(predecessor);
             c.hp = c.max_hp - c.max_hp / 2;
             c.outer_hp = 0;

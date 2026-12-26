@@ -29,5 +29,5 @@ pub use entities::{
     ProductionItem, ProductionOrder, Religion, SpaceProgress, StandingOrder, TradeRoute, Unit,
     Victory, VictoryKind,
 };
-pub use game::{GameState, PendingCapture};
+pub use game::{GameState, MomentKey, PendingCapture};
 pub use world_mut::WorldMut;

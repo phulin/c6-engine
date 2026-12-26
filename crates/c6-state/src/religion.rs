@@ -114,12 +114,16 @@ impl City {
     }
 
     pub fn found_religion(&mut self, religion: ReligionId) {
+        self.apply_founding_pressure(religion);
+        self.initiate_majority();
+    }
+
+    pub fn apply_founding_pressure(&mut self, religion: ReligionId) {
         self.remove_other_religions(religion, 100);
         let amount = FOUNDING
             .saturating_mul(i32::from(self.population))
             .max(self.pressure_needed_q8(religion));
         self.add_pressure_q8(religion, amount);
-        self.initiate_majority();
     }
 
     pub(crate) fn population_pressure(&mut self, previous: u16) {

@@ -123,8 +123,7 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
                 amount += route.outgoing + route.returning;
             }
             if amount > 0 && !blocked(s, target, faith, actor) {
-                w.edit_city(to, |c| c.add_pressure_q8(faith, amount));
-                benefits::check_conversion(rules, w, to);
+                benefits::change(rules, w, to, |c| c.add_pressure_q8(faith, amount));
             }
         }
     }

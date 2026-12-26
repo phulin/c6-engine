@@ -9,7 +9,11 @@ pub enum Moment {
     Camp { plot: c6_core::PlotId },
     WeaponsProgram,
     Wonder,
+    Pantheon,
     Religion,
+    CompleteBeliefs { world_first: bool },
+    WartimeConversion,
+    HolyCityConversion,
     GreatPerson,
     Park { world_first: bool },
     NewEra,
@@ -59,6 +63,20 @@ pub(crate) fn record_with_rules(
         }
         Moment::Park { world_first: true } => 4,
         Moment::Park { world_first: false } => 3,
+        // Pantheon obsolescence depends on the configured start era.
+        // All matches currently start in the Ancient era.
+        Moment::Pantheon
+            if world
+                .state()
+                .players()
+                .iter()
+                .any(|(id, other)| id != actor && other.alive && other.pantheon.is_some()) =>
+        {
+            1
+        }
+        Moment::Pantheon => 2,
+        Moment::WartimeConversion | Moment::CompleteBeliefs { world_first: false } => 3,
+        Moment::HolyCityConversion | Moment::CompleteBeliefs { world_first: true } => 4,
         Moment::Religion if world.state().religions().is_empty() => 3,
         Moment::Religion => 2,
         Moment::Wonder => 4,
@@ -69,7 +87,8 @@ pub(crate) fn record_with_rules(
         Moment::Conversion if dedicated(Dedication::ExodusOfTheEvangelists) => 2,
         _ => return,
     };
-    let bonus = if points >= 2 {
+    // Exodus grants era score directly, outside the historical moment bonus.
+    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion) {
         crate::modifiers::sum_i32(
             rules,
             world.state(),

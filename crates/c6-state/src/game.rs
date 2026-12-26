@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 10;
+pub const SNAPSHOT_VERSION: u32 = 11;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -41,6 +41,15 @@ pub struct PendingCapture {
     pub previous_owner: PlayerId,
 }
 
+/// Persistent identifiers for historical events that outlive city ownership,
+/// religious pressure entries and even the settlement itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MomentKey {
+    ReligionFounded(ReligionId, PlotId),
+    WartimeConversion(PlotId),
+    HolyCityConversion(ReligionId),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     #[serde(deserialize_with = "read_version")]
@@ -50,6 +59,7 @@ pub struct GameState {
     pub(crate) turn: u32,
     pub(crate) turn_limit: u32,
     pub(crate) world_era: Era,
+    pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
     #[serde(default)]
@@ -104,6 +114,7 @@ impl GameState {
             turn: 1,
             turn_limit,
             world_era: Era::Ancient,
+            history: Vec::new(),
             active_player: PlayerId::new(0),
             phase: Phase::Decisions,
             pending_capture: None,
@@ -156,6 +167,11 @@ impl GameState {
     #[inline]
     pub fn turn_limit(&self) -> u32 {
         self.turn_limit
+    }
+
+    #[inline]
+    pub fn history(&self) -> &[(PlayerId, MomentKey)] {
+        &self.history
     }
 
     #[inline]

@@ -86,12 +86,14 @@ pub(super) fn impact(
         }
         // Pressure loss can initiate a third religion before the victor's gain.
         if !protected {
-            world.edit_city(id, |c| c.remove_pressure_q8(loss, amount * 256));
-            crate::progression::religion::benefits::check_conversion(rules, world, id);
+            crate::progression::religion::benefits::change(rules, world, id, |c| {
+                c.remove_pressure_q8(loss, amount * 256)
+            });
         }
         if let Some(gain) = gain {
-            world.edit_city(id, |c| c.add_religion_pressure(gain, amount));
-            crate::progression::religion::benefits::check_conversion(rules, world, id);
+            crate::progression::religion::benefits::change(rules, world, id, |c| {
+                c.add_religion_pressure(gain, amount)
+            });
         }
     }
 }

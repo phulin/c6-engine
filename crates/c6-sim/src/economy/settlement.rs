@@ -97,7 +97,7 @@ pub(crate) fn settle_opening(
     } else {
         surplus
     };
-    let mut pop_changed = credit_food(world, city_id, delta_food);
+    let mut pop_changed = credit_food_with_rules(rules, world, city_id, delta_food);
 
     // (c) Border expansion.
     let border_pct = modifiers::sum_i32(
@@ -307,8 +307,17 @@ fn apply_production(
 }
 
 pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -> bool {
+    credit_food_with_rules(c6_rules::stock_rules().0, world, city_id, delta_food)
+}
+
+pub(super) fn credit_food_with_rules(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city_id: CityId,
+    delta_food: i32,
+) -> bool {
     let mut pop_changed = false;
-    world.edit_city(city_id, |c| {
+    crate::progression::religion::benefits::change(rules, world, city_id, |c| {
         c.food_stored = c.food_stored.saturating_add(delta_food);
         let thresh = food_threshold_hundredths(c.population);
         if c.food_stored >= thresh {

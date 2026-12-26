@@ -206,12 +206,11 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
             }
             Effect::Convert => {
                 if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
-                    w.edit_city(city, |c| {
+                    super::religion::benefits::change(r, w, city, |c| {
                         if c.majority_religion() != Some(rel) && c.population > 0 {
                             c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
                         }
                     });
-                    super::religion::benefits::check_conversion(r, w, city);
                 }
             }
         }

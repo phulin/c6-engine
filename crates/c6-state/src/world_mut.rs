@@ -790,7 +790,24 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn insert_religion(&mut self, mut religion: Religion) -> ReligionId {
+    pub fn remember_moment(&mut self, player: PlayerId, key: crate::MomentKey) -> bool {
+        if self.state.history.contains(&(player, key)) {
+            return false;
+        }
+        self.state.history.push((player, key));
+        self.deltas.push(Delta::AgeChanged { player });
+        true
+    }
+
+    pub fn insert_religion(&mut self, religion: Religion) -> ReligionId {
+        let holy = religion.holy_city;
+        let id = self.register_religion(religion);
+        self.edit_city(holy, |c| c.found_religion(id));
+        id
+    }
+
+    /// Register before the simulation processes the conversions at each holy site.
+    pub fn register_religion(&mut self, mut religion: Religion) -> ReligionId {
         let id = ReligionId::from_index(self.state.religions.slot_count());
         religion.id = id;
         let founder = religion.founder;
@@ -800,7 +817,9 @@ impl<'a> WorldMut<'a> {
         if let Some(p) = self.state.players.get_mut(founder) {
             p.religion = Some(id);
         }
-        self.edit_city(holy, |c| c.found_religion(id));
+        if let Some(city) = self.state.cities.get(holy) {
+            self.remember_moment(founder, crate::MomentKey::ReligionFounded(id, city.plot));
+        }
         id
     }
 

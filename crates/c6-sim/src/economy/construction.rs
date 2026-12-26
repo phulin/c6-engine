@@ -501,7 +501,7 @@ pub(super) fn finish_funded(
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
             if def.population_cost > 0 {
-                world.edit_city(city_id, |c| {
+                crate::progression::religion::benefits::change(rules, world, city_id, |c| {
                     c.population = c
                         .population
                         .saturating_sub(def.population_cost as u16)

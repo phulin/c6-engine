@@ -83,6 +83,10 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
                     d.completed = city != unfinished;
                 });
             }
+            w.edit_age(A, |a| {
+                a.dedications
+                    .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
+            });
             w.complete_wonder(ids.stonehenge, holy, plot(3));
             let prophet = spawn(w, A, ids.great_prophet, 3);
             let valid = |w: &WorldMut<'_>| {
@@ -118,6 +122,7 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
     )
     .unwrap();
     let faith = sim.state().players().get(A).unwrap().religion.unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 7);
     let majority = |id| sim.state().cities().get(id).unwrap().majority_religion();
     assert_eq!(
         [holy, other, unfinished, foreign].map(majority),

@@ -83,6 +83,10 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 )
                 .unwrap();
                 assert!(sim.state().units().get(apostle).is_none());
+                assert_eq!(
+                    sim.state().players().get(A).unwrap().ages.era_score,
+                    if index == third { 7 } else { 3 }
+                );
             }
             let rel = sim.state().religions().get(id).unwrap();
             assert_eq!(rel.founder_belief, choices[0]);

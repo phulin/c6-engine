@@ -455,7 +455,7 @@ pub fn apply_builder_action(
         None
     };
     if plan.yields.food > 0 {
-        super::credit_food(world, plan.city, plan.yields.food);
+        super::settlement::credit_food_with_rules(rules, world, plan.city, plan.yields.food);
     }
     super::reassign_citizens(rules, world, plan.city);
     finished

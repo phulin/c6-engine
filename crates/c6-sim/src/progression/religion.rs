@@ -38,10 +38,20 @@ pub fn can_found_pantheon(
 }
 
 pub fn apply_found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: BeliefId) {
+    found_pantheon(c6_rules::stock_rules().0, world, actor, belief)
+}
+
+pub(crate) fn found_pantheon(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    belief: BeliefId,
+) {
     if let Some(mut p) = world.player_mut(actor) {
         p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
     }
     world.claim_pantheon(actor, belief);
+    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Pantheon);
 }
 
 pub fn belief_claimed(state: &GameState, belief: BeliefId) -> bool {
@@ -119,6 +129,31 @@ pub(crate) fn evangelize(
 ) {
     world.remove_unit(apostle);
     world.edit_religion(id, |rel| choose_secondary(rules, rel, belief));
+    let complete = |rel: &Religion| {
+        rel.founder_belief.is_some()
+            && rel.follower_belief.is_some()
+            && rel.enhancer.is_some()
+            && rel.worship.is_some()
+    };
+    if let Some(rel) = world
+        .state()
+        .religions()
+        .get(id)
+        .filter(|rel| complete(rel))
+    {
+        let founder = rel.founder;
+        let world_first = !world
+            .state()
+            .religions()
+            .iter()
+            .any(|(other, r)| other != id && complete(r));
+        super::ages::record_with_rules(
+            rules,
+            world,
+            founder,
+            super::ages::Moment::CompleteBeliefs { world_first },
+        );
+    }
 }
 
 pub fn can_found_religion(
@@ -258,7 +293,7 @@ pub(crate) fn found(
         enhancer: None,
     };
     choose_secondary(rules, &mut religion, founder_belief);
-    let id = world.insert_religion(religion);
+    let id = world.register_religion(religion);
     // Founding applies to every qualifying city owned by the founder.
     for i in 0..world
         .state()
@@ -267,8 +302,8 @@ pub(crate) fn found(
         .map_or(0, |p| p.cities.len())
     {
         let city = world.state().players().get(actor).unwrap().cities[i];
-        if city != holy_city && has_holy_site(rules, world.state(), city) {
-            world.edit_city(city, |c| c.found_religion(id));
+        if city == holy_city || has_holy_site(rules, world.state(), city) {
+            benefits::change(rules, world, city, |c| c.apply_founding_pressure(id));
         }
     }
     id
@@ -384,21 +419,19 @@ pub fn apply_spread(
     .max(0);
     let strength = (i64::from(pressure) * 256 * i64::from(100 + extra.max(0)) / 100) as i32;
     let owner = unit.owner;
-    let first = !city.initiated(religion);
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
     .clamp(0, 100);
-    world.edit_city(city_id, |c| {
+    let converted = benefits::change(rules, world, city_id, |c| {
         c.remove_other_religions(religion, remove);
         c.add_pressure_q8(religion, strength);
     });
-    let converted = benefits::check_conversion(rules, world, city_id);
-    if first && converted == Some(religion) {
-        if gold > 0 {
-            world.player_mut(owner).unwrap().gold += i64::from(gold) * 100;
-        }
-        super::ages::record_with_rules(rules, world, owner, super::ages::Moment::Conversion);
+    if converted == Some(religion)
+        && gold > 0
+        && let Some(mut player) = world.player_mut(owner)
+    {
+        player.gold += i64::from(gold) * 100;
     }
     let mut remove = false;
     world.edit_unit(unit_id, |u| {

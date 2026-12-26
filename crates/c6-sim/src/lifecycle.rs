@@ -174,11 +174,10 @@ pub fn apply_found_city(
 
     economy::district_cost::refresh_all(rules, world, actor);
     if let Some(rel) = colonization {
-        world.edit_city(city_id, |c| {
+        crate::progression::religion::benefits::change(rules, world, city_id, |c| {
             let amount = c.pressure_needed_q8(rel).saturating_mul(2);
             c.add_pressure_q8(rel, amount);
         });
-        crate::progression::religion::benefits::check_conversion(rules, world, city_id);
     }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);

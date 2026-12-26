@@ -165,7 +165,7 @@ pub(crate) fn apply(
             }
         }
         if let Some((city, _)) = world.state().city_at_plot(plot) {
-            world.edit_city(city, |c| {
+            crate::progression::religion::benefits::change(rules, world, city, |c| {
                 c.population = (c.population / 2).max(1);
                 c.hp = 0;
                 c.outer_hp = 0;
