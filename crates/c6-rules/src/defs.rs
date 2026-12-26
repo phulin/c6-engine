@@ -291,6 +291,8 @@ pub struct UnitFlags {
     #[serde(default)]
     pub fights_embarked: bool,
     #[serde(default)]
+    pub major_civ_only: bool,
+    #[serde(default)]
     pub anti_air_class: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
@@ -436,7 +438,11 @@ impl UnitDef {
     #[inline]
     pub const fn supports_attack_mode(&self, mode: AttackMode) -> bool {
         match mode {
-            AttackMode::Melee => self.melee > 0 && self.ranged == 0 && self.bombard == 0,
+            AttackMode::Melee => {
+                !matches!(self.domain, Domain::Air)
+                    && self.melee > self.ranged
+                    && self.melee > self.bombard
+            }
             AttackMode::Ranged => self.ranged > 0 && self.range > 0,
             AttackMode::Bombard => self.bombard > 0 && self.range > 0,
             AttackMode::Theological => self.flags.theological_attack,
@@ -660,6 +666,8 @@ pub struct ResourceDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
+    #[serde(default)]
+    pub grants_promotion: Option<PromotionKind>,
     #[serde(default)]
     pub urban_defenses: i16,
     #[serde(default)]

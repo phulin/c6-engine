@@ -218,6 +218,7 @@ pub(super) fn check_item(
             let def = rules.unit(kind);
             if leader.is_some_and(|l| l.unit(kind) != kind)
                 || !def.trainable()
+                || (def.flags.major_civ_only && player.kind != c6_state::PlayerKind::Major)
                 || !crate::progression::archaeology::can_train(rules, state, city, kind)
                 || (def.flags.can_found_city
                     && crate::lifecycle::settlement_disabled(rules, state, city.owner))
@@ -772,6 +773,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::world::activate_site(rules, world, spawn_plot, Some(unit));
     if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {

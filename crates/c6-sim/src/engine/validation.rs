@@ -697,6 +697,11 @@ impl Simulator {
                 .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Launch(*strike))
             }
+            Command::Jump { unit, to } => {
+                movement::prepare_jump(&self.rules, &self.state, &self.runtime, actor, *unit, *to)
+                    .map(Plan::Jump)
+                    .map_err(|m| CommandError::Move(m.into()))
+            }
             Command::Air(order) => combat::air::prepare(&self.rules, &self.state, actor, *order)
                 .map(Plan::Air)
                 .map_err(|m| CommandError::Rule(m.into())),

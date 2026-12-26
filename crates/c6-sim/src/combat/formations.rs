@@ -93,7 +93,21 @@ pub(super) fn siege_support(
 ) -> (bool, i32) {
     match mode {
         AttackMode::Bombard => return (false, 100),
-        AttackMode::Ranged => return (false, 50),
+        AttackMode::Ranged => {
+            return (
+                false,
+                if crate::modifiers::has_ability(
+                    rules,
+                    state,
+                    attacker,
+                    c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
+                ) {
+                    100
+                } else {
+                    50
+                },
+            );
+        }
         AttackMode::Theological => unreachable!(),
         AttackMode::Melee => {}
     }

@@ -3,6 +3,8 @@
 
 pub(crate) mod borders;
 mod frontier;
+mod jump;
+pub use jump::prepare_jump;
 pub mod infrastructure;
 pub(crate) mod navigation;
 pub(crate) mod placement;

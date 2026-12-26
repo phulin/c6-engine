@@ -170,7 +170,13 @@ pub(crate) fn alternate(
     best
 }
 
-fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+pub(super) fn permitted(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    member: &Member,
+    p: PlotId,
+) -> bool {
     let b = s.board();
     let def = r.unit(u.kind);
     if b.owner(p)
@@ -193,6 +199,14 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     {
         return false;
     }
+    true
+}
+
+fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+    if !permitted(r, s, u, member, p) {
+        return false;
+    }
+    let def = r.unit(u.kind);
     if s.units().iter().any(|(_, other)| {
         if other.plot != p || other.id == u.id {
             return false;

@@ -196,6 +196,7 @@ pub enum Channel {
     PlunderCulture,
     ReligiousTourismPercent,
     FaithAdjacencyFoodPercent,
+    JumpRange,
 }
 }
 
@@ -316,6 +317,7 @@ pub enum RuleFlag {
     ExcludeGreatPerson,
     LastProphet,
     DisablePersonPoints,
+    IgnoreRangedDistrictPenalty,
 }
 }
 

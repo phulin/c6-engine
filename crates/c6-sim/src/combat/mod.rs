@@ -240,7 +240,7 @@ pub(crate) fn prepare_attack_from(
     }
     if matches!(mode, AttackMode::Ranged | AttackMode::Bombard)
         && def.domain != Domain::Air
-        && (unit.embarked
+        && ((unit.embarked && !def.flags.fights_embarked)
             || !crate::visibility::clear_shot(
                 rules,
                 state,
@@ -459,9 +459,11 @@ pub fn apply_unit_attack(
                 exchange.defender_xp
             };
         }
-        let bonus = s.units().get(id).map_or(0, |u| {
-            modifiers::unit_bonus(rules, s, u, Channel::ExperiencePercent)
-        });
+        let Some(u) = s.units().get(id) else { return 0 };
+        if !rules.unit(u.kind).earns_experience() {
+            return 0;
+        }
+        let bonus = modifiers::unit_bonus(rules, s, u, Channel::ExperiencePercent);
         (amount * (100 + bonus).max(0) / 100) as u16
     };
     // A support unit can die in the same exchange as the attacking plane.

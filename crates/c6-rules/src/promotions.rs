@@ -299,6 +299,19 @@ pub(super) fn populate(r: &mut Ruleset) {
     add("gdr_siege_laser", GiantDeathRobot, 1, &[]);
     add("gdr_bonus_movement", GiantDeathRobot, 1, &[]);
     add("gdr_armor_upgrade", GiantDeathRobot, 1, &[]);
+    for (tech, promo) in [
+        ("advanced_ai", "gdr_aa_defense"),
+        ("advanced_power_cells", "gdr_siege_laser"),
+        ("cybernetics", "gdr_bonus_movement"),
+        ("smart_materials", "gdr_armor_upgrade"),
+    ] {
+        let kind = r.promotions.iter().find(|p| p.key == promo).unwrap().kind;
+        r.techs
+            .iter_mut()
+            .find(|t| t.key == tech)
+            .unwrap()
+            .grants_promotion = Some(kind);
+    }
 
     for (i, parents) in edges.into_iter().enumerate() {
         r.promotions[i].parents = parents
@@ -411,6 +424,18 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         }
         "long_range" | "drop_tanks" => vec![stat(AttackRange, 2)],
         "gdr_aa_defense" => vec![stat(AntiAirStrength, 40)],
+        "gdr_armor_upgrade" => vec![bonus(
+            All(vec![
+                CombatDefending,
+                Not(Box::new(CombatVsDomain(Domain::Air))),
+            ]),
+            10,
+        )],
+        "gdr_siege_laser" => vec![
+            flag(IgnoreRangedDistrictPenalty),
+            bonus(CombatVsCityOrDistrict, 30),
+        ],
+        "gdr_bonus_movement" => vec![stat(MovementAllowance, 3), stat(JumpRange, 5)],
         "debater" => vec![stat(TheologicalStrength, 20)],
         "martyr" => vec![flag(Martyr)],
         "proselytizer" => vec![stat(PressureRemoval, 75)],

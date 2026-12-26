@@ -282,7 +282,16 @@ pub(super) fn unit_strength_q8(
             c6_rules::MilitaryFormation::Army => 17,
         };
     }
-    total += matchup(def, opp_def, opp_is_site, attacking, method);
+    let site_penalty = opp_is_site
+        && !(attacking
+            && method == AttackMode::Ranged
+            && modifiers::has_ability(
+                rules,
+                state,
+                unit,
+                c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
+            ));
+    total += matchup(def, opp_def, site_penalty, attacking, method);
     if attacking {
         if method == AttackMode::Melee
             && unit.embarked

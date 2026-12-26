@@ -86,7 +86,7 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | Cities | Capture decisions, fractional loyalty, Free City rebellions and accessions, Bread and Circuses, governors, ages, production queues, reserved districts, pillage and repair |
 | Economy | Strategic upkeep, fuel and regional power, shortages, bankruptcy, chopping, harvesting, trade and purchases |
 | Movement | Swaps, escorts, directed costs, embarkation carry, canals, bridges, forts and tunnel routing |
-| Combat | Corps and armies, fleets, siege support, embarked defense, city and district strikes, theological and air combat, fighter patrols, anti-air support, carriers, airstrips and forced rebasing, nuclear projects, delivery and fallout |
+| Combat | Corps and armies, fleets, siege support, [Giant Death Robot upgrades and Jump](crates/c6-ai/tests/phase4/combat/robot.rs), embarked defense, city and district strikes, theological and air combat, fighter patrols, anti-air support, carriers, airstrips and forced rebasing, nuclear projects, delivery and fallout |
 | Progression | Research, boosts, governments, policies, faith, beliefs, Great People, Great Work authorship and theming, relics, antiquity sites, shipwrecks, museum collections, parks, tourism and six victory checks |
 | Diplomacy | War, peace, automatic alliance defense, city-state participation in suzerain wars, envoys, levies, timed deals, five alliance types, espionage, favor and Congress votes |
 | World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts and minor homeland defense |

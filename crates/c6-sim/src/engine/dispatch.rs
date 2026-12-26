@@ -28,6 +28,7 @@ impl Simulator {
         let unit_order = matches!(
             plan,
             Plan::Transfer(_)
+                | Plan::Jump(_)
                 | Plan::Move(_)
                 | Plan::MoveTo { .. }
                 | Plan::Skip(_)
@@ -187,9 +188,13 @@ impl Simulator {
                     to: plan.to,
                 });
             }
-            Plan::Move(step) => {
+            Plan::Move(step) | Plan::Jump(step) => {
                 let outcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);
+                    if matches!(plan, Plan::Jump(_)) {
+                        world.break_escort(step.unit);
+                        world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+                    }
                     movement::apply_step(&self.rules, &mut world, &self.runtime, step)
                 };
                 events.push(GameEvent::UnitMoved {

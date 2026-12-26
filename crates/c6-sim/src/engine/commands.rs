@@ -277,6 +277,10 @@ pub enum Command {
         kind: c6_state::diplomacy::PromiseKind,
         accept: bool,
     },
+    Jump {
+        unit: UnitId,
+        to: PlotId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -529,6 +533,7 @@ pub(super) enum Plan {
     CreatePark(UnitId, c6_state::works::Park),
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Plan),
+    Jump(crate::movement::StepPlan),
     Merge(combat::formations::Merge),
     GreatPerson(crate::progression::great_people::Order),
     ChooseDedication(c6_rules::Dedication),

@@ -1,0 +1,304 @@
+use super::*;
+use c6_rules::UnitClass;
+use c6_state::ProductionItem;
+
+fn kind() -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|d| d.promotion_class == UnitClass::GiantDeathRobot)
+        .unwrap()
+        .kind
+}
+
+fn research(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
+    let r = stock_rules().0;
+    let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
+    w.player_mut(owner).unwrap().current_tech = Some(tech);
+    assert_eq!(
+        c6_sim::progression::credit_science(r, w, owner, 1_000_000),
+        Some(tech)
+    );
+}
+fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
+    let r = stock_rules().0;
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let d = r.unit(kind);
+    if let Some(res) = d.prereq_resource {
+        w.player_mut(owner).unwrap().strategic_stock[res.index()] += i32::from(d.resource_cost);
+    }
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, w, &rt, city, ProductionItem::Unit(kind));
+    *w.state()
+        .players()
+        .get(owner)
+        .unwrap()
+        .units
+        .last()
+        .unwrap()
+}
+
+#[test]
+fn existing_and_new_robots_gain_tech_upgrades_without_levels_or_xp() {
+    let (r, ids) = stock_rules();
+    let (sim, (old, new, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 19);
+        let old = spawn(w, A, kind(), 6);
+        let other = spawn(w, A, ids.warrior, 8);
+        for key in [
+            "advanced_ai",
+            "advanced_power_cells",
+            "cybernetics",
+            "smart_materials",
+        ] {
+            research(w, A, key);
+        }
+        (old, train(w, city, kind()), other)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for id in [old, new] {
+        let u = sim.state().units().get(id).unwrap();
+        assert_eq!(u.promotions.iter_ones().count(), 4);
+        assert_eq!((u.level, u.xp), (0, 0));
+        assert_eq!(
+            view.movement_allowance(id),
+            Some(MovementPoints::from_whole(8))
+        );
+        assert!(view.legal_promotions(id).is_empty());
+        assert_eq!(
+            c6_sim::modifiers::unit_bonus(r, sim.state(), u, c6_rules::Channel::AntiAirStrength),
+            40
+        );
+    }
+    assert_eq!(
+        sim.state()
+            .units()
+            .get(other)
+            .unwrap()
+            .promotions
+            .iter_ones()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn siege_laser_removes_the_ranged_penalty_and_applies_full_wall_damage() {
+    for laser in [false, true] {
+        let (mut sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            let city = found(w, B, 9);
+            let attacker = spawn(w, A, kind(), 7);
+            if laser {
+                research(w, A, "advanced_power_cells");
+            }
+            research(w, B, "steel");
+            let guard = spawn(w, B, kind(), 9);
+            w.observe_armies(B, &[guard], false);
+            w.set_war(A, B, true);
+            (city, attacker)
+        });
+        let preview = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_attacks(attacker)
+            .find(|a| a.target_plot == plot(9) && a.mode == AttackMode::Ranged)
+            .unwrap()
+            .forecast;
+        assert_eq!(preview.attacker_strength, if laser { 150 } else { 103 });
+        let expected = |roll| {
+            let base = c6_sim::combat::compute_damage(
+                preview.attacker_strength,
+                preview.defender_strength,
+                roll,
+                200,
+            );
+            if laser { base } else { base / 2 }
+        };
+        assert_eq!(
+            preview.wall_damage,
+            expected(c6_sim::combat::COMBAT_FORECAST_ROLL)
+        );
+        sim.execute(
+            A,
+            Command::Attack {
+                attacker,
+                mode: AttackMode::Ranged,
+                plot: plot(9),
+            },
+        )
+        .unwrap();
+        let actual = 400 - sim.state().cities().get(city).unwrap().outer_hp;
+        assert!(
+            (0..c6_sim::combat::COMBAT_MAX_EXTRA_DAMAGE as i32)
+                .any(|roll| expected(roll) == i32::from(actual))
+        );
+    }
+}
+
+#[test]
+fn armor_and_anti_air_apply_to_different_defenders_in_forecasts_and_live_combat() {
+    let (_, ids) = stock_rules();
+    for air in [false, true] {
+        let (mut sim, (robot, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 3);
+            found(w, B, 19);
+            let robot = spawn(w, B, kind(), 6);
+            let attacker = if air {
+                train(w, home, ids.bomber)
+            } else {
+                spawn(w, A, kind(), 5)
+            };
+            research(w, B, "advanced_ai");
+            research(w, B, "smart_materials");
+            w.set_war(A, B, true);
+            (robot, attacker)
+        });
+        let mode = if air {
+            AttackMode::Bombard
+        } else {
+            AttackMode::Melee
+        };
+        let preview = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_attacks(attacker)
+            .find(|a| a.target_plot == plot(6) && a.mode == mode)
+            .unwrap()
+            .forecast;
+        assert_eq!(preview.defender_strength, if air { 130 } else { 140 });
+        sim.execute(
+            A,
+            Command::Attack {
+                attacker,
+                mode,
+                plot: plot(6),
+            },
+        )
+        .unwrap();
+        assert!(sim.state().units().get(robot).unwrap().hp < 100);
+        assert_eq!(sim.state().units().get(robot).unwrap().xp, 0);
+        if !air {
+            assert_eq!(sim.state().units().get(attacker).unwrap().xp, 0);
+        }
+    }
+}
+
+#[test]
+fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (robot, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 5);
+        found(w, B, 20);
+        research(w, A, "cybernetics");
+        let robot = train(w, home, kind());
+        let charge = spawn(w, A, ids.builder, 5);
+        w.link_escort(robot, charge);
+        spawn(w, A, ids.warrior, 8);
+        spawn(w, A, ids.scout, 12);
+        w.set_terrain(plot(7), Terrain::Mountain, false);
+        (robot, charge)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for (x, yes) in [(5, false), (7, false), (8, false), (10, true), (11, false)] {
+        let to = plot(x);
+        assert_eq!(view.can_jump(robot, to), yes, "plot {x}");
+        assert_eq!(
+            sim.validate(A, &Command::Jump { unit: robot, to }).is_ok(),
+            yes
+        );
+    }
+    assert!(!view.can_jump(charge, plot(10)));
+    sim.execute(
+        A,
+        Command::Jump {
+            unit: robot,
+            to: plot(10),
+        },
+    )
+    .unwrap();
+    let s = sim.state();
+    let u = s.units().get(robot).unwrap();
+    assert_eq!(
+        (u.plot, u.escort, u.movement),
+        (plot(10), None, MovementPoints::ZERO)
+    );
+    assert!(u.acted_this_turn && u.has_moved);
+    let other = s.units().get(charge).unwrap();
+    assert_eq!((other.plot, other.escort), (plot(5), None));
+    assert!(!other.movement.is_zero());
+    assert!(
+        sim.validate(
+            A,
+            &Command::Jump {
+                unit: robot,
+                to: plot(9)
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
+    let (_, ids) = stock_rules();
+    for zoc in [false, true] {
+        let (sim, robot) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 5);
+            found(w, B, 20);
+            research(w, A, "cybernetics");
+            let robot = train(w, home, kind());
+            if zoc {
+                spawn(w, B, ids.warrior, 6);
+                w.set_war(A, B, true);
+            }
+            robot
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.can_jump(robot, plot(4)), !zoc);
+        assert!(!view.can_jump(robot, plot(10)));
+    }
+}
+
+#[test]
+fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
+    for water in [false, true] {
+        let (mut sim, (attacker, city)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            let city = found(w, B, 8);
+            w.edit_city(city, |c| c.hp = 1);
+            if water {
+                w.set_terrain(plot(7), Terrain::Coast, false);
+            }
+            let attacker = spawn(w, A, kind(), 7);
+            w.edit_unit(attacker, |u| u.embarked = water);
+            w.set_war(A, B, true);
+            (attacker, city)
+        });
+        let mode = if water {
+            AttackMode::Ranged
+        } else {
+            AttackMode::Melee
+        };
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let forecast = view
+            .iter_legal_attacks(attacker)
+            .find(|a| a.target_plot == plot(8) && a.mode == mode)
+            .unwrap()
+            .forecast;
+        assert_eq!(forecast.attacker_strength, if water { 103 } else { 130 });
+        sim.execute(
+            A,
+            Command::Attack {
+                attacker,
+                mode,
+                plot: plot(8),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().owner,
+            if water { B } else { A }
+        );
+    }
+}

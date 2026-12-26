@@ -197,5 +197,7 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
 
 #[path = "combat/ground.rs"]
 mod ground;
+#[path = "combat/robot.rs"]
+mod robot;
 #[path = "combat/urban.rs"]
 mod urban;
