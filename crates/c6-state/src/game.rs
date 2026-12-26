@@ -51,6 +51,22 @@ pub enum MomentKey {
     GovernmentTier(u8),
     AllGovernorsAppointed,
     GovernorFullyPromoted,
+    LargestByThreeCities,
+    SettledNearWonder(c6_core::NaturalWonderKind),
+    SettledNearVolcano,
+    SettledNearFloodplain,
+    CitySize(u16),
+    UniqueBuilding(c6_core::BuildingKind),
+    UniqueDistrict(c6_core::DistrictKind),
+    UniqueImprovement(c6_core::ImprovementKind),
+    FullDistrict(c6_core::DistrictKind),
+    HighAdjacency(c6_core::DistrictKind),
+    Canal,
+    Neighborhood,
+    DisasterFertility,
+    RenewableEnergy,
+    SeasideResort,
+    MountainTunnel,
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

@@ -115,6 +115,11 @@ pub struct LeaderDef {
     pub civilization: Civilization,
     pub avoids_floods: bool,
     pub divine_wind: bool,
+    /// Dynamic bonuses replacing the stock half-adjacency rows.
+    #[serde(default)]
+    pub full_district_adjacency: bool,
+    #[serde(default)]
+    pub replaces_rainforest_science: bool,
     pub citizen_names: u8,
     pub bias: StartBias,
     pub unlocks: Vec<Unlock>,
@@ -495,6 +500,8 @@ impl Leader {
             leader: self,
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,
+            full_district_adjacency: civilization == Civilization::Japan,
+            replaces_rainforest_science: civilization == Civilization::Brazil,
             citizen_names: if civilization == Civilization::France {
                 42
             } else {

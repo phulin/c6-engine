@@ -395,6 +395,7 @@ pub(super) fn finish_funded(
                     projects::register(rules, world, city_id, kind);
                 }
                 crate::progression::ages::quests::building(rules, world, owner, bdef);
+                crate::progression::ages::settlement::building(rules, world, city_id, kind);
                 crate::progression::boosts::building(rules, world, city_id, kind);
             }
             if bdef.blocks_coastal_flooding {
@@ -429,6 +430,7 @@ pub(super) fn finish_funded(
             });
             super::district_cost::refresh_type(rules, world, owner, kind);
             super::culture_bomb::trigger(rules, world, city_id, plot);
+            crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
             crate::progression::boosts::district(rules, world, owner, kind, plot);
             if rules.district(kind).specialty {
                 crate::progression::ages::record_with_rules(
@@ -448,7 +450,7 @@ pub(super) fn finish_funded(
                 rules,
                 world,
                 owner,
-                crate::progression::ages::Moment::Wonder,
+                crate::progression::ages::Moment::Wonder(rules.wonder(kind).era),
             );
         }
         ProductionItem::Project(kind) => {

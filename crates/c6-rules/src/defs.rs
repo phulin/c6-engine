@@ -498,6 +498,10 @@ pub struct ImprovementDef {
     pub tunnel: bool,
     pub requires_resource: bool,
     pub mine: bool,
+    #[serde(default)]
+    pub quarry: bool,
+    #[serde(default)]
+    pub lumber_mill: bool,
     pub kind: ImprovementKind,
     pub key: String,
     pub name: String,

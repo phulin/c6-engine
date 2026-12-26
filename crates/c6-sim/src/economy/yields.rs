@@ -3,7 +3,7 @@
 use super::trade;
 use crate::modifiers::{self, EvalContext};
 use c6_core::EntityId;
-use c6_core::{CityId, DistrictKind, PlayerId, PlotId, Yields};
+use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind, Terrain};
 use c6_state::{CitizenFocus, GameState, WorldMut};
 
@@ -297,117 +297,6 @@ pub fn housing_growth_percent(housing: i32, pop: u16) -> i32 {
     }
 }
 
-/// District adjacency yields for a single completed district.
-pub fn district_adjacency_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    district_kind: DistrictKind,
-    plot: PlotId,
-) -> Yields {
-    let b = state.board();
-    let geom = b.geometry();
-    use c6_rules::DistrictRole;
-    let mut y = Yields::ZERO;
-    let mut mountains = 0;
-    let mut rainforest = 0;
-    let mut woods = 0;
-    let mut districts_adj = 0;
-    let mut coast_res = 0;
-    let mut mines = 0;
-
-    for n in geom.neighbors_raw(plot) {
-        let Some(n) = n.into_option() else { continue };
-        if let Some(site) = b.landmark(n) {
-            let d = rules.district(district_kind);
-            if d.role == DistrictRole::HolySite {
-                y.faith += 200;
-            }
-            if site.thermal_pools {
-                let base = d.replaces.map_or(d, |kind| rules.district(kind));
-                match base.role {
-                    DistrictRole::TheaterSquare => y.culture += 200,
-                    DistrictRole::CommercialHub => y.gold += 200,
-                    DistrictRole::HolySite => y.faith += 100,
-                    DistrictRole::Campus if !d.unique => y.science += 200,
-                    _ => {}
-                }
-            }
-        }
-        if b.terrain(n) == Terrain::Mountain {
-            mountains += 1;
-        }
-        match b.feature(n) {
-            c6_rules::Feature::Rainforest => rainforest += 1,
-            c6_rules::Feature::Woods => woods += 1,
-            _ => {}
-        }
-        if b.district(n).is_some() {
-            districts_adj += 1;
-        }
-        if b.terrain(n) == Terrain::Coast && b.resource(n).is_some() {
-            coast_res += 1;
-        }
-        if let Some(imp) = b.improvement(n)
-            && !b.is_improvement_pillaged(n)
-            && rules.improvement(imp).mine
-        {
-            mines += 1;
-        }
-    }
-
-    match rules.district(district_kind).role {
-        DistrictRole::Campus => {
-            y.science += (mountains + rainforest / 2 + districts_adj / 2) * 100;
-        }
-        DistrictRole::HolySite => {
-            y.faith += (mountains + woods / 2 + districts_adj / 2) * 100;
-            if let Some(owner) = b.owner(plot) {
-                let mut ctx = EvalContext::for_player(owner);
-                for adj in geom
-                    .neighbors_raw(plot)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                {
-                    ctx.plot = Some(adj);
-                    y.faith += modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::Plot,
-                        Channel::HolySiteAdjacency,
-                        &ctx,
-                    ) * 100;
-                }
-            }
-        }
-        DistrictRole::CommercialHub => {
-            let river = if b.has_any_river(plot) { 2 } else { 0 };
-            y.gold += (river + districts_adj / 2) * 100;
-        }
-        DistrictRole::Harbor => {
-            let city_adj = geom
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|n| state.city_at_plot(n).is_some());
-            y.gold += (if city_adj { 2 } else { 0 } + coast_res + districts_adj / 2) * 100;
-        }
-        DistrictRole::IndustrialZone => {
-            y.production += (mines + districts_adj / 2) * 100;
-        }
-        DistrictRole::TheaterSquare => {
-            let wonders_adj = geom
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .filter(|&n| b.wonder(n).is_some())
-                .count() as i32;
-            y.culture += (wonders_adj * 2 + districts_adj / 2) * 100;
-        }
-        _ => {}
-    }
-    y
-}
-
 /// Complete recurring yields for `city_id` (in hundredths).
 pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
     opening_yields(&mut modifiers::YieldBatch::new(rules, state), city_id).yields
@@ -466,15 +355,8 @@ pub(crate) fn opening_yields(
                 Channel::DistrictAdjacencyPercent,
                 &ctx,
             );
-            let extra = modifiers::sum_yields(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::DistrictAdjacencyFlat,
-                &ctx,
-            );
-            let mut adj = (district_adjacency_yields(rules, state, d.kind, d.plot) + extra)
-                .scale_percent(pct);
+            let mut adj =
+                super::district_adjacency_yields(rules, state, d.kind, d.plot).scale_percent(pct);
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
             ctx.adjacency = match role {

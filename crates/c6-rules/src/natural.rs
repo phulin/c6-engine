@@ -66,6 +66,7 @@ pub struct Landmark {
     pub person_points: Option<[(crate::GreatPersonClass, u8); 2]>,
     pub construction_percent: u8,
     pub thermal_pools: bool,
+    pub barrier_reef: bool,
     pub shape: Footprint,
     pub valid: WonderTerrain,
     pub coast: CoastRule,
@@ -119,6 +120,7 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
         person_points: None,
         construction_percent: 0,
         thermal_pools: false,
+        barrier_reef: false,
         shape,
         valid: WonderTerrain(valid),
         coast: Inland,
@@ -204,6 +206,7 @@ pub const SITES: [(&str, Landmark); 34] = [
     (
         "Great Barrier Reef",
         Landmark {
+            barrier_reef: true,
             coast: Any,
             avoid_ice: true,
             land_distance: Some((1, 1)),

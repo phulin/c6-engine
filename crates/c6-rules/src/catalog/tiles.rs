@@ -109,6 +109,8 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             silo: key == "missile_silo",
             mine: key == "mine",
             requires_resource: matches!(key, "oil_well" | "camp"),
+            quarry: key == "quarry",
+            lumber_mill: key == "lumber_mill",
             kind,
             key: key.into(),
             name: name.into(),

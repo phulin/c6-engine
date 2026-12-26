@@ -124,6 +124,8 @@ pub enum EncampmentBuilding {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
     #[serde(default)]
+    pub completes_district: bool,
+    #[serde(default)]
     pub encampment_building: Option<EncampmentBuilding>,
     pub regional: Option<RegionalBuilding>,
     pub powered_amenities: i32,

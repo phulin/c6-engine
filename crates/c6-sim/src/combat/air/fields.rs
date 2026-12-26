@@ -276,7 +276,7 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     }
     for (p, kind, owner) in captures {
         w.set_improvement_by(p, kind, Some(owner));
-        crate::progression::boosts::improvement(r, w, p, true);
+        crate::progression::constructed_improvement(r, w, p);
     }
 }
 

@@ -178,7 +178,7 @@ pub fn apply_found_city(
     });
 
     for p in rebuilt {
-        crate::progression::boosts::improvement(rules, world, p, true);
+        crate::progression::constructed_improvement(rules, world, p);
     }
     for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
         if world.state().board().city_owner(claimed) == Some(city_id) {
@@ -223,6 +223,7 @@ pub fn apply_found_city(
     }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
+    crate::progression::ages::settlement::founded(rules, world, actor, plot);
     crate::progression::boosts::population(rules, world, city_id);
     crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);

@@ -164,3 +164,6 @@ fn taj_mahal_applies_to_world_first_and_half_patronage_but_excludes_sky_and_star
         }
     });
 }
+
+#[path = "history/settlement.rs"]
+mod settlement;

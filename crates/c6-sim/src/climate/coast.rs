@@ -50,7 +50,7 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
         && map.improvement_owner(p) != w.state().cities().get(city).map(|c| c.owner);
     w.transfer_territory(city, p);
     if rebuilt {
-        crate::progression::boosts::improvement(r, w, p, true);
+        crate::progression::constructed_improvement(r, w, p);
     }
     if w.state().board().is_flooded(p) && protected(r, w.state(), p) {
         w.set_flooded(p, false);

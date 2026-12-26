@@ -165,13 +165,7 @@ pub(crate) fn populate(
             20,
         )],
         C::Brazil => vec![
-            rain(
-                D::Campus,
-                Y {
-                    science: 50,
-                    ..Y::ZERO
-                },
-            ),
+            rain(D::Campus, science),
             rain(D::HolySite, faith),
             rain(D::TheaterSquare, culture),
             rain(D::CommercialHub, gold),

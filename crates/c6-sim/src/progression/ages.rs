@@ -1,6 +1,7 @@
 //! Era score is cumulative. Only points earned since the last world-era transition
 //! count toward the next age.
 pub mod quests;
+pub(crate) mod settlement;
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::{Age, Dedication, Era};
 use c6_state::{MomentKey, Player, PlayerKind, WorldMut};
@@ -18,7 +19,11 @@ pub enum Moment {
     Artifact { first: bool, world_first: bool },
     Camp { plot: c6_core::PlotId },
     WeaponsProgram,
-    Wonder,
+    Wonder(Era),
+    SettledNearRival,
+    SettledHarshTerrain,
+    SettledNewContinent,
+    First(MomentKey),
     Pantheon,
     Religion,
     CompleteBeliefs { world_first: bool },
@@ -123,7 +128,35 @@ pub(crate) fn record_with_rules(
         Moment::HolyCityConversion | Moment::CompleteBeliefs { world_first: true } => 4,
         Moment::Religion if world.state().religions().is_empty() => 3,
         Moment::Religion => 2,
-        Moment::Wonder => 4,
+        Moment::Wonder(era) => 3 + u32::from(era >= world.state().world_era()),
+        Moment::SettledNearRival | Moment::SettledHarshTerrain => 1,
+        Moment::SettledNewContinent => 2,
+        Moment::First(key) => {
+            let (personal, world_bonus) = match key {
+                MomentKey::LargestByThreeCities
+                | MomentKey::SettledNearWonder(_)
+                | MomentKey::FullDistrict(_)
+                | MomentKey::HighAdjacency(_) => (3, 0),
+                MomentKey::SettledNearVolcano
+                | MomentKey::SettledNearFloodplain
+                | MomentKey::DisasterFertility => (1, 0),
+                MomentKey::CitySize(_) => (1, 1),
+                MomentKey::UniqueBuilding(_)
+                | MomentKey::UniqueDistrict(_)
+                | MomentKey::UniqueImprovement(_) => (4, 0),
+                MomentKey::Canal => (2, 0),
+                MomentKey::Neighborhood
+                | MomentKey::RenewableEnergy
+                | MomentKey::SeasideResort
+                | MomentKey::MountainTunnel => (2, 1),
+                _ => return,
+            };
+            let first = world_bonus != 0 && !world.state().history().iter().any(|&(_, k)| k == key);
+            if !world.remember_moment(actor, key) {
+                return;
+            }
+            personal + if first { world_bonus } else { 0 }
+        }
         // Both earlier and current/later individuals score one. Patronage
         // replaces that award at exactly half the recruitment cost.
         Moment::GreatPerson(

@@ -18,6 +18,17 @@ use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
 use c6_state::{GameState, WorldMut};
 
+/// Called for newly constructed improvements, including rebuilds during
+/// annexation. Ordinary repairs recheck boosts separately.
+pub(crate) fn constructed_improvement(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plot: c6_core::PlotId,
+) {
+    ages::settlement::improvement(rules, w, plot);
+    boosts::improvement(rules, w, plot, true);
+}
+
 #[inline]
 pub fn can_research_tech(
     rules: &CompiledRules,
