@@ -532,6 +532,13 @@ impl<'a> PlayerView<'a> {
             .filter_map(|&uid| self.state.units().get(uid).map(|u| (uid, u)))
     }
 
+    pub fn own_city(&self, id: CityId) -> Option<&'a City> {
+        self.state
+            .cities()
+            .get(id)
+            .filter(|city| city.owner == self.actor)
+    }
+
     pub fn owned_cities(&self) -> impl Iterator<Item = (CityId, &'a City)> + '_ {
         self.player
             .cities

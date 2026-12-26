@@ -1,6 +1,5 @@
 //! Economic::DoTurnActivate allocates the change in treasury, not the
 //! balance, once per activation. Q8 accounts retain fractions across turns.
-use c6_core::CityId;
 use serde::{Deserialize, Serialize};
 
 const PLOTS: usize = 2;
@@ -10,16 +9,10 @@ const RESERVE: usize = 0;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Savings {
-    turn: Option<u32>,
     /// Non-positional knowledge lasts beyond tactical target memory.
-    #[serde(default)]
     pub(super) armies: Vec<c6_state::espionage::ArmyReport>,
     balance: i64,
     accounts: [i64; 4],
-    pub(super) managed: Vec<CityId>,
-    #[serde(default)]
-    pub(super) reviewed: Vec<CityId>,
-    pub(super) focused: Vec<CityId>,
 }
 
 fn q8(gold: i64) -> i64 {
@@ -27,15 +20,7 @@ fn q8(gold: i64) -> i64 {
 }
 
 impl Savings {
-    pub(super) fn start(&mut self, turn: u32, gold: i64, people: bool) -> bool {
-        if self.turn == Some(turn) {
-            return false;
-        }
-        self.turn = Some(turn);
-        self.managed.clear();
-        self.reviewed.clear();
-        self.focused.clear();
-
+    pub(super) fn allocate(&mut self, gold: i64, people: bool) {
         let balance = q8(gold);
         let income = balance - self.balance;
         self.balance = balance;
@@ -59,7 +44,6 @@ impl Savings {
             let deficit = -std::mem::take(&mut self.accounts[RESERVE]);
             self.debit_all(deficit);
         }
-        true
     }
 
     fn debit_all(&mut self, mut amount: i64) {
@@ -137,9 +121,9 @@ mod tests {
     #[test]
     fn savings_carry_across_turns_and_use_strict_peacetime_thresholds() {
         let mut s = Savings::default();
-        s.start(1, 90000, true);
+        s.allocate(90000, true);
         let before = s.clone();
-        s.start(1, 90000, true);
+        s.allocate(90000, true);
         assert_eq!(s, before);
         assert_eq!(s.accounts.iter().sum::<i64>(), 900 * 256);
         let mut exact = Savings {
@@ -151,13 +135,13 @@ mod tests {
         assert!(exact.spend(20000, true));
         assert!(s.spend(20000, false));
         let after = s.accounts;
-        s.start(2, 70000, true);
+        s.allocate(70000, true);
         assert_eq!(s.accounts, after);
-        s.start(3, 300000, false);
+        s.allocate(300000, false);
         assert_eq!(s.accounts[PLOTS], 150 * 256);
         assert_eq!(s.accounts[PEOPLE], 0);
         assert_eq!(s.accounts.iter().sum::<i64>(), 3000 * 256);
-        s.start(4, 0, false);
+        s.allocate(0, false);
         assert_eq!(s.accounts, [0; 4]);
     }
 }

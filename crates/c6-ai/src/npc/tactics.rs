@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
+    pub(super) economy: super::production::EconomicActivation,
     pub(super) turn: Option<u32>,
     pub(super) planned: bool,
     // Reversed for pop(). A step is valid only from its expected origin.

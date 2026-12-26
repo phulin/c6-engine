@@ -185,6 +185,7 @@ impl NpcDriver {
                     &mut seat.development,
                     &mut seat.savings,
                     &seat.observations,
+                    &mut seat.activation.economy,
                 ) {
                     return command;
                 }

@@ -12,52 +12,72 @@ use military::Military;
 pub use savings::Savings;
 use values::Evaluation;
 
+/// A seat resumes at its pending city after every returned command. The city
+/// list is stable through production, including purchases and queue changes.
+/// Keep balances in Savings and retire this cursor at activation reset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum EconomicActivation {
+    #[default]
+    Allocate,
+    Focus(usize),
+    Review(usize),
+    Fill(usize),
+    Complete,
+}
+
 pub(super) fn choose(
     v: &PlayerView<'_>,
     active: &mut Contracts,
     budget: &mut Savings,
     memory: &[Sighting],
+    step: &mut EconomicActivation,
 ) -> Option<Command> {
-    if v.player().cities.is_empty() {
-        return None;
-    }
-    let minor = v.player().kind == PlayerKind::CityState;
-    let first = budget.start(
-        v.turn(),
-        if minor { v.player().gold } else { 0 },
-        v.has_great_people_available(),
-    );
-    // Control::Manager activates Economic (priority 3) before Military
-    // (priority 2), and runs the city build loop only after activation.
-    if first {
-        military::observe(v, budget, memory);
-    }
-    if first
-        && minor
-        && let Some(order) = military::upgrade(v, budget, memory)
-    {
-        return Some(Command::Unit(order));
-    }
-    for (id, c) in v.owned_cities() {
-        if budget.managed.contains(&id) {
+    use EconomicActivation::*;
+    loop {
+        let index = match *step {
+            Complete => return None,
+            Allocate => {
+                if v.player().cities.is_empty() {
+                    *step = Complete;
+                    return None;
+                }
+                // Control::Manager activates Economic before Military. An
+                // upgrade consumes that single opportunity even on restore.
+                budget.allocate(v.player().gold, v.has_great_people_available());
+                military::observe(v, budget, memory);
+                *step = Focus(0);
+                if let Some(order) = military::upgrade(v, budget, memory) {
+                    return Some(Command::Unit(order));
+                }
+                continue;
+            }
+            Focus(i) | Review(i) | Fill(i) => i,
+        };
+        let Some(&city) = v.player().cities.get(index) else {
+            *step = Complete;
+            return None;
+        };
+        let Some(c) = v.own_city(city) else {
+            *step = Focus(index + 1);
             continue;
-        }
-        // Reassignment can reverse the food-surplus comparison immediately.
-        if !budget.focused.contains(&id) {
-            budget.focused.push(id);
+        };
+        if matches!(*step, Focus(_)) {
+            // Reassignment can immediately reverse the surplus comparison.
+            *step = Review(index);
             if let Some(focus) = growth(v, c) {
-                return Some(Command::City(CityOrder::SetCitizenFocus {
-                    city: id,
-                    focus,
-                }));
+                return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
             }
         }
-        if let Some(order) = city_order(v, c, minor, budget, memory, active) {
+        // An emptied queue must be refilled. Never defensively cancel the
+        // replacement, but keep testing purchases after a successful order.
+        if c.queue.is_empty() {
+            *step = Fill(index);
+        }
+        if let Some(order) = city_order(v, c, matches!(*step, Review(_)), budget, memory, active) {
             return Some(Command::City(order));
         }
-        budget.managed.push(id);
+        *step = Focus(index + 1);
     }
-    None
 }
 
 fn growth(v: &PlayerView<'_>, c: &City) -> Option<CitizenFocus> {
@@ -93,7 +113,7 @@ fn buy(
 fn city_order(
     v: &PlayerView<'_>,
     c: &City,
-    minor: bool,
+    review_queue: bool,
     budget: &mut Savings,
     memory: &[Sighting],
     active: &mut Contracts,
@@ -101,12 +121,6 @@ fn city_order(
     use ProductionItem::*;
     let city = c.id;
     let idle = c.queue.is_empty();
-    if idle && !budget.reviewed.contains(&city) {
-        budget.reviewed.push(city)
-    }
-    if !idle && !minor {
-        return None;
-    }
     let military = Military::assess(v, c, memory, budget);
     let mut worker = None;
     let mut defense = None;
@@ -118,8 +132,7 @@ fn city_order(
     for item in v.iter_city_construction(city) {
         match item {
             Unit(k) if k == v.stock_ids().builder => {
-                if minor
-                    && !military.defensive
+                if !military.defensive
                     && let Some(score) = active.builder_request(v, city)
                 {
                     worker = Some((score, item));
@@ -136,7 +149,7 @@ fn city_order(
                 {
                     continue;
                 }
-                if minor && military.threat.is_some() {
+                if military.threat.is_some() {
                     let key = (
                         military.efficiencies(v, def),
                         std::cmp::Reverse(def.collection_index),
@@ -157,6 +170,11 @@ fn city_order(
                 }
             }
             Building(k) | RepairBuilding(k) => {
+                // A busy queue can only buy a new building. Its existing
+                // order is evaluated separately if defense requires a review.
+                if !idle && (v.player().gold <= 0 || matches!(item, RepairBuilding(_))) {
+                    continue;
+                }
                 let def = v.rules().building(k);
                 if c.queue.iter().any(|q| q.item == item)
                     || (military.defensive && def.defense <= 0 && def.outer_defense_hp <= 0)
@@ -197,7 +215,7 @@ fn city_order(
     {
         return Some(order);
     }
-    if minor && v.player().gold > 0 {
+    if v.player().gold > 0 {
         if let Some((score, _, _, item)) = best_building
             && let Some(price) = v.gold_purchase_cost(city, item)
             && i64::from(score) >= price * 256 / 800
@@ -207,8 +225,7 @@ fn city_order(
         }
     }
     if !idle {
-        if military.defensive && !budget.reviewed.contains(&city) && must_clear(v, c, &eval, active)
-        {
+        if review_queue && military.defensive && must_clear(v, c, &eval, active) {
             // RemoveAll is represented by canceling from the tail, so no
             // successor can become current between individual orders.
             return Some(CityOrder::CancelProduction {
@@ -237,8 +254,7 @@ fn city_order(
     // District and improvement requests compete as managed contracts.
     // They may trail a unit by one point but must match a project.
     let mut contract = worker;
-    if minor
-        && let Some((score, item)) = active.district_request(v, city, &military)
+    if let Some((score, item)) = active.district_request(v, city, &military)
         && contract.is_none_or(|(s, _)| score > s)
     {
         contract = Some((score, item));

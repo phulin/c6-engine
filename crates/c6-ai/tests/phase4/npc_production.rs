@@ -319,3 +319,143 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     assert_eq!(workers.len(), 1);
     assert_ne!(workers[0].1, site);
 }
+
+#[test]
+fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_turn() {
+    const D: PlayerId = PlayerId::new(3);
+    let (_, i) = stock_rules();
+    let (mut sim, (capital, next_city, worker_city, invader)) = scenario(
+        &[
+            PlayerKind::Major,
+            PlayerKind::Major,
+            PlayerKind::CityState,
+            PlayerKind::CityState,
+        ],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 22);
+            let capital = found(w, C, 7);
+            let next_city = found(w, C, 12);
+            let worker_city = found(w, D, 17);
+            w.set_met(C, A);
+            w.set_war(C, A, true);
+            let invader = spawn(w, A, i.knight, 8);
+            w.set_resource(plot(18), i.wheat);
+            for city in [capital, next_city, worker_city] {
+                w.edit_city(city, |c| c.queue.clear());
+            }
+            w.edit_city(capital, |c| {
+                c.hp -= 20;
+                c.outer_hp = 100;
+                c.outer_max_hp = 100;
+                for k in [i.builder, i.warrior] {
+                    c.queue.push(c6_state::ProductionOrder {
+                        item: ProductionItem::Unit(k),
+                        cost: 5000,
+                        progress: 0,
+                        fraction: 0,
+                    });
+                }
+            });
+            for (id, gold) in [(C, 16000), (D, 50000)] {
+                let mut p = w.player_mut(id).unwrap();
+                p.set_current_tech(Some(i.rocketry));
+                p.set_current_civic(Some(i.c_foreign_trade));
+                p.set_gold(gold);
+            }
+            w.set_active_player(C);
+            (capital, next_city, worker_city, invader)
+        },
+    );
+    let mut driver = NpcDriver::new();
+    let mut rng = c6_core::Rng::from_seed(235);
+    let mut choose = |sim: &Simulator, actor: PlayerId| {
+        let v = PlayerView::from_simulator(sim, actor).unwrap();
+        let mut cloned = driver.clone();
+        let bytes = bincode::serialize(driver.state()).unwrap();
+        let mut restored = NpcDriver::from_state(bincode::deserialize(&bytes).unwrap());
+        let (mut clone_rng, mut restored_rng) = (rng, rng);
+        let command = driver.choose_command(&v, &mut rng);
+        assert_eq!(command, cloned.choose_command(&v, &mut clone_rng));
+        assert_eq!(command, restored.choose_command(&v, &mut restored_rng));
+        assert_eq!(driver.state(), cloned.state());
+        assert_eq!(driver.state(), restored.state());
+        assert_eq!(rng, clone_rng);
+        assert_eq!(rng, restored_rng);
+        driver = restored;
+        command
+    };
+    let switch = |sim: &mut Simulator, actor| {
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .set_active_player(actor);
+        *sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    };
+    // Interrupt each minor immediately after spending, before either finishes
+    // its queue. Intent, treasury allocations and the city cursor are per seat.
+    let command = choose(&sim, C);
+    assert!(
+        matches!(&command,Command::City(CityOrder::PurchaseGold{city,item:ProductionItem::Unit(k)}) if *city==capital && sim.rules().unit(*k).is_combat()),
+        "{command:?}"
+    );
+    sim.execute(C, command).unwrap();
+    switch(&mut sim, D);
+    let command = choose(&sim, D);
+    assert_eq!(
+        command,
+        Command::City(CityOrder::PurchaseGold {
+            city: worker_city,
+            item: ProductionItem::Unit(i.builder)
+        })
+    );
+    sim.execute(D, command).unwrap();
+
+    let mut refilled = Vec::new();
+    let mut cancelled = Vec::new();
+    let mut shot = false;
+    let mut ended = Vec::new();
+    for actor in [C, D] {
+        switch(&mut sim, actor);
+        for _ in 0..32 {
+            let command = choose(&sim, actor);
+            match &command {
+                Command::City(CityOrder::CancelProduction { city, index }) => {
+                    assert_eq!(*city, capital);
+                    assert!(!shot);
+                    cancelled.push(*index);
+                }
+                Command::City(CityOrder::SetProduction { city, item }) => {
+                    assert!(actor != C || !shot);
+                    if actor == D {
+                        assert_ne!(*item, ProductionItem::Unit(i.builder));
+                    }
+                    refilled.push(*city);
+                }
+                Command::City(CityOrder::PurchaseGold { item, .. }) => {
+                    assert_eq!(actor, D, "second defender purchase");
+                    if actor == D {
+                        assert_ne!(*item, ProductionItem::Unit(i.builder));
+                    }
+                }
+                Command::Combat(CombatOrder::CityStrike { city, target }) => {
+                    assert_eq!(refilled, [capital, next_city]);
+                    assert_eq!((*city, *target), (capital, invader));
+                    assert!(!shot);
+                    shot = true;
+                }
+                Command::EndTurn => {
+                    ended.push(actor);
+                    assert_eq!(choose(&sim, actor), Command::EndTurn);
+                    break;
+                }
+                _ => {}
+            }
+            sim.execute(actor, command).unwrap();
+        }
+    }
+    assert_eq!(cancelled, [1, 0]);
+    assert_eq!(refilled, [capital, next_city, worker_city]);
+    assert!(shot);
+    assert_eq!(ended, [C, D]);
+}
