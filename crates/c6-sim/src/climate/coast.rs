@@ -68,8 +68,24 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
         };
         if (phase != zone.flood_phase() && phase != zone.submerge_phase())
             || s.city_at_plot(p).is_some()
-            || protected(r, s, p)
         {
+            continue;
+        }
+        if protected(r, s, p) {
+            // Only the first sea-level event for an elevation dispatches
+            // OnCoastalFloodMitigated. Submersion is a separate operation.
+            if phase == zone.flood_phase()
+                && let Some(owner) = s.board().owner(p)
+            {
+                crate::progression::ages::record_with_rules(
+                    r,
+                    w,
+                    owner,
+                    crate::progression::ages::Moment::First(
+                        c6_state::MomentKey::CoastalFloodPrevented,
+                    ),
+                );
+            }
             continue;
         }
         if let Some(city) = s.board().city_owner(p)

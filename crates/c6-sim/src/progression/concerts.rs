@@ -215,6 +215,12 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
             }
         }
     }
+    crate::progression::ages::record_with_rules(
+        r,
+        w,
+        owner,
+        crate::progression::ages::Moment::First(c6_state::MomentKey::TourismBomb),
+    );
     if retired {
         w.remove_unit(unit);
     } else {

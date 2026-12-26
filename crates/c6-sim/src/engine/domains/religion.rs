@@ -135,6 +135,12 @@ impl Simulator {
                 if let Some(mut p) = world.player_mut(actor) {
                     p.set_launched_inquisition(true);
                 }
+                crate::progression::ages::record_with_rules(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    crate::progression::ages::Moment::First(c6_state::MomentKey::Inquisition),
+                );
                 if cost == 0 {
                     world.remove_unit(apostle);
                 } else {

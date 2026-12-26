@@ -378,6 +378,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         });
         let buy = Command::City(CityOrder::PurchaseFaith { city, unit: kind });
         assert!(sim.validate(A, &buy).is_err());
+        let start = sim.state().players().get(A).unwrap().ages.era_score;
         sim.execute(
             A,
             Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
@@ -391,6 +392,10 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             survives.then_some((1, MovementPoints::ZERO))
         );
         assert!(sim.state().players().get(A).unwrap().launched_inquisition);
+        assert_eq!(
+            sim.state().players().get(A).unwrap().ages.era_score,
+            start + 2
+        );
         sim.execute(A, buy).unwrap();
         let inquisitor = sim
             .state()
@@ -620,7 +625,12 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         assert_eq!(quote.weights, [4, 16, 36, 52, 52, 36]);
         let save = serde_json::to_vec(sim.state()).unwrap();
         let mut restored = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
+        let before = sim.state().players().get(A).unwrap().ages.era_score;
         let events = sim.execute(A, play.clone()).unwrap().events;
+        assert_eq!(
+            sim.state().players().get(A).unwrap().ages.era_score,
+            before + 3
+        );
         assert_eq!(events, restored.execute(A, play.clone()).unwrap().events);
         let (stars, tourism, retired) = events
             .iter()

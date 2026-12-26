@@ -188,3 +188,16 @@ mod settlement;
 
 #[path = "history/exploration.rs"]
 mod exploration;
+
+#[test]
+fn emergency_members_and_targets_score_on_each_hostile_victory() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_world_era(Future);
+        for n in 1..=2 {
+            ages::record(w, A, Moment::EmergencyMember);
+            ages::record(w, B, Moment::EmergencyTarget);
+            assert_eq!(score(w.state(), A), 3 * n);
+            assert_eq!(score(w.state(), B), 4 * n);
+        }
+    });
+}

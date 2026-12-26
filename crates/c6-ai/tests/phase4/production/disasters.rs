@@ -132,6 +132,11 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
     })
     .unwrap();
     assert!(d.mitigated);
+    assert!(
+        sim.state()
+            .history()
+            .contains(&(A, c6_state::MomentKey::RiverFloodPrevented))
+    );
     assert_eq!(d.fertility_added, 1);
     assert!(!sim.state().board().is_improvement_pillaged(plot(3)));
     assert_eq!(
@@ -178,6 +183,12 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) < 26).unwrap();
         assert_eq!(d.mitigated, !breached);
+        assert_eq!(
+            sim.state()
+                .history()
+                .contains(&(A, c6_state::MomentKey::RiverFloodPrevented)),
+            !breached
+        );
         assert_eq!(d.fertility_added, 0);
         assert_eq!(
             sim.state().board().is_improvement_pillaged(plot(3)),

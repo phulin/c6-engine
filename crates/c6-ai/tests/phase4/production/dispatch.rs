@@ -224,3 +224,29 @@ fn regional_surplus_is_reused_before_converting_with_the_recipients_bonus() {
     );
     assert_eq!(sim.state().climate().power_emissions, 6560);
 }
+
+#[test]
+fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
+    let (r, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        for (owner, x, award) in [(A, 2, 3), (B, 16, 2)] {
+            let a = found(w, owner, x);
+            let b = found(w, owner, x + 5);
+            station(w, a, x + 1, ids.coal_plant);
+            station(w, b, x + 4, ids.oil_plant);
+            let score = |w: &WorldMut<'_>| w.state().players().get(owner).unwrap().ages.era_score;
+            let before = score(w);
+            economy::power::settle(r, w, owner);
+            assert_eq!(score(w), before);
+            for fuel in [ids.coal, ids.oil] {
+                w.player_mut(owner).unwrap().strategic_stock_mut()[fuel.index()] = 1;
+                economy::power::settle(r, w, owner);
+                assert_eq!(
+                    w.state().players().get(owner).unwrap().power_fuel,
+                    [(fuel, 1)]
+                );
+                assert_eq!(score(w), before + award);
+            }
+        }
+    });
+}

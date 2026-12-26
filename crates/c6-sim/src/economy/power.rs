@@ -246,6 +246,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
                     .then_with(|| right.cmp(&left))
             })
     });
+    let mut generated = false;
     for Station {
         host: city,
         plot,
@@ -297,8 +298,17 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             } else {
                 p.power_fuel_mut().push((plant.fuel, used));
             }
+            generated = true;
             consume(rules, world, actor, plant.fuel, used, Usage::Power);
         }
+    }
+    if generated {
+        crate::progression::ages::record_with_rules(
+            rules,
+            world,
+            actor,
+            crate::progression::ages::Moment::First(c6_state::MomentKey::ResourcePower),
+        );
     }
     for load in loads {
         world.edit_city(load.city, |c| {

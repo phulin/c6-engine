@@ -212,3 +212,30 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     round(&mut sim, 6);
     assert!(!sim.state().board().is_submerged(plot(3)));
 }
+
+#[test]
+fn barrier_scores_once_for_preventing_floods_but_not_submersion() {
+    let barrier = stock_rules()
+        .0
+        .buildings
+        .iter()
+        .find(|b| b.blocks_coastal_flooding)
+        .unwrap()
+        .kind;
+    for phase in [1, 3] {
+        let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = rising(w, phase);
+            for x in [1, 3] {
+                w.set_lowland(plot(x), Lowland::OneMeter);
+            }
+            w.add_city_building(city, barrier);
+        });
+        let before = sim.state().players().get(A).unwrap().ages.era_score;
+        round(&mut sim, phase + 1);
+        assert_eq!(
+            sim.state().players().get(A).unwrap().ages.era_score,
+            before + u32::from(phase == 1)
+        );
+        assert!(!sim.state().board().is_flooded(plot(3)));
+    }
+}

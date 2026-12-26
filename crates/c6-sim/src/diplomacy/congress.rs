@@ -109,6 +109,17 @@ pub(crate) fn resolve(
     for winner in winners {
         let issue = winner.target.issue();
         effects::apply(world, winner);
+        // Ordinary matching ballots award VP without the VictoryResolution flag.
+        if winner.support
+            && let c6_state::congress::Target::Player(id) = winner.target
+        {
+            crate::progression::ages::record_with_rules(
+                rules,
+                world,
+                id,
+                crate::progression::ages::Moment::DiplomaticVictoryResolution,
+            );
+        }
         for &(id, v) in ballots
             .iter()
             .filter(|(_, v)| v.choice.target.issue() == issue)

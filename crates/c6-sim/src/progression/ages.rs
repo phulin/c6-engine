@@ -36,6 +36,9 @@ pub enum Moment {
     MasterSpy,
     DefeatedVeteran,
     DefeatedFormation,
+    EmergencyMember,
+    EmergencyTarget,
+    DiplomaticVictoryResolution,
     ForeignCapital,
     AccessionKept,
     LevyCanceled,
@@ -162,6 +165,9 @@ pub(crate) fn record_with_rules(
         | Moment::LevyCanceled
         | Moment::EnemySuzerainOusted => 2,
         Moment::LastCityTaken => 5,
+        Moment::DiplomaticVictoryResolution => 2,
+        Moment::EmergencyMember => 3,
+        Moment::EmergencyTarget => 4,
         Moment::DefeatedFormation => 1,
         Moment::DefeatedVeteran => 3,
         Moment::Veteran => {
@@ -182,9 +188,12 @@ pub(crate) fn record_with_rules(
                 | MomentKey::SettledNearFloodplain
                 | MomentKey::DisasterFertility => (1, 0),
                 MomentKey::CitySize(_) => (1, 1),
-                MomentKey::StrategicUnit(_) | MomentKey::Formation { .. } => (1, 1),
+                MomentKey::CoastalFloodPrevented | MomentKey::RiverFloodPrevented => (1, 0),
+                MomentKey::Inquisition
+                | MomentKey::StrategicUnit(_)
+                | MomentKey::Formation { .. } => (1, 1),
                 MomentKey::CommanderVictory(_) => (2, 0),
-                MomentKey::FirstShip => (2, 1),
+                MomentKey::ResourcePower | MomentKey::TourismBomb | MomentKey::FirstShip => (2, 1),
                 MomentKey::FirstAircraft => (3, 2),
                 MomentKey::UniqueUnit(_)
                 | MomentKey::UniqueBuilding(_)

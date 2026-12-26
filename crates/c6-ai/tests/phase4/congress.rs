@@ -126,6 +126,8 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.player_mut(A).unwrap().set_diplomatic_victory_points(17);
+    let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
+    let baseline = [A, B, C].map(|id| score(w.state(), id));
     let mut sim = Simulator::from_snapshot(state);
     for voter in [B, C] {
         sim.execute(
@@ -140,6 +142,11 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
         )
         .unwrap();
     }
+    // A successful matching ballot also grants VP but never the resolution moment.
+    assert_eq!(
+        [A, B, C].map(|id| score(sim.state(), id)),
+        [baseline[0] + 2, baseline[1], baseline[2]]
+    );
     let victory = sim.state().victory().unwrap();
     assert_eq!(victory.kind, c6_state::VictoryKind::Diplomacy);
     assert_eq!(victory.winner, A);

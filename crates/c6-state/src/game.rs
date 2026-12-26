@@ -85,6 +85,11 @@ pub enum MomentKey {
     Veteran,
     MasterSpy,
     CommanderVictory(c6_rules::great_people::IndividualId),
+    Inquisition,
+    ResourcePower,
+    TourismBomb,
+    CoastalFloodPrevented,
+    RiverFloodPrevented,
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

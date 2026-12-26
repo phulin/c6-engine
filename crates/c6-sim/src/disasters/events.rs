@@ -214,17 +214,25 @@ pub(crate) fn advance(
     // All remaining weight belongs to the final no-event entry.
 }
 
-fn protected(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> bool {
+// The river manager checks dams first, then the flood prevention wonder.
+fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotId> {
     let b = s.board();
-    plots.iter().any(|&p| {
-        b.district(p)
-            .and_then(|id| s.districts().get(id))
-            .is_some_and(|d| {
-                d.completed && !d.pillaged && r.district(d.kind).role == DistrictRole::Dam
+    plots
+        .iter()
+        .copied()
+        .find(|&p| {
+            b.district(p)
+                .and_then(|id| s.districts().get(id))
+                .is_some_and(|d| {
+                    d.completed && !d.pillaged && r.district(d.kind).role == DistrictRole::Dam
+                })
+        })
+        .or_else(|| {
+            plots.iter().copied().find(|&p| {
+                b.wonder(p)
+                    .is_some_and(|k| r.wonders[k.index()].prevents_floods)
             })
-            || b.wonder(p)
-                .is_some_and(|k| r.wonders[k.index()].prevents_floods)
-    })
+        })
 }
 
 fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
@@ -274,7 +282,8 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
     };
     let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);
     record.river = river;
-    record.mitigated = river.is_some() && protected(r, s, &targets);
+    let prevention = river.and_then(|_| protector(r, s, &targets));
+    record.mitigated = prevention.is_some();
     w.edit_climate(|climate| {
         let d = &mut climate.disasters;
         let counts = if river.is_some() {
@@ -323,6 +332,14 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
         }
     }
     impact.report(w);
+    if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
+        crate::progression::ages::record_with_rules(
+            r,
+            w,
+            owner,
+            crate::progression::ages::Moment::First(c6_state::MomentKey::RiverFloodPrevented),
+        );
+    }
     w.edit_climate(|climate| climate.disasters.history.push(record));
     record
 }
