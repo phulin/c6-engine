@@ -1,12 +1,12 @@
 //! Lazily derived plot data, connectivity and actor-relative occupancy/ZoC.
 //! The live board never supplies hidden terrain or units to an observed search.
+use super::zoc::{self, Site};
 use super::{
     StepCost,
     profile::{Edge, Occupants, TileNav, UnitMoveProfile},
 };
-use crate::modifiers;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
-use c6_rules::{CompiledRules, DistrictRole, Domain, RuleFlag};
+use c6_rules::{CompiledRules, DistrictRole, Domain};
 use c6_state::{Delta, GameState, RememberedPlot};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,14 +27,6 @@ impl NavView {
             Self::Observed(p) | Self::Explore(p, _) => Some(p),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Site {
-    owner: Option<PlayerId>,
-    adjacent: bool,
-    tile: bool,
-    tunnel: bool,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -224,6 +216,7 @@ impl Navigation {
                             m.edge_masks(),
                             wonder.is_some_and(|w| w.bridge),
                             canal,
+                            active.is_some_and(|d| d.free_embark),
                         );
                         let imp = m
                             .improvement
@@ -233,34 +226,16 @@ impl Navigation {
                             .map(|k| r.improvement(k));
                         (
                             tile,
-                            Site {
-                                owner: m.owner(),
-                                adjacent: active.is_some_and(|d| d.defensible)
-                                    || imp.is_some_and(|d| d.adjacent_zoc),
-                                tile: imp.is_some_and(|d| d.tile_zoc),
-                                tunnel: imp.is_some_and(|d| d.tunnel),
-                            },
+                            Site::new(
+                                m.owner(),
+                                imp,
+                                active,
+                                m.navigation & RememberedPlot::NO_GARRISON == 0,
+                            ),
                         )
                     }
                 } else {
-                    let b = s.board();
-                    let imp = b
-                        .improvement(p)
-                        .filter(|_| !b.is_improvement_pillaged(p))
-                        .map(|k| r.improvement(k));
-                    let district = b.district(p).and_then(|id| s.districts().get(id));
-                    let adjacent = district.is_some_and(|d| {
-                        d.completed && !d.pillaged && r.district(d.kind).defensible
-                    });
-                    (
-                        TileNav::live(r, s, p),
-                        Site {
-                            owner: b.owner(p),
-                            adjacent: adjacent || imp.is_some_and(|d| d.adjacent_zoc),
-                            tile: imp.is_some_and(|d| d.tile_zoc),
-                            tunnel: imp.is_some_and(|d| d.tunnel),
-                        },
-                    )
+                    (TileNav::live(r, s, p), Site::live(r, s, p))
                 };
                 let old = self.tiles[i];
                 topology |= tile.land() != old.land() || tile.sea() != old.sea();
@@ -320,12 +295,7 @@ impl Navigation {
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
             self.occupants[i].add(def, u.owner == actor, enemy);
-            if !enemy
-                || u.hp <= 0
-                || u.embarked
-                || !(def.flags.exerts_zoc
-                    || modifiers::has_ability(r, s, u, RuleFlag::ExertZoneOfControl))
-            {
+            if !enemy || !zoc::projects(r, s, u) {
                 continue;
             }
             let z = match def.domain {
@@ -335,7 +305,10 @@ impl Navigation {
             };
             for (dir, n) in g.neighbors_raw(u.plot).into_iter().enumerate() {
                 if n.is_some()
-                    && (self.tiles[i].city() || !self.tiles[n.index()].river((dir + 3) % 6))
+                    && zoc::crosses(
+                        self.tiles[i].city(),
+                        self.tiles[n.index()].river((dir + 3) % 6),
+                    )
                 {
                     z.insert(n.index());
                 }

@@ -19,6 +19,8 @@ const CITY: u8 = 128;
 // Edges only use bits 0..6 of the two masks.
 const BRIDGE: u8 = 64;
 const CANAL: u8 = 128;
+// Stored in the spare bits of the cliff mask.
+const FREE_EMBARK: u8 = 64;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct TileNav {
@@ -51,6 +53,7 @@ impl TileNav {
         (rivers, cliffs): (u8, u8),
         bridge: bool,
         canal: bool,
+        free_embark: bool,
     ) -> Self {
         let bits = (t.is_water() as u8) * WATER
             | ((t == Terrain::Ocean) as u8) * OCEAN
@@ -64,7 +67,7 @@ impl TileNav {
             bits,
             route,
             rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
-            cliffs,
+            cliffs: cliffs | (free_embark as u8) * FREE_EMBARK,
         }
     }
     pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
@@ -78,10 +81,16 @@ impl TileNav {
             b.edge_masks(p),
             infrastructure::bridge(r, s, p),
             infrastructure::canal(r, s, p),
+            b.district(p)
+                .and_then(|id| s.districts().get(id))
+                .is_some_and(|d| d.completed && !d.pillaged && r.district(d.kind).free_embark),
         )
     }
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
+    }
+    fn free_embark(self) -> bool {
+        self.city() || self.cliffs & FREE_EMBARK != 0
     }
     pub fn city(self) -> bool {
         self.bits & CITY != 0
@@ -171,7 +180,9 @@ impl Member {
             domain: def.domain,
             formation: def.formation,
             combat: def.is_combat(),
-            can_embark: r.embark_tech.is_some_and(|t| p.has_tech(t)),
+            can_embark: p.kind != c6_state::PlayerKind::Barbarian
+                && (r.embark_tech.is_some_and(|t| p.has_tech(t))
+                    || def.early_embark.is_some_and(|t| p.has_tech(t))),
             ocean: f.can_enter_ocean || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             cliffs: ability(RuleFlag::ScaleCliffs),
             rivers: f.ignores_rivers,
@@ -242,7 +253,7 @@ impl Member {
             if river {
                 whole += 2;
             }
-            if transition && !self.free_disembark && !from.city() {
+            if transition && !self.free_disembark && !from.free_embark() && !to.free_embark() {
                 whole += 2;
             }
             let regular = Mp::from_whole(whole);
@@ -291,6 +302,7 @@ impl UnitMoveProfile {
         let mut zoc = !lead.ignores_zoc;
         let mut allowances = [[Mp::MAX; 2]; 2];
         let mut escort = None;
+        let embarked_base = super::embarked_base(r, s, u.owner);
         for id in [Some(u.id), u.escort].into_iter().flatten() {
             let member = s.units().get(id)?;
             if id != u.id {
@@ -310,7 +322,7 @@ impl UnitMoveProfile {
                     Channel::MovementAllowance,
                     &ctx,
                 );
-                for (allowance, whole) in row.iter_mut().zip([base, 2]) {
+                for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
                     *allowance = (*allowance).min(Mp::from_whole(whole).add_signed_whole(bonus));
                 }
             }

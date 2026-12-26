@@ -199,6 +199,10 @@ pub(crate) fn install(r: &mut Ruleset) {
             cost: n.cost,
             prereqs: edges(TECHS, n),
             allows_embark: n.key == "shipbuilding",
+            boosts_embarked_movement: matches!(
+                n.key,
+                "square_rigging" | "steam_power" | "combustion"
+            ),
             allows_ocean: n.key == "cartography",
             repeatable: n.key == "future_tech",
         })

@@ -28,28 +28,6 @@ pub fn canal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
             .is_some_and(|k| rules.wonder(k).canal)
 }
 
-#[inline]
-pub fn improvement_zoc(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    plot: PlotId,
-    adjacent: bool,
-) -> bool {
-    let b = state.board();
-    let Some(k) = b.improvement(plot) else {
-        return false;
-    };
-    let def = rules.improvement(k);
-    (if adjacent {
-        def.adjacent_zoc
-    } else {
-        def.tile_zoc
-    }) && !b.is_improvement_pillaged(plot)
-        && b.owner(plot)
-            .is_some_and(|owner| state.is_at_war(actor, owner))
-}
-
 pub fn can_build_tunnel(
     rules: &CompiledRules,
     state: &GameState,

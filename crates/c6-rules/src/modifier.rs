@@ -481,6 +481,7 @@ pub struct CompiledRules {
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
     pub trainable_units: Vec<UnitKind>,
     pub embark_tech: Option<TechKind>,
+    pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
     pub flanking_civic: Option<CivicKind>,
 }
@@ -488,6 +489,12 @@ pub struct CompiledRules {
 impl CompiledRules {
     pub fn new(rules: Ruleset) -> Self {
         let modifiers = CompiledModifiers::compile(&rules);
+        let mut embark_speed_techs = c6_core::BitMask128::EMPTY;
+        for t in &rules.techs {
+            if t.boosts_embarked_movement {
+                embark_speed_techs.insert(t.kind.index());
+            }
+        }
         let embark_tech = rules.techs.iter().find(|t| t.allows_embark).map(|t| t.kind);
         let ocean_tech = rules.techs.iter().find(|t| t.allows_ocean).map(|t| t.kind);
         let flanking_civic = rules
@@ -506,6 +513,7 @@ impl CompiledRules {
             rules,
             modifiers,
             embark_tech,
+            embark_speed_techs,
             ocean_tech,
             flanking_civic,
         }

@@ -1,0 +1,95 @@
+//! Same source rules for local step checks and batched navigation projection.
+use crate::{SimRuntime, modifiers};
+use c6_core::{PlayerId, PlotId};
+use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
+use c6_state::{GameState, Unit};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Site {
+    pub owner: Option<PlayerId>,
+    pub adjacent: bool,
+    pub tile: bool,
+    pub tunnel: bool,
+}
+
+impl Site {
+    pub fn new(
+        owner: Option<PlayerId>,
+        improvement: Option<&ImprovementDef>,
+        district: Option<&DistrictDef>,
+        garrison: bool,
+    ) -> Self {
+        Self {
+            owner,
+            adjacent: improvement.is_some_and(|d| d.adjacent_zoc)
+                || district
+                    .is_some_and(|d| d.role == DistrictRole::Center || d.defensible && garrison),
+            tile: improvement.is_some_and(|d| d.tile_zoc),
+            tunnel: improvement.is_some_and(|d| d.tunnel),
+        }
+    }
+    pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+        let b = s.board();
+        let imp = b
+            .improvement(p)
+            .filter(|_| !b.is_improvement_pillaged(p))
+            .map(|k| r.improvement(k));
+        let district = b.district(p).and_then(|id| s.districts().get(id));
+        let active = district.filter(|d| {
+            d.completed && !d.pillaged || r.district(d.kind).role == DistrictRole::Center
+        });
+        Self::new(
+            b.owner(p),
+            imp,
+            active.map(|d| r.district(d.kind)),
+            district.is_some_and(|d| d.max_hp > 0),
+        )
+    }
+}
+
+#[inline]
+pub(super) fn projects(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    u.hp > 0
+        && !u.embarked
+        && (r.unit(u.kind).flags.exerts_zoc
+            || modifiers::has_ability(r, s, u, RuleFlag::ExertZoneOfControl))
+}
+
+#[inline]
+pub(super) fn crosses(city: bool, river: bool) -> bool {
+    city || !river
+}
+
+pub(super) fn at(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    domain: Domain,
+    to: PlotId,
+) -> bool {
+    let b = s.board();
+    let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
+    let site = Site::live(r, s, to);
+    if site.tile && hostile(site) {
+        return true;
+    }
+    for n in b.geometry().neighbors_raw(to) {
+        if n.is_none() {
+            continue;
+        }
+        let site = Site::live(r, s, n);
+        if site.adjacent && hostile(site) {
+            return true;
+        }
+        if !rt.has_any_unit(n) || !crosses(s.city_at_plot(n).is_some(), b.crosses_river(to, n)) {
+            continue;
+        }
+        if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
+            s.is_at_war(actor, u.owner) && r.unit(u.kind).domain == domain && projects(r, s, u)
+        }) {
+            return true;
+        }
+    }
+    false
+}

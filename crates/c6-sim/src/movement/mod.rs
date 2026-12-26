@@ -7,12 +7,13 @@ mod profile;
 mod queue;
 pub mod search;
 mod tactics;
+mod zoc;
 pub use navigation::NavView;
 pub use tactics::SpatialQueries;
 
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, FormationClass, TargetKind};
 use c6_state::{GameState, StandingOrder, WorldMut};
 
@@ -65,6 +66,13 @@ pub fn can_escort(
         && !crate::economy::trade::is_active_trader(state, charge)
 }
 
+fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
+    2 + s
+        .players()
+        .get(owner)
+        .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
+}
+
 fn allowance(
     rules: &CompiledRules,
     state: &GameState,
@@ -75,7 +83,7 @@ fn allowance(
     let unit_id = u.id;
     let def = rules.unit(u.kind);
     let base = if embarked {
-        2
+        embarked_base(rules, state, u.owner)
     } else {
         def.base_movement as u32
     };
@@ -139,71 +147,19 @@ pub fn is_in_enemy_zoc(
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
-    let Some(unit) = state.units().get(unit_id) else {
+    let Some(u) = state.units().get(unit_id) else {
         return false;
     };
-    let def = rules.unit(unit.kind);
+    let def = rules.unit(u.kind);
     if def.flags.ignores_zoc {
         return false;
     }
-    let board = state.board();
-    let geom = board.geometry();
-    let actor = unit.owner;
-
-    if infrastructure::improvement_zoc(rules, state, actor, dest, false) {
-        return true;
-    }
-    for n in geom.neighbors_raw(dest) {
-        let Some(n) = n.into_option() else { continue };
-        if infrastructure::improvement_zoc(rules, state, actor, n, true) {
-            return true;
-        }
-        // Intact enemy defensible district (City Center / Encampment) projects ZoC across rivers.
-        if let Some(did) = board.district(n)
-            && let Some(dist) = state.districts().get(did)
-            && dist.completed
-            && !dist.pillaged
-            && rules.district(dist.kind).defensible
-            && let Some(city) = state.cities().get(dist.city)
-            && state.is_at_war(actor, city.owner)
-        {
-            return true;
-        }
-        // War-enemy unit with `exerts_zoc`, same domain, unembarked; blocked by river unless in a city.
-        if !runtime.has_any_unit(n) {
-            continue;
-        }
-        for other_id in runtime.units_at(n) {
-            let Some(other) = state.units().get(other_id) else {
-                continue;
-            };
-            if other.hp <= 0 || other.embarked || !state.is_at_war(actor, other.owner) {
-                continue;
-            }
-            let other_def = rules.unit(other.kind);
-            if (!other_def.flags.exerts_zoc
-                && !modifiers::has_ability(
-                    rules,
-                    state,
-                    other,
-                    c6_rules::RuleFlag::ExertZoneOfControl,
-                ))
-                || (state.city_at_plot(n).is_none() && board.crosses_river(dest, n))
-            {
-                continue;
-            }
-            // Same effective surface domain (embarked land counts as Sea for ZoC).
-            let unit_surface = if next_embarked {
-                Domain::Sea
-            } else {
-                def.domain
-            };
-            if other_def.domain == unit_surface {
-                return true;
-            }
-        }
-    }
-    false
+    let domain = if next_embarked {
+        Domain::Sea
+    } else {
+        def.domain
+    };
+    zoc::at(rules, state, runtime, u.owner, domain, dest)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`

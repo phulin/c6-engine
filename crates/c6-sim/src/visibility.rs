@@ -112,6 +112,9 @@ fn snapshot(
     let mut navigation = river as u16 | ((cliff as u16) << 6);
     if district.is_some_and(|d| d.completed && !d.pillaged) {
         navigation |= RememberedPlot::DISTRICT_ACTIVE;
+        if district.is_some_and(|d| d.max_hp <= 0 && rules.district(d.kind).defensible) {
+            navigation |= RememberedPlot::NO_GARRISON;
+        }
     }
     let owner_slot = b
         .owner(plot)

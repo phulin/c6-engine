@@ -391,6 +391,8 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    #[serde(default)]
+    pub early_embark: Option<TechKind>,
     pub creates_work: Option<WorkKind>,
     pub promotion_class: UnitClass,
     pub kind: UnitKind,
@@ -484,6 +486,8 @@ pub struct DistrictDef {
     pub name: String,
     pub specialty: bool,
     pub defensible: bool,
+    #[serde(default)]
+    pub free_embark: bool,
     pub coastal_only: bool,
     pub cost: i32,
     pub maintenance: i32,
@@ -595,6 +599,8 @@ pub struct TechDef {
     pub prereqs: BitMask128,
     pub repeatable: bool,
     pub allows_embark: bool,
+    #[serde(default)]
+    pub boosts_embarked_movement: bool,
     pub allows_ocean: bool,
 }
 

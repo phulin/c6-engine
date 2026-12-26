@@ -247,3 +247,149 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
             .triggers_zoc
     );
 }
+
+#[test]
+fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
+    let (rules, ids) = stock_rules();
+    let (sim, (builder, warrior, barb)) =
+        scenario(&[PlayerKind::Major, PlayerKind::Barbarian], |w| {
+            w.player_mut(A).unwrap().techs.insert(ids.sailing.index());
+            w.player_mut(B)
+                .unwrap()
+                .techs
+                .insert(ids.shipbuilding.index());
+            w.set_terrain(plot(4), Terrain::Coast, false);
+            w.set_terrain(plot(14), Terrain::Coast, false);
+            (
+                spawn(w, A, ids.builder, 3),
+                spawn(w, A, ids.warrior, 3),
+                spawn(w, B, ids.warrior, 13),
+            )
+        });
+    for (unit, actor, x, allowed) in [
+        (builder, A, 4, true),
+        (warrior, A, 4, false),
+        (barb, B, 14, false),
+    ] {
+        assert_eq!(
+            prepare_step(rules, sim.state(), sim.runtime(), actor, unit, plot(x)).is_ok(),
+            allowed
+        );
+        let view = PlayerView::from_simulator(&sim, actor).unwrap();
+        assert_eq!(
+            view.spatial_queries()
+                .reach(unit, 1)
+                .iter()
+                .any(|a| a.plot == plot(x)),
+            allowed
+        );
+    }
+}
+
+#[test]
+fn embarked_technology_bonuses_change_both_refill_and_search() {
+    let (rules, ids) = stock_rules();
+    let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        for x in 2..=10 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(ids.shipbuilding.index());
+        let unit = spawn(w, A, ids.warrior, 3);
+        w.edit_unit(unit, |u| {
+            u.embarked = true;
+            u.movement = MovementPoints::ZERO;
+        });
+        unit
+    });
+    let mut state = sim.snapshot();
+    let mut rt = SimRuntime::rebuild(&state);
+    let mut log = DeltaLog::new();
+    for (i, key) in ["", "square_rigging", "steam_power", "combustion"]
+        .iter()
+        .enumerate()
+    {
+        if let Some(t) = rules.techs.iter().find(|t| t.key == *key) {
+            state
+                .world_mut(&mut log)
+                .player_mut(A)
+                .unwrap()
+                .techs
+                .insert(t.kind.index());
+            rt.sync_spatial(&state, &mut log);
+        }
+        assert_eq!(
+            c6_sim::movement::max_movement(rules, &state, unit),
+            MovementPoints::from_whole(2 + i as u32)
+        );
+        let path = route(rules, &state, &mut rt, unit, plot(4), NavView::Actual, 32).unwrap();
+        assert_eq!(
+            (path[0].turn, path[0].remaining),
+            (1, MovementPoints::from_whole(1 + i as u32))
+        );
+    }
+}
+
+#[test]
+fn intact_harbor_waives_both_shore_surcharges_in_live_and_observed_queries() {
+    let (r, ids) = stock_rules();
+    for entering in [true, false] {
+        for active in [true, false] {
+            let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+                let city = found(w, A, 2);
+                w.claim_plot_for_city(city, plot(5));
+                w.set_terrain(plot(5), Terrain::Coast, false);
+                w.player_mut(A)
+                    .unwrap()
+                    .techs
+                    .insert(ids.shipbuilding.index());
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    w,
+                    &rt,
+                    city,
+                    c6_state::ProductionItem::District {
+                        kind: ids.harbor,
+                        plot: plot(5),
+                    },
+                );
+                let district = w.state().board().district(plot(5)).unwrap();
+                w.edit_district(district, |d| d.pillaged = !active);
+                let unit = spawn(w, A, ids.warrior, if entering { 4 } else { 5 });
+                w.edit_unit(unit, |u| u.embarked = !entering);
+                unit
+            });
+            let dest = plot(if entering { 5 } else { 4 });
+            let step = prepare_step(r, sim.state(), sim.runtime(), A, unit, dest).unwrap();
+            assert_eq!(
+                step.cost,
+                MovementPoints::from_whole(if active { 1 } else { 3 })
+            );
+            let v = PlayerView::from_simulator(&sim, A).unwrap();
+            let mut q = v.spatial_queries();
+            let arrival = q.reach(unit, 1).iter().find(|a| a.plot == dest).unwrap();
+            assert_eq!(arrival.remaining.is_zero(), !active);
+            assert_eq!(arrival.embarked, entering);
+        }
+    }
+}
+
+#[test]
+fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        found(w, B, 20);
+        w.set_river(plot(4), c6_core::Direction::East);
+        spawn(w, A, ids.horseman, 4)
+    });
+    sim.execute(A, Command::MoveUnit { unit, to: plot(5) })
+        .unwrap();
+    assert_eq!(
+        sim.state().units().get(unit).unwrap().movement,
+        MovementPoints::ONE
+    );
+}

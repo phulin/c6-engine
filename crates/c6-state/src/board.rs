@@ -27,6 +27,7 @@ pub struct RememberedPlot {
 
 impl RememberedPlot {
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
+    pub const NO_GARRISON: u16 = 1 << 13;
 
     pub fn edge_masks(self) -> (u8, u8) {
         (

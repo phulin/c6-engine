@@ -33,6 +33,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                early_embark: ($key=="builder").then(||tech("sailing").kind),
                 creates_work: match $key {
                     "great_writer" => Some(crate::WorkKind::Writing),
                     "great_artist" => Some(crate::WorkKind::Art),

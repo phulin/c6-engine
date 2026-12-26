@@ -34,6 +34,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         let (prereq_tech,prereq_civic,_) = unlock(req);
         r.districts.push(DistrictDef {
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
+            free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || key=="royal_navy_dockyard",
             role, plunder, specialty, defensible, coastal_only, unique, cost, maintenance, housing,
             citizen_slots:u8::from(specialty), citizen_yields,trade_domestic_yields,trade_intl_yields,
             gp_class,prereq_tech,prereq_civic,modifiers:Vec::new(),
