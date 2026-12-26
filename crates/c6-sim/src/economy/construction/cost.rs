@@ -72,6 +72,36 @@ pub fn city_production_cost_hundredths(
     base
 }
 
+/// The barracks and stable requirement is a single OR, regardless of
+/// how many copies of these buildings or their replacements are present.
+pub(crate) fn military_tiers(r: &CompiledRules, c: &c6_state::City) -> i32 {
+    use c6_rules::EncampmentBuilding::*;
+    let mut bits = 0u8;
+    for i in c.buildings.iter_ones() {
+        let b = &r.buildings[i];
+        if c.has_operating_building(b.kind) {
+            bits |= match b.encampment_building {
+                Some(Barracks | Stable) => 1,
+                Some(Armory) => 2,
+                Some(MilitaryAcademy) => 4,
+                None => 0,
+            };
+        }
+    }
+    bits.count_ones() as i32
+}
+
+fn military_discount(r: &CompiledRules, s: &GameState, c: &c6_state::City, k: UnitKind) -> i32 {
+    let u = r.unit(k);
+    if u.domain != Domain::Land
+        || u.formation == c6_rules::FormationClass::Civilian
+        || !s.has_city_state_bonus(c.owner, c6_rules::CityState::Ngazargamu)
+    {
+        return 0;
+    }
+    20 * military_tiers(r, c)
+}
+
 /// Gold purchase cost in hundredths (`4x` production cost, discounted by modifiers).
 pub fn gold_purchase_cost_hundredths(
     rules: &CompiledRules,
@@ -88,11 +118,15 @@ pub fn gold_purchase_cost_hundredths(
         {
             None
         }
-        ProductionItem::Building(k) if rules.buildings.get(k.index())?.blocks_coastal_flooding => {
+        ProductionItem::Building(k)
+            if rules.buildings.get(k.index())?.blocks_coastal_flooding
+                || rules.building(k).outer_defense_hp > 0 =>
+        {
             None
         }
         ProductionItem::Unit(_) | ProductionItem::Building(_) => {
-            let owner = state.cities().get(city_id)?.owner;
+            let city = state.cities().get(city_id)?;
+            let owner = city.owner;
             if !stockpile::can_purchase(rules, state, state.players().get(owner)?, city_id, item) {
                 return None;
             }
@@ -111,7 +145,7 @@ pub fn gold_purchase_cost_hundredths(
                     TargetKind::City,
                     Channel::UnitPurchaseDiscount,
                     &ctx,
-                )
+                ) + military_discount(rules, state, city, k)
             } else {
                 0
             };
@@ -217,6 +251,7 @@ pub fn faith_purchase_cost_hundredths(
     let mut ctx = EvalContext::for_city(city.owner, city_id);
     ctx.target_unit_kind = Some(unit_kind);
     let discount = discount
+        + military_discount(rules, state, city, unit_kind)
         + modifiers::sum_i32(
             rules,
             state,

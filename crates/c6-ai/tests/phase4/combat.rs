@@ -207,3 +207,6 @@ mod experience;
 
 #[path = "combat/nihang.rs"]
 mod nihang;
+
+#[path = "combat/suzerains.rs"]
+mod suzerains;

@@ -151,6 +151,16 @@ pub fn building_cost(
     }
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
+    if matches!(
+        rules.district(b.district).role,
+        DistrictRole::Center | DistrictRole::Encampment
+    ) && state.has_city_state_bonus(actor, c6_rules::CityState::Valletta)
+    {
+        // City::Gold uses the definition cost for purchases, even for
+        // Flood Barriers, whose production cost depends on coastal tiles.
+        let price = i64::from(b.cost) * if b.outer_defense_hp > 0 { 1 } else { 2 };
+        return Ok((price - price % 5) * 100);
+    }
     if !matches!(
         rules.district(b.district).role,
         DistrictRole::Campus | DistrictRole::TheaterSquare

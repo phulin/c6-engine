@@ -251,7 +251,13 @@ fn local(
     };
     let mut ctx = EvalContext::for_city(owner, city.id);
     ctx.plot = Some(city.plot);
+    let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
+        2 * economy::military_tiers(rules, city)
+    } else {
+        0
+    };
     let mut points = i32::from(city.military_loyalty)
+        + preslav
         + sum_i32(
             rules,
             state,

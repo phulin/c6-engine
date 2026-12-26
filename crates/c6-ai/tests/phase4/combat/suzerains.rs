@@ -1,0 +1,198 @@
+use super::*;
+use PlayerKind::{CityState as Minor, Major};
+use c6_rules::{CityState, Leader};
+use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
+use c6_state::ProductionItem::{Building, Unit as Train};
+
+fn building(key: &str) -> c6_core::BuildingKind {
+    stock_rules()
+        .0
+        .buildings
+        .iter()
+        .find(|b| b.key == key)
+        .unwrap()
+        .kind
+}
+fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
+    let city = found(w, A, 2);
+    found(w, B, 15);
+    found(w, C, 21);
+    w.player_mut(C).unwrap().city_state = Some(identity);
+    w.add_envoys(A, C, 3);
+    city
+}
+fn fill(w: &mut WorldMut<'_>, city: CityId, first: &str) {
+    w.edit_city(city, |c| {
+        for key in [first, "armory", "military_academy"] {
+            c.buildings.insert(building(key).index());
+        }
+    });
+}
+
+#[test]
+fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
+    let (r, i) = stock_rules();
+    let d = PlayerId::new(3);
+    let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
+        let home = base(w, CityState::Ngazargamu);
+        found(w, d, 9);
+        w.player_mut(d).unwrap().city_state = Some(CityState::Lahore);
+        w.add_envoys(A, d, 3);
+        fill(w, home, "stable");
+        w.player_mut(A).unwrap().gold = 6400;
+        let resource = r.unit(i.bomber).prereq_resource.unwrap();
+        w.player_mut(A).unwrap().strategic_stock[resource.index()] = 20;
+        home
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let nihang = r
+        .units
+        .iter()
+        .find(|u| u.city_state_unlock == Some(CityState::Lahore))
+        .unwrap()
+        .kind;
+    assert_eq!(view.faith_unit_cost(city, nihang), Some(8000));
+    for (k, percent) in [
+        (i.warrior, 40),
+        (i.battering_ram, 40),
+        (i.builder, 100),
+        (i.galley, 100),
+        (i.bomber, 100),
+    ] {
+        let full = i64::from(r.unit(k).cost) * 4;
+        let price = full * percent / 100;
+        assert_eq!(
+            view.gold_purchase_cost(city, Train(k)),
+            Some((price - price % 5) * 100)
+        );
+    }
+    sim.execute(
+        A,
+        Command::PurchaseGold {
+            city,
+            item: Train(i.warrior),
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 400);
+}
+
+#[test]
+fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
+    let (r, _) = stock_rules();
+    for first in ["barracks", "stable", "ordu"] {
+        let (sim, city) = scenario(&[Major, Major, Minor], |w| {
+            let city = base(w, CityState::Preslav);
+            fill(w, city, first);
+            city
+        });
+        let value = |s: &GameState| loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), city);
+        let mut s = sim.snapshot();
+        let full = value(&s);
+        s.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
+            c.pillaged_buildings.insert(building("armory").index());
+        });
+        let damaged = value(&s);
+        s.world_mut(&mut DeltaLog::new()).add_envoys(B, C, 3);
+        assert_eq!(damaged - value(&s), 4 * 256);
+        assert_eq!(full - damaged, 2 * 256);
+    }
+}
+
+#[test]
+fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
+    let (r, ids) = stock_rules();
+    for (key, cost) in [
+        ("ancient_walls", 8000),
+        ("tsikhe", 26000),
+        ("granary", 13000),
+    ] {
+        let kind = building(key);
+        let (mut sim, city) = scenario(&[Major, Major, Minor], |w| {
+            let city = base(w, CityState::Valletta);
+            if key == "tsikhe" {
+                let mut p = w.player_mut(A).unwrap();
+                p.leader = Some(Leader::Tamar);
+                p.unique_buildings.insert(kind.index());
+                drop(p);
+                w.edit_city(city, |c| {
+                    c.buildings.insert(ids.ancient_walls.index());
+                    c.buildings.insert(building("medieval_walls").index());
+                    c.outer_max_hp = 200;
+                    c.outer_hp = 200;
+                });
+            }
+            let mut p = w.player_mut(A).unwrap();
+            p.faith = cost;
+            if let Some(t) = r.building(kind).prereq_tech {
+                p.techs.insert(t.index());
+            }
+            city
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.faith_building_cost(city, kind), Some(cost));
+        if key != "granary" {
+            assert_eq!(view.gold_purchase_cost(city, Building(kind)), None);
+        }
+        let cmd = Command::PurchaseBuildingFaith {
+            city,
+            building: kind,
+        };
+        sim.execute(A, cmd.clone()).unwrap();
+        assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
+        assert!(sim.state().cities().get(city).unwrap().has_building(kind));
+        assert!(sim.validate(A, &cmd).is_err());
+    }
+}
+
+#[test]
+fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers() {
+    use c6_state::{
+        climate::Lowland,
+        congress::{Resolution, Target},
+    };
+    let (r, i) = stock_rules();
+    let (sim, city) = scenario(&[Major, Major, Minor], |w| {
+        let city = base(w, CityState::Valletta);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            c6_state::ProductionItem::District {
+                kind: i.encampment,
+                plot: plot(3),
+            },
+        );
+        w.set_lowland(plot(1), Lowland::OneMeter);
+        w.set_lowland(plot(3), Lowland::TwoMeters);
+        let mut p = w.player_mut(A).unwrap();
+        p.techs.insert(i.computers.index());
+        p.techs
+            .insert(r.building(i.barracks).prereq_tech.unwrap().index());
+        p.faith = 20_000;
+        city
+    });
+    let barrier = building("flood_barrier");
+    for (b, price) in [(i.barracks, 18_000), (barrier, 16_000)] {
+        let mut game = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let view = PlayerView::from_simulator(&game, A).unwrap();
+        assert_eq!(view.faith_building_cost(city, b), Some(price));
+        game.execute(A, Command::PurchaseBuildingFaith { city, building: b })
+            .unwrap();
+        assert_eq!(game.state().players().get(A).unwrap().faith, 20_000 - price);
+    }
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).edit_congress(|c| {
+        c.resolutions.push(Resolution {
+            target: Target::CityStates(CityState::Valletta.category()),
+            support: false,
+        })
+    });
+    let game = Simulator::from_snapshot(state);
+    assert_eq!(game.state().suzerain(C), Some(A));
+    let view = PlayerView::from_simulator(&game, A).unwrap();
+    assert_eq!(view.faith_building_cost(city, i.barracks), None);
+    assert_eq!(view.faith_building_cost(city, barrier), None);
+}
