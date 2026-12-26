@@ -1,6 +1,9 @@
-//! One-shot trait hooks. Recurring effects use the shared modifier evaluator.
+//! Start, settlement and combat triggers use the same active sources and
+//! predicates as continuous modifiers. Only the effect application writes state.
+use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, PlayerId, UnitId};
-use c6_rules::{CompiledRules, Grant, StockIds, Unlock};
+use c6_rules::{CompiledRules, Grant, Unlock};
+use c6_rules::{ModifierHook, ModifierOp};
 use c6_state::WorldMut;
 
 pub fn initialize(
@@ -24,68 +27,105 @@ pub fn initialize(
             }
         }
     }
-    for &grant in &def.events {
-        match grant {
-            Grant::StartTech(k) => {
-                w.player_mut(owner).unwrap().techs.insert(k.index());
-                w.mark_research_changed(owner);
-            }
-            Grant::StartBoost(k) => {
-                crate::progression::boost_tech(rules, w, owner, k);
-            }
-            _ => {}
-        }
-    }
+    apply(rules, w, EvalContext::for_player(owner), Event::Start);
 }
 
 pub fn found(
     rules: &CompiledRules,
-    ids: StockIds,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
     first: bool,
 ) {
-    let Some(def) = rules.leader(w.state().players().get(owner).and_then(|p| p.leader)) else {
-        return;
-    };
-    for &grant in &def.events {
-        match grant {
-            Grant::FoundBuilding(b) => w.add_city_building(city, b),
-            Grant::CapitalPopulation(n) if first => w.edit_city(city, |c| c.population += n),
-            Grant::CapitalBuilder if first => {
-                let runtime = crate::SimRuntime::rebuild(w.state());
-                crate::economy::construction::grant_unit(rules, w, &runtime, city, ids.builder);
-            }
-            _ => {}
-        }
-    }
+    apply(
+        rules,
+        w,
+        EvalContext::for_city(owner, city),
+        Event::Found(city, first),
+    );
 }
 
 pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
-    crate::progression::religion::benefits::on_kill(rules, w, winner, loser);
-    let owner = w.state().units().get(winner).unwrap().owner;
-    let Some(def) = rules.leader(w.state().players().get(owner).and_then(|p| p.leader)) else {
-        return;
-    };
-    let victim = rules.unit(w.state().units().get(loser).unwrap().kind);
-    if !victim.is_combat() {
-        return;
+    let victor = w.state().units().get(winner).unwrap();
+    let defeated = w.state().units().get(loser).unwrap();
+    let victim = rules.unit(defeated.kind);
+    if victim.is_combat() {
+        apply(
+            rules,
+            w,
+            EvalContext::for_unit(victor.owner, winner, defeated.plot),
+            Event::Kill(winner, i32::from(victim.melee)),
+        );
     }
-    for &grant in &def.events {
-        match grant {
-            Grant::HealOnKill(amount) => w.edit_unit(winner, |u| {
-                u.hp = (u.hp + amount).min(c6_state::Unit::MAX_HP)
-            }),
-            Grant::KillCulturePercent(percent) => {
-                crate::progression::credit_culture(
-                    rules,
-                    w,
-                    owner,
-                    percent * i32::from(victim.melee),
-                );
+}
+
+pub(crate) fn camp(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, unit: UnitId) {
+    let plot = w.state().units().get(unit).unwrap().plot;
+    apply(
+        rules,
+        w,
+        EvalContext::for_unit(owner, unit, plot),
+        Event::Camp(unit),
+    );
+}
+
+#[derive(Clone, Copy)]
+enum Event {
+    Start,
+    Found(CityId, bool),
+    Kill(UnitId, i32),
+    Camp(UnitId),
+}
+
+fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
+    let owner = ctx.player;
+    let leader = w.state().players().get(owner).and_then(|p| p.leader);
+    let hook = match event {
+        Event::Start => ModifierHook::GameStart,
+        Event::Found(..) => ModifierHook::CityFounded,
+        Event::Kill(..) => ModifierHook::UnitDefeated,
+        Event::Camp(..) => ModifierHook::CampCleared,
+    };
+    for m in rules.modifiers.triggered(leader, hook) {
+        if !modifiers::active(rules, w.state(), &ctx, m) {
+            continue;
+        }
+        let ModifierOp::Grant(grant) = m.def.op else {
+            unreachable!()
+        };
+        match (event, grant) {
+            (Event::Start, Grant::StartTech(k)) => {
+                w.player_mut(owner).unwrap().techs.insert(k.index());
+                w.mark_research_changed(owner);
             }
-            _ => {}
+            (Event::Start, Grant::StartBoost(k)) => {
+                crate::progression::boost_tech(rules, w, owner, k);
+            }
+            (Event::Found(city, _), Grant::FoundBuilding(b)) => w.add_city_building(city, b),
+            (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
+                w.edit_city(city, |c| c.population += n)
+            }
+            (Event::Found(city, true), Grant::CapitalUnit(kind)) => {
+                let runtime = crate::SimRuntime::rebuild(w.state());
+                crate::economy::construction::grant_unit(rules, w, &runtime, city, kind);
+            }
+            (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(_)) => {}
+            (Event::Kill(unit, _), Grant::HealOnKill(amount))
+            | (Event::Camp(unit), Grant::CampHeal(amount)) => {
+                w.edit_unit(unit, |u| {
+                    u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
+                });
+            }
+            (Event::Kill(_, strength), Grant::KillCulturePercent(pct)) => {
+                crate::progression::credit_culture(rules, w, owner, strength * pct);
+            }
+            (Event::Kill(_, strength), Grant::KillFaithPercent(pct)) => {
+                w.player_mut(owner).unwrap().faith += i64::from(strength * pct);
+            }
+            (Event::Camp(_), Grant::CampFaith(n)) => {
+                w.player_mut(owner).unwrap().faith += i64::from(n) * 100
+            }
+            _ => unreachable!("grant indexed under the wrong hook"),
         }
     }
 }

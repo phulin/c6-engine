@@ -135,7 +135,7 @@ pub fn apply_found_city(
     }
 
     crate::progression::religion::benefits::on_founded(rules,world,actor,city_id);
-    crate::traits::found(rules, ids, world, actor, city_id, is_first_city);
+    crate::traits::found(rules, world, actor, city_id, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
     city_id
 }

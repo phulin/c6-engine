@@ -14,11 +14,11 @@ mod leaders;
 mod traits;
 mod wonders;
 pub use wonders::WonderReward;
-pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock, Grant};
+pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock};
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;
 pub use modifier::{
     Channel, CompiledModifier, CompiledModifiers, CompiledRules, ModifierDef, ModifierOp,
-    ModifierSource, Predicate, RuleFlag, TargetKind,
+    Grant, ModifierHook, ModifierSource, Predicate, RuleFlag, TargetKind,
 };

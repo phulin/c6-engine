@@ -110,7 +110,7 @@ fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
     );
     for d in &sim.rules().leaders {
         assert!(
-            !d.abilities.is_empty() || !d.civilization_abilities.is_empty() || !d.events.is_empty(),
+            !d.abilities.is_empty() || !d.civilization_abilities.is_empty(),
             "{:?}",
             d.leader
         );
@@ -180,5 +180,38 @@ fn stock_roster_self_play_keeps_fast_and_rebuilt_state_identical() {
         let (m, checked) = run(true);
         assert_eq!(n, m, "{pair:?}");
         assert!(fast == checked, "{pair:?} state diverged");
+    }
+}
+
+#[test]
+fn camp_grant_checks_active_pantheon_and_clamps_healing() {
+    let (rules, ids) = stock_rules();
+    let rites = rules
+        .beliefs
+        .iter()
+        .find(|b| b.key == "initiation_rites")
+        .unwrap()
+        .id;
+    for enabled in [false, true] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 16);
+            let unit = spawn(w, A, ids.warrior, 7);
+            w.edit_unit(unit, |u| u.hp = 17);
+            w.player_mut(A).unwrap().pantheon = enabled.then_some(rites);
+            w.place_camp(plot(8), 1);
+            unit
+        });
+        let before = sim.state().players().get(A).unwrap().faith;
+        sim.execute(A, Command::MoveUnit { unit, to: plot(8) })
+            .unwrap();
+        assert_eq!(
+            sim.state().units().get(unit).unwrap().hp,
+            if enabled { 100 } else { 17 }
+        );
+        assert_eq!(
+            sim.state().players().get(A).unwrap().faith - before,
+            if enabled { 5000 } else { 0 }
+        );
     }
 }

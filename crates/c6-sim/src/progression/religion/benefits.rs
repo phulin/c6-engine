@@ -14,41 +14,6 @@ fn player_bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, ch: C
     )
 }
 
-pub(crate) fn on_camp(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    unit: UnitId,
-) {
-    let faith = player_bonus(rules, world.state(), actor, Channel::CampFaith);
-    let heal = player_bonus(rules, world.state(), actor, Channel::CampHeal);
-    let p = world.player_mut(actor).unwrap();
-    p.faith += i64::from(faith) * 100;
-    if heal > 0 {
-        world.edit_unit(unit, |u| u.hp = (i32::from(u.hp) + heal).min(100) as i16);
-    }
-}
-
-pub(crate) fn on_kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
-    let victor = w.state().units().get(winner).unwrap();
-    let owner = victor.owner;
-    let defeated = w.state().units().get(loser).unwrap();
-    let def = rules.unit(defeated.kind);
-    if !def.is_combat() {
-        return;
-    }
-    let pct = modifiers::sum_i32(
-        rules,
-        w.state(),
-        TargetKind::Unit,
-        Channel::KillFaith,
-        &EvalContext::for_unit(owner, winner, defeated.plot),
-    );
-    if pct > 0 {
-        w.player_mut(owner).unwrap().faith += i64::from(pct) * i64::from(def.melee);
-    }
-}
-
 pub(crate) fn on_founded(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,

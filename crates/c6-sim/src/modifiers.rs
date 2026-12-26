@@ -293,7 +293,8 @@ fn predicate_matches(
                 }
             }),
         Predicate::FriendlyTerritory => ctx.friendly_territory.unwrap_or_else(|| {
-            ctx.plot.is_some_and(|p| state.board().owner(p) == Some(ctx.player))
+            ctx.plot
+                .is_some_and(|p| state.board().owner(p) == Some(ctx.player))
         }),
         Predicate::HasGovernor => ctx
             .city
@@ -533,10 +534,17 @@ fn matching_modifiers<'r>(
             target,
             channel,
         ))
-        .filter(move |m| {
-            source_is_active(state, ctx, m.source)
-                && predicate_matches(rules, state, ctx, &m.def.predicate)
-        })
+        .filter(move |m| active(rules, state, ctx, m))
+}
+
+#[inline]
+pub(crate) fn active(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &EvalContext,
+    m: &CompiledModifier,
+) -> bool {
+    source_is_active(state, ctx, m.source) && predicate_matches(rules, state, ctx, &m.def.predicate)
 }
 
 #[inline]

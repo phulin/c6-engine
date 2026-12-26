@@ -96,11 +96,8 @@ pub enum Channel {
     AutomaticTheme,
     MissionaryTerrain,
     MonasticIsolation,
-    CampFaith,
-    CampHeal,
     HarvestFaith,
     Healing,
-    KillFaith,
     GreatPersonPointsFlat,
     JesuitEducation,
     FaithUnit,
@@ -127,10 +124,11 @@ pub enum Channel {
     SpaceProductionPercent,
     CityPower,
     TourismPercent,
+    Triggered,
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::TourismPercent as usize + 1;
+    pub const COUNT: usize = Self::Triggered as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -146,8 +144,48 @@ pub enum RuleFlag {
     ExertZoneOfControl,
 }
 
+/// A grant determines its trigger. The compiler can never register a kill
+/// reward for a start-of-game event, even for a user-defined ruleset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ModifierHook {
+    GameStart,
+    CityFounded,
+    UnitDefeated,
+    CampCleared,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Grant {
+    FoundBuilding(BuildingKind),
+    StartTech(TechKind),
+    StartBoost(TechKind),
+    CapitalPopulation(u16),
+    CapitalUnit(UnitKind),
+    KillCulturePercent(i32),
+    KillFaithPercent(i32),
+    HealOnKill(i16),
+    CampFaith(i32),
+    CampHeal(i16),
+}
+
+impl Grant {
+    pub const fn hook(self) -> ModifierHook {
+        use Grant::*;
+        match self {
+            StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
+            FoundBuilding(_) | CapitalPopulation(_) | CapitalUnit(_) => ModifierHook::CityFounded,
+            KillCulturePercent(_) | KillFaithPercent(_) | HealOnKill(_) => {
+                ModifierHook::UnitDefeated
+            }
+            CampFaith(_) | CampHeal(_) => ModifierHook::CampCleared,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
+    Grant(Grant),
     Add(i32),
     BankruptcyAmenities,
     ParkAmenities,
@@ -262,12 +300,29 @@ pub struct CompiledModifier {
     pub def: ModifierDef,
 }
 
+impl ModifierDef {
+    pub fn grant(grant: Grant, predicate: Predicate) -> Self {
+        let target = match grant.hook() {
+            ModifierHook::GameStart => TargetKind::Player,
+            ModifierHook::CityFounded => TargetKind::City,
+            ModifierHook::UnitDefeated | ModifierHook::CampCleared => TargetKind::Unit,
+        };
+        Self {
+            target,
+            channel: Channel::Triggered,
+            predicate,
+            op: ModifierOp::Grant(grant),
+        }
+    }
+}
+
 /// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
-    buckets: Vec<Vec<CompiledModifier>>,
-    // Isolate optional trait effects, keeping the neutral path independent of roster size.
-    traits: Vec<Vec<CompiledModifier>>,
+    // Section zero holds shared sources. Subsequent sections are indexed by
+    // leader ID. Empty buckets occupy one offset, with no per-bucket capacity.
+    entries: Vec<CompiledModifier>,
+    offsets: Vec<u32>,
     /// Fast rejection for channels sourced entirely by promotions. A mixed
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
@@ -279,11 +334,21 @@ impl CompiledModifiers {
         (target as usize) * Channel::COUNT + (channel as usize)
     }
 
+    const HOOKS: usize = TargetKind::COUNT * Channel::COUNT;
+    const STRIDE: usize = Self::HOOKS + ModifierHook::CampCleared as usize + 1;
+
+    fn index(def: &ModifierDef) -> usize {
+        match def.op {
+            ModifierOp::Grant(g) => Self::HOOKS + g.hook() as usize,
+            _ => Self::bucket_index(def.target, def.channel),
+        }
+    }
+
     pub fn compile(rules: &Ruleset) -> Self {
-        let mut buckets = vec![Vec::new(); TargetKind::COUNT * Channel::COUNT];
+        let mut buckets = vec![Vec::new(); Self::STRIDE];
         let mut push = |source: ModifierSource, list: &[ModifierDef]| {
             for def in list {
-                let idx = Self::bucket_index(def.target, def.channel);
+                let idx = Self::index(def);
                 buckets[idx].push(CompiledModifier {
                     source,
                     def: def.clone(),
@@ -333,9 +398,8 @@ impl CompiledModifiers {
                 Some(mask)
             })
             .collect();
-        let stride = TargetKind::COUNT * Channel::COUNT;
-        let mut traits = vec![Vec::new(); rules.leaders.len() * stride];
-        for (i, leader) in rules.leaders.iter().enumerate() {
+        buckets.resize_with((crate::Leader::ALL.len() + 1) * Self::STRIDE, Vec::new);
+        for leader in &rules.leaders {
             for (source, effects) in [
                 (ModifierSource::Leader(leader.leader), &leader.abilities),
                 (
@@ -344,19 +408,45 @@ impl CompiledModifiers {
                 ),
             ] {
                 for def in effects {
-                    let idx = i * stride + Self::bucket_index(def.target, def.channel);
-                    traits[idx].push(CompiledModifier {
+                    let idx = (leader.leader as usize + 1) * Self::STRIDE + Self::index(def);
+                    buckets[idx].push(CompiledModifier {
                         source,
                         def: def.clone(),
                     });
                 }
             }
         }
-        Self {
-            buckets,
-            promotion_sources,
-            traits,
+        let mut entries = Vec::with_capacity(buckets.iter().map(Vec::len).sum());
+        let mut offsets = Vec::with_capacity(buckets.len() + 1);
+        offsets.push(0);
+        for mut bucket in buckets {
+            entries.append(&mut bucket);
+            offsets.push(u32::try_from(entries.len()).expect("modifier index overflow"));
         }
+        Self {
+            entries,
+            offsets,
+            promotion_sources,
+        }
+    }
+
+    #[inline]
+    fn bucket(&self, index: usize) -> &[CompiledModifier] {
+        &self.entries[self.offsets[index] as usize..self.offsets[index + 1] as usize]
+    }
+
+    #[inline]
+    pub fn triggered(
+        &self,
+        leader: Option<crate::Leader>,
+        hook: ModifierHook,
+    ) -> impl Iterator<Item = &CompiledModifier> {
+        let index = Self::HOOKS + hook as usize;
+        self.bucket(index).iter().chain(
+            leader
+                .into_iter()
+                .flat_map(move |id| self.bucket((id as usize + 1) * Self::STRIDE + index)),
+        )
     }
 
     #[inline]
@@ -367,9 +457,7 @@ impl CompiledModifiers {
         channel: Channel,
     ) -> &[CompiledModifier] {
         let Some(id) = leader else { return &[] };
-        let idx =
-            id as usize * TargetKind::COUNT * Channel::COUNT + Self::bucket_index(target, channel);
-        self.traits.get(idx).map_or(&[], Vec::as_slice)
+        self.bucket((id as usize + 1) * Self::STRIDE + Self::bucket_index(target, channel))
     }
 
     #[inline]
@@ -381,7 +469,7 @@ impl CompiledModifiers {
 
     #[inline]
     pub fn slice(&self, target: TargetKind, channel: Channel) -> &[CompiledModifier] {
-        &self.buckets[Self::bucket_index(target, channel)]
+        self.bucket(Self::bucket_index(target, channel))
     }
 }
 

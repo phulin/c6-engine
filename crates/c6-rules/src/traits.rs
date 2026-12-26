@@ -2,13 +2,13 @@
 use crate::{Grant::*, Leader, LeaderDef, StockIds};
 
 pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
-    def.events = match def.leader {
+    let grants = match def.leader {
         Leader::Trajan => vec![FoundBuilding(ids.monument)],
         Leader::Kupe => vec![
             StartTech(ids.sailing),
             StartTech(ids.shipbuilding),
             CapitalPopulation(1),
-            CapitalBuilder,
+            CapitalUnit(ids.builder),
         ],
         Leader::Dido => vec![StartBoost(ids.writing)],
         Leader::Gorgo => vec![KillCulturePercent(50)],
@@ -253,4 +253,6 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
         )],
         _ => vec![],
     };
+    def.abilities
+        .extend(grants.into_iter().map(|g| ModifierDef::grant(g, Always)));
 }

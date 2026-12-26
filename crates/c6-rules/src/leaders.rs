@@ -113,18 +113,6 @@ pub struct LeaderDef {
     pub unlocks: Vec<Unlock>,
     pub abilities: Vec<ModifierDef>,
     pub civilization_abilities: Vec<ModifierDef>,
-    pub events: Vec<Grant>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Grant {
-    FoundBuilding(BuildingKind),
-    StartTech(c6_core::TechKind),
-    StartBoost(c6_core::TechKind),
-    CapitalPopulation(u16),
-    CapitalBuilder,
-    KillCulturePercent(i32),
-    HealOnKill(i16),
 }
 
 impl Leader {
@@ -488,7 +476,6 @@ impl Leader {
             unlocks: unlocks.to_vec(),
             abilities: vec![],
             civilization_abilities: vec![],
-            events: vec![],
         };
         crate::traits::populate(&mut def, ids);
         def
