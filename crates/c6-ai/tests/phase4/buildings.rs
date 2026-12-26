@@ -569,3 +569,87 @@ mod formations;
 
 #[path = "buildings/plaza.rs"]
 mod plaza;
+
+#[test]
+fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let first = found(w, A, 3);
+        let second = found(w, A, 9);
+        found(w, B, 19);
+        let strength = |w: &WorldMut<'_>, id| {
+            c6_sim::combat::evaluate_city_defense(r, w.state(), &SimRuntime::rebuild(w.state()), id)
+        };
+        let base = strength(w, second);
+        assert_eq!(strength(w, first), base + 3);
+        w.remove_city_building(first, i.palace);
+        w.add_city_building(second, i.palace);
+        assert_eq!(strength(w, first), base);
+        assert_eq!(strength(w, second), base + 3);
+    });
+}
+
+#[test]
+fn grand_bazaar_counts_each_local_improved_luxury_once_and_tracks_tile_swaps() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
+        let other = found(w, A, 10);
+        found(w, B, 19);
+        for (x, res) in [(4, i.silk), (6, i.silk), (7, i.diamonds)] {
+            w.claim_plot_for_city(city, plot(x));
+            w.set_resource(plot(x), res);
+            w.set_improvement(plot(x), r.resource(res).improvement);
+        }
+        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(r, w.state(), city);
+        let base = amenities(w);
+        let bazaar = building("grand_bazaar");
+        w.add_city_building(city, bazaar);
+        assert_eq!(amenities(w), base + 2);
+        w.set_improvement_pillaged(plot(4), true);
+        assert_eq!(amenities(w), base + 2);
+        w.transfer_territory(other, plot(7));
+        assert_eq!(amenities(w), base + 1);
+        w.pillage_building(city, bazaar);
+        assert_eq!(amenities(w), base);
+        complete(w, city, RepairBuilding(bazaar));
+        assert_eq!(amenities(w), base + 1);
+    });
+}
+
+#[test]
+fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
+        found(w, A, 12);
+        found(w, B, 19);
+        let bazaar = building("grand_bazaar");
+        w.add_city_building(city, bazaar);
+        for (x, res) in [(4, i.iron), (6, i.iron), (7, i.horses), (11, i.iron)] {
+            if x == 7 {
+                w.claim_plot_for_city(city, plot(x));
+            }
+            w.set_resource(plot(x), res);
+            w.set_improvement(plot(x), r.resource(res).improvement);
+        }
+        // Coal under the center is extracted, but it has no improvement
+        // and therefore is not one of the improved resource types.
+        w.set_resource(plot(5), i.coal);
+        w.player_mut(A).unwrap().insert_revealed_resource(i.iron);
+        w.player_mut(A).unwrap().insert_revealed_resource(i.coal);
+        let collect = |w: &mut WorldMut<'_>| {
+            w.player_mut(A).unwrap().strategic_stock_mut().fill(0);
+            economy::collect_strategic_resources(r, w, A);
+            let p = w.state().players().get(A).unwrap();
+            [i.iron, i.horses, i.coal].map(|k| p.strategic_amount(k))
+        };
+        assert_eq!(collect(w), [8, 0, 4]);
+        w.player_mut(A).unwrap().insert_revealed_resource(i.horses);
+        assert_eq!(collect(w), [10, 4, 5]);
+        w.set_improvement_pillaged(plot(7), true);
+        assert_eq!(collect(w), [8, 0, 4]);
+        w.pillage_building(city, bazaar);
+        assert_eq!(collect(w), [6, 0, 3]);
+    });
+}

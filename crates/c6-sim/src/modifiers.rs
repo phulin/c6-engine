@@ -393,7 +393,42 @@ fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
             .any(coast)
 }
 
-/// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.
+/// CountLocalResourceTypes uses visible resources assigned to this city in
+/// its three rings. Any intact improvement qualifies. Districts do not count.
+fn improved_types(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &EvalContext,
+    class: Option<c6_rules::ResourceClass>,
+) -> i32 {
+    let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) else {
+        return 0;
+    };
+    let Some(owner) = state.players().get(city.owner) else {
+        return 0;
+    };
+    let board = state.board();
+    let mut counted = c6_core::BitMask64::default();
+    for &p in &city.territory {
+        let Some(kind) = board.resource(p) else {
+            continue;
+        };
+        let resource = rules.resource(kind);
+        if class.is_none_or(|k| resource.class == k)
+            && !counted.contains(kind.index())
+            && board.city_owner(p) == Some(city.id)
+            && board.geometry().distance(city.plot, p) <= crate::economy::CITY_WORK_RADIUS
+            && owner.sees_resource(resource)
+            && board.improvement(p).is_some()
+            && !board.is_improvement_pillaged(p)
+        {
+            counted.insert(kind.index());
+        }
+    }
+    counted.count() as i32
+}
+
+/// Sum scalar modifiers for `(target, channel)`.
 #[inline]
 pub fn sum_i32(
     rules: &CompiledRules,
@@ -405,6 +440,9 @@ pub fn sum_i32(
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
+            ModifierOp::ResourceDiversity(class, amount) => {
+                total += amount * improved_types(rules, state, ctx, Some(class));
+            }
             ModifierOp::PerCoastalWonder(amount) => {
                 if let Some(city) = ctx.city.and_then(|cid| state.cities().get(cid)) {
                     total += amount
@@ -654,30 +692,8 @@ impl<'a> YieldBatch<'a> {
                     };
                 }
                 ModifierOp::PerImprovedResourceType(class, y) => {
-                    // CountLocalResourceTypes limits candidates to the working
-                    // city's three rings. An intact improvement suffices.
-                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id))
-                        && let Some(owner) = state.players().get(city.owner)
-                    {
-                        let board = state.board();
-                        let mut counted = c6_core::BitMask64::default();
-                        for &p in &city.territory {
-                            let Some(kind) = board.resource(p) else {
-                                continue;
-                            };
-                            let resource = rules.resource(kind);
-                            if class.is_none_or(|k| resource.class == k)
-                                && !counted.contains(kind.index())
-                                && board.city_owner(p) == Some(city.id)
-                                && board.geometry().distance(city.plot, p) <= 3
-                                && owner.sees_resource(resource)
-                                && board.improvement(p).is_some()
-                                && !board.is_improvement_pillaged(p)
-                            {
-                                counted.insert(kind.index());
-                                total += y;
-                            }
-                        }
+                    for _ in 0..improved_types(rules, state, ctx, class) {
+                        total += y;
                     }
                 }
                 ModifierOp::PerTerritoryTerrain(t, y) => {

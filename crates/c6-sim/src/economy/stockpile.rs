@@ -252,6 +252,15 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
+        // Each extracting plot receives the city's entire diversity bonus.
+        let diversity = modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::ResourceExtraction,
+            &EvalContext::for_city(actor, cid),
+        )
+        .max(0);
         for &plot in &c.territory {
             let Some(res) = b.resource(plot) else {
                 continue;
@@ -293,7 +302,7 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 } else {
                     0
                 };
-                gains[res.index()] += def.extraction + bonus.max(0) + prize;
+                gains[res.index()] += def.extraction + bonus.max(0) + diversity + prize;
             }
         }
     }

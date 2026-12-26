@@ -470,6 +470,7 @@ pub enum ModifierOp {
     PoweredBuildingBonus(i32),
     AddPercent(i32),
     SetFlag(RuleFlag),
+    ResourceDiversity(crate::ResourceClass, i32),
 }
 
 mod predicate;
@@ -522,6 +523,14 @@ impl ModifierDef {
             }
             PerEarnedGreatPerson { .. } => {
                 self.target == TargetKind::Player && self.channel == LocalYieldPercent
+            }
+            ResourceDiversity(class, _) => {
+                self.target == TargetKind::City
+                    && matches!(
+                        (class, self.channel),
+                        (crate::ResourceClass::Strategic, ResourceExtraction)
+                            | (crate::ResourceClass::Luxury, Amenities)
+                    )
             }
             PerImprovedResourceType(..) => {
                 self.target == TargetKind::City

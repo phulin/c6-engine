@@ -149,7 +149,8 @@ fn melee_district_rolls_retaliation_then_garrison_then_walls() {
         .find(|a| a.target_plot == plot(6))
         .unwrap()
         .forecast;
-    assert_eq!(f.defender_strength, 10 + 3 + 2);
+    // Militia, walls, Encampment and the host city’s Palace.
+    assert_eq!(f.defender_strength, 10 + 3 + 2 + 3);
     let mut rng = sim.state().rng().gameplay;
     let counter = compute_damage(
         f.defender_strength,

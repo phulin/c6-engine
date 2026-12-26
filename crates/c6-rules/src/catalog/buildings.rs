@@ -3,6 +3,29 @@ use super::*;
 
 pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     government_plaza(r, ids);
+    // Despite its player-cities name this XP2 modifier uses COLLECTION_OWNER.
+    r.buildings[ids.palace.index()].modifiers.push(ModifierDef {
+        target: TargetKind::City,
+        channel: Channel::CombatStrength,
+        predicate: Predicate::Always,
+        op: ModifierOp::Add(3),
+    });
+    let bazaar = r
+        .buildings
+        .iter_mut()
+        .find(|b| b.key == "grand_bazaar")
+        .unwrap();
+    for (class, channel) in [
+        (ResourceClass::Strategic, Channel::ResourceExtraction),
+        (ResourceClass::Luxury, Channel::Amenities),
+    ] {
+        bazaar.modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate: Predicate::Always,
+            op: ModifierOp::ResourceDiversity(class, 1),
+        });
+    }
     r.buildings[ids.monument.index()]
         .modifiers
         .push(ModifierDef {

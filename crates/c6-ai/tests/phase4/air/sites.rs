@@ -76,9 +76,9 @@ fn encampment_precedes_occupants_and_has_independent_wall_and_garrison_damage() 
         });
         let (target, f) = preview(&sim, plane, mode).unwrap();
         assert_eq!(target, CombatTarget::District(fort));
-        // 75 infantry, -5 wounds, +3 hills, +3 walls, +2 district,
+        // 75 infantry, -5 wounds, +3 hills, +3 walls, +2 district, +3 Palace,
         // -30% of the 10-point damage modifier, retained at Q8.
-        assert_eq!(f.defender_strength, 75);
+        assert_eq!(f.defender_strength, 78);
         assert_eq!(
             f.attacker_strength,
             if kind == ids.fighter { 83 } else { 110 }
