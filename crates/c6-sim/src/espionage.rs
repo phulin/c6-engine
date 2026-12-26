@@ -317,11 +317,29 @@ fn reward(
     actor: PlayerId,
     s: &mut Station,
     m: Mission,
+    rank: u8,
 ) {
     match m {
         Mission::Travel | Mission::Counterspy => {}
         Mission::GainSources => s.sources_until = world.state().turn() + 24,
-        Mission::FomentUnrest => world.edit_city(s.city, |c| c.loyalty = (c.loyalty - 20).max(0)),
+        Mission::FomentUnrest => {
+            let level = i32::from(rank) + 1;
+            let free = world
+                .state()
+                .players()
+                .get(s.owner)
+                .is_some_and(|p| p.kind == PlayerKind::FreeCities);
+            world.edit_city(s.city, |c| {
+                c.set_loyalty_q8(c.loyalty_q8() - (15 + 5 * level) * 256);
+                if free {
+                    crate::diplomacy::loyalty::accumulate(
+                        c,
+                        actor,
+                        i64::from(75 + 25 * level) * 256,
+                    );
+                }
+            });
+        }
         Mission::SiphonFunds => {
             let amount = i64::from(
                 economy::city_yields(rules, world.state(), s.city)
@@ -407,7 +425,7 @@ pub fn settle(
                 | Outcome::SuccessCaptured
                 | Outcome::SuccessKilled
         ) {
-            reward(rules, ids, world, actor, &mut s, mission);
+            reward(rules, ids, world, actor, &mut s, mission, spy.rank);
             if !matches!(
                 mission,
                 Mission::GainSources | Mission::Travel | Mission::Counterspy

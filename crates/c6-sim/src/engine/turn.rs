@@ -434,8 +434,14 @@ impl Simulator {
             }
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-            // 5. Per-city settlement (Production -> Growth -> Borders -> Loyalty -> Citizens -> Combat Restore).
+            // 5. Settle production, growth and citizen assignments before loyalty.
+            let mut rebellions = Vec::new();
             for (cid, opening) in cities.drain(..) {
+                let before = self
+                    .state
+                    .cities()
+                    .get(cid)
+                    .map(|c| (c.population, c.territory.len(), c.worked_plots.is_empty()));
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     let item = economy::settle_opening(
@@ -470,16 +476,36 @@ impl Simulator {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if player_kind != PlayerKind::FreeCities
-                    && diplomacy::loyalty::settle_city_loyalty(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        cid,
-                    )
-                    && let Some(new_owner) =
-                        lifecycle::ownership::rebel(&self.rules, self.stock_ids, &mut world, cid)
+                let yields =
+                    if completed.is_some()
+                        || before
+                            != world.state().cities().get(cid).map(|c| {
+                                (c.population, c.territory.len(), c.worked_plots.is_empty())
+                            })
+                    {
+                        economy::opening_yields(
+                            &mut modifiers::YieldBatch::new(&self.rules, world.state()),
+                            cid,
+                        )
+                    } else {
+                        opening
+                    };
+                if let Some(target) =
+                    diplomacy::loyalty::settle(&self.rules, &mut world, &self.runtime, cid, yields)
                 {
+                    rebellions.push((cid, target));
+                }
+            }
+            // Finish every city's pressure calculation before moving any borders.
+            for (cid, target) in rebellions {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(new_owner) = lifecycle::ownership::rebel(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    cid,
+                    target,
+                ) {
                     events.push(GameEvent::CityRebelled {
                         city: cid,
                         previous_owner: actor,
@@ -551,6 +577,7 @@ impl Simulator {
             }
         }
 
+        lifecycle::ownership::queue_accession(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);
     }
 }

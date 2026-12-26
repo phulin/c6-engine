@@ -193,6 +193,7 @@ pub enum RuleFlag {
     ProphetSite,
     DoubleNavalTraining,
     Martyr,
+    SkipFreeCity,
     ProtectReligiousTourism,
 }
 
@@ -200,9 +201,11 @@ impl RuleFlag {
     pub const fn target(self) -> TargetKind {
         use RuleFlag::*;
         match self {
-            SettlementDisabled | AutomaticTheme | ConvertNewCities | ProtectReligiousTourism => {
-                TargetKind::Player
-            }
+            SettlementDisabled
+            | AutomaticTheme
+            | ConvertNewCities
+            | SkipFreeCity
+            | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
             }
@@ -300,6 +303,7 @@ pub enum Predicate {
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,
     HomeContinent,
+    FoundedCoastalHomeContinent,
     InternationalRoute,
     DominantOverPlotOwner,
     AlliedRoute,

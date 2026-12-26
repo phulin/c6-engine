@@ -1,11 +1,14 @@
 //! Gathering Storm Loyalty pressure (9-tile population radius, amenities,
 //! Monument, garrison, Governors) and Governor assignments.
 
-use crate::economy;
-use crate::runtime::SimRuntime;
+use crate::{
+    economy,
+    modifiers::{EvalContext, YieldBatch, has_flag, sum_i32},
+    runtime::SimRuntime,
+};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{CompiledRules, GovernorKind};
-use c6_state::{GameState, WorldMut};
+use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
+use c6_state::{City, GameState, PlayerKind, WorldMut};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 
@@ -56,155 +59,325 @@ pub fn city_has_governor(state: &GameState, city_id: CityId) -> bool {
         .is_some_and(|p| p.governor_assignments.contains(&city_id))
 }
 
-/// Compute per-turn Loyalty delta for `city_id` (capped to [-20, +20]).
+const ONE: i32 = 256;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rebellion {
+    Free,
+    Join(PlayerId),
+}
+
+#[derive(Default)]
+struct Pressure {
+    domestic: i64,
+    foreign: i64,
+    works: i32,
+}
+
+impl Pressure {
+    // XP2 quantizes both the ratio and the linear interpolation to Q8.
+    fn delta(&self) -> i32 {
+        let (a, b) = (self.domestic, self.foreign);
+        let sign = (a - b).signum() as i32;
+        let smaller = a.min(b);
+        let ratio = if smaller == 0 {
+            3 * ONE
+        } else {
+            (a.max(b) * 256 / smaller).min(3 * 256) as i32
+        };
+        sign * ((ratio - ONE) / 2) * 20 - self.works
+    }
+}
+
+fn pressure(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    contributions: &mut [i64; 64],
+) -> Pressure {
+    let mut result = Pressure::default();
+    let owner = city.owner;
+    let geom = state.board().geometry();
+    for (id, source) in state.cities().iter() {
+        let dist = geom.distance(city.plot, source.plot);
+        if dist > LOYALTY_RADIUS + 1 {
+            continue;
+        }
+        let other = source.owner;
+        let Some(p) = state.players().get(other) else {
+            continue;
+        };
+        let foreign = other != owner;
+        if foreign
+            && (p.kind != PlayerKind::Major
+                || !p.alive
+                || !state.diplomacy().has_met(other, owner)
+                || city.identity.liberator == Some(other)
+                || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))
+        {
+            continue;
+        }
+        let mut ctx = EvalContext::for_player(other);
+        let rejected = city.identity.rejected.contains(other.index());
+        // Great Works contribute directly and include the outer ring where
+        // the citizen distance multiplier has already reached zero.
+        if foreign && !source.works.is_empty() && !source.identity.rejected.contains(other.index())
+        {
+            let works = source.works.len() as i32
+                * ONE
+                * sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Player,
+                    Channel::ForeignWorkPressure,
+                    &ctx,
+                );
+            result.works += works;
+            if !rejected {
+                contributions[other.index()] += i64::from(works);
+            }
+        }
+        if dist > LOYALTY_RADIUS || rejected {
+            continue;
+        }
+        let age = sum_i32(
+            rules,
+            state,
+            TargetKind::Player,
+            Channel::CitizenPressurePercent,
+            &ctx,
+        );
+        let strength = ONE + age * ONE / 100 + i32::from(p.capital == id) * ONE;
+        let mut raw = i64::from(strength) * i64::from(source.population);
+        if foreign {
+            ctx.plot = Some(city.plot);
+            let bonus = sum_i32(
+                rules,
+                state,
+                TargetKind::Player,
+                Channel::ForeignPressurePercent,
+                &ctx,
+            );
+            raw = raw * i64::from(100 + bonus) / 100;
+        }
+        let factor = (10 - dist) * 256 / 10;
+        raw = raw * i64::from(factor) / 256;
+        if foreign {
+            result.foreign += raw;
+            contributions[other.index()] += raw;
+        } else {
+            result.domestic += raw;
+        }
+    }
+    result
+}
+
+fn local(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    city: &City,
+    opening: economy::OpeningYields,
+) -> i32 {
+    let owner = city.owner;
+    let Some(p) = state.players().get(owner) else {
+        return 0;
+    };
+    let mut ctx = EvalContext::for_city(owner, city.id);
+    ctx.plot = Some(city.plot);
+    let mut points = sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::LoyaltyPerTurn,
+        &ctx,
+    );
+    if city_has_governor(state, city.id) {
+        points += 8;
+    }
+    if city.districts.iter().any(|&id| {
+        state.districts().get(id).is_some_and(|d| {
+            d.completed
+                && rules.district(d.kind).defensible
+                && runtime.units_at(d.plot).any(|uid| {
+                    state.units().get(uid).is_some_and(|u| {
+                        u.owner == owner
+                            && rules.unit(u.kind).domain != c6_rules::Domain::Air
+                            && rules.unit(u.kind).is_combat()
+                    })
+                })
+        })
+    }) {
+        if city.occupied {
+            points += 8;
+        }
+        points += sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::GarrisonLoyalty,
+            &ctx,
+        );
+    }
+    if p.kind == PlayerKind::FreeCities {
+        points += 10;
+    } else {
+        points += match opening.amenities {
+            5.. => 6,
+            3..=4 => 3,
+            ..=-3 => -6,
+            -2..=-1 => -3,
+            _ => 0,
+        };
+        if city.population >= 2 && opening.yields.food < i32::from(city.population) * 200 {
+            points -= 4;
+        }
+    }
+    if p.kind == PlayerKind::CityState {
+        let envoys = state
+            .players()
+            .iter()
+            .filter(|(_, v)| v.alive && v.kind == PlayerKind::Major)
+            .map(|(id, _)| state.diplomacy().get(id, owner).envoys_sent)
+            .max()
+            .unwrap_or(0);
+        points += 20 + 2 * i32::from(envoys);
+    }
+    if let Some((founded, majority)) = p.religion.zip(city.majority_religion()) {
+        points += if founded == majority { 3 } else { -3 };
+    }
+    let founder = city.original_owner;
+    let mut raw = points * ONE;
+    if founder != owner && state.players().get(founder).is_some_and(|p| p.alive) {
+        let against = state.diplomacy().get(owner, founder).grievances;
+        let offset = state.diplomacy().get(founder, owner).grievances;
+        // 0.025 is six Q8 ticks per net grievance.
+        raw -= (against - offset).saturating_mul(6).clamp(0, 10 * ONE);
+    }
+    raw
+}
+
+fn opening(rules: &CompiledRules, state: &GameState, city_id: CityId) -> economy::OpeningYields {
+    economy::opening_yields(&mut YieldBatch::new(rules, state), city_id)
+}
+
+pub fn loyalty_per_turn_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    city_id: CityId,
+) -> i32 {
+    let Some(c) = state.cities().get(city_id) else {
+        return 0;
+    };
+    pressure(rules, state, c, &mut [0; 64]).delta()
+        + local(rules, state, runtime, c, opening(rules, state, city_id))
+}
+
+/// Whole points for display. Settlement retains the fractional balance.
 pub fn loyalty_per_turn(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
     city_id: CityId,
 ) -> i16 {
-    let Some(city) = state.cities().get(city_id) else {
-        return 0;
-    };
-    let owner = city.owner;
-    let geom = state.board().geometry();
-
-    // Verified GS citizen pressure: `pop * (10 - dist) / 10`, capital gets +1.0 per citizen.
-    let mut own_pressure = 0.0f64;
-    let mut foreign_pressure = 0.0f64;
-    let mut work_pressure = 0;
-    for (other_id, other) in state.cities().iter() {
-        let dist = geom.distance(city.plot, other.plot);
-        if dist <= LOYALTY_RADIUS {
-            let is_cap = state
-                .players()
-                .get(other.owner)
-                .is_some_and(|p| p.capital == other_id);
-            let pct = crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::Player,
-                c6_rules::Channel::CitizenPressurePercent,
-                &crate::modifiers::EvalContext::for_player(other.owner),
-            );
-            // Capital pressure is an additional full point, independent of age.
-            let per_cit = 1.0 + pct as f64 / 100.0 + if is_cap { 1.0 } else { 0.0 };
-            let p = (other.population as f64) * per_cit * ((10 - dist) as f64) / 10.0;
-            if other.owner == owner {
-                own_pressure += p;
-            } else if state.diplomacy().get(owner, other.owner).alliance_kind
-                != Some(c6_rules::Alliance::Cultural)
-            {
-                let mut ctx = crate::modifiers::EvalContext::for_player(other.owner);
-                ctx.plot = Some(city.plot);
-                let bonus = crate::modifiers::sum_i32(
-                    rules,
-                    state,
-                    c6_rules::TargetKind::Player,
-                    c6_rules::Channel::ForeignPressurePercent,
-                    &ctx,
-                );
-                foreign_pressure += p * f64::from(100 + bonus) / 100.0;
-                if !other.works.is_empty() {
-                    let works = other
-                        .works
-                        .iter()
-                        .filter(|w| other.has_operating_building(w.slot.building))
-                        .count();
-                    work_pressure += works as i32
-                        * crate::modifiers::sum_i32(
-                            rules,
-                            state,
-                            c6_rules::TargetKind::Player,
-                            c6_rules::Channel::ForeignWorkPressure,
-                            &crate::modifiers::EvalContext::for_player(other.owner),
-                        );
-                }
-            }
-        }
-    }
-    let pressure_delta = if own_pressure <= 0.0 && foreign_pressure <= 0.0 {
-        0
-    } else if own_pressure <= 0.0 {
-        -20
-    } else if foreign_pressure <= 0.0 {
-        20
-    } else if own_pressure >= foreign_pressure {
-        let ratio = (own_pressure / foreign_pressure).clamp(1.0, 3.0);
-        ((10.0 * (ratio - 1.0)).round() as i32).clamp(0, 20)
-    } else {
-        let ratio = (foreign_pressure / own_pressure).clamp(1.0, 3.0);
-        -(((10.0 * (ratio - 1.0)).round() as i32).clamp(0, 20))
-    };
-
-    let mut delta = pressure_delta - work_pressure;
-
-    // Governor: +8 loyalty.
-    if city_has_governor(state, city_id) {
-        delta += 8;
-    }
-    delta += crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::City,
-        c6_rules::Channel::LoyaltyPerTurn,
-        &crate::modifiers::EvalContext::for_city(owner, city_id),
-    );
-    // Garrisoned friendly combat unit: +2 loyalty.
-    let garrisoned = runtime.units_at(city.plot).any(|uid| {
-        state.units().get(uid).is_some_and(|u| {
-            u.owner == owner
-                && rules.unit(u.kind).domain != c6_rules::Domain::Air
-                && rules.unit(u.kind).is_combat()
-        })
-    });
-    if garrisoned {
-        delta += 2 + crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::GarrisonLoyalty,
-            &crate::modifiers::EvalContext::for_city(owner, city_id),
-        );
-    }
-    // Amenities influence loyalty (+3/+6 happy/ecstatic, -3/-6 unhappy).
-    let net_amen = economy::city_net_amenities(rules, state, city_id);
-    if net_amen >= 5 {
-        delta += 6;
-    } else if net_amen >= 3 {
-        delta += 3;
-    } else if net_amen <= -3 {
-        delta -= 6;
-    } else if net_amen <= -1 {
-        delta -= 3;
-    }
-
-    delta.clamp(-20, 20) as i16
+    let raw = loyalty_per_turn_q8(rules, state, runtime, city_id);
+    ((raw + raw.signum() * 128) / ONE) as i16
 }
 
-/// Settle Loyalty for a single city; returns true if city reached 0 loyalty.
+fn winner(city: &City) -> Option<PlayerId> {
+    let mut best = 0;
+    let mut result = None;
+    for &(id, n) in &city.identity.accumulated {
+        if n > best {
+            best = n;
+            result = Some(id);
+        } else if n == best {
+            result = None;
+        }
+    }
+    result
+}
+
+pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
+    if n == 0 || c.identity.rejected.contains(id.index()) {
+        return;
+    }
+    if let Some((_, value)) = c.identity.accumulated.iter_mut().find(|(p, _)| *p == id) {
+        *value = (*value + n).max(0);
+    } else if n > 0 {
+        c.identity.accumulated.push((id, n));
+    }
+}
+
+pub(crate) fn settle(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    id: CityId,
+    opening: economy::OpeningYields,
+) -> Option<Rebellion> {
+    let state = world.state();
+    let city = state.cities().get(id)?;
+    let free = state.players().get(city.owner)?.kind == PlayerKind::FreeCities;
+    let mut totals = [0; 64];
+    let delta = pressure(rules, state, city, &mut totals).delta()
+        + local(rules, state, runtime, city, opening);
+    let floor = sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::LoyaltyFloor,
+        &EvalContext::for_city(city.owner, id),
+    )
+    .clamp(0, 100);
+    let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
+    if next != city.loyalty_q8() || free {
+        world.edit_city(id, |c| {
+            c.set_loyalty_q8(next);
+            if free {
+                for (i, &n) in totals.iter().enumerate() {
+                    if n != 0 {
+                        accumulate(c, PlayerId::new(i as u32), n);
+                    }
+                }
+            }
+        });
+    }
+    if next != 0 || delta == 0 {
+        return None;
+    }
+    let state = world.state();
+    if free {
+        return winner(state.cities().get(id)?).map(Rebellion::Join);
+    }
+    // Direct accessions use this turn's strongest source, in player order.
+    let mut most = 0;
+    let mut target = Rebellion::Free;
+    for (i, &v) in totals.iter().enumerate() {
+        if v > most {
+            most = v;
+            let pid = PlayerId::new(i as u32);
+            target = if has_flag(
+                rules,
+                state,
+                RuleFlag::SkipFreeCity,
+                &EvalContext::for_player(pid),
+            ) {
+                Rebellion::Join(pid)
+            } else {
+                Rebellion::Free
+            };
+        }
+    }
+    Some(target)
+}
+
 pub fn settle_city_loyalty(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &SimRuntime,
-    city_id: CityId,
+    id: CityId,
 ) -> bool {
-    let delta = loyalty_per_turn(rules, world.state(), runtime, city_id);
-    let Some(city) = world.state().cities().get(city_id) else {
-        return false;
-    };
-    let floor = crate::modifiers::sum_i32(
-        rules,
-        world.state(),
-        c6_rules::TargetKind::City,
-        c6_rules::Channel::LoyaltyFloor,
-        &crate::modifiers::EvalContext::for_city(city.owner, city_id),
-    )
-    .clamp(0, 100) as i16;
-    let mut zeroed = false;
-    world.edit_city(city_id, |c| {
-        c.loyalty = (c.loyalty + delta).clamp(floor, 100);
-        zeroed = c.loyalty == 0;
-    });
-    zeroed
+    let yields = opening(rules, world.state(), id);
+    settle(rules, world, runtime, id, yields).is_some()
 }

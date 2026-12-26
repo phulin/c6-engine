@@ -110,6 +110,7 @@ pub fn apply_found_city(
         culture_stored: 0,
         culture_border_count: 0,
         loyalty: 100,
+        identity: Default::default(),
         power_demand: 0,
         terrestrial_lasers: 0,
         power_supplied: 0,

@@ -1,0 +1,293 @@
+use super::*;
+use c6_sim::diplomacy::loyalty::{loyalty_per_turn_q8, settle_city_loyalty};
+
+fn delta(sim: &Simulator, id: CityId) -> i32 {
+    loyalty_per_turn_q8(sim.rules(), sim.state(), sim.runtime(), id)
+}
+
+#[test]
+fn pressure_requires_contact_and_interpolates_in_fixed_point() {
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, B, 6);
+        w.edit_city(other, |c| c.population = 2);
+        city
+    });
+    assert_eq!(delta(&sim, city), 20 * 256);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(A, B);
+    // Four remote citizens at distance four exert 4 * 153 ticks against
+    // 512 local ticks. The ratio is 306 and the interpolation factor is 25.
+    assert_eq!(
+        loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), city),
+        -500
+    );
+    w.edit_city(city, |c| c.loyalty = 2);
+    assert!(!settle_city_loyalty(
+        sim.rules(),
+        &mut w,
+        sim.runtime(),
+        city
+    ));
+    let mut saved: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    assert_eq!(saved.cities().get(city).unwrap().loyalty_q8(), 12);
+    assert!(settle_city_loyalty(
+        sim.rules(),
+        &mut saved.world_mut(&mut log),
+        sim.runtime(),
+        city
+    ));
+}
+
+#[test]
+fn garrisons_only_add_granted_bonuses_and_the_cap_is_on_population() {
+    for (policy, occupation, bonus) in [
+        (None, false, 0),
+        (Some("limitanei"), false, 2),
+        (Some("martial_law"), true, 12),
+    ] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 18);
+            spawn(w, A, stock_rules().1.warrior, 2);
+            w.edit_city(city, |c| c.occupied = occupation);
+            if let Some(key) = policy {
+                let kind = stock_rules()
+                    .0
+                    .policies
+                    .iter()
+                    .find(|p| p.key == key)
+                    .unwrap()
+                    .kind;
+                w.player_mut(A).unwrap().active_policies.push(kind);
+            }
+            city
+        });
+        assert_eq!(delta(&sim, city), (20 + bonus) * 256, "{policy:?}");
+    }
+}
+
+#[test]
+fn city_state_uses_the_highest_envoy_count() {
+    let (sim, city) = scenario(
+        &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+        |w| {
+            let city = found(w, A, 2);
+            found(w, B, 13);
+            found(w, C, 19);
+            w.add_envoys(B, A, 3);
+            w.add_envoys(C, A, 5);
+            city
+        },
+    );
+    assert_eq!(delta(&sim, city), 50 * 256);
+}
+
+const D: PlayerId = PlayerId::new(3);
+fn accession(previous: i64) -> (Simulator, CityId) {
+    let (mut sim, city) = scenario(
+        &[
+            PlayerKind::CityState,
+            PlayerKind::FreeCities,
+            PlayerKind::Major,
+            PlayerKind::Major,
+        ],
+        |w| {
+            found(w, A, 21);
+            let city = found(w, B, 10);
+            for (owner, x) in [(C, 6), (D, 14)] {
+                let other = found(w, owner, x);
+                w.edit_city(other, |c| c.population = 10);
+                w.set_met(B, owner);
+            }
+            w.edit_city(city, |c| {
+                c.loyalty = 1;
+                if previous > 0 {
+                    c.identity.accumulated.push((C, previous));
+                }
+            });
+            city
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    (sim, city)
+}
+
+#[test]
+fn tied_free_city_stays_independent_and_accumulates_both_identities() {
+    let (sim, city) = accession(0);
+    let c = sim.state().cities().get(city).unwrap();
+    assert_eq!(c.owner, B);
+    assert_eq!(c.loyalty_q8(), 0);
+    assert_eq!(c.identity.accumulated, [(C, 3060), (D, 3060)]);
+    assert!(sim.state().pending_capture().is_none());
+}
+
+#[test]
+fn one_tick_breaks_a_tie_and_rejecting_preserves_other_influence() {
+    let (sim, city) = accession(1);
+    assert_eq!(sim.state().active_player(), C);
+    assert_eq!(sim.state().cities().get(city).unwrap().owner, C);
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(
+        view.legal_dispositions(city).collect::<Vec<_>>(),
+        [Choice::Keep, Choice::Reject]
+    );
+    let mut branch = Simulator::from_snapshot(
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    branch
+        .execute(
+            C,
+            Command::ResolveCapture {
+                city,
+                disposition: Choice::Reject,
+            },
+        )
+        .unwrap();
+    let c = branch.state().cities().get(city).unwrap();
+    assert_eq!(c.owner, B);
+    assert_eq!(c.loyalty_q8(), 100 * 256);
+    assert!(c.identity.rejected.contains(C.index()));
+    assert_eq!(c.identity.accumulated, [(D, 3060)]);
+    assert!(branch.state().pending_capture().is_none());
+}
+
+#[test]
+fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
+    let (mut sim, cities) = scenario(
+        &[
+            PlayerKind::CityState,
+            PlayerKind::Major,
+            PlayerKind::Major,
+            PlayerKind::Major,
+        ],
+        |w| {
+            found(w, A, 21);
+            let cities = [found(w, B, 6), found(w, B, 14)];
+            w.player_mut(C).unwrap().leader = Some(c6_rules::Leader::EleanorFrance);
+            let rival = found(w, C, 10);
+            w.edit_city(rival, |c| c.population = 30);
+            w.set_met(B, C);
+            found(w, D, 2);
+            for id in cities {
+                w.edit_city(id, |c| c.loyalty = 1);
+            }
+            cities
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().players().slot_count(), 4);
+    assert_eq!(sim.state().active_player(), C);
+    for city in cities {
+        assert_eq!(sim.state().pending_capture().unwrap().city, city);
+        sim.execute(
+            C,
+            Command::ResolveCapture {
+                city,
+                disposition: Choice::Keep,
+            },
+        )
+        .unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(c.owner, C);
+        assert!(!c.occupied);
+        assert!(c.identity.rebelled_from.is_none());
+    }
+    assert!(sim.state().pending_capture().is_none());
+}
+
+#[test]
+fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 18);
+        w.edit_city(city, |c| c.original_owner = B);
+        city
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
+    let baseline = raw(w.state());
+    w.add_grievances(A, B, 123);
+    w.add_grievances(B, A, 100);
+    assert_eq!(raw(w.state()), baseline - 23 * 6);
+    w.add_grievances(A, B, 600);
+    assert_eq!(raw(w.state()), baseline - 10 * 256);
+    w.add_grievances(B, A, 800);
+    assert_eq!(raw(w.state()), baseline);
+}
+
+#[test]
+fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
+    for (continent, coastal, founder, protected) in [
+        (1, true, A, true),
+        (2, true, A, false),
+        (1, false, A, false),
+        (1, true, B, false),
+    ] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Dido);
+            w.set_continent(plot(2), 1);
+            w.set_continent(plot(10), continent);
+            if coastal {
+                w.set_terrain(plot(11), Terrain::Coast, false);
+            }
+            found(w, A, 2);
+            let city = found(w, A, 10);
+            let other = found(w, B, 14);
+            w.edit_city(other, |c| c.population = 30);
+            w.set_met(A, B);
+            w.edit_city(city, |c| {
+                c.original_owner = founder;
+                c.loyalty = 1;
+            });
+            city
+        });
+        let mut state = sim.snapshot();
+        let rebel = settle_city_loyalty(
+            sim.rules(),
+            &mut state.world_mut(&mut DeltaLog::new()),
+            sim.runtime(),
+            city,
+        );
+        assert_eq!(rebel, !protected);
+        assert_eq!(
+            state.cities().get(city).unwrap().loyalty_q8(),
+            if protected { 100 * 256 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty() {
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 18);
+        w.player_mut(A).unwrap().religion = Some(c6_core::ReligionId::new(0));
+        city
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
+    let baseline = raw(w.state());
+    for (id, change) in [(0, 3), (1, -3)] {
+        w.edit_city(city, |c| {
+            c.religion_pressure = vec![(c6_core::ReligionId::new(id), 100)]
+        });
+        assert_eq!(raw(w.state()), baseline + change * 256);
+    }
+    w.edit_city(city, |c| {
+        c.religion_pressure.clear();
+        c.population = 2;
+        c.worked_plots.clear();
+    });
+    assert!(economy::city_yields(sim.rules(), w.state(), city).food < 400);
+    assert_eq!(raw(w.state()), baseline - 4 * 256);
+}

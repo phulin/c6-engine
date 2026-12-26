@@ -421,9 +421,12 @@ impl<'a> PlayerView<'a> {
         city: CityId,
     ) -> impl Iterator<Item = c6_sim::CaptureDisposition> + '_ {
         use c6_sim::CaptureDisposition::*;
-        [Keep, Raze, Liberate].into_iter().filter(move |&choice| {
-            lifecycle::ownership::validate_disposition(self.state, self.actor, city, choice).is_ok()
-        })
+        [Keep, Raze, Liberate, Reject]
+            .into_iter()
+            .filter(move |&choice| {
+                lifecycle::ownership::validate_disposition(self.state, self.actor, city, choice)
+                    .is_ok()
+            })
     }
 
     /// Current expedition travel in light-years per activation.

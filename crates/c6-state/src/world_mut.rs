@@ -392,6 +392,7 @@ impl<'a> WorldMut<'a> {
             }
             if p.original_capital.is_none() {
                 p.original_capital = id;
+                p.home_continent = Some(self.state.board.continent(plot));
             }
         }
         self.deltas.push(Delta::CityFounded { id, owner, plot });
@@ -502,6 +503,9 @@ impl<'a> WorldMut<'a> {
             let old = city.owner;
             if old != new_owner {
                 city.owner_before_occupation = None;
+                city.identity.liberator = None;
+                city.identity.fraction_q8 = 0;
+                city.identity.rebelled_from = None;
                 city.occupied = false;
             }
             city.owner = new_owner;

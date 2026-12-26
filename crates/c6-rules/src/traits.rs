@@ -135,6 +135,7 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             ModifierDef::grant(AnnexTradePlot(3), Always),
         ],
         C::Scotland => vec![local(HappyCity, 5, 5, 0)],
+        C::Phoenicia => vec![city(LoyaltyFloor, FoundedCoastalHomeContinent, 100)],
         C::Zulu => vec![city(GarrisonLoyalty, Always, 3)],
         C::Canada => vec![
             plot(
@@ -283,7 +284,10 @@ pub(crate) fn populate(def: &mut LeaderDef, ids: StockIds) {
             combat(Levied, 5),
             effect(Unit, MovementAllowance, Levied, Add(2)),
         ],
-        Leader::EleanorEngland | Leader::EleanorFrance => vec![player(ForeignWorkPressure, 1)],
+        Leader::EleanorEngland | Leader::EleanorFrance => vec![
+            player(ForeignWorkPressure, 1),
+            crate::ModifierDef::flag(crate::RuleFlag::SkipFreeCity, Always),
+        ],
         Leader::Kristina => vec![crate::ModifierDef::flag(
             crate::RuleFlag::AutomaticTheme,
             Always,

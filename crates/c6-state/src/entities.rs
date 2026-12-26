@@ -148,6 +148,8 @@ pub struct Player {
     pub alive: bool,
     pub capital: CityId,
     pub original_capital: CityId,
+    #[serde(default)]
+    pub home_continent: Option<u8>,
     /// Gold treasury in hundredths (`1.00 gold == 100`).
     pub gold: i64,
     #[serde(default)]
@@ -250,6 +252,7 @@ impl Player {
             alive: true,
             capital: CityId::NONE,
             original_capital: CityId::NONE,
+            home_continent: None,
             gold: 0,
             bankruptcy_amenities: 0,
             arsenal: Arsenal::default(),
@@ -332,6 +335,17 @@ impl Player {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct CityIdentity {
+    pub fraction_q8: u8,
+    pub liberator: Option<PlayerId>,
+    /// Major civilizations' cumulative influence during independence.
+    pub accumulated: Vec<(PlayerId, i64)>,
+    pub rejected: BitMask64,
+    /// A cultural accession awaits the recipient's decision.
+    pub rebelled_from: Option<PlayerId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -356,6 +370,8 @@ pub struct City {
     pub culture_border_count: u16,
     /// Loyalty `0..=100`.
     pub loyalty: i16,
+    #[serde(default)]
+    pub identity: CityIdentity,
     #[serde(default)]
     pub power_demand: u16,
     #[serde(default)]
@@ -388,6 +404,16 @@ pub struct City {
 }
 
 impl City {
+    pub fn loyalty_q8(&self) -> i32 {
+        i32::from(self.loyalty) * 256 + i32::from(self.identity.fraction_q8)
+    }
+
+    pub fn set_loyalty_q8(&mut self, value: i32) {
+        let value = value.clamp(0, 100 * 256);
+        self.loyalty = (value / 256) as i16;
+        self.identity.fraction_q8 = (value % 256) as u8;
+    }
+
     /// Estimate followers by the religion's share of accumulated pressure.
     pub fn followers(&self, religion: ReligionId) -> u16 {
         let total: i64 = self

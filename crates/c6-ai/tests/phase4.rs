@@ -207,6 +207,7 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
             let big = found(w, C, 10);
+            w.set_met(B, C);
             found(w, PlayerId::new(3), 2);
             w.edit_city(big, |c| c.population = 30);
             for city in cities {
@@ -606,6 +607,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     let (sim, city) = scenario(&[PlayerKind::Major; 3], |w| {
         let city = found(w, A, 2);
         let rival = found(w, B, 7);
+        w.set_met(A, B);
         w.edit_city(rival, |c| c.population = 2);
         found(w, C, 20);
         city
@@ -1029,3 +1031,6 @@ mod transfers;
 
 #[path = "phase4/dominance.rs"]
 mod dominance;
+
+#[path = "phase4/loyalty.rs"]
+mod loyalty;

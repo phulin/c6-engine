@@ -137,7 +137,13 @@ impl Simulator {
             }
             Plan::ResolveCapture(city, disposition) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                lifecycle::ownership::resolve(&self.rules, &mut world, city, disposition);
+                lifecycle::ownership::resolve(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    city,
+                    disposition,
+                );
                 events.push(GameEvent::CaptureResolved {
                     city,
                     disposition,
