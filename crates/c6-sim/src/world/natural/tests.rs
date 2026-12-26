@@ -133,3 +133,63 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
         }
     }
 }
+
+#[test]
+fn dlc_rotations_and_terrain_restrictions_include_secondary_tiles() {
+    use Direction::*;
+    let p = PlotId::new(24 * 7 + 23);
+    let mut s = field(Terrain::Grassland);
+    let [_, e, se, sw, _, _] = s.board().geometry().neighbors_raw(p);
+    assert_eq!(footprint(&s, p, "Paititi", &[]), Some(vec![p, se, sw]));
+    assert_eq!(footprint(&s, p, "Fountain of Youth", &[]), Some(vec![p]));
+    let mut log = DeltaLog::new();
+    for q in [sw, se] {
+        s.world_mut(&mut log).set_terrain(q, Terrain::Coast, false);
+    }
+    assert_eq!(footprint(&s, p, "Giant's Causeway", &[]), Some(vec![p, sw]));
+    assert!(footprint(&s, p, "Paititi", &[]).is_none());
+    let mut s = field(Terrain::Tundra);
+    assert_eq!(footprint(&s, p, "Eyjafjallajökull", &[]), Some(vec![p, e]));
+    s.world_mut(&mut log)
+        .set_terrain(e, Terrain::Grassland, false);
+    assert!(footprint(&s, p, "Eyjafjallajökull", &[]).is_none());
+    let mut s = field(Terrain::Desert);
+    assert!(footprint(&s, p, "Uluru", &[]).is_some());
+    s.world_mut(&mut log).set_terrain(e, Terrain::Plains, true);
+    assert!(footprint(&s, p, "Uluru", &[]).is_none());
+    let mut s = field(Terrain::Ocean);
+    assert_eq!(footprint(&s, p, "Bermuda Triangle", &[]).unwrap().len(), 3);
+    s.world_mut(&mut log).set_terrain(e, Terrain::Coast, false);
+    assert!(footprint(&s, p, "Bermuda Triangle", &[]).is_none());
+    let mut s = field(Terrain::Plains);
+    for (q, d) in [(se, SouthEast), (sw, SouthEast), (sw, SouthWest)] {
+        let water = s.board().geometry().neighbor(q, d).unwrap();
+        s.world_mut(&mut log)
+            .set_terrain(water, Terrain::Coast, false);
+    }
+    assert_eq!(footprint(&s, p, "Lysefjord", &[]), Some(vec![p, se, sw]));
+}
+
+#[test]
+fn collection_order_preserves_board_ids_and_ha_long_bay_allows_river_mouths() {
+    let mut order: Vec<_> = SITES.iter().enumerate().collect();
+    order.sort_by_key(|(_, (_, s))| s.order);
+    assert_eq!(
+        order.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
+        [
+            5, 6, 7, 8, 3, 9, 0, 10, 11, 12, 4, 13, 33, 26, 27, 28, 29, 14, 15, 16, 1, 17, 18, 19,
+            20, 21, 22, 23, 24, 2, 25, 30, 31, 32
+        ]
+    );
+    let mut s = field(Terrain::Grassland);
+    let p = PlotId::new(24 * 7 + 8);
+    let e = s.board().geometry().neighbor(p, Direction::East).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for q in [p, e] {
+        w.set_terrain(q, Terrain::Coast, false);
+    }
+    w.set_river(PlotId::new(p.index() as u32 - 1), Direction::West);
+    assert!(footprint(&s, p, "Great Barrier Reef", &[]).is_none());
+    assert_eq!(footprint(&s, p, "Hạ Long Bay", &[]), Some(vec![p, e]));
+}

@@ -90,6 +90,8 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
                     | Footprint::Fjord
                     | Footprint::Line
                     | Footprint::Elbow
+                    | Footprint::Causeway
+                    | Footprint::Paititi
             ) {
                 for d in Direction::ALL {
                     let b = w.state().board();

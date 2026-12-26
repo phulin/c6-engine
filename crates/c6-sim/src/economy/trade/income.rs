@@ -57,6 +57,17 @@ pub(super) fn origin_yields(
         }
     }
     let (path_income, transport_gold_q8) = transport(rules, state, orig, path, total.gold);
+    // The origin city modifier is paid once, after path efficiency.
+    if !domestic {
+        let gold = orig
+            .territory
+            .iter()
+            .filter_map(|&p| state.board().landmark(p))
+            .map(|s| s.international_gold)
+            .max()
+            .unwrap_or_default();
+        total.gold += i32::from(gold) * 100;
+    }
     let sum = total
         + path_income
         + route_modifiers(rules, state, orig, dest, Channel::TradeSent)

@@ -63,11 +63,11 @@ fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Op
 
 #[test]
 fn first_time_and_temperature_weights_round_in_stock_order() {
-    assert_eq!(EVENTS[0].weight(Intensity::Moderate, true, 0.0), 26);
-    assert_eq!(EVENTS[1].weight(Intensity::Moderate, true, 1.5), 24);
-    assert_eq!(EVENTS[1].weight(Intensity::Moderate, false, 1.5), 19);
-    assert_eq!(EVENTS[2].weight(Intensity::Minimal, true, 3.0), 0);
-    assert_eq!(EVENTS[8].weight(Intensity::Hyperreal, true, 3.0), 78);
+    assert_eq!(EVENTS[2].weight(Intensity::Moderate, true, 0.0), 26);
+    assert_eq!(EVENTS[3].weight(Intensity::Moderate, true, 1.5), 24);
+    assert_eq!(EVENTS[3].weight(Intensity::Moderate, false, 1.5), 19);
+    assert_eq!(EVENTS[4].weight(Intensity::Minimal, true, 3.0), 0);
+    assert_eq!(EVENTS[10].weight(Intensity::Hyperreal, true, 3.0), 78);
 }
 
 #[test]
@@ -371,3 +371,35 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
 
 #[path = "reactors.rs"]
 mod reactors;
+
+#[test]
+fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
+    let (r, ids) = stock_rules();
+    let (mut sim, units) = prepared(|w, _| {
+        let k = r
+            .natural_wonders
+            .iter()
+            .position(|k| k.eruption == Some(Source::Eyjafjallajokull))
+            .unwrap();
+        for x in [7, 8] {
+            w.set_terrain(plot(x), Terrain::Tundra, false);
+            w.set_natural_wonder(plot(x), NaturalWonderKind::new(k as u16));
+            w.set_feature(plot(x), Feature::Volcano);
+        }
+        [6, 9].map(|x| spawn(w, A, ids.warrior, x))
+    });
+    assert_eq!(sim.state().climate().disasters.volcanoes.len(), 1);
+    let d = roll_round(&mut sim, |rng| rng.below(2000) == 0).unwrap();
+    assert_eq!(
+        (d.source, d.plot, d.severity),
+        (Source::Eyjafjallajokull, plot(7), Severity::Major)
+    );
+    for u in units {
+        assert!((40..=60).contains(&sim.state().units().get(u).unwrap().hp));
+    }
+    assert_eq!(
+        sim.state().climate().disasters.volcanoes[0].eruptions,
+        [0, 1, 0]
+    );
+    assert!(d.fertility_added > 0);
+}

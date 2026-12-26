@@ -274,6 +274,9 @@ impl Query<'_> {
         dir: usize,
     ) {
         let a = label.at;
+        if label.parent != NONE && self.nav.tile(a.plot).no_transit() {
+            return;
+        }
         // Every arrival has a fixed surface on this tile. Skip backward
         // edges before decoding terrain if even a minimum step cannot improve
         // the existing exit-free arrival, now or after a refill.

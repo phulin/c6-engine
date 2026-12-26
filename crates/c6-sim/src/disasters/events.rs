@@ -233,15 +233,14 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
     let sites = &s.climate().disasters;
     let b = s.board();
     let river = (event.source == Source::River).then(|| sites.rivers[c.site].id);
-    let (plot, targets) = if river.is_some() {
+    let (plot, targets, split) = if river.is_some() {
         let plots: Vec<_> = floodplains(s, &sites.rivers[c.site]).collect();
-        (plots[0], plots)
+        (plots[0], plots, 0)
     } else {
         let p = sites.volcanoes[c.site].plot;
-        (
-            p,
+        let ring = |center| {
             b.geometry()
-                .neighbors_raw(p)
+                .neighbors_raw(center)
                 .into_iter()
                 .filter_map(PlotId::into_option)
                 .filter(|&n| {
@@ -256,8 +255,22 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
                                 | Feature::Lake
                         )
                 })
-                .collect(),
-        )
+        };
+        let mut plots: Vec<_> = ring(p).collect();
+        let split = plots.len();
+        if let Some(k) = b.natural_wonder(p) {
+            for q in b
+                .geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .filter(|&q| b.natural_wonder(q) == Some(k))
+            {
+                // Both rims affect shared neighbors independently.
+                plots.extend(ring(q));
+            }
+        }
+        (p, plots, split)
     };
     let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);
     record.river = river;
@@ -283,12 +296,21 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
                 }
             }
         }
-        damage::resolve(r, w, event, &targets, &mut record);
+        if river.is_some() {
+            damage::resolve(r, w, event, &targets, &mut record);
+        } else {
+            for ring in [&targets[..split], &targets[split..]] {
+                if !ring.is_empty() {
+                    damage::resolve(r, w, event, ring, &mut record);
+                }
+            }
+        }
     }
     record.fertility_added = if river.is_some() {
         flood_yields(w, event, &targets, record.mitigated) as i32
     } else {
-        eruption_yields(w, event, &targets) as i32
+        (eruption_yields(w, event, &targets[..split])
+            + eruption_yields(w, event, &targets[split..])) as i32
     };
     let mut cities = Vec::new();
     for p in targets {

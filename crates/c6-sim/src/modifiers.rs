@@ -185,7 +185,7 @@ pub(crate) fn movement_bonuses(
     let channel = Channel::MovementAllowance;
     let leader = state.players().get(u.owner).and_then(|p| p.leader);
     let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
-    let mut total = [0i32; 3];
+    let mut total = [state.unit_grants(u.id).training.movement(); 3];
     let shared = rules
         .modifiers
         .candidates(target, channel, Some(&u.promotions));
@@ -273,11 +273,14 @@ pub fn unit_bonus(
     u: &c6_state::Unit,
     channel: Channel,
 ) -> i32 {
-    let training = if channel == Channel::ExperiencePercent {
-        let grants = state.unit_grants(u.id);
-        grants.experience_percent + grants.training.xp_bonus()
-    } else {
-        0
+    let training = match channel {
+        Channel::ExperiencePercent => {
+            let grants = state.unit_grants(u.id);
+            grants.experience_percent + grants.training.xp_bonus()
+        }
+        Channel::MovementAllowance => state.unit_grants(u.id).training.movement(),
+        Channel::Healing => state.unit_grants(u.id).training.healing(),
+        _ => 0,
     };
     if !rules.modifiers.may_modify_unit(channel, &u.promotions)
         && rules

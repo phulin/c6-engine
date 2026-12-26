@@ -1,4 +1,4 @@
-//! Base, Rise and Fall and Gathering Storm natural features. Feature selection
+//! XP2 and installed DLC natural features. Feature selection
 //! uses collection order. Board identity keeps its original five indices.
 use crate::{Feature, Terrain, disasters::Source};
 use c6_core::{NaturalWonderKind, Yields};
@@ -15,14 +15,16 @@ pub enum Footprint {
     Fjord,
     Elbow,
     Line,
+    Causeway,
+    Paititi,
 }
 impl Footprint {
     pub const fn tiles(self) -> usize {
         use Footprint::*;
         match self {
             Single => 1,
-            Pair | EastPair | Dover => 2,
-            Triangle | Fjord | Line => 3,
+            Pair | EastPair | Dover | Causeway => 2,
+            Triangle | Fjord | Line | Paititi => 3,
             Parallelogram | Elbow => 4,
         }
     }
@@ -54,6 +56,10 @@ impl WonderTerrain {
 pub struct Landmark {
     pub order: u8,
     pub adjacent_training: Option<crate::training::Training>,
+    pub entry_training: Option<crate::training::Training>,
+    pub teleport: bool,
+    pub international_gold: u8,
+    pub adjacent_terrain: WonderTerrain,
     pub healing: u8,
     pub era_yields: Option<(crate::Era, Yields)>,
     pub person_points: Option<[(crate::GreatPersonClass, u8); 2]>,
@@ -62,6 +68,7 @@ pub struct Landmark {
     pub shape: Footprint,
     pub valid: WonderTerrain,
     pub coast: CoastRule,
+    pub no_river: bool,
     pub adjacent_land: bool,
     pub adjacent_feature: Option<Feature>,
     pub excluded: WonderTerrain,
@@ -101,6 +108,10 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
     Landmark {
         order,
         adjacent_training: None,
+        entry_training: None,
+        teleport: false,
+        international_gold: 0,
+        adjacent_terrain: WonderTerrain(0),
         healing: 0,
         era_yields: None,
         person_points: None,
@@ -109,6 +120,7 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
         shape,
         valid: WonderTerrain(valid),
         coast: Inland,
+        no_river: true,
         adjacent_land: false,
         adjacent_feature: None,
         excluded: WonderTerrain(0),
@@ -129,7 +141,9 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
     }
 }
 
-pub const SITES: [(&str, Landmark); 26] = [
+// Keep board IDs stable. Before XP1/XP2, the reverse references load
+// Indonesia (1F), Vikings (2F) and Australia (E3) in mod ID order.
+pub const SITES: [(&str, Landmark); 34] = [
     (
         "Mount Kilimanjaro",
         Landmark {
@@ -149,7 +163,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             sight: 2,
             adjacent_land: true,
             adjacent: Yields::whole(0, 0, 0, 0, 1, 0),
-            ..site(15, Single, (G | P) << 16)
+            ..site(20, Single, (G | P) << 16)
         },
     ),
     (
@@ -161,7 +175,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             adjacent_land: true,
             adjacent: Yields::whole(0, 1, 0, 0, 0, 0),
             eruption: Some(Source::Vesuvius),
-            ..site(24, Single, (G | P) << 16)
+            ..site(29, Single, (G | P) << 16)
         },
     ),
     (
@@ -282,15 +296,15 @@ pub const SITES: [(&str, Landmark); 26] = [
             impassable: true,
             sight: 1,
             adjacent: Yields::whole(0, 0, 1, 0, 0, 2),
-            ..site(12, Single, hills(D))
+            ..site(17, Single, hills(D))
         },
     ),
     (
         "Eye of the Sahara",
         Landmark {
             era_yields: Some((crate::Era::Atomic, Yields::whole(0, 1, 0, 3, 0, 0))),
-            yields: Yields::whole(0, 1, 0, 0, 0, 0),
-            ..site(13, Triangle, hills(D))
+            yields: Yields::whole(0, 2, 0, 1, 0, 0),
+            ..site(18, Triangle, hills(D))
         },
     ),
     (
@@ -298,7 +312,7 @@ pub const SITES: [(&str, Landmark); 26] = [
         Landmark {
             lake: true,
             yields: Yields::whole(0, 1, 2, 0, 2, 0),
-            ..site(14, Pair, G | P)
+            ..site(19, Pair, G | P)
         },
     ),
     (
@@ -307,7 +321,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             impassable: true,
             sight: 2,
             adjacent: Yields::whole(0, 0, 0, 1, 0, 1),
-            ..site(16, Elbow, any(G | P))
+            ..site(21, Elbow, any(G | P))
         },
     ),
     (
@@ -316,7 +330,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             defense: -2,
             surcharge: 1,
             yields: Yields::whole(1, 1, 0, 0, 0, 2),
-            ..site(17, Parallelogram, hills(T))
+            ..site(22, Parallelogram, hills(T))
         },
     ),
     (
@@ -328,7 +342,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             ]),
             impassable: true,
             sight: 2,
-            ..site(18, Line, M)
+            ..site(23, Line, M)
         },
     ),
     (
@@ -338,7 +352,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             surcharge: 1,
             sight: 1,
             yields: Yields::whole(1, 2, 0, 1, 0, 0),
-            ..site(19, Parallelogram, any(G | P))
+            ..site(24, Parallelogram, any(G | P))
         },
     ),
     (
@@ -347,7 +361,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             impassable: true,
             sight: 2,
             adjacent: Yields::whole(0, 1, 0, 0, 0, 1),
-            ..site(20, Single, hills(G | P | D | T))
+            ..site(25, Single, hills(G | P | D | T))
         },
     ),
     (
@@ -357,7 +371,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             surcharge: 1,
             sight: 1,
             yields: Yields::whole(0, 1, 0, 0, 3, 0),
-            ..site(21, Triangle, any(P))
+            ..site(26, Triangle, any(P))
         },
     ),
     (
@@ -367,7 +381,7 @@ pub const SITES: [(&str, Landmark); 26] = [
             impassable: true,
             fresh: true,
             adjacent_feature: Some(Feature::Rainforest),
-            ..site(22, Single, hills(G | P))
+            ..site(27, Single, hills(G | P))
         },
     ),
     (
@@ -377,14 +391,99 @@ pub const SITES: [(&str, Landmark); 26] = [
             impassable: true,
             sight: 1,
             fresh: true,
-            ..site(23, Pair, hills(G | P | D))
+            ..site(28, Pair, hills(G | P | D))
         },
     ),
     (
         "White Desert",
         Landmark {
             yields: Yields::whole(0, 0, 4, 1, 1, 0),
-            ..site(25, Parallelogram, any(D))
+            ..site(30, Parallelogram, any(D))
+        },
+    ),
+    (
+        "Eyjafjallajökull",
+        Landmark {
+            impassable: true,
+            sight: 2,
+            adjacent_terrain: WonderTerrain(hills(T | S)),
+            adjacent: Yields::whole(1, 0, 0, 0, 1, 0),
+            eruption: Some(Source::Eyjafjallajokull),
+            ..site(13, EastPair, hills(T | S))
+        },
+    ),
+    (
+        "Lysefjord",
+        Landmark {
+            coast: Any,
+            impassable: true,
+            sight: 1,
+            clear_neighbors: true,
+            adjacent_training: Some(crate::training::Training::Lysefjord),
+            adjacent: Yields::whole(0, 1, 0, 0, 0, 0),
+            ..site(14, Fjord, hills(T | P))
+        },
+    ),
+    (
+        "Giant's Causeway",
+        Landmark {
+            coast: Any,
+            impassable: true,
+            adjacent_training: Some(crate::training::Training::SpearOfFionn),
+            adjacent: Yields::whole(0, 0, 0, 0, 1, 0),
+            ..site(15, Causeway, G | P | C)
+        },
+    ),
+    (
+        "Uluru",
+        Landmark {
+            impassable: true,
+            sight: 1,
+            appeal: 4,
+            excluded: WonderTerrain(M | hills(G | P | T | S)),
+            adjacent: Yields::whole(0, 0, 0, 0, 2, 2),
+            ..site(16, Single, hills(D))
+        },
+    ),
+    (
+        "Bermuda Triangle",
+        Landmark {
+            avoid_ice: true,
+            excluded: WonderTerrain(C),
+            teleport: true,
+            entry_training: Some(crate::training::Training::MysteriousCurrents),
+            adjacent: Yields::whole(0, 0, 0, 5, 0, 0),
+            ..site(31, Triangle, 1 << Terrain::Ocean as u8)
+        },
+    ),
+    (
+        "Fountain of Youth",
+        Landmark {
+            fresh: true,
+            entry_training: Some(crate::training::Training::WaterOfLife),
+            yields: Yields::whole(0, 0, 0, 4, 0, 4),
+            ..site(32, Single, hills(G | P | D))
+        },
+    ),
+    (
+        "Paititi",
+        Landmark {
+            impassable: true,
+            international_gold: 4,
+            adjacent: Yields::whole(0, 0, 3, 0, 2, 0),
+            ..site(33, Paititi, hills(G | P | D))
+        },
+    ),
+    (
+        "Hạ Long Bay",
+        Landmark {
+            no_river: false,
+            coast: Any,
+            avoid_ice: true,
+            land_distance: Some((1, 1)),
+            defense: 15,
+            yields: Yields::whole(3, 1, 0, 0, 1, 0),
+            ..site(12, Pair, C)
         },
     ),
 ];

@@ -11,6 +11,14 @@ impl Simulator {
         let b = self.state.board();
         let current = self.state.unit_grants(id).training;
         let mut next = current;
+        let site = b.landmark(plot);
+        if let Some(grant) = site.and_then(|s| s.entry_training)
+            && grant.accepts(def)
+        {
+            next.insert(grant);
+        }
+        let teleport = site.is_some_and(|s| s.teleport);
+        let earns_xp = def.earns_experience();
         for n in b
             .geometry()
             .neighbors_raw(plot)
@@ -24,9 +32,16 @@ impl Simulator {
             }
         }
         if next != current {
-            self.state
-                .world_mut(&mut self.deltas)
-                .edit_unit_grants(id, |g| g.training = next);
+            use c6_rules::training::Training::Lysefjord;
+            let mut w = self.state.world_mut(&mut self.deltas);
+            w.edit_unit_grants(id, |g| g.training = next);
+            if earns_xp && next.has(Lysefjord) && !current.has(Lysefjord) {
+                w.edit_unit(id, |u| u.xp = u.xp.max(u.xp_for_next_level()));
+            }
+        }
+        if teleport {
+            let mut w = self.state.world_mut(&mut self.deltas);
+            crate::movement::placement::teleport(&self.rules, &mut w, id, plot);
         }
     }
     pub(super) fn initial_training(&mut self) {
@@ -38,8 +53,10 @@ impl Simulator {
         }
     }
     pub(super) fn arrival_training(&mut self) {
-        for i in 0..self.deltas.pending_sight().len() {
-            match self.deltas.pending_sight()[i] {
+        let mut i = 0;
+        while i < self.deltas.pending_sight().len() {
+            i += 1;
+            match self.deltas.pending_sight()[i - 1] {
                 Delta::UnitSpawned { id, owner, plot }
                 | Delta::UnitMoved {
                     id,

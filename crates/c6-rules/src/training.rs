@@ -14,6 +14,10 @@ pub enum Training {
     SergeyGorshkov,
     LaskarinaBouboulina,
     ClancyFernando,
+    SpearOfFionn,
+    MysteriousCurrents,
+    WaterOfLife,
+    Lysefjord,
 }
 
 impl Training {
@@ -21,6 +25,13 @@ impl Training {
         match self {
             Self::Altitude => unit.domain == Domain::Land && unit.class == UnitClass::Religious,
             Self::Alpine => unit.domain == Domain::Land && unit.military_ability_class(),
+            Self::SpearOfFionn => {
+                unit.domain == Domain::Land
+                    && (unit.military_ability_class() || unit.class == UnitClass::Monk)
+            }
+            Self::MysteriousCurrents => unit.domain == Domain::Sea && unit.military_ability_class(),
+            Self::WaterOfLife => unit.melee > 0 || unit.ranged > 0 || unit.bombard > 0,
+            Self::Lysefjord => unit.domain == Domain::Sea,
             _ => unit.military_ability_class(),
         }
     }
@@ -37,13 +48,21 @@ impl TrainingFlags {
         self.0 |= 1 << t as u8;
     }
     pub fn merge(&mut self, other: Self) {
-        self.0 |= other.0;
+        // A direct experience grant belongs to the original unit only.
+        self.0 |= other.0 & !(1 << Training::Lysefjord as u8);
     }
     pub fn ignores_hills(self) -> bool {
         self.has(Training::Altitude) || self.has(Training::Alpine)
     }
     pub fn strength(self, hills: bool) -> i32 {
         i32::from(hills && self.has(Training::Alpine)) * 3
+            + i32::from(self.has(Training::SpearOfFionn)) * 5
+    }
+    pub fn healing(self) -> i32 {
+        i32::from(self.has(Training::WaterOfLife)) * 10
+    }
+    pub fn movement(self) -> i32 {
+        i32::from(self.has(Training::MysteriousCurrents))
     }
     pub fn xp_bonus(self) -> i32 {
         use Training::*;

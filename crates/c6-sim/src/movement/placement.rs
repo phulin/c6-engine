@@ -227,3 +227,53 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
 pub(super) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     Member::resolve(r, s, u).is_ok_and(|m| admissible(r, s, u, &m, u.plot))
 }
+
+/// XP2 UnitTeleport collects at most 37 valid ocean plots by increasing
+/// radius from the opposite side of the map. The destination need not be seen.
+pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
+    let s = w.state();
+    let b = s.board();
+    let Some(u) = s.units().get(id).filter(|u| u.plot == plot) else {
+        return;
+    };
+    if !b.terrain(plot).is_water() || r.unit(u.kind).domain == Domain::Air {
+        return;
+    }
+    // The guard leads an escort regardless of which member issued the order.
+    if let Some(other) = u.escort.and_then(|i| s.units().get(i)) {
+        use c6_rules::FormationClass::{LandCombat, Naval};
+        match (r.unit(u.kind).formation, r.unit(other.kind).formation) {
+            (Naval, _)
+            | (
+                LandCombat,
+                c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support,
+            ) => {}
+            _ => return,
+        }
+    }
+    let Ok(member) = Member::resolve(r, s, u) else {
+        return;
+    };
+    let g = b.geometry();
+    let c = g.coord(plot);
+    let shift = |x: u16, n: u16| ((u32::from(x) + u32::from(n / 2)) % u32::from(n)) as u16;
+    let center = g
+        .plot_at(shift(c.x, g.width()), shift(c.y, g.height()))
+        .unwrap();
+    let range = (g.width().max(g.height()) / 2).min(9999);
+    let candidates: Vec<_> = g
+        .neighborhood(center, range)
+        .filter(|&p| {
+            p != plot
+                && b.terrain(p) == c6_rules::Terrain::Ocean
+                && b.feature(p) == c6_rules::Feature::None
+                && b.natural_wonder(p).is_none()
+                && admissible(r, s, u, &member, p)
+        })
+        .take(37)
+        .collect();
+    if !candidates.is_empty() {
+        let to = candidates[w.gameplay_rng().draw_index(candidates.len())];
+        relocate(r, w, id, to);
+    }
+}

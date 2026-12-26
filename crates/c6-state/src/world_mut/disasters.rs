@@ -75,6 +75,15 @@ impl WorldMut<'_> {
         }
         let volcanoes = &mut self.state.climate.disasters.volcanoes;
         if new == Feature::Volcano {
+            // Natural volcanoes register one event source for the whole footprint.
+            let board = &self.state.board;
+            if let Some(k) = board.natural_wonder(plot)
+                && volcanoes
+                    .iter()
+                    .any(|v| board.natural_wonder(v.plot) == Some(k))
+            {
+                return;
+            }
             volcanoes.push(Volcano {
                 plot,
                 named: false,

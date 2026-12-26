@@ -34,6 +34,7 @@ pub enum Source {
     Drought,
     SeaLevel,
     NuclearAccident,
+    Eyjafjallajokull,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,7 +100,9 @@ const fn event(
 }
 
 #[rustfmt::skip]
-pub const EVENTS: [Event; 9] = [
+pub const EVENTS: [Event; 11] = [
+    event(Eyjafjallajokull, Major, [20,30,40,60,60], (75,30,40), [50,25,10,0]),
+    event(Eyjafjallajokull, Extreme, [10,20,25,40,40], (80,40,60), [75,35,15,0]),
     event(River, Minor, [10,15,20,30,15], (0,0,0), [0;4]),
     event(River, Major, [6,10,15,20,20], (50,15,30), [0;4]),
     event(River, Extreme, [0,6,10,15,30], (80,25,50), [0;4]),

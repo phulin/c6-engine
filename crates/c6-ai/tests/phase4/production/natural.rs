@@ -30,6 +30,14 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
             Yields::whole(3, 0, 0, 2, 0, 0),
         ),
         (
+            "Hạ Long Bay",
+            true,
+            true,
+            1,
+            15,
+            Yields::whole(3, 1, 0, 0, 1, 0),
+        ),
+        (
             "Galápagos Islands",
             true,
             false,
@@ -143,12 +151,12 @@ fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
         w.set_natural_wonder(a, kind("Eye of the Sahara"));
         assert_eq!(
             economy::plot_yields(r, w.state(), a, None),
-            Yields::whole(0, 1, 0, 0, 0, 0)
+            Yields::whole(0, 2, 0, 1, 0, 0)
         );
         w.set_world_era(Era::Atomic);
         assert_eq!(
             economy::plot_yields(r, w.state(), a, None),
-            Yields::whole(0, 2, 0, 3, 0, 0)
+            Yields::whole(0, 3, 0, 4, 0, 0)
         );
     });
 }
@@ -223,3 +231,6 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
 
 #[path = "training.rs"]
 mod training;
+
+#[path = "dlc.rs"]
+mod dlc;

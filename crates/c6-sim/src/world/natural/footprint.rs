@@ -27,7 +27,7 @@ impl Sites<'_> {
         let lake = b.feature(p) == Feature::Lake;
         if (b.feature(p) != Feature::None && !lake)
             || b.natural_wonder(p).is_some()
-            || b.has_any_river(p)
+            || (s.no_river && b.has_any_river(p))
             || (if lake {
                 !s.lake
             } else {
@@ -40,12 +40,13 @@ impl Sites<'_> {
         let mut coast = false;
         let mut land = false;
         let mut feature = false;
+        let mut matching = s.adjacent_terrain.0 == 0;
         for q in g
             .neighbors_raw(p)
             .into_iter()
             .filter_map(PlotId::into_option)
         {
-            if b.has_any_river(q)
+            if (s.no_river && b.has_any_river(q))
                 || (s.clear_neighbors && !matches!(b.feature(q), Feature::None | Feature::Lake))
                 || (s.lake && b.feature(q) == Feature::Lake)
                 || self.terrain(q) & s.excluded.0 != 0
@@ -54,10 +55,12 @@ impl Sites<'_> {
             }
             coast |= b.is_navigable_water(q) && b.feature(q) != Feature::Lake;
             land |= b.terrain(q).is_passable_land();
+            matching |= self.terrain(q) & s.adjacent_terrain.0 != 0;
             feature |= Some(b.feature(q)) == s.adjacent_feature;
         }
         coast &= !b.terrain(p).is_water();
-        if (s.adjacent_land && !land)
+        if !matching
+            || (s.adjacent_land && !land)
             || (s.adjacent_feature.is_some() && !feature)
             || matches!(
                 (s.coast, coast),
@@ -99,6 +102,13 @@ impl Sites<'_> {
         let good = |q: &PlotId| self.valid(*q, s);
         let water = |q: PlotId| b.terrain(q).is_water();
         let sea = |i| next(p, i).is_some_and(|q| water(q) && b.feature(q) != Feature::Lake);
+        if s.shape == Causeway {
+            if water(p) || b.is_hills(p) {
+                return None;
+            }
+            let dir = [3, 2, 4, 1, 5, 0].into_iter().find(|&i| sea(i))?;
+            return Some([p, next(p, dir)?, PlotId::NONE, PlotId::NONE]);
+        }
         if s.shape == Dover {
             let dir = if sea(4) && next(p, 3).is_some_and(water) {
                 2
@@ -116,6 +126,7 @@ impl Sites<'_> {
         }
         let dirs: &[usize] = match s.shape {
             EastPair => &[1],
+            Paititi => &[2],
             Fjord => &[2, 1, 3, 4, 0, 5],
             _ => &[0, 1, 2, 3, 4, 5],
         };

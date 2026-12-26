@@ -19,6 +19,7 @@ const BRIDGE: u8 = 64;
 const CANAL: u8 = 128;
 // Stored in the spare bits of the cliff mask.
 const FREE_EMBARK: u8 = 64;
+const NO_TRANSIT: u8 = 128;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct TileNav {
@@ -87,6 +88,9 @@ impl TileNav {
     }
     pub fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
         if let Some(s) = landmark {
+            if s.teleport {
+                self.cliffs |= NO_TRANSIT;
+            }
             if s.impassable {
                 self.bits |= ICE;
             }
@@ -98,6 +102,9 @@ impl TileNav {
     }
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
+    }
+    pub fn no_transit(self) -> bool {
+        self.cliffs & NO_TRANSIT != 0
     }
     fn free_embark(self) -> bool {
         self.city() || self.cliffs & FREE_EMBARK != 0
@@ -302,7 +309,7 @@ impl Member {
         {
             return Err(MoveError::BlockedByEnemy);
         }
-        if !pass && occupants.conflict(mask) {
+        if (!pass || to.no_transit()) && occupants.conflict(mask) {
             return Err(MoveError::BlockedByFriendlyStack);
         }
         Ok(next_embarked)
