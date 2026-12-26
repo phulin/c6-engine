@@ -157,6 +157,15 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
+        &self.state.congress().resolutions
+    }
+
+    pub fn next_congress(&self) -> Option<u32> {
+        let turn = self.state.congress().next_session;
+        (turn > 0).then_some(turn)
+    }
+
     pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
         self.state.diplomacy().deals().iter().filter(|d| d.partner(self.actor).is_some())
     }

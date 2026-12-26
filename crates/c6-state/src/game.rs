@@ -45,6 +45,8 @@ pub struct GameState {
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
     pub(crate) gp_thresholds: [i32; GreatPersonClass::COUNT],
+    #[serde(default)]
+    pub(crate) congress: crate::congress::Congress,
     pub(crate) diplomacy: DiplomacyMatrix,
     pub(crate) camps: Vec<BarbarianCamp>,
     /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
@@ -81,6 +83,7 @@ impl GameState {
             religions: EntityStore::new(),
             pantheons_claimed: BitMask64::EMPTY,
             gp_thresholds: [6000; GreatPersonClass::COUNT],
+            congress: Default::default(),
             diplomacy: DiplomacyMatrix::default(),
             camps: Vec::new(),
             wonders_built: vec![CityId::NONE; wonder_count],
@@ -190,6 +193,10 @@ impl GameState {
     }
 
     #[inline]
+    pub fn congress(&self) -> &crate::congress::Congress {
+        &self.congress
+    }
+
     pub fn diplomacy(&self) -> &DiplomacyMatrix {
         &self.diplomacy
     }

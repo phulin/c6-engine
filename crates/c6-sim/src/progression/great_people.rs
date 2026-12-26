@@ -29,7 +29,11 @@ pub fn settle_great_people(
                 && !d.pillaged
                 && let Some(class) = rules.district(d.kind).gp_class
             {
-                gains[class as usize] += 100; // +1 GP point per completed district
+                let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
+                ctx.great_person = Some(class);
+                let pct = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsPercent, &ctx);
+                gains[class as usize] += (100 + pct).max(0);
             }
         }
     }

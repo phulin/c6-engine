@@ -330,6 +330,11 @@ impl Simulator {
             }
         }
 
+        if self.state.world_era() >= c6_rules::Era::Medieval {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            diplomacy::congress::advance(&mut world, events);
+        }
+
         // Barbarian camps spawn a unit every 12 turns if camp plot is unoccupied (cap total barb units).
         let barb_id = self
             .state

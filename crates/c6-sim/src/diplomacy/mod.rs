@@ -2,6 +2,7 @@
 
 pub mod loyalty;
 pub mod deals;
+pub mod congress;
 
 use c6_core::PlayerId;
 use c6_state::{GameState, PlayerKind, WorldMut};

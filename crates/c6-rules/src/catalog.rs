@@ -191,6 +191,16 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         ..Ruleset::default()
     };
 
+    for (support, sign) in [(true,1), (false,-1)] {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Combat, channel: Channel::CombatStrength,
+            predicate: Predicate::MilitaryAdvisory(support), op: ModifierOp::Add(5 * sign),
+        });
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::Player, channel: Channel::GreatPersonPointsPercent,
+            predicate: Predicate::Patronage(support), op: ModifierOp::AddPercent(100 * sign),
+        });
+    }
     for (alliance, outgoing, incoming) in [
         (Alliance::Economic, Yields::whole(0,0,6,0,0,0), Yields::whole(0,0,3,0,0,0)),
         (Alliance::Research, Yields::whole(0,0,0,2,0,0), Yields::whole(0,0,0,1,0,0)),

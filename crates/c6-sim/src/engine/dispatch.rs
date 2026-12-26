@@ -416,6 +416,10 @@ impl Simulator {
                 }
                 world.mark_policies_changed(actor);
             }
+            Plan::Vote(vote) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::congress::cast(&mut world, actor, vote);
+            }
             Plan::Deal(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 events.push(diplomacy::deals::apply(&mut world, plan));
@@ -877,6 +881,11 @@ impl Simulator {
                 progression::validate_policies(&self.rules, &self.state, actor, policies)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetPolicies(policies.clone()))
+            }
+            Command::Vote(vote) => {
+                diplomacy::congress::validate(&self.state, actor, *vote)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Vote(*vote))
             }
             Command::Deal(order) => {
                 diplomacy::deals::prepare(&self.rules, self.stock_ids, &self.state, actor, *order)

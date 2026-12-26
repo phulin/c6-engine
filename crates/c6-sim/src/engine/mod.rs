@@ -141,5 +141,12 @@ pub fn iter_obligations<'a>(
                 .chain(civic.then_some(Obligation::ChooseCivic))
                 .chain(production)
         });
-    capture.into_iter().chain(dedication).chain(choices)
+    let votes = major
+        .into_iter()
+        .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
+    capture
+        .into_iter()
+        .chain(votes)
+        .chain(dedication)
+        .chain(choices)
 }

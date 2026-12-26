@@ -635,6 +635,11 @@ impl<'a> WorldMut<'a> {
 
     // --- Diplomacy ---
 
+    pub fn edit_congress(&mut self, update: impl FnOnce(&mut crate::congress::Congress)) {
+        update(&mut self.state.congress);
+        self.deltas.push(Delta::CongressChanged);
+    }
+
     pub fn add_deal(&mut self, deal: crate::diplomacy::Deal) {
         let (a,b) = (deal.from,deal.to);
         self.state.diplomacy.deals.push(deal);

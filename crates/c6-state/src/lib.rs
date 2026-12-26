@@ -5,6 +5,7 @@
 //! ZERO `BTreeMap`s on hot gameplay paths.
 
 pub mod board;
+pub mod congress;
 mod sparse;
 pub mod delta;
 pub mod diplomacy;

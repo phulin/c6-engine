@@ -142,6 +142,7 @@ pub enum Command {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
     DeclareWar {
         target: PlayerId,
@@ -157,6 +158,7 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Obligation {
+    Vote(c6_state::congress::Issue),
     ChooseDedication,
     ResolveCapture(CityId),
     ChooseTech,
@@ -244,6 +246,8 @@ pub enum GameEvent {
         player: PlayerId,
         civic: CivicKind,
     },
+    CongressOpened,
+    ResolutionPassed(c6_state::congress::Resolution),
     DealChanged {
         from: PlayerId,
         to: PlayerId,
@@ -362,6 +366,7 @@ pub(super) enum Plan {
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
     SetPolicies(Vec<PolicyKind>),
+    Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId),
     MakePeace(PlayerId),

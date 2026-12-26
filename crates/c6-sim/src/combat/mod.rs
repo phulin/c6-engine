@@ -198,6 +198,7 @@ pub fn evaluate_unit_strength(
         unit: Some(unit_id),
         plot: Some(unit.plot),
         target_unit_kind: Some(unit.kind),
+        great_person: None,
         combat: Some(CombatEvalFacts {
             attacking,
             method,

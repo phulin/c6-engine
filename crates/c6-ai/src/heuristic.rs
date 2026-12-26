@@ -32,6 +32,21 @@ impl Policy for HeuristicPolicy {
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
         for ob in view.iter_obligations() {
             match ob {
+                Obligation::Vote(issue) => {
+                    use c6_state::congress::{Issue,Resolution,Target,Vote};
+                    let target = match issue {
+                        Issue::MilitaryAdvisory => Target::Units(c6_rules::UnitClass::Melee),
+                        Issue::Patronage => Target::GreatPeople(c6_rules::GreatPersonClass::Scientist),
+                        Issue::DiplomaticVictory => Target::Player(view.actor()),
+                    };
+                    let mut vote = Vote { choice: Resolution { target, support:true }, votes:1 };
+                    if issue == Issue::DiplomaticVictory {
+                        while vote.votes < 12 && (Vote {votes:vote.votes+1,..vote}).cost() <= view.player().diplomatic_favor {
+                            vote.votes += 1;
+                        }
+                    }
+                    return Command::Vote(vote);
+                }
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
                         return Command::ChooseDedication {dedication};

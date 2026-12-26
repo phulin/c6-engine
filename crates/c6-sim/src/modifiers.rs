@@ -17,6 +17,7 @@ pub struct EvalContext {
     /// Optional target unit class/era when evaluating production or combat.
     pub target_unit_kind: Option<c6_core::UnitKind>,
     pub combat: Option<CombatEvalFacts>,
+    pub great_person: Option<c6_rules::GreatPersonClass>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +43,7 @@ impl EvalContext {
             plot: None,
             target_unit_kind: None,
             combat: None,
+            great_person: None,
         }
     }
 
@@ -53,6 +55,7 @@ impl EvalContext {
             plot: None,
             target_unit_kind: None,
             combat: None,
+            great_person: None,
         }
     }
 
@@ -64,6 +67,7 @@ impl EvalContext {
             plot: Some(plot),
             target_unit_kind: None,
             combat: None,
+            great_person: None,
         }
     }
 }
@@ -141,6 +145,12 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::MilitaryAdvisory(support) => state.congress().resolutions.iter().any(|r|
+            r.support == *support && matches!(r.target,c6_state::congress::Target::Units(class)
+                if ctx.target_unit_kind.is_some_and(|k| rules.unit(k).class == class))),
+        Predicate::Patronage(support) => state.congress().resolutions.iter().any(|r|
+            r.support == *support && matches!(r.target,c6_state::congress::Target::GreatPeople(class)
+                if ctx.great_person == Some(class))),
         Predicate::Alliance(kind) => ctx.plot.and_then(|plot| state.board().owner(plot))
             .is_some_and(|other| state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)),
         Predicate::CommonMilitaryEnemy => ctx.combat.and_then(|c| c.opponent_owner).is_some_and(|enemy|
