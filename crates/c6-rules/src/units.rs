@@ -38,7 +38,11 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             r.units.push(UnitDef {
                 recruit_tags: crate::barbarians::RecruitTags::stock($key),
-                early_embark: ($key=="builder").then(||tech("sailing").kind),
+                early_embark: match $key {
+                    "builder" => Some(tech("sailing").kind),
+                    "trader" => Some(tech("celestial_navigation").kind),
+                    _ => None,
+                },
                 creates_work: match $key {
                     "great_writer" => Some(crate::WorkKind::Writing),
                     "great_artist" => Some(crate::WorkKind::Art),

@@ -888,14 +888,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
-        self.state
-            .cities()
-            .ids()
-            .filter(|&cid| {
-                economy::trade::can_establish_route(self.rules, self.state, self.actor, trader, cid)
-                    .is_ok()
-            })
-            .collect()
+        economy::trade::legal_destinations(self.rules, self.state, self.actor, trader)
     }
 
     pub fn evangelizable_beliefs(&self, apostle: UnitId) -> impl Iterator<Item = BeliefId> + '_ {

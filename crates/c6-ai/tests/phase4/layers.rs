@@ -266,6 +266,8 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
                 origin,
                 destination,
                 trader_unit: trader,
+                path: Vec::new(),
+                started_turn: 1,
                 turns_remaining: 2,
             });
             (spawn(w, A, ids.warrior, 9), trader)
@@ -394,6 +396,8 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
             origin,
             destination,
             trader_unit: trader,
+            path: Vec::new(),
+            started_turn: 1,
             turns_remaining: 4,
         });
         spawn(w, B, bireme, 14);

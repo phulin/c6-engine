@@ -362,6 +362,9 @@ pub struct City {
     pub citizen_focus: CitizenFocus,
     /// Luxury amenities distributed to this city during economy reconciliation.
     pub luxury_amenities: i16,
+    /// Players that have established trading posts here.
+    #[serde(default)]
+    pub trading_posts: BitMask64,
     /// Religious pressure per religion in this city (compact list, typically 0..=3 entries).
     pub religion_pressure: Vec<(ReligionId, i32)>,
 }
@@ -505,8 +508,13 @@ impl Unit {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TradeRoute {
+    /// Outbound itinerary including both cities. The return leg walks it backwards.
+    #[serde(default)]
+    pub path: Vec<PlotId>,
+    #[serde(default)]
+    pub started_turn: u32,
     pub owner: PlayerId,
     pub origin: CityId,
     pub destination: CityId,

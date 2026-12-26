@@ -1020,3 +1020,6 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
         assert!(other.iter_city_construction(city).next().is_none());
     }
 }
+
+#[path = "phase4/trade.rs"]
+mod trade;

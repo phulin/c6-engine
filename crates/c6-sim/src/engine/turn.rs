@@ -433,7 +433,6 @@ impl Simulator {
                     &mut world,
                     actor,
                 );
-                economy::trade::settle_routes(&mut world, actor);
             }
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
@@ -530,6 +529,16 @@ impl Simulator {
                 u.attacks_remaining = attacks;
                 u.acted_this_turn = false;
             });
+        }
+
+        if !self.state.trade_routes().is_empty() {
+            economy::trade::settle_routes(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
         }
 
         // Continue any queued MoveTo standing orders.

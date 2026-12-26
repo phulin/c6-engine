@@ -1,0 +1,327 @@
+//! Trade routes use district refueling and tile costs independent of ordinary
+//! movement points, military occupation, and open borders.
+use super::{LAND_TRADE_RANGE, SEA_TRADE_RANGE};
+use crate::movement::infrastructure::{bridge, canal};
+use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier, UnitId};
+use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_state::{GameState, Player, PlayerKind};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Domain {
+    Land,
+    Water,
+    Both,
+}
+
+#[derive(Clone, Copy)]
+struct Tile {
+    domain: Domain,
+    station: Option<CityId>,
+    cost: u32,
+    tunnel: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Label {
+    cost: u32,
+    remaining: u32,
+    parent: PlotId,
+}
+const UNSEEN: Label = Label {
+    cost: u32::MAX,
+    remaining: 0,
+    parent: PlotId::NONE,
+};
+
+pub(super) struct Search<'a> {
+    state: &'a GameState,
+    rules: &'a CompiledRules,
+    player: &'a Player,
+    origin: CityId,
+    water: bool,
+    labels: Vec<Label>,
+    open: Vec<((u32, u32), PlotId)>,
+    result: Vec<PlotId>,
+}
+
+impl<'a> Search<'a> {
+    pub fn new(
+        rules: &'a CompiledRules,
+        state: &'a GameState,
+        actor: PlayerId,
+        trader: UnitId,
+        origin: CityId,
+    ) -> Self {
+        let player = state
+            .players()
+            .get(actor)
+            .expect("owner of validated trader");
+        let early = state
+            .units()
+            .get(trader)
+            .and_then(|u| rules.unit(u.kind).early_embark);
+        let water = rules.embark_tech.is_some_and(|t| player.has_tech(t))
+            || early.is_some_and(|t| player.has_tech(t));
+        Self {
+            state,
+            rules,
+            player,
+            origin,
+            water,
+            labels: Vec::new(),
+            open: Vec::new(),
+            result: Vec::new(),
+        }
+    }
+    pub fn path(self) -> Vec<PlotId> {
+        self.result
+    }
+
+    pub fn find(&mut self, destination: CityId) -> Result<(), &'static str> {
+        if self.origin == destination {
+            return Err("cannot trade with the same city");
+        }
+        let actor = self.player.id;
+        let start = self
+            .state
+            .cities()
+            .get(self.origin)
+            .ok_or("unknown origin")?
+            .plot;
+        let dest = self
+            .state
+            .cities()
+            .get(destination)
+            .ok_or("unknown destination city")?;
+        if actor != dest.owner
+            && (!self.state.diplomacy().has_met(actor, dest.owner)
+                || self.state.is_at_war(actor, dest.owner))
+        {
+            return Err("trade requires contact and peace");
+        }
+        if !self.player.discovered.contains(start.index()) || !self.revealed(dest.plot) {
+            return Err("city is undiscovered");
+        }
+        if self
+            .state
+            .trade_routes()
+            .iter()
+            .any(|(_, r)| r.origin == self.origin && r.destination == destination)
+        {
+            return Err("trade route already active");
+        }
+        self.trace(destination, start, dest.plot)
+    }
+
+    fn revealed(&self, p: PlotId) -> bool {
+        self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
+    }
+
+    fn tile(&self, p: PlotId) -> Option<Tile> {
+        if !self.revealed(p) {
+            return None;
+        }
+        let b = self.state.board();
+        let t = b.terrain(p);
+        let tunnel = t == Terrain::Mountain;
+        if b.feature(p) == Feature::Ice || (tunnel && !self.entrance(p)) {
+            return None;
+        }
+        let center = self.state.city_at_plot(p);
+        if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
+            return None;
+        }
+        let station = center.map(|(id, _)| id).or_else(|| {
+            let district = self.state.districts().get(b.district(p)?)?;
+            self.rules
+                .district(district.kind)
+                .free_embark
+                .then_some(district.city)
+        });
+        let coastal = center.is_some()
+            && b.geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| b.terrain(n).is_water());
+        let domain =
+            if coastal || canal(self.rules, self.state, p) || bridge(self.rules, self.state, p) {
+                Domain::Both
+            } else if t.is_water() {
+                if !self.water {
+                    return None;
+                }
+                Domain::Water
+            } else {
+                Domain::Land
+            };
+        let surcharge = if center.is_some() || tunnel || domain == Domain::Both {
+            0
+        } else if b.route(p) == RouteTier::Railroad {
+            10
+        } else if b.route(p) != RouteTier::None || t.is_water() {
+            50
+        } else {
+            100 * (1 + u32::from(b.is_hills(p)) + b.feature(p).movement_surcharge())
+        };
+        Some(Tile {
+            domain,
+            station,
+            cost: 100 + surcharge,
+            tunnel,
+        })
+    }
+
+    fn entrance(&self, p: PlotId) -> bool {
+        let b = self.state.board();
+        b.improvement(p)
+            .is_some_and(|k| self.rules.improvement(k).tunnel)
+            && !b.is_improvement_pillaged(p)
+    }
+
+    fn exits(&self, start: PlotId) -> Vec<PlotId> {
+        let b = self.state.board();
+        let mut seen = BitSet::new(b.plot_count());
+        let mut stack = vec![start];
+        let mut exits = Vec::new();
+        while let Some(p) = stack.pop() {
+            if !seen.insert(p.index()) {
+                continue;
+            }
+            if p != start && self.entrance(p) {
+                exits.push(p);
+            }
+            stack.extend(
+                b.geometry()
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .filter(|n| b.terrain(*n) == Terrain::Mountain && !seen.contains(n.index())),
+            );
+        }
+        exits
+    }
+
+    pub(super) fn trace(
+        &mut self,
+        destination: CityId,
+        start: PlotId,
+        goal: PlotId,
+    ) -> Result<(), &'static str> {
+        self.result.clear();
+        if let Some((_, r)) = self.state.trade_routes().iter().find(|(_, r)| {
+            r.origin == destination && r.destination == self.origin && r.path.len() > 1
+        }) {
+            self.result.extend(r.path.iter().rev().copied());
+            return Ok(());
+        }
+        let g = self.state.board().geometry();
+        self.labels.clear();
+        self.labels.resize(g.plot_count(), UNSEEN);
+        self.open.clear();
+        self.labels[start.index()] = Label {
+            cost: 0,
+            remaining: LAND_TRADE_RANGE,
+            parent: PlotId::NONE,
+        };
+        self.open.push(((100 * g.distance(start, goal), 0), start));
+        while let Some((_, p)) = self.open.pop() {
+            if p == goal {
+                let mut cursor = goal;
+                while cursor != PlotId::NONE {
+                    self.result.push(cursor);
+                    cursor = self.labels[cursor.index()].parent;
+                }
+                self.result.reverse();
+                return Ok(());
+            }
+            let Some(src) = self.tile(p) else { continue };
+            let prev = self.labels[p.index()];
+            let refill = src.station.is_some_and(|id| {
+                id == self.origin
+                    || self.state.cities().get(id).is_some_and(|c| {
+                        c.trading_posts.contains(self.player.id.index())
+                            && !self.state.is_at_war(self.player.id, c.owner)
+                    })
+            });
+            let exits = if src.tunnel {
+                self.exits(p)
+            } else {
+                Vec::new()
+            };
+            for n in g
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .chain(exits)
+            {
+                let old = self.labels[n.index()].cost;
+                if prev.cost + 100 >= old {
+                    continue;
+                }
+                let Some(dst) = self.tile(n) else { continue };
+                let hard = matches!(
+                    (src.domain, dst.domain),
+                    (Domain::Land, Domain::Water) | (Domain::Water, Domain::Land)
+                );
+                if hard && src.station.is_none() && dst.station.is_none() {
+                    continue;
+                }
+                let amount = if refill {
+                    if dst.domain == Domain::Land {
+                        LAND_TRADE_RANGE
+                    } else {
+                        SEA_TRADE_RANGE
+                    }
+                } else if src.station == Some(destination) {
+                    3
+                } else {
+                    0
+                };
+                let range = if amount > 0 {
+                    amount
+                } else if hard {
+                    prev.remaining.min(1)
+                } else {
+                    prev.remaining
+                };
+                let Some(remaining) = range.checked_sub(1) else {
+                    continue;
+                };
+                let cost = prev.cost + dst.cost + if hard && amount == 0 { 10000 } else { 0 };
+                if cost >= old {
+                    continue;
+                }
+                self.labels[n.index()] = Label {
+                    cost,
+                    remaining,
+                    parent: p,
+                };
+                let total = cost + 100 * g.distance(n, goal);
+                self.enqueue(n, total, cost, old);
+            }
+        }
+        Err("no trade path within range")
+    }
+
+    // Keep the cheapest entry at the back. XP2 inserts a new equal key
+    // from the end nearest its total score (Pathfinder::Instance::AddToOpen).
+    fn enqueue(&mut self, n: PlotId, total: u32, cost: u32, old: u32) {
+        if old != u32::MAX
+            && let Some(i) = self.open.iter().position(|&(_, p)| n == p)
+        {
+            self.open.remove(i);
+        }
+        let key = (total, cost);
+        let from_high = match (self.open.first(), self.open.last()) {
+            (Some(&((high, _), _)), Some(&((low, _), _))) => {
+                total.abs_diff(high) < total.abs_diff(low)
+            }
+            _ => false,
+        };
+        let index = self
+            .open
+            .partition_point(|&(k, _)| k > key || (!from_high && k == key));
+        self.open.insert(index, (key, n));
+    }
+}

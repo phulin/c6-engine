@@ -342,21 +342,9 @@ impl Simulator {
                     pp,
                 ));
             }
-            Plan::EstablishTradeRoute {
-                trader,
-                origin,
-                destination,
-            } => {
+            Plan::EstablishTradeRoute(route) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::trade::apply_establish_route(
-                    &self.rules,
-                    &mut world,
-                    &mut self.runtime,
-                    actor,
-                    trader,
-                    origin,
-                    destination,
-                );
+                economy::trade::apply_establish_route(&mut world, route);
             }
             Plan::Evangelize(apostle, belief, rel) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

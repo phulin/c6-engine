@@ -1,14 +1,16 @@
 //! Domestic and international Trade Routes: capacity, yields, road building,
 //! per-turn progression, and automatic war cancellation.
 
-use crate::movement;
-use crate::runtime::SimRuntime;
-use c6_core::{CityId, MovementPoints, PlayerId, RouteTier, TradeRouteId, UnitId, Yields};
+mod path;
+mod travel;
+use c6_core::{CityId, PlayerId, TradeRouteId, UnitId, Yields};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
+pub(crate) use travel::apply_establish_route;
+pub use travel::settle_routes;
 
 pub const LAND_TRADE_RANGE: u32 = 15;
-pub const ROUTE_DURATION_TURNS: u16 = 21;
+pub const SEA_TRADE_RANGE: u32 = 30;
 
 /// Count of active trade routes currently operated by `actor`.
 pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
@@ -117,12 +119,11 @@ pub fn is_active_trader(state: &GameState, unit: UnitId) -> bool {
         .any(|(_, r)| r.trader_unit == unit)
 }
 
-pub fn can_establish_route(
+fn origin(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     trader: UnitId,
-    destination: CityId,
 ) -> Result<CityId, &'static str> {
     let unit = state.units().get(trader).ok_or("unknown unit")?;
     if unit.owner != actor || !rules.unit(unit.kind).flags.is_trader {
@@ -134,95 +135,59 @@ pub fn can_establish_route(
     if active_route_count(state, actor) >= trade_capacity(rules, state, actor) {
         return Err("at trade route capacity");
     }
-    let (origin, orig_city) = state
+    state
         .city_at_plot(unit.plot)
-        .ok_or("trader must start in an owned city")?;
-    if orig_city.owner != actor {
-        return Err("trader must start in an owned city");
-    }
-    if origin == destination {
-        return Err("cannot trade with the same city");
-    }
-    let dest = state
-        .cities()
-        .get(destination)
-        .ok_or("unknown destination city")?;
-    if state.is_at_war(actor, dest.owner) {
-        return Err("cannot trade with war enemy");
-    }
-    let dist = state.board().geometry().distance(orig_city.plot, dest.plot);
-    if dist == 0 || dist > LAND_TRADE_RANGE {
-        return Err("destination city out of trade range");
-    }
-    Ok(origin)
+        .filter(|(_, c)| c.owner == actor)
+        .map(|(id, _)| id)
+        .ok_or("trader must start in an owned city")
 }
 
-pub fn apply_establish_route(
+pub fn legal_destinations(
     rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: &mut SimRuntime,
+    state: &GameState,
     actor: PlayerId,
     trader: UnitId,
-    origin: CityId,
+) -> Vec<CityId> {
+    let Ok(origin) = origin(rules, state, actor, trader) else {
+        return Vec::new();
+    };
+    let mut search = path::Search::new(rules, state, actor, trader, origin);
+    state
+        .cities()
+        .ids()
+        .filter(|&dest| search.find(dest).is_ok())
+        .collect()
+}
+
+pub fn can_establish_route(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    trader: UnitId,
     destination: CityId,
-) -> TradeRouteId {
-    let dest_plot = world.state().cities().get(destination).unwrap().plot;
-    // Build Ancient/era roads along the route path!
-    if let Some(path) = movement::route(
-        rules,
-        world.state(),
-        runtime,
-        trader,
-        dest_plot,
-        movement::NavView::Actual,
-        usize::MAX,
-    ) {
-        let road = match world.state().players().get(actor).map(|p| p.era) {
-            Some(c6_rules::Era::Ancient) | None => RouteTier::Ancient,
-            Some(
-                c6_rules::Era::Classical | c6_rules::Era::Medieval | c6_rules::Era::Renaissance,
-            ) => RouteTier::Classical,
-            Some(c6_rules::Era::Industrial) => RouteTier::Industrial,
-            _ => RouteTier::Modern,
-        };
-        for plot in path.iter().map(|a| a.plot) {
-            if !world.state().board().terrain(plot).is_water()
-                && world.state().board().route(plot) < road
-            {
-                world.set_route(plot, road);
-            }
-        }
-    }
+) -> Result<CityId, &'static str> {
+    prepare_route(rules, state, actor, trader, destination).map(|r| r.origin)
+}
 
-    world.edit_unit(trader, |u| {
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
-    });
-
-    world.add_trade_route(TradeRoute {
+pub fn prepare_route(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    trader: UnitId,
+    destination: CityId,
+) -> Result<TradeRoute, &'static str> {
+    let origin = origin(rules, state, actor, trader)?;
+    let mut search = path::Search::new(rules, state, actor, trader, origin);
+    search.find(destination)?;
+    Ok(TradeRoute {
         owner: actor,
         origin,
         destination,
-        turns_remaining: ROUTE_DURATION_TURNS,
         trader_unit: trader,
+        path: search.path(),
+        started_turn: state.turn(),
+        turns_remaining: 0,
     })
-}
-
-/// Advance all trade routes belonging to `actor` by 1 turn; complete expired routes.
-pub fn settle_routes(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let mut expired = Vec::new();
-    for (id, r) in world.trade_routes_mut().iter_mut() {
-        if r.owner != actor {
-            continue;
-        }
-        r.turns_remaining = r.turns_remaining.saturating_sub(1);
-        if r.turns_remaining == 0 {
-            expired.push(id);
-        }
-    }
-    for id in expired {
-        world.remove_trade_route(id);
-    }
 }
 
 /// Cancel any active trade routes between two players who just entered war.
@@ -238,7 +203,7 @@ pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId)
         .map(|(id, _)| id)
         .collect();
     for id in to_remove {
-        world.remove_trade_route(id);
+        world.cancel_trade_route(id);
     }
 }
 

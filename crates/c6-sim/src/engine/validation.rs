@@ -180,6 +180,11 @@ impl Simulator {
                 if u.owner != actor {
                     return Err(CommandError::Rule("unit not owned".into()));
                 }
+                if self.rules.unit(u.kind).flags.is_trader
+                    && economy::trade::is_active_trader(&self.state, *unit)
+                {
+                    return Err(CommandError::Rule("trader is on an active route".into()));
+                }
                 if self.rules.unit(u.kind).domain == c6_rules::Domain::Air {
                     return Err(CommandError::Rule("aircraft must rebase".into()));
                 }
@@ -329,7 +334,7 @@ impl Simulator {
                 trader,
                 destination,
             } => {
-                let origin = economy::trade::can_establish_route(
+                let route = economy::trade::prepare_route(
                     &self.rules,
                     &self.state,
                     actor,
@@ -337,11 +342,7 @@ impl Simulator {
                     *destination,
                 )
                 .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::EstablishTradeRoute {
-                    trader: *trader,
-                    origin,
-                    destination: *destination,
-                })
+                Ok(Plan::EstablishTradeRoute(route))
             }
             Command::EvangelizeBelief { apostle, belief } => progression::religion::can_evangelize(
                 &self.rules,

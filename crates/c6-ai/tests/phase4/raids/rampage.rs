@@ -201,6 +201,8 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
                     origin: home,
                     destination: away,
                     trader_unit: target,
+                    path: Vec::new(),
+                    started_turn: 1,
                     turns_remaining: 5,
                 });
             } else {

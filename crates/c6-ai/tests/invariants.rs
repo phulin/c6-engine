@@ -352,6 +352,12 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         });
         let trader = w.spawn_unit(mk(p0, ids.trader, s0, 0));
         let prophet = w.spawn_unit(mk(p0, ids.great_prophet, hs_plot, 1));
+        w.set_met(p0, p1);
+        w.update_player_sight(p0, |p, b, _| {
+            for i in 0..b.plot_count() {
+                p.discovered.insert(i);
+            }
+        });
         (p0, p1, trader, prophet, c1)
     };
     let _ = p1;
@@ -360,7 +366,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
     let c0 = sim.state().players().get(p0).unwrap().capital;
 
-    // 1. Establish international trade route Madrid -> Paris, building Ancient Roads along path!
+    // 1. Establish international trade route Madrid -> Paris. The Trader takes its first step immediately.
     sim.execute(
         p0,
         Command::EstablishTradeRoute {

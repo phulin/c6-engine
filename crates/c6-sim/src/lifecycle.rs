@@ -112,6 +112,7 @@ pub fn apply_found_city(
         production_overflow: 0,
         citizen_focus: CitizenFocus::Balanced,
         luxury_amenities: 0,
+        trading_posts: Default::default(),
         religion_pressure: Vec::new(),
     });
 

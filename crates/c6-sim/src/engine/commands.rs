@@ -424,11 +424,7 @@ pub(super) enum Plan {
     Upgrade(economy::actions::UpgradePlan),
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
-    EstablishTradeRoute {
-        trader: UnitId,
-        origin: CityId,
-        destination: CityId,
-    },
+    EstablishTradeRoute(c6_state::TradeRoute),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),
     FoundPantheon(BeliefId),
     FoundReligion {

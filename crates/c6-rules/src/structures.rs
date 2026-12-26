@@ -34,7 +34,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         let (prereq_tech,prereq_civic,_) = unlock(req);
         r.districts.push(DistrictDef {
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
-            free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || key=="royal_navy_dockyard",
+            free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
             internal_only: key == "wonder",
             // The Dam specifies healing but leaves PlunderAmount at the schema default.
             plunder_amount: if role == DistrictRole::Dam { 0 } else { plunder.stock_amount() },

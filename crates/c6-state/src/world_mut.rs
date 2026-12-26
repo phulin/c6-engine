@@ -6,6 +6,7 @@ mod air;
 mod player;
 pub use player::PlayerEdit;
 mod orders;
+mod trade;
 mod tribes;
 use crate::air::Base;
 use crate::{
@@ -491,7 +492,7 @@ impl<'a> WorldMut<'a> {
             .map(|(id, _)| id)
             .collect();
         for id in routes {
-            self.remove_trade_route(id);
+            self.cancel_trade_route(id);
         }
     }
 
@@ -782,22 +783,6 @@ impl<'a> WorldMut<'a> {
     }
 
     // --- Trade routes ---
-
-    pub fn add_trade_route(&mut self, route: TradeRoute) -> TradeRouteId {
-        self.deltas.push(Delta::TradeRoutesChanged);
-        self.state.trade_routes.insert(route)
-    }
-
-    pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
-        let removed = self.state.trade_routes.remove(id)?;
-        self.deltas.push(Delta::TradeRoutesChanged);
-        Some(removed)
-    }
-
-    pub fn trade_routes_mut(&mut self) -> &mut c6_core::EntityStore<TradeRouteId, TradeRoute> {
-        self.deltas.push(Delta::TradeRoutesChanged);
-        &mut self.state.trade_routes
-    }
 
     // --- Religion & Great People ---
 
