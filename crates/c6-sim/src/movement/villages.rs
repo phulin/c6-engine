@@ -39,7 +39,10 @@ struct Visit<'a> {
 impl Visit<'_> {
     fn eligible(&self, c: &Choice) -> bool {
         let (r, s, p, u) = (self.rules, self.state, self.player, self.unit);
-        if c.weight == 0 || s.turn() < c.turn || (c.needs_city && p.cities.is_empty()) {
+        if c.weight == 0
+            || s.turn() < s.game_speed().adjust(c.turn as i32) as u32
+            || (c.needs_city && p.cities.is_empty())
+        {
             return false;
         }
         // XP2's plot branch checks RequiresUnit, turn, city and relic space.
@@ -200,9 +203,11 @@ fn apply(
     let required_unit = || unit.expect("unit-only reward selected without unit");
     let s = w.state();
     let p = s.players().get(owner).unwrap();
+    let speed = s.game_speed();
+    let grant = |n: u16| i64::from(speed.adjust(i32::from(n))) * 100;
     match reward {
-        Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += i64::from(n) * 100,
-        Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += i64::from(n) * 100,
+        Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += grant(n),
+        Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += grant(n),
         Reward::Favor(n) => *w.player_mut(owner).unwrap().diplomatic_favor_mut() += n,
         Reward::Envoy => *w.player_mut(owner).unwrap().envoys_available_mut() += 1,
         Reward::GovernorTitle => *w.player_mut(owner).unwrap().governor_titles_mut() += 1,

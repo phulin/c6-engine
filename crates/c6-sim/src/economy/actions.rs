@@ -316,6 +316,7 @@ pub(super) fn prepare_plunder(
         let mut amount = i64::from(base);
         if kind != PlunderKind::Heal {
             amount += amount * 9 * progress / 100;
+            amount = i64::from(state.game_speed().adjust(amount as i32));
         }
         (amount * (100 + i64::from(bonus.max(0))) / 100) as i32
     };

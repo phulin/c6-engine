@@ -204,3 +204,32 @@ fn vatican_prefers_founded_faith_and_centers_pressure_on_the_activated_scientist
     assert_eq!(city.pressure_q8(first), 400 * 256);
     assert_eq!(city.pressure_q8(other), before);
 }
+
+#[test]
+fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
+    let (r, i) = stock_rules();
+    assert_eq!(r.building(i.monument).cost, 60);
+    for (speed, amount) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([30, 40, 60, 90, 180])
+    {
+        scenario_at_speed(&[Major, Major, Minor, Minor], speed, |w| {
+            let home = found(w, A, 2);
+            let holy = found(w, B, 13);
+            let rel = faith(w, B, holy);
+            effect(w, C, CityState::Fez);
+            effect(w, PlayerId::new(3), CityState::Ayutthaya);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(r, w, &rt, home, ProductionItem::Building(i.monument));
+            let u = spawn(w, A, i.missionary, 3);
+            w.edit_unit(u, |u| u.religion = Some(rel));
+            w.edit_city(home, |c| c.population = 3);
+            religion::apply_spread(r, w, u, home, rel);
+            let p = w.state().players().get(A).unwrap();
+            assert_eq!(
+                (p.culture_overflow, p.science_overflow),
+                (amount * 10, amount * 100)
+            );
+        });
+    }
+}

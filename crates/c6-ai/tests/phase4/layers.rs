@@ -258,8 +258,17 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
 #[test]
 fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
     let (r, ids) = stock_rules();
-    for (card, expected) in [("raid", 70), ("total_war", 105), ("letters_of_marque", 140)] {
-        let (mut sim, (unit, trader)) = scenario(&[PlayerKind::Major; 3], |w| {
+    use c6_rules::GameSpeed::*;
+    for (speed, card, expected) in [
+        (Online, "total_war", 75),
+        (Quick, "letters_of_marque", 100),
+        (Standard, "raid", 70),
+        (Standard, "total_war", 105),
+        (Standard, "letters_of_marque", 140),
+        (Epic, "raid", 105),
+        (Marathon, "raid", 210),
+    ] {
+        let (mut sim, (unit, trader)) = scenario_at_speed(&[PlayerKind::Major; 3], speed, |w| {
             found(w, A, 2);
             let origin = found(w, B, 7);
             let destination = found(w, C, 19);
@@ -297,7 +306,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
         );
         sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
             .unwrap();
-        // Origin +3 gold, destination +2 culture. 10 * (3 + 2*2) = 70.
+        // The two endpoints are worth 7 gold per turn, floored at 50 gold per plunder.
         assert_eq!(sim.state().players().get(A).unwrap().gold, expected * 100);
         assert!(sim.state().trade_routes().is_empty());
         assert!(sim.state().units().get(trader).is_none());

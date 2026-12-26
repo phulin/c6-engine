@@ -25,7 +25,7 @@ fn patrols(state: &GameState, plot: PlotId) -> impl Iterator<Item = &Unit> {
         .filter_map(|f| state.units().get(f.unit))
 }
 
-pub(in crate::combat) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
+pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
     let d = rules.unit(u.kind);
     let base = if u.embarked
         && !d.flags.fights_embarked

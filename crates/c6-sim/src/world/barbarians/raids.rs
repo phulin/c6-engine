@@ -1,4 +1,4 @@
-//! Scout sightings, delivery and recruitment for standard-speed outposts.
+//! Scout sightings, delivery and recruitment for barbarian outposts.
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 use c6_state::{ExpeditionProgress, GameState, PlayerKind, ScoutReport, WorldMut};
 

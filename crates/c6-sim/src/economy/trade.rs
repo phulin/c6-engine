@@ -260,8 +260,9 @@ pub(crate) fn plunder_gold(
         let other =
             yields.food + yields.production + yields.science + yields.culture + yields.faith;
         let value = yields.gold + 2 * other;
-        // Standard speed TRADE_ROUTE_TURN_DURATION_BASE = 20.
-        gold = gold.max(value * 10 / 100);
+        // Halve the adjusted base duration with integer division.
+        let turns = state.game_speed().adjust(20) / 2;
+        gold = gold.max(value * turns / 100);
     }
     let bonus =
         crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::PlunderYieldPercent);

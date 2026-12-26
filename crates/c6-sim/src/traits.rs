@@ -177,7 +177,7 @@ pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: 
             EvalContext::for_unit(victor.owner, winner, defeated.plot),
             Event::Kill(
                 winner,
-                i32::from(victim.melee),
+                crate::combat::air::combat_base(rules, w.state(), defeated),
                 crate::combat::unit_era(w.state(), victor.owner, rules.unit(victor.kind))
                     > crate::combat::unit_era(w.state(), defeated.owner, victim),
             ),
@@ -325,11 +325,12 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 if earlier_era_only && !earlier {
                     continue;
                 }
-                let amount = strength * percent;
+                // XP2 truncates to whole yield before applying game speed.
+                let amount = w.state().game_speed().adjust(strength * percent / 100) * 100;
                 match yield_kind {
                     RewardYield::Gold => {
                         if let Some(mut p) = w.player_mut(owner) {
-                            *p.gold_mut() += i64::from(amount / 100) * 100;
+                            *p.gold_mut() += i64::from(amount);
                         }
                     }
                     RewardYield::Culture => {
@@ -343,7 +344,12 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 }
             }
             (Event::Camp(None), Grant::Heal(..)) => {}
-            (Event::Camp(_), Grant::CampFaith(n)) => {
+            (Event::Camp(unit), Grant::CampFaith(n)) => {
+                let n = if unit.is_some() {
+                    w.state().game_speed().adjust(n)
+                } else {
+                    n
+                };
                 *w.player_mut(owner).unwrap().faith_mut() += i64::from(n) * 100
             }
             _ => unreachable!("grant indexed under the wrong hook"),

@@ -13,13 +13,18 @@ pub(super) const CAMP: PlotId = PlotId::new(105);
 const ID: TribeId = TribeId::new(0);
 
 pub(super) fn setup() -> GameState {
+    setup_speed(c6_rules::GameSpeed::Standard)
+}
+
+fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
     let (r, ids) = stock_rules();
-    let mut s = GameState::new(
+    let mut s = GameState::new_at_speed(
         31,
         10,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
         r.wonders.len(),
+        speed,
     );
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
@@ -92,6 +97,23 @@ fn area_and_water_thresholds_take_priority_over_unowned_horses() {
     assert_eq!(kind(&w), TribeKind::Naval);
     w.set_terrain(PlotId::new(114), Terrain::Grassland, false);
     assert_eq!(kind(&w), TribeKind::Cavalry);
+}
+
+#[test]
+fn speed_adjusts_first_military_spawn_after_tribe_initialization() {
+    for (speed, interval) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([7, 10, 15, 22, 45])
+    {
+        let mut s = setup_speed(speed);
+        run(&mut s, interval - 1);
+        assert_eq!(s.tribes()[0].military_count, 0);
+        run(&mut s, 1);
+        assert_eq!(
+            (s.tribes()[0].military_count, s.tribes()[0].military_turns),
+            (1, 0)
+        );
+    }
 }
 
 #[test]
@@ -250,7 +272,11 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
 }
 
 fn reported(difficulty: c6_rules::Difficulty) -> GameState {
-    let mut s = setup();
+    reported_at_speed(difficulty, c6_rules::GameSpeed::Standard)
+}
+
+fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpeed) -> GameState {
+    let mut s = setup_speed(speed);
     run(&mut s, 1);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
@@ -264,6 +290,25 @@ fn reported(difficulty: c6_rules::Difficulty) -> GameState {
         });
     });
     s
+}
+
+#[test]
+fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
+    use super::raids::{deficits, recruit};
+    let mut s = reported_at_speed(c6_rules::Difficulty::Prince, c6_rules::GameSpeed::Marathon);
+    let needed = deficits(stock_rules().0, &s, BARB, ID, &[]).unwrap();
+    recruit(
+        &mut s.world_mut(&mut DeltaLog::new()),
+        ID,
+        needed,
+        Vec::new(),
+    );
+    run(&mut s, 4);
+    assert_eq!(s.tribes()[0].military_turns, 5);
+    assert_eq!(s.units().len(), 2);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[0].military_turns, 0);
+    assert_eq!(s.units().len(), 3);
 }
 
 #[test]

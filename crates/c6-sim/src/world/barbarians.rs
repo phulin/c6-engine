@@ -91,8 +91,13 @@ pub(super) fn disperse(
     if !world.remove_camp(rules, plot) {
         return false;
     }
+    // The annexation path pays the unscaled amount.
+    let mut gold = c6_rules::barbarians::dispersal_gold(human);
+    if unit.is_some() {
+        gold = i64::from(world.state().game_speed().adjust(gold as i32));
+    }
     if let Some(mut p) = world.player_mut(actor) {
-        *p.gold_mut() += 100 * c6_rules::barbarians::dispersal_gold(human);
+        *p.gold_mut() += 100 * gold;
     }
     crate::traits::camp(rules, world, actor, plot, unit);
     // OnImprovementDestroyedByUnit measures from the ship during a raid.

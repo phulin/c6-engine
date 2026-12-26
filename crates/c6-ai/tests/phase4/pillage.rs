@@ -178,3 +178,40 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
     assert_eq!(p.tech_progress[ids.writing.index()], 3700);
     assert_eq!(p.science_overflow, 0);
 }
+
+#[test]
+fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
+    let (r, i) = stock_rules();
+    let policy = r.policies.iter().find(|p| p.key == "raid").unwrap().kind;
+    for (speed, gold) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([40, 54, 81, 121, 243])
+    {
+        let (mut sim, (raider, guard)) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            spawn(w, A, i.settler, 1);
+            spawn(w, B, i.settler, 20);
+            let raider = spawn(w, A, i.warrior, 7);
+            let guard = spawn(w, A, i.warrior, 12);
+            w.edit_unit(guard, |u| u.hp = 10);
+            w.set_improvement(plot(7), i.mine);
+            w.set_improvement(plot(12), i.farm);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.mining);
+            p.active_policies_mut().push(policy);
+            (raider, guard)
+        });
+        assert_eq!(
+            prepare_pillage(r, sim.state(), A, raider).unwrap().amount,
+            gold
+        );
+        for unit in [raider, guard] {
+            sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
+                .unwrap();
+        }
+        assert_eq!(
+            sim.state().players().get(A).unwrap().gold,
+            i64::from(gold) * 100
+        );
+        assert_eq!(sim.state().units().get(guard).unwrap().hp, 85);
+    }
+}

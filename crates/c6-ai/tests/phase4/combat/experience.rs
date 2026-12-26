@@ -300,3 +300,33 @@ fn gilgamesh_receives_unclipped_award_from_ally_but_only_for_ranged_city_attacks
         assert_eq!((xp(&sim, a), xp(&sim, recipient)), (15, expected));
     }
 }
+
+#[test]
+fn post_combat_grants_truncate_formation_strength_before_speed_scaling() {
+    let i = stock_rules().1;
+    // A warrior army has 37 combat strength. Gorgo earns 18 culture
+    // and Wolin 9 commander points before the speed multiplier.
+    for (speed, (culture, points)) in
+        c6_rules::GameSpeed::ALL
+            .into_iter()
+            .zip([(9, 4), (12, 6), (18, 9), (27, 13), (54, 27)])
+    {
+        let (mut sim, a) = scenario_at_speed(&[Major, Major, Minor], speed, |w| {
+            rivals(w);
+            patron(w, CityState::Wolin, A);
+            w.player_mut(A).unwrap().set_leader(Some(Leader::Gorgo));
+            let b = spawn(w, B, i.warrior, 8);
+            w.edit_unit(b, |u| {
+                u.hp = 1;
+                u.formation = c6_rules::MilitaryFormation::Army;
+            });
+            spawn(w, A, i.musketman, 7)
+        });
+        attack(&mut sim, a, 8);
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(
+            (p.culture_overflow, p.person_points(Class::General)),
+            (culture * 100, points * 100)
+        );
+    }
+}

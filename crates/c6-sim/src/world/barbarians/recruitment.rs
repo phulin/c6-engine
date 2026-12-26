@@ -174,6 +174,7 @@ impl Activation<'_> {
         } else {
             name.kind.interval()
         };
+        let interval = self.state.game_speed().adjust(i32::from(interval)) as u16;
         if military_turns >= interval {
             military_turns = 0;
             if let Some(slot) = needed.iter().position(|&count| count != 0) {

@@ -99,7 +99,9 @@ pub(crate) fn prepare(
     } else {
         raidable_tile(r, s, player, unit, plot, cost)?
     };
-    let bonus = modifiers::unit_bonus(r, s, ship, Channel::RaidGold).max(0);
+    let bonus = s
+        .game_speed()
+        .adjust(modifiers::unit_bonus(r, s, ship, Channel::RaidGold).max(0));
     Some(Plan {
         player,
         unit,

@@ -542,3 +542,34 @@ fn a_linked_raider_cannot_add_a_builder_from_a_different_location() {
         [unit, guard]
     );
 }
+
+#[test]
+fn camp_dispersal_scales_unit_and_loot_rewards_separately_but_not_annexation() {
+    let (r, _) = stock_rules();
+    let rites = r
+        .beliefs
+        .iter()
+        .find(|b| b.key == "initiation_rites")
+        .unwrap()
+        .id;
+    for (speed, grant) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([25, 33, 50, 75, 150])
+    {
+        let (mut sim, unit) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            w.claim_pantheon(A, rites);
+            w.place_camp(plot(3), 1);
+            found(w, A, 2);
+            found(w, B, 18);
+            w.place_camp(plot(7), 1);
+            let unit = ship(w, "ottoman_barbary_corsair");
+            loot(w, unit);
+            unit
+        });
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!((p.gold, p.faith), (5000, 5000));
+        sim.execute(A, raid(unit, 7)).unwrap();
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!((p.gold, p.faith), (5000 + grant * 200, 5000 + grant * 100));
+    }
+}

@@ -11,13 +11,18 @@ const START: PlotId = PlotId::new(104);
 const HUT: PlotId = PlotId::new(105);
 
 fn setup(kind: UnitKind, cities: &[u32]) -> (GameState, UnitId) {
+    setup_speed(kind, cities, c6_rules::GameSpeed::Standard)
+}
+
+fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (GameState, UnitId) {
     let (r, ids) = stock_rules();
-    let mut s = GameState::new(
+    let mut s = GameState::new_at_speed(
         19,
         5,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
         r.wonders.len(),
+        speed,
     );
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
@@ -61,6 +66,64 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
         result[cat as usize] = choices.iter().map(|c| c.weight).sum();
     }
     result
+}
+
+#[test]
+fn speed_adjusts_unit_and_plot_gates_and_only_gold_and_faith_grants() {
+    use c6_rules::GameSpeed;
+    let (r, i) = stock_rules();
+    let table = r.villages.as_ref().unwrap();
+    for (speed, (turn, gold, faith)) in GameSpeed::ALL.into_iter().zip([
+        (10, 37, 10),
+        (13, 50, 13),
+        (20, 75, 20),
+        (30, 112, 30),
+        (60, 225, 60),
+    ]) {
+        let (mut s, unit) = setup_speed(i.warrior, &[61], speed);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for (t, valid) in [(turn - 1, false), (turn, true)] {
+            w.set_turn(t);
+            let s = w.state();
+            for mover in [None, s.units().get(unit)] {
+                let visit = Visit {
+                    rules: r,
+                    state: s,
+                    player: s.players().get(ACTOR).unwrap(),
+                    unit: mover,
+                    plot: HUT,
+                    resource: None,
+                };
+                assert_eq!(
+                    visit.eligible(&table.choices[Category::Gold as usize][1]),
+                    valid
+                );
+                assert_eq!(
+                    visit.eligible(&table.choices[Category::Faith as usize][2]),
+                    valid
+                );
+            }
+        }
+        for reward in [
+            Reward::Gold(75),
+            Reward::Faith(20),
+            Reward::Favor(20),
+            Reward::Strategic(20),
+        ] {
+            apply(r, &mut w, ACTOR, None, Some(i.iron), reward);
+        }
+        let p = w.state().players().get(ACTOR).unwrap();
+        assert_eq!(
+            (
+                p.gold,
+                p.faith,
+                p.diplomatic_favor,
+                p.strategic_amount(i.iron)
+            ),
+            (gold * 100, faith * 100, 20, 20)
+        );
+    }
 }
 
 #[test]

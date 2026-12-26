@@ -1,4 +1,4 @@
-//! Standard-speed Ancient starts, base game plus the XP2 overrides.
+//! Ancient starts, base game plus the XP2 overrides.
 //! Category and subtype order are significant for seeded weighted draws.
 use crate::{StockIds, UnitClass};
 use c6_core::{CivicKind, ResourceKind, UnitKind};
