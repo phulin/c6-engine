@@ -1,0 +1,120 @@
+//! NaturalWonderGenerator scores all eligible anchors before placing
+//! the first wonder. Only the highest ranked anchor is rechecked.
+mod footprint;
+use c6_core::{Direction, EntityId, NaturalWonderKind, PlotId};
+use c6_rules::{CompiledRules, Feature, Terrain, natural::Footprint};
+use c6_state::WorldMut;
+use footprint::Sites;
+
+pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) {
+    let b = w.state().board();
+    let n = b.plot_count();
+    // Custom dimensions have no Maps row. Retain the existing custom counts.
+    let count = w.state().climate().map_size.map_or_else(
+        || {
+            if n >= 3000 {
+                5
+            } else if n >= 900 {
+                2
+            } else {
+                1
+            }
+        },
+        |size| 2 + size as usize,
+    );
+    let ice: Vec<_> = (0..n)
+        .map(PlotId::from_index)
+        .filter(|&p| b.feature(p) == Feature::Ice)
+        .collect();
+    let mut placed = Vec::new();
+    let sites = Sites {
+        board: b,
+        bases,
+        placed: &placed,
+        ice: &ice,
+    };
+    let mut choices = Vec::new();
+    for (i, def) in r.natural_wonders.iter().enumerate() {
+        let plots: Vec<_> = (0..n)
+            .map(PlotId::from_index)
+            .filter(|&p| sites.footprint(p, &def.site).is_some())
+            .map(|p| (p, 0))
+            .collect();
+        if !plots.is_empty() {
+            choices.push(((i, plots), 0));
+        }
+    }
+    choices.sort_unstable_by_key(|((i, _), _)| r.natural_wonders[*i].site.order);
+    for (_, roll) in &mut choices {
+        *roll = w.map_rng().below(100) as i32;
+    }
+    super::coast::rank(&mut choices);
+    let mut anchors = Vec::new();
+    for ((i, mut plots), _) in choices {
+        if anchors.len() == count {
+            break;
+        }
+        for (p, score) in &mut plots {
+            let g = w.state().board().geometry();
+            let distance = anchors
+                .iter()
+                .map(|&q| g.distance(*p, q))
+                .min()
+                .unwrap_or(1_000_000) as i32;
+            *score = if distance <= 10 {
+                distance * 100
+            } else {
+                990 + distance
+            };
+            *score += w.map_rng().below(100) as i32;
+        }
+        super::coast::rank(&mut plots);
+        let p = plots[0].0;
+        let site = &r.natural_wonders[i].site;
+        let sites = Sites {
+            board: w.state().board(),
+            bases,
+            placed: &placed,
+            ice: &ice,
+        };
+        let Some(tiles) = sites.footprint(p, site) else {
+            continue;
+        };
+        anchors.push(p);
+        for &q in &tiles[..site.shape.tiles()] {
+            placed.push(q);
+            if matches!(
+                site.shape,
+                Footprint::EastPair
+                    | Footprint::Dover
+                    | Footprint::Fjord
+                    | Footprint::Line
+                    | Footprint::Elbow
+            ) {
+                for d in Direction::ALL {
+                    let b = w.state().board();
+                    if b.geometry()
+                        .neighbor(q, d)
+                        .is_some_and(|x| b.terrain(x).is_water())
+                    {
+                        w.set_cliff(q, d);
+                    }
+                }
+            }
+            let t = w.state().board().terrain(q);
+            if site.lake {
+                w.set_terrain(q, Terrain::Coast, false);
+                w.set_feature(q, Feature::Lake);
+            } else if t == Terrain::Mountain || w.state().board().is_hills(q) {
+                w.set_terrain(q, bases[q.index()], false);
+            }
+            w.set_natural_wonder(q, NaturalWonderKind::new(i as u16));
+            if site.eruption.is_some() {
+                w.set_feature(q, Feature::Volcano);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -224,3 +224,6 @@ mod dispatch;
 mod projects;
 #[path = "production/stockpile.rs"]
 mod stockpile;
+
+#[path = "production/natural.rs"]
+mod natural;

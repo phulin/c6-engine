@@ -72,18 +72,30 @@ const EMPTY: Sample = Sample {
     half: false,
 };
 pub(super) fn level(board: &Board, p: PlotId) -> u8 {
-    height(board.terrain(p), board.is_hills(p), board.feature(p), false)
+    height(
+        board.terrain(p),
+        board.is_hills(p),
+        board.feature(p),
+        board.landmark(p),
+        false,
+    )
 }
 pub(super) fn height(
     terrain: Terrain,
     hills: bool,
     feature: c6_rules::Feature,
+    site: Option<&c6_rules::natural::Landmark>,
     through: bool,
 ) -> u8 {
     if terrain == Terrain::Mountain {
         3
     } else {
-        hills as u8 + (!through && feature.blocks_sight()) as u8
+        hills as u8
+            + if through {
+                0
+            } else {
+                site.map_or(feature.blocks_sight() as u8, |s| s.sight)
+            }
     }
 }
 

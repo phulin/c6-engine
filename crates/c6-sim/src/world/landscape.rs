@@ -1,6 +1,6 @@
 //! Deterministic hydrology, terrain features and start scoring. Only the
 //! map random stream is consumed, before any players are activated.
-use c6_core::{BitSet, EntityId, NaturalWonderKind, PlotId};
+use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{Board, WorldMut};
 
@@ -50,10 +50,8 @@ pub fn lakes(world: &mut WorldMut<'_>) {
         basin.clear();
         basin.push(p);
         let mut i = 0;
-        let mut edge = false;
         while i < basin.len() {
             let q = basin[i];
-            edge |= neighbors(b, q).count() < 6;
             for adjacent in neighbors(b, q) {
                 if b.terrain(adjacent).is_water() && seen.insert(adjacent.index()) {
                     basin.push(adjacent)
@@ -61,7 +59,8 @@ pub fn lakes(world: &mut WorldMut<'_>) {
             }
             i += 1;
         }
-        if !edge && basin.len() <= 10 {
+        // Landmass::IsLake compares against LAKE_MAX_AREA_SIZE.
+        if basin.len() <= 9 {
             for &q in &basin {
                 world.set_terrain(q, Terrain::Coast, false);
                 world.set_feature(q, Feature::Lake);
@@ -109,6 +108,7 @@ pub fn features(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     vegetation: Vec<(PlotId, Feature)>,
+    bases: &[Terrain],
 ) {
     let n = world.state().board().plot_count();
     let mut mountains: Vec<_> = (0..n)
@@ -122,30 +122,8 @@ pub fn features(
             world.set_feature(p, feature);
         }
     }
+    super::natural::place(rules, world, bases);
     world.map_rng().shuffle(&mut mountains);
-    let count = if n >= 3000 {
-        5
-    } else if n >= 900 {
-        2
-    } else {
-        1
-    };
-    let mut wonders = Vec::new();
-    for &p in &mountains {
-        if wonders.len() >= count || wonders.len() >= rules.natural_wonders.len() {
-            break;
-        }
-        let b = world.state().board();
-        if wonders.iter().any(|&q| b.geometry().distance(p, q) < 4) {
-            continue;
-        }
-        let kind = NaturalWonderKind::new(wonders.len() as u16);
-        world.set_natural_wonder(p, kind);
-        if rules.natural_wonders[kind.index()].volcano {
-            world.set_feature(p, Feature::Volcano);
-        }
-        wonders.push(p);
-    }
     let mut volcanoes = 0;
     for p in mountains {
         if volcanoes >= n / 450 {

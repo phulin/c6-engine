@@ -1,6 +1,6 @@
 //! Production accounting for turn yields, chops and harvests.
 use crate::modifiers::{self, EvalContext};
-use c6_core::CityId;
+use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{City, GameState, ProductionItem, WorldMut};
 
@@ -68,6 +68,18 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
         }
     };
     scale = (scale + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx))).max(0);
+    if let ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } = item {
+        let b = state.board();
+        for site in b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter_map(|p| b.landmark(p))
+        {
+            scale = scale * (ONE + i64::from(site.construction_percent) * ONE / 100) / ONE;
+        }
+    }
     // BuildQueue::GetProjectProductionMultiplier multiplies a conversion
     // project's own Q8 bonus by the resulting building's multiplier.
     if let ProductionItem::Project(k) = item

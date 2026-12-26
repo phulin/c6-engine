@@ -372,6 +372,21 @@ impl Simulator {
                 .saturating_add(
                     modifiers::unit_bonus(&self.rules, &self.state, u, Channel::Healing) as i16,
                 );
+            let heal = if def.domain == Domain::Land {
+                let b = self.state.board();
+                let bonus = b
+                    .geometry()
+                    .neighbors_raw(u.plot)
+                    .into_iter()
+                    .filter_map(c6_core::PlotId::into_option)
+                    .filter_map(|p| b.landmark(p))
+                    .map(|s| s.healing)
+                    .max()
+                    .unwrap_or_default();
+                heal.saturating_add(i16::from(bonus))
+            } else {
+                heal
+            };
             if heal > 0 {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(uid, |u| {

@@ -74,6 +74,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            entertainment_complex:key=="entertainment_complex",
             city_strength: match key {
                 "city_center"|"aqueduct"|"bath"|"dam"|"canal" => 0,
                 _ => 2,

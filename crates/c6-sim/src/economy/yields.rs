@@ -24,7 +24,20 @@ pub fn plot_yields(
     if b.is_hills(plot) {
         y.production += 100;
     }
-    y += b.feature(plot).yields_on(b.terrain(plot));
+    // Natural features replace terrain yields. Adjacent terrain doubling
+    // applies once even when both tiles of one wonder are neighbors.
+    let terrain_yields = y;
+    let mut doubled = false;
+    if let Some(site) = b.landmark(plot) {
+        y = site.yields;
+        if let Some((era, bonus)) = site.era_yields
+            && state.world_era() >= era
+        {
+            y += bonus;
+        }
+    } else {
+        y += b.feature(plot).yields_on(b.terrain(plot));
+    }
     let disasters = &state.climate().disasters;
     y += disasters.fertility(plot);
     // Great Bath counts all historical floods of the plot's river, including
@@ -50,6 +63,10 @@ pub fn plot_yields(
             .natural_wonder(n)
             .and_then(|k| rules.natural_wonders.get(k.index()))
         {
+            if !doubled && w.site.double_terrain && b.natural_wonder(plot).is_none() {
+                y += terrain_yields;
+                doubled = true;
+            }
             y += w.adjacent;
         }
     }
@@ -181,6 +198,22 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     if let Some(activity) = city.district_activity(rules) {
         supply += i32::from(activity.amenities);
     }
+    let b = state.board();
+    if city
+        .territory
+        .iter()
+        .any(|&p| b.landmark(p).is_some_and(|s| s.thermal_pools))
+    {
+        // The second requirement is a plot test on the city subject.
+        let entertainment = b
+            .geometry()
+            .neighbors_raw(city.plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter_map(|p| state.districts().get(b.district(p)?))
+            .any(|d| d.completed && !d.pillaged && rules.district(d.kind).entertainment_complex);
+        supply += 1 + i32::from(entertainment);
+    }
     for &plot in &city.territory {
         if let Some(kind) = state.board().wonder(plot) {
             supply += rules.wonder(kind).amenities;
@@ -258,6 +291,22 @@ pub fn district_adjacency_yields(
 
     for n in geom.neighbors_raw(plot) {
         let Some(n) = n.into_option() else { continue };
+        if let Some(site) = b.landmark(n) {
+            let d = rules.district(district_kind);
+            if d.role == DistrictRole::HolySite {
+                y.faith += 200;
+            }
+            if site.thermal_pools {
+                let base = d.replaces.map_or(d, |kind| rules.district(kind));
+                match base.role {
+                    DistrictRole::TheaterSquare => y.culture += 200,
+                    DistrictRole::CommercialHub => y.gold += 200,
+                    DistrictRole::HolySite => y.faith += 100,
+                    DistrictRole::Campus if !d.unique => y.science += 200,
+                    _ => {}
+                }
+            }
+        }
         if b.terrain(n) == Terrain::Mountain {
             mountains += 1;
         }
@@ -590,6 +639,11 @@ pub fn reassign_citizens(rules: &CompiledRules, world: &mut WorldMut<'_>, city_i
                 && world.state().fallout(p) == 0
                 && geom.distance(center, p) <= CITY_WORK_RADIUS
                 && world.state().board().terrain(p) != Terrain::Mountain
+                && !world
+                    .state()
+                    .board()
+                    .landmark(p)
+                    .is_some_and(|s| s.impassable)
                 && !world.state().board().has_structure(p)
         })
         .map(|p| {

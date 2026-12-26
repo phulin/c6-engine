@@ -17,6 +17,7 @@ pub use governors::GovernorPromotion;
 mod governance;
 mod leaders;
 pub mod modifier;
+pub mod natural;
 mod promotions;
 mod research;
 mod structures;

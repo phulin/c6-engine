@@ -20,12 +20,20 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
         assert_eq!(state, Simulator::new_stock(config).state());
         let b = state.board();
         let all = (0..b.plot_count()).map(PlotId::from_index);
-        assert_eq!(
-            all.clone()
-                .filter(|&p| b.natural_wonder(p).is_some())
-                .count(),
-            wonders
-        );
+        let mut footprints = vec![0usize; sim.rules().natural_wonders.len()];
+        for p in all.clone() {
+            if let Some(kind) = b.natural_wonder(p) {
+                footprints[kind.index()] += 1;
+            }
+        }
+        assert_eq!(footprints.iter().filter(|&&n| n > 0).count(), wonders);
+        for (n, def) in footprints.into_iter().zip(&sim.rules().natural_wonders) {
+            assert!(
+                n == 0 || n == def.site.shape.tiles(),
+                "incomplete {}",
+                def.name
+            );
+        }
         for feature in [Feature::Lake, Feature::Floodplains, Feature::Volcano] {
             assert!(
                 all.clone().any(|p| b.feature(p) == feature),

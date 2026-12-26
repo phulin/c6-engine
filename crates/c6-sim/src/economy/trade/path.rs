@@ -3,7 +3,7 @@
 use super::{LAND_TRADE_RANGE, SEA_TRADE_RANGE};
 use crate::movement::infrastructure::dual_domain;
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
-use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_rules::{CompiledRules, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -122,7 +122,7 @@ impl<'a> Search<'a> {
         let b = self.state.board();
         let t = b.terrain(p);
         let tunnel = t == Terrain::Mountain;
-        if b.feature(p) == Feature::Ice || (tunnel && !self.entrance(p)) {
+        if b.blocked_feature(p) || (tunnel && !self.entrance(p)) {
             return None;
         }
         let center = self.state.city_at_plot(p);

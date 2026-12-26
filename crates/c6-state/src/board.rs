@@ -398,13 +398,22 @@ impl Board {
     }
 
     #[inline]
+    pub fn landmark(&self, plot: PlotId) -> Option<&'static c6_rules::natural::Landmark> {
+        self.natural_wonder(plot)
+            .and_then(c6_rules::natural::landmark)
+    }
+    #[inline]
+    pub fn blocked_feature(&self, plot: PlotId) -> bool {
+        self.feature(plot) == Feature::Ice || self.landmark(plot).is_some_and(|s| s.impassable)
+    }
+    #[inline]
     pub fn is_passable_land(&self, plot: PlotId) -> bool {
-        self.terrain(plot).is_passable_land() && self.feature(plot) != Feature::Ice
+        self.terrain(plot).is_passable_land() && !self.blocked_feature(plot)
     }
 
     #[inline]
     pub fn is_navigable_water(&self, plot: PlotId) -> bool {
-        self.terrain(plot).is_water() && self.feature(plot) != Feature::Ice
+        self.terrain(plot).is_water() && !self.blocked_feature(plot)
     }
 
     /// Recomputes `fresh_water` across the board from rivers, oases, and inland lakes.
@@ -412,21 +421,24 @@ impl Board {
         self.fresh_water.clear();
         for i in 0..self.plot_count() {
             let p = PlotId::from_index(i);
-            if self.terrain[i].is_water() {
+            if !self.is_passable_land(p) {
                 continue;
             }
             if self.river_mask[i] != 0 || self.feature[i] == Feature::Oasis {
                 self.fresh_water.insert(i);
                 continue;
             }
-            // Adjacent to Oasis also grants fresh water.
-            let adj_oasis = self
+            // Lake water and the AddsFreshWater feature flag are independent.
+            let adjacent_source = self
                 .geometry
                 .neighbors_raw(p)
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .any(|n| matches!(self.feature[n.index()], Feature::Oasis | Feature::Lake));
-            if adj_oasis {
+                .any(|n| {
+                    matches!(self.feature[n.index()], Feature::Oasis | Feature::Lake)
+                        || self.landmark(n).is_some_and(|site| site.fresh)
+                });
+            if adjacent_source {
                 self.fresh_water.insert(i);
             }
         }

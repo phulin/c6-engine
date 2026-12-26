@@ -881,6 +881,9 @@ pub(super) fn improvement_site(
         return Err("missing prerequisite civic");
     }
     let b = state.board();
+    if b.natural_wonder(plot).is_some() {
+        return Err("natural wonder");
+    }
     if b.is_flooded(plot) || b.feature(plot) == c6_rules::Feature::Ice {
         return Err("flooded or frozen plot");
     }

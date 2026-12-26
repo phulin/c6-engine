@@ -7,6 +7,7 @@ pub use barbarians::raids::at_objective as expedition_at_objective;
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
 mod landscape;
+mod natural;
 mod regions;
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
@@ -147,7 +148,7 @@ pub fn generate_with_leaders(
 
     // 1. Sculpt land elevation & terrain bands (latitude-based climate + continent blobs).
     let mut vegetation = Vec::new();
-    let mut elevation = vec![0i32; plot_count];
+    let mut bases = vec![Terrain::Ocean; plot_count];
     let centers: Vec<(i32, i32)> = if continents == 1 {
         vec![(w / 2, h / 2)]
     } else {
@@ -184,18 +185,15 @@ pub fn generate_with_leaders(
 
             if y == 0 || y == h - 1 || score < 0.0 {
                 world.set_terrain(plot, Terrain::Ocean, false);
-                elevation[idx] = 0;
             } else if score < 0.14 {
                 world.set_terrain(plot, Terrain::Coast, false);
-                elevation[idx] = 1;
+                bases[idx] = Terrain::Coast;
             } else {
                 world.set_continent(plot, best_cont);
                 let roll = world.map_rng().below(100);
                 let is_mountain = score > 0.78 && roll < 22;
                 let is_hills = !is_mountain && roll < 28;
-                let terrain = if is_mountain {
-                    Terrain::Mountain
-                } else if lat > 0.85 {
+                let base = if lat > 0.85 {
                     Terrain::Snow
                 } else if lat > 0.68 {
                     Terrain::Tundra
@@ -206,15 +204,9 @@ pub fn generate_with_leaders(
                 } else {
                     Terrain::Plains
                 };
+                bases[idx] = base;
+                let terrain = if is_mountain { Terrain::Mountain } else { base };
                 world.set_terrain(plot, terrain, is_hills);
-                elevation[idx] = if is_mountain {
-                    4
-                } else if is_hills {
-                    3
-                } else {
-                    2
-                };
-
                 // Sample here, then place only where rivers and ice leave room.
                 if terrain.is_passable_land() {
                     let froll = world.map_rng().below(100);
@@ -291,7 +283,7 @@ pub fn generate_with_leaders(
         }
     }
     landscape::floodplains(&mut world, &river_edges);
-    landscape::features(rules, &mut world, vegetation);
+    landscape::features(rules, &mut world, vegetation, &bases);
     regions::assign(&mut world, preliminary);
     world.recompute_fresh_water();
 
@@ -301,6 +293,9 @@ pub fn generate_with_leaders(
     for i in 0..plot_count {
         let p = PlotId::from_index(i);
         let t = world.state().board().terrain(p);
+        if world.state().board().natural_wonder(p).is_some() {
+            continue;
+        }
         let hills = world.state().board().is_hills(p);
         let roll = world.map_rng().below(100);
         if t == Terrain::Coast && world.state().board().feature(p) != Feature::Ice && roll < 12 {
@@ -333,7 +328,8 @@ pub fn generate_with_leaders(
         .map(PlotId::from_index)
         .filter(|&p| {
             let t = world.state().board().terrain(p);
-            matches!(t, Terrain::Grassland | Terrain::Plains)
+            world.state().board().natural_wonder(p).is_none()
+                && matches!(t, Terrain::Grassland | Terrain::Plains)
         })
         .collect();
     world.map_rng().shuffle(&mut candidates);

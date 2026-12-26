@@ -195,7 +195,7 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
             .iter()
             .position(|k| k.eruption == Some(Source::Vesuvius))
             .unwrap();
-        w.set_terrain(plot(4), Terrain::Mountain, false);
+        w.set_terrain(plot(4), Terrain::Plains, false);
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
         w.set_feature(plot(3), Feature::Woods);
@@ -310,7 +310,7 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
             .iter()
             .position(|k| k.eruption == Some(Source::Kilimanjaro))
             .unwrap();
-        w.set_terrain(plot(4), Terrain::Mountain, false);
+        w.set_terrain(plot(4), Terrain::Plains, false);
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
         w.edit_climate(|c| {

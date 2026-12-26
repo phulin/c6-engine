@@ -196,6 +196,7 @@ fn unit_sight(
                 board.terrain(p),
                 board.is_hills(p),
                 board.feature(p),
+                board.landmark(p),
                 through,
             )
         },
@@ -263,7 +264,15 @@ pub(crate) fn scout_discoveries(
             origin,
             range,
             elevated(rules, b, s.districts(), origin) as u8,
-            |p| rays::height(b.terrain(p), b.is_hills(p), b.feature(p), through),
+            |p| {
+                rays::height(
+                    b.terrain(p),
+                    b.is_hills(p),
+                    b.feature(p),
+                    b.landmark(p),
+                    through,
+                )
+            },
             &mut reveal,
         );
     }
@@ -301,10 +310,16 @@ pub(crate) fn fire_arc(
         |p| {
             let j = p.index();
             if observer.visible.contains(j) {
-                rays::height(b.terrain(p), b.is_hills(p), b.feature(p), through)
+                rays::height(
+                    b.terrain(p),
+                    b.is_hills(p),
+                    b.feature(p),
+                    b.landmark(p),
+                    through,
+                )
             } else if observer.discovered.contains(j) {
                 let m = observer.remembered[j];
-                rays::height(m.terrain, m.hills, m.feature, through)
+                rays::height(m.terrain, m.hills, m.feature, b.landmark(p), through)
             } else {
                 u8::MAX
             }

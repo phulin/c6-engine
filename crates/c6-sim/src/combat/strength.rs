@@ -55,6 +55,9 @@ pub fn terrain_defense_bonus(rules: &CompiledRules, state: &GameState, plot: Plo
         bonus += 3;
     }
     bonus += b.feature(plot).defense_modifier();
+    if let Some(site) = b.landmark(plot) {
+        bonus += i32::from(site.defense);
+    }
     if let Some(imp) = b.improvement(plot)
         && !b.is_improvement_pillaged(plot)
     {

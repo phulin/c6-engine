@@ -83,6 +83,18 @@ impl TileNav {
                 .and_then(|id| s.districts().get(id))
                 .is_some_and(|d| d.completed && !d.pillaged && r.district(d.kind).free_embark),
         )
+        .with_landmark(b.landmark(p))
+    }
+    pub fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
+        if let Some(s) = landmark {
+            if s.impassable {
+                self.bits |= ICE;
+            }
+            if s.surcharge > 0 {
+                self.bits |= ROUGH;
+            }
+        }
+        self
     }
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0

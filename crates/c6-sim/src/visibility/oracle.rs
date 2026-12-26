@@ -31,7 +31,10 @@ fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
             let h = if board.terrain(p) == Terrain::Mountain {
                 3
             } else {
-                board.is_hills(p) as u8 + board.feature(p).blocks_sight() as u8
+                board.is_hills(p) as u8
+                    + board
+                        .landmark(p)
+                        .map_or(board.feature(p).blocks_sight() as u8, |s| s.sight)
             };
             let (x, y) = offset(p);
             let mut parents = Vec::new();
@@ -70,6 +73,10 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
             for i in 0..143 {
                 random = random.wrapping_mul(1664525).wrapping_add(1013904223);
                 let p = PlotId::from_index(i);
+                if random % 13 == 0 {
+                    world.set_natural_wonder(p, c6_core::NaturalWonderKind::new(1));
+                    continue;
+                }
                 if random % 9 == 0 {
                     world.set_terrain(p, Terrain::Mountain, false);
                 } else {

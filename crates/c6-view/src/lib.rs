@@ -125,6 +125,12 @@ impl<'a> PlayerView<'a> {
         self.state.turn()
     }
 
+    pub fn natural_wonder(&self, plot: PlotId) -> Option<c6_core::NaturalWonderKind> {
+        self.is_discovered(plot)
+            .then(|| self.state.board().natural_wonder(plot))
+            .flatten()
+    }
+
     pub fn lowland(&self, plot: PlotId) -> Option<c6_state::climate::Lowland> {
         self.is_discovered(plot)
             .then(|| self.state.board().lowland(plot))

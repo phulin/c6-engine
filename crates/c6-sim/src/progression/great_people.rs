@@ -29,10 +29,23 @@ pub fn settle_great_people(
         return;
     }
     let mut gains = [0i32; Class::COUNT];
+    // Player feature requirements grant once for the entire footprint.
+    let mut counted = 0u64;
     for &cid in &p.cities {
         let Some(c) = world.state().cities().get(cid) else {
             continue;
         };
+        for &plot in &c.territory {
+            if let Some(site) = world.state().board().landmark(plot)
+                && let Some(points) = site.person_points
+                && counted & (1 << site.order) == 0
+            {
+                counted |= 1 << site.order;
+                for (class, amount) in points {
+                    gains[class as usize] += 100 * i32::from(amount);
+                }
+            }
+        }
         let mut local = [0; Class::COUNT];
         let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
         for m in crate::modifiers::matching_modifiers(

@@ -212,6 +212,7 @@ fn project(
         } else {
             let m = player.remembered[i];
             let (tile, active) = remembered(r, &m);
+            let tile = tile.with_landmark(s.board().landmark(p));
             let imp = m
                 .improvement
                 .is_some()
@@ -273,7 +274,9 @@ pub(in crate::movement) fn observed_tile(
     if viewer.visible.contains(p.index()) {
         TileNav::live(r, s, p)
     } else if viewer.discovered.contains(p.index()) {
-        remembered(r, &viewer.remembered[p.index()]).0
+        remembered(r, &viewer.remembered[p.index()])
+            .0
+            .with_landmark(s.board().landmark(p))
     } else {
         TileNav::unknown()
     }

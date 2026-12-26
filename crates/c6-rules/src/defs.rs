@@ -475,6 +475,7 @@ pub enum DistrictCost {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub entertainment_complex: bool,
     pub spy_travel_turns: Option<u8>,
     pub venue: Option<crate::Venue>,
     #[serde(default)]
@@ -937,6 +938,7 @@ impl WorkKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NaturalWonderDef {
+    pub site: crate::natural::Landmark,
     pub name: String,
     pub volcano: bool,
     pub eruption: Option<crate::disasters::Source>,

@@ -264,7 +264,17 @@ fn field_science_counts_each_tile_including_the_unit_plot() {
             } else {
                 for x in [3, 4] {
                     if name == "charles_darwin" {
-                        w.set_natural_wonder(plot(x), c6_core::NaturalWonderKind::new(0));
+                        // Dover is a passable pair, so Darwin can stand on it.
+                        let dover = stock_rules()
+                            .0
+                            .natural_wonders
+                            .iter()
+                            .position(|w| w.site.shape == c6_rules::natural::Footprint::Dover)
+                            .unwrap();
+                        w.set_natural_wonder(
+                            plot(x),
+                            c6_core::NaturalWonderKind::new(dover as u16),
+                        );
                     } else {
                         w.set_feature(plot(x), Feature::Rainforest);
                     }

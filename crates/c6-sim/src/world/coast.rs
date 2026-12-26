@@ -105,7 +105,7 @@ fn score(b: &Board, p: PlotId) -> Option<i32> {
 
 // Equal scores straddle the cutoff and elevation boundaries. Preserve
 // the median-of-three partition order of Lua's table.sort.
-fn rank(tiles: &mut [(PlotId, i32)]) {
+pub(super) fn rank<T>(tiles: &mut [(T, i32)]) {
     if tiles.len() < 2 {
         return;
     }

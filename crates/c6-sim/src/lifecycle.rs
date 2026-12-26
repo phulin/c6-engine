@@ -47,7 +47,7 @@ pub fn can_found_city(
     }
     let plot = unit.plot;
     let b = state.board();
-    if !b.is_passable_land(plot) || b.owner(plot).is_some() {
+    if !b.is_passable_land(plot) || b.natural_wonder(plot).is_some() || b.owner(plot).is_some() {
         return Err("invalid plot for city founding");
     }
     let geom = b.geometry();

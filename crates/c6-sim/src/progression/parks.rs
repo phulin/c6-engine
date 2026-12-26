@@ -26,7 +26,7 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         .filter_map(PlotId::into_option)
     {
         if b.natural_wonder(n).is_some() || b.wonder(n).is_some() {
-            total += 2;
+            total += b.landmark(n).map_or(2, |site| i32::from(site.appeal));
             continue;
         }
         if matches!(b.terrain(n), Terrain::Mountain | Terrain::Coast) {
