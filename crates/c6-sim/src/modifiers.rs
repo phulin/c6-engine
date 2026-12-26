@@ -410,6 +410,15 @@ pub fn sum_i32(
                         .count() as i32;
                 }
             }
+            ModifierOp::PerHighestAllianceLevel(pct) => {
+                let strongest = state
+                    .diplomacy()
+                    .allies(ctx.player)
+                    .map(|(id, _)| state.diplomacy().get(ctx.player, id).alliance_level())
+                    .max()
+                    .unwrap_or(0);
+                total += pct * i32::from(strongest);
+            }
             ModifierOp::PerTechCompletion(k, pct) => total += tech_completions(state, ctx, k) * pct,
             ModifierOp::ParkAmenities => {
                 if let Some(city) = ctx.city {
@@ -550,6 +559,33 @@ impl<'a> YieldBatch<'a> {
                                 _ => unreachable!(),
                             };
                             if applies {
+                                total += y;
+                            }
+                        }
+                    }
+                }
+                ModifierOp::PerImprovedResourceType(class, y) => {
+                    // CountLocalResourceTypes limits candidates to the working
+                    // city's three rings. An intact improvement suffices.
+                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id))
+                        && let Some(owner) = state.players().get(city.owner)
+                    {
+                        let board = state.board();
+                        let mut counted = c6_core::BitMask64::default();
+                        for &p in &city.territory {
+                            let Some(kind) = board.resource(p) else {
+                                continue;
+                            };
+                            let resource = rules.resource(kind);
+                            if class.is_none_or(|k| resource.class == k)
+                                && !counted.contains(kind.index())
+                                && board.city_owner(p) == Some(city.id)
+                                && board.geometry().distance(city.plot, p) <= 3
+                                && owner.sees_resource(resource)
+                                && board.improvement(p).is_some()
+                                && !board.is_improvement_pillaged(p)
+                            {
+                                counted.insert(kind.index());
                                 total += y;
                             }
                         }

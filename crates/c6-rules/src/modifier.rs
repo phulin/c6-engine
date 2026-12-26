@@ -393,6 +393,8 @@ pub enum ReligionMetric {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
+    PerImprovedResourceType(Option<crate::ResourceClass>, Yields),
+    PerHighestAllianceLevel(i32),
     PerTechCompletion(TechKind, i32),
     Grant(Grant),
     Add(i32),
@@ -420,121 +422,8 @@ pub enum ModifierOp {
     SetFlag(RuleFlag),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Predicate {
-    Always,
-    Alliance(crate::Alliance),
-    CommonMilitaryEnemy,
-    MilitaryAllianceProduction,
-    CulturalAllianceRoute,
-    SharedResearch,
-    HomeContinent,
-    FoundedCoastalHomeContinent,
-    FoundedByAnotherPlayer,
-    IncomingTradeBonus(u8),
-    InternationalRoute,
-    DominantOverPlotOwner,
-    AlliedRoute,
-    SuzerainRoute,
-    CityStateRoute,
-    InWonderCity(WonderKind),
-    NearWonder(WonderKind, u32),
-    Not(Box<Predicate>),
-    AppealAtLeast(i32),
-    NearHolySite(u32),
-    AdjacentDistrict(DistrictKind),
-    ReligiousUnit,
-    InEscort,
-    DistrictNearShallowWater(DistrictKind),
-    HasWorshipBuilding,
-    CityOnCoast,
-    OnRiver,
-    NearCoast,
-    Levied,
-    OpponentAge(crate::Age),
-    OpponentMinor,
-    OpponentEraAtLeast(Era),
-    CombatNearOwned(u16),
-    DifferentReligion,
-    ProducingDistrict(crate::DistrictRole),
-    ProducingNearRiver,
-    WonderEraBetween(Era, Era),
-    HasNotImproved,
-    HappyCity,
-    UnitType(UnitKind),
-    GpClass(crate::GreatPersonClass),
-    MilitaryAdvisory(bool),
-    Patronage(bool),
-    HasCapital,
-    IsCapital,
-    CityPowered,
-    Age(crate::Age),
-    GoldenDedication(crate::Dedication),
-    RecentLiberationWar,
-    RecentWarReceived,
-    RecentCityLiberation,
-    RecentTerritorialWar,
-    RecentSurpriseWar,
-    Builder,
-    Settler,
-    MilitaryUnit,
-    MilitaryAbilityClass,
-    HasGovernor,
-    EstablishedTitles(u8),
-    EstablishedGovernor(crate::GovernorKind),
-    EstablishedPromotion(crate::GovernorPromotion),
-    SpecialtyDistricts(u8),
-    ProducingWalls,
-    ProducingBuildingIn(crate::DistrictRole),
-    ProducingWeaponProject,
-    HasGarrison,
-    Work(crate::WorkKind),
-    EnemyTerritory,
-    PopulationAtLeast(u16),
-    AdjacencyAtLeast(i32),
-    WonderEraAtMost(Era),
-    FriendlyTerritory,
-    SpreadsReligion,
-    Formation(crate::MilitaryFormation),
-    CityLoyalty { min: i16, max: i16 },
-    AtWar,
-    HasDistrict(DistrictKind),
-    HasBuilding(BuildingKind),
-    HasTech(TechKind),
-    TradingPostInTarget,
-    HasCivic(CivicKind),
-    Terrain(Terrain),
-    Feature(Feature),
-    Improvement(c6_core::ImprovementKind),
-    PlotResource(c6_core::ResourceKind),
-    ImprovedResource(crate::ResourceClass),
-    RiverHolySite,
-    NoSpecialtyDistrict,
-    DistrictRole(crate::DistrictRole),
-    FollowsFoundedReligion,
-    ForeignCityFollowingReligion,
-    Hills,
-    Retired(crate::great_people::actions::Legacy),
-    UnitDomain(Domain),
-    UnitClass(UnitClass),
-    UnitEraAtMost(Era),
-    CombatAttacking,
-    CombatDefending,
-    CombatMethod(AttackMode),
-    CombatVsUnitClass(UnitClass),
-    CombatVsAntiAir,
-    CombatVsCityOrDistrict,
-    CombatVsWounded,
-    CombatVsDomain(Domain),
-    CombatVsFortified,
-    CombatOnRoughTerrain,
-    CombatOnDistrictOrCity,
-    CombatVsBarbarian,
-    All(Vec<Predicate>),
-    Any(Vec<Predicate>),
-    UnitFlanked,
-    SuzerainOf(crate::CityState),
-}
+mod predicate;
+pub use predicate::Predicate;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModifierDef {
@@ -577,6 +466,13 @@ impl ModifierDef {
                 | DistrictAdjacencyFlat
         );
         match self.op {
+            PerHighestAllianceLevel(_) => {
+                self.target == TargetKind::City && self.channel == DistrictAdjacencyPercent
+            }
+            PerImprovedResourceType(..) => {
+                self.target == TargetKind::City
+                    && matches!(self.channel, LocalYieldPercent | YieldFlat)
+            }
             PerTechCompletion(..) => {
                 self.target == TargetKind::City && self.channel == ProjectProductionPercent
             }

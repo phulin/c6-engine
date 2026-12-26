@@ -12,6 +12,13 @@ pub(super) fn predicate_matches(
             .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
+        Predicate::ReceivesCityStateBonus(kind) => state.has_city_state_bonus(ctx.player, *kind),
+        Predicate::AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
+            p.alive
+                && p.kind == c6_state::PlayerKind::Major
+                && id != ctx.player
+                && state.is_at_war(ctx.player, id)
+        }),
         Predicate::InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
             ctx.city
                 .or_else(|| ctx.plot.and_then(|p| state.board().city_owner(p)))

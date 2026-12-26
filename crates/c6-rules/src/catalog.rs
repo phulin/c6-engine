@@ -5,6 +5,7 @@
 mod dedications;
 mod global;
 mod projects;
+mod suzerains;
 mod tiles;
 use crate::defs::*;
 use crate::modifier::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
@@ -936,6 +937,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     r.villages = Some(crate::villages::Villages::stock(ids));
     r.camp_inspiration = Some(ids.c_military_tradition);
     crate::leaders::populate(&mut r, ids);
+    suzerains::install(&mut r, ids);
     crate::wonders::populate(&mut r, ids);
     crate::great_people::actions::install(&mut r, ids);
     (Arc::new(CompiledRules::new(r)), ids)

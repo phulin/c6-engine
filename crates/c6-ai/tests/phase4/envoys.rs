@@ -79,7 +79,7 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
     assert_eq!(old.buildings.len() + 2, r.buildings.len());
     scenario(&[Major, Minor, Minor], |w| {
         let city = found(w, A, 2);
-        minor(w, B, CityState::Geneva);
+        minor(w, B, CityState::Hattusa);
         minor(w, C, CityState::Hunza);
         for key in [
             "library",

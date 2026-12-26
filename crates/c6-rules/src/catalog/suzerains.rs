@@ -1,0 +1,91 @@
+//! Continuous city-state effects attached by XP2 unique influence bonuses.
+use super::*;
+
+pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
+    use crate::{CityState::*, GreatPersonClass::*};
+    use Channel::*;
+    use ModifierOp::*;
+    use Predicate::*;
+    let mut city = |channel, predicate, op| {
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate,
+            op,
+        })
+    };
+    city(
+        WonderProductionPercent,
+        ReceivesCityStateBonus(Brussels),
+        AddPercent(15),
+    );
+    city(
+        ProjectProductionPercent,
+        ReceivesCityStateBonus(HongKong),
+        AddPercent(20),
+    );
+    city(
+        LocalYieldPercent,
+        All(vec![ReceivesCityStateBonus(Geneva), AtPeaceWithAllMajors]),
+        AddYields(Yields {
+            science: 15,
+            ..Yields::ZERO
+        }),
+    );
+    city(
+        LocalYieldPercent,
+        ReceivesCityStateBonus(Taruga),
+        PerImprovedResourceType(
+            Some(crate::ResourceClass::Strategic),
+            Yields {
+                science: 5,
+                ..Yields::ZERO
+            },
+        ),
+    );
+    city(
+        DistrictAdjacencyPercent,
+        All(vec![
+            DistrictRole(crate::DistrictRole::TheaterSquare),
+            ReceivesCityStateBonus(Vilnius),
+        ]),
+        PerHighestAllianceLevel(50),
+    );
+    let industrialization = r
+        .techs
+        .iter()
+        .find(|d| d.key == "industrialization")
+        .unwrap()
+        .kind;
+    let production = PerImprovedResourceType(None, Yields::whole(0, 1, 0, 0, 0, 0));
+    city(YieldFlat, ReceivesCityStateBonus(Johannesburg), production);
+    city(
+        YieldFlat,
+        All(vec![
+            HasTech(industrialization),
+            ReceivesCityStateBonus(Johannesburg),
+        ]),
+        production,
+    );
+    let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
+    for (class, requires) in [
+        (
+            General,
+            Any(vec![HasBuilding(ids.barracks), HasBuilding(stable)]),
+        ),
+        (Admiral, HasBuilding(ids.lighthouse)),
+        (Engineer, HasBuilding(ids.workshop)),
+        (Merchant, HasBuilding(ids.market)),
+        (Prophet, HasBuilding(ids.shrine)),
+        (Scientist, HasBuilding(ids.library)),
+        (Writer, HasBuilding(ids.amphitheater)),
+        (Artist, HasBuilding(ids.amphitheater)),
+        (Musician, HasBuilding(ids.amphitheater)),
+    ] {
+        city(
+            GreatPersonFlat,
+            All(vec![requires, ReceivesCityStateBonus(Bologna)]),
+            GreatPersonPoints(class, 1),
+        );
+    }
+}

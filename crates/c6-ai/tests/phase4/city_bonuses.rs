@@ -1,0 +1,271 @@
+use super::*;
+use PlayerKind::{CityState as Minor, Major};
+use c6_rules::{Alliance, Channel, CityState, GreatPersonClass as GP, TargetKind};
+use c6_sim::{
+    modifiers::{self, EvalContext},
+    progression::great_people::settle_great_people,
+};
+
+fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
+    w.set_met(A, pid);
+    w.player_mut(pid).unwrap().set_city_state(Some(identity));
+    w.add_envoys(A, pid, 3);
+}
+fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
+    modifiers::sum_yields(
+        stock_rules().0,
+        w.state(),
+        TargetKind::City,
+        Channel::LocalYieldPercent,
+        &EvalContext::for_city(A, city),
+    )
+    .science
+}
+
+#[test]
+fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
+    let d = PlayerId::new(3);
+    scenario(&[Major, Major, Minor, Minor], |w| {
+        let home = found(w, A, 2);
+        found(w, B, 11);
+        effect(w, C, CityState::Geneva);
+        assert_eq!(science(w, home), 15);
+        w.set_war(A, d, true);
+        assert_eq!(science(w, home), 15);
+        w.set_war(A, B, true);
+        assert_eq!(science(w, home), 0);
+        w.set_war(A, B, false);
+        w.add_envoys(B, C, 3);
+        assert_eq!(science(w, home), 0);
+        w.add_envoys(B, C, 1);
+        super::pacts::agreement(w, A, B, Some(Alliance::Economic));
+        w.set_alliance_points(A, B, 959);
+        assert_eq!(science(w, home), 0);
+        w.set_alliance_points(A, B, 960);
+        assert_eq!(science(w, home), 15);
+        w.edit_congress(|c| {
+            c.resolutions.push(c6_state::congress::Resolution {
+                target: c6_state::congress::Target::CityStates(
+                    c6_rules::CityStateCategory::Scientific,
+                ),
+                support: false,
+            })
+        });
+        assert_eq!(science(w, home), 0);
+    });
+}
+
+#[test]
+fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
+    let (_, ids) = stock_rules();
+    scenario(&[Major, Major, Minor], |w| {
+        let home = found(w, A, 4);
+        let other = found(w, A, 12);
+        effect(w, C, CityState::Taruga);
+        for x in [3, 5] {
+            w.set_resource(plot(x), ids.iron);
+            w.set_improvement(plot(x), ids.mine);
+        }
+        w.set_resource(plot(4), ids.horses);
+        assert_eq!(science(w, home), 0);
+        for k in [ids.iron, ids.horses] {
+            w.player_mut(A).unwrap().insert_revealed_resource(k);
+        }
+        assert_eq!(science(w, home), 5);
+        assert_eq!(science(w, other), 0);
+        let nearby = PlotId::new(plot(4).index() as u32 + 24);
+        w.set_resource(nearby, ids.horses);
+        w.set_improvement(nearby, ids.pasture);
+        assert_eq!(science(w, home), 10);
+        w.set_improvement_pillaged(nearby, true);
+        w.set_improvement_pillaged(plot(3), true);
+        assert_eq!(science(w, home), 5);
+        w.set_improvement_pillaged(plot(5), true);
+        assert_eq!(science(w, home), 0);
+    });
+}
+
+#[test]
+fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
+    let (r, ids) = stock_rules();
+    let d = PlayerId::new(3);
+    scenario(&[Major, Major, Minor, Major], |w| {
+        let home = found(w, A, 4);
+        effect(w, C, CityState::Vilnius);
+        let rt = SimRuntime::rebuild(w.state());
+        for (x, kind) in [(3, ids.theater_square), (5, ids.campus)] {
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                home,
+                c6_state::ProductionItem::District {
+                    kind,
+                    plot: plot(x),
+                },
+            );
+        }
+        let pct = |w: &WorldMut<'_>, x| {
+            let mut ctx = EvalContext::for_city(A, home);
+            ctx.plot = Some(plot(x));
+            modifiers::sum_i32(
+                r,
+                w.state(),
+                TargetKind::City,
+                Channel::DistrictAdjacencyPercent,
+                &ctx,
+            )
+        };
+        assert_eq!(pct(w, 3), 0);
+        super::pacts::agreement(w, A, B, Some(Alliance::Military));
+        super::pacts::agreement(w, A, d, Some(Alliance::Research));
+        for (points, n) in [(319, 50), (320, 100), (960, 150)] {
+            w.set_alliance_points(A, B, points);
+            assert_eq!(pct(w, 3), n);
+            assert_eq!(pct(w, 5), 0);
+        }
+    });
+}
+
+#[test]
+fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
+    let (r, ids) = stock_rules();
+    scenario(&[Major, Major, Minor], |w| {
+        let home = found(w, A, 2);
+        effect(w, C, CityState::Bologna);
+        for k in [
+            ids.library,
+            ids.university,
+            ids.barracks,
+            ids.workshop,
+            ids.shrine,
+            ids.market,
+            ids.lighthouse,
+            ids.amphitheater,
+        ] {
+            w.add_city_building(home, k);
+        }
+        settle_great_people(r, ids, w, A);
+        let earned = w.state().players().get(A).unwrap().gp_earned;
+        w.add_envoys(B, C, 3);
+        settle_great_people(r, ids, w, A);
+        let baseline = w.state().players().get(A).unwrap().gp_earned;
+        for class in GP::ALL {
+            assert_eq!(
+                earned[class as usize],
+                baseline[class as usize] + 100,
+                "{class:?}"
+            );
+        }
+        w.pillage_building(home, ids.amphitheater);
+        w.remove_envoys(B, C, 1);
+        settle_great_people(r, ids, w, A);
+        let without = w.state().players().get(A).unwrap().gp_earned;
+        for class in [GP::Writer, GP::Artist, GP::Musician] {
+            assert_eq!(without[class as usize], 0);
+        }
+    });
+}
+
+#[test]
+fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
+    use c6_state::ProductionItem::*;
+    let (r, ids) = stock_rules();
+    let project = r
+        .projects
+        .iter()
+        .find(|p| p.key == "bread_and_circuses")
+        .unwrap();
+    for (item, bonus) in [
+        (
+            Wonder {
+                kind: ids.oracle,
+                plot: plot(3),
+            },
+            38,
+        ),
+        (Project(project.kind), 51),
+        (Building(ids.monument), 0),
+    ] {
+        let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 18);
+            found(w, C, 7);
+            found(w, PlayerId::new(3), 12);
+            effect(w, C, CityState::Brussels);
+            effect(w, PlayerId::new(3), CityState::HongKong);
+            w.set_terrain(plot(3), Terrain::Grassland, true);
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(r.wonder(ids.oracle).prereq_civic.unwrap());
+            economy::complete_item(
+                r,
+                w,
+                &SimRuntime::rebuild(w.state()),
+                city,
+                District {
+                    kind: project.district,
+                    plot: plot(1),
+                },
+            );
+            city
+        });
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            .unwrap();
+        assert!(sim.state().has_city_state_bonus(A, CityState::Brussels));
+        assert!(sim.state().has_city_state_bonus(A, CityState::HongKong));
+        let mut s = sim.snapshot();
+        economy::credit_production(
+            r,
+            &mut s.world_mut(&mut DeltaLog::new()),
+            sim.runtime(),
+            city,
+            100,
+        );
+        let q = s.cities().get(city).unwrap().queue[0];
+        assert_eq!(q.progress * 64 + i32::from(q.fraction), 25 * (256 + bonus));
+    }
+}
+
+#[test]
+fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
+    let (r, ids) = stock_rules();
+    let industrialization = r
+        .techs
+        .iter()
+        .find(|d| d.key == "industrialization")
+        .unwrap()
+        .kind;
+    scenario(&[Major, Major, Minor], |w| {
+        let city = found(w, A, 4);
+        let other = found(w, A, 14);
+        let production = |w: &WorldMut<'_>, city| {
+            modifiers::sum_yields(
+                r,
+                w.state(),
+                TargetKind::City,
+                Channel::YieldFlat,
+                &EvalContext::for_city(A, city),
+            )
+            .production
+        };
+        let before = production(w, city);
+        let outside = production(w, other);
+        for x in [3, 5] {
+            w.set_resource(plot(x), ids.wheat);
+            w.set_improvement(plot(x), ids.farm);
+        }
+        let iron = PlotId::new(4 * 24 + 4);
+        w.set_resource(iron, ids.iron);
+        w.set_improvement(iron, ids.mine);
+        effect(w, C, CityState::Johannesburg);
+        assert_eq!(production(w, city) - before, 100);
+        w.player_mut(A).unwrap().insert_revealed_resource(ids.iron);
+        assert_eq!(production(w, city) - before, 200);
+        w.player_mut(A).unwrap().insert_tech(industrialization);
+        assert_eq!(production(w, city) - before, 400);
+        assert_eq!(production(w, other), outside);
+        w.set_improvement_pillaged(iron, true);
+        assert_eq!(production(w, city) - before, 200);
+    });
+}
