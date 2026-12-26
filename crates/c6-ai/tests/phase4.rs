@@ -677,3 +677,26 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
             .any(|item| item == pyramids)
     );
 }
+
+#[test]
+fn production_candidates_match_validation_including_unlocked_uniques() {
+    use c6_state::ProductionItem::Unit;
+    let (r, _) = stock_rules();
+    let unique = r.units.iter().find(|u| u.key == "sumerian_war_cart").unwrap().kind;
+    for unlocked in [false, true] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            if unlocked {
+                w.player_mut(A).unwrap().unique_units.insert(unique.index());
+            }
+            found(w, A, 2)
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let candidates = view.producible_items(city);
+        assert_eq!(candidates.contains(&Unit(unique)), unlocked);
+        for def in &r.units {
+            let item = Unit(def.kind);
+            let legal = economy::can_produce(r, sim.state(), city, item).is_ok();
+            assert_eq!(candidates.iter().filter(|&&i| i == item).count(), usize::from(legal), "{}", def.key);
+        }
+    }
+}

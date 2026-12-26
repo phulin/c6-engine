@@ -340,7 +340,12 @@ impl<'a> PlayerView<'a> {
                 let districts = self.rules.districts.iter().filter(|d| d.cost > 0)
                     .filter_map(move |d| c.territory.iter()
                         .map(|&plot| District { kind: d.kind, plot }).find(allowed));
-                repairs.chain(self.rules.units.iter().map(|u| Unit(u.kind)))
+                let uniques = self.player.unique_units.iter_ones()
+                    .filter_map(|i| self.rules.units.get(i))
+                    .filter(|d| d.flags.unique && d.trainable())
+                    .map(|d| d.kind);
+                let units = self.rules.trainable_units.iter().copied().chain(uniques);
+                repairs.chain(units.map(Unit))
                     .chain(self.rules.buildings.iter().map(|b| Building(b.kind)))
                     .filter(allowed)
                     .chain(districts)

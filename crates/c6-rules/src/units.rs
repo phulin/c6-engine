@@ -60,7 +60,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!("heavy_chariot", "Heavy Chariot", Land, LandCombat, HeavyCavalry, Tech("wheel"), 65, 2, 2, 1, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combustion", "knight", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!("horseman", "Horseman", Land, LandCombat, LightCavalry, Tech("horseback_riding"), 80, 4, 2, 2, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 20, 0, "synthetic_materials", "courser", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!("swordsman", "Swordsman", Land, LandCombat, Melee, Tech("iron_working"), 90, 2, 2, 2, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 20, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
-    unit!("catapult", "Catapult", Land, LandCombat, Siege, Tech("engineering"), 120, 2, 2, 2, 25, 0, 35, 2, 0, 0, 0, 0, 0, 0, "", 20, 0, "steel", "trebuchet", []);
+    unit!("catapult", "Catapult", Land, LandCombat, Siege, Tech("engineering"), 120, 2, 2, 2, 25, 0, 35, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "steel", "trebuchet", []);
     unit!("knight", "Knight", Land, LandCombat, HeavyCavalry, Tech("stirrups"), 220, 4, 2, 4, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 20, 0, "composites", "cuirassier", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!("crossbowman", "Crossbowman", Land, LandCombat, Ranged, Tech("machinery"), 180, 2, 2, 3, 30, 40, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving]);
     unit!("musketman", "Musketman", Land, LandCombat, Melee, Tech("gunpowder"), 240, 2, 2, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 20, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
@@ -169,7 +169,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!("hungary_huszar", "Hungary Huszar", Land, LandCombat, LightCavalry, Tech("military_science"), 335, 5, 2, 5, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "", "helicopter", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!("inca_warakaq", "Inca Warakaq", Land, LandCombat, Recon, Tech("machinery"), 165, 3, 2, 2, 20, 40, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "ranger", [can_attack_after_moving, unique]);
     unit!("mali_mandekalu_cavalry", "Mali Mandekalu Cavalry", Land, LandCombat, HeavyCavalry, Tech("stirrups"), 220, 4, 2, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "composites", "cuirassier", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
-    unit!("maori_toa", "Maori Toa", Land, LandCombat, Melee, Tech("construction"), 120, 2, 2, 0, 38, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 5, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!("maori_toa", "Maori Toa", Land, LandCombat, Melee, Tech("construction"), 120, 2, 2, 0, 38, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!("ottoman_barbary_corsair", "Ottoman Barbary Corsair", Sea, Naval, NavalRaider, Civic("medieval_faires"), 240, 4, 2, 3, 40, 50, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "submarine", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
     unit!("phoenicia_bireme", "Phoenicia Bireme", Sea, Naval, NavalMelee, Tech("sailing"), 65, 4, 2, 1, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "steam_power", "caravel", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!("suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
@@ -194,7 +194,9 @@ mod tests {
         for (i, unit) in r.units.iter().enumerate() {
             assert_eq!(i, unit.kind.index());
             assert!(!r.units[..i].iter().any(|d| d.key == unit.key));
-            if unit.resource_upkeep > 0 {
+            assert_eq!(r.trainable_units.contains(&unit.kind),
+                unit.cost > 0 && !unit.flags.unique && !unit.flags.untrainable && !unit.flags.faith_purchase);
+            if unit.resource_upkeep > 0 || unit.resource_cost > 0 {
                 assert!(unit.prereq_resource.is_some());
             }
             let mut next = unit.upgrade_to;

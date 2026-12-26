@@ -145,8 +145,7 @@ pub fn can_produce(
         }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
-            if def.cost <= 0
-                || def.flags.untrainable
+            if !def.trainable()
                 || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");

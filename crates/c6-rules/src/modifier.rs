@@ -191,6 +191,8 @@ impl CompiledModifiers {
 pub struct CompiledRules {
     pub rules: Ruleset,
     pub modifiers: CompiledModifiers,
+    /// Generic production candidates in catalog order. Unique units come from player unlocks.
+    pub trainable_units: Vec<UnitKind>,
     pub embark_tech: Option<TechKind>,
     pub ocean_tech: Option<TechKind>,
     pub flanking_civic: Option<CivicKind>,
@@ -206,7 +208,12 @@ impl CompiledRules {
             .iter()
             .find(|c| c.unlocks_flanking)
             .map(|c| c.kind);
+        let trainable_units = rules.units.iter()
+            .filter(|d| d.trainable() && !d.flags.unique)
+            .map(|d| d.kind)
+            .collect();
         Self {
+            trainable_units,
             rules,
             modifiers,
             embark_tech,

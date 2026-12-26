@@ -359,6 +359,12 @@ pub struct UnitDef {
 }
 
 impl UnitDef {
+    /// Static eligibility. Player unlocks and city requirements are checked at selection time.
+    #[inline]
+    pub fn trainable(&self) -> bool {
+        self.cost > 0 && !self.flags.untrainable && !self.flags.faith_purchase
+    }
+
     #[inline]
     pub const fn is_combat(&self) -> bool {
         self.melee > 0 || self.ranged > 0 || self.bombard > 0
