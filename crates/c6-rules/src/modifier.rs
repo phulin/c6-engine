@@ -412,6 +412,9 @@ pub enum ModifierOp {
     PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),
     PerSpecialtyDistrict(Yields),
+    PerOriginSpecialtyDistrict(Yields),
+    PerOriginFollower(Yields),
+    PerMajorTradingPartner(Yields),
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
     PerAdjacentTerrainPair(Terrain, Yields),
@@ -500,6 +503,12 @@ impl ModifierDef {
                 !yields
                     && !matches!(self.channel, Triggered | Abilities | FreeResource)
                     && self.op == self.channel.scalar(n)
+            }
+            PerOriginSpecialtyDistrict(_) | PerOriginFollower(_) => {
+                self.target == TargetKind::City && self.channel == TradeSent
+            }
+            PerMajorTradingPartner(_) => {
+                self.target == TargetKind::City && self.channel == YieldFlat
             }
             PerSpecialtyDistrict(_) => {
                 self.target == TargetKind::City && matches!(self.channel, YieldFlat | TradeSent)

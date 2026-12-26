@@ -212,6 +212,9 @@ pub(crate) fn protected(
         return true;
     }
     let sea = state.board().terrain(trader.plot).is_water();
+    if sea && state.has_city_state_bonus(trader.owner, c6_rules::CityState::Mogadishu) {
+        return true;
+    }
     state.players().get(trader.owner).is_some_and(|owner| {
         owner
             .units

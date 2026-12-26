@@ -498,9 +498,37 @@ impl<'a> YieldBatch<'a> {
         for m in matching_modifiers(rules, state, target, channel, ctx) {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
-                ModifierOp::PerSpecialtyDistrict(y) => {
+                ModifierOp::PerMajorTradingPartner(y) => {
+                    if let Some(city) = ctx.city {
+                        let mut partners = c6_core::BitMask64::default();
+                        for (_, route) in state.trade_routes().iter() {
+                            if route.origin == city
+                                && let Some(dest) = state.cities().get(route.destination)
+                                && dest.owner != ctx.player
+                                && !partners.contains(dest.owner.index())
+                                && state.players().get(dest.owner).is_some_and(|p| {
+                                    p.alive && p.kind == c6_state::PlayerKind::Major
+                                })
+                            {
+                                partners.insert(dest.owner.index());
+                                total += y;
+                            }
+                        }
+                    }
+                }
+                ModifierOp::PerOriginFollower(y) => {
+                    if let Some(origin) = ctx.city.and_then(|id| state.cities().get(id))
+                        && let Some(owner) = state.players().get(origin.owner)
+                        && let Some(religion) = owner.religion.or_else(|| {
+                            crate::progression::culture::majority_religion(state, owner)
+                        })
+                    {
+                        total += y.scale_percent((i32::from(origin.followers(religion)) - 1) * 100);
+                    }
+                }
+                ModifierOp::PerOriginSpecialtyDistrict(y) | ModifierOp::PerSpecialtyDistrict(y) => {
                     let trade = channel == Channel::TradeSent;
-                    let city = if trade {
+                    let city = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_)) {
                         ctx.plot
                             .and_then(|plot| state.city_at_plot(plot))
                             .map(|(_, city)| city)

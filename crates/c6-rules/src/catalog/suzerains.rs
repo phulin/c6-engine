@@ -98,6 +98,35 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         All(vec![ReceivesCityStateBonus(NanMadol), OnOrAdjacentToCoast]),
         AddYields(Yields::whole(0, 0, 0, 0, 2, 0)),
     );
+    let gold = Yields::whole(0, 0, 1, 0, 0, 0);
+    city(
+        TradePost,
+        All(vec![
+            InternationalRoute,
+            ReceivesCityStateBonus(BandarBrunei),
+        ]),
+        AddYields(gold),
+    );
+    city(
+        TradeSent,
+        All(vec![InternationalRoute, ReceivesCityStateBonus(Venice)]),
+        PerDestinationResource(crate::ResourceClass::Luxury, gold),
+    );
+    city(
+        TradeSent,
+        All(vec![CityStateRoute, ReceivesCityStateBonus(Kumasi)]),
+        PerOriginSpecialtyDistrict(Yields::whole(0, 0, 1, 0, 2, 0)),
+    );
+    city(
+        TradeSent,
+        ReceivesCityStateBonus(Chinguetti),
+        PerOriginFollower(Yields::whole(0, 0, 0, 0, 0, 1)),
+    );
+    city(
+        YieldFlat,
+        ReceivesCityStateBonus(Singapore),
+        PerMajorTradingPartner(Yields::whole(0, 2, 0, 0, 0, 0)),
+    );
     let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
     for (class, requires) in [
         (

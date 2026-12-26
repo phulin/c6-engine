@@ -167,6 +167,11 @@ fn transport(
     }
     let b = state.board();
     let mut bonus = Yields::ZERO;
+    if state.has_city_state_bonus(origin.owner, c6_rules::CityState::Hunza) {
+        // XP2 uses both endpoints and adds half the per-tile value before flooring.
+        // The 0.2 rate is 51/256 in the gameplay fixed-point representation.
+        bonus.gold += ((path.len() as i32 * 51 + 51 / 2) / 256) * 100;
+    }
     let mut score = 0;
     for pair in path.windows(2) {
         let p = pair[1];
