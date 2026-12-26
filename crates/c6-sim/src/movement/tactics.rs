@@ -1,5 +1,6 @@
 //! Player-scoped queries. A batch borrows a single immutable snapshot, so
 //! cached observations cannot outlive the state that produced them.
+mod influence;
 use super::{
     Arrival, NavView,
     frontier::{Frontiers, borders_fog},

@@ -242,10 +242,21 @@ fn flee(
     q: &mut SpatialQueries<'_>,
     danger: &[u16],
 ) -> Option<Command> {
+    let goal = safest_plot(v, u, q, danger, &[])?;
+    movement(v, u, q.take_path_to(u.id, goal)?)
+}
+pub(super) fn safest_plot(
+    v: &PlayerView<'_>,
+    u: &Unit,
+    q: &mut SpatialQueries<'_>,
+    danger: &[u16],
+    used: &[PlotId],
+) -> Option<PlotId> {
     let mut best = None;
     for &arrival in q.reach(u.id, 1) {
         let p = arrival.plot;
         if p == u.plot
+            || used.contains(&p)
             || arrival.turn != 0
             || !arrival.can_stop
             || v.fallout(p).is_some_and(|n| n > 0)
@@ -270,7 +281,7 @@ fn flee(
             best = Some(candidate)
         }
     }
-    movement(v, u, q.take_path_to(u.id, best?.arrival.plot)?)
+    Some(best?.arrival.plot)
 }
 
 fn work(

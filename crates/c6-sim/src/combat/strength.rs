@@ -486,6 +486,14 @@ pub(super) fn unit_strength_q8(
 }
 
 /// Authoritative city defensive strength (Civ VI formula).
+pub(crate) fn site_strength(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    site: CombatTarget,
+) -> i32 {
+    district::defenses(r, s, rt, site).strength / 256
+}
 pub fn evaluate_city_defense(
     rules: &CompiledRules,
     state: &GameState,
@@ -519,7 +527,7 @@ pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 
 }
 
 /// GetAttackStrength(true) ignores wall damage when delivering a missile.
-pub(super) fn city_strike_strength(
+pub(crate) fn city_strike_strength(
     rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,

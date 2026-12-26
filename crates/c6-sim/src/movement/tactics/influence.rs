@@ -1,0 +1,164 @@
+//! Observed XP2 military influence. Unlike attack counts this projects
+//! strength over movement stops and range without a line-of-fire test.
+use super::*;
+use combat::{
+    CombatTarget,
+    strikes::{Site, origin_for},
+};
+
+impl SpatialQueries<'_> {
+    /// One contribution per visible hostile, even for overlapping firing arcs.
+    pub fn observed_influence(&mut self) -> Vec<u16> {
+        let mut out = Vec::new();
+        self.observed_influence_into(&mut out);
+        out
+    }
+
+    pub fn observed_influence_into(&mut self, out: &mut Vec<u16>) {
+        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
+        let g = s.board().geometry();
+        out.clear();
+        out.resize(g.plot_count(), 0);
+        let Some(player) = s.players().get(actor) else {
+            return;
+        };
+        self.scratch.attackers.clear();
+        self.scratch.attackers.resize(g.plot_count(), 0);
+        for (unit, plot) in crate::visibility::observed_units(r, s, rt, player) {
+            let d = r.unit(unit.kind);
+            if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
+                continue;
+            }
+            let power = d
+                .melee
+                .max(if d.bombard > 0 {
+                    d.bombard - 17
+                } else {
+                    d.ranged
+                })
+                .max(0) as u16;
+            let range = combat::attack_range(r, s, unit, AttackMode::Ranged);
+            let mut u = *unit;
+            u.plot = plot;
+            u.has_moved = false;
+            u.movement = super::super::formation_allowance(r, s, unit, u.embarked);
+            u.movement_start = u.movement;
+            let mobile = d.domain != Domain::Air && self.threat_origins(&u);
+            let raid =
+                crate::modifiers::has_ability(r, s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
+            let markers = &mut self.scratch.attackers;
+            let mut add = |p: PlotId| {
+                let i = p.index();
+                let key = u.id.index() as u32 + 1;
+                if markers[i] != key {
+                    markers[i] = key;
+                    out[i] = out[i].saturating_add(power);
+                }
+            };
+            let melee = if range == 0 && mobile {
+                super::super::profile::Member::resolve(r, s, &u).ok()
+            } else {
+                None
+            };
+            let mut project = |from, embarked, can_attack: bool| {
+                for (p, _) in g.in_radius(from, range) {
+                    add(p)
+                }
+                if !can_attack {
+                    return;
+                }
+                if let Some(m) = melee {
+                    let nav = &self.scratch.nav;
+                    for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
+                        if p.is_some()
+                            && player.discovered.contains(p.index())
+                            && m.can_attack(nav.tile(from), nav.tile(p), dir, embarked)
+                        {
+                            add(p)
+                        }
+                    }
+                }
+                if raid {
+                    for p in g.neighbors_raw(from) {
+                        if p.is_some()
+                            && player.discovered.contains(p.index())
+                            && !player.remembered[p.index()].terrain.is_water()
+                        {
+                            add(p)
+                        }
+                    }
+                }
+            };
+            project(plot, u.embarked, true);
+            if mobile {
+                for a in &self.scratch.paths.results {
+                    if a.can_stop && (range == 0 || !a.remaining.is_zero()) {
+                        project(a.plot, a.embarked, !a.remaining.is_zero())
+                    }
+                }
+            }
+        }
+        self.site_influence(out);
+    }
+    fn site_influence(&self, out: &mut [u16]) {
+        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
+        let g = s.board().geometry();
+        let player = s.players().get(actor).unwrap();
+        // Apply friendly cover after all opponents. Friendly batteries
+        // can attenuate positive influence to one, never to zero.
+        for friendly in [false, true] {
+            for (id, city) in s.cities().iter() {
+                if if friendly {
+                    city.owner != actor
+                } else {
+                    !s.is_at_war(actor, city.owner)
+                } {
+                    continue;
+                }
+                let sites =
+                    std::iter::once((city.plot, Site::City(id), Some(CombatTarget::City(id))))
+                        .chain(city.districts.iter().filter_map(|&did| {
+                            let d = s.districts().get(did)?;
+                            Some((
+                                d.plot,
+                                Site::District(did),
+                                r.district(d.kind)
+                                    .defensible
+                                    .then_some(CombatTarget::District(did)),
+                            ))
+                        }));
+                for (plot, site, target) in sites {
+                    if !friendly && !player.visible.contains(plot.index()) {
+                        continue;
+                    }
+                    if let Some(t) = target {
+                        let value = combat::site_strength(r, s, rt, t).max(0) as u16;
+                        let here = &mut out[plot.index()];
+                        if friendly && value > 0 {
+                            *here = 0
+                        } else if !friendly {
+                            *here = here.saturating_add(value)
+                        }
+                    }
+                    let shooting = origin_for(r, s, city.owner, site, true).is_some();
+                    if friendly && !shooting {
+                        continue;
+                    }
+                    let (radius, power) = if shooting {
+                        (2, combat::city_strike_strength(r, s, id).max(0) as u16)
+                    } else {
+                        (1, 1)
+                    };
+                    for (p, _) in g.in_radius(plot, radius).skip(1) {
+                        let value = &mut out[p.index()];
+                        if !friendly {
+                            *value = value.saturating_add(power)
+                        } else if *value > 0 {
+                            *value = value.saturating_sub(power).max(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
