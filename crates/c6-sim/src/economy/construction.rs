@@ -377,6 +377,26 @@ pub fn complete_item(
     finish_funded(rules, world, runtime, city_id, item);
 }
 
+/// The building-completion grant is based on the nominal production cost,
+/// independently of purchase currency, discounts or accumulated progress.
+pub(crate) fn create_building(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    kind: c6_core::BuildingKind,
+) {
+    let c = world.state().cities().get(city).unwrap();
+    let owner = c.owner;
+    if !c.has_building(kind)
+        && world
+            .state()
+            .has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya)
+    {
+        crate::progression::credit_culture(rules, world, owner, rules.building(kind).cost * 10);
+    }
+    world.add_city_building(city, kind);
+}
+
 pub(super) fn finish_funded(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -408,7 +428,7 @@ pub(super) fn finish_funded(
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
             let first_build = !city.has_building(kind);
-            world.add_city_building(city_id, kind);
+            create_building(rules, world, city_id, kind);
             if first_build {
                 let faith = modifiers::sum_i32(
                     rules,

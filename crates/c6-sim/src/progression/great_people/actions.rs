@@ -475,6 +475,7 @@ impl Activation {
                 }
             }
         }
+        crate::progression::religion::benefits::activated(r, w, self.unit);
         if expended {
             w.remove_unit(self.unit);
         } else {

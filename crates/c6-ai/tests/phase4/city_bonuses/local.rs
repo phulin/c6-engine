@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{Era, Feature};
 use c6_state::ProductionItem;
 
-fn district(
+pub(super) fn district(
     w: &mut WorldMut<'_>,
     city: CityId,
     kind: c6_core::DistrictKind,

@@ -297,6 +297,7 @@ pub(crate) fn found(
     follower_belief: BeliefId,
 ) -> ReligionId {
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
+    benefits::activated(rules, world, prophet_id);
     world.remove_unit(prophet_id);
     let mut religion = Religion {
         id: ReligionId::NONE,
@@ -441,12 +442,20 @@ pub fn apply_spread(
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
     .clamp(0, 100);
+    let population = i32::from(city.population);
     let previous = crate::diplomacy::statements::majority(city);
     let converted = benefits::change(rules, world, city_id, |c| {
         c.remove_other_religions(religion, remove);
         c.add_pressure_q8(religion, strength);
     });
     crate::diplomacy::statements::active_spread(world, city_id, owner, previous);
+    if converted == Some(religion)
+        && world
+            .state()
+            .has_city_state_bonus(owner, c6_rules::CityState::Fez)
+    {
+        super::credit_science(rules, world, owner, 2000 * population);
+    }
     if converted == Some(religion)
         && gold > 0
         && let Some(mut player) = world.player_mut(owner)

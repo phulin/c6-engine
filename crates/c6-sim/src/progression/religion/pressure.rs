@@ -1,14 +1,18 @@
 //! Founder-turn spread. City order matters because conversions take effect
 //! immediately, including in cities owned by another player.
 use super::{benefits::player_bonus, *};
-use c6_rules::{Alliance, GovernorPromotion};
+use c6_rules::Alliance;
 use c6_state::City;
 
 fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityId) -> i32 {
     let base = if city.id == holy {
         4
     } else if has_holy_site(rules, s, city.id) {
-        2
+        if s.has_city_state_bonus(city.owner, c6_rules::CityState::Jerusalem) {
+            4
+        } else {
+            2
+        }
     } else {
         1
     };
@@ -33,10 +37,7 @@ fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> 
     {
         return true;
     }
-    s.players().get(city.owner).is_some_and(|p| {
-        p.religion.is_some_and(|r| r != faith)
-            && p.has_established_promotion(city.id, GovernorPromotion::CitadelOfGod)
-    })
+    !benefits::combat_pressure_allowed(s, city, faith)
 }
 
 // Each direction is a presence check. Overlapping routes with identical

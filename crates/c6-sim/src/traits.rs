@@ -296,7 +296,9 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Found(city, _), Grant::FoundUnit(k)) => {
                 crate::economy::construction::grant_in_city(rules, w, city, k);
             }
-            (Event::Found(city, _), Grant::FoundBuilding(b)) => w.add_city_building(city, b),
+            (Event::Found(city, _), Grant::FoundBuilding(b)) => {
+                crate::economy::construction::create_building(rules, w, city, b)
+            }
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
                 crate::progression::religion::benefits::change(rules, w, city, |c| {
                     c.population += n

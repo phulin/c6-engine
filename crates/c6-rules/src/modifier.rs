@@ -125,6 +125,7 @@ pub enum Channel {
     EnvoyPressure,
     ConversionEnvoys,
     RelicPercent,
+    RelicFaithPercent,
     EconomicSlots,
     DiplomaticSlots,
     Appeal,
@@ -288,6 +289,7 @@ impl Channel {
             | HarvestPercent
             | HarvestFaith
             | RelicPercent
+            | RelicFaithPercent
             | PressureRemoval
             | ReligiousTourismPercent
             | FaithAdjacencyFoodPercent

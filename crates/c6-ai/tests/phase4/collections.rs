@@ -38,7 +38,7 @@ pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> Bu
     b.kind
 }
 
-fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
+pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let (id, d) = individuals().find(|(_, d)| d.key == name).unwrap();
     let kind = stock_rules().0.great_people_units[d.class as usize].unwrap();
     let unit = spawn(w, A, kind, x);
@@ -53,7 +53,7 @@ fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     unit
 }
 
-fn create(s: &mut Simulator, creator: UnitId) -> Work {
+pub(super) fn create(s: &mut Simulator, creator: UnitId) -> Work {
     let work = PlayerView::from_simulator(s, A)
         .unwrap()
         .creatable_work(creator)

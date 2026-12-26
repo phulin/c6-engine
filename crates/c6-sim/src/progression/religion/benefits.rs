@@ -52,6 +52,44 @@ pub(crate) fn colonial_religion(
     .then_some(rel)
 }
 
+/// Vatican City uses the same range and protection as a theological victory,
+/// with no losing faith. Resolve the faith once, before converting any cities.
+pub(crate) fn activated(rules: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
+    let s = w.state();
+    let Some(u) = s.units().get(unit) else {
+        return;
+    };
+    if !s.has_city_state_bonus(u.owner, c6_rules::CityState::VaticanCity)
+        || s.great_people().individual(unit).is_none()
+    {
+        return;
+    }
+    let plot = u.plot;
+    let p = s.players().get(u.owner).unwrap();
+    let Some(faith) = p
+        .religion
+        .or_else(|| crate::progression::culture::majority_religion(s, p))
+    else {
+        return;
+    };
+    for i in 0..s.players().slot_count() {
+        let owner = PlayerId::new(i as u32);
+        let Some(p) = w.state().players().get(owner) else {
+            continue;
+        };
+        for j in 0..p.cities.len() {
+            let s = w.state();
+            let id = s.players().get(owner).unwrap().cities[j];
+            let city = s.cities().get(id).unwrap();
+            if s.board().geometry().distance(plot, city.plot) <= 6
+                && combat_pressure_allowed(s, city, faith)
+            {
+                change(rules, w, id, |c| c.add_religion_pressure(faith, 400));
+            }
+        }
+    }
+}
+
 pub(crate) fn on_envoy(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,

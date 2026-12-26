@@ -175,6 +175,11 @@ impl Discoveries {
                 if let Some(b) = &r.boosts {
                     crate::progression::boost_tech(r, w, actor, b.natural_wonder);
                 }
+                if w.state()
+                    .has_city_state_bonus(actor, c6_rules::CityState::Kandy)
+                {
+                    crate::progression::works::relic(r, w, actor, UnitId::NONE);
+                }
                 if let Some(&(_, unit)) = self.witnesses.iter().find(|&&(k, _)| k == wonder) {
                     crate::progression::experience::recon(r, w, unit, 10);
                 }

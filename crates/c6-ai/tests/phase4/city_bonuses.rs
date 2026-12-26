@@ -271,5 +271,7 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
 }
 #[path = "city_bonuses/local.rs"]
 mod local;
+#[path = "city_bonuses/religion.rs"]
+mod religion;
 #[path = "city_bonuses/trade.rs"]
 mod routes;

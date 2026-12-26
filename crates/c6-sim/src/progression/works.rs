@@ -20,7 +20,7 @@ pub fn output(city: &City) -> (Yields, i32) {
     let (y, t, relics) = output_with_theme(
         c6_rules::stock_rules().0,
         city,
-        0,
+        RelicBonus::default(),
         None,
         |_| false,
         |_| (Yields::ZERO, 0),
@@ -47,17 +47,22 @@ pub(super) fn split_output(
         c6_rules::RuleFlag::AutomaticTheme,
         &crate::modifiers::EvalContext::for_player(city.owner),
     );
-    let relic = crate::modifiers::sum_i32(
-        rules,
-        state,
-        c6_rules::TargetKind::City,
-        c6_rules::Channel::RelicPercent,
-        &crate::modifiers::EvalContext::for_city(city.owner, city.id),
-    );
+    let bonus = |channel| {
+        crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::City,
+            channel,
+            &crate::modifiers::EvalContext::for_city(city.owner, city.id),
+        )
+    };
     output_with_theme(
         rules,
         city,
-        relic,
+        RelicBonus {
+            both: bonus(c6_rules::Channel::RelicPercent),
+            faith: bonus(c6_rules::Channel::RelicFaithPercent),
+        },
         Some(state.congress()),
         |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
@@ -248,10 +253,16 @@ fn object_type(work: &Work) -> Option<c6_state::congress::WorkObject> {
     })
 }
 
+#[derive(Default)]
+struct RelicBonus {
+    both: i32,
+    faith: i32,
+}
+
 fn output_with_theme(
     rules: &CompiledRules,
     city: &City,
-    relic: i32,
+    relic: RelicBonus,
     congress: Option<&c6_state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
     bonus: impl Fn(WorkKind) -> (Yields, i32),
@@ -269,8 +280,10 @@ fn output_with_theme(
         y += flat;
         let mut scale = 100 + percent;
         if work.kind == WorkKind::Relic {
-            y = y.scale_percent(relic);
-            scale += relic;
+            // Reliquaries and Kandy multiply independently after flat work
+            // yields. Only Faith is scaled, rounded down to whole points.
+            y.faith = (y.faith / 100 * (100 + relic.both) * (100 + relic.faith) / 10000) * 100;
+            scale += relic.both;
         }
         if automatic(work.slot.venue) || themed(rules, city, work.slot.venue) {
             y += y;
@@ -491,6 +504,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
             world.edit_great_people(|g| g.created.push(id));
             world.edit_works(slot.city, |v| v.push(work));
             inspire_if_themed(rules, world, slot);
+            super::religion::benefits::activated(rules, world, creator);
             let remaining = id.person.works().len()
                 - world
                     .state()

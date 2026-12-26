@@ -18,6 +18,22 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             op,
         })
     };
+    for (kind, science) in [
+        (crate::WorkKind::Writing, 2),
+        (crate::WorkKind::Artifact, 1),
+        (crate::WorkKind::Relic, 1),
+    ] {
+        city(
+            WorkYield,
+            All(vec![ReceivesCityStateBonus(Anshan), Work(kind)]),
+            AddYields(Yields::whole(0, 0, 0, science, 0, 0)),
+        );
+    }
+    city(
+        RelicFaithPercent,
+        ReceivesCityStateBonus(Kandy),
+        AddPercent(50),
+    );
     city(
         WonderProductionPercent,
         ReceivesCityStateBonus(Brussels),
