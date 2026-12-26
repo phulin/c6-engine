@@ -77,7 +77,7 @@ fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
         npc_order(&sim, &mut ai);
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(
-            view.own_city_defense(sim.state().players().get(A).unwrap().capital),
+            view.own_city_defense_profile(sim.state().players().get(A).unwrap().capital),
             None
         );
         assert_eq!(ai.state().observations.len(), 2);

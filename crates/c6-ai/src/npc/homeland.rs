@@ -103,7 +103,7 @@ fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a>
     if forces.peek().is_none() {
         return home;
     }
-    let (defense, bonus) = v.own_city_defense(city.id).unwrap();
+    let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap();
     // CityBuild evaluates each army separately. Three nearby troops count
     // even when their individual strength falls short of the normal test.
     while let Some(first) = forces.next() {

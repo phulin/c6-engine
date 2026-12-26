@@ -7,7 +7,7 @@ impl<'a> PlayerView<'a> {
         c6_sim::visibility::projected_sight(self.rules, self.state, self.actor, unit, from, visit)
     }
 
-    pub fn own_city_defense(&self, city: CityId) -> Option<(i32, i32)> {
+    pub fn own_city_defense_profile(&self, city: CityId) -> Option<(i32, i32)> {
         if self.state.cities().get(city)?.owner != self.actor {
             return None;
         }

@@ -171,16 +171,8 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn own_city_defense(&self, city: CityId) -> Option<i32> {
-        self.state
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        Some(combat::evaluate_city_defense(
-            self.rules,
-            self.state,
-            self.runtime,
-            city,
-        ))
+        self.own_city_defense_profile(city)
+            .map(|(defense, _)| defense)
     }
 
     pub fn own_district(&self, id: c6_core::DistrictId) -> Option<&'a c6_state::District> {
