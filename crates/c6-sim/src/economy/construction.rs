@@ -626,13 +626,7 @@ fn choose_spawn_plot(
         };
         terrain_ok
             && !movement::has_friendly_formation_conflict(
-                rules,
-                state,
-                runtime,
-                owner,
-                def.formation,
-                p,
-                None,
+                rules, state, runtime, owner, def, p, None,
             )
     };
     if can_stand(city_plot) {

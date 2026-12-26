@@ -64,10 +64,12 @@ pub(super) fn at(
     r: &CompiledRules,
     s: &GameState,
     rt: &SimRuntime,
-    actor: PlayerId,
+    mover: &Unit,
     domain: Domain,
     to: PlotId,
 ) -> bool {
+    let actor = mover.owner;
+    let layer = r.unit(mover.kind).layer_mask();
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
     let site = Site::live(r, s, to);
@@ -86,9 +88,15 @@ pub(super) fn at(
             continue;
         }
         if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
-            s.is_at_war(actor, u.owner)
-                && r.unit(u.kind).domain == domain
-                && projects(r, s, u)
+            let def = r.unit(u.kind);
+            u.owner != actor
+                && def.layer_mask() == layer
+                && def.domain == domain
+                && (if layer == c6_rules::UnitDef::RELIGIOUS {
+                    u.hp > 0 && u.religion != mover.religion
+                } else {
+                    s.is_at_war(actor, u.owner) && projects(r, s, u)
+                })
                 && s.players()
                     .get(actor)
                     .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))

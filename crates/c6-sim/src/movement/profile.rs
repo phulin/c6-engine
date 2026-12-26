@@ -3,9 +3,7 @@
 use super::{MoveError, StepCost, infrastructure};
 use crate::modifiers;
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
-use c6_rules::{
-    Channel, CompiledRules, Domain, Feature, FormationClass, RuleFlag, Terrain, UnitDef,
-};
+use c6_rules::{Channel, CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
 use c6_state::{GameState, Unit};
 
 const WATER: u8 = 1;
@@ -132,12 +130,12 @@ impl TileNav {
 pub(super) struct Occupants {
     friendly: u8,
     neutral: u8,
-    hostile: bool,
+    hostile: u8,
     capturable: bool,
 }
 impl Occupants {
     pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool) {
-        let bit = 1 << def.formation as u8;
+        let bit = def.stack_bit();
         if friendly {
             self.friendly |= bit;
         } else if !war {
@@ -145,14 +143,15 @@ impl Occupants {
         } else if def.domain == Domain::Air || def.flags.capturable_civilian {
             self.capturable = true;
         } else {
-            self.hostile = true;
+            self.hostile |= def.layer_mask();
         }
     }
     pub fn conflict(self, mask: u8) -> bool {
         self.friendly & mask != 0
     }
     pub fn blocks_tunnel(self, mask: u8) -> bool {
-        self.hostile || self.capturable || (self.friendly | self.neutral) & mask != 0
+        (self.hostile | self.friendly | self.neutral) & mask != 0
+            || self.capturable && mask & UnitDef::PRIMARY != 0
     }
 }
 
@@ -161,7 +160,8 @@ pub(super) struct Member {
     pub domain: Domain,
     pub can_embark: bool,
     pub ignores_zoc: bool,
-    pub formation: FormationClass,
+    pub stack: u8,
+    pub religion: Option<c6_core::ReligionId>,
     combat: bool,
     ocean: bool,
     cliffs: bool,
@@ -194,7 +194,8 @@ impl Member {
         let ability = |flag| modifiers::has_ability(r, s, u, flag);
         Ok(Self {
             domain: def.domain,
-            formation: def.formation,
+            stack: def.stack_bit(),
+            religion: u.religion,
             combat: def.is_combat(),
             can_embark: p.kind != c6_state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
@@ -244,10 +245,10 @@ impl Member {
         if transition && !to.city() && from.cliffs & (1 << dir) != 0 && !self.cliffs {
             return Err(MoveError::CliffBlocked);
         }
-        let mask = 1 << self.formation as u8;
+        let mask = self.stack;
         if enemy_city
-            || occupants.hostile
-            || occupants.capturable && !self.combat
+            || occupants.hostile & mask != 0
+            || occupants.capturable && !self.combat && mask & UnitDef::PRIMARY != 0
             || occupants.neutral & mask != 0
         {
             return Err(MoveError::BlockedByEnemy);
@@ -324,7 +325,7 @@ pub(super) struct UnitMoveProfile {
 impl UnitMoveProfile {
     pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
         let lead = Member::resolve(r, s, u).ok()?;
-        let mut formations = 1 << lead.formation as u8;
+        let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
         let mut allowances = [[Mp::MAX; 2]; 2];
         let mut escort = None;
@@ -333,7 +334,7 @@ impl UnitMoveProfile {
             let member = s.units().get(id)?;
             if id != u.id {
                 let other = Member::resolve(r, s, member).ok()?;
-                formations |= 1 << other.formation as u8;
+                formations |= other.stack;
                 zoc |= !other.ignores_zoc;
                 escort = Some(other);
             }

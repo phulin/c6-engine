@@ -94,7 +94,7 @@ fn trader_and_religious_class_pass_through_without_activating_sites() {
 }
 
 #[test]
-fn an_escorting_guard_can_clear_a_camp_for_an_ineligible_charge() {
+fn a_legacy_trader_escort_can_still_clear_a_camp_through_its_guard() {
     let ids = stock_rules().1;
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -102,7 +102,13 @@ fn an_escorting_guard_can_clear_a_camp_for_an_ineligible_charge() {
         w.place_camp(plot(7), 1);
         (spawn(w, A, ids.warrior, 6), spawn(w, A, ids.trader, 6))
     });
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    // EnterFormation excludes Traders. Older snapshots could already contain this pair.
+    assert!(sim.execute(A, Command::Escort { guard, charge }).is_err());
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .link_escort(guard, charge);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
         Command::MoveUnit {

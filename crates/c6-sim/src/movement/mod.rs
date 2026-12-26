@@ -60,6 +60,7 @@ pub fn can_escort(
         && a.escort.is_none()
         && b.escort.is_none()
         && rules.unit(a.kind).formation == FormationClass::LandCombat
+        && rules.unit(b.kind).on_primary_layer()
         && matches!(
             rules.unit(b.kind).formation,
             FormationClass::Civilian | FormationClass::Support
@@ -160,7 +161,7 @@ pub fn is_in_enemy_zoc(
     } else {
         def.domain
     };
-    zoc::at(rules, state, runtime, u.owner, domain, dest)
+    zoc::at(rules, state, runtime, u, domain, dest)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`
@@ -278,7 +279,7 @@ pub fn prepare_swap(
     if a.escort.is_some() || b.escort.is_some() {
         return Err(MoveError::InvalidEscort);
     }
-    if a.plot == b.plot || rules.unit(a.kind).formation != rules.unit(b.kind).formation {
+    if a.plot == b.plot || rules.unit(a.kind).stack_bit() != rules.unit(b.kind).stack_bit() {
         return Err(MoveError::InvalidSwap);
     }
     for (id, u) in [(first, a), (second, b)] {
@@ -287,7 +288,7 @@ pub fn prepare_swap(
             state,
             runtime,
             actor,
-            rules.unit(u.kind).formation,
+            rules.unit(u.kind),
             u.plot,
             Some(id),
         ) {
@@ -407,31 +408,31 @@ pub fn apply_step(
     runtime: &SimRuntime,
     plan: StepPlan,
 ) -> StepOutcome {
-    let actor = world.state().units().get(plan.unit).unwrap().owner;
+    let mover = world
+        .state()
+        .units()
+        .get(plan.unit)
+        .expect("validated mover");
+    let actor = mover.owner;
     let mut outcome = StepOutcome::default();
 
-    // Capture any undefended war-enemy civilians on the destination tile.
-    let captives: Vec<UnitId> = runtime
-        .units_at(plan.to)
-        .filter(|&uid| {
-            world.state().units().get(uid).is_some_and(|other| {
-                other.owner != actor
-                    && world.state().is_at_war(actor, other.owner)
-                    && rules.unit(other.kind).flags.capturable_civilian
-            })
-        })
-        .collect();
-    for cid in captives {
-        capture_civilian(world, plan.unit, cid);
-        outcome.captured_civilians.push(cid);
-    }
-
-    // Grounded aircraft cannot hold an aerodrome against an occupying unit.
-    for id in runtime.units_at(plan.to) {
-        if world.state().units().get(id).is_some_and(|u| {
-            rules.unit(u.kind).domain == Domain::Air && world.state().is_at_war(actor, u.owner)
-        }) {
-            world.remove_unit(id);
+    // Other layers can share a plot without occupying it militarily.
+    if rules.unit(mover.kind).on_primary_layer() {
+        for id in runtime.units_at(plan.to) {
+            let Some(other) = world.state().units().get(id) else {
+                continue;
+            };
+            if !world.state().is_at_war(actor, other.owner) {
+                continue;
+            }
+            let def = rules.unit(other.kind);
+            if def.flags.capturable_civilian {
+                capture_civilian(world, plan.unit, id);
+                outcome.captured_civilians.push(id);
+            } else if def.domain == Domain::Air {
+                // Grounded aircraft cannot hold their base against occupation.
+                world.remove_unit(id);
+            }
         }
     }
     move_and_spend(rules, world, plan);
@@ -542,16 +543,15 @@ pub fn has_friendly_formation_conflict(
     state: &GameState,
     runtime: &SimRuntime,
     owner: PlayerId,
-    formation: FormationClass,
+    def: &c6_rules::UnitDef,
     plot: PlotId,
     ignore_unit: Option<UnitId>,
 ) -> bool {
     runtime.units_at(plot).any(|uid| {
         Some(uid) != ignore_unit
-            && state
-                .units()
-                .get(uid)
-                .is_some_and(|u| u.owner == owner && rules.unit(u.kind).formation == formation)
+            && state.units().get(uid).is_some_and(|u| {
+                u.owner == owner && rules.unit(u.kind).stack_bit() == def.stack_bit()
+            })
     })
 }
 

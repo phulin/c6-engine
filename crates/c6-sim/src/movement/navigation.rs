@@ -39,6 +39,9 @@ pub(crate) struct Navigation {
     occupants: Vec<Occupants>,
     land_zoc: BitSet,
     sea_zoc: BitSet,
+    site_zoc: BitSet,
+    // A religious source controls units of another faith even at peace.
+    religious_zoc: Vec<(PlotId, Option<c6_core::ReligionId>)>,
     land: Components,
     sea: Components,
     pending: Vec<PlotId>,
@@ -146,6 +149,8 @@ impl Navigation {
             && (self.occupants != fresh.occupants
                 || self.land_zoc != fresh.land_zoc
                 || self.sea_zoc != fresh.sea_zoc
+                || self.site_zoc != fresh.site_zoc
+                || self.religious_zoc != fresh.religious_zoc
                 || self.portals != fresh.portals
                 || self.open != fresh.open
                 || self.war != fresh.war
@@ -299,13 +304,14 @@ impl Navigation {
             }
         }
         let len = self.tiles.len();
-        for z in [&mut self.land_zoc, &mut self.sea_zoc] {
+        for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
             if z.len() != len {
                 *z = BitSet::new(len);
             } else {
                 z.clear();
             }
         }
+        self.religious_zoc.clear();
         self.occupants.clear();
         self.occupants.resize(len, Occupants::default());
         let g = s.board().geometry();
@@ -317,8 +323,10 @@ impl Navigation {
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
             self.occupants[i].add(def, u.owner == actor, enemy);
-            if !enemy
-                || !zoc::projects(r, s, u)
+            let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
+            if u.owner == actor
+                || u.hp <= 0
+                || (!religious && (!enemy || !zoc::projects(r, s, u)))
                 || (observer.is_none()
                     && !s
                         .players()
@@ -339,7 +347,11 @@ impl Navigation {
                         self.tiles[n.index()].river((dir + 3) % 6),
                     )
                 {
-                    z.insert(n.index());
+                    if religious {
+                        self.religious_zoc.push((n, u.religion));
+                    } else {
+                        z.insert(n.index());
+                    }
                 }
             }
         }
@@ -350,7 +362,7 @@ impl Navigation {
             if !site.owner.is_some_and(|id| self.war.contains(id.index())) {
                 continue;
             }
-            for z in [&mut self.land_zoc, &mut self.sea_zoc] {
+            for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
                 if site.tile {
                     z.insert(p.index());
                 }
@@ -643,7 +655,15 @@ impl Navigation {
         };
         let sea = step.next_embarked || profile.lead.domain == Domain::Sea;
         step.triggers_zoc = profile.zoc
-            && if sea {
+            && if profile.lead.stack & c6_rules::UnitDef::PRIMARY == 0 {
+                self.site_zoc.contains(i)
+                    || (!sea
+                        && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+                        && self
+                            .religious_zoc
+                            .iter()
+                            .any(|&(p, faith)| p == to && faith != profile.lead.religion))
+            } else if sea {
                 self.sea_zoc.contains(i)
             } else {
                 self.land_zoc.contains(i)

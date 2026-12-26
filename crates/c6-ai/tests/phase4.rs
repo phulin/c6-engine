@@ -894,6 +894,8 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
 mod combat;
 #[path = "phase4/faith.rs"]
 mod faith;
+#[path = "phase4/layers.rs"]
+mod layers;
 
 #[path = "phase4/strikes.rs"]
 mod strikes;

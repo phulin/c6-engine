@@ -88,7 +88,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!("infantry", "Infantry", Land, LandCombat, Melee, Tech("replaceable_parts"), 430, 2, 2, 6, 75, 0, 0, 0, 0, 0, 0, 0, 0, 0, "oil", 1, 1, "", "mechanized_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!("galley", "Galley", Sea, Naval, NavalMelee, Tech("sailing"), 65, 3, 2, 1, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "steam_power", "caravel", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!("caravel", "Caravel", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean]);
-    unit!("trader", "Trader", Land, Civilian, Civilian, Civic("foreign_trade"), 40, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [capturable_civilian, is_trader, ignores_closed_borders]);
+    unit!("trader", "Trader", Land, Civilian, Civilian, Civic("foreign_trade"), 40, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [is_trader, ignores_closed_borders]);
     unit!("missionary", "Missionary", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 100, 3, 6, 0, "", 0, 0, "", "", [ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!("apostle", "Apostle", Land, Civilian, Religious, Start, 200, 4, 2, 0, 0, 0, 0, 0, 0, 0, 110, 3, 15, 0, "", 0, 0, "", "", [theological_attack, ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!("great_prophet", "Great Prophet", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_found_religion, untrainable]);

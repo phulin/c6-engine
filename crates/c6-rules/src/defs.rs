@@ -471,9 +471,37 @@ pub struct UnitDef {
 }
 
 impl UnitDef {
+    // The five primary formation slots share one combat layer. The three
+    // other layers each have their own civilian slot.
+    pub const PRIMARY: u8 = 0b0001_1111;
+    pub const RELIGIOUS: u8 = 1 << 7;
+
+    #[inline]
+    pub fn stack_bit(&self) -> u8 {
+        if self.flags.is_trader {
+            1 << 5
+        } else if self.flags.spy {
+            1 << 6
+        } else if self.class == UnitClass::Religious {
+            Self::RELIGIOUS
+        } else {
+            1 << self.formation as u8
+        }
+    }
+
+    #[inline]
+    pub fn layer_mask(&self) -> u8 {
+        let bit = self.stack_bit();
+        if bit & Self::PRIMARY != 0 {
+            Self::PRIMARY
+        } else {
+            bit
+        }
+    }
+
     /// Placement uses separate layers for traders, spies and religious units.
     pub fn on_primary_layer(&self) -> bool {
-        !self.flags.spy && self.activates_on_entry()
+        self.stack_bit() & Self::PRIMARY != 0
     }
 
     /// UnitActivateImprovement excludes trade units and CLASS_RELIGIOUS_ALL.

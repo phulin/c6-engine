@@ -163,8 +163,10 @@ pub(crate) fn crossing_from(
                 .units_at(to)
                 .filter_map(|i| state.units().get(i))
                 .any(|other| {
-                    state.is_at_war(actor, other.owner)
-                        || rules.unit(other.kind).formation == def.formation
+                    let occupant = rules.unit(other.kind);
+                    (state.is_at_war(actor, other.owner)
+                        && occupant.layer_mask() == def.layer_mask())
+                        || occupant.stack_bit() == def.stack_bit()
                 })
         {
             return Err(MoveError::BlockedByEnemy);
