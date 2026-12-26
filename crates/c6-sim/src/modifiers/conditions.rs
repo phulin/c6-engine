@@ -114,6 +114,10 @@ pub(super) fn predicate_matches(
                                 .any(|p| state.board().terrain(p) == c6_rules::Terrain::Coast)
                     })
             }),
+        Predicate::GuidedReligiousUnit => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| crate::progression::religion::guru::guided(rules, state, u, u.plot)),
         Predicate::ReligiousUnit => ctx
             .unit
             .and_then(|id| state.units().get(id))

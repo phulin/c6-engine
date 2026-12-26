@@ -192,7 +192,7 @@ pub(super) fn permitted(
     let def = r.unit(u.kind);
     if b.owner(p)
         .is_some_and(|id| member.blocked_by.contains(id.index()))
-        || (!borders::exempt(def) && !borders::can_enter(r, s, u.owner, b.owner(p)))
+        || (!borders::exempt(def, s, u.id) && !borders::can_enter(r, s, u.owner, b.owner(p)))
     {
         return false;
     }

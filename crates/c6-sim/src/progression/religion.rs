@@ -4,6 +4,17 @@
 
 pub mod benefits;
 pub mod conversion;
+pub(crate) mod guru;
+
+pub fn can_religious_heal(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &crate::SimRuntime,
+    actor: PlayerId,
+    unit: UnitId,
+) -> bool {
+    guru::targets(rules, state, runtime, actor, unit).is_ok()
+}
 mod pressure;
 pub use pressure::settle_pressure;
 

@@ -117,7 +117,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 era, domain: Domain::$domain, formation: FormationClass::$formation, class: UnitClass::$class,
                 cost: $cost, base_movement: $moves, sight: $sight, maintenance: $maintenance,
                 melee: $melee, ranged: $ranged, bombard: $bombard, range: $range, anti_air: $aa,
-                air_slots: $slots, religious_strength: $religion,
+                air_slots: $slots, religious_strength: $religion, wonder_training:None, religious_heal:if $key=="guru"{40}else{0},
                 religion_evict_percent: match $key {"missionary"=>10,"apostle"=>25,"inquisitor"=>75,_=>0},
                 prereq_building:match $key {"military_engineer"=>Some("armory"),"archaeologist"=>Some("museum_artifact"),"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("unit building prerequisite").kind),
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
@@ -163,7 +163,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(13, "great_prophet", "Great Prophet", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, can_found_religion, untrainable]);
     unit!(9, "great_general", "Great General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(5, "inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [requires_inquisition, theological_attack, ignores_closed_borders, untrainable, faith_purchase]);
-    unit!(6, "guru", "Guru", Land, Civilian, Religious, Start, 120, 4, 2, 0, 0, 0, 0, 0, 0, 0, 90, 0, 12, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
+    unit!(6, "guru", "Guru", Land, Civilian, Religious, Start, 120, 4, 2, 0, 0, 0, 0, 0, 0, 0, 90, 3, 12, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
     unit!(7, "warrior_monk", "Warrior Monk", Land, LandCombat, Melee, Start, 100, 3, 2, 2, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase]);
     unit!(8, "archaeologist", "Archaeologist", Land, Civilian, Civilian, Civic("natural_history"), 400, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", []);
     unit!(10, "great_admiral", "Great Admiral", Sea, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, can_enter_ocean, untrainable]);

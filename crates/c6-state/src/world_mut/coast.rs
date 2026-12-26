@@ -3,6 +3,17 @@ use crate::climate::Lowland;
 use c6_core::RouteTier;
 
 impl WorldMut<'_> {
+    pub fn clear_cliff(&mut self, a: PlotId, dir: c6_core::Direction) {
+        if self.state.board.has_cliff_edge(a, dir)
+            && let Some(b) = self.state.board.geometry.neighbor(a, dir)
+        {
+            self.state.board.cliff_mask[a.index()] &= !dir.bit();
+            self.state.board.cliff_mask[b.index()] &= !dir.opposite().bit();
+            self.deltas.push(Delta::PlotChanged { plot: a });
+            self.deltas.push(Delta::PlotChanged { plot: b });
+        }
+    }
+
     pub fn set_lowland(&mut self, plot: PlotId, lowland: Lowland) {
         if self.state.board.lowland(plot).is_none() {
             self.state.board.lowland_order.push(plot);

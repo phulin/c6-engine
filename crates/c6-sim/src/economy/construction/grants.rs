@@ -231,6 +231,13 @@ fn grant_at_origin(
         world.edit_unit_grants(unit, |g| g.training.merge(training));
     }
     crate::progression::unit_created(rules, world, unit);
+    if def.religious_strength > 0 || def.domain == Domain::Sea {
+        let mp = crate::movement::max_movement(rules, world.state(), unit);
+        world.edit_unit(unit, |u| {
+            u.movement = mp;
+            u.movement_start = mp;
+        });
+    }
     if rank != c6_rules::MilitaryFormation::Single {
         crate::progression::ages::military::formed(rules, world, unit);
     }

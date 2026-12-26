@@ -1,11 +1,12 @@
 //! One-time construction rewards and recurring, ownership-dependent effects.
-use crate::{Domain, Era, ModifierDef, Ruleset, StockIds};
+use crate::{Era, ModifierDef, Ruleset, StockIds};
 use c6_core::{UnitKind, Yields as Y};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WonderReward {
     Units(UnitKind, u8),
+    Inspiration(Era),
     ProphetOrApostle(UnitKind),
     GoldPercent(i64),
     VictoryPoints(u16),
@@ -32,6 +33,24 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         Predicate::*, TargetKind::*, Terrain as T,
     };
     use WonderReward::*;
+    for (key, wonder, t) in [
+        (
+            "guru",
+            "meenakshi_temple",
+            crate::training::Training::GuruGuidance,
+        ),
+        (
+            "archaeologist",
+            "terracotta_army",
+            crate::training::Training::ArchaeologistPassage,
+        ),
+    ] {
+        if let Some(w) = r.wonders.iter().find(|d| d.key == wonder)
+            && let Some(u) = r.units.iter_mut().find(|d| d.key == key)
+        {
+            u.wonder_training = Some((w.kind, t));
+        }
+    }
     let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let effect = |target, channel, predicate, op| ModifierDef {
         target,
@@ -40,7 +59,6 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         op,
     };
     let player = |channel, v| effect(Player, channel, Always, crate::Channel::scalar(channel, v));
-    let gp = |class, v| effect(Player, GreatPersonFlat, GpClass(class), Add(v));
     let pct = |predicate, production, science, culture, faith| {
         effect(
             City,
@@ -68,8 +86,15 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         HasCivic(enlightenment),
         AddPercent(50),
     ));
+    r.global_modifiers.push(effect(
+        Unit,
+        TheologicalStrength,
+        GuidedReligiousUnit,
+        Add(5),
+    ));
     for w in &mut r.wonders {
         let here = || InWonderCity(w.kind);
+        let gp = |class, v| effect(City, GreatPersonFlat, here(), GreatPersonPoints(class, v));
         let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
         w.rewards = match w.key.as_str() {
             "stonehenge" => vec![ProphetOrApostle(ids.apostle)],
@@ -78,6 +103,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 inspiration: ids.c_early_empire,
             }],
             "pyramids" => vec![Units(ids.builder, 1)],
+            "broadway" => vec![Inspiration(Era::Atomic)],
             "colossus" => vec![Units(ids.trader, 1)],
             "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
             "terracotta_army" => vec![PromoteArmy],
@@ -108,6 +134,12 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             _ => vec![],
         };
         let mods = match w.key.as_str() {
+            "meenakshi_temple" => vec![effect(
+                City,
+                UnitPurchaseDiscount,
+                UnitType(unit("guru")),
+                AddPercent(30),
+            )],
             "angkor_wat" => vec![effect(City, Housing, Always, Add(1))],
             "stonehenge" => vec![crate::ModifierDef::flag(
                 crate::RuleFlag::ProphetSite,
@@ -123,10 +155,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 );
                 vec![]
             }
-            "cristo_redentor" => vec![crate::ModifierDef::flag(
-                crate::RuleFlag::ProtectReligiousTourism,
-                Always,
-            )],
+            "cristo_redentor" => vec![
+                effect(City, ResortTourismPercent, Always, AddPercent(100)),
+                crate::ModifierDef::flag(crate::RuleFlag::ProtectReligiousTourism, Always),
+            ],
             "temple_artemis" => vec![effect(
                 City,
                 Amenities,
@@ -135,11 +167,33 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             )],
             "oracle" => vec![
                 player(FaithPatronageDiscount, 25),
-                effect(Player, GreatPersonPointsFlat, here(), Add(2)),
+                effect(
+                    Player,
+                    GreatPersonPointsFlat,
+                    All(vec![
+                        here(),
+                        Not(Box::new(Any(vec![
+                            GpClass(G::Artist),
+                            GpClass(G::Musician),
+                        ]))),
+                    ]),
+                    Add(2),
+                ),
             ],
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
-                effect(Unit, MovementAllowance, UnitDomain(Domain::Sea), Add(1)),
+                effect(
+                    Unit,
+                    MovementAllowance,
+                    Any(vec![
+                        UnitClass(crate::UnitClass::NavalMelee),
+                        UnitClass(crate::UnitClass::NavalRanged),
+                        UnitClass(crate::UnitClass::NavalRaider),
+                        UnitClass(crate::UnitClass::NavalCarrier),
+                    ]),
+                    Add(1),
+                ),
+                player(EmbarkedMovement, 1),
                 gp(G::Admiral, 1),
             ],
             "colossus" => vec![route(), gp(G::Admiral, 1)],
@@ -218,12 +272,23 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                     ),
                 ]
             }
-            "great_library" => vec![gp(G::Scientist, 1), gp(G::Writer, 1)],
-            "terracotta_army" => vec![gp(G::General, 2)],
+            "great_library" => vec![
+                gp(G::Scientist, 1),
+                gp(G::Writer, 1),
+                crate::ModifierDef::flag(
+                    crate::RuleFlag::ForeignRecruitmentEureka,
+                    GpClass(G::Scientist),
+                ),
+            ],
+            "terracotta_army" => vec![gp(G::General, 1)],
             "hagia_sophia" => vec![effect(
                 Player,
                 SpreadCharges,
-                Any(vec![UnitType(ids.missionary), UnitType(ids.apostle)]),
+                Any(vec![
+                    UnitType(ids.missionary),
+                    UnitType(ids.apostle),
+                    UnitType(unit("inquisitor")),
+                ]),
                 Add(1),
             )],
             "alhambra" => vec![player(MilitarySlots, 1), gp(G::General, 2)],
@@ -236,7 +301,16 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 crate::ModifierDef::flag(crate::RuleFlag::DoubleNavalTraining, Always),
                 gp(G::Engineer, 2),
             ],
-            "great_zimbabwe" => vec![route(), gp(G::Merchant, 2)],
+            "great_zimbabwe" => vec![
+                route(),
+                gp(G::Merchant, 2),
+                effect(
+                    City,
+                    TradeSent,
+                    here(),
+                    PerOriginResource(crate::ResourceClass::Bonus, Y::whole(0, 0, 2, 0, 0, 0)),
+                ),
+            ],
             "forbidden_city" => vec![player(WildcardSlots, 1)],
             "potala_palace" => vec![player(DiplomaticSlots, 1)],
             "ruhr_valley" => vec![
@@ -269,7 +343,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                     ),
                 ]
             }
-            "sydney_opera_house" => vec![gp(G::Musician, 3)],
+            "sydney_opera_house" => vec![gp(G::Musician, 5)],
             "kotoku_in" => vec![pct(here(), 0, 0, 0, 20)],
             "casa_de_contratacion" => vec![
                 gp(G::Merchant, 3),
@@ -323,12 +397,28 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 effect(
                     City,
                     TradeReceived,
-                    here(),
+                    All(vec![here(), InternationalRoute]),
                     AddYields(Y::whole(0, 0, 0, 2, 0, 0)),
+                ),
+                effect(
+                    City,
+                    TradeToOrigin,
+                    All(vec![here(), InternationalRoute]),
+                    AddYields(Y::whole(0, 0, 1, 1, 0, 0)),
+                ),
+                effect(
+                    City,
+                    TradeToOrigin,
+                    All(vec![here(), Not(Box::new(InternationalRoute))]),
+                    AddYields(Y::whole(0, 0, 0, 2, 0, 1)),
                 ),
             ],
             "orszaghaz" => vec![player(FavorPerSuzerainty, 1)],
-            "golden_gate_bridge" => vec![effect(Plot, Appeal, here(), Add(4))],
+            "golden_gate_bridge" => vec![
+                effect(Plot, Appeal, here(), Add(4)),
+                effect(City, ParkTourismPercent, here(), AddPercent(100)),
+                effect(City, ImprovementTourismPercent, here(), AddPercent(100)),
+            ],
             _ => vec![],
         };
         w.modifiers.extend(mods);

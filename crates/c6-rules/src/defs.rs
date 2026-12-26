@@ -367,6 +367,8 @@ pub struct UnitDef {
     pub anti_air: i16,
     pub air_slots: u8,
     pub religious_strength: i16,
+    pub religious_heal: i16,
+    pub wonder_training: Option<(WonderKind, crate::training::Training)>,
     pub range: u8,
     /// Production cost in whole hammers (stored *100 in economy calculations).
     pub cost: i32,

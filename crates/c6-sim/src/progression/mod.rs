@@ -47,6 +47,14 @@ pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core:
         }
         ages::military::created(r, w, owner, kind);
     }
+    if let Some((wonder, t)) = r.unit(kind).wonder_training
+        && w.state()
+            .wonder_city(wonder)
+            .and_then(|city| w.state().cities().get(city))
+            .is_some_and(|c| c.owner == owner)
+    {
+        w.edit_unit_grants(id, |g| g.training.insert(t));
+    }
     boosts::unit_created(r, w, owner, kind);
 }
 

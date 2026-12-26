@@ -31,10 +31,14 @@ pub enum ReligionOrder {
     ConvertBarbarians {
         unit: UnitId,
     },
+    ReligiousHeal {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     ConvertBarbarians(UnitId, Vec<UnitId>),
+    ReligiousHeal(UnitId, Vec<UnitId>),
     LaunchInquisition(UnitId, u8),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),
     FoundPantheon(BeliefId),
@@ -130,6 +134,15 @@ impl Simulator {
                 }
                 Ok(Plan::ConvertBarbarians(*unit, targets))
             }
+            ReligionOrder::ReligiousHeal { unit } => progression::religion::guru::targets(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+            )
+            .map(|targets| Plan::ReligiousHeal(*unit, targets))
+            .map_err(|m| CommandError::Rule(m.into())),
             ReligionOrder::SpreadReligion { unit } => {
                 let (city, religion) = progression::religion::can_spread_religion(
                     &self.rules,
@@ -159,6 +172,12 @@ impl Simulator {
                     targets,
                 );
             }
+            Plan::ReligiousHeal(unit, targets) => progression::religion::guru::heal(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                unit,
+                targets,
+            ),
             Plan::LaunchInquisition(apostle, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {

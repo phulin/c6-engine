@@ -1,0 +1,95 @@
+//! Religious healing is local and follows religion, even across borders.
+use crate::SimRuntime;
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_rules::{CompiledRules, training::Training};
+use c6_state::{GameState, Unit, WorldMut};
+
+pub(crate) fn targets(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+) -> Result<Vec<UnitId>, &'static str> {
+    let u = s.units().get(id).ok_or("unknown healer")?;
+    let def = r.unit(u.kind);
+    if u.owner != actor || def.religious_heal <= 0 || u.charges == 0 || u.movement.is_zero() {
+        return Err("unit cannot use religious healing");
+    }
+    let targets: Vec<_> = s
+        .board()
+        .geometry()
+        .neighborhood(u.plot, 1)
+        .flat_map(|p| rt.units_at(p))
+        .filter(|&target| {
+            s.units().get(target).is_some_and(|t| {
+                let d = r.unit(t.kind);
+                d.layer_mask() == def.layer_mask()
+                    && d.religious_strength > 0
+                    && t.religion == u.religion
+                    && t.hp < Unit::MAX_HP
+            })
+        })
+        .collect();
+    if targets.is_empty() {
+        Err("no wounded religious unit of the same religion in range")
+    } else {
+        Ok(targets)
+    }
+}
+
+pub(crate) fn heal(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
+    let healer = w.state().units().get(id).unwrap();
+    let amount = r.unit(healer.kind).religious_heal;
+    let spent = healer.charges == 1;
+    for t in targets {
+        w.edit_unit(t, |u| u.hp = (u.hp + amount).min(Unit::MAX_HP));
+    }
+    if spent {
+        w.remove_unit(id);
+    } else {
+        w.edit_unit(id, |u| {
+            u.charges -= 1;
+            u.movement = MovementPoints::ZERO;
+            u.acted_this_turn = true;
+        });
+    }
+}
+
+// Each owner Guru grants the aura. Once granted, a nearby friendly
+// Guru satisfies its local requirement, including the recipient itself.
+pub(crate) fn sources<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    u: &Unit,
+) -> impl Iterator<Item = Option<PlotId>> + 'a {
+    let (owner, id, escort) = (u.owner, u.id, u.escort);
+    let enabled = r.unit(u.kind).religious_strength > 0;
+    let healer = move |unit: &Unit| r.unit(unit.kind).religious_heal > 0;
+    let active = enabled
+        && s.players().get(owner).is_some_and(|p| {
+            p.units
+                .iter()
+                .any(|&i| s.unit_grants(i).training.has(Training::GuruGuidance))
+        });
+    active
+        .then_some(s)
+        .into_iter()
+        .flat_map(|s| s.units().iter())
+        .filter_map(move |(_, other)| {
+            if !healer(other)
+                || !(owner == other.owner
+                    || s.diplomacy()
+                        .allies(owner)
+                        .any(|(ally, _)| ally == other.owner)
+                    || s.suzerain(other.owner) == Some(owner))
+            {
+                return None;
+            }
+            let travels = other.id == id || (escort.is_some() && escort == other.escort);
+            Some((!travels).then_some(other.plot))
+        })
+}
+pub(crate) fn guided(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> bool {
+    sources(r, s, u).any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
+}

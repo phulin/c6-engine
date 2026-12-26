@@ -246,7 +246,7 @@ impl Member {
             terrain: def.religious_strength > 0
                 && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
             free_disembark: f.free_disembark || ability(RuleFlag::IgnoreShores),
-            open: super::borders::exempt(def),
+            open: super::borders::exempt(def, s, u.id),
             district_access: f.is_trader || f.spy,
             blocked_by: {
                 let mut mask = c6_core::BitMask64::EMPTY;

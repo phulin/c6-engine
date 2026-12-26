@@ -121,6 +121,16 @@ impl<'a> PlayerView<'a> {
         )
     }
 
+    pub fn can_religious_heal(&self, unit: UnitId) -> bool {
+        c6_sim::progression::religion::can_religious_heal(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+        )
+    }
+
     pub fn can_jump(&self, unit: UnitId, to: PlotId) -> bool {
         movement::prepare_jump(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
     }

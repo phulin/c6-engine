@@ -57,6 +57,15 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             by_city[city.index()] += amount;
         }
     };
+    let local = |id, channel| {
+        modifiers::sum_i32(
+            r,
+            s,
+            TargetKind::City,
+            channel,
+            &EvalContext::for_city(actor, id),
+        )
+    };
     for park in s.parks() {
         if s.cities().get(park.city).is_some_and(|c| c.owner == actor) {
             add(
@@ -66,6 +75,8 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                     .map(|&p| super::parks::appeal(r, s, p).max(0))
                     .sum::<i32>()
                     * (100 + bonus(r, s, actor, Channel::ParkTourismPercent))
+                    / 100
+                    * (100 + local(park.city, Channel::ParkTourismPercent))
                     / 100,
             );
         }
@@ -90,19 +101,23 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
             continue;
         };
         let (_, mut regular, mut religious) = super::works::split_output(r, s, city);
+        let mut improvement_tourism = 0;
         for &plot in &city.territory {
             if let Some(kind) = s.board().improvement(plot)
                 && !s.board().is_improvement_pillaged(plot)
+                && s.board().geometry().distance(city.plot, plot) <= 3
             {
                 let def = r.improvement(kind);
                 if def.seaside_resort {
-                    regular += super::parks::appeal(r, s, plot).max(0);
+                    improvement_tourism += super::parks::appeal(r, s, plot).max(0)
+                        * (100 + local(id, Channel::ResortTourismPercent))
+                        / 100;
                 }
                 let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
                 let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
                 if food || culture {
                     let y = crate::economy::yields::improvement_yields(s, plot, Some(actor), def);
-                    regular += if food { y.food } else { y.culture } / 100;
+                    improvement_tourism += if food { y.food } else { y.culture } / 100;
                 }
             }
         }
@@ -115,6 +130,10 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         );
         if green > 0 {
             regular += green * crate::economy::power::free_power(r, s, city).max(0) / 100;
+        }
+        if improvement_tourism != 0 {
+            regular +=
+                improvement_tourism * (100 + local(id, Channel::ImprovementTourismPercent)) / 100;
         }
         if holy_city == Some(id) {
             religious += 8 * (100 + religious_tourism_bonus(r, s, city)) / 100;

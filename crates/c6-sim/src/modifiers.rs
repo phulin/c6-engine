@@ -581,9 +581,12 @@ impl<'a> YieldBatch<'a> {
                     let count = self.religion.count(rules, state, ctx.player, metric);
                     total += y.scale_percent((count - 1).saturating_mul(100));
                 }
-                ModifierOp::PerDestinationImprovement(_, y)
+                ModifierOp::PerOriginResource(_, y)
+                | ModifierOp::PerDestinationImprovement(_, y)
                 | ModifierOp::PerDestinationResource(_, y) => {
-                    let destination = if channel == Channel::TradeSent {
+                    let destination = if channel == Channel::TradeSent
+                        && !matches!(m.def.op, ModifierOp::PerOriginResource(..))
+                    {
                         ctx.plot
                             .and_then(|p| state.city_at_plot(p))
                             .map(|(_, city)| city)
@@ -602,7 +605,8 @@ impl<'a> YieldBatch<'a> {
                                 ModifierOp::PerDestinationImprovement(kind, _) => {
                                     board.improvement(p) == Some(kind)
                                 }
-                                ModifierOp::PerDestinationResource(class, _) => {
+                                ModifierOp::PerOriginResource(class, _)
+                                | ModifierOp::PerDestinationResource(class, _) => {
                                     board.resource(p).is_some_and(|k| {
                                         let res = rules.resource(k);
                                         res.class == class

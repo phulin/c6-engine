@@ -224,6 +224,8 @@ pub enum Channel {
     DeferredSpreadCharges,
     HealingAura,
     FormationDiscount,
+    ImprovementTourismPercent,
+    ResortTourismPercent,
 }
 }
 
@@ -258,6 +260,8 @@ impl Channel {
             | TradePressurePercent
             | DistrictAdjacencyPercent
             | SpyEstablishReduction
+            | ImprovementTourismPercent
+            | ResortTourismPercent
             | ParkTourismPercent
             | WonderTourismPercent
             | GoldAdjacencySciencePercent
@@ -332,6 +336,7 @@ pub enum RuleFlag {
     ConvertNewCities,
     ProphetSite,
     DoubleNavalTraining,
+    ForeignRecruitmentEureka,
     Martyr,
     PreventResourceHarvest,
     SkipFreeCity,
@@ -372,6 +377,7 @@ impl RuleFlag {
         match self {
             SettlementDisabled
             | FaithMilitaryUnit
+            | ForeignRecruitmentEureka
             | CultureBombConversion
             | AutomaticTheme
             | ConvertNewCities
@@ -433,6 +439,7 @@ pub enum ModifierOp {
     PerSpecialtyDistrict(Yields),
     PerOriginSpecialtyDistrict(Yields),
     PerOriginFollower(Yields),
+    PerOriginResource(crate::ResourceClass, Yields),
     PerMajorTradingPartner(Yields),
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
@@ -524,7 +531,7 @@ impl ModifierDef {
                     && !matches!(self.channel, Triggered | Abilities | FreeResource)
                     && self.op == self.channel.scalar(n)
             }
-            PerOriginSpecialtyDistrict(_) | PerOriginFollower(_) => {
+            PerOriginSpecialtyDistrict(_) | PerOriginResource(..) | PerOriginFollower(_) => {
                 self.target == TargetKind::City && self.channel == TradeSent
             }
             PerMajorTradingPartner(_) => {

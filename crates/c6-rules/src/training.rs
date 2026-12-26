@@ -30,6 +30,8 @@ pub enum Training {
     OrduMovement,
     Hangar,
     Airport,
+    GuruGuidance = 25,
+    ArchaeologistPassage = 26,
 }
 
 impl Training {
@@ -88,6 +90,9 @@ impl Training {
             Self::OrduMovement => Self::Ordu.accepts(unit) && unit.class != UnitClass::Siege,
             Self::Hangar | Self::Airport => {
                 matches!(unit.class, UnitClass::AirFighter | UnitClass::AirBomber)
+            }
+            Self::GuruGuidance | Self::ArchaeologistPassage => {
+                unit.wonder_training.is_some_and(|(_, t)| t == self)
             }
             Self::Altitude => unit.domain == Domain::Land && unit.class == UnitClass::Religious,
             Self::Alpine => unit.domain == Domain::Land && unit.military_ability_class(),

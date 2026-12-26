@@ -29,7 +29,7 @@ pub mod treasury;
 pub use sites::{district_sites, wonder_plots, wonder_sites};
 pub(crate) mod wonder_construction;
 mod wonder_sites;
-mod wonders;
+pub(crate) mod wonders;
 pub mod yields;
 
 pub use construction::*;

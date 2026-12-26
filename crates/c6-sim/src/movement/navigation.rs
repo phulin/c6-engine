@@ -21,7 +21,7 @@ pub enum NavView {
 }
 
 impl NavView {
-    fn observer(self) -> Option<PlayerId> {
+    pub(super) fn observer(self) -> Option<PlayerId> {
         match self {
             Self::Actual => None,
             Self::Observed(p) | Self::Explore(p, _) => Some(p),

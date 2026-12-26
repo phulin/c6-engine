@@ -557,9 +557,14 @@ pub(crate) fn transfer_wonders(
 ) {
     let old = w.state().cities().get(city).unwrap().owner;
     for d in &r.wonders {
-        if let Some(class) = d.extra_person_charge
-            && w.state().wonder_city(d.kind) == Some(city)
-        {
+        if w.state().wonder_city(d.kind) != Some(city) {
+            continue;
+        }
+        crate::economy::wonders::change_existing(r, w, old, d.kind, false);
+        if let Some(new) = recipient {
+            crate::economy::wonders::change_existing(r, w, new, d.kind, true);
+        }
+        if let Some(class) = d.extra_person_charge {
             adjust_charges(r, w, old, class, false);
             if let Some(new) = recipient {
                 adjust_charges(r, w, new, class, true);
@@ -633,6 +638,28 @@ fn grant(
     pool::replace(rules, world, person, Some((actor, unit)));
     crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);
+    let recipients: Vec<_> = world
+        .state()
+        .players()
+        .iter()
+        .filter_map(|(id, p)| {
+            if id == actor || !p.alive {
+                return None;
+            }
+            let mut ctx = EvalContext::for_player(id);
+            ctx.great_person = Some(class);
+            modifiers::has_flag(
+                rules,
+                world.state(),
+                RuleFlag::ForeignRecruitmentEureka,
+                &ctx,
+            )
+            .then_some(id)
+        })
+        .collect();
+    for id in recipients {
+        crate::movement::villages::eurekas(rules, world, id, 1);
+    }
     super::ages::record_with_rules(
         rules,
         world,

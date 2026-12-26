@@ -128,7 +128,8 @@ pub(crate) fn allowance(
         Channel::MovementAllowance,
         &ctx,
     );
-    let commander = crate::progression::great_people::military::commanded(rules, state, u, plot);
+    let commander = crate::progression::great_people::military::commanded(rules, state, u, plot)
+        || crate::progression::religion::guru::guided(rules, state, u, plot);
     MovementPoints::from_whole(base).add_signed_whole(
         bonus
             + state

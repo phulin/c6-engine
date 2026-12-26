@@ -187,7 +187,7 @@ struct Query<'a> {
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
-    commanders: Vec<(usize, Option<PlotId>)>,
+    commanders: Vec<(usize, Option<PlotId>, u32)>,
     profile: UnitMoveProfile,
     landing: Option<Box<(UnitMoveProfile, [usize; super::profile::CAPACITY])>>,
     goal: Option<PlotId>,
@@ -217,8 +217,8 @@ impl Query<'_> {
             return self.profile.lead_allowance(self.nav.territory(plot), water);
         }
         let mut led = [false; super::profile::CAPACITY];
-        for &(index, source) in &self.commanders {
-            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= 2);
+        for &(index, source, radius) in &self.commanders {
+            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= radius);
         }
         if detached && let Some((land, i)) = self.landing.as_deref() {
             let led = i.map(|k| led[k]);
@@ -502,7 +502,21 @@ pub(super) fn run<const SINGLE: bool>(
         .enumerate()
         .flat_map(|(index, m)| {
             crate::progression::great_people::military::commanders(r, state, m)
-                .map(move |source| (index, source))
+                .map(move |source| (index, source, 2))
+                .chain(
+                    crate::progression::religion::guru::sources(r, state, m)
+                        .filter(move |source| {
+                            source.is_none_or(|p| {
+                                view.observer().is_none_or(|viewer| {
+                                    state
+                                        .players()
+                                        .get(viewer)
+                                        .is_some_and(|player| player.visible.contains(p.index()))
+                                })
+                            })
+                        })
+                        .map(move |source| (index, source, 1)),
+                )
         })
         .collect();
     let maximum = profile

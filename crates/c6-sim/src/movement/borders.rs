@@ -70,8 +70,13 @@ pub(super) fn can_enter(
             && influence_pass(r, s, guest, s.suzerain(host)))
 }
 
-pub(super) fn exempt(def: &UnitDef) -> bool {
-    def.flags.ignores_closed_borders || def.flags.is_trader || def.flags.spy
+pub(super) fn exempt(def: &UnitDef, s: &GameState, id: UnitId) -> bool {
+    s.unit_grants(id)
+        .training
+        .has(c6_rules::training::Training::ArchaeologistPassage)
+        || def.flags.ignores_closed_borders
+        || def.flags.is_trader
+        || def.flags.spy
 }
 
 #[derive(Clone, Copy)]
@@ -128,7 +133,7 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, zone: Exclusion) {
     let must_leave = !matches!(zone, Exclusion::Flipped(_) | Exclusion::Tile(_))
         && group
             .members()
-            .any(|m| !exempt(r.unit(s.units().get(m).unwrap().kind)));
+            .any(|m| !exempt(r.unit(s.units().get(m).unwrap().kind), s, m));
     if !must_leave
         && group
             .members()
