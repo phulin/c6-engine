@@ -1,6 +1,7 @@
 //! Missions resolve on the owner's activation using only the gameplay RNG.
 //! Spies are private assignments, never occupants of a city's military stack.
 mod heist;
+mod sabotage;
 mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, DistrictId, PlayerId};
@@ -69,21 +70,19 @@ fn district(
         Mission::GreatWorkHeist => DistrictRole::TheaterSquare,
         _ => return None,
     };
-    let mut sites = state
+    let first = state
         .cities()
         .get(city)?
         .districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
-        .filter(|d| rules.district(d.kind).role == role);
-    let first = sites.next()?;
-    // The target is the first district, but contamination is checked by district type.
-    if state.fallout(first.plot) != 0
-        || sites.any(|d| d.kind == first.kind && state.fallout(d.plot) != 0)
-    {
-        return None;
-    }
-    (first.completed && (!first.pillaged || mission == Mission::GreatWorkHeist)).then_some(first.id)
+        .find(|d| rules.district(d.kind).role == role)?;
+    let eligible = match mission {
+        Mission::DisruptRocketry | Mission::BreachDam => first.completed && !first.pillaged,
+        Mission::StealTechBoost => true,
+        _ => first.completed,
+    };
+    eligible.then_some(first.id)
 }
 
 fn mission_allowed(
@@ -109,6 +108,18 @@ fn mission_allowed(
             _ => false,
         };
     }
+    // Contamination applies to every instance of the required district type.
+    // Missions have their own turn-start checks once the spy has begun work.
+    if let Some(target) =
+        district(rules, state, city.id, mission).and_then(|id| state.districts().get(id))
+        && city
+            .districts
+            .iter()
+            .filter_map(|&id| state.districts().get(id))
+            .any(|d| d.kind == target.kind && state.fallout(d.plot) > 0)
+    {
+        return false;
+    }
     match mission {
         Mission::Counterspy | Mission::GuardDistrict(_) | Mission::Travel => false,
         Mission::NeutralizeGovernor => {
@@ -128,6 +139,20 @@ fn mission_allowed(
                     .players()
                     .get(city.owner)
                     .is_some_and(|p| p.kind != PlayerKind::CityState)
+        }
+        Mission::SabotageProduction
+        | Mission::DisruptRocketry
+        | Mission::StealTechBoost
+        | Mission::SiphonFunds => {
+            if state
+                .players()
+                .get(city.owner)
+                .is_none_or(|p| p.kind == PlayerKind::CityState)
+                || district(rules, state, city.id, mission).is_none()
+            {
+                return false;
+            }
+            sabotage::can_continue(rules, state, actor, station, mission)
         }
         Mission::GreatWorkHeist => heist::target(rules, state, actor, station).is_some(),
         Mission::FabricateScandal => scandal::available(state, actor, city.owner),
@@ -552,17 +577,10 @@ fn reward(
         Mission::StealTechBoost => {
             let count = 1 + bonus(rules, world.state(), actor, Channel::ExtraTechBoosts);
             for _ in 0..count {
-                let p = world.state().players().get(actor).unwrap();
-                let other = world.state().players().get(s.owner).unwrap();
-                if let Some(t) = rules.techs.iter().find(|t| {
-                    other.has_tech(t.kind)
-                        && !p.has_tech(t.kind)
-                        && !p.tech_boosts.contains(t.kind.index())
-                }) {
-                    progression::boost_tech(rules, world, actor, t.kind);
-                } else {
+                let Some(tech) = sabotage::best_boost(rules, world.state(), actor, s.owner) else {
                     break;
-                }
+                };
+                progression::boost_tech(rules, world, actor, tech);
             }
         }
         Mission::BreachDam => {
@@ -570,7 +588,8 @@ fn reward(
                 crate::disasters::breach_dam(rules, world, id);
             }
         }
-        Mission::SabotageProduction | Mission::DisruptRocketry => {
+        Mission::SabotageProduction => sabotage::pillage_buildings(rules, world, s.city, m),
+        Mission::DisruptRocketry => {
             if let Some(id) = district(rules, world.state(), s.city, m) {
                 world.edit_district(id, |d| d.pillaged = true);
                 economy::queue::prioritize_repair(rules, world, s.city, id);
@@ -629,18 +648,18 @@ pub fn settle(
             continue;
         };
         let mission = job.mission;
-        let recheck = matches!(
-            mission,
+        let valid = match mission {
+            Mission::Travel | Mission::SiphonFunds => true,
+            Mission::SabotageProduction | Mission::DisruptRocketry | Mission::StealTechBoost => {
+                sabotage::can_continue(rules, world.state(), actor, s, mission)
+            }
             Mission::FabricateScandal
-                | Mission::NeutralizeGovernor
-                | Mission::GreatWorkHeist
-                | Mission::BreachDam
-        );
-        if job.completes > turn && !recheck {
-            continue;
-        }
-        let valid =
-            mission == Mission::Travel || mission_allowed(rules, world.state(), actor, s, mission);
+            | Mission::NeutralizeGovernor
+            | Mission::GreatWorkHeist
+            | Mission::BreachDam => mission_allowed(rules, world.state(), actor, s, mission),
+            _ if job.completes > turn => continue,
+            _ => mission_allowed(rules, world.state(), actor, s, mission),
+        };
         if job.completes > turn && valid {
             continue;
         }

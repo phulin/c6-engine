@@ -135,6 +135,28 @@ pub struct PillagePlan {
     pub amount: i32,
 }
 
+/// Spies and military pillaging both select the most expensive operating
+/// building first. The first in definition order wins a tie.
+pub(crate) fn pillageable_building(
+    rules: &CompiledRules,
+    city: &c6_state::City,
+    d: &c6_state::District,
+) -> Option<c6_core::BuildingKind> {
+    let def = rules.district(d.kind);
+    if d.max_hp > 0 || def.role == c6_rules::DistrictRole::Center {
+        return None;
+    }
+    city.buildings
+        .iter_ones()
+        .filter(|&i| {
+            let b = &rules.buildings[i];
+            !city.pillaged_buildings.contains(i)
+                && (b.district == d.kind || def.replaces == Some(b.district))
+        })
+        .max_by_key(|&i| (rules.buildings[i].cost, std::cmp::Reverse(i)))
+        .map(|i| rules.buildings[i].kind)
+}
+
 pub fn prepare_pillage(
     rules: &CompiledRules,
     state: &GameState,
@@ -186,20 +208,10 @@ pub fn prepare_pillage(
             return Err("district cannot be pillaged");
         }
         let city = state.cities().get(d.city).ok_or("unknown city")?;
-        // GetFirstPillagableBuilding skips garrison districts. Equal costs
-        // keep the first building in definition order.
-        let building = city
-            .buildings
-            .iter_ones()
-            .filter(|&i| {
-                d.max_hp <= 0
-                    && !city.pillaged_buildings.contains(i)
-                    && rules.buildings[i].district == d.kind
-            })
-            .max_by_key(|&i| (rules.buildings[i].cost, std::cmp::Reverse(i)));
-        let target = building.map_or(PillageTarget::District(id), |i| {
-            PillageTarget::Building(d.city, rules.buildings[i].kind)
-        });
+        let target = pillageable_building(rules, city, d)
+            .map_or(PillageTarget::District(id), |kind| {
+                PillageTarget::Building(d.city, kind)
+            });
         (target, def.plunder, def.plunder_amount)
     };
     // Standard speed. Apply the policy after truncating the progress bonus.

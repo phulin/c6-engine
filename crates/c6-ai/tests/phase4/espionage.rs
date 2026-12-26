@@ -30,6 +30,8 @@ fn training() -> (Simulator, CityId) {
                 plot: plot(15),
             },
         );
+        w.add_city_building(target, ids.workshop);
+        w.add_city_building(target, ids.factory);
         target
     })
 }
@@ -127,10 +129,13 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
         .unwrap();
     let d = sim.state().board().district(plot(15)).unwrap();
     let mut interrupted = sim.snapshot();
-    interrupted
-        .world_mut(&mut DeltaLog::new())
-        .edit_district(d, |d| d.pillaged = true);
-    let (after, events) = advance(interrupted, 16);
+    let ids = stock_rules().1;
+    for building in [ids.factory, ids.workshop] {
+        interrupted
+            .world_mut(&mut DeltaLog::new())
+            .pillage_building(city, building);
+    }
+    let (after, events) = advance(interrupted, 9);
     assert!(matches!(
         &events[..],
         [GameEvent::SpyMissionResolved {
@@ -148,7 +153,11 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
         let (b, restored) = advance(serde_json::from_slice(&save).unwrap(), 16);
         assert_eq!(events, restored);
         assert_eq!(a.state(), b.state());
-        if a.state().districts().get(d).unwrap().pillaged {
+        assert!(!a.state().districts().get(d).unwrap().pillaged);
+        let c = a.state().cities().get(city).unwrap();
+        if !c.has_operating_building(ids.workshop) {
+            assert!(!c.has_operating_building(ids.factory));
+            assert!(c.has_operating_building(ids.palace));
             found_success = true;
             break;
         }
@@ -763,8 +772,6 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
             plot: plot(17),
         },
     );
-    w.add_city_building(city, ids.factory);
-    w.add_city_building(city, ids.workshop);
     {
         let promo = GovernorPromotion::ReinforcedMaterials;
         let g = promo.governor();
@@ -879,4 +886,76 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
             ..
         }]
     ));
+}
+
+#[test]
+fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_completed_research() {
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind: ids.campus,
+            plot: plot(17),
+        },
+    );
+    let tech = |key: &str| rules.techs.iter().find(|t| t.key == key).unwrap().kind;
+    w.player_mut(B)
+        .unwrap()
+        .techs
+        .insert(tech("future_tech").index());
+    let mut empty = Simulator::from_snapshot(state.clone());
+    assert!(empty.execute(A, operate(Mission::StealTechBoost)).is_err());
+    let normal = tech("robotics");
+    for (available, expected) in [
+        ([ids.writing, ids.archery], ids.writing),
+        ([ids.rocketry, normal], ids.rocketry),
+        ([ids.rocketry, tech("advanced_ai")], tech("advanced_ai")),
+    ] {
+        let mut prepared = state.clone();
+        let mut w = prepared.world_mut(&mut log);
+        w.player_mut(B)
+            .unwrap()
+            .tech_boosts
+            .insert(expected.index());
+        for k in available {
+            if k != expected {
+                w.player_mut(B).unwrap().techs.insert(k.index());
+            }
+        }
+        *w.gameplay_rng() = roll_seed(196..216);
+        let mut sim = Simulator::from_snapshot(prepared);
+        sim.execute(A, operate(Mission::StealTechBoost)).unwrap();
+        let mut lost = sim.snapshot();
+        for t in available {
+            lost.world_mut(&mut log)
+                .player_mut(A)
+                .unwrap()
+                .techs
+                .insert(t.index());
+        }
+        let (after, events) = advance(lost, 9);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        let (after, _) = advance(sim.snapshot(), 16);
+        let boosts = &after.state().players().get(A).unwrap().tech_boosts;
+        for t in available {
+            assert_eq!(boosts.contains(t.index()), t == expected);
+        }
+    }
 }

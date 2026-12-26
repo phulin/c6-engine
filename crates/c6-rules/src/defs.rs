@@ -716,6 +716,9 @@ pub struct ResourceDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechDef {
+    /// Definition order in the game data, independent of serialized TechKind IDs.
+    pub collection_index: u16,
+    pub critical: bool,
     pub kind: TechKind,
     pub key: String,
     pub name: String,
