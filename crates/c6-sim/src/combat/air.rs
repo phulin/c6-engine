@@ -133,14 +133,19 @@ pub fn prepare(
     }
     let current = position(rules, state, u);
     let moves = crate::movement::allowance(rules, state, u, current, false).q8() / 256;
-    let flight = state.flight(id).ok_or("aircraft has no base")?;
+    // ChangeOwner creates the aircraft without its predecessor's pairing.
+    // ReBase only requires movement and a legal receiving base.
+    let flight = state.flight(id);
+    if flight.is_none() && !matches!(order, Order::Rebase { .. }) {
+        return Err("aircraft has no base");
+    }
     let rebase = |base| {
         let destination =
             base_slot(rules, state, actor, base, Some(id)).ok_or("no available slot")?;
         if fields::blocked_destination(rules, state, actor, base, destination) {
             return Err("occupied base");
         }
-        if destination == current && flight.patrol.is_none() {
+        if destination == current && flight.is_none_or(|f| f.patrol.is_none()) {
             return Err("already at base");
         }
         if state.board().geometry().distance(current, destination) > 2 * moves {
@@ -179,6 +184,7 @@ pub fn prepare(
             plot
         }
         Order::Return { .. } => {
+            let flight = flight.ok_or("aircraft has no base")?;
             flight.patrol.ok_or("not on patrol")?;
             rebase(flight.base)?
         }

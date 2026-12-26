@@ -285,6 +285,8 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
     .unwrap();
     assert!(!sim.state().diplomacy().has_open_borders(B, A));
     assert!(!foreign(sim.state(), guest, B));
+    assert!(sim.state().units().get(levy).is_none());
+    let levy = *sim.state().players().get(B).unwrap().units.last().unwrap();
     assert!(!foreign(sim.state(), levy, B));
     assert_eq!(sim.state().units().get(levy).unwrap().owner, B);
 }

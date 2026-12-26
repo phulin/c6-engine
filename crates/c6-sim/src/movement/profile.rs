@@ -183,7 +183,7 @@ pub(super) struct Member {
     pub religion: Option<c6_core::ReligionId>,
     combat: bool,
     captures: bool,
-    ocean: bool,
+    pub(super) ocean: bool,
     cliffs: bool,
     hills: bool,
     woods: bool,

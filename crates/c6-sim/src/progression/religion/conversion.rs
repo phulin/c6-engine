@@ -47,10 +47,13 @@ pub(crate) fn apply(
     targets: Vec<UnitId>,
 ) {
     for id in targets {
-        crate::movement::borders::hand_over(r, w, id, actor);
-        if w.state().units().get(id).is_some() {
-            w.edit_unit(id, |v| v.acted_this_turn = true);
-        }
+        crate::movement::ownership::change(
+            r,
+            w,
+            id,
+            actor,
+            crate::movement::ownership::Source::HeathenConversion,
+        );
     }
     if w.state().units().get(unit).unwrap().charges == 1 {
         w.remove_unit(unit);

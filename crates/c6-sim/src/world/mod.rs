@@ -485,9 +485,20 @@ pub(crate) fn spawn_unit(
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
+    world.spawn_unit(fresh_unit(rules, owner, kind, plot, tribe))
+}
+
+/// Construct the default instance before choosing its final placement.
+pub(crate) fn fresh_unit(
+    rules: &CompiledRules,
+    owner: PlayerId,
+    kind: c6_core::UnitKind,
+    plot: PlotId,
+    tribe: Option<c6_core::TribeId>,
+) -> Unit {
     let def = rules.unit(kind);
     let mp = MovementPoints::from_whole(def.base_movement as u32);
-    world.spawn_unit(Unit {
+    Unit {
         tribe,
         id: UnitId::NONE,
         owner,
@@ -512,5 +523,5 @@ pub(crate) fn spawn_unit(
         standing_order: StandingOrder::None,
         acted_this_turn: false,
         religion: None,
-    })
+    }
 }

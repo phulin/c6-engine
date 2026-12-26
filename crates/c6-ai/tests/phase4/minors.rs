@@ -3,7 +3,7 @@ use c6_sim::diplomacy::levy;
 use c6_sim::{CityOrder, CombatOrder, DiplomacyOrder, MovementOrder, RaidOrder};
 
 #[test]
-fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty() {
+fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty() {
     let ids = stock_rules().1;
     let (mut sim, (warrior, archer, builder)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -46,6 +46,11 @@ fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzeraint
         .is_err()
     );
     assert_eq!(sim.state().players().get(A).unwrap().gold, 20000 - price);
+    assert!(
+        sim.state().units().get(warrior).is_none() && sim.state().units().get(archer).is_none()
+    );
+    let levy = &sim.state().diplomacy().levies()[0];
+    let [warrior, archer]: [UnitId; 2] = levy.units.as_slice().try_into().unwrap();
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
     assert_eq!(sim.state().units().get(builder).unwrap().owner, C);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
@@ -65,7 +70,10 @@ fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzeraint
             _ => w.set_war(A, C, true),
         }
         levy::settle(&mut w);
-        assert_eq!(state.units().get(warrior).unwrap().owner, C);
+        assert!(state.units().get(warrior).is_none());
+        let returned = *state.players().get(C).unwrap().units.last().unwrap();
+        assert_eq!(state.units().get(returned).unwrap().kind, ids.warrior);
+        assert_eq!(state.captured_from(returned), None);
         assert!(state.units().get(archer).is_none());
         assert!(state.diplomacy().levies().is_empty());
     }
@@ -557,3 +565,6 @@ fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
         "{cmd:?}"
     );
 }
+
+#[path = "minors/levies.rs"]
+mod levies;

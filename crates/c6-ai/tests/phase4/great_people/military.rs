@@ -312,6 +312,8 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
         u.formation = Rank::Corps;
     });
     let near = spawn(&mut w, C, ids.builder, 4);
+    w.edit_unit(near, |u| u.charges = 1);
+    w.record_capture(near, B);
     let far = spawn(&mut w, C, ids.slinger, 5);
     let other = spawn(&mut w, B, ids.warrior, 2);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -322,6 +324,12 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     assert_eq!(s.units().get(other).unwrap().owner, B);
     let troops = &s.players().get(A).unwrap().units;
     assert_eq!(troops.len(), 2);
+    let builder = troops
+        .iter()
+        .find_map(|&id| s.units().get(id).filter(|u| u.kind == ids.builder))
+        .unwrap();
+    assert_eq!(builder.charges, 1);
+    assert_eq!(s.captured_from(builder.id), Some(B));
     let u = troops
         .iter()
         .filter_map(|&id| s.units().get(id))

@@ -36,16 +36,28 @@ fn advance_era(
     }
 }
 
-/// Real unit creation includes replacements and Great People. Levy transfers
-/// use the boost trigger directly, without awarding creation moments.
+/// Creation effects shared by trained, granted and upgraded units.
 pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core::UnitId) {
     let s = w.state();
     let u = s.units().get(id).unwrap();
+    let levied = s.diplomacy().is_levied(id);
+    if !levied && r.unit(u.kind).flags.free_promotion {
+        experience::promote(r, w, id);
+    }
+    creation_effects(r, w, id, levied);
+}
+
+/// Ownership replacement restores the predecessor's experience and eligibility
+/// after initialization. Never award another starting promotion on that path.
+pub(crate) fn creation_effects(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: c6_core::UnitId,
+    levied: bool,
+) {
+    let u = w.state().units().get(id).unwrap();
     let (owner, kind) = (u.owner, u.kind);
-    if !s.diplomacy().is_levied(id) {
-        if r.unit(kind).flags.free_promotion {
-            experience::promote(r, w, id);
-        }
+    if !levied {
         ages::military::created(r, w, owner, kind);
     }
     if let Some((wonder, t)) = r.unit(kind).wonder_training

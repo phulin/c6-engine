@@ -1,6 +1,6 @@
 //! Active commanders and effects attached to a particular military unit.
 use crate::{GameEvent, SimRuntime, economy, modifiers, progression, world};
-use c6_core::{MovementPoints, PlayerId, PlotId};
+use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, Era, GreatPersonClass as Class, UnitClass, great_people::actions::Reinforcement,
 };
@@ -72,24 +72,13 @@ pub(super) fn convert(
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
     let ids: Vec<_> = barbarians(r, w.state(), rt, plot).map(|u| u.id).collect();
     for id in ids {
-        let Some(old) = w.remove_unit(id) else {
-            continue;
-        };
-        let new = world::spawn_unit(r, w, owner, old.kind, old.plot, None);
-        w.edit_unit(new, |u| {
-            u.hp = old.hp;
-            u.formation = old.formation;
-            u.level = old.level;
-            u.xp = old.xp;
-            u.promotions = old.promotions;
-            if old.charges > 0 {
-                u.charges = old.charges
-            }
-            u.embarked = old.embarked;
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
-        crate::progression::unit_created(r, w, new);
+        crate::movement::ownership::change(
+            r,
+            w,
+            id,
+            owner,
+            crate::movement::ownership::Source::GreatPerson,
+        );
     }
 }
 

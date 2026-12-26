@@ -185,8 +185,25 @@ fn heathen_conversion_includes_own_plot_excludes_other_layers_and_spends_one_cha
             alive.get(unit).map(|u| u.charges),
             if charges == 1 { None } else { Some(2) }
         );
+        assert!(alive.get(first).is_none() && alive.get(second).is_none());
+        let [second, first]: [UnitId; 2] = sim
+            .state()
+            .players()
+            .get(A)
+            .unwrap()
+            .units
+            .iter()
+            .copied()
+            .filter(|&id| id != unit)
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap();
+        assert_eq!(alive.get(second).unwrap().plot, plot(6));
+        assert_eq!(alive.get(first).unwrap().plot, plot(7));
         for id in [first, second] {
             let u = alive.get(id).unwrap();
+            assert!(u.acted_this_turn);
+            assert_eq!(sim.state().captured_from(id), Some(C));
             assert_eq!(u.owner, A);
             assert!(u.movement.is_zero());
         }

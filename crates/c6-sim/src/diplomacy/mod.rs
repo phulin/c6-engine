@@ -177,6 +177,7 @@ pub(crate) fn influence_income(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
+    levy::provider_turn(rules, world, actor);
     let state = world.state();
     let Some(p) = state
         .players()

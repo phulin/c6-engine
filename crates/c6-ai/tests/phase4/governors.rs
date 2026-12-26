@@ -456,6 +456,8 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
     )
     .unwrap();
+    assert!(sim.state().units().get(warrior).is_none());
+    let warrior = sim.state().diplomacy().levies()[0].units[0];
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
     sim.execute(
         A,
@@ -465,7 +467,12 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         }),
     )
     .unwrap();
-    assert_eq!(sim.state().units().get(warrior).unwrap().owner, C);
+    assert!(sim.state().units().get(warrior).is_none());
+    let returned = *sim.state().players().get(C).unwrap().units.last().unwrap();
+    assert_eq!(
+        sim.state().units().get(returned).unwrap().kind,
+        stock_rules().1.warrior
+    );
     assert_eq!(sim.state().effective_envoys(A, C), 1);
     assert!(!sight(&sim, A) && sight(&sim, B));
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();

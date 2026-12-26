@@ -289,33 +289,3 @@ pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
         }
     }
 }
-
-pub(crate) fn changed_command(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
-    let s = w.state();
-    let unit = s.units().get(id).unwrap();
-    if !placement::legal_here(r, s, unit) {
-        if let Some(to) = placement::alternate(r, s, unit, |_| false) {
-            placement::relocate(r, w, id, to);
-        } else {
-            w.remove_unit(id);
-        }
-    }
-}
-
-pub(crate) fn hand_over(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    id: UnitId,
-    recipient: PlayerId,
-) {
-    world.transfer_unit(id, recipient);
-    if let Some(kind) = world.state().units().get(id).map(|u| u.kind) {
-        crate::progression::boosts::unit_created(rules, world, recipient, kind);
-    }
-    world.edit_unit(id, |u| {
-        u.standing_order = c6_state::StandingOrder::None;
-        u.movement = c6_core::MovementPoints::ZERO;
-        u.fortified_turns = 0;
-    });
-    changed_command(rules, world, id);
-}

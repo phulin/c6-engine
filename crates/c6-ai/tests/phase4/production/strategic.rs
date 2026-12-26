@@ -118,6 +118,12 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
             Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
         )
         .unwrap();
+        assert!(sim.state().units().get(unit).is_none() && sim.state().units().get(line).is_none());
+        let [unit, line]: [UnitId; 2] = sim.state().diplomacy().levies()[0]
+            .units
+            .as_slice()
+            .try_into()
+            .unwrap();
         // Levy exhausts movement on the acquisition turn.
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();

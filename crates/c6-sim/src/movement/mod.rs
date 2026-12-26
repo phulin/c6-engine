@@ -11,6 +11,7 @@ mod jump;
 pub use jump::prepare_jump;
 pub mod infrastructure;
 pub(crate) mod navigation;
+pub(crate) mod ownership;
 pub(crate) mod placement;
 mod profile;
 mod queue;

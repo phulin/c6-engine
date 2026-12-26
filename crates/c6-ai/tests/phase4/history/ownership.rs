@@ -72,6 +72,8 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
         )
         .unwrap();
         assert_eq!(score(sim.state(), A), baseline + points);
+        assert!(sim.state().units().get(warrior).is_none());
+        let warrior = sim.state().diplomacy().levies()[0].units[0];
         assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
         let mut saved: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
@@ -81,7 +83,12 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
         apply_send_envoy(&mut w, B, C);
         assert_eq!(w.state().suzerain(C), None);
         assert_eq!(score(w.state(), B), start + 4);
-        assert_eq!(w.state().units().get(warrior).unwrap().owner, C);
+        assert!(w.state().units().get(warrior).is_none());
+        let returned = *w.state().players().get(C).unwrap().units.last().unwrap();
+        assert_eq!(
+            w.state().units().get(returned).unwrap().kind,
+            stock_rules().1.warrior
+        );
         apply_send_envoy(&mut w, B, C);
         assert_eq!(w.state().suzerain(C), Some(B));
         assert_eq!(score(w.state(), B), start + 4);

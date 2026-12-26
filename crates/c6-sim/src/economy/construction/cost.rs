@@ -74,6 +74,25 @@ pub(crate) fn formation_price(
     base
 }
 
+/// Current player price in whole production before city, formation or
+/// Congress adjustments. City-state levies use the commander's price.
+pub(crate) fn current_unit_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    player_id: PlayerId,
+    kind: UnitKind,
+) -> i32 {
+    let player = state.players().get(player_id);
+    let def = rules.unit(kind);
+    let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
+    if let Some(percent) = def.progress_target_percent {
+        let progress = super::super::actions::progress_percent(rules, state, player_id) as i32;
+        super::super::production::scaled_value(def.cost, percent, progress)
+    } else {
+        def.cost + def.cost_progression * built
+    }
+}
+
 /// Production cost before city-specific discounts. Use
 /// `city_production_cost_hundredths` for a queue or a purchase.
 pub fn production_cost_hundredths(
@@ -91,7 +110,6 @@ fn production_cost(
     city: Option<&c6_state::City>,
     item: ProductionItem,
 ) -> i32 {
-    let player = state.players().get(player_id);
     match item {
         ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
             let cost = super::super::district_cost::price(rules, state, player_id, d.kind, d.plot);
@@ -102,14 +120,7 @@ fn production_cost(
         }
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
-            let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
-            let cost = if let Some(percent) = def.progress_target_percent {
-                let progress =
-                    super::super::actions::progress_percent(rules, state, player_id) as i32;
-                super::super::production::scaled_value(def.cost, percent, progress)
-            } else {
-                def.cost + def.cost_progression * built
-            };
+            let cost = current_unit_cost(rules, state, player_id, kind);
             let cost = city.map_or_else(
                 || cost * item.rank().resource_multiplier(),
                 |city| formation_price(rules, state, city, item, cost),

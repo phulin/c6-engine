@@ -257,7 +257,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
             Some(if active { 2000 } else { 4000 })
         );
-        let strength = |sim: &Simulator| {
+        let strength = |sim: &Simulator, u| {
             c6_sim::combat::evaluate_unit_strength(
                 r,
                 sim.state(),
@@ -271,13 +271,17 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             )
         };
         let expected = if active { 24 } else { 20 };
-        assert_eq!(strength(&sim), expected);
+        assert_eq!(strength(&sim, u), expected);
         sim.execute(
             A,
             Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
         )
         .unwrap();
-        assert_eq!(strength(&sim), expected);
+        assert!(sim.state().units().get(u).is_none());
+        assert_eq!(
+            strength(&sim, sim.state().diplomacy().levies()[0].units[0]),
+            expected
+        );
     }
 }
 

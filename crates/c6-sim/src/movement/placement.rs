@@ -201,7 +201,11 @@ pub(super) fn permitted(
     ) {
         return false;
     }
-    if def.domain == Domain::Land && b.terrain(p).is_water() && !member.can_embark {
+    if def.domain == Domain::Land
+        && b.terrain(p).is_water()
+        && !member.can_embark
+        && !infrastructure::bridge(r, s, p)
+    {
         return false;
     }
     if def.domain == Domain::Sea
@@ -233,8 +237,7 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     true
 }
 
-/// Owner changes still require a legal current plot even if no territory
-/// callback applies (culture flip, levy or recall).
+/// Validate an existing unit against terrain, access and the other occupants.
 pub(crate) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     Member::resolve(r, s, u).is_ok_and(|m| admissible(r, s, u, &m, u.plot))
 }

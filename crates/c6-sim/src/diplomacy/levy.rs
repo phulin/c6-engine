@@ -1,34 +1,26 @@
-//! Temporary command of a city-state army. Track stable unit IDs so casualties
-//! stay dead, upgrades persist and newly trained defenders remain at home.
-use crate::movement::borders::hand_over;
+//! Temporary command of a city-state army. Only current replacements of the
+//! original cohort return when control ends.
+use crate::movement::ownership::{Source, change};
 use c6_core::{PlayerId, UnitId};
-use c6_rules::{CompiledRules, FormationClass, UnitClass};
+use c6_rules::{CompiledRules, FormationClass};
 use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::Levy};
 
 fn troops<'a>(
     rules: &'a CompiledRules,
     state: &'a GameState,
     city_state: PlayerId,
-) -> impl Iterator<Item = (UnitId, i64)> + 'a {
+) -> impl Iterator<Item = UnitId> + 'a {
     state
         .players()
         .get(city_state)
         .into_iter()
-        .flat_map(|p| p.units.iter())
-        .filter_map(move |&id| {
-            let unit = state.units().get(id)?;
-            let def = rules.unit(unit.kind);
-            (def.cost > 0
-                && def.is_combat()
-                && matches!(
-                    def.formation,
-                    FormationClass::LandCombat | FormationClass::Naval
-                )
-                && def.class != UnitClass::NavalCarrier)
-                .then_some((
-                    id,
-                    i64::from(def.cost) * i64::from(unit.formation.cost_percent()),
-                ))
+        .flat_map(|p| p.units.iter().copied())
+        .filter(move |&id| {
+            state.units().get(id).is_some_and(|unit| {
+                let def = rules.unit(unit.kind);
+                state.captured_from(id).unwrap_or(unit.owner) == city_state
+                    && (def.is_combat() || def.formation == FormationClass::Support)
+            })
         })
 }
 
@@ -52,17 +44,33 @@ pub fn cost(
     {
         return None;
     }
-    let cost = troops(rules, state, city_state)
-        .map(|(_, cost)| cost)
-        .sum::<i64>();
-    let discount = crate::modifiers::sum_i32(
+    let mut eligible = troops(rules, state, city_state).peekable();
+    eligible.peek()?;
+    // The stock levy charges 25% of the unit type gold price, even for
+    // veterans already grouped into corps or armies. Stack each discount
+    // against the remaining percentage in Q8, then truncate to whole Gold.
+    let price: i64 = eligible
+        .map(|id| {
+            let kind = state.units().get(id).unwrap().kind;
+            4 * i64::from(crate::economy::construction::current_unit_cost(
+                rules, state, actor, kind,
+            ))
+        })
+        .sum();
+    let mut rate = 25_i64 * 256;
+    for effect in crate::modifiers::matching_modifiers(
         rules,
         state,
         c6_rules::TargetKind::Player,
         c6_rules::Channel::LevyDiscount,
         &crate::modifiers::EvalContext::for_player(actor),
-    );
-    (cost > 0).then_some(cost * i64::from(100 - discount.clamp(0, 100)) / 100)
+    ) {
+        if let c6_rules::ModifierOp::AddPercent(n) | c6_rules::ModifierOp::Add(n) = effect.def.op {
+            let factor = (100 - i64::from(n)) * 256 / 100;
+            rate = rate * factor / 256;
+        }
+    }
+    Some(price * rate / (100 * 256) * 100)
 }
 
 pub(crate) fn apply(
@@ -72,32 +80,52 @@ pub(crate) fn apply(
     city_state: PlayerId,
     cost: i64,
 ) {
-    let units: Vec<_> = troops(rules, world.state(), city_state)
-        .map(|(id, _)| id)
-        .collect();
+    let units: Vec<_> = troops(rules, world.state(), city_state).collect();
     *world.player_mut(commander).unwrap().gold_mut() -= cost;
-    for &id in &units {
-        hand_over(rules, world, id, commander);
-    }
-    let mut units = units;
-    units.retain(|id| world.state().units().get(*id).is_some());
-    super::influence::levied(rules, world, commander, city_state);
+    let units = units
+        .into_iter()
+        .filter_map(|id| change(rules, world, id, commander, Source::Levy))
+        .collect();
+    // The provider ticks its own counter at Influence::DoTurn. In the usual
+    // seat order it receives the first tick later in this same round.
+    let duration = 30;
+    let expires = world
+        .state()
+        .turn()
+        .saturating_add(duration - u32::from(commander.index() < city_state.index()));
     world.add_levy(Levy {
         commander,
         city_state,
         units,
-        expires: world.state().turn().saturating_add(30),
+        expires,
     });
+    super::influence::levied(rules, world, commander, city_state);
 }
 
-fn recall(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
+fn recall(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    index: usize,
+    destroyed: Option<PlayerId>,
+) {
     let levy = world.remove_levy(index);
-    let living = world
+    let living = destroyed != Some(levy.city_state)
+        && world
+            .state()
+            .players()
+            .get(levy.city_state)
+            .is_some_and(|p| p.alive);
+    // A mid-levy upgrade changes the unit list order. Return survivors in
+    // their current order so carrier/cargo interactions match acquisition.
+    let units: Vec<_> = world
         .state()
         .players()
-        .get(levy.city_state)
-        .is_some_and(|p| p.alive);
-    for id in levy.units {
+        .get(levy.commander)
+        .into_iter()
+        .flat_map(|p| p.units.iter().copied())
+        .filter(|id| levy.units.contains(id))
+        .collect();
+    for id in units {
         if world
             .state()
             .units()
@@ -105,7 +133,7 @@ fn recall(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
             .is_some_and(|u| u.owner == levy.commander)
         {
             if living {
-                hand_over(rules, world, id, levy.city_state);
+                change(rules, world, id, levy.city_state, Source::Recall);
             } else {
                 world.remove_unit(id);
             }
@@ -117,7 +145,7 @@ pub(crate) fn recall_for(rules: &CompiledRules, world: &mut WorldMut<'_>, defeat
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let l = &world.state().diplomacy().levies()[i];
         if l.commander == defeated || l.city_state == defeated {
-            recall(rules, world, i);
+            recall(rules, world, i, Some(defeated));
         }
     }
 }
@@ -129,12 +157,24 @@ pub(crate) fn settle_with_rules(rules: &CompiledRules, world: &mut WorldMut<'_>)
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let state = world.state();
         let l = &state.diplomacy().levies()[i];
-        if l.expires <= state.turn()
+        if l.expires < state.turn()
             || state.is_at_war(l.commander, l.city_state)
             || state.suzerain(l.city_state) != Some(l.commander)
             || !state.players().get(l.city_state).is_some_and(|p| p.alive)
         {
-            recall(rules, world, i);
+            recall(rules, world, i, None);
         }
+    }
+}
+
+pub(super) fn provider_turn(rules: &CompiledRules, w: &mut WorldMut<'_>, provider: PlayerId) {
+    let s = w.state();
+    if let Some(index) = s
+        .diplomacy()
+        .levies()
+        .iter()
+        .position(|l| l.city_state == provider && l.expires <= s.turn())
+    {
+        recall(rules, w, index, None);
     }
 }
