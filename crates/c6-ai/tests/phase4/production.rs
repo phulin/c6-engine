@@ -245,5 +245,7 @@ mod stockpile;
 
 #[path = "production/bonus.rs"]
 mod bonus;
+#[path = "production/geothermal.rs"]
+mod geothermal;
 #[path = "production/natural.rs"]
 mod natural;

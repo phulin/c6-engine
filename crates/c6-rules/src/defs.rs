@@ -492,6 +492,8 @@ pub struct ImprovementAdjacency {
 pub struct ImprovementDef {
     #[serde(default)]
     pub renewable_power: u16,
+    #[serde(default)]
+    pub requires_fissure: bool,
     pub civilization: Option<crate::Civilization>,
     pub adjacent_sea_resource: bool,
     pub adjacency: Vec<ImprovementAdjacency>,

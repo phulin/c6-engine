@@ -382,3 +382,35 @@ fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_st
         2
     );
 }
+
+#[test]
+fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
+    let (r, _) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let near = at(12, 8);
+    let far = at(2, 8);
+    w.set_feature(at(13, 8), Feature::GeothermalFissure);
+    // With no river, Hungary's tier-three row reserves the first
+    // choice provisionally. Four starts leave it free to narrow the
+    // list to the fissure at tier five. Spain does this at tier three.
+    for leader in [Leader::Philip, Leader::Matthias] {
+        let seats = [
+            r.leader(Some(leader)).unwrap().start.clone(),
+            Start::default(),
+            Start::default(),
+            Start::default(),
+        ];
+        let mut rng = StockRng::from_seed(7);
+        let choices = bias::assign(
+            w.state().board(),
+            &[Terrain::Grassland; 384],
+            &[far, near, at(5, 4), at(6, 12)],
+            &seats,
+            false,
+            &mut rng,
+        );
+        assert_eq!(choices[0], near);
+    }
+}

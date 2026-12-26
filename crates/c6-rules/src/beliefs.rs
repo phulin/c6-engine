@@ -327,7 +327,13 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             25,
         )],
         "city_patron_goddess" => vec![city(DistrictProductionPercent, NoSpecialtyDistrict, 25)],
-        "goddess_of_fire" => vec![plot(Feature(crate::Feature::VolcanicSoil), faith(2))],
+        "goddess_of_fire" => vec![plot(
+            Any(vec![
+                Feature(crate::Feature::VolcanicSoil),
+                Feature(crate::Feature::GeothermalFissure),
+            ]),
+            faith(2),
+        )],
         "tithe" => vec![year(PerReligion(
             crate::ReligionMetric::Cities,
             Yields::whole(0, 0, 3, 0, 0, 0),

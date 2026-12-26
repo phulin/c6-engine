@@ -110,11 +110,6 @@ pub fn features(
     vegetation: Vec<(PlotId, Feature)>,
     bases: &[Terrain],
 ) {
-    let n = world.state().board().plot_count();
-    let mut mountains: Vec<_> = (0..n)
-        .map(PlotId::from_index)
-        .filter(|&p| world.state().board().terrain(p) == Terrain::Mountain)
-        .collect();
     super::coast::ice(world);
     for (p, feature) in vegetation {
         let b = world.state().board();
@@ -123,6 +118,14 @@ pub fn features(
         }
     }
     super::natural::place(rules, world, bases);
+    volcanoes(world);
+}
+pub(super) fn volcanoes(world: &mut WorldMut<'_>) {
+    let n = world.state().board().plot_count();
+    let mut mountains: Vec<_> = (0..n)
+        .map(PlotId::from_index)
+        .filter(|&p| world.state().board().terrain(p) == Terrain::Mountain)
+        .collect();
     world.map_rng().shuffle_table(&mut mountains);
     let mut volcanoes = 0;
     for p in mountains {

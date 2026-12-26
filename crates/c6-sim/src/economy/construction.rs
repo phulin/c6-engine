@@ -763,7 +763,11 @@ pub(crate) fn improvement_site(
     {
         return Err("excavate the site first");
     }
+    if idef.requires_fissure != (b.feature(plot) == c6_rules::Feature::GeothermalFissure) {
+        return Err("geothermal plants require a fissure and other improvements cannot replace it");
+    }
     if idef.renewable_power > 0
+        && !idef.requires_fissure
         && (b.is_hills(plot)
             || b.feature(plot) != c6_rules::Feature::None
             || b.resource(plot)

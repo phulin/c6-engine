@@ -87,7 +87,8 @@ pub fn district_adjacency_yields(
             Campus if !unique => {
                 bonus += i32::from(b.terrain(n) == Terrain::Mountain) + 2 * pools;
                 bonus += 2 * i32::from(
-                    b.feature(n) == Feature::Reef || landmark.is_some_and(|site| site.barrier_reef),
+                    matches!(b.feature(n), Feature::Reef | Feature::GeothermalFissure)
+                        || landmark.is_some_and(|site| site.barrier_reef),
                 );
                 features += i32::from(
                     b.feature(n) == Feature::Rainforest

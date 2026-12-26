@@ -78,7 +78,12 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
-            renewable_power: if key == "solar_farm" { 2 } else { 0 },
+            renewable_power: match key {
+                "solar_farm" => 2,
+                "geothermal_plant" => 4,
+                _ => 0,
+            },
+            requires_fissure: key == "geothermal_plant",
             civilization: None,
             adjacent_sea_resource: false,
             adjacency: Vec::new(),
@@ -394,6 +399,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         false,
         fertile,
+    );
+    add_imp(
+        "geothermal_plant",
+        "Geothermal Plant",
+        Some(tech("synthetic_materials")),
+        Yields::whole(0, 2, 0, 1, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
     );
     let def = &mut r.improvements[pairidaeza.index()];
     def.prereq_civic = Some(civic("early_empire"));

@@ -6,7 +6,9 @@ pub(crate) mod barbarians;
 pub use barbarians::raids::at_objective as expedition_at_objective;
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
+mod features;
 mod landscape;
+pub use features::Rainfall;
 mod natural;
 mod ranking;
 use ranking::rank;
@@ -26,6 +28,7 @@ pub struct MapOptions {
     pub resources: ResourceAbundance,
     /// Used by the Pangaea and Continents scripts, including grid overrides.
     pub starts: StartPosition,
+    pub rainfall: Rainfall,
 }
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
@@ -232,8 +235,8 @@ pub fn generate_with_options(
                 bases[idx] = base;
                 let terrain = if is_mountain { Terrain::Mountain } else { base };
                 world.set_terrain(plot, terrain, is_hills);
-                // Sample here, then place only where rivers and ice leave room.
-                if terrain.is_passable_land() {
+                // Unlisted custom maps retain their original sampling policy.
+                if stock.is_none() && terrain.is_passable_land() {
                     let froll = world.map_rng().below(100);
                     let feat = match terrain {
                         Terrain::Grassland | Terrain::Plains => {
@@ -307,8 +310,18 @@ pub fn generate_with_options(
             }
         }
     }
-    landscape::floodplains(&mut world, &river_edges);
-    landscape::features(rules, &mut world, vegetation, &bases);
+    if stock.is_some() {
+        landscape::volcanoes(&mut world);
+        let rainfall = options.rainfall.level(world.map_rng());
+        landscape::floodplains(&mut world, &river_edges);
+        coast::ice(&mut world);
+        let land = features::vegetation(&mut world, rainfall);
+        natural::place(rules, &mut world, &bases);
+        features::fissures(&mut world, land);
+    } else {
+        landscape::floodplains(&mut world, &river_edges);
+        landscape::features(rules, &mut world, vegetation, &bases);
+    }
     regions::assign(&mut world, preliminary);
     world.recompute_fresh_water();
 

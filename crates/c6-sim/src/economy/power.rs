@@ -192,6 +192,15 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             continue;
         }
         let board = state.board();
+        // Renewable Energy adds two units per producing improvement,
+        // including a four-power Geothermal Plant.
+        let bonus = if player
+            .has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy)
+        {
+            2
+        } else {
+            0
+        };
         let renewable = c
             .territory
             .iter()
@@ -199,15 +208,10 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             .filter(|&p| board.city_owner(p) == Some(city) && !board.is_improvement_pillaged(p))
             .filter_map(|p| board.improvement(p))
             .map(|k| i32::from(rules.improvement(k).renewable_power))
+            .filter(|&power| power > 0)
+            .map(|power| power + bonus)
             .sum::<i32>();
-        let multiplier = if player
-            .has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy)
-        {
-            2
-        } else {
-            1
-        };
-        let local = (renewable * multiplier
+        let local = (renewable
             + crate::modifiers::sum_i32(
                 rules,
                 state,

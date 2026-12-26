@@ -5,12 +5,16 @@ use c6_sim::{MapProfile, MatchConfig};
 
 #[test]
 fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
-    for (profile, count, wonders) in [
-        (MapProfile::DuelPangaea, 2, 2),
-        (MapProfile::StandardContinents, 6, 5),
+    for (profile, count, wonders, map_seed, floodplains) in [
+        // Removing the premature vegetation draws leaves seed 1 without
+        // a four-bank floodplain run. Seed 3 exercises floodplains and an oasis.
+        (MapProfile::DuelPangaea, 2, 2, 1, 0),
+        (MapProfile::DuelPangaea, 2, 2, 3, 11),
+        (MapProfile::StandardContinents, 6, 5, 1, 13),
     ] {
         let config = MatchConfig {
             profile,
+            map_seed,
             major_players: count,
             city_states: count,
             ..Default::default()
@@ -34,7 +38,21 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
                 def.name
             );
         }
-        for feature in [Feature::Lake, Feature::Floodplains, Feature::Volcano] {
+        assert_eq!(
+            all.clone()
+                .filter(|&p| b.feature(p) == Feature::Floodplains)
+                .count(),
+            floodplains
+        );
+        if map_seed == 3 {
+            assert!(all.clone().any(|p| b.feature(p) == Feature::Oasis));
+        }
+        for feature in [
+            Feature::Lake,
+            Feature::Volcano,
+            Feature::Reef,
+            Feature::GeothermalFissure,
+        ] {
             assert!(
                 all.clone().any(|p| b.feature(p) == feature),
                 "{profile:?} missing {feature:?}"
@@ -307,5 +325,46 @@ fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
                 .count(),
             4
         );
+    }
+}
+
+#[test]
+fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone() {
+    use c6_sim::{MapOptions, Rainfall};
+    let make = |rainfall| {
+        Simulator::new_stock_with_options(
+            MatchConfig::default(),
+            &[],
+            Default::default(),
+            MapOptions {
+                rainfall,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let baseline = make(Rainfall::Standard);
+    let cover = |sim: &Simulator| {
+        let b = sim.state().board();
+        (0..b.plot_count())
+            .map(PlotId::from_index)
+            .filter(|&p| {
+                matches!(
+                    b.feature(p),
+                    Feature::Woods | Feature::Rainforest | Feature::Marsh
+                )
+            })
+            .count()
+    };
+    let dry = make(Rainfall::Arid);
+    let wet = make(Rainfall::Wet);
+    assert!(cover(&dry) < cover(&baseline) && cover(&baseline) < cover(&wet));
+    let random = make(Rainfall::Random);
+    assert_eq!(random.state(), make(Rainfall::Random).state());
+    for sim in [dry, wet, random] {
+        let rng = sim.state().rng();
+        assert_eq!(rng.gameplay, baseline.state().rng().gameplay);
+        assert_eq!(rng.policy, baseline.state().rng().policy);
+        assert_ne!(rng.map, baseline.state().rng().map);
     }
 }
