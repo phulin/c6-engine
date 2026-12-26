@@ -41,9 +41,31 @@ pub(super) struct Targets {
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
     nearest: Vec<u32>,
+    orders: Vec<usize>,
 }
 
 impl Targets {
+    // Operation membership is stable until the activation is replanned.
+    // This derived index is also rebuilt on a mid-activation restore.
+    fn index_orders(&mut self, v: &PlayerView<'_>, ops: &[super::NpcOperation]) {
+        self.orders.clear();
+        let Some(last) = v.player().units.iter().map(|id| id.index()).max() else {
+            return;
+        };
+        self.orders.resize(last + 1, usize::MAX);
+        for (index, op) in ops.iter().enumerate().rev() {
+            let members = match op {
+                Scout { unit, .. } => std::slice::from_ref(unit),
+                RaidCity { units, .. } | DefendHome { units, .. } => units.as_slice(),
+            };
+            for id in members {
+                if let Some(slot) = self.orders.get_mut(id.index()) {
+                    *slot = index;
+                }
+            }
+        }
+    }
+
     fn refresh(&mut self, v: &PlayerView<'_>) {
         let shape = (v.map_width(), v.map_height(), v.wraps_x());
         let mut changed = self.shape != shape;
@@ -99,6 +121,9 @@ impl NpcAiState {
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Command {
+        if !self.activation.planned || targets.orders.is_empty() {
+            targets.index_orders(v, &self.operations);
+        }
         targets.refresh(v);
         let mut best = None;
         let mut priority = i32::MIN;
@@ -116,7 +141,10 @@ impl NpcAiState {
                     improvement,
                 };
             }
-            let order = self.order(id);
+            let order = targets
+                .orders
+                .get(id.index())
+                .and_then(|&i| self.operations.get(i));
             if !def.is_combat() || matches!(order, Some(Scout { .. })) {
                 continue;
             }
@@ -200,8 +228,8 @@ impl NpcAiState {
                 .flatten();
             if self.activation.done.contains(&unit)
                 || !v
-                    .owned_units()
-                    .any(|(id, u)| id == unit && u.plot == from && !u.movement.is_zero())
+                    .own_unit(unit)
+                    .is_some_and(|u| u.plot == from && !u.movement.is_zero())
             {
                 continue;
             }
@@ -213,7 +241,7 @@ impl NpcAiState {
                 };
             }
             if v.distance(from, to) == 1 {
-                if v.iter_legal_step_moves(unit).any(|p| p == to) {
+                if v.can_step(unit, to) {
                     return Command::MoveUnit { unit, to };
                 }
             } else {
@@ -430,7 +458,7 @@ impl NpcAiState {
                     continue;
                 };
                 let mut from = u.plot;
-                if v.distance(from, to) == 1 && v.iter_legal_step_moves(id).any(|p| p == to) {
+                if v.distance(from, to) == 1 && v.can_step(id, to) {
                     self.activation.steps.push((id, from, to));
                     from = to;
                 } else if let Some(path) = q.take_path_to(id, to) {

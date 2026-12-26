@@ -168,7 +168,11 @@ impl HexGeometry {
 
     #[inline]
     pub fn direction_between(&self, from: PlotId, to: PlotId) -> Option<Direction> {
-        let raw = self.neighbors[from.index()];
+        // A clipped edge contains the sentinel, never a real neighbor.
+        if to.is_none() {
+            return None;
+        }
+        let raw = *self.neighbors.get(from.index())?;
         for dir in Direction::ALL {
             if raw[dir as usize] == to {
                 return Some(dir);

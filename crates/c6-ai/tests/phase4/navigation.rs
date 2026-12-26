@@ -725,3 +725,25 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
         }
     }
 }
+
+#[test]
+fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
+    let ids = stock_rules().1;
+    let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = spawn(w, A, ids.warrior, 1);
+        w.move_unit(a, PlotId::new(0));
+        let b = spawn(w, B, ids.warrior, 3);
+        w.set_terrain(PlotId::new(1), Terrain::Mountain, false);
+        (a, b)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    let legal = v.legal_step_moves(a);
+    assert!(!legal.is_empty());
+    for p in (0..v.plot_count())
+        .map(PlotId::from_index)
+        .chain([PlotId::NONE])
+    {
+        assert_eq!(v.can_step(a, p), legal.contains(&p));
+        assert!(!v.can_step(b, p));
+    }
+}

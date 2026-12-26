@@ -613,6 +613,11 @@ impl<'a> PlayerView<'a> {
         self.iter_legal_step_moves(unit).collect()
     }
 
+    /// Validate one intended destination without evaluating the other edges.
+    pub fn can_step(&self, unit: UnitId, to: PlotId) -> bool {
+        movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
+    }
+
     pub fn iter_legal_step_moves(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         self.state
             .units()
@@ -621,10 +626,7 @@ impl<'a> PlayerView<'a> {
             .into_iter()
             .flat_map(|u| self.state.board().geometry().neighbors_raw(u.plot))
             .filter_map(PlotId::into_option)
-            .filter(move |&to| {
-                movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to)
-                    .is_ok()
-            })
+            .filter(move |&to| self.can_step(unit, to))
     }
 
     pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
