@@ -186,6 +186,16 @@ pub(super) fn populate(r: &mut Ruleset) {
     card("fascist_legacy", "Fascist Legacy", Wildcard, "", &[], Legacy(gov("fascism")));
     card("communist_legacy", "Communist Legacy", Wildcard, "", &[], Legacy(gov("communism")));
     card("democratic_legacy", "Democratic Legacy", Wildcard, "", &[], Legacy(gov("democracy")));
+    let space_sites = ["military_academy", "seaport"].map(|key| {
+        Predicate::HasBuilding(r.buildings.iter().find(|b| b.key == key).unwrap().kind)
+    });
+    let integrated = r.policies.iter_mut().find(|p|p.key == "integrated_space_cell").unwrap();
+    integrated.modifiers.push(ModifierDef {
+        target: TargetKind::City,
+        channel: Channel::SpaceProductionPercent,
+        predicate: Predicate::Any(space_sites.into()),
+        op: ModifierOp::AddPercent(15),
+    });
 }
 
 fn effects(key: &str) -> Vec<ModifierDef> {
@@ -203,6 +213,11 @@ fn effects(key: &str) -> Vec<ModifierDef> {
     let flat = |condition, yields| effect(City, YieldFlat, condition, AddYields(yields));
     let wonder = |era| effect(City, WonderProductionPercent, WonderEraAtMost(era), AddPercent(15));
     match key {
+        "synthetic_technocracy" => vec![
+            effect(City, ProjectProductionPercent, Always, AddPercent(30)),
+            effect(City, CityPower, Always, Add(3)),
+            effect(Player, TourismPercent, Always, AddPercent(-10)),
+        ],
         "cryptography" => vec![effect(Player, SpyOffense, Always, Add(1)), effect(Player, SpyDefense, Always, Add(2))],
         "machiavellianism" => vec![production(UnitClass(Class::Spy), 50), effect(Player, SpyTimePercent, Always, AddPercent(-25))],
         "autocracy" => vec![flat(IsCapital, Yields::whole(1,1,1,1,1,1)), effect(City, WonderProductionPercent, Always, AddPercent(10))],

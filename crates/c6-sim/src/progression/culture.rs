@@ -58,7 +58,11 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
             tourism += 8;
         }
     }
-    tourism
+    let percent = crate::modifiers::sum_i32(
+        rules, state, c6_rules::TargetKind::Player, c6_rules::Channel::TourismPercent,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
+    tourism * (100 + percent).max(0) / 100
 }
 
 /// Settle per-turn Tourism against every met living major rival.

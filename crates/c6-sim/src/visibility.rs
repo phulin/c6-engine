@@ -81,6 +81,16 @@ pub fn snapshot_plot_for_player(
     )
 }
 
+/// Orbit reveals the terrain once. It does not keep foreign units visible.
+pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    world.update_player_sight(actor, |p, board, districts| {
+        for i in 0..board.plot_count() {
+            p.discovered.insert(i);
+            p.remembered[i] = snapshot(rules, board, districts, Some(p), PlotId::from_index(i));
+        }
+    });
+}
+
 #[inline]
 fn snapshot(
     rules: &CompiledRules,

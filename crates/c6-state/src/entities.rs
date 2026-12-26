@@ -161,6 +161,10 @@ pub struct Player {
     pub envoys_available: u16,
     pub influence_points: i32,
     pub space_stage: u8,
+    #[serde(default)]
+    pub expedition_distance: u16,
+    #[serde(default)]
+    pub lagrange_lasers: u16,
     pub diplomatic_victory_points: u16,
     /// Pantheon belief claimed by this player (if any).
     pub pantheon: Option<BeliefId>,
@@ -249,6 +253,8 @@ impl Player {
             envoys_available: 0,
             influence_points: 0,
             space_stage: 0,
+            expedition_distance: 0,
+            lagrange_lasers: 0,
             diplomatic_victory_points: 0,
             pantheon: None,
             religion: None,
@@ -318,6 +324,8 @@ pub struct City {
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,
+    #[serde(default)]
+    pub terrestrial_lasers: u16,
     /// City garrison HP (`0..=200`).
     pub hp: i16,
     pub max_hp: i16,

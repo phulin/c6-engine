@@ -123,10 +123,14 @@ pub enum Channel {
     ConversionGold,
     ReligiousTourismPenalty,
     ProtectReligiousTourism,
+    ProjectProductionPercent,
+    SpaceProductionPercent,
+    CityPower,
+    TourismPercent,
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::ProtectReligiousTourism as usize + 1;
+    pub const COUNT: usize = Self::TourismPercent as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

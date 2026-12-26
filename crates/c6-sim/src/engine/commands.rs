@@ -216,6 +216,11 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    ExpeditionAdvanced {
+        player: PlayerId,
+        distance: u16,
+        speed: u16,
+    },
     UnitsMerged {
         primary: UnitId,
         reinforcement: UnitId,

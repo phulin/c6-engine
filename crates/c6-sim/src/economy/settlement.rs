@@ -58,8 +58,13 @@ pub fn settle_city_activation(
             ProductionItem::Building(_) => Some(Channel::BuildingProductionPercent),
             ProductionItem::District { .. } => Some(Channel::DistrictProductionPercent),
             ProductionItem::Wonder { .. } => Some(Channel::WonderProductionPercent),
-            ProductionItem::Project(_)
-            | ProductionItem::RepairDistrict(_)
+            ProductionItem::Project(kind) => {
+                if rules.project(kind).space.is_some() {
+                    item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, Channel::SpaceProductionPercent, &ctx);
+                }
+                Some(Channel::ProjectProductionPercent)
+            }
+            ProductionItem::RepairDistrict(_)
             | ProductionItem::RepairBuilding(_) => None,
         };
         if let Some(ch) = channel {

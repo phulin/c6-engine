@@ -362,6 +362,7 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
+                progression::space::advance(&self.rules, &mut world, actor, events);
             }
             let mut total = modifiers::sum_yields(
                 &self.rules,

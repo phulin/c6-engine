@@ -16,6 +16,7 @@ pub enum Moment {
     Inspiration,
     SpecialtyDistrict,
     Conversion,
+    SpaceMilestone { world_first: bool },
 }
 
 pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
@@ -36,6 +37,8 @@ pub(crate) fn record_with_rules(
     }
     let dedicated = |d: Dedication| !p.age.is_golden() && p.dedications.contains(d as usize);
     let points = match moment {
+        Moment::SpaceMilestone { world_first: true } => 5,
+        Moment::SpaceMilestone { world_first: false } => 3,
         Moment::Camp | Moment::Park => 2,
         Moment::Wonder | Moment::Religion => 4,
         Moment::GreatPerson | Moment::NewEra => 1,

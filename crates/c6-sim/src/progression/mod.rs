@@ -2,6 +2,7 @@
 //! Governments, Policy Slot loadouts, Religion, Culture/Tourism, and Great People.
 
 pub mod ages;
+pub mod space;
 pub mod boosts;
 pub mod culture;
 pub mod great_people;

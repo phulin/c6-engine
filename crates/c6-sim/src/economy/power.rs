@@ -32,14 +32,16 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     let mut loads = Vec::new();
     for &city in &world.state().players().get(actor).unwrap().cities {
         let c = world.state().cities().get(city).unwrap();
-        let mut load = 0u16;
+        let mut load = c
+            .terrestrial_lasers
+            .saturating_mul(c6_rules::SpaceProject::LASER_POWER);
         for i in c
             .buildings
             .iter_ones()
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
             let b = &rules.buildings[i];
-            load += b.power_demand;
+            load = load.saturating_add(b.power_demand);
             if let Some(plant) = &b.plant
                 && let Some(site) = c
                     .districts
@@ -51,7 +53,15 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             }
         }
         if load > 0 || c.power_demand > 0 {
-            loads.push((city, c.plot, load, 0u16));
+            let local = crate::modifiers::sum_i32(
+                rules,
+                world.state(),
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::CityPower,
+                &crate::modifiers::EvalContext::for_city(actor, city),
+            )
+            .clamp(0, i32::from(load)) as u16;
+            loads.push((city, c.plot, load, local));
         }
     }
     // Prefer the most fuel-efficient plant, then the stable plot order.

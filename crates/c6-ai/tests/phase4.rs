@@ -959,3 +959,6 @@ mod wonders;
 
 #[path = "phase4/navigation.rs"]
 mod navigation;
+
+#[path = "phase4/space.rs"]
+mod space;

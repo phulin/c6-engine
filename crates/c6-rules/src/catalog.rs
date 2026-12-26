@@ -182,6 +182,8 @@ pub struct StockIds {
     pub moon_landing: ProjectKind,
     pub mars_colony: ProjectKind,
     pub exoplanet: ProjectKind,
+    pub lagrange_laser: ProjectKind,
+    pub terrestrial_laser: ProjectKind,
 }
 
 fn terrain_mask(terrains: &[Terrain]) -> u8 {
@@ -562,26 +564,20 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let volley = promotion("volley");
     let garrison = promotion("garrison");
 
-    // --- Projects (Space Race) ---
-    let mut add_proj = |key: &str, name: &str, cost: i32, stage: u8| -> ProjectKind {
+    // Keep the original project IDs stable for queued orders in saved matches.
+    let project_tech = |key:&str| r.techs.iter().find(|t|t.key==key).unwrap().kind;
+    let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            district: spaceport,
-            cost,
-            prereq_tech: Some(rocketry),
-            is_space_race: true,
-            weapon: None,
-            space_stage: stage,
+            kind, key:key.into(), name:name.into(), district:spaceport, cost,
+            prereq_tech:Some(project_tech(tech)), space:Some(mission), weapon:None,
         });
         kind
     };
-    let earth_satellite = add_proj("earth_satellite", "Launch Earth Satellite", 900, 1);
-    let moon_landing = add_proj("moon_landing", "Launch Moon Landing", 1500, 2);
-    let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, 3);
-    let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, 4);
+    let earth_satellite = add_proj("earth_satellite", "Launch Earth Satellite", 900, "rocketry", SpaceProject::EarthSatellite);
+    let moon_landing = add_proj("moon_landing", "Launch Moon Landing", 1500, "satellites", SpaceProject::MoonLanding);
+    let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, "nanotechnology", SpaceProject::MarsColony);
+    let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, "smart_materials", SpaceProject::Expedition);
 
     for (device, tech_key, unlock, name, build, title, cost) in [
         (Device::Nuclear, fission, "manhattan_project", "Manhattan Project", "build_nuclear_device", "Build Nuclear Device", 800),
@@ -595,10 +591,20 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             r.projects.push(ProjectDef {
                 kind: ProjectKind::new(r.projects.len() as u16), key:key.into(), name:name.into(),
                 district:city_center, cost, prereq_tech, weapon:Some(weapon),
-                is_space_race:false, space_stage:0,
+                space:None,
             });
         }
     }
+    let mut station = |key:&str, name:&str, space| {
+        let kind = ProjectKind::new(r.projects.len() as u16);
+        r.projects.push(ProjectDef {
+            kind, key:key.into(), name:name.into(), district:spaceport, cost:600,
+            prereq_tech:Some(project_tech("offworld_mission")), space:Some(space), weapon:None,
+        });
+        kind
+    };
+    let lagrange_laser = station("lagrange_laser", "Lagrange Laser Station", SpaceProject::LagrangeLaser(aluminum));
+    let terrestrial_laser = station("terrestrial_laser", "Terrestrial Laser Station", SpaceProject::TerrestrialLaser);
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");
@@ -766,6 +772,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         moon_landing,
         mars_colony,
         exoplanet,
+        lagrange_laser,
+        terrestrial_laser,
     };
 
     r.camp_inspiration = Some(ids.c_military_tradition);

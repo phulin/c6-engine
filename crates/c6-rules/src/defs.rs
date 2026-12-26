@@ -663,6 +663,33 @@ pub struct PromotionDef {
     pub modifiers: Vec<ModifierDef>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpaceProject {
+    EarthSatellite,
+    MoonLanding,
+    MarsColony,
+    Expedition,
+    LagrangeLaser(ResourceKind),
+    TerrestrialLaser,
+}
+
+impl SpaceProject {
+    pub const DISTANCE: u16 = 50;
+    pub const LASER_ALUMINUM: i32 = 30;
+    pub const LASER_POWER: u16 = 5;
+
+    /// Repeatable stations require a launched expedition.
+    pub const fn required_stage(self) -> u8 {
+        match self {
+            Self::EarthSatellite => 0,
+            Self::MoonLanding => 1,
+            Self::MarsColony => 2,
+            Self::Expedition => 3,
+            Self::LagrangeLaser(_) | Self::TerrestrialLaser => 4,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
     pub weapon: Option<WeaponProject>,
@@ -672,8 +699,7 @@ pub struct ProjectDef {
     pub district: DistrictKind,
     pub cost: i32,
     pub prereq_tech: Option<TechKind>,
-    pub is_space_race: bool,
-    pub space_stage: u8,
+    pub space: Option<SpaceProject>,
 }
 
 /// The complete immutable ruleset. All tables are dense `Vec`s indexed by `*Kind::index()`.

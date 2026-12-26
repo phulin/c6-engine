@@ -475,8 +475,8 @@ pub fn can_produce(
                     _ => {}
                 }
             }
-            if def.is_space_race && player.space_stage + 1 != def.space_stage {
-                return Err("must complete earlier space race project first");
+            if let Some(mission) = def.space {
+                crate::progression::space::can_launch(player, mission)?;
             }
             Ok(())
         }
@@ -647,11 +647,8 @@ pub fn complete_item(
                     }
                 });
             }
-            if pdef.is_space_race
-                && let Some(p) = world.player_mut(owner)
-                && p.space_stage < pdef.space_stage
-            {
-                p.space_stage = pdef.space_stage;
+            if let Some(mission) = pdef.space {
+                crate::progression::space::complete(rules, world, city_id, mission);
             }
         }
     }

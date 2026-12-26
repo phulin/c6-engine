@@ -94,6 +94,7 @@ pub fn apply_found_city(
         culture_border_count: 0,
         loyalty: 100,
         power_demand: 0,
+        terrestrial_lasers: 0,
         power_supplied: 0,
         hp: 200,
         max_hp: 200,
@@ -214,12 +215,12 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
         return Some(Victory { winner, kind: VictoryKind::Domination, turn });
     }
 
-    // 3. Science Victory: completed all 4 space race milestones.
+    // 3. The expedition must reach its destination.
     for major in majors() {
         if state
             .players()
             .get(major)
-            .is_some_and(|p| p.space_stage >= 4)
+            .is_some_and(|p| p.space_stage >= 4 && p.expedition_distance >= c6_rules::SpaceProject::DISTANCE)
         {
             return Some(Victory {
                 winner: major,

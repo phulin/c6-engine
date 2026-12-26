@@ -315,6 +315,11 @@ impl<'a> PlayerView<'a> {
         })
     }
 
+    /// Current expedition travel in light-years per activation.
+    pub fn expedition_speed(&self) -> u16 {
+        progression::space::speed(self.rules, self.state, self.actor)
+    }
+
     pub fn available_dedications(&self) -> impl Iterator<Item = c6_rules::Dedication> + '_ {
         progression::ages::available(self.player)
     }
