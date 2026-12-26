@@ -820,6 +820,14 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    /// Cost at full game progress as a percentage of base cost.
+    #[serde(default)]
+    pub progress_target_percent: Option<u16>,
+    /// Local pressure per citizen while this is the active production order.
+    #[serde(default)]
+    pub citizen_pressure_q8: i16,
+    #[serde(default)]
+    pub completion_loyalty: i16,
     pub weapon: Option<WeaponProject>,
     pub kind: ProjectKind,
     pub key: String,

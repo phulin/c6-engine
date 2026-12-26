@@ -262,7 +262,7 @@ pub fn apply_pillage(
     None
 }
 
-fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+pub(super) fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };

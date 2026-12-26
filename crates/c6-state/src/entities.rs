@@ -75,7 +75,7 @@ pub struct ProductionOrder {
     pub item: ProductionItem,
     /// Production invested in hundredths (`1.00 hammer == 100`).
     pub progress: i32,
-    /// Total cost in hundredths locked when queued/updated.
+    /// Cost in hundredths. Progress-scaled projects refresh this when credited.
     pub cost: i32,
 }
 

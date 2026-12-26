@@ -351,10 +351,28 @@ fn apply_production(
     city_id: CityId,
     gain: i32,
 ) -> Option<ProductionItem> {
+    // BuildQueue checks the current project cost when crediting production.
+    // Research can increase that cost while an order is in progress.
+    let updated_cost = world.state().cities().get(city_id).and_then(|c| {
+        let order = c.active_order()?;
+        let ProductionItem::Project(kind) = order.item else {
+            return None;
+        };
+        rules.project(kind).progress_target_percent?;
+        Some(super::production_cost_hundredths(
+            rules,
+            world.state(),
+            c.owner,
+            order.item,
+        ))
+    });
     let mut finished = None;
     world.edit_city(city_id, |c| {
         c.production_overflow = c.production_overflow.saturating_add(gain);
         if let Some(order) = c.queue.first_mut() {
+            if let Some(cost) = updated_cost {
+                order.cost = cost;
+            }
             order.progress = order
                 .progress
                 .saturating_add(std::mem::take(&mut c.production_overflow));

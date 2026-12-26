@@ -48,7 +48,19 @@ pub fn production_cost_hundredths(
             scaled.max(1) * 100
         }
         ProductionItem::Wonder { kind, .. } => rules.wonder(kind).cost.max(1) * 100,
-        ProductionItem::Project(kind) => rules.project(kind).cost.max(1) * 100,
+        ProductionItem::Project(kind) => {
+            let def = rules.project(kind);
+            let base = def.cost;
+            let cost = if let Some(percent) = def.progress_target_percent {
+                // ComputeCostEscalation rounds the target before interpolation.
+                let target = base * i32::from(percent) / 100;
+                let progress = super::actions::progress_percent(rules, state, player_id) as i32;
+                base + (target - base) * progress / 100
+            } else {
+                base
+            };
+            cost.max(1) * 100
+        }
     }
 }
 
@@ -504,6 +516,11 @@ pub fn complete_item(
                     c6_rules::WeaponProject::Produce(device, _) => {
                         p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
                     }
+                });
+            }
+            if pdef.completion_loyalty != 0 {
+                world.edit_city(city_id, |c| {
+                    c.set_loyalty_q8(c.loyalty_q8() + i32::from(pdef.completion_loyalty) * 256)
                 });
             }
             if let Some(mission) = pdef.space {

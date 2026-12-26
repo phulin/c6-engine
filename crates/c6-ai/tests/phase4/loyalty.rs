@@ -291,3 +291,93 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     assert!(economy::city_yields(sim.rules(), w.state(), city).food < 400);
     assert_eq!(raw(w.state()), baseline - 4 * 256);
 }
+
+#[test]
+fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completion() {
+    use c6_state::{ProductionItem, ProductionOrder};
+    let (rules, ids) = stock_rules();
+    for (key, water) in [
+        ("bread_and_circuses", false),
+        ("water_bread_and_circuses", true),
+    ] {
+        let project = rules.projects.iter().find(|p| p.key == key).unwrap();
+        let item = ProductionItem::Project(project.kind);
+        let (sim, (local, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let local = found(w, A, 2);
+            let rival = found(w, B, 7);
+            w.edit_city(local, |c| {
+                c.population = 2;
+                c.set_loyalty_q8(51 * 256 + 123);
+            });
+            w.set_met(A, B);
+            assert!(economy::can_produce(rules, w.state(), local, item).is_err());
+            if water {
+                w.set_terrain(plot(3), Terrain::Coast, false);
+            }
+            w.insert_district(c6_state::District {
+                id: c6_core::DistrictId::NONE,
+                city: local,
+                kind: project.district,
+                plot: plot(3),
+                completed: true,
+                pillaged: false,
+                hp: 0,
+                max_hp: 0,
+                outer_hp: 0,
+                outer_max_hp: 0,
+                last_strike_turn: None,
+            });
+            (local, rival)
+        });
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        economy::can_produce(rules, w.state(), local, item).unwrap();
+        let cost = economy::production_cost_hundredths(rules, w.state(), A, item);
+        assert_eq!(cost, 2500);
+        w.edit_city(local, |c| {
+            c.queue.push(ProductionOrder {
+                item: ProductionItem::Unit(ids.warrior),
+                progress: 0,
+                cost: 4000,
+            });
+            c.queue.push(ProductionOrder {
+                item,
+                progress: 0,
+                cost,
+            });
+        });
+        let raw = |s: &GameState| loyalty_per_turn_q8(rules, s, sim.runtime(), rival);
+        assert_eq!(raw(w.state()), 0);
+        w.edit_city(local, |c| {
+            c.queue.remove(0);
+        });
+        // Two capital citizens plus the active project's extra point per citizen.
+        assert_eq!(raw(w.state()), -5 * 256);
+        w.player_mut(A).unwrap().civics.insert(0);
+        assert_eq!(
+            economy::production_cost_hundredths(rules, w.state(), A, item),
+            2800
+        );
+        assert_eq!(
+            economy::credit_production(rules, &mut w, sim.runtime(), local, 2500),
+            None
+        );
+        assert_eq!(
+            economy::credit_production(rules, &mut w, sim.runtime(), local, 300),
+            Some(item)
+        );
+        assert_eq!(
+            w.state().cities().get(local).unwrap().loyalty_q8(),
+            71 * 256 + 123
+        );
+        assert_eq!(raw(w.state()), 0);
+        economy::can_produce(rules, w.state(), local, item).unwrap();
+        economy::complete_item(rules, &mut w, sim.runtime(), local, item);
+        economy::complete_item(rules, &mut w, sim.runtime(), local, item);
+        assert_eq!(
+            w.state().cities().get(local).unwrap().loyalty_q8(),
+            100 * 256
+        );
+    }
+}

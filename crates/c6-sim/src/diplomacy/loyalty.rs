@@ -146,7 +146,13 @@ fn pressure(
             Channel::CitizenPressurePercent,
             &ctx,
         );
-        let strength = ONE + age * ONE / 100 + i32::from(p.capital == id) * ONE;
+        let project = match source.active_order().map(|order| order.item) {
+            Some(c6_state::ProductionItem::Project(kind)) => {
+                i32::from(rules.project(kind).citizen_pressure_q8)
+            }
+            _ => 0,
+        };
+        let strength = ONE + age * ONE / 100 + i32::from(p.capital == id) * ONE + project;
         let mut raw = i64::from(strength) * i64::from(source.population);
         if foreign {
             ctx.plot = Some(city.plot);

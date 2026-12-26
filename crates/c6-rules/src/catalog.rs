@@ -571,6 +571,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            progress_target_percent: None,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
             kind,
             key: key.into(),
             name: name.into(),
@@ -637,6 +640,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                progress_target_percent: None,
+                citizen_pressure_q8: 0,
+                completion_loyalty: 0,
                 kind: ProjectKind::new(r.projects.len() as u16),
                 key: key.into(),
                 name: name.into(),
@@ -651,6 +657,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            progress_target_percent: None,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
             kind,
             key: key.into(),
             name: name.into(),
@@ -672,6 +681,30 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         "Terrestrial Laser Station",
         SpaceProject::TerrestrialLaser,
     );
+    for (key, district_key) in [
+        ("bread_and_circuses", "entertainment_complex"),
+        ("water_bread_and_circuses", "water_entertainment_complex"),
+    ] {
+        let district = r
+            .districts
+            .iter()
+            .find(|d| d.key == district_key)
+            .expect("stock entertainment district")
+            .kind;
+        r.projects.push(ProjectDef {
+            kind: ProjectKind::new(r.projects.len() as u16),
+            key: key.into(),
+            name: "Bread and Circuses".into(),
+            district,
+            cost: 25,
+            progress_target_percent: Some(1500),
+            citizen_pressure_q8: 256,
+            completion_loyalty: 20,
+            prereq_tech: None,
+            weapon: None,
+            space: None,
+        });
+    }
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");
