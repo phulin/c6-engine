@@ -108,6 +108,11 @@ impl<'a> WorldMut<'a> {
         self.state.players.get_mut(id)
     }
 
+    pub fn edit_spies(&mut self, player: PlayerId, update: impl FnOnce(&mut Vec<Option<crate::espionage::Spy>>)) {
+        update(&mut self.state.players.get_mut(player).unwrap().spies);
+        self.deltas.push(Delta::EspionageChanged { player });
+    }
+
     pub fn set_treasury(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
         let p = self.state.players.get_mut(player).unwrap();
         p.gold = balance;

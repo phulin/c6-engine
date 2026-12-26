@@ -546,6 +546,7 @@ pub struct CivicDef {
     pub cost: i32,
     pub prereqs: BitMask128,
     pub repeatable: bool,
+    pub grants_spy: bool,
     pub unlocks_flanking: bool,
     pub unlocks_formation: Option<MilitaryFormation>,
     pub envoy_grant: u8,

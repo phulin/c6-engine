@@ -7,6 +7,7 @@ pub mod combat;
 pub mod diplomacy;
 pub mod economy;
 pub mod engine;
+pub mod espionage;
 pub mod lifecycle;
 pub mod modifiers;
 pub mod movement;

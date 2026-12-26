@@ -78,10 +78,13 @@ pub enum Channel {
     TradeSent = 34,
     TradeReceived = 35,
     GreatPersonPointsPercent = 36,
+    SpyTimePercent = 37,
+    SpyOffense = 38,
+    SpyDefense = 39,
 }
 
 impl Channel {
-    pub const COUNT: usize = 37;
+    pub const COUNT: usize = 40;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

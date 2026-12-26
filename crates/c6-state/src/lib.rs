@@ -10,6 +10,7 @@ mod sparse;
 pub mod delta;
 pub mod diplomacy;
 pub mod entities;
+pub mod espionage;
 pub mod game;
 pub mod world_mut;
 

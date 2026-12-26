@@ -169,6 +169,21 @@ fn rebuild_paths(
             );
         }
     }
+    for station in player.spies.iter().flatten().filter_map(|spy| spy.station) {
+        if station
+            .assignment
+            .is_some_and(|job| job.mission == c6_state::espionage::Mission::Travel)
+        {
+            continue;
+        }
+        if let Some(city) = state
+            .cities()
+            .get(station.city)
+            .filter(|c| c.owner == station.owner)
+        {
+            visit_sight(state.board(), city.plot, 2, &mut add);
+        }
+    }
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {

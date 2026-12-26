@@ -406,6 +406,10 @@ impl Simulator {
         };
 
         if player_kind != PlayerKind::Barbarian {
+            if !self.state.players().get(actor).unwrap().spies.is_empty() {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                crate::espionage::settle(&self.rules, self.stock_ids, &mut world, actor, events);
+            }
             // Aggregate empire opening yields across all owned cities.
             let cities: Vec<CityId> = self
                 .state
@@ -460,6 +464,18 @@ impl Simulator {
                 .filter_map(|&uid| self.state.units().get(uid))
                 .map(|u| economy::treasury::upkeep(&self.rules, u, unit_disc))
                 .sum();
+
+            let agents = self
+                .state
+                .players()
+                .get(actor)
+                .unwrap()
+                .spies
+                .iter()
+                .flatten()
+                .count() as i32;
+            let unit_maint = unit_maint
+                + agents * (self.rules.unit(self.stock_ids.spy).maintenance - unit_disc).max(0);
 
             // 1. Science.
             let completed_tech = {

@@ -224,6 +224,7 @@ impl SimRuntime {
                 | Delta::CityTerritoryChanged { owner, .. }
                 | Delta::CityBuildingsChanged { owner, .. }
                 | Delta::SightChanged { owner }
+                | Delta::EspionageChanged { player: owner }
                 | Delta::PlayerResearchChanged { player: owner } => {
                     if owner.is_some() {
                         mask.insert(owner.index());

@@ -106,6 +106,8 @@ pub struct Player {
     pub gold: i64,
     #[serde(default)]
     pub bankruptcy_amenities: u16,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spies: Vec<Option<crate::espionage::Spy>>,
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
@@ -202,6 +204,7 @@ impl Player {
             original_capital: CityId::NONE,
             gold: 0,
             bankruptcy_amenities: 0,
+            spies: Vec::new(),
             faith: 0,
             era: Era::Ancient,
             age: c6_rules::Age::Normal,

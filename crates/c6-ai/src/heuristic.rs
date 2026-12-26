@@ -77,6 +77,10 @@ impl Policy for HeuristicPolicy {
             }
         }
 
+        if !view.player().spies.is_empty() && let Some(order) = crate::espionage::choose(view) {
+            return order;
+        }
+
         // 2. Equip policies when unlocked and slots empty.
         if (view.player().policy_unlocked_this_turn || view.player().active_policies.is_empty())
             && self.policies_set_turn != view.turn()

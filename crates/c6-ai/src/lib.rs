@@ -4,6 +4,7 @@
 //! Strictly downstream of `c6-sim` and `c6-view`: `c6-sim` has zero knowledge of
 //! this crate, and every AI decision flows through standard `Command`s.
 
+mod espionage;
 pub mod heuristic;
 pub mod npc;
 

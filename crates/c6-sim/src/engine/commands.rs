@@ -142,6 +142,7 @@ pub enum Command {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    Espionage(crate::espionage::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
     DeclareWar {
@@ -254,6 +255,13 @@ pub enum GameEvent {
     UnitDisbanded {
         player: PlayerId,
         unit: UnitId,
+    },
+    SpyMissionResolved {
+        player: PlayerId,
+        spy: u16,
+        city: CityId,
+        mission: c6_state::espionage::Mission,
+        outcome: crate::espionage::Outcome,
     },
     CongressOpened,
     ResolutionPassed(c6_state::congress::Resolution),
@@ -375,6 +383,7 @@ pub(super) enum Plan {
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
     SetPolicies(Vec<PolicyKind>),
+    Espionage(crate::espionage::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId),

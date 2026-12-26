@@ -416,6 +416,10 @@ impl Simulator {
                 }
                 world.mark_policies_changed(actor);
             }
+            Plan::Espionage(order) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                crate::espionage::apply(&self.rules, &mut world, actor, order);
+            }
             Plan::Vote(vote) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::congress::cast(&mut world, actor, vote);

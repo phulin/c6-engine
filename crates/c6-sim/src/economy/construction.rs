@@ -60,6 +60,7 @@ pub fn gold_purchase_cost_hundredths(
     item: ProductionItem,
 ) -> Option<i64> {
     match item {
+        ProductionItem::Unit(k) if rules.units.get(k.index()).is_none_or(|d| d.flags.spy) => None,
         ProductionItem::Unit(_) | ProductionItem::Building(_) => {
             let owner = state.cities().get(city_id)?.owner;
             let prod = production_cost_hundredths(rules, state, owner, item) as i64;
@@ -158,6 +159,9 @@ pub fn can_produce(
                 && !player.has_civic(c)
             {
                 return Err("missing prerequisite civic");
+            }
+            if def.flags.spy && player.spies.iter().flatten().count() >= crate::espionage::capacity(rules, player) {
+                return Err("no available spy slot");
             }
             if let Some(obs) = def.obsolete_tech
                 && player.has_tech(obs)
@@ -623,6 +627,16 @@ pub(crate) fn grant_unit(
     };
     let (owner, city_plot) = (city.owner, city.plot);
     let def = rules.unit(kind);
+    if def.flags.spy {
+        world.edit_spies(owner, |spies| {
+            if let Some(slot) = spies.iter_mut().find(|slot| slot.is_none()) {
+                *slot = Some(Default::default());
+            } else {
+                spies.push(Some(Default::default()));
+            }
+        });
+        return;
+    }
     let spawn_plot = choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot);
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_player(owner);

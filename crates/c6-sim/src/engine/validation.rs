@@ -415,6 +415,11 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetPolicies(policies.clone()))
             }
+            Command::Espionage(order) => {
+                crate::espionage::validate(self.stock_ids, &self.state, actor, *order)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Espionage(*order))
+            }
             Command::Vote(vote) => {
                 diplomacy::congress::validate(&self.state, actor, *vote)
                     .map_err(|m| CommandError::Rule(m.into()))?;

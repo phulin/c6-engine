@@ -157,6 +157,14 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn spy_capacity(&self) -> usize {
+        c6_sim::espionage::capacity(self.rules, self.player)
+    }
+
+    pub fn can_order_spy(&self, order: c6_sim::espionage::Order) -> bool {
+        c6_sim::espionage::validate(self.stock_ids, self.state, self.actor, order).is_ok()
+    }
+
     pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
         &self.state.congress().resolutions
     }

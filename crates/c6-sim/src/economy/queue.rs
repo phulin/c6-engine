@@ -56,7 +56,7 @@ pub(crate) fn place_order(
 }
 
 /// Interrupted construction resumes automatically after repairing the site.
-pub(super) fn prioritize_repair(
+pub(crate) fn prioritize_repair(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,

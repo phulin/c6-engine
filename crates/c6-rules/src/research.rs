@@ -213,6 +213,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             era: n.era,
             cost: n.cost,
             prereqs: edges(CIVICS, n),
+            grants_spy: matches!(n.key, "diplomatic_service" | "nationalism" | "ideology" | "cold_war"),
             unlocks_flanking: n.key == "military_tradition",
             envoy_grant: match n.key {
                 "mysticism" | "military_tradition" | "theology" | "naval_tradition"
