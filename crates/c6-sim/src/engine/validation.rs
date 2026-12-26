@@ -123,7 +123,10 @@ impl Simulator {
                 *unit,
                 *to,
             )?)),
-            Command::MoveTo { unit, destination } => {
+            Command::MoveTo { unit, destination }
+            | Command::MoveVia {
+                unit, destination, ..
+            } => {
                 let u = self
                     .state
                     .units()
@@ -138,7 +141,28 @@ impl Simulator {
                 if destination.index() >= self.state.board().plot_count() {
                     return Err(CommandError::Rule("invalid plot".into()));
                 }
+                let mut steps = Vec::new();
+                if let Command::MoveVia { via, .. } = command {
+                    let g = self.state.board().geometry();
+                    if via.len() >= g.plot_count() {
+                        return Err(CommandError::Rule("route too long".into()));
+                    }
+                    let mut from = u.plot;
+                    for &plot in via.iter().chain(std::iter::once(destination)) {
+                        if plot.index() >= g.plot_count() || plot == from {
+                            return Err(CommandError::Rule("invalid waypoint".into()));
+                        }
+                        steps.push(c6_state::game::Waypoint {
+                            plot,
+                            turn: self.state.turn(),
+                            tunnel: !g.is_adjacent(from, plot),
+                        });
+                        from = plot;
+                    }
+                    steps.reverse();
+                }
                 Ok(Plan::MoveTo {
+                    steps,
                     unit: *unit,
                     destination: *destination,
                 })

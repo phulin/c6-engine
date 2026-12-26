@@ -1,5 +1,7 @@
 //! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
+#[cfg(test)]
+mod oracle;
 mod rays;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};

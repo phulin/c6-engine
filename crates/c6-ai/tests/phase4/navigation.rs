@@ -625,3 +625,55 @@ fn already_visible_enemy_does_not_interrupt_a_new_order() {
     .unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(7));
 }
+
+#[test]
+fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
+    let ids = stock_rules().1;
+    for blocked in [false, true] {
+        let (mut sim, (unit, via)) = scenario(&[PlayerKind::Major; 2], |w| {
+            spawn(w, A, ids.settler, 1);
+            spawn(w, B, ids.settler, 19);
+            let via = w
+                .state()
+                .board()
+                .geometry()
+                .neighbor(plot(3), Direction::NorthEast)
+                .unwrap();
+            if blocked {
+                w.set_terrain(via, Terrain::Mountain, false);
+            } else {
+                let friend = spawn(w, A, ids.warrior, 8);
+                w.move_unit(friend, via);
+            }
+            (spawn(w, A, ids.warrior, 3), via)
+        });
+        let order = |p| Command::MoveVia {
+            unit,
+            via: vec![p],
+            destination: plot(4),
+        };
+        assert!(sim.validate(A, &order(PlotId::NONE)).is_err());
+        assert!(sim.validate(B, &order(via)).is_err());
+        let report = sim.execute(A, order(via)).unwrap();
+        let visited = report
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::UnitMoved { to, .. } => Some(*to),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            visited,
+            if blocked {
+                vec![plot(4)]
+            } else {
+                vec![via, plot(4)]
+            }
+        );
+        assert_eq!(
+            sim.state().units().get(unit).unwrap().standing_order,
+            StandingOrder::None
+        );
+    }
+}

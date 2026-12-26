@@ -129,16 +129,20 @@ impl Simulator {
                     });
                 }
             }
-            Plan::MoveTo { unit, destination } => {
+            Plan::MoveTo {
+                unit,
+                destination,
+                steps,
+            } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    world.take_waypoints(unit);
                     world.edit_unit(unit, |u| {
                         u.standing_order = StandingOrder::MoveTo {
                             destination,
                             allow_attack: false,
                         };
                     });
+                    world.set_waypoints(unit, steps);
                 }
                 self.advance_unit_move_to(actor, unit, &mut events);
             }

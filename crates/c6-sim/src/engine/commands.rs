@@ -73,6 +73,13 @@ pub enum Command {
         unit: UnitId,
         destination: PlotId,
     },
+    /// A MoveTo with an optional precomputed leg. Every edge is validated
+    /// against live state before crossing a friendly stack or tunnel.
+    MoveVia {
+        unit: UnitId,
+        via: Vec<PlotId>,
+        destination: PlotId,
+    },
     Attack {
         attacker: UnitId,
         mode: AttackMode,
@@ -360,6 +367,7 @@ pub(super) enum Plan {
     MoveTo {
         unit: UnitId,
         destination: PlotId,
+        steps: Vec<c6_state::game::Waypoint>,
     },
     Attack(combat::AttackPlan),
     Strike(combat::strikes::StrikePlan),

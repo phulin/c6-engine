@@ -52,13 +52,14 @@ Use `PlayerView::spatial_queries()` to batch queries on a read-only observation.
 | `route(unit, goal)` | Planned steps through discovered territory, including friendly transit, turn boundaries and tunnel crossings |
 | `frontier(unit)` | Route to the first legal stop adjacent to undiscovered territory, empty if already there |
 | `attack_origins(unit, mode, target, turns)` | Reachable firing or melee positions against a visible target, including the current plot when legal |
-| `danger()` | Distinct visible hostile units covering each discovered plot with their remaining movement and attacks, assuming a potential target there |
+| `danger()` | Distinct visible hostile units, cities and defensible districts covering each discovered plot with their remaining attacks and movement |
+| `next_turn_danger()` | Coverage after refilling movement and attacks. Use `take_next_turn_danger()` to keep the map while continuing route queries |
 
 Simulation callers can use `movement::route` and `movement::tactical_reach` with a synchronized `SimRuntime`. The returned slices borrow reusable storage. Turn zero is the current activation. Movement is stored in Q8 with 256 units per point. A step with `can_stop == false` must be traversed before the turn ends. `exit_cost` is charged on the next step and cleared on refill.
 
-`NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
+`NavView::Actual` reads live terrain and occupants. `Observed` uses current visibility and remembered plots. Queued `MoveTo` uses `Explore`, which assumes flat land for land units and coast for ships beyond the frontier. It validates the next legal stop against live state and refreshes the player's observation before replanning a blocked leg. Callers with a planned leg can issue `MoveVia` to reuse its intermediate plots. It applies the same live checks and falls back to replanning if the route is blocked. The chosen waypoints survive a checkpoint. Changes to plots, districts, cities or diplomacy invalidate the route while preserving the destination.
 
-The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Exact stock path selection and sight parity remain unverified. Older JSON snapshots lack remembered edge masks and district status until those plots are seen again.
+The planner assumes static occupants and borders when estimating future turns. Equal-cost paths have a deterministic tie order. Sight tests compare rings 3–5 with a coordinate-based oracle across mixed terrain and wrapped edges. Exact stock path selection and sight parity remain unverified. Older JSON snapshots lack remembered edge masks and district status until those plots are seen again.
 
 ## Architecture
 

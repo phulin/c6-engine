@@ -120,11 +120,18 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(!view.is_visible(plot(3)));
         let cmd = ai.choose_command(&view, &mut rng);
-        assert_eq!(ai.state().operations.iter().any(|o|matches!(o,RaidCity{target_city,units,..} if *target_city==city && units.contains(&guard))),survive);
+        let assigned=ai.state().operations.iter().any(|o|{
+            matches!(o,RaidCity{target_city,units,..} if *target_city==city && units.contains(&guard))
+        });
+        assert_eq!(assigned, survive);
         if survive {
-            assert!(
-                matches!(cmd,Command::MoveUnit{unit,..} | Command::MoveTo{unit,..} if unit==guard),
-                "{cmd:?}"
+            assert_eq!(
+                cmd,
+                Command::MoveVia {
+                    unit: guard,
+                    via: vec![plot(10)],
+                    destination: plot(9)
+                }
             );
         }
         sim.execute(C, cmd).unwrap();

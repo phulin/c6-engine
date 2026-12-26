@@ -14,6 +14,9 @@ pub struct Activation {
     planned: bool,
     // Reversed for pop(). A step is valid only from its expected origin.
     steps: Vec<(UnitId, PlotId, PlotId)>,
+    // Sparse routes keyed by the number of steps left after popping.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
 }
 
@@ -22,6 +25,7 @@ impl Activation {
         self.key = Some(key);
         self.planned = false;
         self.steps.clear();
+        self.transits.clear();
         self.done.clear();
     }
 }
@@ -116,6 +120,13 @@ impl NpcAiState {
             self.activation.planned = true;
         }
         while let Some((unit, from, to)) = self.activation.steps.pop() {
+            let route = self
+                .activation
+                .transits
+                .last()
+                .is_some_and(|(n, _)| *n == self.activation.steps.len())
+                .then(|| self.activation.transits.pop())
+                .flatten();
             if self.activation.done.contains(&unit)
                 || !v
                     .owned_units()
@@ -123,12 +134,19 @@ impl NpcAiState {
             {
                 continue;
             }
+            if let Some((_, via)) = route {
+                return Command::MoveVia {
+                    unit,
+                    via,
+                    destination: to,
+                };
+            }
             if v.distance(from, to) == 1 {
                 if v.iter_legal_step_moves(unit).any(|p| p == to) {
                     return Command::MoveUnit { unit, to };
                 }
             } else {
-                // Transit through a friendly stack or a mountain tunnel.
+                // Legacy snapshots did not store the transit path.
                 return Command::MoveTo {
                     unit,
                     destination: to,
@@ -345,11 +363,17 @@ impl NpcAiState {
                     self.activation.steps.push((id, from, to));
                     from = to;
                 } else if let Some(path) = q.take_path_to(id, to) {
-                    for a in path
-                        .iter()
-                        .take_while(|a| a.turn == 0)
-                        .filter(|a| a.can_stop)
-                    {
+                    let mut via = Vec::new();
+                    for a in path.iter().take_while(|a| a.turn == 0) {
+                        if !a.can_stop {
+                            via.push(a.plot);
+                            continue;
+                        }
+                        if !via.is_empty() || a.tunnel {
+                            self.activation
+                                .transits
+                                .push((self.activation.steps.len(), std::mem::take(&mut via)));
+                        }
                         self.activation.steps.push((id, from, a.plot));
                         from = a.plot;
                     }
@@ -360,6 +384,11 @@ impl NpcAiState {
             }
         }
         self.activation.steps.reverse();
+        let n = self.activation.steps.len();
+        for (index, _) in &mut self.activation.transits {
+            *index = n - 1 - *index;
+        }
+        self.activation.transits.reverse();
     }
 }
 
