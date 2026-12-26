@@ -85,7 +85,7 @@ fn is_los_blocker(board: &Board, plot: PlotId, observer_elevated: bool) -> bool 
     }
 }
 
-/// Snapshot a live plot into a compact 12-byte `RememberedPlot` with strategic
+/// Snapshot a live plot into a compact `RememberedPlot` with strategic
 /// resources redacted if `player` hasn't unlocked their reveal tech.
 #[inline]
 pub fn snapshot_plot_for_player(
@@ -118,14 +118,18 @@ fn snapshot(
     {
         resource = c6_core::ResourceKind::NONE;
     }
-    let district_kind = b
-        .district(plot)
-        .and_then(|did| districts.get(did))
-        .map_or(c6_core::DistrictKind::NONE, |d| d.kind);
+    let district = b.district(plot).and_then(|did| districts.get(did));
+    let district_kind = district.map_or(c6_core::DistrictKind::NONE, |d| d.kind);
+    let (river, cliff) = b.edge_masks(plot);
+    let mut navigation = river as u16 | ((cliff as u16) << 6);
+    if district.is_some_and(|d| d.completed && !d.pillaged) {
+        navigation |= RememberedPlot::DISTRICT_ACTIVE;
+    }
     let owner_slot = b
         .owner(plot)
         .map_or(RememberedPlot::NONE_OWNER, |o| o.raw() as u8);
     RememberedPlot {
+        navigation,
         terrain: b.terrain(plot),
         feature: b.feature(plot),
         hills: b.is_hills(plot),

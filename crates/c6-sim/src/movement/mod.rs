@@ -2,15 +2,19 @@
 //! and single-step execution. All unit capabilities come from `UnitDef.flags`.
 
 pub mod infrastructure;
+pub(crate) mod navigation;
+mod profile;
+mod queue;
 pub mod search;
+pub use navigation::NavView;
 
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, Domain, Feature, FormationClass, TargetKind, Terrain};
+use c6_rules::{Channel, CompiledRules, Domain, FormationClass, TargetKind};
 use c6_state::{GameState, StandingOrder, WorldMut};
 
-pub use search::{find_path, reachable_plots};
+pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
 
 /// Maximum movement allowance for `unit_id` at the start of a turn.
 #[inline]
@@ -212,220 +216,50 @@ pub fn evaluate_step(
     allow_pass_through_friendly: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
-    let mut step = individual_step(
-        rules,
-        state,
-        runtime,
-        unit_id,
-        from,
-        to,
-        embarked,
-        allow_pass_through_friendly,
-    )?;
-    if let Some(partner) = unit.escort {
-        let other = individual_step(
-            rules,
-            state,
-            runtime,
-            partner,
-            from,
-            to,
-            embarked,
-            allow_pass_through_friendly,
-        )?;
-        if other.next_embarked != step.next_embarked {
-            return Err(MoveError::InvalidEscort);
-        }
-        step.cost = step.cost.max(other.cost);
-        step.triggers_zoc |= other.triggers_zoc;
-    }
-    Ok(step)
-}
-
-#[inline]
-fn individual_step(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    unit_id: UnitId,
-    from: PlotId,
-    to: PlotId,
-    embarked: bool,
-    allow_pass_through_friendly: bool,
-) -> Result<StepCost, MoveError> {
-    let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
-    let def = rules.unit(unit.kind);
-    let board = state.board();
-    let dir = board
+    use profile::{Edge, Member, Occupants, TileNav};
+    let b = state.board();
+    let dir = b
         .geometry()
         .direction_between(from, to)
         .ok_or(MoveError::NotAdjacent)?;
-
-    let to_terrain = board.terrain(to);
-    let to_feature = board.feature(to);
-    if to_terrain == Terrain::Mountain || to_feature == Feature::Ice {
-        return Err(MoveError::Impassable);
-    }
-
-    if !def.flags.ignores_closed_borders && !can_enter_territory(state, unit.owner, board.owner(to))
-    {
-        return Err(MoveError::ClosedBorders);
-    }
-
-    let player = state
-        .players()
-        .get(unit.owner)
-        .ok_or(MoveError::UnknownUnit)?;
-    let bridge = to_terrain.is_water()
-        && def.domain == Domain::Land
-        && infrastructure::bridge(rules, state, to);
-    let to_is_water = to_terrain.is_water() && !bridge;
-    let to_is_city = state.city_at_plot(to).is_some();
-
-    let mut next_embarked = embarked;
-    let mut embark_transition = false;
-
-    match def.domain {
-        Domain::Land => {
-            if to_is_water {
-                let can_embark = rules.embark_tech.is_some_and(|t| player.has_tech(t));
-                if !can_embark {
-                    return Err(MoveError::CannotEmbark);
-                }
-                if to_terrain == Terrain::Ocean
-                    && !def.flags.can_enter_ocean
-                    && !rules.ocean_tech.is_some_and(|t| player.has_tech(t))
-                {
-                    return Err(MoveError::CannotEnterOcean);
-                }
-                if !embarked {
-                    if !to_is_city
-                        && board.has_cliff_edge(from, dir)
-                        && !modifiers::has_ability(
-                            rules,
-                            state,
-                            unit,
-                            c6_rules::RuleFlag::ScaleCliffs,
-                        )
-                    {
-                        return Err(MoveError::CliffBlocked);
-                    }
-                    embark_transition = true;
-                    next_embarked = true;
-                }
-            } else if embarked {
-                if !to_is_city
-                    && board.has_cliff_edge(from, dir)
-                    && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::ScaleCliffs)
-                {
-                    return Err(MoveError::CliffBlocked);
-                }
-                embark_transition = true;
-                next_embarked = false;
-            }
-        }
-        Domain::Sea => {
-            if !to_is_water && !to_is_city && !infrastructure::canal(rules, state, to) {
-                return Err(MoveError::Impassable);
-            }
-            if to_terrain == Terrain::Ocean
-                && !def.flags.can_enter_ocean
-                && !rules.ocean_tech.is_some_and(|t| player.has_tech(t))
-            {
-                return Err(MoveError::CannotEnterOcean);
-            }
-            next_embarked = false;
-        }
-        Domain::Air => return Err(MoveError::Impassable),
-    }
-
-    // Check enemy city blocking non-capturable units (combat handles attacks into enemy cities).
-    if let Some((_, city)) = state.city_at_plot(to)
-        && state.is_at_war(unit.owner, city.owner)
-    {
-        return Err(MoveError::BlockedByEnemy);
-    }
-
-    // Check occupants on `to`.
-    for other_id in runtime.units_at(to) {
-        if other_id == unit_id {
-            continue;
-        }
-        let Some(other) = state.units().get(other_id) else {
-            continue;
-        };
-        if other.owner == unit.owner {
-            if !allow_pass_through_friendly && rules.unit(other.kind).formation == def.formation {
-                return Err(MoveError::BlockedByFriendlyStack);
-            }
-        } else if state.is_at_war(unit.owner, other.owner) {
-            let other_def = rules.unit(other.kind);
-            if other_def.domain == Domain::Air && def.is_combat() {
-                continue;
-            }
-            // Only combat units can capture undefended enemy civilians by walking onto them.
-            if !(def.is_combat() && other_def.flags.capturable_civilian) {
-                return Err(MoveError::BlockedByEnemy);
-            }
-        } else {
-            // Neutral unit blocks entering the plot for same formation class.
-            if rules.unit(other.kind).formation == def.formation {
-                return Err(MoveError::BlockedByEnemy);
-            }
-        }
-    }
-
-    // Compute directed step cost using Civ VI's regular / soft_max / hard_min model.
-    let mut regular_whole: u32 = 1;
-    if !to_is_water && !(def.religious_strength>0 && modifiers::unit_bonus(rules,state,unit,Channel::MissionaryTerrain)>0) {
-        if board.is_hills(to)
-            && !def.flags.ignores_hills
-            && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreHills)
+    let mut occupants = Occupants::default();
+    for id in runtime.units_at(to) {
+        if id != unit_id
+            && let Some(other) = state.units().get(id)
         {
-            regular_whole += 1;
-        }
-        let feat_cost = to_feature.movement_surcharge();
-        if feat_cost > 0
-            && !(matches!(to_feature, Feature::Woods | Feature::Rainforest)
-                && (def.flags.ignores_woods
-                    || modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreWoods)))
-        {
-            regular_whole += feat_cost;
+            occupants.add(
+                rules.unit(other.kind),
+                other.owner == unit.owner,
+                state.is_at_war(unit.owner, other.owner),
+            );
         }
     }
-    let crosses_river =
-        !to_is_water && !board.terrain(from).is_water() && board.has_river_edge(from, dir);
-    if crosses_river && !to_is_city {
-        regular_whole += 2;
-    }
-    if embark_transition
-        && !def.flags.free_disembark
-        && !to_is_city
-        && state.city_at_plot(from).is_none()
-    {
-        regular_whole += 2;
-    }
-
-    let mut cost = MovementPoints::from_whole(regular_whole);
-
-    // Soft-max caps: cities and roads.
-    if bridge {
-        cost = MovementPoints::HALF;
-    } else if to_is_city {
-        cost = cost.min(MovementPoints::ONE);
-    } else if !to_is_water && !embark_transition {
-        if let Some(road_cost) = board.route(from).edge_cost(board.route(to), crosses_river) {
-            cost = cost.min(road_cost);
+    let edge = Edge {
+        from: TileNav::live(rules, state, from),
+        to: TileNav::live(rules, state, to),
+        dir: dir as usize,
+        closed: !can_enter_territory(state, unit.owner, b.owner(to)),
+        enemy_city: state
+            .city_at_plot(to)
+            .is_some_and(|(_, c)| state.is_at_war(unit.owner, c.owner)),
+        occupants,
+    };
+    let member = |u: &c6_state::Unit| {
+        let profile = Member::resolve(rules, state, u)?;
+        let mut step = profile.step(edge, embarked, allow_pass_through_friendly)?;
+        step.triggers_zoc = is_in_enemy_zoc(rules, state, runtime, u.id, to, step.next_embarked);
+        Ok::<_, MoveError>(step)
+    };
+    let mut step = member(unit)?;
+    if let Some(id) = unit.escort {
+        let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
+        if partner.next_embarked != step.next_embarked {
+            return Err(MoveError::InvalidEscort);
         }
+        step.cost = step.cost.max(partner.cost);
+        step.triggers_zoc |= partner.triggers_zoc;
     }
-
-    let triggers_zoc = is_in_enemy_zoc(rules, state, runtime, unit_id, to, next_embarked);
-
-    Ok(StepCost {
-        cost: cost.max(MovementPoints::QUARTER),
-        triggers_zoc,
-        next_embarked,
-    })
+    Ok(step)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -612,7 +446,7 @@ pub fn apply_step(
     }
     move_and_spend(world, plan);
 
-    collect_plot_rewards(rules,world, plan, actor, &mut outcome);
+    collect_plot_rewards(rules, world, plan, actor, &mut outcome);
     outcome
 }
 
@@ -641,7 +475,7 @@ pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
 }
 
 fn collect_plot_rewards(
-    rules:&CompiledRules,
+    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     plan: StepPlan,
     actor: PlayerId,
@@ -651,7 +485,7 @@ fn collect_plot_rewards(
     let is_barb = modifiers::is_barbarian_player(world.state(), actor);
     if !is_barb && world.state().board().has_camp(plan.to) {
         if world.remove_camp(plan.to) {
-            crate::progression::boosts::reward_camp(rules,world,actor,plan.unit);
+            crate::progression::boosts::reward_camp(rules, world, actor, plan.unit);
             outcome.cleared_camp = true;
         }
     }

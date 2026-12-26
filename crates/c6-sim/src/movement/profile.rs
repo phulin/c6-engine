@@ -1,0 +1,344 @@
+//! Inputs to the directed edge evaluator. Live steps and searches use the same
+//! terrain, border, stacking, escort and cost rules.
+use super::{MoveError, StepCost, infrastructure};
+use crate::modifiers;
+use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
+use c6_rules::{
+    Channel, CompiledRules, Domain, Feature, FormationClass, RuleFlag, Terrain, UnitDef,
+};
+use c6_state::{GameState, Unit};
+
+const WATER: u8 = 1;
+const OCEAN: u8 = 2;
+const MOUNTAIN: u8 = 4;
+const ICE: u8 = 8;
+const HILLS: u8 = 16;
+const WOODS: u8 = 32;
+const ROUGH: u8 = 64;
+const CITY: u8 = 128;
+// Edges only use bits 0..6 of the two masks.
+const BRIDGE: u8 = 64;
+const CANAL: u8 = 128;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct TileNav {
+    bits: u8,
+    route: RouteTier,
+    rivers: u8,
+    cliffs: u8,
+}
+const _: () = assert!(size_of::<TileNav>() == 4);
+
+impl TileNav {
+    pub fn unknown() -> Self {
+        Self {
+            bits: ICE,
+            ..Self::default()
+        }
+    }
+    pub fn new(
+        t: Terrain,
+        f: Feature,
+        hills: bool,
+        city: bool,
+        route: RouteTier,
+        (rivers, cliffs): (u8, u8),
+        bridge: bool,
+        canal: bool,
+    ) -> Self {
+        let bits = (t.is_water() as u8) * WATER
+            | ((t == Terrain::Ocean) as u8) * OCEAN
+            | ((t == Terrain::Mountain) as u8) * MOUNTAIN
+            | ((f == Feature::Ice) as u8) * ICE
+            | (hills as u8) * HILLS
+            | (matches!(f, Feature::Woods | Feature::Rainforest) as u8) * WOODS
+            | ((f.movement_surcharge() > 0) as u8) * ROUGH
+            | (city as u8) * CITY;
+        Self {
+            bits,
+            route,
+            rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
+            cliffs,
+        }
+    }
+    pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+        let b = s.board();
+        Self::new(
+            b.terrain(p),
+            b.feature(p),
+            b.is_hills(p),
+            s.city_at_plot(p).is_some(),
+            b.route(p),
+            b.edge_masks(p),
+            infrastructure::bridge(r, s, p),
+            infrastructure::canal(r, s, p),
+        )
+    }
+    pub fn mountain(self) -> bool {
+        self.bits & MOUNTAIN != 0
+    }
+    pub fn city(self) -> bool {
+        self.bits & CITY != 0
+    }
+    fn water(self) -> bool {
+        self.bits & WATER != 0
+    }
+    fn bridge(self) -> bool {
+        self.water() && self.rivers & BRIDGE != 0
+    }
+    pub fn blocked(self) -> bool {
+        self.bits & (MOUNTAIN | ICE) != 0
+    }
+    pub fn land(self) -> bool {
+        !self.blocked() && (!self.water() || self.bridge())
+    }
+    pub fn sea(self) -> bool {
+        !self.blocked() && (self.water() || self.city() || self.rivers & CANAL != 0)
+    }
+    pub fn tunnel_exit(self) -> bool {
+        self.land() && !self.water()
+    }
+    pub fn river(self, dir: usize) -> bool {
+        self.rivers & (1 << dir) != 0
+    }
+    pub fn minimum(self) -> Mp {
+        self.route
+            .edge_cost(self.route, false)
+            .unwrap_or(Mp::ONE)
+            .min(if self.bridge() { Mp::HALF } else { Mp::ONE })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Occupants {
+    friendly: u8,
+    neutral: u8,
+    hostile: bool,
+    capturable: bool,
+}
+impl Occupants {
+    pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool) {
+        let bit = 1 << def.formation as u8;
+        if friendly {
+            self.friendly |= bit;
+        } else if !war {
+            self.neutral |= bit;
+        } else if def.domain == Domain::Air || def.flags.capturable_civilian {
+            self.capturable = true;
+        } else {
+            self.hostile = true;
+        }
+    }
+    pub fn conflict(self, mask: u8) -> bool {
+        self.friendly & mask != 0
+    }
+    pub fn blocks_tunnel(self, mask: u8) -> bool {
+        self.hostile || self.capturable || (self.friendly | self.neutral) & mask != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Member {
+    pub domain: Domain,
+    pub can_embark: bool,
+    pub ignores_zoc: bool,
+    pub formation: FormationClass,
+    combat: bool,
+    ocean: bool,
+    cliffs: bool,
+    hills: bool,
+    woods: bool,
+    terrain: bool,
+    free_disembark: bool,
+    open: bool,
+}
+
+impl Member {
+    #[inline]
+    pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
+        let def = r.unit(u.kind);
+        let f = &def.flags;
+        let p = s.players().get(u.owner).ok_or(MoveError::UnknownUnit)?;
+        let ability = |flag| modifiers::has_ability(r, s, u, flag);
+        Ok(Self {
+            domain: def.domain,
+            formation: def.formation,
+            combat: def.is_combat(),
+            can_embark: r.embark_tech.is_some_and(|t| p.has_tech(t)),
+            ocean: f.can_enter_ocean || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
+            cliffs: ability(RuleFlag::ScaleCliffs),
+            hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
+            woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
+            terrain: def.religious_strength > 0
+                && modifiers::unit_bonus(r, s, u, Channel::MissionaryTerrain) > 0,
+            free_disembark: f.free_disembark,
+            open: f.ignores_closed_borders,
+            ignores_zoc: f.ignores_zoc,
+        })
+    }
+
+    #[inline(always)]
+    pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
+        let Edge {
+            from,
+            to,
+            dir,
+            closed,
+            enemy_city,
+            occupants,
+        } = edge;
+        if to.blocked() {
+            return Err(MoveError::Impassable);
+        }
+        if closed && !self.open {
+            return Err(MoveError::ClosedBorders);
+        }
+        let bridge = self.domain == Domain::Land && to.bridge();
+        let water = to.water() && !bridge;
+        let next_embarked = self.domain == Domain::Land && water;
+        let transition = self.domain == Domain::Land && next_embarked != embarked;
+        match self.domain {
+            Domain::Air => return Err(MoveError::Impassable),
+            Domain::Sea if !to.sea() => return Err(MoveError::Impassable),
+            Domain::Land if water && !self.can_embark => return Err(MoveError::CannotEmbark),
+            _ => {}
+        }
+        if water && to.bits & OCEAN != 0 && !self.ocean {
+            return Err(MoveError::CannotEnterOcean);
+        }
+        if transition && !to.city() && from.cliffs & (1 << dir) != 0 && !self.cliffs {
+            return Err(MoveError::CliffBlocked);
+        }
+        let mask = 1 << self.formation as u8;
+        if enemy_city
+            || occupants.hostile
+            || occupants.capturable && !self.combat
+            || occupants.neutral & mask != 0
+        {
+            return Err(MoveError::BlockedByEnemy);
+        }
+        if !pass && occupants.conflict(mask) {
+            return Err(MoveError::BlockedByFriendlyStack);
+        }
+        let river = !water && !from.water() && from.river(dir);
+        let cost = if bridge {
+            Mp::HALF
+        } else if to.city() {
+            Mp::ONE
+        } else {
+            let mut whole = 1;
+            if !water && !self.terrain {
+                whole += (to.bits & HILLS != 0 && !self.hills) as u32;
+                whole += (to.bits & ROUGH != 0 && !(self.woods && to.bits & WOODS != 0)) as u32;
+            }
+            if river {
+                whole += 2;
+            }
+            if transition && !self.free_disembark && !from.city() {
+                whole += 2;
+            }
+            let regular = Mp::from_whole(whole);
+            if !water && !transition {
+                from.route
+                    .edge_cost(to.route, river)
+                    .unwrap_or(regular)
+                    .min(regular)
+            } else {
+                regular
+            }
+        };
+        Ok(StepCost {
+            cost,
+            triggers_zoc: false,
+            next_embarked,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Edge {
+    pub from: TileNav,
+    pub to: TileNav,
+    pub dir: usize,
+    pub closed: bool,
+    pub enemy_city: bool,
+    pub occupants: Occupants,
+}
+
+/// Resolve every rule lookup once for both members of a formation.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct UnitMoveProfile {
+    pub lead: Member,
+    pub escort: Option<Member>,
+    pub formations: u8,
+    pub zoc: bool,
+    // Indexed by friendly territory and embarked state respectively.
+    allowances: [[Mp; 2]; 2],
+}
+
+impl UnitMoveProfile {
+    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+        let lead = Member::resolve(r, s, u).ok()?;
+        let mut formations = 1 << lead.formation as u8;
+        let mut zoc = !lead.ignores_zoc;
+        let mut allowances = [[Mp::MAX; 2]; 2];
+        let mut escort = None;
+        for id in [Some(u.id), u.escort].into_iter().flatten() {
+            let member = s.units().get(id)?;
+            if id != u.id {
+                let other = Member::resolve(r, s, member).ok()?;
+                formations |= 1 << other.formation as u8;
+                zoc |= !other.ignores_zoc;
+                escort = Some(other);
+            }
+            let base = r.unit(member.kind).base_movement as u32;
+            let mut ctx = modifiers::EvalContext::for_unit(member.owner, id, member.plot);
+            for (friendly, row) in allowances.iter_mut().enumerate() {
+                ctx.friendly_territory = Some(friendly != 0);
+                let bonus = modifiers::sum_i32(
+                    r,
+                    s,
+                    c6_rules::TargetKind::Unit,
+                    Channel::MovementAllowance,
+                    &ctx,
+                );
+                for (allowance, whole) in row.iter_mut().zip([base, 2]) {
+                    *allowance = (*allowance).min(Mp::from_whole(whole).add_signed_whole(bonus));
+                }
+            }
+        }
+        Some(Self {
+            lead,
+            escort,
+            formations,
+            zoc,
+            allowances,
+        })
+    }
+
+    pub fn allowance(&self, friendly: bool, embarked: bool) -> Mp {
+        self.allowances[friendly as usize][embarked as usize]
+    }
+    pub fn maximum(self) -> Mp {
+        let land = self
+            .allowance(false, false)
+            .max(self.allowance(true, false));
+        if self.lead.domain == Domain::Land && self.lead.can_embark {
+            land.max(self.allowance(false, true))
+                .max(self.allowance(true, true))
+        } else {
+            land
+        }
+    }
+    pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
+        let mut step = self.lead.step(edge, embarked, true).ok()?;
+        if let Some(partner) = self.escort {
+            let other = partner.step(edge, embarked, true).ok()?;
+            if step.next_embarked != other.next_embarked {
+                return None;
+            }
+            step.cost = step.cost.max(other.cost);
+        }
+        Some(step)
+    }
+}

@@ -1,0 +1,257 @@
+use super::*;
+use MovementPoints as Mp;
+use c6_core::{Direction, EntityId, RouteTier};
+use c6_rules::Feature;
+use c6_sim::movement::{self, NavView, route, tactical_reach};
+
+fn corridor(w: &mut WorldMut<'_>) {
+    for x in 0..24 {
+        for y in [2, 4] {
+            w.set_terrain(PlotId::new(y * 24 + x), Terrain::Mountain, false);
+        }
+    }
+}
+
+#[test]
+fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
+    let (r, ids) = stock_rules();
+    let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        w.set_terrain(plot(5), Terrain::Grassland, true);
+        w.set_feature(plot(5), Feature::Woods);
+        spawn(w, A, ids.warrior, 6);
+        spawn(w, A, ids.warrior, 3)
+    });
+    let mut rt = SimRuntime::rebuild(sim.state());
+    let path = route(r, sim.state(), &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
+    assert_eq!(
+        path.iter()
+            .map(|a| (a.turn, a.remaining.q8(), a.can_stop))
+            .collect::<Vec<_>>(),
+        [(0, 256, true), (1, 0, true), (2, 256, false), (2, 0, true)]
+    );
+    assert!(route(r, sim.state(), &mut rt, u, plot(6), NavView::Actual, 100).is_none());
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_war(A, B, true);
+    let enemy = spawn(&mut w, B, ids.warrior, 8);
+    w.edit_unit(u, |u| {
+        u.movement = Mp::ONE;
+        u.has_moved = true;
+    });
+    w.set_terrain(plot(5), Terrain::Grassland, false);
+    w.set_feature(plot(5), Feature::None);
+    rt.sync_spatial(&s, &mut log);
+    let path = route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
+    assert_eq!(
+        path.iter().map(|a| a.turn).collect::<Vec<_>>(),
+        [0, 1, 2, 2]
+    );
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(enemy, plot(4));
+    rt.sync_spatial(&s, &mut log);
+    assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
+    rt.verify_matches_rebuild(&s).unwrap();
+}
+
+#[test]
+fn observed_search_remembers_edges_and_does_not_see_hidden_units_or_changes() {
+    let (r, ids) = stock_rules();
+    let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        w.set_war(A, B, true);
+        w.set_river(plot(4), Direction::East);
+        spawn(w, A, ids.warrior, 3)
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for i in 3..8 {
+        let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(i));
+        w.remember_plot(A, plot(i), m);
+    }
+    w.player_mut(A).unwrap().visible.clear();
+    w.player_mut(A).unwrap().visible.insert(plot(3).index());
+    w.set_terrain(plot(6), Terrain::Mountain, false);
+    spawn(&mut w, B, ids.warrior, 5);
+    let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    let mut rt = SimRuntime::rebuild(&s);
+    for _ in 0..2 {
+        let path = route(r, &s, &mut rt, u, plot(7), NavView::Observed(A), 100).unwrap();
+        assert_eq!(
+            path.iter().map(|a| a.turn).collect::<Vec<_>>(),
+            [0, 1, 2, 2]
+        );
+        assert!(route(r, &s, &mut rt, u, plot(8), NavView::Observed(A), 100).is_none());
+        assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
+    }
+}
+
+#[test]
+fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
+    let (r, ids) = stock_rules();
+    let (sim, (u, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        (spawn(w, A, ids.warrior, 3), spawn(w, B, ids.warrior, 5))
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut rt = SimRuntime::rebuild(&s);
+    let mut check = |s: &GameState, log: &mut DeltaLog, expected: Mp| {
+        rt.sync_spatial(s, log);
+        rt.sync_spatial(s, log);
+        rt.verify_matches_rebuild(s).unwrap();
+        let p = movement::prepare_step(r, s, &rt, A, u, plot(4)).unwrap();
+        let reached = tactical_reach(r, s, &mut rt, u, NavView::Actual, 1)
+            .iter()
+            .find(|a| a.plot == plot(4))
+            .unwrap();
+        assert_eq!(reached.remaining, expected);
+        assert_eq!(p.triggers_zoc, expected.is_zero());
+    };
+    check(&s, &mut log, Mp::ONE);
+    s.world_mut(&mut log).set_war(A, B, true);
+    check(&s, &mut log, Mp::ZERO);
+    s.world_mut(&mut log)
+        .edit_unit(enemy, |e| e.embarked = true);
+    check(&s, &mut log, Mp::ONE);
+    s.world_mut(&mut log)
+        .edit_unit(enemy, |e| e.embarked = false);
+    check(&s, &mut log, Mp::ZERO);
+    s.world_mut(&mut log).set_river(plot(4), Direction::East);
+    check(&s, &mut log, Mp::ONE);
+}
+
+// Independent enumeration of every legal (tile, turn, quarter MP) on land.
+// Explicit waiting, no heuristic, no dominance pruning, no cached edges.
+fn enumerate(sim: &Simulator, id: UnitId, turns: usize) -> Vec<Option<(u32, Mp)>> {
+    let s = sim.state();
+    let u = s.units().get(id).unwrap();
+    let mp = u.movement.quarters() as usize;
+    let n = s.board().plot_count();
+    let mut seen = vec![false; turns * n * (mp + 1)];
+    let mut best = vec![None; n];
+    let mut stack = vec![(u.plot, 0, u.movement)];
+    while let Some((p, t, rem)) = stack.pop() {
+        let i = (t * n + p.index()) * (mp + 1) + rem.quarters() as usize;
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        let conflict = sim.runtime().units_at(p).any(|other| other != id);
+        if !conflict {
+            let slot = &mut best[p.index()];
+            if slot.is_none_or(|(turn, left)| {
+                (t as u32, std::cmp::Reverse(rem)) < (turn, std::cmp::Reverse(left))
+            }) {
+                *slot = Some((t as u32, rem));
+            }
+            if t + 1 < turns {
+                stack.push((p, t + 1, u.movement));
+            }
+        }
+        if rem.is_zero() {
+            continue;
+        }
+        for to in s.board().geometry().neighbors_raw(p) {
+            if to.is_none() {
+                continue;
+            }
+            let Ok(step) =
+                movement::evaluate_step(sim.rules(), s, sim.runtime(), id, p, to, false, true)
+            else {
+                continue;
+            };
+            if rem.can_enter(step.cost, u.movement) {
+                stack.push((
+                    to,
+                    t,
+                    if step.triggers_zoc {
+                        Mp::ZERO
+                    } else {
+                        rem - step.cost
+                    },
+                ));
+            }
+        }
+    }
+    best[u.plot.index()] = None;
+    best
+}
+
+#[test]
+fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
+    let (r, ids) = stock_rules();
+    for seed in 0..6 {
+        let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_war(A, B, true);
+            let mut rng = seed + 13u32;
+            for i in 0..192 {
+                let p = PlotId::new(i);
+                rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+                if i % 24 > 14 || rng % 17 == 0 && ![plot(4), plot(6), plot(10)].contains(&p) {
+                    w.set_terrain(p, Terrain::Mountain, false);
+                } else {
+                    if rng % 5 == 0 {
+                        w.set_feature(p, Feature::Woods);
+                    }
+                    if rng % 7 == 0 {
+                        w.set_terrain(p, Terrain::Grassland, true);
+                    }
+                    if seed > 0 && rng % 3 != 0 {
+                        w.set_route(
+                            p,
+                            [
+                                RouteTier::Industrial,
+                                RouteTier::Modern,
+                                RouteTier::Railroad,
+                            ][seed as usize % 3],
+                        );
+                    }
+                }
+            }
+            spawn(w, B, ids.warrior, 10);
+            spawn(w, A, ids.warrior, 6);
+            spawn(w, A, ids.warrior, 4)
+        });
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let best = enumerate(&sim, id, 7);
+        for turns in [1, 2] {
+            let reach = tactical_reach(r, sim.state(), &mut rt, id, NavView::Actual, turns);
+            let mut observed = vec![None; best.len()];
+            for a in reach {
+                assert!(
+                    observed[a.plot.index()]
+                        .replace((a.turn, a.remaining))
+                        .is_none()
+                );
+            }
+            for (i, &b) in best.iter().enumerate() {
+                assert_eq!(
+                    observed[i],
+                    b.filter(|(t, _)| *t < turns as u32),
+                    "seed {seed}, plot {i}"
+                );
+            }
+        }
+        for (i, &b) in best.iter().enumerate() {
+            if b.is_none() {
+                continue;
+            }
+            let path = route(
+                r,
+                sim.state(),
+                &mut rt,
+                id,
+                PlotId::from_index(i),
+                NavView::Actual,
+                2000,
+            )
+            .unwrap();
+            assert_eq!(
+                path.last().map(|a| (a.turn, a.remaining)),
+                b,
+                "seed {seed}, plot {i}"
+            );
+        }
+    }
+}

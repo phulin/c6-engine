@@ -14,6 +14,8 @@ pub struct EvalContext {
     pub city: Option<CityId>,
     pub unit: Option<UnitId>,
     pub plot: Option<PlotId>,
+    /// Hypothetical turn start for movement planning, including remembered borders.
+    pub friendly_territory: Option<bool>,
     /// Optional target unit class/era when evaluating production or combat.
     pub target_unit_kind: Option<c6_core::UnitKind>,
     pub combat: Option<CombatEvalFacts>,
@@ -41,6 +43,7 @@ impl EvalContext {
             city: None,
             unit: None,
             plot: None,
+            friendly_territory: None,
             target_unit_kind: None,
             combat: None,
             great_person: None,
@@ -53,6 +56,7 @@ impl EvalContext {
             city: Some(city),
             unit: None,
             plot: None,
+            friendly_territory: None,
             target_unit_kind: None,
             combat: None,
             great_person: None,
@@ -65,6 +69,7 @@ impl EvalContext {
             city: None,
             unit: Some(unit),
             plot: Some(plot),
+            friendly_territory: None,
             target_unit_kind: None,
             combat: None,
             great_person: None,
@@ -287,9 +292,9 @@ fn predicate_matches(
                     flags.can_found_city
                 }
             }),
-        Predicate::FriendlyTerritory => ctx
-            .plot
-            .is_some_and(|p| state.board().owner(p) == Some(ctx.player)),
+        Predicate::FriendlyTerritory => ctx.friendly_territory.unwrap_or_else(|| {
+            ctx.plot.is_some_and(|p| state.board().owner(p) == Some(ctx.player))
+        }),
         Predicate::HasGovernor => ctx
             .city
             .is_some_and(|cid| crate::diplomacy::loyalty::city_has_governor(state, cid)),

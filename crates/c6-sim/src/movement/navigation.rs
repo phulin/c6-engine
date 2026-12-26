@@ -1,0 +1,442 @@
+//! Lazily derived plot data, connectivity and actor-relative occupancy/ZoC.
+//! The live board never supplies hidden terrain or units to an observed search.
+use super::{
+    StepCost,
+    profile::{Edge, Occupants, TileNav, UnitMoveProfile},
+};
+use crate::modifiers;
+use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
+use c6_rules::{CompiledRules, DistrictRole, Domain, RuleFlag};
+use c6_state::{Delta, GameState, RememberedPlot};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NavView {
+    #[default]
+    Actual,
+    /// Only discovered terrain, last seen infrastructure and currently visible units.
+    Observed(PlayerId),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Site {
+    owner: Option<PlayerId>,
+    adjacent: bool,
+    tile: bool,
+    tunnel: bool,
+}
+
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Navigation {
+    view: Option<NavView>,
+    actor: Option<PlayerId>,
+    tiles: Vec<TileNav>,
+    sites: Vec<Site>,
+    sources: Vec<PlotId>,
+    occupants: Vec<Occupants>,
+    land_zoc: BitSet,
+    sea_zoc: BitSet,
+    land: Vec<u32>,
+    sea: Vec<u32>,
+    pending: Vec<PlotId>,
+    seen: BitSet,
+    entrances: Vec<PlotId>,
+    war: BitMask64,
+    open: BitMask64,
+    portals: Vec<Vec<PlotId>>,
+    terrain_min: u32,
+    pub(super) min_edge_cost_q8: u32,
+}
+
+fn components(
+    geom: &HexGeometry,
+    tiles: &[TileNav],
+    labels: &mut Vec<u32>,
+    stack: &mut Vec<PlotId>,
+    pass: fn(TileNav) -> bool,
+) {
+    labels.clear();
+    labels.resize(tiles.len(), 0);
+    for (i, &t) in tiles.iter().enumerate() {
+        if labels[i] != 0 || !pass(t) {
+            continue;
+        }
+        let label = i as u32 + 1;
+        labels[i] = label;
+        stack.push(PlotId::from_index(i));
+        while let Some(p) = stack.pop() {
+            for n in geom.neighbors_raw(p) {
+                if n.is_some() && labels[n.index()] == 0 && pass(tiles[n.index()]) {
+                    labels[n.index()] = label;
+                    stack.push(n);
+                }
+            }
+        }
+    }
+}
+
+impl Navigation {
+    pub(crate) fn invalidate(&mut self, d: &Delta) {
+        if self.view.is_none() {
+            return;
+        }
+        match *d {
+            Delta::PlotChanged { .. }
+            | Delta::DistrictChanged { .. }
+            | Delta::CityOwnerChanged { .. }
+            | Delta::CityFounded { .. }
+            | Delta::CityRemoved { .. }
+            | Delta::FullRebuild => self.view = None,
+            Delta::FogUpdated { player } | Delta::PlayerChanged { player }
+                if self.view == Some(NavView::Observed(player)) =>
+            {
+                self.view = None
+            }
+            Delta::UnitChanged { .. }
+            | Delta::UnitMoved { .. }
+            | Delta::UnitRemoved { .. }
+            | Delta::UnitSpawned { .. }
+            | Delta::DiplomacyChanged { .. }
+            | Delta::PlayerAdded { .. }
+            | Delta::PlayerChanged { .. }
+            | Delta::PlayerPoliciesChanged { .. }
+            | Delta::PlayerResearchChanged { .. }
+            | Delta::FogUpdated { .. }
+            | Delta::AgeChanged { .. }
+            | Delta::ReligionChanged { .. }
+            | Delta::CityBuildingsChanged { .. } => self.actor = None,
+            _ => {}
+        }
+    }
+    pub(super) fn prepare(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        actor: PlayerId,
+        view: NavView,
+    ) -> Option<()> {
+        let observer = match view {
+            NavView::Actual => None,
+            NavView::Observed(id) => Some(s.players().get(id)?),
+        };
+        if self.view != Some(view) {
+            let len = s.board().plot_count();
+            self.sources.clear();
+            let mut topology = self.tiles.len() != len;
+            self.tiles.resize(len, TileNav::default());
+            self.sites.resize(len, Site::default());
+            self.min_edge_cost_q8 = Mp::ONE.q8();
+            for i in 0..len {
+                let p = PlotId::from_index(i);
+                let (tile, site) = if let Some(player) = observer
+                    && !player.visible.contains(i)
+                {
+                    if !player.discovered.contains(i) {
+                        (TileNav::unknown(), Site::default())
+                    } else {
+                        let m = player.remembered[i];
+                        let district = m
+                            .district_kind
+                            .is_some()
+                            .then_some(m.district_kind)
+                            .map(|k| r.district(k));
+                        let city = district.is_some_and(|d| d.role == DistrictRole::Center);
+                        let active = district
+                            .filter(|_| m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0);
+                        let wonder = m.wonder.is_some().then_some(m.wonder).map(|k| r.wonder(k));
+                        let canal = active.is_some_and(|d| d.role == DistrictRole::Canal)
+                            || wonder.is_some_and(|w| w.canal);
+                        let tile = TileNav::new(
+                            m.terrain,
+                            m.feature,
+                            m.hills,
+                            city,
+                            m.route,
+                            m.edge_masks(),
+                            wonder.is_some_and(|w| w.bridge),
+                            canal,
+                        );
+                        let imp = m
+                            .improvement
+                            .is_some()
+                            .then_some(m.improvement)
+                            .filter(|_| !m.improvement_pillaged)
+                            .map(|k| r.improvement(k));
+                        (
+                            tile,
+                            Site {
+                                owner: m.owner(),
+                                adjacent: active.is_some_and(|d| d.defensible)
+                                    || imp.is_some_and(|d| d.adjacent_zoc),
+                                tile: imp.is_some_and(|d| d.tile_zoc),
+                                tunnel: imp.is_some_and(|d| d.tunnel),
+                            },
+                        )
+                    }
+                } else {
+                    let b = s.board();
+                    let imp = b
+                        .improvement(p)
+                        .filter(|_| !b.is_improvement_pillaged(p))
+                        .map(|k| r.improvement(k));
+                    let district = b.district(p).and_then(|id| s.districts().get(id));
+                    let adjacent = district.is_some_and(|d| {
+                        d.completed && !d.pillaged && r.district(d.kind).defensible
+                    });
+                    (
+                        TileNav::live(r, s, p),
+                        Site {
+                            owner: b.owner(p),
+                            adjacent: adjacent || imp.is_some_and(|d| d.adjacent_zoc),
+                            tile: imp.is_some_and(|d| d.tile_zoc),
+                            tunnel: imp.is_some_and(|d| d.tunnel),
+                        },
+                    )
+                };
+                let old = self.tiles[i];
+                topology |= tile.land() != old.land() || tile.sea() != old.sea();
+                self.min_edge_cost_q8 = self.min_edge_cost_q8.min(tile.minimum().q8());
+                self.tiles[i] = tile;
+                self.sites[i] = site;
+                if site.tile || site.adjacent || site.tunnel {
+                    self.sources.push(p);
+                }
+            }
+            if topology {
+                components(
+                    s.board().geometry(),
+                    &self.tiles,
+                    &mut self.land,
+                    &mut self.pending,
+                    TileNav::land,
+                );
+                components(
+                    s.board().geometry(),
+                    &self.tiles,
+                    &mut self.sea,
+                    &mut self.pending,
+                    TileNav::sea,
+                );
+            }
+            self.terrain_min = self.min_edge_cost_q8;
+            self.view = Some(view);
+            self.actor = None;
+        }
+        if self.actor == Some(actor) {
+            return Some(());
+        }
+        self.min_edge_cost_q8 = self.terrain_min;
+        self.actor = Some(actor);
+        self.open = BitMask64::EMPTY;
+        self.war = BitMask64::EMPTY;
+        for (id, _) in s.players().iter() {
+            if s.is_at_war(actor, id) {
+                self.war.insert(id.index());
+            }
+            if id == actor
+                || self.war.contains(id.index())
+                || s.diplomacy().has_open_borders(id, actor)
+            {
+                self.open.insert(id.index());
+            }
+        }
+        let len = self.tiles.len();
+        for z in [&mut self.land_zoc, &mut self.sea_zoc] {
+            if z.len() != len {
+                *z = BitSet::new(len);
+            } else {
+                z.clear();
+            }
+        }
+        self.occupants.clear();
+        self.occupants.resize(len, Occupants::default());
+        let g = s.board().geometry();
+        for (_, u) in s.units().iter() {
+            let i = u.plot.index();
+            if observer.is_some_and(|p| !p.visible.contains(i)) {
+                continue;
+            }
+            let def = r.unit(u.kind);
+            let enemy = self.war.contains(u.owner.index());
+            self.occupants[i].add(def, u.owner == actor, enemy);
+            if !enemy
+                || u.hp <= 0
+                || u.embarked
+                || !(def.flags.exerts_zoc
+                    || modifiers::has_ability(r, s, u, RuleFlag::ExertZoneOfControl))
+            {
+                continue;
+            }
+            let z = match def.domain {
+                Domain::Sea => &mut self.sea_zoc,
+                Domain::Land => &mut self.land_zoc,
+                Domain::Air => continue,
+            };
+            for (dir, n) in g.neighbors_raw(u.plot).into_iter().enumerate() {
+                if n.is_some()
+                    && (self.tiles[i].city() || !self.tiles[n.index()].river((dir + 3) % 6))
+                {
+                    z.insert(n.index());
+                }
+            }
+        }
+        let mut tunnels = false;
+        for &p in &self.sources {
+            let site = self.sites[p.index()];
+            tunnels |= site.tunnel;
+            if !site.owner.is_some_and(|id| self.war.contains(id.index())) {
+                continue;
+            }
+            for z in [&mut self.land_zoc, &mut self.sea_zoc] {
+                if site.tile {
+                    z.insert(p.index());
+                }
+                if site.adjacent {
+                    for n in g.neighbors_raw(p) {
+                        if n.is_some() {
+                            z.insert(n.index());
+                        }
+                    }
+                }
+            }
+        }
+        if tunnels {
+            self.connect_tunnels(g, &s.players().get(actor)?.discovered);
+        } else {
+            self.portals.clear();
+        }
+        Some(())
+    }
+
+    fn connect_tunnels(&mut self, g: &HexGeometry, discovered: &BitSet) {
+        let mut seen = std::mem::take(&mut self.seen);
+        if seen.len() != self.tiles.len() {
+            seen = BitSet::new(self.tiles.len());
+        } else {
+            seen.clear();
+        }
+        self.portals.resize_with(self.tiles.len(), Vec::new);
+        for exits in &mut self.portals {
+            exits.clear();
+        }
+        let mut entrances = std::mem::take(&mut self.entrances);
+        for &start in &self.sources {
+            if !self.sites[start.index()].tunnel || !seen.insert(start.index()) {
+                continue;
+            }
+            self.pending.push(start);
+            entrances.clear();
+            while let Some(p) = self.pending.pop() {
+                let site = self.sites[p.index()];
+                let entrance = site.tunnel && self.allowed(p);
+                for n in g.neighbors_raw(p) {
+                    if n.is_none() {
+                        continue;
+                    }
+                    if self.tiles[n.index()].mountain() && seen.insert(n.index()) {
+                        self.pending.push(n);
+                    }
+                    if entrance && !self.tiles[n.index()].mountain() {
+                        entrances.push(n);
+                    }
+                }
+            }
+            entrances.sort_unstable();
+            entrances.dedup();
+            for &p in &entrances {
+                for &n in &entrances {
+                    if n != p
+                        && self.tiles[n.index()].tunnel_exit()
+                        && self.allowed(n)
+                        && discovered.contains(n.index())
+                    {
+                        self.portals[p.index()].push(n);
+                    }
+                }
+            }
+        }
+        self.entrances = entrances;
+        self.seen = seen;
+        if self.portals.iter().any(|v| !v.is_empty()) {
+            self.min_edge_cost_q8 = 0;
+        }
+    }
+    fn allowed(&self, p: PlotId) -> bool {
+        self.sites[p.index()]
+            .owner
+            .is_none_or(|id| self.open.contains(id.index()))
+    }
+    pub(super) fn embarked(&self, p: PlotId) -> bool {
+        !self.tiles[p.index()].land()
+    }
+    pub(super) fn friendly(&self, p: PlotId) -> bool {
+        self.sites[p.index()].owner == self.actor
+    }
+    pub(super) fn connected(&self, profile: &UnitMoveProfile, from: PlotId, to: PlotId) -> bool {
+        let components = match profile.lead.domain {
+            Domain::Air => return false,
+            Domain::Sea => &self.sea,
+            Domain::Land if profile.lead.can_embark || self.min_edge_cost_q8 == 0 => {
+                return !self.tiles[to.index()].blocked();
+            }
+            Domain::Land => &self.land,
+        };
+        let start = components[from.index()];
+        // A unit stranded by a pillaged canal may still leave that tile.
+        start == 0 || start == components[to.index()]
+    }
+    pub(super) fn conflict(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
+        self.occupants[p.index()].conflict(profile.formations)
+    }
+    pub(super) fn portals(&self, p: PlotId) -> &[PlotId] {
+        self.portals.get(p.index()).map_or(&[], Vec::as_slice)
+    }
+    #[inline]
+    pub(super) fn step(
+        &self,
+        profile: &UnitMoveProfile,
+        from: PlotId,
+        to: PlotId,
+        dir: usize,
+        embarked: bool,
+    ) -> Option<StepCost> {
+        let i = to.index();
+        let tile = self.tiles[i];
+        let occupants = self.occupants[i];
+        let enemy_city = tile.city()
+            && self.sites[i]
+                .owner
+                .is_some_and(|id| self.war.contains(id.index()));
+        let mut step = if dir == 6 {
+            if embarked
+                || profile.lead.domain != Domain::Land
+                || enemy_city
+                || occupants.blocks_tunnel(profile.formations)
+            {
+                return None;
+            }
+            StepCost {
+                cost: Mp::from_whole(2),
+                next_embarked: false,
+                triggers_zoc: false,
+            }
+        } else {
+            let edge = Edge {
+                from: self.tiles[from.index()],
+                to: tile,
+                dir,
+                closed: !self.allowed(to),
+                enemy_city,
+                occupants,
+            };
+            profile.step(edge, embarked)?
+        };
+        let sea = step.next_embarked || profile.lead.domain == Domain::Sea;
+        step.triggers_zoc = profile.zoc
+            && if sea {
+                self.sea_zoc.contains(i)
+            } else {
+                self.land_zoc.contains(i)
+            };
+        Some(step)
+    }
+}

@@ -198,6 +198,7 @@ pub fn evaluate_unit_strength(
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
     let eval_ctx = EvalContext {
+        friendly_territory: None,
         player: unit.owner,
         city: state.board().city_owner(unit.plot),
         unit: Some(unit_id),

@@ -7,9 +7,12 @@ use c6_core::{
 use c6_rules::{Feature, Terrain};
 use serde::{Deserialize, Serialize};
 
-/// Compact 12-byte remembered plot snapshot per player (flat array indexed by `PlotId`).
+/// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedPlot {
+    /// Last seen river and cliff masks (six bits each), then district status.
+    #[serde(default)]
+    pub navigation: u16,
     pub terrain: Terrain,
     pub feature: Feature,
     pub hills: bool,
@@ -23,6 +26,12 @@ pub struct RememberedPlot {
 }
 
 impl RememberedPlot {
+    pub const DISTRICT_ACTIVE: u16 = 1 << 12;
+
+    pub fn edge_masks(self) -> (u8, u8) {
+        ((self.navigation & 63) as u8, ((self.navigation >> 6) & 63) as u8)
+    }
+
     pub const NONE_OWNER: u8 = u8::MAX;
 
     #[inline]
@@ -169,6 +178,11 @@ impl Board {
     #[inline]
     pub fn route(&self, plot: PlotId) -> RouteTier {
         self.route[plot.index()]
+    }
+
+    #[inline]
+    pub fn edge_masks(&self, plot: PlotId) -> (u8, u8) {
+        (self.river_mask[plot.index()], self.cliff_mask[plot.index()])
     }
 
     #[inline]

@@ -6,18 +6,10 @@
 
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-
-/// Reusable generation-stamped buffers for zero-allocation pathfinding and reach queries.
+/// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
 pub struct SearchScratch {
-    pub stamp: Vec<u32>,
-    pub current_stamp: u32,
-    pub g_cost: Vec<u32>,
-    pub exit_cost: Vec<c6_core::MovementPoints>,
-    pub parent: Vec<PlotId>,
-    pub heap: BinaryHeap<Reverse<(u32, u32, PlotId)>>,
+    pub(crate) paths: crate::movement::search::PathScratch,
     pub sight_buf: BitSet,
     pub contacts: Vec<(PlayerId, PlayerId)>,
 }
@@ -25,38 +17,17 @@ pub struct SearchScratch {
 impl SearchScratch {
     pub fn new(plot_count: usize) -> Self {
         Self {
-            stamp: vec![0; plot_count],
-            current_stamp: 0,
-            g_cost: vec![u32::MAX; plot_count],
-            exit_cost: vec![c6_core::MovementPoints::ZERO; plot_count],
-            parent: vec![PlotId::NONE; plot_count],
-            heap: BinaryHeap::with_capacity(256),
+            paths: Default::default(),
             sight_buf: BitSet::new(plot_count),
             contacts: Vec::with_capacity(8),
         }
-    }
-
-    #[inline]
-    pub fn reset_search(&mut self, plot_count: usize) -> u32 {
-        if self.stamp.len() != plot_count {
-            self.stamp.resize(plot_count, 0);
-            self.g_cost.resize(plot_count, u32::MAX);
-            self.exit_cost.resize(plot_count,c6_core::MovementPoints::ZERO);
-            self.parent.resize(plot_count, PlotId::NONE);
-        }
-        self.current_stamp = self.current_stamp.wrapping_add(1);
-        if self.current_stamp == 0 {
-            self.stamp.fill(0);
-            self.current_stamp = 1;
-        }
-        self.heap.clear();
-        self.current_stamp
     }
 }
 
 /// Non-serializable derived indexes owned by `Simulator`.
 #[derive(Clone, Debug)]
 pub struct SimRuntime {
+    pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
     /// are rebuilt lazily after snapshot loading or a structural change.
@@ -75,6 +46,7 @@ impl SimRuntime {
         let plot_count = state.board().plot_count();
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
+            nav: Default::default(),
             plot_count,
             sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
@@ -135,11 +107,8 @@ impl SimRuntime {
     /// Incrementally synchronize derived spatial indexes from `WorldMut`'s `DeltaLog`.
     /// Idempotent: advances `deltas`'s spatial cursor so each delta is applied exactly once.
     pub fn sync_spatial(&mut self, state: &GameState, deltas: &mut DeltaLog) {
-        if !deltas.dirty().has(DirtyMask::SPATIAL) {
-            let _ = deltas.take_unsynced_spatial();
-            return;
-        }
         for &delta in deltas.take_unsynced_spatial() {
+            self.nav.invalidate(&delta);
             match delta {
                 Delta::FullRebuild => {
                     *self = Self::rebuild(state);

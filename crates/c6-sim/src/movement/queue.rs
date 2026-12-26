@@ -1,0 +1,119 @@
+//! Reusable open sets. Entries reference immutable search labels, so a later
+//! improvement cannot alter a previously recorded path.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Heap(Vec<(u64, u32)>);
+
+impl Heap {
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+    pub fn push(&mut self, key: u64, id: u32) {
+        // Prefer the most recently generated equal estimate (continue down
+        // a straight route instead of flooding the entire shortest-path disk).
+        let item = (key, !id);
+        let mut i = self.0.len();
+        self.0.push(item);
+        while i > 0 {
+            let parent = (i - 1) / 4;
+            if self.0[parent] <= item {
+                break;
+            }
+            self.0[i] = self.0[parent];
+            i = parent;
+        }
+        self.0[i] = item;
+    }
+    pub fn pop(&mut self) -> Option<u32> {
+        let id = !self.0.first()?.1;
+        let last = self.0.pop()?;
+        if !self.0.is_empty() {
+            let mut i = 0;
+            while 4 * i + 1 < self.0.len() {
+                let first = 4 * i + 1;
+                let mut best = first;
+                for child in first + 1..(first + 4).min(self.0.len()) {
+                    if self.0[child] < self.0[best] {
+                        best = child;
+                    }
+                }
+                if last <= self.0[best] {
+                    break;
+                }
+                self.0[i] = self.0[best];
+                i = best;
+            }
+            self.0[i] = last;
+        }
+        Some(id)
+    }
+}
+
+/// Bounded Dial queue with a bit per nonempty Q8 bucket. No rounding to
+/// quarter points, even for an arbitrary remaining MP or embark exit charge.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Dial {
+    buckets: Vec<Vec<u32>>,
+    words: Vec<u64>,
+    cursor: usize,
+}
+impl Dial {
+    pub fn reset(&mut self, count: usize) {
+        // Early-stopped queries may leave live buckets.
+        while self.pop().is_some() {}
+        if self.buckets.len() < count {
+            self.buckets.resize_with(count, Vec::new);
+            self.words.resize(count.div_ceil(64), 0);
+        }
+        self.cursor = 0;
+    }
+    pub fn push(&mut self, cost: usize, id: u32) {
+        self.buckets[cost].push(id);
+        let word = cost >> 6;
+        self.words[word] |= 1 << (cost & 63);
+        self.cursor = self.cursor.min(word);
+    }
+    pub fn pop(&mut self) -> Option<u32> {
+        while self.cursor < self.words.len() {
+            let word = &mut self.words[self.cursor];
+            if *word != 0 {
+                let i = (self.cursor << 6) + word.trailing_zeros() as usize;
+                let bucket = &mut self.buckets[i];
+                let id = bucket.pop();
+                if bucket.is_empty() {
+                    *word &= *word - 1;
+                }
+                return id;
+            }
+            self.cursor += 1;
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn queues_match_sorted_integer_keys() {
+        let mut heap = Heap::default();
+        let mut dial = Dial::default();
+        dial.reset(1025);
+        let mut keys = Vec::new();
+        for id in 0..4096u32 {
+            let k = id.wrapping_mul(0x9e3779b9) % 1025;
+            heap.push(k as u64, id);
+            dial.push(k as usize, id);
+            keys.push((k, !id));
+        }
+        keys.sort_unstable();
+        for (_, id) in keys {
+            assert_eq!(heap.pop(), Some(!id));
+            assert_eq!(dial.pop(), Some(!id));
+        }
+        assert_eq!(heap.pop(), None);
+        assert_eq!(dial.pop(), None);
+        dial.push(1024, 1);
+        dial.reset(4);
+        assert_eq!(dial.pop(), None);
+    }
+}

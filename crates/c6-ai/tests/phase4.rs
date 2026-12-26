@@ -956,3 +956,6 @@ mod leaders;
 
 #[path = "phase4/wonders.rs"]
 mod wonders;
+
+#[path = "phase4/navigation.rs"]
+mod navigation;

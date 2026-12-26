@@ -1,219 +1,456 @@
-//! Single generic pathfinder & reachability engine backed by `SimRuntime::scratch`.
-//! Generation-stamped arrays give O(1) reset between searches with zero heap
-//! allocations and zero `thread_local!` state.
-
-use crate::movement::evaluate_step;
-use crate::runtime::SimRuntime;
-use c6_core::{EntityId, MovementPoints, PlotId, UnitId};
+//! Turn-aware A* and bounded tactical reach on the same directed edges.
+use super::{
+    NavView,
+    navigation::Navigation,
+    profile::UnitMoveProfile,
+    queue::{Dial, Heap},
+};
+use crate::SimRuntime;
+use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::GameState;
-use std::cmp::Reverse;
 
-/// Computes all plots reachable by `unit_id` within its remaining movement this turn.
-/// Returns `(plot, remaining_mp_after_arrival)` excluding the unit's starting plot.
-pub fn reachable_plots(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &mut SimRuntime,
-    unit_id: UnitId,
-) -> Vec<(PlotId, MovementPoints)> {
-    let Some(unit) = state.units().get(unit_id) else {
-        return Vec::new();
-    };
-    if unit.movement.is_zero() {
-        return Vec::new();
-    }
-    let plot_count = state.board().plot_count();
-    let max_q8 = unit.movement.q8();
-    let unmoved_allowance = if !unit.has_moved {
-        unit.movement_start
-    } else {
-        MovementPoints::MAX
-    };
-    let start = unit.plot;
-    let start_embarked = unit.embarked;
-    let def = rules.unit(unit.kind);
+const NONE: u32 = u32::MAX;
 
-    let stamp = runtime.scratch.reset_search(plot_count);
-    runtime.scratch.stamp[start.index()] = stamp;
-    runtime.scratch.g_cost[start.index()] = 0;
-    runtime.scratch.exit_cost[start.index()] = unit.exit_cost;
-    runtime.scratch.heap.push(Reverse((0, 0, start)));
-
-    let mut out = Vec::with_capacity(16);
-
-    while let Some(Reverse((spent, _, cur))) = runtime.scratch.heap.pop() {
-        if spent > runtime.scratch.g_cost[cur.index()] {
-            continue;
-        }
-        let rem = MovementPoints::from_q8(max_q8.saturating_sub(spent));
-        if cur != start {
-            // Only emit plots where the unit can legally end (no friendly formation stack).
-            let conflict = crate::movement::has_friendly_formation_conflict(
-                rules,
-                state,
-                runtime,
-                unit.owner,
-                def.formation,
-                cur,
-                Some(unit_id),
-            );
-            if !conflict {
-                out.push((cur, rem));
-            }
-        }
-        if rem.is_zero() {
-            continue;
-        }
-        let cur_embarked = if cur == start {
-            start_embarked
-        } else {
-            state.board().terrain(cur).is_water()
-                && def.domain == c6_rules::Domain::Land
-                && !super::infrastructure::bridge(rules, state, cur)
-        };
-        let neighbors = state.board().geometry().neighbors_raw(cur);
-        for n in neighbors {
-            let Some(next) = n.into_option() else {
-                continue;
-            };
-            let Ok(mut step) = evaluate_step(
-                rules,
-                state,
-                runtime,
-                unit_id,
-                cur,
-                next,
-                cur_embarked,
-                true,
-            ) else {
-                continue;
-            };
-            step.cost = step.cost + runtime.scratch.exit_cost[cur.index()];
-            let allowed = if cur == start {
-                rem.can_enter(step.cost, unmoved_allowance)
-            } else {
-                step.cost <= rem
-            };
-            if !allowed {
-                continue;
-            }
-            let next_spent = if step.triggers_zoc || step.cost >= rem {
-                max_q8
-            } else {
-                spent + step.cost.q8()
-            };
-            let ni = next.index();
-            if runtime.scratch.stamp[ni] != stamp || next_spent < runtime.scratch.g_cost[ni] {
-                runtime.scratch.stamp[ni] = stamp;
-                runtime.scratch.g_cost[ni] = next_spent;
-                runtime.scratch.exit_cost[ni] =
-                    super::transition_exit(rules, state, unit, cur_embarked, step, rem);
-                runtime.scratch.parent[ni] = cur;
-                runtime.scratch.heap.push(Reverse((next_spent, 0, next)));
-            }
-        }
-    }
-    out
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Arrival {
+    pub plot: PlotId,
+    /// Zero is the current activation, one is the next activation.
+    pub turn: u32,
+    pub remaining: Mp,
+    pub exit_cost: Mp,
+    pub embarked: bool,
+    pub tunnel: bool,
+    pub can_stop: bool,
 }
 
-/// Multi-turn A* shortest path from `unit_id`'s current plot to `goal`.
-/// Respects fog-of-war discovery if `discovered_only` is true.
-/// Returns the ordered sequence of plots to step onto (excluding start, including goal).
-pub fn find_path(
-    rules: &CompiledRules,
+#[derive(Clone, Copy, Debug)]
+struct Label {
+    at: Arrival,
+    parent: u32,
+    prior: u32,
+    stale: bool,
+}
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PathScratch {
+    generation: u32,
+    heads: Vec<(u32, u32)>,
+    emitted: Vec<u32>,
+    labels: Vec<Label>,
+    heap: Heap,
+    dial: Dial,
+    stride: usize,
+    results: Vec<Arrival>,
+}
+impl PathScratch {
+    fn reset(&mut self, n: usize, bound: Option<u32>, maximum: Mp) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            self.heads.fill((0, 0));
+            self.emitted.fill(0);
+            self.generation = 1;
+        }
+        self.heads.resize(n * 2, (0, 0));
+        self.emitted.resize(n, 0);
+        self.labels.clear();
+        self.results.clear();
+        self.heap.clear();
+        // Very large custom MP pools use the heap instead of a huge sparse array.
+        self.stride = 0;
+        if let Some(turns) = bound
+            && maximum.q8() <= 16384
+        {
+            self.stride = maximum.q8() as usize + 1;
+            self.dial.reset(self.stride * turns as usize);
+        }
+    }
+    fn pop(&mut self) -> Option<u32> {
+        if self.stride != 0 {
+            self.dial.pop()
+        } else {
+            self.heap.pop()
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
+        let slot = &mut self.heads[at.plot.index() * 2 + at.embarked as usize];
+        let prior = if slot.0 == self.generation {
+            slot.1
+        } else {
+            NONE
+        };
+        let mut cur = prior;
+        // An earlier legal stop can wait and depart with its local allowance.
+        // A transit-only stack cannot. Keep incomparable labels, including
+        // different exit charges, until their continuations are dominated.
+        while cur != NONE {
+            let old = &mut self.labels[cur as usize];
+            if !old.stale {
+                if q.dominates(old.at, at) {
+                    return;
+                }
+                if q.dominates(at, old.at) {
+                    old.stale = true;
+                }
+            }
+            cur = old.prior;
+        }
+        let id = self.labels.len() as u32;
+        *slot = (self.generation, id);
+        self.labels.push(Label {
+            at,
+            parent,
+            prior,
+            stale: false,
+        });
+        if self.stride != 0 {
+            self.dial.push(
+                (at.turn as usize + 1) * self.stride - 1 - at.remaining.q8() as usize,
+                id,
+            );
+        } else {
+            self.heap.push(q.priority(at), id);
+        }
+    }
+
+    fn path(&mut self, mut id: u32) {
+        self.results.clear();
+        while self.labels[id as usize].parent != NONE {
+            let label = self.labels[id as usize];
+            self.results.push(label.at);
+            id = label.parent;
+        }
+        self.results.reverse();
+    }
+}
+
+struct Query<'a> {
+    nav: &'a Navigation,
+    geom: &'a HexGeometry,
+    profile: UnitMoveProfile,
+    goal: Option<PlotId>,
+    bound: Option<u32>,
+    max_mp: u32,
+    min_edge: u32,
+    fresh: bool,
+    pack_tie: bool,
+}
+
+impl Query<'_> {
+    #[inline]
+    fn refill(&self, a: Arrival) -> Mp {
+        self.profile
+            .allowance(self.nav.friendly(a.plot), a.embarked)
+    }
+
+    #[inline]
+    fn dominates(&self, a: Arrival, b: Arrival) -> bool {
+        if a.turn > b.turn {
+            return false;
+        }
+        if a.turn < b.turn && a.can_stop && self.refill(a) >= b.remaining {
+            return true;
+        }
+        a.remaining >= b.remaining && a.exit_cost <= b.exit_cost
+    }
+
+    fn priority(&self, a: Arrival) -> u64 {
+        // Optimistically spend the distance lower bound using the largest
+        // possible future refill. A fresh minimum move still spends >= min_edge.
+        let distance = self.goal.map_or(0, |g| self.geom.distance(a.plot, g));
+        let h = distance.saturating_mul(self.min_edge);
+        let left = a.remaining.q8();
+        let (turn, remaining) = if h <= left {
+            (a.turn, left - h)
+        } else {
+            let need = h - left;
+            let turns = need.div_ceil(self.max_mp);
+            (
+                a.turn.saturating_add(turns),
+                turns.wrapping_mul(self.max_mp).wrapping_sub(need),
+            )
+        };
+        // At equal total estimate, larger h means smaller known cost.
+        // Preserve all 32 Q8 bits for oversized custom movement pools.
+        if self.pack_tie {
+            let known_order = if self.min_edge == 0 {
+                0
+            } else {
+                !(distance.min(u16::MAX as u32) as u16)
+            };
+            ((turn as u64) << 32) | (((!remaining as u16) as u64) << 16) | known_order as u64
+        } else {
+            ((turn as u64) << 32) | (!remaining as u64)
+        }
+    }
+
+    #[inline]
+    fn expand<const SINGLE: bool>(
+        &self,
+        s: &mut PathScratch,
+        id: u32,
+        label: Label,
+        to: PlotId,
+        dir: usize,
+    ) {
+        let a = label.at;
+        // Every arrival has a fixed surface on this tile. Skip backward
+        // edges before decoding terrain if even a minimum step cannot improve
+        // the existing exit-free arrival, now or after a refill.
+        let slot = s.heads[to.index() * 2
+            + (self.profile.lead.domain == c6_rules::Domain::Land && self.nav.embarked(to))
+                as usize];
+        if slot.0 == s.generation {
+            let best = s.labels[slot.1 as usize].at;
+            let cheapest = Mp::from_q8(self.min_edge);
+            if best.turn <= a.turn
+                && best.exit_cost.is_zero()
+                && best.remaining >= a.remaining - cheapest
+                && (SINGLE || best.can_stop && self.refill(best) >= self.refill(a) - cheapest)
+            {
+                return;
+            }
+        }
+        let tunnel = dir == 6;
+        let can_stop = !self.nav.conflict(&self.profile, to);
+        if !can_stop && self.goal == Some(to) {
+            return;
+        }
+        let Some(step) = self.nav.step(&self.profile, a.plot, to, dir, a.embarked) else {
+            return;
+        };
+        let full = label.parent == NONE && self.fresh;
+        let cost = step.cost + a.exit_cost;
+        let now = !a.remaining.is_zero() && (a.remaining >= cost || full && !tunnel);
+        let allowance = self
+            .profile
+            .allowance(self.nav.friendly(a.plot), step.next_embarked);
+        let arrive = |turn: u32, mp: Mp, cost: Mp| {
+            let remaining = if step.triggers_zoc {
+                Mp::ZERO
+            } else {
+                mp - cost
+            };
+            let exit_cost = if !remaining.is_zero() && a.embarked != step.next_embarked {
+                mp - allowance
+            } else {
+                Mp::ZERO
+            };
+            Arrival {
+                plot: to,
+                turn,
+                remaining,
+                exit_cost,
+                embarked: step.next_embarked,
+                tunnel,
+                can_stop,
+            }
+        };
+        if now {
+            let next = arrive(a.turn, a.remaining, cost);
+            if can_stop || next.remaining > next.exit_cost {
+                s.insert(self, next, id);
+            }
+        }
+        if SINGLE || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+            return;
+        }
+        let refill = self.refill(a);
+        if refill.is_zero() || tunnel && refill < step.cost {
+            return;
+        }
+        // A voluntary wait can be essential before a friendly stack, or if
+        // crossing to a slower domain would otherwise waste a larger refill.
+        if now
+            && can_stop
+            && refill - step.cost
+                <= self
+                    .profile
+                    .allowance(self.nav.friendly(to), step.next_embarked)
+        {
+            return;
+        }
+        let next = arrive(a.turn + 1, refill, step.cost);
+        if can_stop || next.remaining > next.exit_cost {
+            s.insert(self, next, id);
+        }
+    }
+}
+
+fn run<const SINGLE: bool>(
+    r: &CompiledRules,
     state: &GameState,
-    runtime: &mut SimRuntime,
-    unit_id: UnitId,
+    rt: &mut SimRuntime,
+    unit: UnitId,
+    view: NavView,
+    goal: Option<PlotId>,
+    bound: Option<u32>,
+    limit: usize,
+) -> bool {
+    let Some(u) = state.units().get(unit) else {
+        return false;
+    };
+    let start = u.plot;
+    let geom = state.board().geometry();
+    if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
+        return false;
+    }
+    let Some(profile) = UnitMoveProfile::new(r, state, u) else {
+        return false;
+    };
+    let nav = &mut rt.nav;
+    if nav.prepare(r, state, u.owner, view).is_none() {
+        return false;
+    }
+    if let Some(g) = goal
+        && g != start
+        && (!nav.connected(&profile, start, g) || nav.conflict(&profile, g))
+    {
+        return false;
+    }
+    let mut remaining = u.movement;
+    let mut fresh = !u.has_moved && remaining == u.movement_start;
+    if let Some(other) = u.escort.and_then(|id| state.units().get(id)) {
+        remaining = remaining.min(other.movement);
+        fresh &= !other.has_moved && other.movement == other.movement_start;
+    }
+    let maximum = profile.maximum();
+    let mut min_edge = nav.min_edge_cost_q8;
+    if fresh && !remaining.is_zero() {
+        min_edge = min_edge.min(remaining.q8());
+    }
+    let q = Query {
+        nav,
+        geom,
+        profile,
+        goal,
+        bound,
+        max_mp: maximum.q8().max(1),
+        min_edge,
+        pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
+        fresh,
+    };
+    let s = &mut rt.scratch.paths;
+    s.reset(geom.plot_count(), bound, maximum.max(remaining));
+    s.insert(
+        &q,
+        Arrival {
+            plot: start,
+            turn: 0,
+            remaining,
+            exit_cost: u.exit_cost,
+            embarked: u.embarked,
+            tunnel: false,
+            can_stop: true,
+        },
+        NONE,
+    );
+    let mut expanded = 0usize;
+    while let Some(id) = s.pop() {
+        let label = s.labels[id as usize];
+        if label.stale {
+            continue;
+        }
+        let a = label.at;
+        if goal == Some(a.plot) {
+            s.path(id);
+            return true;
+        }
+        if goal.is_none()
+            && a.can_stop
+            && a.plot != start
+            && s.emitted[a.plot.index()] != s.generation
+        {
+            s.results.push(a);
+            s.emitted[a.plot.index()] = s.generation;
+        }
+        if a.remaining.is_zero() && (SINGLE || bound.is_some_and(|n| a.turn + 1 >= n)) {
+            continue;
+        }
+        if expanded >= limit {
+            return false;
+        }
+        expanded += 1;
+        for (dir, to) in geom.neighbors_raw(a.plot).into_iter().enumerate() {
+            if to.is_some() && to != start {
+                q.expand::<SINGLE>(s, id, label, to, dir);
+            }
+        }
+        for &to in nav.portals(a.plot) {
+            if to != start {
+                q.expand::<SINGLE>(s, id, label, to, 6);
+            }
+        }
+    }
+    goal.is_none()
+}
+
+/// Earliest legal stops within one or two activations, excluding the origin.
+/// The returned slice reuses runtime storage and lives until the next search.
+pub fn tactical_reach<'a>(
+    r: &CompiledRules,
+    state: &GameState,
+    rt: &'a mut SimRuntime,
+    unit: UnitId,
+    view: NavView,
+    turns: u8,
+) -> &'a [Arrival] {
+    let success = match turns {
+        1 => run::<true>(r, state, rt, unit, view, None, Some(1), usize::MAX),
+        2 => run::<false>(r, state, rt, unit, view, None, Some(2), usize::MAX),
+        _ => false,
+    };
+    if !success {
+        return &[];
+    }
+    &rt.scratch.paths.results
+}
+
+pub fn reachable_plots(
+    r: &CompiledRules,
+    state: &GameState,
+    rt: &mut SimRuntime,
+    unit: UnitId,
+) -> Vec<(PlotId, Mp)> {
+    tactical_reach(r, state, rt, unit, NavView::Actual, 1)
+        .iter()
+        .map(|a| (a.plot, a.remaining))
+        .collect()
+}
+
+/// Includes transit-only steps and turn boundaries for validated execution.
+pub fn route<'a>(
+    r: &CompiledRules,
+    state: &GameState,
+    rt: &'a mut SimRuntime,
+    unit: UnitId,
+    goal: PlotId,
+    view: NavView,
+    max_expansions: usize,
+) -> Option<&'a [Arrival]> {
+    run::<false>(r, state, rt, unit, view, Some(goal), None, max_expansions)
+        .then_some(&rt.scratch.paths.results)
+}
+
+pub fn find_path(
+    r: &CompiledRules,
+    state: &GameState,
+    rt: &mut SimRuntime,
+    unit: UnitId,
     goal: PlotId,
     discovered_only: bool,
     max_expansions: usize,
 ) -> Option<Vec<PlotId>> {
-    let unit = state.units().get(unit_id)?;
-    let start = unit.plot;
-    if goal.index() >= state.board().plot_count() {
-        return None;
-    }
-    if start == goal {
-        return Some(Vec::new());
-    }
-    let player = state.players().get(unit.owner)?;
-    if discovered_only && !player.discovered.contains(goal.index()) {
-        return None;
-    }
-    let def = rules.unit(unit.kind);
-    let board = state.board();
-    let geom = board.geometry();
-    let plot_count = board.plot_count();
-
-    let stamp = runtime.scratch.reset_search(plot_count);
-    runtime.scratch.stamp[start.index()] = stamp;
-    runtime.scratch.g_cost[start.index()] = 0;
-    runtime.scratch.exit_cost[start.index()] = unit.exit_cost;
-    runtime.scratch.parent[start.index()] = PlotId::NONE;
-    let h0 = geom.distance(start, goal) * MovementPoints::QUARTER.q8();
-    runtime.scratch.heap.push(Reverse((h0, 0, start)));
-
-    let mut expanded = 0usize;
-    while let Some(Reverse((_, g, cur))) = runtime.scratch.heap.pop() {
-        if g > runtime.scratch.g_cost[cur.index()] {
-            continue;
-        }
-        if cur == goal {
-            let mut path = Vec::new();
-            let mut node = goal;
-            while node != start && node.is_some() {
-                path.push(node);
-                node = runtime.scratch.parent[node.index()];
-            }
-            path.reverse();
-            return Some(path);
-        }
-        expanded += 1;
-        if expanded >= max_expansions {
-            return None;
-        }
-        let cur_embarked = if cur == start {
-            unit.embarked
-        } else {
-            board.terrain(cur).is_water()
-                && def.domain == c6_rules::Domain::Land
-                && !super::infrastructure::bridge(rules, state, cur)
-        };
-        for n in geom.neighbors_raw(cur) {
-            let Some(next) = n.into_option() else {
-                continue;
-            };
-            if discovered_only && !player.discovered.contains(next.index()) {
-                continue;
-            }
-            let allow_pass_through = next != goal;
-            let Ok(mut step) = evaluate_step(
-                rules,
-                state,
-                runtime,
-                unit_id,
-                cur,
-                next,
-                cur_embarked,
-                allow_pass_through,
-            ) else {
-                continue;
-            };
-            step.cost = step.cost + runtime.scratch.exit_cost[cur.index()];
-            let ng = g.saturating_add(step.cost.q8());
-            let ni = next.index();
-            if runtime.scratch.stamp[ni] != stamp || ng < runtime.scratch.g_cost[ni] {
-                runtime.scratch.stamp[ni] = stamp;
-                runtime.scratch.g_cost[ni] = ng;
-                let rem = unit.movement - MovementPoints::from_q8(g);
-                runtime.scratch.exit_cost[ni] =
-                    super::transition_exit(rules, state, unit, cur_embarked, step, rem);
-                runtime.scratch.parent[ni] = cur;
-                let f = ng.saturating_add(geom.distance(next, goal) * MovementPoints::QUARTER.q8());
-                runtime.scratch.heap.push(Reverse((f, ng, next)));
-            }
-        }
-    }
-    None
+    let view = if discovered_only {
+        NavView::Observed(state.units().get(unit)?.owner)
+    } else {
+        NavView::Actual
+    };
+    Some(
+        route(r, state, rt, unit, goal, view, max_expansions)?
+            .iter()
+            .map(|a| a.plot)
+            .collect(),
+    )
 }
