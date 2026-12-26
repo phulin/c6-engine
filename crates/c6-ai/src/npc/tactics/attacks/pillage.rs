@@ -7,11 +7,10 @@ use c6_state::RememberedPlot;
 pub(in crate::npc::tactics) struct FieldOrders {
     approaches: Vec<(UnitId, UnitId)>,
     coastal: Vec<(UnitId, PlotId)>,
-    on_arrival: Option<(UnitId, PlotId, Site)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Site {
+pub(in crate::npc::tactics) enum Site {
     District,
     Improvement,
 }
@@ -23,7 +22,11 @@ enum Objective {
     Improvement,
 }
 
-fn site(v: &PlayerView<'_>, targets: &Targets, p: PlotId) -> Option<Site> {
+pub(in crate::npc::tactics) fn site(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    p: PlotId,
+) -> Option<Site> {
     let tile = v.remembered_plot(p)?;
     if !tile.owner().is_some_and(|owner| v.is_at_war(owner)) {
         return None;
@@ -67,15 +70,6 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&NpcOperation>) -> 
             .is_some_and(|t| t.defender == u.id)
 }
 impl MinorSeat {
-    pub(super) fn after_approach(
-        &mut self,
-        v: &PlayerView<'_>,
-        targets: &Targets,
-    ) -> Option<Command> {
-        let (unit, to, kind) = self.activation.field_orders.on_arrival.take()?;
-        (v.own_unit(unit)?.plot == to && site(v, targets, to) == Some(kind) && v.can_pillage(unit))
-            .then_some(Command::Combat(CombatOrder::Pillage { unit }))
-    }
     pub(super) fn loot(
         &mut self,
         v: &PlayerView<'_>,
@@ -180,9 +174,17 @@ impl MinorSeat {
                     continue;
                 };
                 if order == Objective::Coastal {
-                    self.activation.coastal_follow_up = Some((unit, p));
+                    self.activation.queue(PendingStep::CoastalRaid {
+                        unit,
+                        from: to,
+                        plot: p,
+                    });
                 } else {
-                    self.activation.field_orders.on_arrival = Some((unit, p, kind));
+                    self.activation.queue(PendingStep::Pillage {
+                        unit,
+                        plot: p,
+                        site: kind,
+                    });
                 }
                 cmd
             } else if order == Objective::Coastal {

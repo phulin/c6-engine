@@ -3,7 +3,8 @@
 mod assault;
 mod occupation;
 mod pillage;
-pub(super) use pillage::FieldOrders;
+pub(super) use occupation::act;
+pub(super) use pillage::{FieldOrders, Site as PillageSite, site};
 mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
@@ -326,14 +327,6 @@ impl MinorSeat {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
-        if let Some(cmd) = self.after_approach(v, targets) {
-            return Some(cmd);
-        }
-        if let Some((id, target)) = self.activation.occupation.take()
-            && let Some(cmd) = occupation::act(v, targets, id, target)
-        {
-            return Some(cmd);
-        }
         if let Some(cmd) =
             self.activation
                 .volley

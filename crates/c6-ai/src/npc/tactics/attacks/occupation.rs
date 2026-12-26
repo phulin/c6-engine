@@ -36,7 +36,7 @@ fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) 
             == 1
 }
 
-pub(super) fn act(
+pub(in crate::npc::tactics) fn act(
     v: &PlayerView<'_>,
     targets: &Targets,
     unit: UnitId,
@@ -162,7 +162,11 @@ impl MinorSeat {
             if let Some((delayed, id, cmd)) = best {
                 self.activation.done.push(id);
                 if !delayed && matches!(cmd, Command::Movement(_)) {
-                    self.activation.occupation = Some((id, e.id));
+                    self.activation.queue(PendingStep::Occupy {
+                        unit: id,
+                        plot: e.plot,
+                        target: e.id,
+                    });
                 }
                 return Some(cmd);
             }

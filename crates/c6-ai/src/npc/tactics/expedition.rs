@@ -245,20 +245,6 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if let Some((unit, to)) = self.activation.scout_shelter.take()
-            && let Some(u) = v.own_unit(unit)
-            && u.plot == to
-            && !u.movement.is_zero()
-        {
-            let def = v.rules().unit(u.kind);
-            return Some(Command::Movement(
-                if def.is_combat() && def.domain == Domain::Land {
-                    MovementOrder::FortifyUnit { unit }
-                } else {
-                    MovementOrder::SkipUnit { unit }
-                },
-            ));
-        }
         let mut reporters = v
             .own_tribes()
             .filter_map(|(id, t)| {
@@ -286,7 +272,8 @@ impl MinorSeat {
         let (unit, to, cmd) = result?;
         self.activation.replan();
         self.activation.done.push(unit);
-        self.activation.scout_shelter = Some((unit, to));
+        self.activation
+            .queue(PendingStep::ScoutShelter { unit, to });
         Some(cmd)
     }
 }

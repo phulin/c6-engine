@@ -9,8 +9,10 @@ pub use captives::Captive;
 mod expedition;
 mod exploration;
 mod operations;
+mod pending;
 mod protection;
 mod rampage;
+use pending::PendingStep;
 pub(super) mod routes;
 pub(crate) mod workers;
 use super::{Contracts, MinorSeat, NpcOperation::*};
@@ -37,14 +39,10 @@ pub struct Activation {
     done: Vec<UnitId>,
     sheltered: Vec<PlotId>,
     rampage_complete: bool,
-    follow_up: Option<(UnitId, PlotId, AttackMode)>,
-    occupation: Option<(UnitId, UnitId)>,
     volley: attacks::Volley,
     exploration: exploration::Exploration,
-    coastal_follow_up: Option<(UnitId, PlotId)>,
-    scout_shelter: Option<(UnitId, PlotId)>,
-    retreat: Option<(UnitId, PlotId)>,
     field_orders: attacks::FieldOrders,
+    pending: Option<PendingStep>,
 }
 
 impl Activation {
@@ -169,11 +167,6 @@ impl MinorSeat {
         {
             return command;
         }
-        if let Some((unit, plot)) = self.activation.coastal_follow_up.take()
-            && v.iter_coastal_raid_targets(unit).any(|p| p == plot)
-        {
-            return Command::Combat(CombatOrder::CoastalRaid { unit, plot });
-        }
         if let Some(command) = self.choose_action(v, targets, scratch) {
             return command;
         }
@@ -213,16 +206,8 @@ impl MinorSeat {
                         destination: to,
                     });
                 }
-                if v.distance(from, to) == 1 {
-                    if v.can_step(unit, to) {
-                        return Command::Movement(MovementOrder::MoveUnit { unit, to });
-                    }
-                } else {
-                    // Legacy snapshots did not store the transit path.
-                    return Command::Movement(MovementOrder::MoveTo {
-                        unit,
-                        destination: to,
-                    });
+                if v.distance(from, to) == 1 && v.can_step(unit, to) {
+                    return Command::Movement(MovementOrder::MoveUnit { unit, to });
                 }
             }
             if !self.explore(v, scratch, targets) {

@@ -65,13 +65,6 @@ fn endangered(
 }
 
 impl MinorSeat {
-    pub(in crate::npc) fn finish_retreat(&mut self, v: &PlayerView<'_>) -> Option<Command> {
-        let (unit, to) = self.activation.retreat.take()?;
-        let u = v.own_unit(unit)?;
-        (u.plot == to && !u.movement.is_zero())
-            .then_some(Command::Movement(MovementOrder::SkipUnit { unit }))
-    }
-
     pub(super) fn evacuate(
         &mut self,
         v: &PlayerView<'_>,
@@ -102,7 +95,7 @@ impl MinorSeat {
             // neighbors. Recompute against the post-move board next step.
             self.activation.replan();
             self.activation.done.push(id);
-            self.activation.retreat = Some((id, to));
+            self.activation.queue(PendingStep::Retreat { unit: id, to });
             return Some(cmd);
         }
         None

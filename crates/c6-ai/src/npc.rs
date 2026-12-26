@@ -144,6 +144,12 @@ impl NpcDriver {
             });
         }
         let kind = view.player().kind;
+        let seat = self.state.seat_mut(view.actor());
+        if seat.activation.turn == Some(view.turn())
+            && let Some(cmd) = seat.activation.next_pending(view, &mut self.targets)
+        {
+            return cmd;
+        }
         // 1. City-States: found initial city immediately if they have a Settler.
         if kind == PlayerKind::CityState {
             for (uid, u) in view.owned_units() {
@@ -155,7 +161,6 @@ impl NpcDriver {
                 }
             }
         }
-        let seat = self.state.seat_mut(view.actor());
         if seat.activation.turn != Some(view.turn()) {
             seat.activation = Activation::new(view.turn());
             seat.plan(view);

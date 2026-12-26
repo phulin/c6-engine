@@ -115,7 +115,11 @@ impl MinorSeat {
                     if !v.can_step(unit, to) {
                         continue;
                     }
-                    self.activation.coastal_follow_up = Some((unit, plot));
+                    self.activation.queue(PendingStep::CoastalRaid {
+                        unit,
+                        from: to,
+                        plot,
+                    });
                     return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
                 }
                 self.activation.done.push(unit);

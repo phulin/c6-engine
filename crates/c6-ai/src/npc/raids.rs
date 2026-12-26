@@ -141,9 +141,6 @@ impl MinorSeat {
         if changed {
             self.activation.replan();
         }
-        if let Some(cmd) = self.finish_retreat(v) {
-            return Some(cmd);
-        }
         if let Some(cmd) = self.protect_report(v, scratch) {
             return Some(cmd);
         }

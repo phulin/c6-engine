@@ -17,7 +17,7 @@ enum Objective {
     Occupy(UnitId),
 }
 
-fn act_on_tile(
+pub(super) fn act_on_tile(
     v: &PlayerView<'_>,
     targets: &Targets,
     unit: UnitId,
@@ -44,6 +44,23 @@ fn act_on_tile(
     }
 }
 
+pub(super) fn attack(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    u: &Unit,
+    mode: AttackMode,
+    plot: PlotId,
+) -> Option<Command> {
+    let owner = enemy(v, u)?;
+    (objective(v, targets, owner, plot) == Some(Objective::Attack)
+        && v.can_attack(u.id, mode, plot))
+    .then_some(Command::Combat(CombatOrder::Attack {
+        attacker: u.id,
+        mode,
+        plot,
+    }))
+}
+
 impl MinorSeat {
     pub(super) fn rampage(
         &mut self,
@@ -51,24 +68,6 @@ impl MinorSeat {
         targets: &Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if let Some((unit, target)) = self.activation.occupation.take()
-            && let Some(command) = act_on_tile(v, targets, unit, target)
-        {
-            return Some(command);
-        }
-        // Re-resolve the defender after moving. Visibility and the attacking
-        // unit may have changed before this command, including on restore.
-        if let Some((attacker, plot, mode)) = self.activation.follow_up.take()
-            && let Some(owner) = v.own_unit(attacker).and_then(|u| enemy(v, u))
-            && objective(v, targets, owner, plot) == Some(Objective::Attack)
-            && v.can_attack(attacker, mode, plot)
-        {
-            return Some(Command::Combat(CombatOrder::Attack {
-                attacker,
-                mode,
-                plot,
-            }));
-        }
         let mut queries = None;
         let mut command = None;
         for (id, u) in v.owned_units() {
@@ -95,8 +94,13 @@ impl MinorSeat {
                 }));
             } else if goal == Objective::Attack {
                 command = advance(&mut self.routes, v, q, u, mode, range, plot);
-                if command.is_some() {
-                    self.activation.follow_up = Some((id, plot, mode));
+                if let Some(from) = command.as_ref().and_then(PendingStep::destination) {
+                    self.activation.queue(PendingStep::RampageAttack {
+                        unit: id,
+                        from,
+                        plot,
+                        mode,
+                    });
                 }
             } else if plot == u.plot {
                 if let Objective::Occupy(target) = goal {
@@ -114,7 +118,11 @@ impl MinorSeat {
                     if command.is_some()
                         && let Objective::Occupy(target) = goal
                     {
-                        self.activation.occupation = Some((id, target));
+                        self.activation.queue(PendingStep::RampageOccupy {
+                            unit: id,
+                            plot,
+                            target,
+                        });
                     }
                 }
             }

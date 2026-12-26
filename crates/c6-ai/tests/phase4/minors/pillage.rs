@@ -41,6 +41,25 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) })
     );
     sim.execute(C, cmd).unwrap();
+    // A forced relocation can leave the same target legal from another
+    // origin. The saved continuation belongs to the original approach.
+    let mut displaced = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = displaced.world_mut(&mut log);
+    w.set_terrain(plot(8), Terrain::Coast, false);
+    w.move_unit(unit, plot(8));
+    let displaced = Simulator::from_snapshot(displaced);
+    assert!(
+        PlayerView::from_simulator(&displaced, C)
+            .unwrap()
+            .iter_coastal_raid_targets(unit)
+            .any(|p| p == plot(9))
+    );
+    let mut other = NpcDriver::from_state(ai.state().clone());
+    assert!(!matches!(
+        replay(&displaced, &mut other),
+        Command::Combat(CombatOrder::CoastalRaid { .. })
+    ));
     let mut defended = sim.snapshot();
     spawn(
         &mut defended.world_mut(&mut DeltaLog::new()),
