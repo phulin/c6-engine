@@ -8,6 +8,7 @@ mod congress;
 mod deals;
 mod intelligence;
 mod production;
+mod workers;
 pub use deals::DealAssets;
 
 use c6_core::{

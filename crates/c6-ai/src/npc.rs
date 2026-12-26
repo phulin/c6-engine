@@ -8,6 +8,7 @@ use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 mod raids;
 pub use raids::RaidPhase;
 mod tactics;
+pub(crate) mod value;
 pub use tactics::Activation;
 
 use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};

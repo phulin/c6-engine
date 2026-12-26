@@ -5,13 +5,14 @@ mod attacks;
 pub(super) use attacks::defensive_strike;
 mod rampage;
 mod routes;
+pub(crate) mod workers;
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain, PlunderKind};
 use c6_sim::{
     Command,
     combat::CombatTarget,
-    movement::{SpatialQueries, SpatialScratch},
+    movement::{Arrival, SpatialQueries, SpatialScratch},
 };
 use c6_state::{StandingOrder, Unit};
 use c6_view::PlayerView;
@@ -164,6 +165,23 @@ impl NpcAiState {
         if let Some(command) = self.choose_action(v, targets) {
             return command;
         }
+        if v.player().kind == c6_state::PlayerKind::CityState {
+            for (id, u) in v.owned_units() {
+                if u.kind != v.stock_ids().builder
+                    || u.movement.is_zero()
+                    || !self.activation.available(id)
+                {
+                    continue;
+                }
+                let (command, complete) = workers::choose(v, u, scratch);
+                if complete || command.is_none() {
+                    self.activation.done.push(id);
+                }
+                if let Some(cmd) = command {
+                    return cmd;
+                }
+            }
+        }
         if !self.activation.planned {
             if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
                 return cmd;
@@ -239,6 +257,8 @@ impl NpcAiState {
                 let def = v.rules().unit(u.kind);
                 if u.movement.is_zero()
                     || self.activation.done.contains(&id)
+                    || (v.player().kind == c6_state::PlayerKind::CityState
+                        && u.kind == v.stock_ids().builder)
                     || def.domain == Domain::Air
                     || (!def.is_combat() && !def.flags.can_improve)
                 {
@@ -556,4 +576,17 @@ fn approach(
                 .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
                 .map(|a| a.plot)
         })
+}
+fn movement(v: &PlayerView<'_>, u: &Unit, path: &[Arrival]) -> Option<Command> {
+    let last = path.iter().rposition(|a| a.turn == 0 && a.can_stop)?;
+    let to = path[last].plot;
+    let unit = u.id;
+    if last == 0 && v.can_step(unit, to) {
+        return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
+    }
+    Some(Command::Movement(MovementOrder::MoveVia {
+        unit,
+        via: path[..last].iter().map(|a| a.plot).collect(),
+        destination: to,
+    }))
 }

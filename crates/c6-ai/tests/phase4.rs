@@ -892,6 +892,8 @@ mod treasury;
 mod weapons;
 #[path = "phase4/wonders.rs"]
 mod wonders;
+#[path = "phase4/workers.rs"]
+mod workers;
 
 #[test]
 fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_order() {

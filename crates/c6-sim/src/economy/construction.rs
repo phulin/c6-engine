@@ -621,7 +621,7 @@ pub(super) fn friendly_territory(state: &GameState, actor: PlayerId, owner: Play
             && state.suzerain(owner) == Some(actor))
 }
 
-pub(crate) fn improvement_site(
+pub fn improvement_site(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,

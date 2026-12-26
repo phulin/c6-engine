@@ -270,6 +270,8 @@ impl NpcAiState {
             }
             let def = v.rules().unit(u.kind);
             if def.flags.can_improve
+                && !(v.player().kind == c6_state::PlayerKind::CityState
+                    && u.kind == v.stock_ids().builder)
                 && alternative.is_none()
                 && let Some(&improvement) = v.legal_improvements(id).first()
             {

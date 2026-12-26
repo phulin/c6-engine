@@ -110,6 +110,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let c_ideology = civic("ideology");
     let c_defensive_tactics = civic("defensive_tactics");
     let c_civil_service = civic("civil_service");
+    let c_civil_engineering = civic("civil_engineering");
+    let c_mercantilism = civic("mercantilism");
     let c_early_empire = civic("early_empire");
     let c_mysticism = civic("mysticism");
     let c_games_and_recreation = civic("games_and_recreation");
@@ -900,6 +902,8 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         c_ideology,
         c_defensive_tactics,
         c_civil_service,
+        c_civil_engineering,
+        c_mercantilism,
         c_early_empire,
         c_mysticism,
         c_games_and_recreation,

@@ -169,6 +169,8 @@ pub struct StockIds {
     pub c_ideology: CivicKind,
     pub c_defensive_tactics: CivicKind,
     pub c_civil_service: CivicKind,
+    pub c_civil_engineering: CivicKind,
+    pub c_mercantilism: CivicKind,
     pub c_early_empire: CivicKind,
     pub c_mysticism: CivicKind,
     pub c_games_and_recreation: CivicKind,

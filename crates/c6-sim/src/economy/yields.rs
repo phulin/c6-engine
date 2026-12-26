@@ -775,7 +775,7 @@ fn improvement_yields(
     y
 }
 
-fn improvement_adjacency(
+pub fn improvement_adjacency(
     rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,

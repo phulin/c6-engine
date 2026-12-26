@@ -1,8 +1,7 @@
 //! XP2 PlotBarbarianRampageMoves runs before ordinary tactical attacks.
 //! Survivors pursue the player that dispersed their camp, even at lethal odds.
 use super::*;
-use c6_sim::movement::Arrival;
-use c6_sim::{CombatOrder, MovementOrder};
+use c6_sim::CombatOrder;
 
 fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
     let tribe = v.own_tribe(u.tribe?)?;
@@ -260,18 +259,4 @@ fn advance(
         }
     }
     None
-}
-
-fn movement(v: &PlayerView<'_>, u: &Unit, path: &[Arrival]) -> Option<Command> {
-    let last = path.iter().rposition(|a| a.turn == 0 && a.can_stop)?;
-    let to = path[last].plot;
-    let unit = u.id;
-    if last == 0 && v.can_step(unit, to) {
-        return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
-    }
-    Some(Command::Movement(MovementOrder::MoveVia {
-        unit,
-        via: path[..last].iter().map(|a| a.plot).collect(),
-        destination: to,
-    }))
 }
