@@ -38,6 +38,10 @@ pub fn prepare_upgrade(
     {
         return Err("missing upgrade technology");
     }
+    if new_def.prereq_civic.is_some_and(|c| !player.has_civic(c))
+        || (new_def.flags.unique && !player.unique_units.contains(next_kind.index())) {
+        return Err("upgrade unavailable");
+    }
     let diff = (new_def.cost - old_def.cost).max(0);
     // Verified GS formula: base(10) + 2 * prod_diff, floor at 15, round down to multiple of 5.
     let raw_gold = (10 + 2 * diff).max(15);

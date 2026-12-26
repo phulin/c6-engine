@@ -290,6 +290,15 @@ pub struct BeliefDef {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitFlags {
+    pub unique: bool,
+    pub untrainable: bool,
+    pub faith_purchase: bool,
+    pub ram: bool,
+    pub siege_tower: bool,
+    pub engineer: bool,
+    pub wmd_capable: bool,
+    pub spy: bool,
+    pub can_create_park: bool,
     pub exerts_zoc: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
@@ -322,6 +331,9 @@ pub struct UnitDef {
     pub melee: i16,
     pub ranged: i16,
     pub bombard: i16,
+    pub anti_air: i16,
+    pub air_slots: u8,
+    pub religious_strength: i16,
     pub range: u8,
     /// Production cost in whole hammers (stored *100 in economy calculations).
     pub cost: i32,

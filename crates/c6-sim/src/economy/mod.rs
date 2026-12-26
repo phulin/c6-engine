@@ -476,7 +476,8 @@ pub fn can_produce(
         }
         ProductionItem::Unit(kind) => {
             let def = rules.unit(kind);
-            if def.cost <= 0 {
+            if def.cost <= 0 || def.flags.untrainable
+                || (def.flags.unique && !player.unique_units.contains(kind.index())) {
                 return Err("unit cannot be trained via production");
             }
             if let Some(t) = def.prereq_tech
@@ -674,11 +675,17 @@ pub fn faith_purchase_cost_hundredths(
     unit_kind: UnitKind,
 ) -> Result<i64, &'static str> {
     let city = state.cities().get(city_id).ok_or("unknown city")?;
-    let def = rules.unit(unit_kind);
+    let def = rules.units.get(unit_kind.index()).ok_or("unknown faith unit")?;
+    let p = state.players().get(city.owner).ok_or("unknown player")?;
+    if def.prereq_tech.is_some_and(|t| !p.has_tech(t))
+        || def.prereq_civic.is_some_and(|c| !p.has_civic(c))
+        || (def.flags.unique && !p.unique_units.contains(unit_kind.index())) {
+        return Err("missing faith purchase prerequisite");
+    }
     if def.faith_cost <= 0 {
         return Err("unit cannot be purchased with faith");
     }
-    if def.flags.can_spread_religion {
+    if def.religious_strength > 0 {
         let has_holy_site = city.districts.iter().any(|&did| {
             state
                 .districts()
@@ -692,7 +699,7 @@ pub fn faith_purchase_cost_hundredths(
             return Err("city has no majority religion");
         }
     }
-    Ok(def.faith_cost as i64 * 100)
+    Ok((def.faith_cost as i64 + p.unit_built_count(unit_kind) as i64 * def.cost_progression as i64) * 100)
 }
 
 /// Complete a produced or purchased item for `city_id`.

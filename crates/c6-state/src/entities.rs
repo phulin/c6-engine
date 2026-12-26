@@ -132,6 +132,8 @@ pub struct Player {
     pub current_civic: Option<CivicKind>,
     pub civic_progress: Vec<i32>,
     pub culture_overflow: i32,
+    #[serde(default)]
+    pub unique_units: BitMask128,
     pub unit_counts: Vec<u16>,
     pub strategic_stock: Vec<i32>,
     #[serde(default)]
@@ -210,6 +212,7 @@ impl Player {
             current_civic: None,
             civic_progress: vec![0; civic_count],
             culture_overflow: 0,
+            unique_units: BitMask128::EMPTY,
             unit_counts: vec![0; unit_count],
             strategic_stock: vec![0; resource_count],
             shortages: BitMask64::EMPTY,
