@@ -944,3 +944,5 @@ mod sight;
 
 #[path = "phase4/pillage.rs"]
 mod pillage;
+#[path = "phase4/policies.rs"]
+mod policies;

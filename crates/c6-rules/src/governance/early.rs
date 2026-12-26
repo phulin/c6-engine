@@ -104,7 +104,7 @@ pub(super) fn populate(
     card(
         "strategos",
         "Strategos",
-        Wildcard,
+        GreatPerson,
         "military_tradition",
         &["scorched_earth"],
         Standard,
@@ -128,7 +128,7 @@ pub(super) fn populate(
     card(
         "inspiration",
         "Inspiration",
-        Wildcard,
+        GreatPerson,
         "mysticism",
         &["nuclear_program"],
         Standard,
@@ -136,7 +136,7 @@ pub(super) fn populate(
     card(
         "revelation",
         "Revelation",
-        Wildcard,
+        GreatPerson,
         "mysticism",
         &["humanism"],
         Standard,
@@ -168,7 +168,7 @@ pub(super) fn populate(
     card(
         "literary_tradition",
         "Literary Tradition",
-        Wildcard,
+        GreatPerson,
         "drama_and_poetry",
         &[],
         Standard,
@@ -232,7 +232,7 @@ pub(super) fn populate(
     card(
         "navigation",
         "Navigation",
-        Wildcard,
+        GreatPerson,
         "naval_tradition",
         &[],
         Standard,
@@ -267,7 +267,7 @@ pub(super) fn populate(
         Economic,
         "civil_service",
         &[],
-        Standard,
+        PolicyRestriction::Removed,
     );
     card(
         "sack",
@@ -275,7 +275,7 @@ pub(super) fn populate(
         Military,
         "mercenaries",
         &["scorched_earth"],
-        Standard,
+        PolicyRestriction::Removed,
     );
     card(
         "professional_army",
@@ -336,7 +336,7 @@ pub(super) fn populate(
     card(
         "traveling_merchants",
         "Traveling Merchants",
-        Wildcard,
+        GreatPerson,
         "guilds",
         &["capitalism"],
         Standard,
@@ -376,12 +376,19 @@ pub(super) fn populate(
     card(
         "invention",
         "Invention",
-        Wildcard,
+        GreatPerson,
         "humanism",
         &[],
         Standard,
     );
-    card("frescoes", "Frescoes", Wildcard, "humanism", &[], Standard);
+    card(
+        "frescoes",
+        "Frescoes",
+        GreatPerson,
+        "humanism",
+        &[],
+        Standard,
+    );
     card(
         "machiavellianism",
         "Machiavellianism",
@@ -451,7 +458,7 @@ pub(super) fn populate(
         "Liberalism",
         Economic,
         "the_enlightenment",
-        &["suffrage"],
+        &[],
         Standard,
     );
     card(
@@ -514,7 +521,7 @@ pub(super) fn populate(
     card(
         "symphonies",
         "Symphonies",
-        Wildcard,
+        GreatPerson,
         "opera_ballet",
         &[],
         Standard,
@@ -546,7 +553,7 @@ pub(super) fn populate(
     card(
         "military_organization",
         "Military Organization",
-        Wildcard,
+        GreatPerson,
         "scorched_earth",
         &[],
         Standard,

@@ -292,6 +292,7 @@ pub fn policy_available(
         && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && match def.restriction {
             None => true,
+            Removed => false,
             DarkAge(min, max) => p.ages.age == c6_rules::Age::Dark && (min..=max).contains(&era),
             Government(gov) => p.government == gov,
             Legacy(gov) => p.government != gov && p.government_legacies.contains(gov.index()),
@@ -384,7 +385,8 @@ pub fn validate_policies(
                     return Err("no diplomatic or wildcard slot available");
                 }
             }
-            PolicySlotKind::Wildcard => {
+            // Stock governments have no dedicated Great Person slots.
+            PolicySlotKind::Wildcard | PolicySlotKind::GreatPerson => {
                 if wild < wildcard_slots {
                     wild += 1;
                 } else {

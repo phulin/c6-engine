@@ -90,7 +90,7 @@ Keep AI decisions in `c6-ai`. Use `WorldMut` and typed deltas for state changes.
 | Diplomacy | War, peace, envoys, levies, timed deals, five alliance types, espionage, favor and Congress votes |
 | World and AI | Duel Pangaea and Standard Continents, lakes, floodplains, volcanoes, natural wonders, weighted starts, scout reports, raids and minor homeland defense |
 
-The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 buildings, 44 world wonders, 13 governments, 145 policies, 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
+The catalog has 77 technologies, 61 civics, 124 units, 30 district entries, 72 buildings, 44 world wonders, 13 governments, 140 policies (plus five reserved IDs for cards removed in Gathering Storm), 140 promotions and 63 beliefs. The leader roster has 38 choices across 34 civilizations. Counts include special and internal records.
 
 ### Fidelity limits
 

@@ -223,7 +223,7 @@ pub(super) fn populate(r: &mut Ruleset) {
     card(
         "laissez_faire",
         "Laissez Faire",
-        Wildcard,
+        GreatPerson,
         "capitalism",
         &[],
         Standard,
@@ -239,7 +239,7 @@ pub(super) fn populate(r: &mut Ruleset) {
     card(
         "nobel_prize",
         "Nobel Prize",
-        Wildcard,
+        GreatPerson,
         "nuclear_program",
         &[],
         Standard,
@@ -258,7 +258,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         Diplomatic,
         "ideology",
         &[],
-        Standard,
+        PolicyRestriction::Removed,
     );
     card(
         "economic_union",
@@ -273,7 +273,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         "Finest Hour",
         Wildcard,
         "suffrage",
-        &["globalization"],
+        &[],
         Government(gov("democracy")),
     );
     card(
@@ -282,7 +282,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         Diplomatic,
         "suffrage",
         &[],
-        Standard,
+        PolicyRestriction::Removed,
     );
     card(
         "new_deal",
@@ -346,7 +346,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         Military,
         "class_struggle",
         &[],
-        Standard,
+        PolicyRestriction::Removed,
     );
     card(
         "defense_of_motherland",

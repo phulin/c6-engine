@@ -268,6 +268,7 @@ pub enum PolicySlotKind {
     Economic = 1,
     Diplomatic = 2,
     Wildcard = 3,
+    GreatPerson = 4,
 }
 
 #[repr(u8)]
@@ -652,6 +653,8 @@ pub enum PolicyRestriction {
     DarkAge(Era, Era),
     Government(GovernmentKind),
     Legacy(GovernmentKind),
+    /// Preserve the numeric ID of a policy deleted by the expansion.
+    Removed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
