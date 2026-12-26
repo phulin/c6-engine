@@ -672,6 +672,20 @@ pub fn complete_item(
                 {
                     p.strategic_stock[resource.index()] -= device.cost();
                 }
+                if let c6_rules::WeaponProject::Unlock(device) = project
+                    && world
+                        .state()
+                        .players()
+                        .get(owner)
+                        .is_some_and(|p| !p.arsenal.weapon_programs[device as usize])
+                {
+                    crate::progression::ages::record_with_rules(
+                        rules,
+                        world,
+                        owner,
+                        crate::progression::ages::Moment::WeaponsProgram,
+                    );
+                }
                 world.edit_arsenal(owner, |p| match project {
                     c6_rules::WeaponProject::Unlock(device) => {
                         p.weapon_programs[device as usize] = true

@@ -38,6 +38,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let p = w.state().players().get(A).unwrap();
             assert_eq!(p.strategic_amount(ids.uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
+            assert_eq!(p.ages.era_score, 2);
             w.edit_city(city, |c| c.population = 10);
             let engineer = spawn(w, A, ids.military_engineer, 4);
             spawn(w, A, ids.scout, 8);

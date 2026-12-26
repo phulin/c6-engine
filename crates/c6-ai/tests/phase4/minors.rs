@@ -311,3 +311,25 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
     assert!(v.player().has_tech(ids.shipbuilding));
     assert!(!v.iter_legal_step_moves(unit).any(|p| p == plot(11)));
 }
+
+#[test]
+fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieval() {
+    use c6_rules::Era;
+    let ids = stock_rules().1;
+    for (x, era, points) in [
+        (8, Era::Medieval, 3),
+        (9, Era::Ancient, 2),
+        (8, Era::Renaissance, 0),
+    ] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 13);
+            w.set_world_era(era);
+            w.place_camp(plot(x), 1);
+            spawn(w, A, ids.warrior, x - 1)
+        });
+        sim.execute(A, Command::MoveUnit { unit, to: plot(x) })
+            .unwrap();
+        assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
+    }
+}

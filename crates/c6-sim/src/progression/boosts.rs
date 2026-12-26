@@ -25,7 +25,9 @@ pub(crate) fn reward_camp(
     unit: c6_core::UnitId,
 ) {
     world.player_mut(actor).unwrap().gold += 4000;
-    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Camp);
+    if let Some(plot) = world.state().units().get(unit).map(|u| u.plot) {
+        super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Camp { plot });
+    }
     crate::traits::camp(rules, world, actor, unit);
     if let Some(civic) = rules.camp_inspiration {
         boost_civic(rules, world, actor, civic);

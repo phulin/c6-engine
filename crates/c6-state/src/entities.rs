@@ -100,6 +100,8 @@ pub struct AgeProgress {
     pub age: c6_rules::Age,
     pub era_score: u32,
     pub era_start_score: u32,
+    /// Historic moments survive the destruction of the park and its city.
+    pub has_created_park: bool,
     pub age_threshold_adjustment: i16,
     pub dedications: BitMask64,
     pub dedication_choices: u8,

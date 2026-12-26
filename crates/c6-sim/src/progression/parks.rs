@@ -117,9 +117,21 @@ pub(crate) fn apply(
     unit: UnitId,
     park: Park,
 ) {
+    // An older snapshot may have existing parks but no recorded moment.
+    let world_first = world.state().parks().is_empty()
+        && !world
+            .state()
+            .players()
+            .iter()
+            .any(|(_, p)| p.ages.has_created_park);
+    super::ages::record_with_rules(
+        rules,
+        world,
+        actor,
+        super::ages::Moment::Park { world_first },
+    );
     world.create_park(park);
     crate::economy::consume_builder_charge(world, unit);
-    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Park);
 }
 
 pub fn amenities(state: &GameState, city: CityId) -> i32 {

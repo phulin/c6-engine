@@ -6,11 +6,12 @@ use c6_state::{Player, PlayerKind, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Moment {
-    Camp,
+    Camp { plot: c6_core::PlotId },
+    WeaponsProgram,
     Wonder,
     Religion,
     GreatPerson,
-    Park,
+    Park { world_first: bool },
     NewEra,
     Eureka,
     Inspiration,
@@ -38,10 +39,29 @@ pub(crate) fn record_with_rules(
     let dedicated =
         |d: Dedication| !p.ages.age.is_golden() && p.ages.dedications.contains(d as usize);
     let points = match moment {
-        Moment::SpaceMilestone { world_first: true } => 5,
-        Moment::SpaceMilestone { world_first: false } => 3,
-        Moment::Camp | Moment::Park => 2,
-        Moment::Wonder | Moment::Religion => 4,
+        // ProjectCompletedMomentDispatcher awards exactly one moment per
+        // launch. Only the four space missions have a world-first variant.
+        Moment::SpaceMilestone { world_first: true } => 4,
+        Moment::SpaceMilestone { world_first: false } | Moment::WeaponsProgram => 2,
+        Moment::Camp { plot } => {
+            let state = world.state();
+            if state.world_era() > Era::Medieval {
+                return;
+            }
+            let geometry = state.board().geometry();
+            let nearby = p.cities.iter().any(|&id| {
+                state
+                    .cities()
+                    .get(id)
+                    .is_some_and(|city| geometry.distance(plot, city.plot) <= 6)
+            });
+            if nearby { 3 } else { 2 }
+        }
+        Moment::Park { world_first: true } => 4,
+        Moment::Park { world_first: false } => 3,
+        Moment::Religion if world.state().religions().is_empty() => 3,
+        Moment::Religion => 2,
+        Moment::Wonder => 4,
         Moment::GreatPerson | Moment::NewEra => 1,
         Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,
         Moment::Inspiration if dedicated(Dedication::PenBrushAndVoice) => 1,
@@ -62,7 +82,12 @@ pub(crate) fn record_with_rules(
         0
     };
     let points = points + bonus;
-    world.edit_age(actor, |p| p.era_score = p.era_score.saturating_add(points));
+    world.edit_age(actor, |p| {
+        p.era_score = p.era_score.saturating_add(points);
+        if matches!(moment, Moment::Park { .. }) {
+            p.has_created_park = true;
+        }
+    });
 }
 
 pub fn available(p: &Player) -> impl Iterator<Item = Dedication> + '_ {

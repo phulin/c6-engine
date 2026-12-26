@@ -74,6 +74,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         },
     )
     .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 3);
     let after = economy::city_yields(r, sim.state(), home);
     assert!(after.production > before.production);
     let mosque = ProductionItem::Building(r.belief(belief("mosque")).worship_building.unwrap());

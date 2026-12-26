@@ -54,7 +54,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.space.space_stage, i as u8 + 1);
-        assert_eq!(p.ages.era_score, 5 * (i + 1) as u32);
+        assert_eq!(p.ages.era_score, 4 * (i + 1) as u32);
         assert_eq!(p.discovered.count_ones(), 192);
         assert_eq!(p.visible, before);
         assert_eq!(p.remembered[plot(19).index()].terrain, Terrain::Tundra);
@@ -148,4 +148,22 @@ fn science_victory_at_destination_survives_a_checkpoint_and_caps_overshoot() {
         let v = host.state().victory().unwrap();
         assert_eq!((v.winner, v.kind), (B, VictoryKind::Science));
     }
+}
+
+#[test]
+fn world_first_is_per_mission_and_counts_eliminated_rivals() {
+    let (r, ids) = stock_rules();
+    let (_, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = spaceport(w, A, 3);
+        let b = spaceport(w, B, 18);
+        let rt = SimRuntime::rebuild(w.state());
+        let score = |w: &WorldMut<'_>, id| w.state().players().get(id).unwrap().ages.era_score;
+        economy::complete_item(r, w, &rt, a, Project(ids.earth_satellite));
+        economy::complete_item(r, w, &rt, b, Project(ids.earth_satellite));
+        assert_eq!((score(w, A), score(w, B)), (4, 2));
+        economy::complete_item(r, w, &rt, b, Project(ids.moon_landing));
+        w.player_mut(B).unwrap().alive = false;
+        economy::complete_item(r, w, &rt, a, Project(ids.moon_landing));
+        assert_eq!((score(w, A), score(w, B)), (6, 6));
+    });
 }

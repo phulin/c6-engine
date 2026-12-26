@@ -117,6 +117,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     );
     sim.execute(A, order).unwrap();
     assert!(sim.state().units().get(naturalist).is_none());
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 4);
     assert_eq!(parks::amenities(sim.state(), home), 2);
     assert_eq!(parks::amenities(sim.state(), nearby), 1);
     assert_eq!(player_tourism_per_turn(r, sim.state(), A), base + 10);
@@ -130,4 +131,48 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
+    use c6_sim::progression::parks;
+    let ids = stock_rules().1;
+    let (mut sim, (first, [a, b])) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 4);
+        let second = found(w, A, 13);
+        found(w, B, 21);
+        let units = [(home, 6), (second, 15)].map(|(city, x)| {
+            for p in parks::site(w.state(), plot(x)).unwrap() {
+                w.claim_plot_for_city(city, p);
+                w.set_feature(p, c6_rules::Feature::Woods);
+            }
+            spawn(w, A, ids.naturalist, x)
+        });
+        (home, units)
+    });
+    sim.execute(
+        A,
+        Command::CreatePark {
+            naturalist: a,
+            north: plot(6),
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .remove_city(first)
+        .unwrap();
+    assert!(state.parks().is_empty());
+    let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::CreatePark {
+            naturalist: b,
+            north: plot(15),
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 7);
 }
