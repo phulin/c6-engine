@@ -1,3 +1,4 @@
+use super::StartPosition;
 use super::{
     Board, CompiledRules, EntityId, Feature, PlotId, Region, StockIds, Terrain, WorldMut, around,
     fertility, neighbors,
@@ -9,7 +10,7 @@ fn impassable(b: &Board, p: PlotId) -> bool {
     b.terrain(p) == Terrain::Mountain || b.blocked_feature(p)
 }
 
-fn surroundings(b: &Board, p: PlotId, minor: bool) -> bool {
+fn surroundings(b: &Board, p: PlotId, minor: bool, mode: StartPosition) -> bool {
     let g = b.geometry();
     let margin = if minor {
         0
@@ -28,14 +29,15 @@ fn surroundings(b: &Board, p: PlotId, minor: bool) -> bool {
         snow += usize::from(b.terrain(n) == Terrain::Snow);
         desert += usize::from(b.terrain(n) == Terrain::Desert);
     }
+    let strict = usize::from(!minor && mode == StartPosition::Balanced);
     let extra = 2 * usize::from(minor);
-    blocked < 2 + extra
-        && water + blocked < 4 + extra
-        && water < 3 + extra
+    blocked < 2 + extra - strict
+        && water + blocked < 4 + extra - strict
+        && water < 3 + extra - strict
         && if minor {
             snow <= 2
         } else {
-            desert <= 2 && snow <= 1
+            desert <= 2 - strict && snow <= 1 - strict
         }
 }
 
@@ -46,6 +48,7 @@ fn checks(
     majors: &[PlotId],
     minors: Option<&[PlotId]>,
     luxury: bool,
+    mode: StartPosition,
 ) -> Option<u8> {
     let class = |q| b.resource(q).map(|k| r.resource(k).class);
     let too_close = |starts: &[PlotId], distance| {
@@ -76,11 +79,13 @@ fn checks(
         }
     }
     let k = if minor { 4 } else { 5 };
-    if !surroundings(b, p, minor) {
+    if !surroundings(b, p, minor, mode) {
         return Some(k);
     }
     let distance = if minor { 3 } else { 2 };
-    if around(b, p, distance, distance).any(|q| b.natural_wonder(q).is_some()) {
+    if mode != StartPosition::Legendary
+        && around(b, p, distance, distance).any(|q| b.natural_wonder(q).is_some())
+    {
         return Some(k + 1);
     }
     if class(p).is_some_and(|c| c != ResourceClass::Bonus) {
@@ -105,6 +110,7 @@ pub(super) fn choose(
     majors: &[PlotId],
     minors: Option<&[PlotId]>,
     luxury: bool,
+    mode: StartPosition,
 ) -> Option<Selection> {
     let s = w.state();
     let b = s.board();
@@ -124,7 +130,7 @@ pub(super) fn choose(
     let mut best = plots.first()?.0;
     let mut stage = 0;
     for (p, _) in plots {
-        if let Some(n) = checks(r, b, p, majors, minors, luxury) {
+        if let Some(n) = checks(r, b, p, majors, minors, luxury, mode) {
             if n > stage {
                 best = p;
                 stage = n;

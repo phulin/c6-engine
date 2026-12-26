@@ -29,5 +29,5 @@ pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{
     CityStatePool, CityStateSelection, CityStateSelectionError, MapOptions, MapProfile, MapScript,
-    MapSettings, MapSize, MatchConfig, ResourceAbundance,
+    MapSettings, MapSize, MatchConfig, ResourceAbundance, StartPosition,
 };

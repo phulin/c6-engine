@@ -18,11 +18,14 @@ mod setup;
 mod starts;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
 pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
+pub use starts::StartPosition;
 
 /// Generation-time choices independent of the map script and seat count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MapOptions {
     pub resources: ResourceAbundance,
+    /// Used by the Pangaea and Continents scripts, including grid overrides.
+    pub starts: StartPosition,
 }
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
@@ -312,7 +315,17 @@ pub fn generate_with_options(
     coast::mark_lowlands(&mut world);
 
     // 3. Resources are allocated by continent, latitude and availability.
-    resources::place(rules, &mut world, stock, options.resources);
+    resources::place(
+        rules,
+        &mut world,
+        stock,
+        options.resources,
+        if stock.is_some() {
+            options.starts
+        } else {
+            StartPosition::Standard
+        },
+    );
 
     // 4. Create Players: Major Civs, City-States, and Barbarian player.
     let mut candidates = Vec::new();
@@ -326,6 +339,7 @@ pub fn generate_with_options(
             leaders,
             &roster,
             &bases,
+            options.starts,
         )
     } else {
         // Explicit, unlisted custom boards keep their original placement policy.

@@ -1,5 +1,5 @@
-//! Gathering Storm ResourceGenerator, standard start settings.
-use super::{MapScript, MapSize, rank};
+//! Gathering Storm ResourceGenerator.
+use super::{MapScript, MapSize, StartPosition, rank};
 use c6_core::{EntityId, PlotId, ResourceKind, StockRng};
 use c6_rules::{CompiledRules, Feature, ResourceClass, Terrain, resources::Distribution};
 use c6_state::{Board, GameState, WorldMut};
@@ -205,14 +205,27 @@ fn land_luxuries(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, ta
         }
     }
 }
-fn land_strategics(r: &CompiledRules, w: &mut WorldMut<'_>, c: &mut Candidates, target: f64) {
+fn land_strategics(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    c: &mut Candidates,
+    target: f64,
+    mode: StartPosition,
+) {
     let mut types = pool(r, ResourceClass::Strategic, false);
     let total = types.iter().map(|d| u32::from(d.frequency)).sum::<u32>() as f64;
     // Resource_Distribution assigns seven average weights at every supported
     // continent count. The shuffle consumes a draw even for the final weight.
-    let mut weights = [1.0; 7];
+    // Balanced instead uses one average weight per continent.
+    let count = if mode == StartPosition::Balanced {
+        c.continents.len()
+    } else {
+        7
+    };
+    let mut buffer = [1.0; 8];
+    let weights = &mut buffer[..count.min(8)];
     if (1..=8).contains(&c.continents.len()) {
-        w.map_rng().shuffle_table(&mut weights);
+        w.map_rng().shuffle_table(weights);
     } else {
         weights.fill(0.0);
     }
@@ -420,6 +433,7 @@ pub(super) fn place(
     w: &mut WorldMut<'_>,
     stock: Option<(MapSize, MapScript)>,
     abundance: ResourceAbundance,
+    mode: StartPosition,
 ) {
     let mut c = Candidates::new(r, w.state());
     let target = abundance.target(w.map_rng());
@@ -432,7 +446,7 @@ pub(super) fn place(
         ResourceClass::Luxury,
         sea_luxuries(stock),
     );
-    land_strategics(r, w, &mut c, target);
+    land_strategics(r, w, &mut c, target, mode);
     water(r, w, &mut c, target, ResourceClass::Strategic, 1);
     bonuses(r, w, &mut c, target, false);
     bonuses(r, w, &mut c, target, true);

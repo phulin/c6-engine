@@ -44,11 +44,32 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
     // ordering for tied scores. No gameplay or policy draws.
     use ResourceAbundance::*;
     let (r, _) = c6_rules::stock_rules();
-    for (abundance, expected) in [
-        (Sparse, (3909635712, 2327, 759082, [82, 30, 15])),
-        (Standard, (230564389, 2284, 884337, [85, 34, 18])),
-        (Abundant, (2749491723, 2190, 1064652, [97, 44, 26])),
-        (Random, (2714929270, 2305, 592383, [92, 16, 18])),
+    for (mode, abundance, expected) in [
+        (
+            StartPosition::Balanced,
+            Standard,
+            (1699452677, 2316, 881925, [87, 34, 18]),
+        ),
+        (
+            StartPosition::Standard,
+            Sparse,
+            (3909635712, 2327, 759082, [82, 30, 15]),
+        ),
+        (
+            StartPosition::Standard,
+            Standard,
+            (230564389, 2284, 884337, [85, 34, 18]),
+        ),
+        (
+            StartPosition::Standard,
+            Abundant,
+            (2749491723, 2190, 1064652, [97, 44, 26]),
+        ),
+        (
+            StartPosition::Standard,
+            Random,
+            (2714929270, 2305, 592383, [92, 16, 18]),
+        ),
     ] {
         let mut state = fixture();
         let before = state.clone();
@@ -57,6 +78,7 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
             &mut state.world_mut(&mut DeltaLog::new()),
             Some((MapSize::Huge, MapScript::Continents)),
             abundance,
+            mode,
         );
         let mut counts = [0; 3];
         let mut checksum = 0;

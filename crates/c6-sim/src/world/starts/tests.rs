@@ -127,7 +127,18 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
         ..Default::default()
     };
     let decide = |w: &mut WorldMut<'_>| {
-        placement::choose(r, w, &region, &[0; 384], &[4; 384], &[], None, false).unwrap()
+        placement::choose(
+            r,
+            w,
+            &region,
+            &[0; 384],
+            &[4; 384],
+            &[],
+            None,
+            false,
+            StartPosition::Standard,
+        )
+        .unwrap()
     };
     assert!(!decide(&mut w).accepted);
     assert_eq!(w.state().board().resource(center), Some(ids.stone));
@@ -239,4 +250,135 @@ fn native_sort_partitions_large_equal_groups_only_and_ocean_lottery_uses_nearest
     let mut starts = [at(1, 6), PlotId::NONE];
     set_ocean(&b, &[at(2, 6), at(23, 6), at(13, 6)], &[1], &mut starts);
     assert_eq!(starts[1], at(13, 6));
+}
+#[test]
+fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() {
+    use super::balance::StartPosition::*;
+    let (r, ids) = stock_rules();
+    // Local script run on this field. One continental divide at x=17,
+    // 11 bonus types and 93 resource tags produce 1023 draws per attempt.
+    for (mode, seed, draws, expected) in [
+        (
+            Balanced,
+            17,
+            0,
+            &[(147, 38), (159, 38), (196, 37), (208, 37)][..],
+        ),
+        (
+            Legendary,
+            3492434630,
+            15345,
+            &[
+                (147, 38),
+                (148, 7),
+                (150, 3),
+                (159, 38),
+                (160, 45),
+                (171, 9),
+                (172, 2),
+                (174, 8),
+                (183, 8),
+                (196, 37),
+                (197, 7),
+                (208, 37),
+                (220, 9),
+                (221, 45),
+                (222, 3),
+                (232, 45),
+                (245, 9),
+                (246, 8),
+                (257, 45),
+            ][..],
+        ),
+    ] {
+        let mut s = field();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for i in 0..384 {
+            let p = PlotId::from_index(i);
+            w.set_terrain(p, Terrain::Grassland, i % 3 == 0);
+            if i % 24 == 17 {
+                w.set_continent(p, 2);
+            }
+        }
+        balance::apply(r, ids, &mut w, &[at(6, 8), at(18, 8)], mode);
+        let actual: Vec<_> = (0..384)
+            .filter_map(|i| {
+                let k = s.board().resource(PlotId::from_index(i))?;
+                let row = r.distribution.iter().position(|d| d.kind == k)?;
+                Some((i, row + 1))
+            })
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(
+            (s.rng().map.seed(), s.rng().map.call_count()),
+            (seed, draws)
+        );
+    }
+}
+
+#[test]
+fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders() {
+    use StartPosition::*;
+    let (r, _) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = at(10, 8);
+    w.set_river(p, Direction::East);
+    w.recompute_fresh_water();
+    w.set_terrain(at(9, 8), Terrain::Mountain, false);
+    let region = Region {
+        west: 10,
+        east: 10,
+        south: 8,
+        north: 8,
+        ..Default::default()
+    };
+    let accepted = |w: &mut WorldMut<'_>, mode, minor| {
+        placement::choose(
+            r,
+            w,
+            &region,
+            &[0; 384],
+            &[4; 384],
+            &[],
+            if minor { Some(&[]) } else { None },
+            false,
+            mode,
+        )
+        .unwrap()
+        .accepted
+    };
+    assert!(accepted(&mut w, Standard, false));
+    assert!(!accepted(&mut w, Balanced, false));
+    assert!(accepted(&mut w, Balanced, true));
+    w.set_natural_wonder(at(12, 8), c6_core::NaturalWonderKind::new(0));
+    for minor in [false, true] {
+        assert!(!accepted(&mut w, Standard, minor));
+        assert!(accepted(&mut w, Legendary, minor));
+    }
+}
+
+#[test]
+fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_strategic() {
+    let (r, ids) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = at(10, 8);
+    let first = at(8, 8);
+    let second = at(12, 8);
+    w.set_resource(first, ids.horses);
+    w.set_resource(second, ids.wine);
+    balance::apply(r, ids, &mut w, &[p], StartPosition::Balanced);
+    let b = w.state().board();
+    assert_eq!(b.resource(first), Some(ids.horses));
+    assert_eq!(b.resource(second), None);
+    assert_eq!(
+        around(b, p, 2, 2)
+            .filter(|&q| b.resource(q) == Some(ids.horses))
+            .count(),
+        2
+    );
 }

@@ -241,8 +241,16 @@ fn generation_options_preserve_default_matches_and_deterministically_change_depo
     use c6_sim::{MapOptions, ResourceAbundance};
     let cfg = MatchConfig::default();
     let generate = |resources| {
-        Simulator::new_stock_with_options(cfg, &[], Default::default(), MapOptions { resources })
-            .unwrap()
+        Simulator::new_stock_with_options(
+            cfg,
+            &[],
+            Default::default(),
+            MapOptions {
+                resources,
+                ..Default::default()
+            },
+        )
+        .unwrap()
     };
     let standard = generate(ResourceAbundance::Standard);
     assert_eq!(standard.state(), Simulator::new_stock(cfg).state());
@@ -262,5 +270,42 @@ fn generation_options_preserve_default_matches_and_deterministically_change_depo
                 .any(|p| b.resource(p) != standard.state().board().resource(p))
         );
         assert_eq!(s.rng().policy, standard.state().rng().policy);
+    }
+}
+
+#[test]
+fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
+    use c6_sim::{MapOptions, StartPosition};
+    let cfg = MatchConfig::default();
+    let standard = Simulator::new_stock(cfg);
+    for starts in [StartPosition::Balanced, StartPosition::Legendary] {
+        let make = || {
+            Simulator::new_stock_with_options(
+                cfg,
+                &[],
+                Default::default(),
+                MapOptions {
+                    starts,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+        };
+        let s = make();
+        assert_eq!(s.state(), make().state());
+        let rng = s.state().rng();
+        assert_eq!(rng.gameplay, standard.state().rng().gameplay);
+        assert_eq!(rng.policy, standard.state().rng().policy);
+        assert_ne!(rng.map, standard.state().rng().map);
+        let data = bincode::serialize(s.state()).unwrap();
+        let copy: GameState = bincode::deserialize(&data).unwrap();
+        assert_eq!(copy, *s.state());
+        assert_eq!(
+            copy.players()
+                .iter()
+                .filter(|(_, p)| p.start_plot.is_some())
+                .count(),
+            4
+        );
     }
 }

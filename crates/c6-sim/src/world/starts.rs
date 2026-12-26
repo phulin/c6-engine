@@ -1,6 +1,8 @@
 //! XP2 start positions. Regions depend on the pre-bias fertility field.
 //! Only after the major lottery do the final major starts penalize minors.
+mod balance;
 mod bias;
+pub use balance::StartPosition;
 mod fertility;
 mod placement;
 mod region;
@@ -134,6 +136,7 @@ pub(super) fn place(
     leaders: &[Leader],
     roster: &[CityState],
     bases: &[Terrain],
+    mode: StartPosition,
 ) -> Vec<PlotId> {
     let seats: Vec<_> = (0..majors)
         .map(|i| {
@@ -160,9 +163,17 @@ pub(super) fn place(
     let luxury = (5 * default).div_ceil(4) + default * 3 / 2 > land.len() + roster.len();
     let mut plots = Vec::new();
     for region in regions.major.iter().take(land.len()).rev() {
-        if let Some(p) =
-            placement::choose(r, w, region, &regions.area, &values, &plots, None, luxury)
-        {
+        if let Some(p) = placement::choose(
+            r,
+            w,
+            region,
+            &regions.area,
+            &values,
+            &plots,
+            None,
+            luxury,
+            mode,
+        ) {
             if p.accepted {
                 placement::boost(r, ids, w, p.plot);
                 // Resources can change fertility in a neighboring region.
@@ -180,7 +191,11 @@ pub(super) fn place(
     for (&i, &p) in land.iter().zip(&assigned) {
         starts[i] = p;
     }
+    balance::apply(r, ids, w, &plots, mode);
     if !roster.is_empty() {
+        if mode != StartPosition::Standard {
+            values = scores(r, w);
+        }
         // StartPosMap is ordered by plot ID, regardless of player order.
         assigned.retain(|p| *p != PlotId::NONE);
         assigned.sort_unstable();
@@ -199,6 +214,7 @@ pub(super) fn place(
                 &plots,
                 Some(&minor),
                 false,
+                mode,
             ) {
                 minor.push(p.plot);
             }
