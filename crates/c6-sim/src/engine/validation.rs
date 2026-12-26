@@ -1,0 +1,451 @@
+//! Read-only command validation and plan construction.
+
+use super::commands::Plan;
+use super::{Command, CommandError, Obligation, Simulator};
+use crate::combat::strikes::{self, Site};
+use crate::{combat, diplomacy, economy, lifecycle, movement, progression};
+use c6_core::PlayerId;
+use c6_state::{Phase, ProductionItem, ProductionOrder};
+
+impl Simulator {
+    pub(super) fn prepare(&self, actor: PlayerId, command: &Command) -> Result<Plan, CommandError> {
+        if self.state.phase() == Phase::Finished || self.state.victory().is_some() {
+            return Err(CommandError::GameFinished);
+        }
+        if self.state.active_player() != actor {
+            return Err(CommandError::NotActivePlayer);
+        }
+        let player = self
+            .state
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+        if !player.alive {
+            return Err(CommandError::PlayerEliminated);
+        }
+
+        if let Some(capture) = self.state.pending_capture()
+            && !matches!(command, Command::ResolveCapture { .. })
+        {
+            return Err(CommandError::PendingObligation(Obligation::ResolveCapture(
+                capture.city,
+            )));
+        }
+        match command {
+            Command::MergeUnits {
+                primary,
+                reinforcement,
+            } => combat::formations::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                *primary,
+                *reinforcement,
+            )
+            .map(Plan::Merge)
+            .map_err(|e| CommandError::Rule(e.into())),
+            Command::ChooseDedication { dedication } => {
+                if !progression::ages::available(player).any(|d| d == *dedication) {
+                    return Err(CommandError::Rule("dedication unavailable".into()));
+                }
+                Ok(Plan::ChooseDedication(*dedication))
+            }
+            Command::SwapUnits { first, second } => Ok(Plan::Swap(movement::prepare_swap(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *first,
+                *second,
+            )?)),
+            Command::BuilderAction { builder, action } => economy::actions::prepare_builder_action(
+                &self.rules,
+                &self.state,
+                actor,
+                *builder,
+                *action,
+            )
+            .map(Plan::BuilderAction)
+            .map_err(|m| CommandError::Rule(m.into())),
+            Command::ResolveCapture { city, disposition } => {
+                lifecycle::ownership::validate_disposition(&self.state, actor, *city, *disposition)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::ResolveCapture(*city, *disposition))
+            }
+            Command::MoveUnit { unit, to } => Ok(Plan::Move(movement::prepare_step(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+                *to,
+            )?)),
+            Command::MoveTo { unit, destination } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor {
+                    return Err(CommandError::Rule("unit not owned".into()));
+                }
+                if destination.index() >= self.state.board().plot_count() {
+                    return Err(CommandError::Rule("invalid plot".into()));
+                }
+                Ok(Plan::MoveTo {
+                    unit: *unit,
+                    destination: *destination,
+                })
+            }
+            Command::Attack {
+                attacker,
+                mode,
+                plot,
+            } => Ok(Plan::Attack(combat::prepare_unit_attack(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *attacker,
+                *mode,
+                *plot,
+            )?)),
+            Command::CityStrike { city, target } => Ok(Plan::Strike(strikes::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                Site::City(*city),
+                *target,
+            )?)),
+            Command::DistrictStrike { district, target } => Ok(Plan::Strike(strikes::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                Site::District(*district),
+                *target,
+            )?)),
+            Command::FoundCity { settler, name } => {
+                let plot = lifecycle::can_found_city(&self.rules, &self.state, actor, *settler)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundCity {
+                    settler: *settler,
+                    plot,
+                    name: name.clone(),
+                })
+            }
+            Command::ImproveTile {
+                builder,
+                improvement,
+            } => {
+                let plot = economy::can_build_improvement(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *builder,
+                    *improvement,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::ImproveTile {
+                    builder: *builder,
+                    plot,
+                    improvement: *improvement,
+                })
+            }
+            Command::FortifyUnit { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor || u.movement.is_zero() || !self.rules.unit(u.kind).is_combat()
+                {
+                    return Err(CommandError::Rule("unit cannot fortify".into()));
+                }
+                Ok(Plan::Fortify(*unit))
+            }
+            Command::SkipUnit { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor {
+                    return Err(CommandError::Rule("unit not owned".into()));
+                }
+                Ok(Plan::Skip(*unit))
+            }
+            Command::PromoteUnit { unit, promotion } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor || !progression::can_promote(&self.rules, u, *promotion) {
+                    return Err(CommandError::Rule("promotion unavailable".into()));
+                }
+                Ok(Plan::Promote {
+                    unit: *unit,
+                    promotion: *promotion,
+                })
+            }
+            Command::UpgradeUnit { unit } => {
+                let up = economy::actions::prepare_upgrade(&self.rules, &self.state, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Upgrade(up))
+            }
+            Command::Pillage { unit } => {
+                let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Pillage(pp))
+            }
+            Command::EstablishTradeRoute {
+                trader,
+                destination,
+            } => {
+                let origin = economy::trade::can_establish_route(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *trader,
+                    *destination,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::EstablishTradeRoute {
+                    trader: *trader,
+                    origin,
+                    destination: *destination,
+                })
+            }
+            Command::EvangelizeBelief { apostle, belief } => progression::religion::can_evangelize(
+                &self.rules,
+                &self.state,
+                actor,
+                *apostle,
+                *belief,
+            )
+            .map(|r| Plan::Evangelize(*apostle, *belief, r))
+            .map_err(|m| CommandError::Rule(m.into())),
+            Command::FoundPantheon { belief } => {
+                progression::religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundPantheon(*belief))
+            }
+            Command::FoundReligion {
+                prophet,
+                founder_belief,
+                follower_belief,
+            } => {
+                let holy_city = progression::religion::can_found_religion(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *prophet,
+                    *founder_belief,
+                    *follower_belief,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundReligion {
+                    prophet: *prophet,
+                    holy_city,
+                    founder_belief: *founder_belief,
+                    follower_belief: *follower_belief,
+                })
+            }
+            Command::PurchaseFaith { city, unit } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                let cost =
+                    economy::faith_purchase_cost_hundredths(&self.rules, &self.state, *city, *unit)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
+                if player.faith < cost {
+                    return Err(CommandError::Rule("insufficient faith".into()));
+                }
+                Ok(Plan::PurchaseFaith {
+                    city: *city,
+                    unit: *unit,
+                    cost,
+                })
+            }
+            Command::SpreadReligion { unit } => {
+                let (city, religion) = progression::religion::can_spread_religion(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *unit,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SpreadReligion {
+                    unit: *unit,
+                    city,
+                    religion,
+                })
+            }
+            Command::AssignGovernor { governor, city } => {
+                diplomacy::loyalty::can_assign_governor(&self.state, actor, *governor, *city)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::AssignGovernor {
+                    governor: *governor,
+                    city: *city,
+                })
+            }
+            Command::MoveProduction { city, from, .. }
+            | Command::CancelProduction { city, index: from } => {
+                let to = if let Command::MoveProduction { to, .. } = command {
+                    Some(*to)
+                } else {
+                    None
+                };
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor
+                    || *from >= c.queue.len()
+                    || to.is_some_and(|i| i >= c.queue.len())
+                {
+                    return Err(CommandError::Rule("invalid production queue edit".into()));
+                }
+                if let Some(0) = to {
+                    economy::can_produce(&self.rules, &self.state, *city, c.queue[*from].item)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
+                }
+                Ok(Plan::EditQueue {
+                    city: *city,
+                    from: *from,
+                    to,
+                })
+            }
+            Command::QueueProduction { city, item } | Command::SetProduction { city, item } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                economy::can_produce(&self.rules, &self.state, *city, *item)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                let cost =
+                    economy::production_cost_hundredths(&self.rules, &self.state, actor, *item);
+                let append = matches!(command, Command::QueueProduction { .. });
+                if !matches!(item, ProductionItem::Unit(_) | ProductionItem::Project(_))
+                    && c.queue
+                        .iter()
+                        .skip(usize::from(!append))
+                        .any(|o| o.item == *item)
+                {
+                    return Err(CommandError::Rule("already queued".into()));
+                }
+                Ok(Plan::SetProduction {
+                    city: *city,
+                    append,
+                    order: ProductionOrder {
+                        item: *item,
+                        progress: 0,
+                        cost,
+                    },
+                })
+            }
+            Command::PurchaseGold { city, item } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                economy::can_produce(&self.rules, &self.state, *city, *item)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                let cost =
+                    economy::gold_purchase_cost_hundredths(&self.rules, &self.state, *city, *item)
+                        .ok_or_else(|| {
+                            CommandError::Rule("item cannot be purchased with gold".into())
+                        })?;
+                if player.gold < cost {
+                    return Err(CommandError::Rule("insufficient gold".into()));
+                }
+                Ok(Plan::PurchaseGold {
+                    city: *city,
+                    item: *item,
+                    cost,
+                })
+            }
+            Command::SetCitizenFocus { city, focus } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                Ok(Plan::SetCitizenFocus {
+                    city: *city,
+                    focus: *focus,
+                })
+            }
+            Command::ChooseTech { tech } => {
+                if !progression::can_research_tech(&self.rules, &self.state, actor, *tech) {
+                    return Err(CommandError::Rule("tech unavailable".into()));
+                }
+                Ok(Plan::ChooseTech(*tech))
+            }
+            Command::ChooseCivic { civic } => {
+                if !progression::can_research_civic(&self.rules, &self.state, actor, *civic) {
+                    return Err(CommandError::Rule("civic unavailable".into()));
+                }
+                Ok(Plan::ChooseCivic(*civic))
+            }
+            Command::SetGovernment { government } => {
+                progression::can_adopt_government(&self.rules, &self.state, actor, *government)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SetGovernment(*government))
+            }
+            Command::SetPolicies { policies } => {
+                progression::validate_policies(&self.rules, &self.state, actor, policies)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SetPolicies(policies.clone()))
+            }
+            Command::Vote(vote) => {
+                diplomacy::congress::validate(&self.state, actor, *vote)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Vote(*vote))
+            }
+            Command::Deal(order) => {
+                diplomacy::deals::prepare(&self.rules, self.stock_ids, &self.state, actor, *order)
+                    .map(Plan::Deal)
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            Command::DeclareWar { target } => {
+                diplomacy::can_declare_war(&self.state, actor, *target)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::DeclareWar(*target))
+            }
+            Command::MakePeace { target } => {
+                diplomacy::can_make_peace(&self.state, actor, *target)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::MakePeace(*target))
+            }
+            Command::SendEnvoy { city_state } => {
+                diplomacy::can_send_envoy(&self.state, actor, *city_state)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SendEnvoy(*city_state))
+            }
+            Command::EndTurn => {
+                if let Some(ob) = self.iter_obligations(actor).next() {
+                    return Err(CommandError::PendingObligation(ob));
+                }
+                Ok(Plan::EndTurn)
+            }
+        }
+    }
+}

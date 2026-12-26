@@ -5,6 +5,7 @@ mod dispatch;
 #[cfg(test)]
 mod tests;
 mod turn;
+mod validation;
 
 pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};
 
