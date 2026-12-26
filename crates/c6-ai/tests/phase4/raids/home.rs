@@ -114,7 +114,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
     assert!(
-        ai.state()
+        ai.state().seats[C.index()]
             .operations
             .iter()
             .any(|op| matches!(op,NpcOperation::RaidCity{units,..} if units.contains(&unit)))
@@ -123,7 +123,7 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     s.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
     let _ = choose(&resume(s.clone()), &mut ai);
     let has_home = |ai: &NpcDriver| {
-        ai.state().operations.iter().any(|op|matches!(op,NpcOperation::DefendHome{home_plot,units,..} if *home_plot==plot(16)&&units.contains(&unit)))
+        ai.state().seats[C.index()].operations.iter().any(|op|matches!(op,NpcOperation::DefendHome{home_plot,units,..} if *home_plot==plot(16)&&units.contains(&unit)))
     };
     assert!(has_home(&ai));
     let mut log = DeltaLog::new();
@@ -215,7 +215,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
     s.world_mut(&mut log).transfer_unit(guard, B);
     assert!(s.barbarian_captures().is_empty());
     let _ = choose(&resume(s), &mut ai);
-    assert!(ai.state().captives.is_empty());
+    assert!(ai.state().seats[C.index()].captives.is_empty());
 }
 
 #[test]

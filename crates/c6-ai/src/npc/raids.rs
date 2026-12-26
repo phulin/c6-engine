@@ -1,6 +1,6 @@
 //! Standard barbarian reports and raid recruitment. Only the driver assigns
 //! controllers. The simulator validates deliveries and reinforcement orders.
-use super::{NpcAiState, NpcOperation::*};
+use super::{MinorSeat, NpcOperation::*};
 use c6_core::{PlotId, TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
 use c6_sim::{
@@ -68,7 +68,7 @@ fn home(v: &PlayerView<'_>, u: &c6_state::Unit) -> Option<PlotId> {
     (v.rules().unit(u.kind).is_combat() && v.own_camps().any(|p| p == u.plot)).then_some(u.plot)
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn tribe_command(
         &mut self,
         v: &PlayerView<'_>,
@@ -81,11 +81,7 @@ impl NpcAiState {
             // A naval scout can be recruited by a raid. A new sighting
             // temporarily hands control to the report operation. Release
             // that controller immediately on delivery, even mid-activation.
-            if let Scout {
-                owner, unit, camp, ..
-            } = op
-                && *owner == v.actor()
-            {
+            if let Scout { unit, camp, .. } = op {
                 let active = v
                     .own_unit(*unit)
                     .and_then(|u| v.own_tribe(u.tribe?))
@@ -102,20 +98,13 @@ impl NpcAiState {
                 changed |= !active;
                 return active;
             }
-            if let DefendHome {
-                owner,
-                home_plot,
-                units,
-            } = op
-                && *owner == v.actor()
-            {
+            if let DefendHome { home_plot, units } = op {
                 let n = units.len();
                 units.retain(|&id| v.own_unit(id).and_then(|u| home(v, u)) == Some(*home_plot));
                 changed |= n != units.len();
                 return !units.is_empty();
             }
             let RaidCity {
-                owner,
                 target_plot,
                 target_city,
                 units,
@@ -124,9 +113,6 @@ impl NpcAiState {
             else {
                 return true;
             };
-            if *owner != v.actor() {
-                return true;
-            }
             if v.is_visible(*target_plot)
                 && !v
                     .iter_visible_foreign_cities()
@@ -195,7 +181,6 @@ impl NpcAiState {
                     self.operations.insert(
                         0,
                         Scout {
-                            owner: v.actor(),
                             unit: u.id,
                             camp: t.camp,
                             report: live,
@@ -229,7 +214,7 @@ impl NpcAiState {
                         self.activation.replan();
                     }
                 } else {
-                    self.assign(v, e.target, &e.members, phase);
+                    self.assign(e.target, &e.members, phase);
                 }
                 // Make Formation runs at the rally, on the march and
                 // under siege. Its stock melee partner joins the ram.
@@ -273,7 +258,6 @@ impl NpcAiState {
             let (recruits, complete) = self.recruits(v, id, force);
             if complete && !recruits.is_empty() {
                 self.assign(
-                    v,
                     target,
                     &recruits,
                     if assault {
@@ -302,15 +286,14 @@ impl NpcAiState {
             if self.order(id).is_some() {
                 continue;
             }
-            let actor = v.actor();
-            let existing=self.operations.iter_mut().find(|op| {
-                matches!(op, DefendHome{owner,home_plot,..} if *owner==actor && *home_plot==camp)
-            });
+            let existing = self
+                .operations
+                .iter_mut()
+                .find(|op| matches!(op, DefendHome{home_plot,..} if *home_plot==camp));
             if let Some(DefendHome { units, .. }) = existing {
                 units.push(id);
             } else {
                 self.operations.push(DefendHome {
-                    owner: actor,
                     home_plot: camp,
                     units: vec![id],
                 });
@@ -318,13 +301,7 @@ impl NpcAiState {
         }
     }
 
-    fn assign(
-        &mut self,
-        v: &PlayerView<'_>,
-        target: ScoutReport,
-        recruits: &[UnitId],
-        phase: RaidPhase,
-    ) {
+    fn assign(&mut self, target: ScoutReport, recruits: &[UnitId], phase: RaidPhase) {
         for op in &mut self.operations {
             if let DefendHome { units, .. } = op {
                 units.retain(|id| !recruits.contains(id));
@@ -333,7 +310,6 @@ impl NpcAiState {
         self.operations
             .retain(|op| !matches!(op, Scout { unit, report:None, .. } if recruits.contains(unit)));
         self.operations.push(RaidCity {
-            owner: v.actor(),
             target_city: target.city,
             target_plot: target.plot,
             phase,

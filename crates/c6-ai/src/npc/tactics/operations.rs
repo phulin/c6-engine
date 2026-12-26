@@ -6,7 +6,7 @@ use c6_core::MovementPoints;
 use c6_sim::RaidOrder;
 use c6_state::RememberedPlot;
 
-impl NpcAiState {
+impl MinorSeat {
     // Assault defense is concurrent with the entire operation. Raid
     // defense follows the attack and pillage nodes at the objective.
     pub(in crate::npc) fn protect_expedition(
@@ -60,23 +60,16 @@ impl NpcAiState {
         for op in &self.operations {
             let (city, units) = match op {
                 RaidCity {
-                    owner,
                     target_city,
                     phase,
                     units,
                     ..
-                } if *owner == v.actor()
-                    && phase.pillages()
-                    && matches!(phase, RaidPhase::Siege) == siege =>
-                {
+                } if phase.pillages() && matches!(phase, RaidPhase::Siege) == siege => {
                     (*target_city, units)
                 }
                 FreeCityAssault {
-                    owner,
-                    target_city,
-                    units,
-                    ..
-                } if *owner == v.actor() && !siege => (*target_city, units),
+                    target_city, units, ..
+                } if !siege => (*target_city, units),
                 _ => continue,
             };
             // Targets are recorded in ascending plot order. Only team

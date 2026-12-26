@@ -56,10 +56,7 @@ pub(super) fn observe(v: &PlayerView<'_>, budget: &mut Savings, memory: &[Sighti
     for (id, u) in v.owned_units() {
         remember(v.actor(), id, u.kind);
     }
-    for s in memory
-        .iter()
-        .filter(|s| s.observer == v.actor() && s.turn == v.turn())
-    {
+    for s in memory.iter().filter(|s| s.turn == v.turn()) {
         remember(s.owner, s.unit, s.kind);
     }
 }
@@ -150,7 +147,7 @@ impl Military {
         let mut outmatched = false;
         let foreign = memory
             .iter()
-            .filter(|s| s.observer == v.actor() && v.turn().saturating_sub(s.turn) <= 2);
+            .filter(|s| v.turn().saturating_sub(s.turn) <= 2);
         let mut known = v.known_players();
         for u in foreign.clone() {
             if !known.iter().any(|x| x.0 == u.owner) {

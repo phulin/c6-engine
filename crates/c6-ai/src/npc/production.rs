@@ -2,7 +2,7 @@
 mod military;
 mod savings;
 mod values;
-use super::{Activation, Sighting, value};
+use super::{Contracts, Sighting, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
 use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
@@ -14,19 +14,14 @@ use values::Evaluation;
 
 pub(super) fn choose(
     v: &PlayerView<'_>,
-    active: &mut Activation,
-    accounts: &mut Vec<Savings>,
+    active: &mut Contracts,
+    budget: &mut Savings,
     memory: &[Sighting],
 ) -> Option<Command> {
     if v.player().cities.is_empty() {
         return None;
     }
     let minor = v.player().kind == PlayerKind::CityState;
-    let index = v.actor().index();
-    if accounts.len() <= index {
-        accounts.resize_with(index + 1, Savings::default);
-    }
-    let budget = &mut accounts[index];
     let first = budget.start(
         v.turn(),
         if minor { v.player().gold } else { 0 },
@@ -101,7 +96,7 @@ fn city_order(
     minor: bool,
     budget: &mut Savings,
     memory: &[Sighting],
-    active: &mut Activation,
+    active: &mut Contracts,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
@@ -288,11 +283,10 @@ fn specialty(category: CityStateCategory) -> DistrictRole {
     }
 }
 
-use c6_core::{DistrictKind, PlayerId};
+use c6_core::DistrictKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct DistrictGoal {
-    owner: PlayerId,
     city: CityId,
     kind: DistrictKind,
     plot: PlotId,
@@ -307,9 +301,6 @@ impl DistrictGoal {
         }
     }
     fn active(self, v: &PlayerView<'_>) -> bool {
-        if self.owner != v.actor() {
-            return true;
-        }
         if v.production_cost(self.city, self.item()).is_some() {
             return true;
         }
@@ -323,11 +314,11 @@ impl DistrictGoal {
     }
 }
 
-impl Activation {
+impl Contracts {
     pub fn district_goals(&self, v: &PlayerView<'_>) -> Vec<(DistrictKind, PlotId, i32)> {
         self.districts
             .iter()
-            .filter(|g| g.owner == v.actor() && g.active(v))
+            .filter(|g| g.active(v))
             .map(|g| (g.kind, g.plot, g.value))
             .collect()
     }
@@ -337,10 +328,7 @@ impl Activation {
         city: CityId,
         military: &Military,
     ) -> Option<(i32, ProductionItem)> {
-        let goal = self
-            .districts
-            .iter()
-            .find(|g| g.owner == v.actor() && g.city == city)?;
+        let goal = self.districts.iter().find(|g| g.city == city)?;
         if military.defensive && !v.rules().district(goal.kind).defensible {
             return None;
         }
@@ -354,11 +342,8 @@ impl Activation {
 fn replaces(offer: i32, held: i32) -> bool {
     offer / 256 > held / 256 + 20
 }
-pub(super) fn plan(v: &PlayerView<'_>, active: &mut Activation, rng: &mut Rng) {
+pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
     active.districts.retain_mut(|g| {
-        if g.owner != v.actor() {
-            return true;
-        }
         let d = v.rules().district(g.kind);
         if d.prereq_tech.is_some() && d.prereq_tech == v.player().current_tech
             || d.prereq_civic.is_some() && d.prereq_civic == v.player().current_civic
@@ -368,11 +353,7 @@ pub(super) fn plan(v: &PlayerView<'_>, active: &mut Activation, rng: &mut Rng) {
         g.active(v)
     });
     for (city, c) in v.owned_cities() {
-        let site = if let Some(g) = active
-            .districts
-            .iter()
-            .find(|g| g.owner == v.actor() && g.city == city)
-        {
+        let site = if let Some(g) = active.districts.iter().find(|g| g.city == city) {
             Some(g.plot)
         } else if let Some(g) = district(v, c, active.reservation(v, city), rng) {
             active.districts.push(g);
@@ -414,7 +395,6 @@ fn district(
                     .is_none_or(|old| value > old.value || value == old.value && rng.below(2) != 0)
             {
                 best = Some(DistrictGoal {
-                    owner: v.actor(),
                     city: c.id,
                     kind,
                     plot,
@@ -427,7 +407,7 @@ fn district(
     best.filter(|g| worker.is_none_or(|(site, score)| site != g.plot || replaces(g.value, score)))
 }
 
-fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Activation) -> bool {
+fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Contracts) -> bool {
     use ProductionItem::*;
     let Some(order) = c.active_order() else {
         return false;
@@ -473,7 +453,6 @@ fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Acti
         .is_some_and(|score| score >= required)
         || active.districts.iter().any(|g| {
             g.city == c.id
-                && g.owner == v.actor()
                 && g.item() != order.item
                 && g.value >= required
                 && v.production_cost(c.id, g.item()).is_some()

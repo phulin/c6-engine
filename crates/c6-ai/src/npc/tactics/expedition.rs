@@ -52,7 +52,7 @@ fn rendezvous(
     Some((escort.2, support.id))
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn plan_expeditions(
         &mut self,
         v: &PlayerView<'_>,
@@ -62,11 +62,10 @@ impl NpcAiState {
         for i in 0..self.operations.len() {
             match &self.operations[i] {
                 Scout {
-                    owner,
                     unit,
                     camp,
                     report: Some(_),
-                } if *owner == v.actor() => {
+                } => {
                     let Some(u) = v.own_unit(*unit) else { continue };
                     if u.movement.is_zero() || !self.activation.available(u.id) {
                         continue;
@@ -83,29 +82,23 @@ impl NpcAiState {
                                 && !reserved.contains(&a.plot)
                         })
                         .map(|a| a.plot)
-                        .or_else(|| {
-                            approach(&mut self.activation.routes, v, q, u, target, reserved)
-                        });
+                        .or_else(|| approach(&mut self.routes, v, q, u, target, reserved));
                     if let Some(to) = goal {
                         self.queue_path(v, q, u, to, reserved);
                     }
                 }
                 FreeCityAssault {
-                    owner,
-                    units,
-                    target_plot,
-                    ..
-                } if *owner == v.actor() => {
+                    units, target_plot, ..
+                } => {
                     let members = units.clone();
                     self.plan_expedition(v, q, reserved, &members, RaidPhase::Siege, *target_plot);
                 }
                 RaidCity {
-                    owner,
                     units,
                     target_plot,
                     phase,
                     ..
-                } if *owner == v.actor() => {
+                } => {
                     let members = units.clone();
                     let goal = if phase.rallying() {
                         let Some(t) = members
@@ -168,7 +161,7 @@ impl NpcAiState {
                 }
                 if u.id == guard {
                     let to = v.own_unit(charge).unwrap().plot;
-                    if to != u.plot && self.activation.routes.path(q, u, Some(to)).is_some() {
+                    if to != u.plot && self.routes.path(q, u, Some(to)).is_some() {
                         self.queue_path(v, q, u, to, reserved);
                     }
                     continue;
@@ -226,7 +219,6 @@ impl NpcAiState {
             options.sort_by_key(|&p| v.distance(u.plot, p));
             for to in options {
                 if let Some(stop) = self
-                    .activation
                     .routes
                     .path(q, u, Some(to))
                     .and_then(|path| {
@@ -244,7 +236,7 @@ impl NpcAiState {
     }
 }
 
-impl NpcAiState {
+impl MinorSeat {
     /// Barbarian Found City runs Protect Unit alongside the return move.
     /// A threatened messenger at 25% damage or more shelters first. Save
     /// the pending finish so a checkpoint after the move cannot repeat it.

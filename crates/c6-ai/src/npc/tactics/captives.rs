@@ -53,7 +53,7 @@ fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
     })
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(in crate::npc) fn escort_captives(
         &mut self,
         v: &PlayerView<'_>,
@@ -135,11 +135,10 @@ impl NpcAiState {
                     .iter()
                     .find(|a| a.can_stop && v.distance(a.plot, goal) == 1)
                     .map(|a| a.plot)
-                    .or_else(|| approach(&mut self.activation.routes, v, &mut q, g, goal, &[]));
+                    .or_else(|| approach(&mut self.routes, v, &mut q, g, goal, &[]));
                 to.and_then(|to| movement(v, g, q.take_path_to(guard, to)?))
             } else {
-                self.activation
-                    .routes
+                self.routes
                     .path(&mut q, mover, Some(goal))
                     .and_then(|path| movement(v, mover, path))
             };

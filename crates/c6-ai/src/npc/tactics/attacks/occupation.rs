@@ -63,7 +63,7 @@ pub(super) fn act(
     }))
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn occupy_target(
         &mut self,
         v: &PlayerView<'_>,

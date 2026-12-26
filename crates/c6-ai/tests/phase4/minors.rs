@@ -135,13 +135,13 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
     assert!(
-        ai.state()
+        ai.state().seats[C.index()]
             .operations
             .iter()
             .any(|o| matches!(o,Scout{report:Some((id,_)),..} if *id==city))
     );
     assert!(
-        !ai.state()
+        !ai.state().seats[C.index()]
             .operations
             .iter()
             .any(|o| matches!(o, RaidCity { .. }))
@@ -191,7 +191,7 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
                     | Command::Raid(RaidOrder::MusterRaid { .. })
             ));
         }
-        let raiding = ai.state().operations.iter().any(|op| {
+        let raiding = ai.state().seats[C.index()].operations.iter().any(|op| {
             matches!(op, RaidCity { target_city, units, .. } if *target_city == city && units.contains(&guard))
         });
         assert_eq!(raiding, survive);
@@ -287,13 +287,15 @@ fn raid_pillages_only_the_assigned_city() {
     });
     for (target_city, target_plot) in [(a, plot(3)), (b, plot(21))] {
         let mut state = c6_ai::npc::NpcAiState::default();
-        state.operations.push(c6_ai::npc::NpcOperation::RaidCity {
-            owner: C,
-            target_city,
-            target_plot,
-            phase: c6_ai::npc::RaidPhase::Pillage { since: 1 },
-            units: vec![unit],
-        });
+        state
+            .seat_mut(C)
+            .operations
+            .push(c6_ai::npc::NpcOperation::RaidCity {
+                target_city,
+                target_plot,
+                phase: c6_ai::npc::RaidPhase::Pillage { since: 1 },
+                units: vec![unit],
+            });
         let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::from_state(state));
         assert_eq!(
             matches!(cmd, Command::Combat(CombatOrder::Pillage { .. })),

@@ -326,13 +326,18 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
         sim = resume(sim.snapshot());
     }
     let _ = choose(&sim, &mut driver);
-    assert!(driver.state().operations.iter().any(|op| matches!(
-        op,
-        NpcOperation::RaidCity {
-            phase: RaidPhase::Return,
-            ..
-        }
-    )));
+    assert!(
+        driver.state().seats[C.index()]
+            .operations
+            .iter()
+            .any(|op| matches!(
+                op,
+                NpcOperation::RaidCity {
+                    phase: RaidPhase::Return,
+                    ..
+                }
+            ))
+    );
     let return_order = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
@@ -497,13 +502,18 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     sim = resume(s);
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
-    assert!(ai.state().operations.iter().any(|op| matches!(
-        op,
-        NpcOperation::RaidCity {
-            phase: RaidPhase::Pillage { since: 20 },
-            ..
-        }
-    )));
+    assert!(
+        ai.state().seats[C.index()]
+            .operations
+            .iter()
+            .any(|op| matches!(
+                op,
+                NpcOperation::RaidCity {
+                    phase: RaidPhase::Pillage { since: 20 },
+                    ..
+                }
+            ))
+    );
     assert!(sim.validate(C, &recall).is_err());
     let mut s = sim.snapshot();
     s.world_mut(&mut log).set_turn(31);
@@ -606,7 +616,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
         "{first:?}"
     );
     let json = serde_json::to_value(ai.state()).unwrap();
-    let plots = &json["activation"]["routes"][0]["plots"];
+    let plots = &json["seats"][C.index()]["routes"][0]["plots"];
     assert!(plots.as_array().unwrap().len() > 6);
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
@@ -672,7 +682,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
     });
     assert_eq!(choose(&sim, &mut ai), muster);
     let mut state = ai.state().clone();
-    state.operations.clear();
+    state.seat_mut(C).operations.clear();
     let mut ai = NpcDriver::from_state(state);
     assert_eq!(choose(&sim, &mut ai), muster);
     let staffed = Command::Raid(RaidOrder::MusterRaid {

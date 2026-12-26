@@ -66,7 +66,7 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&NpcOperation>) -> 
             .and_then(|t| v.own_tribe(t))
             .is_some_and(|t| t.defender == u.id)
 }
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn after_approach(
         &mut self,
         v: &PlayerView<'_>,
@@ -203,7 +203,7 @@ impl NpcAiState {
     }
 }
 
-impl NpcAiState {
+impl MinorSeat {
     // ExecuteCivilianAttack requests movement onto the target. Units
     // with ranged weapons can still act after a successful capture.
     pub(super) fn capture_on_entry(

@@ -49,7 +49,7 @@ fn injured_scout_at_half_health_finishes_the_same_batches_after_restore() {
     );
     sim.execute(C, cmd).unwrap();
     let json = serde_json::to_value(ai.state()).unwrap();
-    let pass = &json["activation"]["exploration"];
+    let pass = &json["seats"][C.index()]["activation"]["exploration"];
     assert_eq!(pass["pass"], 1);
     assert!(pass["forbidden"].as_array().unwrap().len() >= 2);
     let mut copy = resume(sim.snapshot());
@@ -97,7 +97,7 @@ fn recovering_a_missing_local_operation_delivers_the_live_report() {
     let cmd = choose(&sim, &mut ai);
     assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
     let mut state = ai.state().clone();
-    state.operations.clear();
+    state.seat_mut(C).operations.clear();
     assert_eq!(choose(&sim, &mut NpcDriver::from_state(state)), cmd);
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().tribes()[0].report.is_none());

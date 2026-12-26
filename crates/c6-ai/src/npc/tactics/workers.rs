@@ -162,8 +162,7 @@ fn work(
 /// One improvement event per city. Other seats' trees stay alive while this
 /// seat acts. A cleared plot stays reserved until its construction stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Contract {
-    owner: PlayerId,
+pub(in crate::npc) struct Contract {
     city: CityId,
     builder: Option<UnitId>,
     plot: PlotId,
@@ -177,7 +176,6 @@ pub(super) struct Contract {
 impl Contract {
     fn new(v: &PlayerView<'_>, city: CityId, job: &Task) -> Self {
         Self {
-            owner: v.actor(),
             city,
             builder: None,
             plot: job.plot,
@@ -189,9 +187,6 @@ impl Contract {
         }
     }
     fn active(self, v: &PlayerView<'_>) -> bool {
-        if self.owner != v.actor() {
-            return true;
-        }
         if let Some(turn) = self.finished {
             return turn == v.turn();
         }
@@ -227,11 +222,11 @@ impl Contract {
         }
     }
 }
-impl Activation {
+impl Contracts {
     pub fn worker_goals(&self, v: &PlayerView<'_>) -> Vec<(ImprovementKind, PlotId, i32)> {
         self.workers
             .iter()
-            .filter(|c| c.owner == v.actor() && c.finished.is_none() && c.active(v))
+            .filter(|c| c.finished.is_none() && c.active(v))
             .map(|c| (c.kind, c.plot, c.value))
             .collect()
     }
@@ -243,7 +238,7 @@ impl Activation {
     ) -> Option<(PlotId, i32)> {
         self.workers
             .iter()
-            .find(|c| c.owner == v.actor() && c.city == city && c.finished.is_none() && c.active(v))
+            .find(|c| c.city == city && c.finished.is_none() && c.active(v))
             .map(|c| (c.plot, c.value))
     }
     pub(in crate::npc) fn reserve_worker(
@@ -253,7 +248,7 @@ impl Activation {
         district: Option<PlotId>,
     ) {
         self.workers.retain_mut(|c| {
-            if c.owner != v.actor() || c.city != city {
+            if c.city != city {
                 return true;
             }
             if !c.active(v) || Some(c.plot) == district {
@@ -283,10 +278,7 @@ impl Activation {
             }
             v.turn().saturating_sub(c.since) < if waiting { 10 } else { 8 }
         });
-        if !self
-            .workers
-            .iter()
-            .any(|c| c.owner == v.actor() && c.city == city)
+        if !self.workers.iter().any(|c| c.city == city)
             && let Some(job) = forecast::plan(v, city, district)
         {
             self.workers.push(Contract::new(v, city, &job));
@@ -302,7 +294,7 @@ impl Activation {
                 && !self
                     .workers
                     .iter()
-                    .any(|c| c.owner == v.actor() && c.city != city && c.builder == Some(id))
+                    .any(|c| c.city != city && c.builder == Some(id))
         }) || v
             .owned_cities()
             .any(|(_, c)| c.queue.iter().any(|o| o.item.unit() == Some(builder)))
@@ -314,6 +306,7 @@ impl Activation {
 
     pub(super) fn choose_worker(
         &mut self,
+        activation: &mut Activation,
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
@@ -324,7 +317,7 @@ impl Activation {
                 (u.kind == v.stock_ids().builder
                     && u.charges > 0
                     && !u.movement.is_zero()
-                    && self.available(id))
+                    && activation.available(id))
                 .then_some(u)
             })
             .collect();
@@ -333,13 +326,14 @@ impl Activation {
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         let danger = q.take_movement_danger_for(|u| u.kind == v.stock_ids().builder);
-        let result = self.assign(v, &mut builders, &mut q, &danger);
+        let result = self.assign(activation, v, &mut builders, &mut q, &danger);
         *scratch = q.into_scratch(Some(danger));
         result
     }
 
     fn assign(
         &mut self,
+        activation: &mut Activation,
         v: &PlayerView<'_>,
         builders: &mut Vec<&Unit>,
         q: &mut SpatialQueries<'_>,
@@ -348,23 +342,19 @@ impl Activation {
         // Re-read observed threats before retaining the last turn's goal.
         for &u in builders.iter() {
             if danger[u.plot.index()] > 0 {
-                self.workers
-                    .retain(|c| c.owner != v.actor() || c.builder != Some(u.id));
-                self.done.push(u.id);
+                self.workers.retain(|c| c.builder != Some(u.id));
+                activation.done.push(u.id);
                 if let Some(cmd) = flee(v, u, q, danger) {
                     return Some(cmd);
                 }
             }
         }
-        builders.retain(|u| self.available(u.id));
+        builders.retain(|u| activation.available(u.id));
         if builders.is_empty() {
             return None;
         }
         for (city, _) in v.owned_cities() {
-            let existing = self
-                .workers
-                .iter()
-                .position(|c| c.owner == v.actor() && c.city == city);
+            let existing = self.workers.iter().position(|c| c.city == city);
             let mut contract = if let Some(index) = existing {
                 if self.workers[index].finished.is_some() {
                     continue;
@@ -386,18 +376,13 @@ impl Activation {
                 builders
                     .iter()
                     .copied()
-                    .filter(|u| {
-                        !self
-                            .workers
-                            .iter()
-                            .any(|c| c.owner == v.actor() && c.builder == Some(u.id))
-                    })
+                    .filter(|u| !self.workers.iter().any(|c| c.builder == Some(u.id)))
                     .min_by_key(|u| v.distance(u.plot, contract.plot))
             }) else {
                 self.workers.push(contract);
                 continue;
             };
-            if !self.available(u.id) || u.movement.is_zero() {
+            if !activation.available(u.id) || u.movement.is_zero() {
                 self.workers.push(contract);
                 continue;
             }
@@ -406,7 +391,7 @@ impl Activation {
                 let Some(order) = work(v, u, contract.kind, contract.action) else {
                     continue;
                 };
-                self.done.push(u.id);
+                activation.done.push(u.id);
                 contract.builder = None;
                 if matches!(
                     contract.action,
@@ -430,7 +415,7 @@ impl Activation {
                     continue;
                 };
                 if stop.plot != contract.plot {
-                    self.done.push(u.id)
+                    activation.done.push(u.id)
                 }
                 order
             };
@@ -438,14 +423,10 @@ impl Activation {
             return Some(cmd);
         }
         for &u in builders.iter() {
-            if self
-                .workers
-                .iter()
-                .any(|c| c.owner == v.actor() && c.builder == Some(u.id))
-            {
+            if self.workers.iter().any(|c| c.builder == Some(u.id)) {
                 continue;
             }
-            self.done.push(u.id);
+            activation.done.push(u.id);
             let Some(plot) = outside(v, u) else { continue };
             let cmd = if plot == u.plot {
                 v.worker_improvements_at(plot)

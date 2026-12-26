@@ -1006,6 +1006,8 @@ mod history;
 mod loyalty;
 #[path = "phase4/npc_production.rs"]
 mod npc_production;
+#[path = "phase4/npc_seats.rs"]
+mod npc_seats;
 #[path = "phase4/opening.rs"]
 mod opening;
 #[path = "phase4/placement.rs"]

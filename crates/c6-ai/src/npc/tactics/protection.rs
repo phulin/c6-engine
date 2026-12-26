@@ -64,7 +64,7 @@ fn endangered(
     incoming > i32::from(u.hp)
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(in crate::npc) fn finish_retreat(&mut self, v: &PlayerView<'_>) -> Option<Command> {
         let (unit, to) = self.activation.retreat.take()?;
         let u = v.own_unit(unit)?;

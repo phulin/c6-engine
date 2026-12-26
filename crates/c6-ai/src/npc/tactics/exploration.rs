@@ -8,13 +8,6 @@ pub(super) struct Exploration {
     forbidden: Vec<PlotId>,
 }
 
-impl Exploration {
-    pub(super) fn reset(&mut self) {
-        self.pass = 0;
-        self.forbidden.clear();
-    }
-}
-
 #[derive(Default)]
 struct Outlook {
     new: u32,
@@ -135,7 +128,7 @@ fn destination(
     fallback
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn explore(
         &mut self,
         v: &PlayerView<'_>,
@@ -147,7 +140,7 @@ impl NpcAiState {
         {
             return false;
         }
-        let eligible = |state: &NpcAiState, u: &Unit| {
+        let eligible = |state: &MinorSeat, u: &Unit| {
             !u.movement.is_zero()
                 && u.hp >= Unit::MAX_HP / 2
                 && state.activation.available(u.id)
@@ -178,7 +171,7 @@ impl NpcAiState {
                 v,
                 u,
                 &mut q,
-                &mut self.activation.routes,
+                &mut self.routes,
                 &reserved,
                 &danger,
                 &occupied,

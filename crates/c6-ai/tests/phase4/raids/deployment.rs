@@ -75,7 +75,7 @@ fn recruited_galley_returns_to_the_raid_after_delivering_a_report() {
         })
     );
     assert!(
-        !ai.state()
+        !ai.state().seats[C.index()]
             .operations
             .iter()
             .any(|op| matches!(op,c6_ai::npc::NpcOperation::Scout{ unit,..} if *unit==scout))
@@ -211,7 +211,7 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
     );
     let json = serde_json::to_value(ai.state()).unwrap();
     assert_eq!(
-        json["activation"]["routes"][0]["goal"],
+        json["seats"][C.index()]["routes"][0]["goal"],
         serde_json::to_value(plot(5)).unwrap()
     );
 }

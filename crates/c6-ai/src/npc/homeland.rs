@@ -43,7 +43,6 @@ pub(super) fn research(v: &PlayerView<'_>, rng: &mut Rng) -> Option<ProgressionO
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sighting {
-    pub(super) observer: PlayerId,
     pub(super) turn: u32,
     pub(super) owner: PlayerId,
     pub(super) side: PlayerKind,
@@ -53,18 +52,14 @@ pub struct Sighting {
 }
 
 fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>) {
-    let observer = v.actor();
     let turn = v.turn();
     // ArmyKnowledge::UnitsAt includes observations exactly two turns old.
-    memory.retain(|s| {
-        turn.saturating_sub(s.turn) <= 2 && (s.observer != observer || !v.is_visible(s.plot))
-    });
+    memory.retain(|s| turn.saturating_sub(s.turn) <= 2 && !v.is_visible(s.plot));
     for (u, side) in v.iter_visible_forces() {
         if !v.rules().unit(u.kind).is_combat() {
             continue;
         }
         let seen = Sighting {
-            observer,
             turn,
             owner: u.owner,
             side,
@@ -72,10 +67,7 @@ fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>) {
             kind: u.kind,
             plot: u.plot,
         };
-        if let Some(old) = memory
-            .iter_mut()
-            .find(|s| s.observer == observer && s.unit == u.id)
-        {
+        if let Some(old) = memory.iter_mut().find(|s| s.unit == u.id) {
             *old = seen;
         } else {
             memory.push(seen);
@@ -99,7 +91,7 @@ fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a>
         defenders: usize::from(!capital || city.population > 4)
             + usize::from(city.districts.len() > 3),
     };
-    let mut forces = army.iter().filter(|s| s.observer == v.actor()).peekable();
+    let mut forces = army.iter().peekable();
     if forces.peek().is_none() {
         return home;
     }
@@ -196,18 +188,13 @@ fn reserve_garrison(
     }
     if let Some(index) = best {
         let unit = available.remove(index).id;
-        ops.push(Garrison {
-            owner: v.actor(),
-            home_plot,
-            unit,
-        });
+        ops.push(Garrison { home_plot, unit });
     }
 }
 
 pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut Vec<Sighting>) {
     observe(v, memory);
-    memory.sort_by_key(|s| (s.observer, s.owner));
-    let owner = v.actor();
+    memory.sort_by_key(|s| s.owner);
     let mut homes: Vec<_> = v
         .owned_cities()
         .map(|(_, c)| assess(v, c, memory))
@@ -261,7 +248,6 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
             }
             troops.retain(|u| !units.contains(&u.id));
             ops.push(FreeCityAssault {
-                owner,
                 home_city: home.id,
                 target_city: raid.city,
                 target_plot: raid.plot,
@@ -292,7 +278,6 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
             .collect::<Vec<_>>();
         if !units.is_empty() {
             ops.push(Relief {
-                owner,
                 home_plot,
                 threat,
                 units,
@@ -318,7 +303,6 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
             .collect::<Vec<_>>();
         if !units.is_empty() {
             ops.push(DefendHome {
-                owner,
                 home_plot: h.city.plot,
                 units,
             });
@@ -328,17 +312,9 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
 
 pub(super) fn garrison_move(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<MovementOrder> {
     for op in ops {
-        let &Garrison {
-            owner,
-            home_plot,
-            unit,
-        } = op
-        else {
+        let &Garrison { home_plot, unit } = op else {
             continue;
         };
-        if owner != v.actor() {
-            continue;
-        }
         let Some(u) = v.own_unit(unit) else {
             continue;
         };
@@ -377,17 +353,11 @@ pub(super) fn garrison_move(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<
 pub(super) fn mobilize(v: &PlayerView<'_>, ops: &[NpcOperation]) -> Option<c6_sim::RaidOrder> {
     ops.iter().find_map(|op| {
         let FreeCityAssault {
-            owner,
-            home_city,
-            units,
-            ..
+            home_city, units, ..
         } = op
         else {
             return None;
         };
-        if *owner != v.actor() {
-            return None;
-        }
         let (_, city) = v.owned_cities().find(|(id, _)| id == home_city)?;
         let raid = city.identity.independent.as_ref()?.retaliation.as_ref()?;
         raid.members

@@ -25,37 +25,30 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NpcOperation {
     Scout {
-        owner: PlayerId,
         unit: UnitId,
         camp: PlotId,
         report: Option<(CityId, PlotId)>,
     },
     RaidCity {
-        owner: PlayerId,
         target_city: CityId,
         target_plot: PlotId,
-        #[serde(default)]
         phase: RaidPhase,
         units: Vec<UnitId>,
     },
     DefendHome {
-        owner: PlayerId,
         home_plot: PlotId,
         units: Vec<UnitId>,
     },
     Garrison {
-        owner: PlayerId,
         home_plot: PlotId,
         unit: UnitId,
     },
     Relief {
-        owner: PlayerId,
         home_plot: PlotId,
         threat: PlotId,
         units: Vec<UnitId>,
     },
     FreeCityAssault {
-        owner: PlayerId,
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
@@ -79,16 +72,36 @@ impl NpcOperation {
 /// Serializable external AI state persisted alongside `GameState` in `MatchSnapshot`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NpcAiState {
+    pub seats: Vec<MinorSeat>,
+}
+
+impl NpcAiState {
+    pub fn seat_mut(&mut self, actor: PlayerId) -> &mut MinorSeat {
+        let index = actor.index();
+        if index >= self.seats.len() {
+            self.seats.resize_with(index + 1, MinorSeat::default);
+        }
+        &mut self.seats[index]
+    }
+}
+
+/// Persistent decisions and knowledge belong to one player. The activation
+/// records only that player's progress through its current turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinorSeat {
     pub operations: Vec<NpcOperation>,
-    #[serde(default)]
-    pub activation: Activation,
-    /// Dense by player slot. A change of active player must not reset savings.
-    #[serde(default)]
-    pub savings: Vec<production::Savings>,
-    #[serde(default)]
     pub observations: Vec<Sighting>,
-    #[serde(default)]
+    pub savings: production::Savings,
     pub captives: Vec<Captive>,
+    pub development: Contracts,
+    routes: tactics::routes::Routes,
+    pub activation: Activation,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contracts {
+    workers: Vec<tactics::workers::Contract>,
+    districts: Vec<production::DistrictGoal>,
 }
 
 #[derive(Debug, Default)]
@@ -142,17 +155,17 @@ impl NpcDriver {
                 }
             }
         }
-        let key = (view.turn(), view.actor());
-        if self.state.activation.key != Some(key) {
-            self.state.activation.reset(key);
-            self.state.plan(view);
+        let seat = self.state.seat_mut(view.actor());
+        if seat.activation.turn != Some(view.turn()) {
+            seat.activation = Activation::new(view.turn());
+            seat.plan(view);
             if kind == PlayerKind::CityState {
-                production::plan(view, &mut self.state.activation, rng);
+                production::plan(view, &mut seat.development, rng);
             }
         }
 
         if kind == PlayerKind::Barbarian
-            && let Some(command) = self.state.tribe_command(view, &mut self.barbarian)
+            && let Some(command) = seat.tribe_command(view, &mut self.barbarian)
         {
             return command;
         }
@@ -162,16 +175,16 @@ impl NpcDriver {
                 return Command::Progression(order);
             }
             if kind == PlayerKind::FreeCities
-                && let Some(cmd) = homeland::mobilize(view, &self.state.operations)
+                && let Some(cmd) = homeland::mobilize(view, &seat.operations)
             {
                 return Command::Raid(cmd);
             }
             if kind == PlayerKind::CityState {
                 if let Some(command) = production::choose(
                     view,
-                    &mut self.state.activation,
-                    &mut self.state.savings,
-                    &self.state.observations,
+                    &mut seat.development,
+                    &mut seat.savings,
+                    &seat.observations,
                 ) {
                     return command;
                 }
@@ -184,7 +197,7 @@ impl NpcDriver {
                     }
                 }
             }
-            if let Some(cmd) = homeland::garrison_move(view, &self.state.operations) {
+            if let Some(cmd) = homeland::garrison_move(view, &seat.operations) {
                 return Command::Movement(cmd);
             }
             if let Some(strike) = tactics::defensive_strike(view) {
@@ -197,11 +210,11 @@ impl NpcDriver {
         } else {
             &mut self.spatial
         };
-        self.state.tactics(view, rng, scratch, &mut self.targets)
+        seat.tactics(view, rng, scratch, &mut self.targets)
     }
 }
 
-impl NpcAiState {
+impl MinorSeat {
     fn order(&self, unit: UnitId) -> Option<&NpcOperation> {
         self.operations
             .iter()
@@ -212,16 +225,8 @@ impl NpcAiState {
     /// living scout to get back within one hex of its original outpost.
     fn plan(&mut self, view: &PlayerView<'_>) {
         use NpcOperation::*;
-        let actor = view.actor();
-        // The tribe phase also runs after each command, including a
-        // transfer or release between steps. Keep one validation path.
-        self.operations.retain(|op| match op {
-            DefendHome { owner, .. }
-            | Garrison { owner, .. }
-            | Relief { owner, .. }
-            | FreeCityAssault { owner, .. } => *owner != actor,
-            _ => true,
-        });
+        self.operations
+            .retain(|op| matches!(op, Scout { .. } | RaidCity { .. }));
         if view.player().kind != PlayerKind::Barbarian {
             homeland::plan(view, &mut self.operations, &mut self.observations);
         }

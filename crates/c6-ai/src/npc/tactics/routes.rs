@@ -5,21 +5,19 @@ use c6_sim::movement::Arrival;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Route {
-    owner: PlayerId,
     unit: UnitId,
     goal: Option<PlotId>,
     plots: Vec<PlotId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Routes(Vec<Route>);
+pub(in crate::npc) struct Routes(Vec<Route>);
 
 impl Routes {
     pub fn prune(&mut self, v: &PlayerView<'_>) {
         self.0.retain(|r| {
-            r.owner != v.actor()
-                || v.own_unit(r.unit)
-                    .is_some_and(|u| r.plots.last() != Some(&u.plot) && r.plots.contains(&u.plot))
+            v.own_unit(r.unit)
+                .is_some_and(|u| r.plots.last() != Some(&u.plot) && r.plots.contains(&u.plot))
         });
     }
 
@@ -29,10 +27,7 @@ impl Routes {
         u: &Unit,
         goal: Option<PlotId>,
     ) -> Option<&'a [Arrival]> {
-        let slot = self
-            .0
-            .iter()
-            .position(|r| r.unit == u.id && r.owner == u.owner);
+        let slot = self.0.iter().position(|r| r.unit == u.id);
         let hint = slot
             .map(|i| &self.0[i])
             .filter(|r| r.goal == goal)
@@ -48,7 +43,6 @@ impl Routes {
             let i = slot.unwrap_or_else(|| {
                 let index = self.0.len();
                 self.0.push(Route {
-                    owner: u.owner,
                     unit: u.id,
                     goal,
                     plots: Vec::with_capacity(path.len() + 1),

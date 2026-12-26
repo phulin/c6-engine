@@ -202,7 +202,7 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
     assert_eq!(step(&mut pending, &mut deferred), Command::EndTurn);
     let view = PlayerView::from_simulator(&pending, C).unwrap();
     assert!(
-        matches!(deferred.state().activation.worker_goals(&view).as_slice(),[(k,p,_)] if *k==ids.quarry&&*p==plot(11))
+        matches!(deferred.state().seats[C.index()].development.worker_goals(&view).as_slice(),[(k,p,_)] if *k==ids.quarry&&*p==plot(11))
     );
     for (action, final_kind, charges) in [
         (RemoveFeature, ids.farm, 2),
@@ -394,7 +394,7 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
     assert_eq!(v.worker_prospects(plot(11)).0, [i.plantation]);
     assert!(v.worker_prospects(plot(2)).0.is_empty());
     assert!(
-        matches!(ai.state().activation.worker_goals(&v).as_slice(),[(k,p,pv)] if *k==i.plantation && *p==plot(11) && *pv>0)
+        matches!(ai.state().seats[C.index()].development.worker_goals(&v).as_slice(),[(k,p,pv)] if *k==i.plantation && *p==plot(11) && *pv>0)
     );
     let mut next = resume(&sim, C, &[builder], |w| {
         w.player_mut(C).unwrap().insert_tech(i.irrigation);

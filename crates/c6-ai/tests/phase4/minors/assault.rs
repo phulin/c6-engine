@@ -3,8 +3,7 @@ use c6_ai::npc::{NpcAiState, NpcOperation, RaidPhase};
 
 fn assault(city: CityId, units: Vec<UnitId>) -> NpcDriver {
     let mut state = NpcAiState::default();
-    state.operations.push(NpcOperation::RaidCity {
-        owner: C,
+    state.seat_mut(C).operations.push(NpcOperation::RaidCity {
         target_city: city,
         target_plot: plot(8),
         phase: RaidPhase::Siege,

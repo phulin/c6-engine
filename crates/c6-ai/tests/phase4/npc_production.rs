@@ -305,8 +305,8 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
         })
     ));
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    let activation = &ai.state().activation;
-    let goals = activation.district_goals(&v);
+    let development = &ai.state().seats[C.index()].development;
+    let goals = development.district_goals(&v);
     assert_eq!(goals.len(), 1);
     let (kind, site, _) = goals[0];
     assert_eq!(kind, i.campus);
@@ -315,7 +315,7 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
         v.production_cost(city, ProductionItem::District { kind, plot: site })
             .is_none()
     );
-    let workers = activation.worker_goals(&v);
+    let workers = development.worker_goals(&v);
     assert_eq!(workers.len(), 1);
     assert_ne!(workers[0].1, site);
 }

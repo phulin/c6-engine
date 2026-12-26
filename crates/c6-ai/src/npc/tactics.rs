@@ -11,9 +11,9 @@ mod exploration;
 mod operations;
 mod protection;
 mod rampage;
-mod routes;
+pub(super) mod routes;
 pub(crate) mod workers;
-use super::{NpcAiState, NpcOperation::*};
+use super::{Contracts, MinorSeat, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Domain};
 use c6_sim::{
@@ -27,39 +27,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
-    pub(super) key: Option<(u32, PlayerId)>,
+    pub(super) turn: Option<u32>,
     pub(super) planned: bool,
     // Reversed for pop(). A step is valid only from its expected origin.
     steps: Vec<(UnitId, PlotId, PlotId)>,
     // Sparse routes keyed by the number of steps left after popping.
-    #[serde(default)]
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
-    #[serde(default)]
     sheltered: Vec<PlotId>,
-    #[serde(default)]
-    workers: Vec<workers::Contract>,
-    #[serde(default)]
-    pub(super) districts: Vec<super::production::DistrictGoal>,
-    #[serde(default)]
     rampage_complete: bool,
-    #[serde(default)]
     follow_up: Option<(UnitId, PlotId, AttackMode)>,
-    #[serde(default)]
     occupation: Option<(UnitId, UnitId)>,
-    #[serde(default)]
-    routes: routes::Routes,
-    #[serde(default)]
     volley: attacks::Volley,
-    #[serde(default)]
     exploration: exploration::Exploration,
-    #[serde(default)]
     coastal_follow_up: Option<(UnitId, PlotId)>,
-    #[serde(default)]
     scout_shelter: Option<(UnitId, PlotId)>,
-    #[serde(default)]
     retreat: Option<(UnitId, PlotId)>,
-    #[serde(default)]
     field_orders: attacks::FieldOrders,
 }
 
@@ -73,19 +56,11 @@ impl Activation {
     pub(super) fn available(&self, id: UnitId) -> bool {
         !self.done.contains(&id)
     }
-    pub(super) fn reset(&mut self, key: (u32, PlayerId)) {
-        self.key = Some(key);
-        self.replan();
-        self.done.clear();
-        self.sheltered.clear();
-        self.exploration.reset();
-        self.scout_shelter = None;
-        self.retreat = None;
-        self.coastal_follow_up = None;
-        self.field_orders = Default::default();
-        self.rampage_complete = false;
-        self.follow_up = None;
-        self.occupation = None;
+    pub(super) fn new(turn: u32) -> Self {
+        Self {
+            turn: Some(turn),
+            ..Self::default()
+        }
     }
 }
 
@@ -97,6 +72,7 @@ pub(super) struct Targets {
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
+    indexed: Option<(PlayerId, u32)>,
     orders: Vec<usize>,
     influence: Vec<u16>,
 }
@@ -105,6 +81,7 @@ impl Targets {
     // Operation membership is stable until the activation is replanned.
     // This derived index is also rebuilt on a mid-activation restore.
     fn index_orders(&mut self, v: &PlayerView<'_>, ops: &[super::NpcOperation]) {
+        self.indexed = Some((v.actor(), v.turn()));
         self.orders.clear();
         let Some(last) = v.player().units.iter().map(|id| id.index()).max() else {
             return;
@@ -173,7 +150,7 @@ impl Targets {
     }
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn tactics(
         &mut self,
         v: &PlayerView<'_>,
@@ -181,13 +158,13 @@ impl NpcAiState {
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Command {
-        if !self.activation.planned || targets.orders.is_empty() {
+        if !self.activation.planned || targets.indexed != Some((v.actor(), v.turn())) {
             targets.index_orders(v, &self.operations);
         }
         targets.refresh(v);
         if !self.activation.rampage_complete
             && v.player().kind == c6_state::PlayerKind::Barbarian
-            && let Some(command) = self.activation.rampage(v, targets, scratch)
+            && let Some(command) = self.rampage(v, targets, scratch)
         {
             return command;
         }
@@ -200,7 +177,9 @@ impl NpcAiState {
             return command;
         }
         if v.player().kind == c6_state::PlayerKind::CityState
-            && let Some(command) = self.activation.choose_worker(v, scratch)
+            && let Some(command) = self
+                .development
+                .choose_worker(&mut self.activation, v, scratch)
         {
             return command;
         }
@@ -270,7 +249,7 @@ impl NpcAiState {
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
-        self.activation.routes.prune(v);
+        self.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         if let Some(cmd) = self.arrival_command(v, &mut q) {
             *scratch = q.into_scratch(None);
@@ -353,23 +332,9 @@ impl NpcAiState {
                     })
                     .map(|a| a.plot)
             } else if let Some(Relief { threat, .. }) = order {
-                approach(
-                    &mut self.activation.routes,
-                    v,
-                    &mut q,
-                    u,
-                    *threat,
-                    &reserved,
-                )
+                approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
             } else if let Some(Garrison { home_plot, .. }) = order {
-                approach(
-                    &mut self.activation.routes,
-                    v,
-                    &mut q,
-                    u,
-                    *home_plot,
-                    &reserved,
-                )
+                approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
             } else {
                 field::chase(v, &mut q, u, targets, &reserved)
                     .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))

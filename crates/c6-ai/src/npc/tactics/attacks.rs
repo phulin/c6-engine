@@ -307,7 +307,7 @@ fn eligible(
     }
 }
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn choose_action(
         &mut self,
         v: &PlayerView<'_>,

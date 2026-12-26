@@ -44,21 +44,21 @@ fn act_on_tile(
     }
 }
 
-impl Activation {
+impl MinorSeat {
     pub(super) fn rampage(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if let Some((unit, target)) = self.occupation.take()
+        if let Some((unit, target)) = self.activation.occupation.take()
             && let Some(command) = act_on_tile(v, targets, unit, target)
         {
             return Some(command);
         }
         // Re-resolve the defender after moving. Visibility and the attacking
         // unit may have changed before this command, including on restore.
-        if let Some((attacker, plot, mode)) = self.follow_up.take()
+        if let Some((attacker, plot, mode)) = self.activation.follow_up.take()
             && let Some(owner) = v.own_unit(attacker).and_then(|u| enemy(v, u))
             && objective(v, targets, owner, plot) == Some(Objective::Attack)
             && v.can_attack(attacker, mode, plot)
@@ -72,7 +72,7 @@ impl Activation {
         let mut queries = None;
         let mut command = None;
         for (id, u) in v.owned_units() {
-            if u.movement.is_zero() || !self.available(id) {
+            if u.movement.is_zero() || !self.activation.available(id) {
                 continue;
             }
             let Some(owner) = enemy(v, u) else { continue };
@@ -96,7 +96,7 @@ impl Activation {
             } else if goal == Objective::Attack {
                 command = advance(&mut self.routes, v, q, u, mode, range, plot);
                 if command.is_some() {
-                    self.follow_up = Some((id, plot, mode));
+                    self.activation.follow_up = Some((id, plot, mode));
                 }
             } else if plot == u.plot {
                 if let Objective::Occupy(target) = goal {
@@ -114,19 +114,19 @@ impl Activation {
                     if command.is_some()
                         && let Objective::Occupy(target) = goal
                     {
-                        self.occupation = Some((id, target));
+                        self.activation.occupation = Some((id, target));
                     }
                 }
             }
             if command.is_some() {
-                self.done.push(id);
+                self.activation.done.push(id);
                 break;
             }
         }
         if let Some(q) = queries {
             *scratch = q.into_scratch(None);
         }
-        self.rampage_complete = command.is_none();
+        self.activation.rampage_complete = command.is_none();
         command
     }
 }

@@ -4,7 +4,7 @@ use c6_rules::{Channel, FormationClass, MilitaryFormation, ModifierOp};
 use c6_state::PlayerKind;
 use std::cmp::Reverse;
 
-impl NpcAiState {
+impl MinorSeat {
     pub(super) fn support(
         &mut self,
         v: &PlayerView<'_>,
@@ -73,11 +73,11 @@ impl NpcAiState {
                     }
                     Channel::CombatStrength if d.melee > 0 => {
                         let mut counts = Vec::<(c6_core::UnitKind, i32)>::new();
-                        for s in self.observations.iter().filter(|s| {
-                            s.observer == v.actor()
-                                && s.side == PlayerKind::Major
-                                && v.is_at_war(s.owner)
-                        }) {
+                        for s in self
+                            .observations
+                            .iter()
+                            .filter(|s| s.side == PlayerKind::Major && v.is_at_war(s.owner))
+                        {
                             if let Some((_, count)) = counts.iter_mut().find(|c| c.0 == s.kind) {
                                 *count += 1
                             } else {

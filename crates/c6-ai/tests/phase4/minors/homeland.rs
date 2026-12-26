@@ -26,7 +26,7 @@ fn founding_precedes_research_and_garrison_swap_survives_checkpoint() {
         cmd,
         Command::Progression(ProgressionOrder::ChooseTech { .. })
     ));
-    assert!(ai.state().operations.iter().any(
+    assert!(ai.state().seats[C.index()].operations.iter().any(
         |op| matches!(op,Garrison{unit,home_plot,..}if *unit==archer && *home_plot==plot(10))
     ));
     sim.execute(C, cmd).unwrap();
@@ -80,9 +80,9 @@ fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
             view.own_city_defense_profile(sim.state().players().get(A).unwrap().capital),
             None
         );
-        assert_eq!(ai.state().observations.len(), 2);
+        assert_eq!(ai.state().seats[C.index()].observations.len(), 2);
         assert_eq!(
-            ai.state()
+            ai.state().seats[C.index()]
                 .operations
                 .iter()
                 .any(|op| matches!(op,Relief{units,..} if units==&[reserve])),
@@ -108,7 +108,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
     });
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
-    assert_eq!(ai.state().observations.len(), 1);
+    assert_eq!(ai.state().seats[C.index()].observations.len(), 1);
     let restored = serde_json::to_vec(ai.state()).unwrap();
     for (elapsed, dest) in [(2, 4), (2, 5), (3, 5)] {
         let mut s = sim.snapshot();
@@ -130,7 +130,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
         );
         npc_order(&next, &mut ai);
         assert_eq!(
-            ai.state()
+            ai.state().seats[C.index()]
                 .operations
                 .iter()
                 .any(|op| matches!(op,Relief{threat,..} if *threat==plot(5))),
@@ -178,7 +178,7 @@ fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
         ));
         sim.execute(C, cmd).unwrap();
         assert_eq!(
-            ai.state()
+            ai.state().seats[C.index()]
                 .operations
                 .iter()
                 .find_map(|op| match op {

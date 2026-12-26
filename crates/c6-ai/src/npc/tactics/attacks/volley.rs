@@ -12,9 +12,7 @@ struct Aim {
     target: PlotId,
     defender: CombatTarget,
     mode: AttackMode,
-    #[serde(default)]
     next_turn: bool,
-    #[serde(default)]
     occupant: Option<UnitId>,
 }
 
@@ -35,7 +33,6 @@ impl From<&Shot> for Aim {
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct Volley {
-    #[serde(default)]
     pub(super) siege: assault::Deployment,
     moves: Vec<Aim>,
     fire: Vec<Aim>,
