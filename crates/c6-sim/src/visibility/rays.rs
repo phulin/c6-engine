@@ -1,0 +1,196 @@
+//! Inward dependencies for each offset around a hex. Along a sector of
+//! radius r, offset k has parents k and k-1 on ring r-1. The nearer parent
+//! is selected by comparing 2*k with r. At the midpoint both rays matter.
+use c6_core::PlotId;
+use c6_rules::Terrain;
+use c6_state::Board;
+
+#[derive(Clone, Copy, Default)]
+struct Ray {
+    near: usize,
+    far: usize,
+    dir: usize,
+    other: usize,
+    tie: bool,
+}
+
+const fn ray(r: usize, index: usize) -> Ray {
+    let sector = index / r;
+    let k = index % r;
+    let next = (sector + 1) % 6;
+    let len = 6 * (r - 1);
+    let first = (sector * (r - 1) + k) % len;
+    let second = if k == 0 {
+        first
+    } else {
+        sector * (r - 1) + k - 1
+    };
+    if 2 * k <= r {
+        Ray {
+            near: first,
+            far: second,
+            dir: sector,
+            other: if k == 0 { sector } else { next },
+            tie: 2 * k == r,
+        }
+    } else {
+        Ray {
+            near: second,
+            far: first,
+            dir: next,
+            other: sector,
+            tie: false,
+        }
+    }
+}
+
+const RAYS: [Ray; 84] = {
+    let mut table = [ray(2, 0); 84];
+    let mut r = 2;
+    let mut n = 0;
+    while r <= 5 {
+        let mut i = 0;
+        while i < 6 * r {
+            table[n] = ray(r, i);
+            n += 1;
+            i += 1;
+        }
+        r += 1;
+    }
+    table
+};
+
+#[derive(Clone, Copy)]
+struct Sample {
+    plot: PlotId,
+    level: u8,
+    half: bool,
+}
+const EMPTY: Sample = Sample {
+    plot: PlotId::NONE,
+    level: 0,
+    half: false,
+};
+pub(super) fn level(board: &Board, p: PlotId) -> u8 {
+    if board.terrain(p) == Terrain::Mountain {
+        3
+    } else {
+        board.is_hills(p) as u8 + board.feature(p).blocks_sight() as u8
+    }
+}
+
+// Visit rings in order with two scratch rows. Stock ranges stay on the stack.
+pub(super) fn visit(
+    board: &Board,
+    origin: PlotId,
+    radius: u32,
+    eye: u8,
+    visit: &mut impl FnMut(usize),
+) {
+    let g = board.geometry();
+    let range = radius.min(g.width() as u32 + g.height() as u32) as usize;
+    let mut small = [EMPTY; 60];
+    let mut large;
+    let rows = if range <= 5 {
+        &mut small[..]
+    } else {
+        large = vec![EMPTY; 12 * range];
+        &mut large[..]
+    };
+    let (mut prev, mut curr) = rows.split_at_mut(6 * range);
+    for (s, n) in prev.iter_mut().zip(g.neighbors_raw(origin)) {
+        if n.is_some() {
+            *s = Sample {
+                plot: n,
+                level: level(board, n),
+                half: false,
+            };
+        }
+    }
+
+    let mut idx = 0;
+    for r in 2..=range {
+        for (i, out) in curr[..6 * r].iter_mut().enumerate() {
+            let edge = if r <= 5 { RAYS[idx] } else { ray(r, i) };
+            idx += 1;
+            let a = prev[edge.near];
+            let b = prev[edge.far];
+            *out = EMPTY;
+            let p = if a.plot.is_some() {
+                g.neighbors_raw(a.plot)[edge.dir]
+            } else if b.plot.is_some() {
+                g.neighbors_raw(b.plot)[edge.other]
+            } else {
+                continue;
+            };
+            if p.is_none()
+                || g.wrap_x() && 2 * r >= g.width() as usize && g.distance(origin, p) != r as u32
+            {
+                continue;
+            }
+            let height = level(board, p);
+            let mut half = false;
+            let obstruction = if b.plot.is_none() {
+                a.level
+            } else if a.plot.is_none() || a.half && !b.half {
+                b.level
+            } else if edge.tie && !a.half && !b.half && a.level != b.level {
+                half = a.level.max(b.level) > height;
+                a.level.min(b.level)
+            } else {
+                a.level
+            };
+            *out = Sample {
+                plot: p,
+                level: obstruction.max(height),
+                half,
+            };
+            if obstruction <= eye || height > obstruction {
+                visit(p.index());
+            }
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_core::{BitSet, EntityId};
+    use c6_state::{DeltaLog, GameState};
+    #[test]
+    fn open_rings_match_disks_on_edges_and_seams() {
+        for (w, wrap) in [(13, false), (13, true), (6, true)] {
+            let b = Board::new(w, 11, wrap, Terrain::Grassland);
+            for i in 0..b.plot_count() {
+                let p = PlotId::from_index(i);
+                for r in 3..=6 {
+                    let mut actual = BitSet::new(b.plot_count());
+                    super::super::visit_sight(&b, p, r, false, |j| {
+                        actual.insert(j);
+                    });
+                    let mut expected = BitSet::new(b.plot_count());
+                    for (n, _) in b.geometry().in_radius(p, r) {
+                        expected.insert(n.index());
+                    }
+                    assert_eq!(actual, expected, "origin {p:?}, range {r}, width {w}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sight_does_not_bend_around_a_mountain() {
+        let mut s = GameState::new(0, 0, 10, Board::new(13, 11, false, Terrain::Grassland), 0);
+        let p = |x: u32| PlotId::new(5 * 13 + x);
+        s.world_mut(&mut DeltaLog::new())
+            .set_terrain(p(6), Terrain::Mountain, false);
+        let mut seen = BitSet::new(143);
+        super::super::visit_sight(s.board(), p(5), 5, false, |i| {
+            seen.insert(i);
+        });
+        assert!(seen.contains(p(6).index()));
+        assert!(!seen.contains(p(10).index()));
+        assert!(seen.contains(p(0).index()));
+    }
+}

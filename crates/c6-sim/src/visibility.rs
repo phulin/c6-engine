@@ -1,20 +1,26 @@
 //! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
+mod rays;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, Terrain};
+use c6_rules::CompiledRules;
 use c6_state::{Board, Delta, GameState, Player, RememberedPlot, WorldMut};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
-/// Stack-allocated frontier: zero heap allocations.
-fn visit_sight(board: &Board, origin: PlotId, sight: u32, mut visit: impl FnMut(usize)) {
+/// Stock radii use only stack storage and precomputed inward rays.
+fn visit_sight(
+    board: &Board,
+    origin: PlotId,
+    sight: u32,
+    elevated: bool,
+    mut visit: impl FnMut(usize),
+) {
     let geom = board.geometry();
     visit(origin.index());
     if sight == 0 {
         return;
     }
-    let elevated = board.is_hills(origin);
     let ring1 = geom.neighbors_raw(origin);
     for p in ring1 {
         let Some(p) = p.into_option() else { continue };
@@ -23,66 +29,38 @@ fn visit_sight(board: &Board, origin: PlotId, sight: u32, mut visit: impl FnMut(
     if sight == 1 {
         return;
     }
-    // Only the three outward edges from each transparent neighbor
-    // can add a tile beyond ring one. Count overlapping paths symmetrically.
+    // Unroll the frequent radius-two case. Either inward ray may reveal
+    // the tile, including a target rising above a lower obstruction.
     if sight == 2 {
         for (dir, p) in ring1.into_iter().enumerate() {
-            if p.is_none() || is_los_blocker(board, p, elevated) {
+            if p.is_none() {
                 continue;
             }
+            let level = rays::level(board, p);
             let next = geom.neighbors_raw(p);
             for n in [next[(dir + 5) % 6], next[dir], next[(dir + 1) % 6]] {
-                if n.is_some() {
+                if n.is_some() && (level <= elevated as u8 || rays::level(board, n) > level) {
                     visit(n.index());
                 }
             }
         }
         return;
     }
-    let mut frontier = [(PlotId::NONE, 0u32); 64];
-    let mut head = 0usize;
-    let mut tail = 0usize;
-
-    for p in ring1 {
-        let Some(p) = p.into_option() else { continue };
-        if !is_los_blocker(board, p, elevated) {
-            frontier[tail] = (p, 1);
-            tail += 1;
-        }
-    }
-    while head < tail {
-        let (cur, dist) = frontier[head];
-        head += 1;
-        if dist >= sight {
-            continue;
-        }
-        for n in geom.neighbors_raw(cur) {
-            let Some(n) = n.into_option() else { continue };
-            if geom.distance(origin, n) <= dist {
-                continue;
-            }
-            visit(n.index());
-            if dist + 1 < sight && tail < frontier.len() && !is_los_blocker(board, n, elevated) {
-                frontier[tail] = (n, dist + 1);
-                tail += 1;
-            }
-        }
-    }
+    rays::visit(board, origin, sight, elevated as u8, &mut visit);
 }
 
 #[inline]
-fn is_los_blocker(board: &Board, plot: PlotId, observer_elevated: bool) -> bool {
-    let t = board.terrain(plot);
-    if t == Terrain::Mountain {
-        return true;
-    }
-    let hill = board.is_hills(plot);
-    let forest = board.feature(plot).blocks_sight();
-    if observer_elevated {
-        hill && forest
-    } else {
-        hill || forest
-    }
+fn elevated(
+    rules: &CompiledRules,
+    board: &Board,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    p: PlotId,
+) -> bool {
+    board.is_hills(p)
+        || board
+            .district(p)
+            .and_then(|id| districts.get(id))
+            .is_some_and(|d| d.completed && rules.district(d.kind).defensible)
 }
 
 /// Snapshot a live plot into a compact `RememberedPlot` with strategic
@@ -169,14 +147,25 @@ fn rebuild_paths(
                 state.board(),
                 u.plot,
                 sight_range(rules, state, u),
+                elevated(rules, state.board(), state.districts(), u.plot),
                 &mut add,
             );
         }
     }
     for flight in state.flights() {
         if let Some(plot) = flight.patrol
-            && state.units().get(flight.unit).is_some_and(|u| u.owner == player.id) {
-            visit_sight(state.board(), plot, 2, &mut add);
+            && state
+                .units()
+                .get(flight.unit)
+                .is_some_and(|u| u.owner == player.id)
+        {
+            visit_sight(
+                state.board(),
+                plot,
+                2,
+                elevated(rules, state.board(), state.districts(), plot),
+                &mut add,
+            );
         }
     }
     for station in player.spies.iter().flatten().filter_map(|spy| spy.station) {
@@ -191,13 +180,19 @@ fn rebuild_paths(
             .get(station.city)
             .filter(|c| c.owner == station.owner)
         {
-            visit_sight(state.board(), city.plot, 2, &mut add);
+            visit_sight(
+                state.board(),
+                city.plot,
+                2,
+                elevated(rules, state.board(), state.districts(), city.plot),
+                &mut add,
+            );
         }
     }
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {
-                visit_sight(state.board(), plot, 1, &mut add);
+                visit_sight(state.board(), plot, 1, false, &mut add);
             }
         }
     }
@@ -281,7 +276,7 @@ pub(crate) fn refresh_move(
     );
     world.update_player_sight(pid, |p, b, districts| {
         // Add before subtracting so overlapping footprints stay visible.
-        visit_sight(b, to, sight, |i| {
+        visit_sight(b, to, sight, elevated(rules, b, districts, to), |i| {
             paths[i] += 1;
             if paths[i] == 1 {
                 p.visible.insert(i);
@@ -289,7 +284,7 @@ pub(crate) fn refresh_move(
                 p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
             }
         });
-        visit_sight(b, from, sight, |i| {
+        visit_sight(b, from, sight, elevated(rules, b, districts, from), |i| {
             paths[i] -= 1;
             if paths[i] == 0 {
                 p.visible.remove(i);
@@ -400,7 +395,7 @@ mod tests {
             let origin = PlotId::from_index(i);
             actual.clear();
             expected.clear();
-            visit_sight(board, origin, 2, |i| {
+            visit_sight(board, origin, 2, board.is_hills(origin), |i| {
                 actual.insert(i);
             });
             expected.insert(i);
@@ -410,13 +405,17 @@ mod tests {
                 .filter_map(PlotId::into_option)
             {
                 expected.insert(p.index());
-                if !is_los_blocker(board, p, board.is_hills(origin)) {
+                {
+                    let level = rays::level(board, p);
                     for n in geometry
                         .neighbors_raw(p)
                         .into_iter()
                         .filter_map(PlotId::into_option)
                     {
-                        if geometry.distance(origin, n) == 2 {
+                        if geometry.distance(origin, n) == 2
+                            && (level <= board.is_hills(origin) as u8
+                                || rays::level(board, n) > level)
+                        {
                             expected.insert(n.index());
                         }
                     }
