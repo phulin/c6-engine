@@ -99,7 +99,7 @@ impl Deployment {
             let id = match task {
                 Task::Surround => {
                     let ring = Ring::new(v, goal);
-                    if !ring.closed(v) {
+                    if v.visible_siege(goal) != Some(true) {
                         let active = members.iter().copied().filter(assigned).collect::<Vec<_>>();
                         let moves = ring.assign(v, q, &active);
                         self.pending.extend(
@@ -121,7 +121,7 @@ impl Deployment {
             };
             let to = match task {
                 Task::Fire(_) => {
-                    if !Ring::new(v, goal).closed(v) {
+                    if v.visible_siege(goal) != Some(true) {
                         continue;
                     }
                     if let Some(mode) = [AttackMode::Bombard, AttackMode::Ranged]
@@ -202,30 +202,6 @@ impl Ring {
             domain,
             control,
         }
-    }
-
-    fn closed(&self, v: &PlayerView<'_>) -> bool {
-        let mut mask = 0u8;
-        for (i, &p) in self.plots.iter().enumerate() {
-            if p.is_none()
-                || v.remembered_plot(p)
-                    .is_some_and(|m| m.terrain == c6_rules::Terrain::Mountain)
-            {
-                mask |= 1 << i;
-            }
-        }
-        for (id, u) in v.owned_units() {
-            if v.rules().unit(u.kind).is_combat()
-                && let Some(i) = self.plots.iter().position(|&p| p == u.plot)
-            {
-                mask |= if v.exerts_control(id) {
-                    self.control[i]
-                } else {
-                    1 << i
-                };
-            }
-        }
-        mask == 63
     }
 
     fn assign(

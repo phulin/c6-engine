@@ -21,7 +21,7 @@ pub mod transfer;
 pub(crate) mod villages;
 pub(crate) mod zoc;
 pub use navigation::NavView;
-pub use tactics::{SpatialQueries, SpatialScratch};
+pub use tactics::{AttackPosition, SpatialQueries, SpatialScratch};
 pub use zoc::projects as exerts_control;
 
 use crate::modifiers::{self, EvalContext};

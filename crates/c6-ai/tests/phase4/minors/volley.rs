@@ -152,8 +152,21 @@ fn contested_firing_position_goes_to_the_greater_expected_damage() {
         })
     );
     sim.execute(C, cmd).unwrap();
+    // The losing archer can approach a different position for next turn.
+    // Its move precedes this activation's shots and survives a checkpoint.
+    let mut resumed = resume(&ai);
     let cmd = npc_order(&sim, &mut ai);
-    assert!(matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==strong));
+    assert_eq!(cmd, npc_order(&sim, &mut resumed));
+    assert!(
+        matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if *unit==weak),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = npc_order(&sim, &mut ai);
+    assert!(
+        matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==strong),
+        "{cmd:?}"
+    );
     sim.execute(C, cmd).unwrap();
 }
 
@@ -186,4 +199,147 @@ fn new_lethal_return_damage_cancels_a_queued_melee_exchange() {
         npc_order(&sim, &mut ai),
         Command::Combat(CombatOrder::Attack { .. })
     ));
+}
+
+#[test]
+fn next_turn_bombardment_repositions_without_firing_or_reassigning_on_resume() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        spawn(w, A, ids.warrior, 8);
+        w.place_camp(plot(10), 1);
+        spawn(w, C, ids.builder, 10);
+        w.set_active_player(C);
+        spawn(w, C, ids.catapult, 11)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = v.spatial_queries();
+    assert!(
+        q.attack_positions(unit, AttackMode::Bombard, plot(8))
+            .iter()
+            .any(|p| p.plot == plot(10) && p.next_turn)
+    );
+    assert!(
+        q.attack_origins(unit, AttackMode::Bombard, plot(8), 1)
+            .is_empty()
+    );
+    let mut ai = NpcDriver::new();
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut resumed = resume(&ai);
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(cmd, npc_order(&sim, &mut resumed));
+    assert!(
+        !matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..})|Command::Movement(MovementOrder::MoveUnit{unit:attacker,..}|MovementOrder::MoveVia{unit:attacker,..}) if attacker==unit)
+    );
+}
+
+#[test]
+fn swap_into_occupied_firing_position_then_recheck_after_resume() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, friend)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(7), 1);
+        spawn(w, A, ids.warrior, 8);
+        w.set_active_player(C);
+        let friend = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(friend, |u| u.attacks_remaining = 0);
+        (spawn(w, C, ids.archer, 11), friend)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.can_swap_units(unit, friend));
+    let mut q = v.spatial_queries();
+    assert!(
+        q.attack_positions(unit, AttackMode::Ranged, plot(8))
+            .iter()
+            .any(|p| p.plot == plot(10) && p.occupant == Some(friend) && !p.next_turn)
+    );
+    assert!(
+        q.attack_origins(unit, AttackMode::Ranged, plot(8), 1)
+            .is_empty()
+    );
+    let mut ai = NpcDriver::new();
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::SwapUnits {
+            first: unit,
+            second: friend
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = npc_order(&sim, &mut resume(&ai));
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: AttackMode::Ranged,
+            plot: plot(8)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+}
+
+#[test]
+fn designated_guard_needs_a_field_partner_but_an_exposed_field_unit_can_risk_a_lethal_exchange() {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    let ids = stock_rules().1;
+    for partner in [false, true] {
+        let (mut sim, (guard, field)) = scenario(BARBS, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            w.place_camp(plot(10), 1);
+            let tribe = w
+                .start_tribe(
+                    plot(10),
+                    TribeName {
+                        kind: TribeKind::Melee,
+                        number: 1,
+                    },
+                )
+                .unwrap();
+            let guard = spawn(w, C, ids.archer, 10);
+            w.edit_tribe(tribe, |t| t.defender = guard);
+            w.edit_unit(guard, |u| u.tribe = Some(tribe));
+            spawn(w, A, ids.swordsman, 8);
+            w.set_active_player(C);
+            let field = partner.then(|| {
+                let unit = spawn(w, C, ids.warrior, 9);
+                w.edit_unit(unit, |u| u.hp = 5);
+                unit
+            });
+            (guard, field)
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = npc_order(&sim, &mut ai);
+        if let Some(field) = field {
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: guard,
+                    mode: AttackMode::Ranged,
+                    plot: plot(8)
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+            let cmd = npc_order(&sim, &mut resume(&ai));
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: field,
+                    mode: AttackMode::Melee,
+                    plot: plot(8)
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+        } else {
+            assert!(!matches!(cmd, Command::Combat(CombatOrder::Attack { .. })));
+        }
+    }
 }

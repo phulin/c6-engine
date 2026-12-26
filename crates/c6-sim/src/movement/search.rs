@@ -90,6 +90,30 @@ impl PathScratch {
         let i = p.index();
         (self.emitted[i] == self.generation).then(|| self.results[self.positions[i] as usize])
     }
+    /// Transit labels are normally omitted from reach results. A tactical
+    /// assignment can depend on a friendly unit vacating this plot first.
+    pub(super) fn transit(&self, plot: PlotId) -> Option<Arrival> {
+        let mut best: Option<Arrival> = None;
+        for &(stamp, mut i) in &self.heads[plot.index() * 2..plot.index() * 2 + 2] {
+            if stamp != self.generation {
+                continue;
+            }
+            while i != NONE {
+                let l = self.labels[i as usize];
+                let a = l.at;
+                if !l.stale
+                    && !a.can_stop
+                    && best.is_none_or(|b| {
+                        a.turn < b.turn || a.turn == b.turn && a.remaining > b.remaining
+                    })
+                {
+                    best = Some(a);
+                }
+                i = l.prior;
+            }
+        }
+        best
+    }
     #[inline(always)]
     fn pop(&mut self) -> Option<u32> {
         if self.stride != 0 {

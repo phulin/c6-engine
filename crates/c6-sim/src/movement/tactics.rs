@@ -11,6 +11,15 @@ use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
 use c6_state::{GameState, Unit};
 
+/// The occupant must vacate the firing position or participate in a legal
+/// swap before the attacker can fire. Recheck after every command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackPosition {
+    pub plot: PlotId,
+    pub next_turn: bool,
+    pub occupant: Option<UnitId>,
+}
+
 /// Reusable query storage. Each new batch checks remembered terrain against
 /// the current observer and rebuilds visibility, occupancy and control.
 #[derive(Default)]
@@ -19,6 +28,7 @@ pub struct SpatialScratch {
     paths: PathScratch,
     frontiers: Frontiers,
     origins: Vec<PlotId>,
+    positions: Vec<AttackPosition>,
     danger: Vec<u16>,
     attackers: Vec<u32>,
     threats: Vec<(PlayerId, UnitId)>,
@@ -400,8 +410,35 @@ impl<'a> SpatialQueries<'a> {
         target: PlotId,
         turns: u8,
     ) -> &[PlotId] {
+        self.collect_positions(unit, mode, target, turns, false);
+        &self.scratch.origins
+    }
+
+    pub fn attack_positions(
+        &mut self,
+        unit: UnitId,
+        mode: AttackMode,
+        target: PlotId,
+    ) -> &[AttackPosition] {
+        self.collect_positions(unit, mode, target, 2, true);
+        &self.scratch.positions
+    }
+
+    fn collect_positions(
+        &mut self,
+        unit: UnitId,
+        mode: AttackMode,
+        target: PlotId,
+        turns: u8,
+        swaps: bool,
+    ) {
+        self.scratch.origins.clear();
+        self.scratch.positions.clear();
+        if target.index() >= self.state.board().plot_count() {
+            return;
+        }
         let Some(u) = self.own(unit) else {
-            return &[];
+            return;
         };
         if !self
             .state
@@ -410,10 +447,9 @@ impl<'a> SpatialQueries<'a> {
             .is_some_and(|p| p.visible.contains(target.index()))
             || !self.search(u, None, Some(turns.into()))
         {
-            return &[];
+            return;
         }
         let range = combat::attack_range(self.rules, self.state, u, mode);
-        self.scratch.origins.clear();
         for (plot, _) in self
             .state
             .board()
@@ -423,18 +459,49 @@ impl<'a> SpatialQueries<'a> {
         {
             let mut preview = *u;
             let mut turn = 0;
+            let mut occupant = None;
             if plot != u.plot {
-                let Some(a) = self.scratch.paths.arrival(plot) else {
-                    continue;
-                };
-                if !a.can_stop {
+                preview.plot = plot;
+                preview.has_moved = true;
+                if let Some(a) = self.scratch.paths.arrival(plot) {
+                    preview.embarked = a.embarked;
+                    preview.movement = a.remaining;
+                    turn = a.turn;
+                } else if swaps {
+                    let Some(other) = self.runtime.units_at(plot).find(|&other| {
+                        self.own(other).is_some_and(|b| {
+                            !b.movement.is_zero()
+                                && self.rules.unit(b.kind).stack_bit()
+                                    == self.rules.unit(u.kind).stack_bit()
+                        })
+                    }) else {
+                        continue;
+                    };
+                    occupant = Some(other);
+                    if let Ok([step, _]) = super::prepare_swap(
+                        self.rules,
+                        self.state,
+                        self.runtime,
+                        self.actor,
+                        unit,
+                        other,
+                    ) {
+                        preview.embarked = step.next_embarked;
+                        preview.movement = if step.triggers_zoc || step.cost >= u.movement {
+                            MovementPoints::ZERO
+                        } else {
+                            u.movement.spend(step.cost)
+                        };
+                    } else if let Some(a) = self.scratch.paths.transit(plot) {
+                        preview.embarked = a.embarked;
+                        preview.movement = a.remaining;
+                        turn = a.turn;
+                    } else {
+                        continue;
+                    }
+                } else {
                     continue;
                 }
-                preview.plot = plot;
-                preview.embarked = a.embarked;
-                preview.has_moved = true;
-                preview.movement = a.remaining;
-                turn = a.turn;
             }
             if turn == 1 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
@@ -452,6 +519,11 @@ impl<'a> SpatialQueries<'a> {
                 .is_ok()
             };
             if ready(&preview) {
+                self.scratch.positions.push(AttackPosition {
+                    plot,
+                    next_turn: turn == 1,
+                    occupant,
+                });
                 self.scratch.origins.push(plot);
             } else if turns == 2 && turn == 0 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
@@ -459,11 +531,15 @@ impl<'a> SpatialQueries<'a> {
                     super::formation_allowance(self.rules, self.state, &preview, preview.embarked);
                 preview.has_moved = false;
                 if ready(&preview) {
+                    self.scratch.positions.push(AttackPosition {
+                        plot,
+                        next_turn: true,
+                        occupant,
+                    });
                     self.scratch.origins.push(plot);
                 }
             }
         }
-        &self.scratch.origins
     }
 
     /// Number of distinct visible hostile units and strike sites whose

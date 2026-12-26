@@ -101,6 +101,13 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
         found(w, B, 21);
         w.set_active_player(C);
         w.place_camp(plot(10), 1);
+        // Keep the volley stationary. On open ground the second-turn
+        // planner can flank these targets before the first shot.
+        for x in 7..=13 {
+            for row in [2, 4] {
+                w.set_terrain(PlotId::new(24 * row + x), Terrain::Mountain, false);
+            }
+        }
         let hurt = spawn(w, C, ids.archer, 9);
         w.edit_unit(hurt, |u| u.hp = 70);
         let healthy = spawn(w, C, ids.archer, 11);

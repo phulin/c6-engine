@@ -121,6 +121,9 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 
 #[derive(Clone, Copy)]
 struct Shot {
+    next_turn: bool,
+    occupant: Option<UnitId>,
+    guard: bool,
     max_hp: i16,
     start: PlotId,
     origin: PlotId,
@@ -139,6 +142,10 @@ fn evaluate(
     order: Option<&super::super::NpcOperation>,
     attack: AttackOption,
 ) -> Option<Shot> {
+    let guard = matches!(order, Some(Garrison { .. }))
+        || u.tribe
+            .and_then(|t| v.own_tribe(t))
+            .is_some_and(|t| t.defender == u.id);
     let f = attack.forecast;
     let melee = attack.mode == AttackMode::Melee;
     let mut damage = f.defender_damage.max(f.wall_damage);
@@ -214,6 +221,7 @@ fn evaluate(
     if let Some(
         DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
     ) = order
+        && *home_plot == u.plot
     {
         if f.attacker_damage >= i32::from(u.hp) {
             return None;
@@ -231,6 +239,9 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
+        next_turn: false,
+        occupant: None,
+        guard,
         max_hp,
         start: u.plot,
         origin: u.plot,
@@ -288,7 +299,11 @@ impl NpcAiState {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
-        if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
+        if let Some(cmd) =
+            self.activation
+                .volley
+                .next(v, targets, &self.operations, q, &mut self.activation.done)
+        {
             return Some(cmd);
         }
         if let Some(cmd) = self.operation_pillage(v, targets, q, false) {
@@ -359,13 +374,12 @@ impl NpcAiState {
             // XP2 plans turn-one movement only for sources that have not
             // moved. Scouts, home garrisons and aircraft never reposition here.
             if !self.activation.planned
-                && !u.has_moved
                 && u.attacks_remaining > 0
                 && def.domain != Domain::Air
                 && !matches!(order, Some(Garrison { .. }))
                 && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
             {
-                volley::collect(v, targets, q, u, order, &mut shots, &mut tier);
+                volley::collect(v, targets, q, u, &self.operations, &mut shots, &mut tier);
             } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
                 for attack in
                     v.iter_attacks_matching(id, |p| eligible(v, u, order, p.target, p.target_plot))
@@ -373,14 +387,20 @@ impl NpcAiState {
                     if let Some(shot) = evaluate(v, targets, u, order, attack)
                         && shot.priority <= tier
                     {
-                        tier = shot.priority;
+                        if !shot.guard {
+                            tier = shot.priority;
+                        }
                         shots.push(shot);
                     }
                 }
             }
         }
         self.activation.volley.plan(v, shots, tier);
-        if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
+        if let Some(cmd) =
+            self.activation
+                .volley
+                .next(v, targets, &self.operations, q, &mut self.activation.done)
+        {
             return Some(cmd);
         }
         if let Some(cmd) = self

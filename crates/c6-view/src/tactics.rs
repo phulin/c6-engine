@@ -566,6 +566,21 @@ impl PlayerView<'_> {
         combat::strikes::assault_site(self.rules, self.state, self.actor, plot)
     }
 
+    /// The city banner shows the siege icon even to foreign observers.
+    /// Only publish this aggregate for a currently visible hostile center.
+    pub fn visible_siege(&self, plot: PlotId) -> Option<bool> {
+        let combat::CombatTarget::City(_) = self.assault_site(plot)?.target else {
+            return None;
+        };
+        let district = self.state.board().district(plot)?;
+        Some(combat::besieged(
+            self.rules,
+            self.state,
+            self.runtime,
+            district,
+        ))
+    }
+
     pub fn projected_site_return(&self, unit: UnitId, plot: PlotId) -> Option<CombatForecast> {
         self.own_unit(unit)?;
         combat::strikes::projected_return(self.rules, self.state, self.runtime, unit, plot)
