@@ -5,6 +5,7 @@
 //! purely over `PlayerView` and standard `Command`s.
 
 use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
+mod production;
 mod raids;
 pub use raids::RaidPhase;
 mod tactics;
@@ -13,7 +14,7 @@ pub use tactics::Activation;
 
 use c6_core::{CityId, PlayerId, PlotId, Rng, UnitId};
 use c6_sim::Command;
-use c6_state::{PlayerKind, ProductionItem};
+use c6_state::PlayerKind;
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,9 @@ pub struct NpcAiState {
     pub operations: Vec<NpcOperation>,
     #[serde(default)]
     pub activation: Activation,
+    /// Dense by player slot. A change of active player must not reset savings.
+    #[serde(default)]
+    pub savings: Vec<production::Savings>,
 }
 
 #[derive(Debug, Default)]
@@ -125,12 +129,8 @@ impl NpcDriver {
                     return Command::Progression(ProgressionOrder::ChooseCivic { civic });
                 }
             }
-            for (city, c) in view.owned_cities() {
-                if c.queue.is_empty()
-                    && let Some(item) = home_production(view, city)
-                {
-                    return Command::City(CityOrder::SetProduction { city, item });
-                }
+            if let Some(command) = production::choose(view, &mut self.state.savings, rng) {
+                return command;
             }
             // Resolve city and district batteries before field actions.
             if let Some(strike) = tactics::defensive_strike(view) {
@@ -145,43 +145,6 @@ impl NpcDriver {
         };
         self.state.tactics(view, rng, scratch, &mut self.targets)
     }
-}
-
-fn home_production(view: &PlayerView<'_>, city: CityId) -> Option<ProductionItem> {
-    use ProductionItem::*;
-    let ids = view.stock_ids();
-    let army = view
-        .owned_units()
-        .filter(|(_, u)| view.rules().unit(u.kind).is_combat())
-        .count();
-    let builder = view
-        .owned_units()
-        .any(|(_, u)| view.rules().unit(u.kind).flags.can_improve);
-    view.iter_city_construction(city)
-        .filter_map(|item| {
-            let priority = match item {
-                RepairBuilding(_) | RepairDistrict(_) => 1000,
-                Building(k) if k == ids.ancient_walls => 900,
-                Unit(k) if k == ids.builder && !builder && army >= 2 => 800,
-                Unit(k)
-                    if army < 4
-                        && view.rules().unit(k).is_combat()
-                        && view.rules().unit(k).domain == c6_rules::Domain::Land =>
-                {
-                    let u = view.rules().unit(k);
-                    (if army < 2 { 700 } else { 300 }) + i32::from(u.melee.max(u.ranged))
-                }
-                Building(k) if k == ids.monument || k == ids.granary => 500,
-                Building(_) => 200,
-                _ => return None,
-            };
-            Some((priority, item))
-        })
-        .max_by_key(|&(score, _)| score)
-        .map(|(_, item)| item)
-        // Districts rank below every eligible construction item. The
-        // original max_by_key chose the last entry on ties.
-        .or_else(|| view.iter_district_sites(city).last())
 }
 
 impl NpcAiState {

@@ -151,3 +151,107 @@ impl<'a> PlayerView<'a> {
             })
     }
 }
+
+impl<'a> PlayerView<'a> {
+    pub fn observed_owner_kind(&self, unit: UnitId) -> Option<PlayerKind> {
+        let observed = self.iter_visible_foreign_units().find(|u| u.id == unit)?;
+        self.state.players().get(observed.owner).map(|p| p.kind)
+    }
+
+    pub fn owns_wonder_in(&self, city: CityId) -> bool {
+        self.state.cities().get(city).is_some_and(|c| {
+            c.owner == self.actor
+                && c.territory.iter().any(|&plot| {
+                    self.state
+                        .board()
+                        .wonder(plot)
+                        .is_some_and(|kind| self.state.wonder_city(kind) == Some(city))
+                })
+        })
+    }
+
+    pub fn own_city_defense(&self, city: CityId) -> Option<i32> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        Some(combat::evaluate_city_defense(
+            self.rules,
+            self.state,
+            self.runtime,
+            city,
+        ))
+    }
+
+    pub fn own_district(&self, id: c6_core::DistrictId) -> Option<&'a c6_state::District> {
+        let d = self.state.districts().get(id)?;
+        self.state
+            .cities()
+            .get(d.city)
+            .filter(|c| c.owner == self.actor)?;
+        Some(d)
+    }
+
+    /// Cost in hundredths of production for an item that can start now.
+    pub fn production_cost(&self, city: CityId, item: ProductionItem) -> Option<i32> {
+        let c = self
+            .state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        if let ProductionItem::District { kind, plot } = item
+            && (kind.index() >= self.rules.districts.len() || !c.territory.contains(&plot))
+        {
+            return None;
+        }
+        economy::can_produce(self.rules, self.state, city, item).ok()?;
+        Some(economy::city_production_cost_hundredths(
+            self.rules, self.state, c, item,
+        ))
+    }
+
+    pub fn district_site_yields(
+        &self,
+        kind: c6_core::DistrictKind,
+        plot: PlotId,
+    ) -> Option<Yields> {
+        if kind.index() >= self.rules.districts.len()
+            || !self.is_visible(plot)
+            || self.state.board().owner(plot) != Some(self.actor)
+        {
+            return None;
+        }
+        Some(economy::district_adjacency_yields(
+            self.rules, self.state, kind, plot,
+        ))
+    }
+
+    pub fn iter_city_projects(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+        self.rules
+            .projects
+            .iter()
+            .map(|p| ProductionItem::Project(p.kind))
+            .filter(move |item| self.production_cost(city, *item).is_some())
+    }
+
+    pub fn city_radius(&self, city: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(move |c| self.state.board().geometry().city_plots(c.plot))
+    }
+
+    pub fn has_great_people_available(&self) -> bool {
+        c6_rules::GreatPersonClass::TIMELINE
+            .into_iter()
+            .any(|k| self.state.great_people().offer(k).is_some())
+    }
+
+    pub fn game_progress_percent(&self) -> i32 {
+        let tech = self.player.techs.count() as usize * 100 / self.rules.techs.len().max(1);
+        let civic = self.player.civics.count() as usize * 100 / self.rules.civics.len().max(1);
+        tech.max(civic).min(100) as i32
+    }
+}
