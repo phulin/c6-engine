@@ -197,3 +197,146 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
     assert!(c.religion_pressure.contains(&(second, 150)));
     assert_eq!(c.majority_religion(), Some(first));
 }
+
+#[test]
+fn every_belief_has_an_effect_or_a_worship_building() {
+    for d in &stock_rules().0.beliefs {
+        assert!(
+            !d.modifiers.is_empty() || d.worship_building.is_some() || d.free_unit.is_some(),
+            "{}",
+            d.key
+        );
+    }
+}
+
+#[test]
+fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() {
+    let (r, ids) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 14);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            ProductionItem::District {
+                kind: ids.campus,
+                plot: plot(4),
+            },
+        );
+        w.player_mut(A).unwrap().techs.insert(ids.writing.index());
+        w.player_mut(A).unwrap().faith = 100_000;
+        let prophet = spawn(w, A, ids.great_prophet, 3);
+        c6_sim::progression::religion::apply_found_religion(
+            w,
+            A,
+            prophet,
+            city,
+            belief("stewardship"),
+            belief("jesuit_education"),
+        );
+        city
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.faith_building_cost(city, ids.monument), None);
+    assert_eq!(view.faith_building_cost(city, ids.university), None);
+    let cost = view.faith_building_cost(city, ids.library).unwrap();
+    assert_eq!(cost, 200 * i64::from(r.building(ids.library).cost));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .faith_building_cost(city, ids.library),
+        None
+    );
+    let order = Command::PurchaseBuildingFaith {
+        city,
+        building: ids.library,
+    };
+    sim.execute(A, order.clone()).unwrap();
+    assert!(sim.execute(A, order).is_err());
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 100_000 - cost);
+    assert!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(ids.library)
+    );
+}
+
+#[test]
+fn initiation_rites_apply_on_direct_and_queued_camp_entry() {
+    let ids = stock_rules().1;
+    for queued in [false, true] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 3);
+            found(w, B, 18);
+            w.claim_pantheon(A, belief("initiation_rites"));
+            w.place_camp(plot(6), 1);
+            let unit = spawn(w, A, ids.warrior, 5);
+            w.edit_unit(unit, |u| u.hp = 27);
+            unit
+        });
+        let faith = sim.state().players().get(A).unwrap().faith;
+        sim.execute(
+            A,
+            if queued {
+                Command::MoveTo {
+                    unit,
+                    destination: plot(6),
+                }
+            } else {
+                Command::MoveUnit { unit, to: plot(6) }
+            },
+        )
+        .unwrap();
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(p.faith, faith + 5000);
+        assert_eq!(sim.state().units().get(unit).unwrap().hp, 100);
+        assert!(p.civic_boosts.contains(ids.c_military_tradition.index()));
+    }
+}
+
+#[test]
+fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
+    let ids = stock_rules().1;
+    let (mut sim, (first, second, minor)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            let home = found(w, A, 2);
+            found(w, B, 11);
+            let minor = found(w, C, 19);
+            let prophet = spawn(w, A, ids.great_prophet, 2);
+            let religion = c6_sim::progression::religion::apply_found_religion(
+                w,
+                A,
+                prophet,
+                home,
+                belief("religious_unity"),
+                belief("work_ethic"),
+            );
+            let first = spawn(w, A, ids.missionary, 19);
+            let second = spawn(w, A, ids.missionary, 18);
+            for unit in [first, second] {
+                w.edit_unit(unit, |u| u.religion = Some(religion));
+            }
+            (first, second, minor)
+        },
+    );
+    sim.execute(A, Command::SpreadReligion { unit: first })
+        .unwrap();
+    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
+    let mut state: GameState =
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_city(minor, |c| c.religion_pressure.clear());
+    w.move_unit(first, plot(20));
+    w.move_unit(second, plot(19));
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, Command::SpreadReligion { unit: second })
+        .unwrap();
+    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
+}

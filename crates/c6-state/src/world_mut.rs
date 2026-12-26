@@ -798,6 +798,11 @@ impl<'a> WorldMut<'a> {
         });
     }
 
+    pub fn reward_conversion(&mut self, actor:PlayerId, minor:PlayerId, n:u16){
+        self.add_envoys(actor,minor,n);
+        self.state.diplomacy.mark_conversion(actor,minor);
+    }
+
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
         self.deltas.push(Delta::DiplomacyChanged {

@@ -56,7 +56,9 @@ pub fn settle_great_people(
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
-                gains[class as usize] += (100 + pct).max(0);
+                let bonus=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsFlat,&ctx);
+                gains[class as usize] += (1+bonus)*(100 + pct).max(0);
             }
         }
     }

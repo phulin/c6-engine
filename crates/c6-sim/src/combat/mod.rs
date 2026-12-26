@@ -732,7 +732,7 @@ pub fn apply_unit_attack(
                 } else {
                     (def_id, plan.attacker)
                 };
-                theology::victory(world, winner, loser);
+                theology::victory(rules,world, winner, loser);
             }
             if plan.mode != AttackMode::Theological {
                 if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
@@ -764,10 +764,7 @@ pub fn apply_unit_attack(
                         && world.state().board().has_camp(plan.target_plot)
                         && world.remove_camp(plan.target_plot)
                     {
-                        crate::progression::ages::record(world, attacker_owner, crate::progression::ages::Moment::Camp);
-                        if let Some(p) = world.player_mut(attacker_owner) {
-                            p.gold += 4000;
-                        }
+                        crate::progression::boosts::reward_camp(rules,world,attacker_owner,plan.attacker);
                     }
                 }
             }

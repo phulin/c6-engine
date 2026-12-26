@@ -122,6 +122,115 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
     let year = |op| effect(Player, YieldFlat, Always, op);
     let faith = |n| Yields::whole(0, 0, 0, 0, 0, n);
     match key {
+        "oral_tradition" => vec![plot(
+            improvement("plantation"),
+            Yields::whole(0, 0, 0, 0, 1, 0),
+        )],
+        "earth_goddess" => vec![plot(AppealAtLeast(4), faith(1))],
+        "initiation_rites" => vec![
+            effect(Player, CampFaith, Always, Add(50)),
+            effect(Player, CampHeal, Always, Add(100)),
+        ],
+        "god_of_healing" => vec![effect(Unit, Healing, NearHolySite(1), Add(30))],
+        "god_of_war" => vec![effect(Unit, KillFaith, NearHolySite(8), Add(50))],
+        "goddess_of_the_harvest" => vec![effect(Player, HarvestFaith, Always, Add(100))],
+        "divine_spark" => vec![effect(
+            Player,
+            GreatPersonPointsFlat,
+            Any(vec![
+                GpClass(GreatPersonClass::Prophet),
+                All(vec![
+                    GpClass(GreatPersonClass::Scientist),
+                    building("library"),
+                ]),
+                All(vec![
+                    GpClass(GreatPersonClass::Writer),
+                    building("amphitheater"),
+                ]),
+            ]),
+            Add(1),
+        )],
+        "missionary_zeal" => vec![effect(Unit, MissionaryTerrain, ReligiousUnit, Add(1))],
+        "monastic_isolation" => vec![effect(Unit, MonasticIsolation, Always, Add(1))],
+        "holy_waters" => vec![effect(
+            Unit,
+            Healing,
+            All(vec![ReligiousUnit, NearHolySite(1)]),
+            Add(10),
+        )],
+        "religious_community" => [
+            None,
+            Some(building("shrine")),
+            Some(building("temple")),
+            Some(HasWorshipBuilding),
+        ]
+        .into_iter()
+        .map(|p| {
+            effect(
+                City,
+                TradeSent,
+                All(vec![
+                    InternationalRoute,
+                    p.unwrap_or_else(|| {
+                        HasDistrict(
+                            r.districts
+                                .iter()
+                                .find(|d| d.role == crate::DistrictRole::HolySite)
+                                .unwrap()
+                                .kind,
+                        )
+                    }),
+                ]),
+                AddYields(Yields::whole(0, 0, 2, 0, 0, 0)),
+            )
+        })
+        .collect(),
+        "jesuit_education" => vec![city(JesuitEducation, Always, 1)],
+        "warrior_monks" => vec![
+            city(
+                FaithUnit,
+                All(vec![
+                    UnitType(
+                        r.units
+                            .iter()
+                            .find(|u| u.key == "warrior_monk")
+                            .unwrap()
+                            .kind,
+                    ),
+                    building("temple"),
+                ]),
+                1,
+            ),
+            city(HolySiteBomb, Always, 1),
+        ],
+        "burial_grounds" => vec![city(HolySiteBomb, Always, 1)],
+        "religious_colonization" => vec![effect(Player, ConvertNewCities, Always, Add(1))],
+        "papal_primacy" => vec![effect(Player, EnvoyPressure, Always, Add(200))],
+        "religious_unity" => vec![effect(Player, ConversionEnvoys, Always, Add(1))],
+        "reliquaries" => vec![city(RelicPercent, Always, 200)],
+        "lay_ministry" => vec![
+            year(PerConvertedDistrict(
+                crate::DistrictRole::HolySite,
+                faith(1),
+            )),
+            year(PerConvertedDistrict(
+                crate::DistrictRole::TheaterSquare,
+                Yields::whole(0, 0, 0, 0, 1, 0),
+            )),
+        ],
+        "stewardship" => vec![
+            year(PerConvertedDistrict(
+                crate::DistrictRole::Campus,
+                Yields::whole(0, 0, 0, 1, 0, 0),
+            )),
+            year(PerConvertedDistrict(
+                crate::DistrictRole::CommercialHub,
+                Yields::whole(0, 0, 1, 0, 0, 0),
+            )),
+        ],
+        "sacred_places" => vec![year(PerConvertedWonderCity(Yields::whole(
+            0, 0, 2, 2, 2, 2,
+        )))],
         "religious_settlements" => vec![city(BorderGrowthPercent, Always, 15)],
         "fertility_rites" => vec![city(GrowthPercent, Always, 10)],
         "god_of_craftsmen" => vec![plot(

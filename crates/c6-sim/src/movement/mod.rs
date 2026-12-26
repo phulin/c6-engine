@@ -377,7 +377,7 @@ fn individual_step(
 
     // Compute directed step cost using Civ VI's regular / soft_max / hard_min model.
     let mut regular_whole: u32 = 1;
-    if !to_is_water {
+    if !to_is_water && !(def.religious_strength>0 && modifiers::unit_bonus(rules,state,unit,Channel::MissionaryTerrain)>0) {
         if board.is_hills(to)
             && !def.flags.ignores_hills
             && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreHills)
@@ -612,7 +612,7 @@ pub fn apply_step(
     }
     move_and_spend(world, plan);
 
-    collect_plot_rewards(world, plan, actor, &mut outcome);
+    collect_plot_rewards(rules,world, plan, actor, &mut outcome);
     outcome
 }
 
@@ -641,6 +641,7 @@ pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
 }
 
 fn collect_plot_rewards(
+    rules:&CompiledRules,
     world: &mut WorldMut<'_>,
     plan: StepPlan,
     actor: PlayerId,
@@ -650,12 +651,8 @@ fn collect_plot_rewards(
     let is_barb = modifiers::is_barbarian_player(world.state(), actor);
     if !is_barb && world.state().board().has_camp(plan.to) {
         if world.remove_camp(plan.to) {
-            crate::progression::ages::record(world, actor, crate::progression::ages::Moment::Camp);
+            crate::progression::boosts::reward_camp(rules,world,actor,plan.unit);
             outcome.cleared_camp = true;
-            // Standard Gathering Storm camp dispersal gold reward: +40 gold.
-            if let Some(p) = world.player_mut(actor) {
-                p.gold += 4000;
-            }
         }
     }
 

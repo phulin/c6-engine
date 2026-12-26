@@ -25,13 +25,20 @@ pub(super) fn strength(rules: &CompiledRules, state: &GameState, unit: &Unit) ->
     .max(1)
 }
 
-pub(super) fn victory(world: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+pub(super) fn victory(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    winner: UnitId,
+    loser: UnitId,
+) {
     let winner = world.state().units().get(winner).unwrap();
     let loser = world.state().units().get(loser).unwrap();
     let (Some(gain), Some(loss)) = (winner.religion, loser.religion) else {
         return;
     };
     let center = loser.plot;
+    let protected =
+        modifiers::unit_bonus(rules, world.state(), loser, Channel::MonasticIsolation) > 0;
     for i in 0..world.state().cities().slot_count() {
         let id = CityId::from_index(i);
         let Some(city) = world.state().cities().get(id) else {
@@ -42,12 +49,13 @@ pub(super) fn victory(world: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
         }
         world.edit_city(id, |c| {
             for (rel, n) in &mut c.religion_pressure {
-                if *rel == loss {
+                if !protected && *rel == loss {
                     *n = (*n - 250).max(0);
                 }
             }
             c.religion_pressure.retain(|&(_, n)| n > 0);
             c.add_religion_pressure(gain, 250);
         });
+        crate::progression::religion::benefits::check_conversion(rules, world, id);
     }
 }

@@ -502,6 +502,13 @@ pub fn faith_purchase_cost_hundredths(
     {
         return Err("missing faith purchase prerequisite");
     }
+    if def.promotion_class==c6_rules::UnitClass::Monk {
+        let mut ctx=EvalContext::for_city(city.owner,city_id);
+        ctx.target_unit_kind=Some(unit_kind);
+        if modifiers::sum_i32(rules,state,TargetKind::City,Channel::FaithUnit,&ctx)==0 {
+            return Err("monastery requires Warrior Monks and a Temple");
+        }
+    }
     if def.faith_cost <= 0 {
         return Err("unit cannot be purchased with faith");
     }
@@ -605,6 +612,9 @@ pub fn complete_item(
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
             world.edit_district(id, |d| d.completed = true);
+            if rules.district(kind).role==c6_rules::DistrictRole::HolySite {
+                crate::progression::religion::benefits::holy_site(rules,world,city_id,plot);
+            }
             if rules.district(kind).specialty {
                 crate::progression::ages::record(
                     world,

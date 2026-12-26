@@ -341,16 +341,24 @@ pub struct City {
 }
 
 impl City {
+    /// Estimate followers by the religion's share of accumulated pressure.
+    pub fn followers(&self, religion: ReligionId) -> u16 {
+        let total: i64 = self.religion_pressure.iter().map(|&(_,v)|i64::from(v)).sum();
+        if total < 100 {return 0;}
+        let pressure=self.religion_pressure.iter().find(|&&(r,_)|r==religion).map_or(0,|&(_,v)|i64::from(v));
+        ((pressure*i64::from(self.population)+total/2)/total) as u16
+    }
+
     /// Returns the majority religion if one religion has strictly > 50% of total pressure (min 100).
     pub fn majority_religion(&self) -> Option<ReligionId> {
-        let total: i32 = self.religion_pressure.iter().map(|&(_, v)| v).sum();
+        let total: i64 = self.religion_pressure.iter().map(|&(_, v)| i64::from(v)).sum();
         if total < 100 {
             return None;
         }
         self.religion_pressure
             .iter()
             .copied()
-            .find(|&(_, v)| v * 2 > total)
+            .find(|&(_, v)| i64::from(v) * 2 > total)
             .map(|(r, _)| r)
     }
 

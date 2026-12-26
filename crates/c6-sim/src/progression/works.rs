@@ -14,7 +14,7 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    output_with_theme(city, |_| false)
+    output_with_theme(city, 0, |_| false)
 }
 
 pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Yields, i32) {
@@ -28,7 +28,14 @@ pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Y
         c6_rules::Channel::AutomaticTheme,
         &crate::modifiers::EvalContext::for_player(city.owner),
     ) > 0;
-    output_with_theme(city, |building| {
+    let relic = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::RelicPercent,
+        &crate::modifiers::EvalContext::for_city(city.owner, city.id),
+    );
+    output_with_theme(city, relic, |building| {
         let slots = rules.building(building).work_slots as usize;
         auto && slots >= 3
             && city
@@ -40,7 +47,11 @@ pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Y
     })
 }
 
-fn output_with_theme(city: &City, themed: impl Fn(c6_core::BuildingKind) -> bool) -> (Yields, i32) {
+fn output_with_theme(
+    city: &City,
+    relic: i32,
+    themed: impl Fn(c6_core::BuildingKind) -> bool,
+) -> (Yields, i32) {
     let mut yields = Yields::ZERO;
     let mut tourism = 0;
     for work in &city.works {
@@ -48,6 +59,10 @@ fn output_with_theme(city: &City, themed: impl Fn(c6_core::BuildingKind) -> bool
             continue;
         }
         let (mut y, mut t) = work.kind.yield_and_tourism();
+        if work.kind == WorkKind::Relic {
+            y = y.scale_percent(relic);
+            t = t * (100 + relic) / 100;
+        }
         if themed(work.slot.building) {
             y += y;
             t *= 2;

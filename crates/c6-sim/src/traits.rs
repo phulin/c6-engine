@@ -63,6 +63,7 @@ pub fn found(
 }
 
 pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+    crate::progression::religion::benefits::on_kill(rules, w, winner, loser);
     let owner = w.state().units().get(winner).unwrap().owner;
     let Some(def) = rules.leader(w.state().players().get(owner).and_then(|p| p.leader)) else {
         return;

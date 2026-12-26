@@ -283,6 +283,7 @@ impl Simulator {
                     }
                 }
             };
+            let heal=heal.saturating_add(modifiers::unit_bonus(&self.rules,&self.state,u,Channel::Healing) as i16);
             if heal > 0 {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(uid, |u| {

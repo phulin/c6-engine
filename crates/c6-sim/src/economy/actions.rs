@@ -330,6 +330,9 @@ pub fn prepare_builder_action(
     plan.yields.food = scale(harvest.yields.food);
     plan.yields.production = scale(harvest.yields.production);
     plan.yields.gold = scale(harvest.yields.gold);
+    let pct=crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,c6_rules::Channel::HarvestFaith,
+        &crate::modifiers::EvalContext::for_player(actor));
+    plan.yields.faith=(plan.yields.food+plan.yields.production+plan.yields.gold)*pct/100;
     Ok(plan)
 }
 
@@ -359,6 +362,7 @@ pub fn apply_builder_action(
     }
     if let Some(p) = world.player_mut(actor) {
         p.gold = p.gold.saturating_add(plan.yields.gold as i64);
+        p.faith = p.faith.saturating_add(plan.yields.faith as i64);
     }
     let finished = if plan.yields.production > 0 {
         super::credit_production(rules, world, runtime, plan.city, plan.yields.production)

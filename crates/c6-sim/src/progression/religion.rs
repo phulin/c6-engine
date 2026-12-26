@@ -2,6 +2,8 @@
 //! founding, Missionary/Apostle spreading, passive pressure (radius 10), and
 //! Religious Victory evaluation.
 
+pub mod benefits;
+
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind, UnitClass};
@@ -226,6 +228,7 @@ pub fn apply_spread(
     world.edit_city(city_id, |c| {
         c.add_religion_pressure(religion, strength);
     });
+    benefits::check_conversion(rules,world,city_id);
     if first
         && world
             .state()
@@ -325,6 +328,7 @@ pub fn settle_pressure(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
     }
     for (cid, rel, amount) in deltas {
         world.edit_city(cid, |c| c.add_religion_pressure(rel, amount));
+        benefits::check_conversion(rules,world,cid);
     }
 }
 

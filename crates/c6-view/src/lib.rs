@@ -369,6 +369,10 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    pub fn faith_building_cost(&self,city:CityId,building:c6_core::BuildingKind)->Option<i64>{
+        progression::religion::benefits::building_cost(self.rules,self.state,self.actor,city,building).ok()
+    }
+
     pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
         self.iter_producible_items(city).collect()
     }

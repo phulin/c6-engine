@@ -94,10 +94,25 @@ pub enum Channel {
     ForeignWorkPressure,
     TradeCapacity,
     AutomaticTheme,
+    MissionaryTerrain,
+    MonasticIsolation,
+    CampFaith,
+    CampHeal,
+    HarvestFaith,
+    Healing,
+    KillFaith,
+    GreatPersonPointsFlat,
+    JesuitEducation,
+    FaithUnit,
+    HolySiteBomb,
+    ConvertNewCities,
+    EnvoyPressure,
+    ConversionEnvoys,
+    RelicPercent,
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::AutomaticTheme as usize + 1;
+    pub const COUNT: usize = Self::RelicPercent as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -126,6 +141,8 @@ pub enum ModifierOp {
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
     PerSuzerainty(Yields),
+    PerConvertedDistrict(crate::DistrictRole, Yields),
+    PerConvertedWonderCity(Yields),
     PerForeignConversion(Yields),
     PerTerritoryTerrain(Terrain, Yields),
     PoweredBuildingBonus(i32),
@@ -140,6 +157,10 @@ pub enum Predicate {
     CommonMilitaryEnemy,
     HomeContinent,
     InternationalRoute,
+    AppealAtLeast(i32),
+    NearHolySite(u32),
+    ReligiousUnit,
+    HasWorshipBuilding,
     CityOnCoast,
     OnRiver,
     NearCoast,

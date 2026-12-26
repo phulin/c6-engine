@@ -117,15 +117,6 @@ impl Simulator {
                     to: step.to,
                 });
                 if outcome.cleared_camp {
-                    {
-                        let mut world = self.state.world_mut(&mut self.deltas);
-                        progression::boosts::on_camp_cleared(
-                            &self.rules,
-                            self.stock_ids,
-                            &mut world,
-                            actor,
-                        );
-                    }
                     events.push(GameEvent::CampCleared {
                         player: actor,
                         plot: step.to,
@@ -332,6 +323,13 @@ impl Simulator {
                     follower_belief,
                 );
             }
+            Plan::PurchaseBuildingFaith {city,building,cost}=>{
+                let item=ProductionItem::Building(building);
+                let mut world=self.state.world_mut(&mut self.deltas);
+                world.player_mut(actor).unwrap().faith-=cost;
+                economy::complete_item(&self.rules,&mut world,&self.runtime,city,item);
+                events.push(GameEvent::ProductionCompleted{city,item});
+            }
             Plan::PurchaseFaith { city, unit, cost } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
@@ -485,6 +483,7 @@ impl Simulator {
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::apply_send_envoy(&mut world, actor, cs);
+                progression::religion::benefits::on_envoy(&self.rules,&mut world,actor,cs);
             }
             Plan::EndTurn => {
                 self.finish_activation(actor, &mut events);

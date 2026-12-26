@@ -96,7 +96,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
                 Founder => founded().is_some_and(|r| r.founder_belief == id),
                 Follower => local().is_some_and(|r| r.follower_belief == id),
                 Worship => local().is_some_and(|r| r.worship == Some(id)),
-                Enhancer if ctx.combat.is_some() => {
+                Enhancer if ctx.combat.is_some() || (ctx.city.is_none() && ctx.unit.is_none()) => {
                     founded().is_some_and(|r| r.enhancer == Some(id))
                 }
                 Enhancer => ctx
@@ -148,6 +148,29 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::AppealAtLeast(n) => ctx
+            .plot
+            .is_some_and(|p| crate::progression::parks::appeal(rules, state, p) >= *n),
+        Predicate::ReligiousUnit => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
+        Predicate::NearHolySite(radius) => ctx.plot.is_some_and(|plot| {
+            state.districts().iter().any(|(_, d)| {
+                d.completed
+                    && !d.pillaged
+                    && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+                    && state.board().geometry().distance(d.plot, plot) <= *radius
+            })
+        }),
+        Predicate::HasWorshipBuilding => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                c.buildings
+                    .iter_ones()
+                    .any(|i| rules.buildings[i].worship && !c.pillaged_buildings.contains(i))
+            }),
         Predicate::HomeContinent => state
             .players()
             .get(ctx.player)
@@ -391,16 +414,25 @@ fn predicate_matches(
             .and_then(|cid| state.cities().get(cid))
             .is_some_and(|c| {
                 c.districts.iter().any(|&did| {
-                    state
-                        .districts()
-                        .get(did)
-                        .is_some_and(|d| d.kind == *kind && d.completed && !d.pillaged)
+                    state.districts().get(did).is_some_and(|d| {
+                        (d.kind == *kind
+                            || rules
+                                .leader(state.players().get(ctx.player).and_then(|p| p.leader))
+                                .is_some_and(|l| l.district(*kind) == d.kind))
+                            && d.completed
+                            && !d.pillaged
+                    })
                 })
             }),
         Predicate::HasBuilding(kind) => ctx
             .city
             .and_then(|cid| state.cities().get(cid))
-            .is_some_and(|c| c.has_operating_building(*kind)),
+            .is_some_and(|c| {
+                c.has_operating_building(*kind)
+                    || rules
+                        .leader(state.players().get(ctx.player).and_then(|p| p.leader))
+                        .is_some_and(|l| c.has_operating_building(l.building(*kind)))
+            }),
         Predicate::HasTech(tech) => state
             .players()
             .get(ctx.player)
@@ -621,6 +653,35 @@ pub fn sum_yields(
                     }
                 }
             }
+            ModifierOp::PerConvertedDistrict(_, y) | ModifierOp::PerConvertedWonderCity(y) => {
+                let Some(rel) = state.players().get(ctx.player).and_then(|p| p.religion) else {
+                    continue;
+                };
+                for (_, city) in state
+                    .cities()
+                    .iter()
+                    .filter(|(_, c)| c.majority_religion() == Some(rel))
+                {
+                    let applies = match m.def.op {
+                        ModifierOp::PerConvertedDistrict(role, _) => {
+                            city.districts.iter().any(|&id| {
+                                state.districts().get(id).is_some_and(|d| {
+                                    d.completed
+                                        && !d.pillaged
+                                        && rules.district(d.kind).role == role
+                                })
+                            })
+                        }
+                        _ => city
+                            .territory
+                            .iter()
+                            .any(|&p| state.board().wonder(p).is_some()),
+                    };
+                    if applies {
+                        total += y;
+                    }
+                }
+            }
             ModifierOp::PerSuzerainty(y) => {
                 for (id, p) in state.players().iter() {
                     if p.alive
@@ -682,7 +743,12 @@ pub fn sum_yields(
                     .iter()
                     .filter(|(_, c)| c.majority_religion() == Some(rel));
                 let count = if let ModifierOp::PerFollowers(_, n) = m.def.op {
-                    cities.map(|(_, c)| c.population as i32).sum::<i32>() / i32::from(n.max(1))
+                    state
+                        .cities()
+                        .iter()
+                        .map(|(_, c)| i32::from(c.followers(rel)))
+                        .sum::<i32>()
+                        / i32::from(n.max(1))
                 } else {
                     cities.count() as i32
                 };
