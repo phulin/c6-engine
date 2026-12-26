@@ -521,7 +521,11 @@ pub(super) fn attach(r: &mut Ruleset) {
     add(
         "native_conquest",
         vec![ModifierDef::grant(
-            crate::Grant::KillEarlierEraGoldPercent(50),
+            crate::Grant::KillYield {
+                yield_kind: crate::RewardYield::Gold,
+                percent: 50,
+                earlier_era_only: true,
+            },
             Always,
         )],
     );

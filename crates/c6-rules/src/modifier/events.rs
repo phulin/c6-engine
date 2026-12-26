@@ -1,0 +1,74 @@
+use super::*;
+
+/// A grant determines its trigger. The compiler can never register a kill
+/// reward for a start-of-game event, even for a user-defined ruleset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ModifierHook {
+    GameStart,
+    CityFounded,
+    CityAcquired,
+    RouteStarted,
+    TraderMoved,
+    TechCompleted,
+    UnitDefeated,
+    CampCleared,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PostTrigger {
+    CityAcquired,
+    RouteStarted,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnitTrigger {
+    CapitalFounded,
+    Research(TechKind),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CombatTrigger {
+    Kill,
+    Camp,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RewardYield {
+    Gold,
+    Culture,
+    Faith,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Grant {
+    FoundBuilding(BuildingKind),
+    StartTech(TechKind),
+    StartBoost(TechKind),
+    CapitalPopulation(u16),
+    CapitalUnit(UnitTrigger, UnitKind),
+    TradingPost(PostTrigger),
+    CapitalRoad,
+    AnnexTradePlot(u8),
+    KillYield {
+        yield_kind: RewardYield,
+        percent: i32,
+        earlier_era_only: bool,
+    },
+    Heal(CombatTrigger, i16),
+    CampFaith(i32),
+}
+
+impl Grant {
+    pub const fn hook(self) -> ModifierHook {
+        use Grant::*;
+        match self {
+            StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
+            FoundBuilding(_)
+            | CapitalPopulation(_)
+            | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
+            TradingPost(PostTrigger::CityAcquired) | CapitalRoad => ModifierHook::CityAcquired,
+            TradingPost(PostTrigger::RouteStarted) => ModifierHook::RouteStarted,
+            AnnexTradePlot(_) => ModifierHook::TraderMoved,
+            CapitalUnit(UnitTrigger::Research(_), _) => ModifierHook::TechCompleted,
+            KillYield { .. } | Heal(CombatTrigger::Kill, _) => ModifierHook::UnitDefeated,
+            CampFaith(_) | Heal(CombatTrigger::Camp, _) => ModifierHook::CampCleared,
+        }
+    }
+}

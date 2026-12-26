@@ -1,0 +1,235 @@
+use super::*;
+
+impl<'a> PlayerView<'a> {
+    pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
+        combat::formations::prepare(self.rules, self.state, self.actor, primary, reinforcement)
+            .is_ok()
+    }
+
+    pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
+        movement::prepare_swap(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            first,
+            second,
+        )
+        .is_ok()
+    }
+
+    /// Returns the immediate harvest reward, or None when the action is unavailable.
+    pub fn builder_action_yields(
+        &self,
+        builder: UnitId,
+        action: c6_sim::BuilderAction,
+    ) -> Option<Yields> {
+        economy::actions::prepare_builder_action(
+            self.rules, self.state, self.actor, builder, action,
+        )
+        .ok()
+        .map(|plan| plan.yields)
+    }
+
+    pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
+        movement::infrastructure::crossing(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+            to,
+        )
+        .is_ok()
+    }
+
+    pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
+        movement::can_escort(self.rules, self.state, self.actor, guard, charge)
+    }
+
+    /// A batch of observed queries with independent reusable search storage.
+    pub fn spatial_queries(&self) -> movement::SpatialQueries<'a> {
+        movement::SpatialQueries::new(self.rules, self.state, self.runtime, self.actor)
+    }
+
+    pub fn spatial_queries_with_scratch(
+        &self,
+        scratch: movement::SpatialScratch,
+    ) -> movement::SpatialQueries<'a> {
+        movement::SpatialQueries::with_scratch(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            scratch,
+        )
+    }
+
+    pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
+        self.iter_legal_step_moves(unit).collect()
+    }
+
+    pub fn movement_allowance(&self, unit: UnitId) -> Option<c6_core::MovementPoints> {
+        self.own_unit(unit)?;
+        Some(movement::max_movement(self.rules, self.state, unit))
+    }
+
+    /// Validate one intended destination without evaluating the other edges.
+    pub fn can_step(&self, unit: UnitId, to: PlotId) -> bool {
+        movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
+    }
+
+    pub fn iter_legal_step_moves(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor && !u.movement.is_zero())
+            .into_iter()
+            .flat_map(|u| self.state.board().geometry().neighbors_raw(u.plot))
+            .filter_map(PlotId::into_option)
+            .filter(move |&to| self.can_step(unit, to))
+    }
+
+    pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
+        self.iter_legal_attacks(unit).collect()
+    }
+
+    /// Resolve the visible defender, including a garrisoned city, before
+    /// choosing a firing position. The caller need not be in range yet.
+    pub fn visible_target(&self, mode: AttackMode, plot: PlotId) -> Option<combat::CombatTarget> {
+        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
+            return None;
+        }
+        combat::resolve_target_on_plot(self.rules, self.state, self.runtime, self.actor, mode, plot)
+    }
+
+    /// A single attack legality check, without computing damage forecasts.
+    pub fn can_attack(&self, unit: UnitId, mode: AttackMode, plot: PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && self.is_visible(plot)
+            && combat::prepare_unit_attack(
+                self.rules,
+                self.state,
+                self.runtime,
+                self.actor,
+                unit,
+                mode,
+                plot,
+            )
+            .is_ok()
+    }
+
+    pub fn ring(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
+        let g = self.state.board().geometry();
+        g.neighborhood(center, radius)
+            .filter(move |&p| g.distance(center, p) == u32::from(radius))
+    }
+
+    /// Current maximum weapon reach, including range modifiers.
+    pub fn attack_range(&self, unit: UnitId, mode: AttackMode) -> Option<u32> {
+        let u = self.state.units().get(unit)?;
+        (u.owner == self.actor && self.rules.unit(u.kind).supports_attack_mode(mode))
+            .then(|| combat::attack_range(self.rules, self.state, u, mode))
+    }
+
+    pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
+        self.state
+            .units()
+            .get(unit)
+            .filter(|u| u.owner == self.actor && u.attacks_remaining > 0 && !u.movement.is_zero())
+            .into_iter()
+            .flat_map(move |u| {
+                let def = self.rules.unit(u.kind);
+                [
+                    AttackMode::Melee,
+                    AttackMode::Ranged,
+                    AttackMode::Bombard,
+                    AttackMode::Theological,
+                ]
+                .into_iter()
+                .filter(move |&mode| def.supports_attack_mode(mode))
+                .flat_map(move |mode| {
+                    let range = combat::attack_range(self.rules, self.state, u, mode);
+                    self.state
+                        .board()
+                        .geometry()
+                        .in_radius(u.plot, range)
+                        .skip(1)
+                        .filter_map(move |(plot, _)| {
+                            if !self.runtime.has_any_unit(plot)
+                                && self.state.city_at_plot(plot).is_none()
+                            {
+                                return None;
+                            }
+                            let plan = combat::prepare_unit_attack(
+                                self.rules,
+                                self.state,
+                                self.runtime,
+                                self.actor,
+                                unit,
+                                mode,
+                                plot,
+                            )
+                            .ok()?;
+                            let target_hp = match plan.target {
+                                combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
+                                combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+                            };
+                            Some(AttackOption {
+                                target: plan.target,
+                                target_hp,
+                                mode,
+                                target_plot: plot,
+                                forecast: combat::forecast_attack(
+                                    self.rules,
+                                    self.state,
+                                    self.runtime,
+                                    plan,
+                                ),
+                            })
+                        })
+                })
+            })
+    }
+
+    pub fn legal_city_strikes(&self, city: CityId) -> Vec<UnitId> {
+        self.iter_legal_city_strikes(city).collect()
+    }
+
+    pub fn iter_legal_city_strikes(&self, city: CityId) -> impl Iterator<Item = UnitId> + '_ {
+        self.iter_site_strikes(combat::strikes::Site::City(city))
+    }
+
+    pub fn iter_legal_district_strikes(
+        &self,
+        district: c6_core::DistrictId,
+    ) -> impl Iterator<Item = UnitId> + '_ {
+        self.iter_site_strikes(combat::strikes::Site::District(district))
+    }
+
+    fn iter_site_strikes(&self, site: combat::strikes::Site) -> impl Iterator<Item = UnitId> + '_ {
+        combat::strikes::origin(self.rules, self.state, self.actor, site)
+            .into_iter()
+            .flat_map(|(_, plot)| self.state.board().geometry().in_radius(plot, 2).skip(1))
+            .filter(|&(plot, _)| self.is_visible(plot))
+            .flat_map(|(plot, _)| self.runtime.units_at(plot))
+            .filter(move |&id| {
+                combat::strikes::prepare(self.rules, self.state, self.actor, site, id).is_ok()
+            })
+    }
+
+    pub fn forecast_strike(
+        &self,
+        site: combat::strikes::Site,
+        target: UnitId,
+    ) -> Option<CombatForecast> {
+        let plan =
+            combat::strikes::prepare(self.rules, self.state, self.actor, site, target).ok()?;
+        Some(combat::strikes::forecast(
+            self.rules,
+            self.state,
+            self.runtime,
+            plan,
+        ))
+    }
+}

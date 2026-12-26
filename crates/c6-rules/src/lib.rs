@@ -24,6 +24,7 @@ pub use wonders::WonderReward;
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;
 pub use modifier::{
-    Channel, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef, ModifierHook,
-    ModifierOp, ModifierSource, Predicate, ReligionMetric, RuleFlag, TargetKind,
+    Channel, CombatTrigger, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef,
+    ModifierHook, ModifierOp, ModifierSource, PostTrigger, Predicate, ReligionMetric, RewardYield,
+    RuleFlag, TargetKind, UnitTrigger,
 };

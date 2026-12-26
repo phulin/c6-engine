@@ -129,11 +129,15 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         "earth_goddess" => vec![plot(AppealAtLeast(4), faith(1))],
         "initiation_rites" => vec![
             ModifierDef::grant(crate::Grant::CampFaith(50), Always),
-            ModifierDef::grant(crate::Grant::CampHeal(100), Always),
+            ModifierDef::grant(crate::Grant::Heal(crate::CombatTrigger::Camp, 100), Always),
         ],
         "god_of_healing" => vec![effect(Unit, Healing, NearHolySite(1), Add(30))],
         "god_of_war" => vec![ModifierDef::grant(
-            crate::Grant::KillFaithPercent(50),
+            crate::Grant::KillYield {
+                yield_kind: crate::RewardYield::Faith,
+                percent: 50,
+                earlier_era_only: false,
+            },
             NearHolySite(8),
         )],
         "goddess_of_the_harvest" => vec![effect(Player, HarvestFaith, Always, AddPercent(100))],

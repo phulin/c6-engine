@@ -1,5 +1,7 @@
 //! Civilization and leader modifiers and event grants.
-use crate::{Grant::*, Leader, LeaderDef, StockIds};
+use crate::{
+    CombatTrigger, Grant::*, Leader, LeaderDef, PostTrigger, RewardYield, StockIds, UnitTrigger,
+};
 
 pub(crate) fn populate(
     def: &mut LeaderDef,
@@ -12,11 +14,15 @@ pub(crate) fn populate(
             StartTech(ids.sailing),
             StartTech(ids.shipbuilding),
             CapitalPopulation(1),
-            CapitalUnit(ids.builder),
+            CapitalUnit(UnitTrigger::CapitalFounded, ids.builder),
         ],
         Leader::Dido => vec![StartBoost(ids.writing)],
-        Leader::Gorgo => vec![KillCulturePercent(50)],
-        Leader::Tomyris => vec![HealOnKill(30)],
+        Leader::Gorgo => vec![KillYield {
+            yield_kind: RewardYield::Culture,
+            percent: 50,
+            earlier_era_only: false,
+        }],
+        Leader::Tomyris => vec![Heal(CombatTrigger::Kill, 30)],
         _ => vec![],
     };
     use crate::{
@@ -67,11 +73,14 @@ pub(crate) fn populate(
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
         C::Rome => vec![
-            ModifierDef::grant(TradingPost, Always),
+            ModifierDef::grant(TradingPost(PostTrigger::CityAcquired), Always),
             ModifierDef::grant(CapitalRoad, Always),
             effect(City, TradePost, FriendlyTerritory, AddYields(gold)),
         ],
-        C::Mongolia => vec![ModifierDef::grant(DestinationPost, Always)],
+        C::Mongolia => vec![ModifierDef::grant(
+            TradingPost(PostTrigger::RouteStarted),
+            Always,
+        )],
         C::Arabia => vec![effect(
             City,
             YieldFlat,
@@ -140,8 +149,14 @@ pub(crate) fn populate(
                 All(vec![HasTech(ids.pottery), HasCapital]),
                 Add(1),
             ),
-            ModifierDef::grant(ResearchUnit(ids.pottery, ids.trader), HasCapital),
-            ModifierDef::grant(CapitalUnit(ids.trader), HasTech(ids.pottery)),
+            ModifierDef::grant(
+                CapitalUnit(UnitTrigger::Research(ids.pottery), ids.trader),
+                HasCapital,
+            ),
+            ModifierDef::grant(
+                CapitalUnit(UnitTrigger::CapitalFounded, ids.trader),
+                HasTech(ids.pottery),
+            ),
             ModifierDef::grant(AnnexTradePlot(3), Always),
         ],
         C::Scotland => vec![local(HappyCity, 5, 5, 0)],

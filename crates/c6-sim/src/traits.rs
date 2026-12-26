@@ -2,7 +2,7 @@
 //! predicates as continuous modifiers. Only the effect application writes state.
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
-use c6_rules::{CompiledRules, Grant, Unlock};
+use c6_rules::{CompiledRules, Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
 use c6_state::WorldMut;
 
@@ -168,8 +168,8 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);
             }
-            (Event::Acquired(city), Grant::TradingPost)
-            | (Event::Route(city), Grant::DestinationPost) => {
+            (Event::Acquired(city), Grant::TradingPost(_))
+            | (Event::Route(city), Grant::TradingPost(_)) => {
                 w.edit_city(city, |c| {
                     c.trading_posts.insert(owner.index());
                 });
@@ -180,7 +180,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::TraderMoved(plot), Grant::AnnexTradePlot(radius)) => {
                 crate::economy::trade::annex(rules, w, owner, plot, radius)
             }
-            (Event::Research(tech), Grant::ResearchUnit(required, kind)) => {
+            (Event::Research(tech), Grant::CapitalUnit(UnitTrigger::Research(required), kind)) => {
                 if tech == required
                     && let Some(capital) = w
                         .state()
@@ -195,28 +195,45 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
                 w.edit_city(city, |c| c.population += n)
             }
-            (Event::Found(city, true), Grant::CapitalUnit(kind)) => {
+            (Event::Found(city, true), Grant::CapitalUnit(UnitTrigger::CapitalFounded, kind)) => {
                 crate::economy::construction::grant_unit(rules, w, None, city, kind);
             }
-            (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(_)) => {}
-            (Event::Kill(unit, ..), Grant::HealOnKill(amount))
-            | (Event::Camp(Some(unit)), Grant::CampHeal(amount)) => {
+            (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(..)) => {}
+            (Event::Kill(unit, ..), Grant::Heal(_, amount))
+            | (Event::Camp(Some(unit)), Grant::Heal(_, amount)) => {
                 w.edit_unit(unit, |u| {
                     u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
                 });
             }
-            (Event::Kill(_, strength, earlier), Grant::KillEarlierEraGoldPercent(pct)) => {
-                if earlier && let Some(mut p) = w.player_mut(owner) {
-                    p.gold += i64::from(strength * pct / 100) * 100;
+            (
+                Event::Kill(_, strength, earlier),
+                Grant::KillYield {
+                    yield_kind,
+                    percent,
+                    earlier_era_only,
+                },
+            ) => {
+                if earlier_era_only && !earlier {
+                    continue;
+                }
+                let amount = strength * percent;
+                match yield_kind {
+                    RewardYield::Gold => {
+                        if let Some(mut p) = w.player_mut(owner) {
+                            p.gold += i64::from(amount / 100) * 100;
+                        }
+                    }
+                    RewardYield::Culture => {
+                        crate::progression::credit_culture(rules, w, owner, amount);
+                    }
+                    RewardYield::Faith => {
+                        if let Some(mut p) = w.player_mut(owner) {
+                            p.faith += i64::from(amount);
+                        }
+                    }
                 }
             }
-            (Event::Kill(_, strength, _), Grant::KillCulturePercent(pct)) => {
-                crate::progression::credit_culture(rules, w, owner, strength * pct);
-            }
-            (Event::Kill(_, strength, _), Grant::KillFaithPercent(pct)) => {
-                w.player_mut(owner).unwrap().faith += i64::from(strength * pct);
-            }
-            (Event::Camp(None), Grant::CampHeal(_)) => {}
+            (Event::Camp(None), Grant::Heal(..)) => {}
             (Event::Camp(_), Grant::CampFaith(n)) => {
                 w.player_mut(owner).unwrap().faith += i64::from(n) * 100
             }

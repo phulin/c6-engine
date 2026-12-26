@@ -268,59 +268,8 @@ impl RuleFlag {
     }
 }
 
-/// A grant determines its trigger. The compiler can never register a kill
-/// reward for a start-of-game event, even for a user-defined ruleset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum ModifierHook {
-    GameStart,
-    CityFounded,
-    CityAcquired,
-    RouteStarted,
-    TraderMoved,
-    TechCompleted,
-    UnitDefeated,
-    CampCleared,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Grant {
-    FoundBuilding(BuildingKind),
-    StartTech(TechKind),
-    StartBoost(TechKind),
-    CapitalPopulation(u16),
-    CapitalUnit(UnitKind),
-    ResearchUnit(TechKind, UnitKind),
-    TradingPost,
-    CapitalRoad,
-    DestinationPost,
-    AnnexTradePlot(u8),
-    KillEarlierEraGoldPercent(i32),
-    KillCulturePercent(i32),
-    KillFaithPercent(i32),
-    HealOnKill(i16),
-    CampFaith(i32),
-    CampHeal(i16),
-}
-
-impl Grant {
-    pub const fn hook(self) -> ModifierHook {
-        use Grant::*;
-        match self {
-            StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
-            FoundBuilding(_) | CapitalPopulation(_) | CapitalUnit(_) => ModifierHook::CityFounded,
-            TradingPost | CapitalRoad => ModifierHook::CityAcquired,
-            DestinationPost => ModifierHook::RouteStarted,
-            AnnexTradePlot(_) => ModifierHook::TraderMoved,
-            ResearchUnit(..) => ModifierHook::TechCompleted,
-            KillEarlierEraGoldPercent(_)
-            | KillCulturePercent(_)
-            | KillFaithPercent(_)
-            | HealOnKill(_) => ModifierHook::UnitDefeated,
-            CampFaith(_) | CampHeal(_) => ModifierHook::CampCleared,
-        }
-    }
-}
+mod events;
+pub use events::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReligionMetric {

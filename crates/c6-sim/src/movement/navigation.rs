@@ -61,28 +61,7 @@ pub(crate) struct Navigation {
 #[derive(Clone, Default, Debug)]
 struct ObservedBatch {
     known: BitSet,
-    keys: Vec<u64>,
     visible: Vec<c6_core::UnitId>,
-}
-
-/// Exact key for plots with no rule-dependent structures. Zero marks an
-/// uncached plot, including all live tiles, improvements, districts and wonders.
-#[inline]
-fn plain_key(m: &RememberedPlot) -> u64 {
-    if m.improvement.is_some() || m.district_kind.is_some() || m.wonder.is_some() {
-        return 0;
-    }
-    let [lo, hi] = m.navigation.to_le_bytes();
-    u64::from_le_bytes([
-        lo,
-        hi,
-        m.terrain as u8,
-        m.feature as u8,
-        m.hills as u8,
-        m.route as u8,
-        m.owner_slot,
-        1,
-    ])
 }
 
 /// Zero labels identify exactly the impassable tiles. Validate those bits
@@ -231,110 +210,6 @@ impl Navigation {
         self.land.invalidate();
         self.sea.invalidate();
         self.land_span.clear();
-    }
-
-    fn prepare_tiles(
-        &mut self,
-        r: &CompiledRules,
-        s: &GameState,
-        view: NavView,
-        observer: Option<&c6_state::Player>,
-    ) -> Option<()> {
-        let len = s.board().plot_count();
-        self.sources.clear();
-        let mut topology = self.tiles.len() != len;
-        let sparse = observer.filter(|_| {
-            matches!(view, NavView::Observed(_)) && (self.tiles.is_empty() || self.batch.is_some())
-        });
-        self.tiles.resize(len, TileNav::unknown());
-        self.sites.resize(len, Site::default());
-        if let Some(batch) = &mut self.batch {
-            let player = sparse?;
-            if batch.known.len() != len {
-                self.tiles.fill(TileNav::unknown());
-                self.sites.fill(Site::default());
-                batch.keys.clear();
-                batch.keys.resize(len, 0);
-                batch.known = player.discovered.clone();
-            } else {
-                batch.known.replace_diff(&player.discovered, |i| {
-                    if !player.discovered.contains(i) {
-                        self.tiles[i] = TileNav::unknown();
-                        self.sites[i] = Site::default();
-                        batch.keys[i] = 0;
-                    }
-                });
-            }
-            batch.visible.clear();
-            batch.visible.extend(
-                s.units().iter().filter_map(|(id, u)| {
-                    crate::visibility::sees_unit(r, s, player, u).then_some(id)
-                }),
-            );
-        }
-        self.terrain_min = Mp::ONE.q8();
-        let all = 0..if sparse.is_some() { 0 } else { len };
-        for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
-            let p = PlotId::from_index(i);
-            let (tile, site) = if let Some(player) = observer
-                && !player.visible.contains(i)
-            {
-                if !player.discovered.contains(i) {
-                    (
-                        match view {
-                            NavView::Explore(_, domain) => TileNav::unexplored(domain),
-                            _ => TileNav::unknown(),
-                        },
-                        Site::default(),
-                    )
-                } else {
-                    let m = player.remembered[i];
-                    if let Some(batch) = &mut self.batch {
-                        let key = plain_key(&m);
-                        if key != 0 && batch.keys[i] == key {
-                            self.terrain_min = self.terrain_min.min(self.tiles[i].minimum().q8());
-                            continue;
-                        }
-                        batch.keys[i] = key;
-                    }
-                    let (tile, active) = remembered(r, &m);
-                    let imp = m
-                        .improvement
-                        .is_some()
-                        .then_some(m.improvement)
-                        .filter(|_| !m.improvement_pillaged)
-                        .map(|k| r.improvement(k));
-                    (
-                        tile,
-                        Site::new(
-                            m.owner(),
-                            imp,
-                            active,
-                            m.navigation & RememberedPlot::NO_GARRISON == 0,
-                        ),
-                    )
-                }
-            } else {
-                if let Some(batch) = &mut self.batch {
-                    batch.keys[i] = 0;
-                }
-                (TileNav::live(r, s, p), Site::live(r, s, p))
-            };
-            let old = self.tiles[i];
-            topology |= tile.land() != old.land() || tile.sea() != old.sea();
-            self.terrain_min = self.terrain_min.min(tile.minimum().q8());
-            self.tiles[i] = tile;
-            self.sites[i] = site;
-            if site.tile || site.adjacent || site.tunnel {
-                self.sources.push(p);
-            }
-        }
-        if topology {
-            self.land.invalidate();
-            self.land_span.clear();
-            self.sea.invalidate();
-        }
-        Some(())
     }
 
     pub(super) fn prepare(
@@ -762,48 +637,8 @@ impl Navigation {
     }
 }
 
-fn remembered<'a>(
-    r: &'a CompiledRules,
-    m: &RememberedPlot,
-) -> (TileNav, Option<&'a c6_rules::DistrictDef>) {
-    let district = m
-        .district_kind
-        .is_some()
-        .then_some(m.district_kind)
-        .map(|k| r.district(k));
-    let city = district.is_some_and(|d| d.role == DistrictRole::Center);
-    let active = district.filter(|_| m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0);
-    let wonder = m.wonder.is_some().then_some(m.wonder).map(|k| r.wonder(k));
-    let canal =
-        active.is_some_and(|d| d.role == DistrictRole::Canal) || wonder.is_some_and(|w| w.canal);
-    let tile = TileNav::new(
-        m.terrain,
-        m.feature,
-        m.hills,
-        city,
-        m.route,
-        m.edge_masks(),
-        wonder.is_some_and(|w| w.bridge),
-        canal,
-        active.is_some_and(|d| d.free_embark),
-    );
-    (tile, active)
-}
-
-pub(super) fn observed_tile(
-    r: &CompiledRules,
-    s: &GameState,
-    viewer: &c6_state::Player,
-    p: PlotId,
-) -> TileNav {
-    if viewer.visible.contains(p.index()) {
-        TileNav::live(r, s, p)
-    } else if viewer.discovered.contains(p.index()) {
-        remembered(r, &viewer.remembered[p.index()]).0
-    } else {
-        TileNav::unknown()
-    }
-}
+mod projection;
+pub(super) use projection::observed_tile;
 
 #[cfg(test)]
 mod tests {
