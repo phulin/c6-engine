@@ -162,6 +162,7 @@ pub fn apply_found_city(
         luxury_amenities: 0,
         incoming_trade_bonuses: 0,
         medici_bank: None,
+        engineers: Default::default(),
         trading_posts: Default::default(),
         faiths: Vec::new(),
     });
@@ -179,6 +180,9 @@ pub fn apply_found_city(
         construction_cost: 0,
         suspended_progress: 0,
         suspended_fraction: 0,
+        extra_regional_range: 0,
+        extra_regional_production: 0,
+        extra_regional_entertainment: 0,
         last_strike_turn: None,
         id: DistrictId::NONE,
         city: city_id,

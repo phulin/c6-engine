@@ -115,7 +115,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     } else {
         200
     };
-    let mut hundredths = water;
+    let mut hundredths = water + 100 * i32::from(city.engineers.housing);
 
     for &plot in &city.territory {
         if let Some(kind) = b.wonder(plot) {
@@ -177,7 +177,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
         return 0;
     };
     let demand = (city.population as i32 + 1) / 2;
-    let mut supply = city.luxury_amenities as i32;
+    let mut supply = city.luxury_amenities as i32 + i32::from(city.engineers.amenities);
     if let Some(activity) = city.district_activity(rules) {
         supply += i32::from(activity.amenities);
     }
@@ -188,11 +188,18 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     }
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
-            supply += rules.buildings[bi].amenities;
+            let def = &rules.buildings[bi];
+            if def.regional.is_none() {
+                supply += def.amenities;
+                if def.powered_amenities != 0 && city.fully_powered(rules) {
+                    supply += def.powered_amenities;
+                }
+            }
         }
     }
     let ctx = EvalContext::for_city(city.owner, city_id);
     supply += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Amenities, &ctx);
+    supply += super::regional::amenities(rules, state, city);
     supply - demand - i32::from(city.weariness_amenities)
 }
 
@@ -362,10 +369,13 @@ pub(crate) fn opening_yields(
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
-            y += rules.buildings[bi].yields;
+            if rules.buildings[bi].regional.is_none() {
+                y += rules.buildings[bi].yields;
+            }
         }
     }
 
+    y += super::regional::yields(rules, state, city);
     // Completed unpillaged districts adjacency.
     for &did in &city.districts {
         if let Some(d) = state.districts().get(did)

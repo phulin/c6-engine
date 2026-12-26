@@ -144,7 +144,18 @@ pub(crate) fn install(r: &mut Ruleset) {
          $worship:literal,$yields:expr,$power:literal,$bonus:expr) => {{
             let (prereq_tech,prereq_civic,_) = unlock($req);
             let mut modifiers = Vec::new();
-            if $bonus != Yields::ZERO {
+            let regional=match $key{
+                "factory"=>Some(crate::RegionalGroup::Factory),
+                "electronics_factory"=>Some(crate::RegionalGroup::ElectronicsFactory),
+                "coal_power_plant"|"oil_power_plant"|"nuclear_power_plant"=>Some(crate::RegionalGroup::PowerPlant),
+                "zoo"=>Some(crate::RegionalGroup::Zoo),
+                "stadium"=>Some(crate::RegionalGroup::Stadium),
+                "aquarium"=>Some(crate::RegionalGroup::Aquarium),
+                "aquatics_center"=>Some(crate::RegionalGroup::AquaticsCenter),
+                "thermal_bath"=>Some(crate::RegionalGroup::ThermalBath),
+                _=>None,
+            }.map(|group|crate::RegionalBuilding{group,range:if matches!($key,"aquarium"|"aquatics_center"){9}else{6},powered_yields:$bonus});
+            if regional.is_none() && $bonus != Yields::ZERO {
                 modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::YieldFlat,
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
@@ -163,7 +174,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => (0,Open),
             };
             r.buildings.push(BuildingDef {
-                blocks_coastal_flooding: $key == "flood_barrier",
+                regional,powered_amenities:match $key{"aquatics_center"|"stadium"=>2,"shopping_mall"=>1,_=>0},blocks_coastal_flooding: $key == "flood_barrier",
                 prevents_ram: matches!($key,"medieval_walls"|"renaissance_walls"|"tsikhe"),
                 prevents_tower: matches!($key,"renaissance_walls"|"tsikhe"),
                 pillageable: !matches!($key, "dar_e_mehr" | "flood_barrier"),

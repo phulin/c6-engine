@@ -5,13 +5,20 @@ use c6_state::{GameState, WorldMut, works::Park};
 
 pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     let b = state.board();
+    let extra = b
+        .city_owner(plot)
+        .and_then(|id| state.cities().get(id))
+        .map_or(0, |c| i32::from(c.engineers.appeal));
     if b.natural_wonder(plot).is_some() {
-        return 5;
+        return extra + 5;
+    }
+    if b.terrain(plot).is_water() {
+        return 0;
     }
     if b.terrain(plot) == Terrain::Mountain {
-        return 4;
+        return extra + 4;
     }
-    let mut total = i32::from(b.has_any_river(plot));
+    let mut total = extra + i32::from(b.has_any_river(plot));
     for n in b
         .geometry()
         .neighbors_raw(plot)

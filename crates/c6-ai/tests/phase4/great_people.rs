@@ -450,3 +450,5 @@ fn a_future_era_recruit_exhausts_the_class_and_the_snapshot_keeps_the_slot_empty
 }
 #[path = "great_people/actions.rs"]
 mod actions;
+#[path = "great_people/engineers.rs"]
+mod engineers;

@@ -191,6 +191,28 @@ impl WorldMut<'_> {
         }
     }
 
+    /// Move the territorial indexes together. The caller resolves any
+    /// unfinished construction and improvement eligibility.
+    pub fn transfer_territory(&mut self, new_city: CityId, plot: PlotId) {
+        if self.state.cities.get(new_city).is_none() {
+            return;
+        }
+        if let Some(old) = self.state.board.city_owner(plot) {
+            if old == new_city {
+                return;
+            }
+            if let Some(c) = self.state.cities.get_mut(old) {
+                c.territory.retain(|&p| p != plot);
+                c.worked_plots.retain(|&p| p != plot);
+                self.deltas.push(Delta::CityTerritoryChanged {
+                    id: old,
+                    owner: c.owner,
+                });
+            }
+        }
+        self.claim_plot_for_city(new_city, plot);
+    }
+
     pub fn place_wonder_site(&mut self, site: crate::WonderSite) {
         debug_assert!(!self.state.board.has_structure(site.plot));
         self.state.board.wonder_sites.push(site);

@@ -178,7 +178,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
                         plot: site.plot,
                         plant,
                         stock: amount,
-                        range: plant.range,
+                        range: plant.range + u32::from(site.extra_regional_range),
                     });
                 }
             }

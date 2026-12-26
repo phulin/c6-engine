@@ -106,6 +106,7 @@ pub enum Channel {
     WildcardSlots,
     MilitarySlots,
     DistrictCapacity,
+    PoweredRegionalProduction,
     LevyDiscount,
     GarrisonLoyalty,
     DistrictAdjacencyFlat,
@@ -298,6 +299,7 @@ pub enum RuleFlag {
     FreePromotion,
     DisableGrievanceDecay,
     TradePlunderImmunity,
+    DistrictCultureBombOwned,
     GoldenAgeQuests,
     ProtectReligiousTourism,
     ShareAllianceSight,
@@ -336,6 +338,7 @@ impl RuleFlag {
             | DisablePersonPoints
             | ShareAllianceSight
             | GoldenAgeQuests
+            | DistrictCultureBombOwned
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City

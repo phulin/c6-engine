@@ -44,7 +44,7 @@ pub(crate) fn clear_floods(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
-    w.claim_plot_for_city(city, p);
+    w.transfer_territory(city, p);
     if w.state().board().is_flooded(p) && protected(r, w.state(), p) {
         w.set_flooded(p, false);
     }

@@ -93,6 +93,7 @@ pub(crate) fn populate(
         ],
         C::England => vec![
             effect(City, YieldFlat, CityPowered, PoweredBuildingBonus(4)),
+            city(PoweredRegionalProduction, Always, 4),
             effect(
                 Plot,
                 ResourceExtraction,

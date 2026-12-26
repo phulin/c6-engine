@@ -484,6 +484,9 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
                     construction_cost: 0,
                     suspended_progress: 0,
                     suspended_fraction: 0,
+                    extra_regional_range: 0,
+                    extra_regional_production: 0,
+                    extra_regional_entertainment: 0,
                     last_strike_turn: None,
                 })
             };

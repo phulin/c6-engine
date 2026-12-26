@@ -511,6 +511,7 @@ pub struct City {
     pub luxury_amenities: i16,
     pub incoming_trade_bonuses: u8,
     pub medici_bank: Option<BuildingKind>,
+    pub engineers: crate::great_people::EngineerBonuses,
     /// Players that have established trading posts here.
     #[serde(default)]
     pub trading_posts: BitMask64,
@@ -579,6 +580,9 @@ impl City {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
+    pub extra_regional_range: u8,
+    pub extra_regional_production: u8,
+    pub extra_regional_entertainment: u8,
     /// Whole production fixed at placement, including for later repairs.
     #[serde(default)]
     pub construction_cost: i32,

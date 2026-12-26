@@ -46,3 +46,12 @@ impl GreatPeople {
         })
     }
 }
+
+/// Great Engineer retirement bonuses tied to this city.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineerBonuses {
+    pub districts: u8,
+    pub appeal: i16,
+    pub housing: i16,
+    pub amenities: i16,
+}

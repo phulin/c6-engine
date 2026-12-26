@@ -614,9 +614,7 @@ pub(super) fn finish_funded(
                 d.suspended_fraction = 0;
             });
             super::district_cost::refresh_type(rules, world, owner, kind);
-            if rules.district(kind).role == c6_rules::DistrictRole::HolySite {
-                crate::progression::religion::benefits::holy_site(rules, world, city_id, plot);
-            }
+            super::culture_bomb::trigger(rules, world, city_id, plot);
             if rules.district(kind).specialty {
                 crate::progression::ages::record_with_rules(
                     rules,
@@ -843,6 +841,16 @@ pub fn can_build_improvement(
     if !capable || unit.charges == 0 || unit.movement.is_zero() {
         return Err("unit cannot build improvement");
     }
+    improvement_site(rules, state, actor, unit.plot, kind)
+}
+pub(super) fn improvement_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+    kind: ImprovementKind,
+) -> Result<PlotId, &'static str> {
+    let idef = rules.improvement(kind);
     let player = state.players().get(actor).ok_or("unknown player")?;
     if let Some(t) = idef.prereq_tech
         && !player.has_tech(t)
@@ -854,7 +862,6 @@ pub fn can_build_improvement(
     {
         return Err("missing prerequisite civic");
     }
-    let plot = unit.plot;
     let b = state.board();
     if b.is_flooded(plot) || b.feature(plot) == c6_rules::Feature::Ice {
         return Err("flooded or frozen plot");

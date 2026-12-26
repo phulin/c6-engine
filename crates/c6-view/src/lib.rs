@@ -601,6 +601,7 @@ impl<'a> PlayerView<'a> {
 
     pub fn can_activate_great_person(&self, unit: UnitId) -> bool {
         progression::great_people::actions::prepare(
+            self.stock_ids,
             self.rules,
             self.state,
             self.runtime,

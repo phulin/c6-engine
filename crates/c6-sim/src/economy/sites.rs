@@ -118,7 +118,10 @@ pub(super) fn district(
             Channel::DistrictCapacity,
             &EvalContext::for_city(city.owner, city_id),
         );
-        let cap = 1 + (city.population.saturating_sub(1) as usize) / 3 + extra.max(0) as usize;
+        let cap = 1
+            + (city.population.saturating_sub(1) as usize) / 3
+            + extra.max(0) as usize
+            + usize::from(city.engineers.districts);
         let existing = city
             .districts
             .iter()

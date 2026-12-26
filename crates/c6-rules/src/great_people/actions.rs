@@ -18,6 +18,11 @@ pub enum Legacy {
     AdditionalTradeTourism,
     IndustrialTourism,
     CampusTourism,
+    WorkshopCulture,
+    FactoryProduction,
+    IndustrialBomb,
+    RocketEngineering,
+    SpaceEngineering,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +40,9 @@ pub enum Site {
     Artifacts,
     VisibleLuxury,
     Frontier,
+    Wonder,
+    NoCastle,
+    Entertainment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +50,8 @@ pub enum Technology {
     Mathematics,
     Chemistry,
     Computers,
+    Printing,
+    Rocketry,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Building {
@@ -49,6 +59,10 @@ pub enum Building {
     University,
     Market,
     Bank,
+    AncientWalls,
+    MedievalWalls,
+    Workshop,
+    Factory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +89,11 @@ pub enum Effect {
     IncomingGold,
     BankSlots,
     GrantLuxury(Luxury, u8),
+    ExtraDistrict,
+    Appeal(i16),
+    HousingAmenities(i16, i16),
+    RegionalProduction,
+    RegionalEntertainment,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Luxury {
@@ -98,8 +117,47 @@ impl super::Individual {
         use Site::*;
         use Surrounding::*;
         let hub = District(D::CommercialHub);
+        let center = District(D::Center);
+        let industrial = District(D::IndustrialZone);
         let campus = District(D::Campus);
         let (site, effects): (Site, &'static [Effect]) = match self.key {
+            "bi_sheng" => (center, &[ExtraDistrict, Eureka(Technology::Printing)]),
+            "isidore_of_miletus" => (Wonder, &[Production(215)]),
+            "james_of_st_george" => (
+                NoCastle,
+                &[
+                    Grant(Building::AncientWalls),
+                    Grant(Building::MedievalWalls),
+                ],
+            ),
+            "filippo_brunelleschi" => (Wonder, &[Production(315)]),
+            "leonardo_da_vinci" => (
+                industrial,
+                &[Retire(WorkshopCulture), Eurekas(Modern, Modern, 1)],
+            ),
+            "mimar_sinan" => (center, &[Retire(IndustrialBomb)]),
+            "ada_lovelace" => (center, &[ExtraDistrict, Eureka(Technology::Computers)]),
+            "gustave_eiffel" => (Wonder, &[Production(480)]),
+            "james_watt" => (
+                industrial,
+                &[
+                    Grant(Building::Workshop),
+                    Grant(Building::Factory),
+                    Retire(FactoryProduction),
+                ],
+            ),
+            "alvar_aalto" => (center, &[Appeal(1)]),
+            "nikola_tesla" => (industrial, &[RegionalProduction]),
+            "robert_goddard" => (
+                industrial,
+                &[Retire(RocketEngineering), Eureka(Technology::Rocketry)],
+            ),
+            "john_a_roebling" => (center, &[HousingAmenities(2, 1)]),
+            "jane_drew" => (center, &[HousingAmenities(4, 3)]),
+            "sergei_korolev" => (SpaceProject, &[Production(1500)]),
+            "charles_correa" => (center, &[Appeal(2)]),
+            "joseph_paxton" => (Entertainment, &[RegionalEntertainment]),
+            "wernher_von_braun" => (District(D::Spaceport), &[Retire(SpaceEngineering)]),
             "colaeus" => (VisibleLuxury, &[CopyResource, Faith(100)]),
             "marcus_licinius_crassus" => (Frontier, &[Annex, Gold(60)]),
             "zhang_qian" => (hub, &[IncomingGold, TradeCapacity]),
@@ -224,7 +282,26 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             ));
         }
     }
+    r.global_modifiers.push(ModifierDef::flag(
+        crate::RuleFlag::DistrictCultureBombOwned,
+        All(vec![
+            Retired(IndustrialBomb),
+            DistrictRole(D::IndustrialZone),
+        ]),
+    ));
     r.global_modifiers.extend([
+        add(
+            City,
+            SpaceProductionPercent,
+            Retired(RocketEngineering),
+            AddPercent(20),
+        ),
+        add(
+            City,
+            SpaceProductionPercent,
+            Retired(SpaceEngineering),
+            AddPercent(100),
+        ),
         add(Player, DiplomaticVisibility, Retired(Journalism), Add(1)),
         add(
             Player,
@@ -281,6 +358,12 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             Add(5),
         ),
     ]);
+    r.buildings[ids.workshop.index()].modifiers.push(add(
+        City,
+        YieldFlat,
+        Retired(WorkshopCulture),
+        AddYields(c6_core::Yields::whole(0, 0, 0, 0, 3, 0)),
+    ));
     for (building, legacy, amount) in [
         (ids.library, Libraries, 1),
         (ids.university, Universities, 2),

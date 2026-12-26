@@ -107,6 +107,7 @@ impl Simulator {
             .map(Plan::Merge)
             .map_err(|e| CommandError::Rule(e.into())),
             Command::ActivateGreatPerson { unit } => progression::great_people::actions::prepare(
+                self.stock_ids,
                 &self.rules,
                 &self.state,
                 &self.runtime,

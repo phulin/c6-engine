@@ -1,6 +1,6 @@
 //! Apply the event-driven part of beliefs through the normal modifier sources.
 use super::*;
-use c6_core::{BuildingKind, EntityId, PlotId};
+use c6_core::BuildingKind;
 use c6_rules::DistrictRole;
 use c6_state::ProductionItem;
 
@@ -35,47 +35,6 @@ pub(crate) fn colonial_religion(
         &EvalContext::for_player(founder),
     )
     .then_some(rel)
-}
-
-pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
-    let c = w.state().cities().get(city).unwrap();
-    let owner = c.owner;
-    let center = c.plot;
-    if !modifiers::has_flag(
-        rules,
-        w.state(),
-        c6_rules::RuleFlag::HolySiteBomb,
-        &EvalContext::for_city(owner, city),
-    ) {
-        return;
-    }
-    for p in w
-        .state()
-        .board()
-        .geometry()
-        .neighbors_raw(plot)
-        .into_iter()
-        .filter_map(PlotId::into_option)
-    {
-        let board = w.state().board();
-        if board.geometry().distance(center, p) > 3
-            || board.owner(p) == Some(owner)
-            || board.has_structure(p)
-            || w.state().in_park(p)
-        {
-            continue;
-        }
-        if let Some(old) = board.city_owner(p) {
-            w.edit_city(old, |c| {
-                c.territory.retain(|&q| q != p);
-                c.worked_plots.retain(|&q| q != p);
-            });
-            crate::economy::reassign_citizens(rules, w, old);
-        }
-        crate::climate::coast::claim(rules, w, city, p);
-        crate::world::activate_annexed_plot(rules, w, p);
-    }
-    crate::economy::reassign_citizens(rules, w, city);
 }
 
 pub(crate) fn on_envoy(

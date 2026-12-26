@@ -264,6 +264,9 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
                 construction_cost: 0,
                 suspended_progress: 0,
                 suspended_fraction: 0,
+                extra_regional_range: 0,
+                extra_regional_production: 0,
+                extra_regional_entertainment: 0,
                 last_strike_turn: None,
             });
             t

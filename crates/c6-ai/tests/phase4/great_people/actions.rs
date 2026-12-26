@@ -5,7 +5,7 @@ use c6_sim::{
     progression::{great_people, works},
 };
 
-fn setup(
+pub(super) fn setup(
     name: &str,
     role: Option<DistrictRole>,
     extra: impl FnOnce(&mut WorldMut<'_>, CityId),
@@ -16,7 +16,7 @@ fn setup(
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 15);
-        if let Some(role) = role {
+        if let Some(role) = role.filter(|&role| role != DistrictRole::Center) {
             let kind = r
                 .districts
                 .iter()
@@ -46,14 +46,19 @@ fn setup(
     let mut state = sim.snapshot();
     let unit = *state.players().get(A).unwrap().units.last().unwrap();
     assert_eq!(state.great_people().individual(unit), Some(person));
-    state
-        .world_mut(&mut DeltaLog::new())
-        .move_unit(unit, plot(3));
+    state.world_mut(&mut DeltaLog::new()).move_unit(
+        unit,
+        if role == Some(DistrictRole::Center) {
+            plot(2)
+        } else {
+            plot(3)
+        },
+    );
     let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     (sim, city, unit)
 }
 
-fn activate(sim: &mut Simulator, unit: UnitId) {
+pub(super) fn activate(sim: &mut Simulator, unit: UnitId) {
     assert!(
         PlayerView::from_simulator(sim, A)
             .unwrap()

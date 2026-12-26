@@ -522,6 +522,28 @@ pub struct DistrictDef {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionalBuilding {
+    pub group: RegionalGroup,
+    pub range: u8,
+    pub powered_yields: c6_core::Yields,
+}
+/// Mutually exclusive power plants compete per yield. Other regional
+/// buildings compete only against copies of the same type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RegionalGroup {
+    Factory,
+    ElectronicsFactory,
+    PowerPlant,
+    Zoo,
+    ThermalBath,
+    Stadium,
+    Aquarium,
+    AquaticsCenter,
+}
+impl RegionalGroup {
+    pub const COUNT: usize = Self::AquaticsCenter as usize + 1;
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowerPlant {
     #[serde(default)]
     pub reactor: bool,
@@ -532,6 +554,8 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub regional: Option<RegionalBuilding>,
+    pub powered_amenities: i32,
     #[serde(default)]
     pub blocks_coastal_flooding: bool,
     #[serde(default)]

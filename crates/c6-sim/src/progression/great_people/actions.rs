@@ -11,11 +11,13 @@ use c6_state::ProductionItem;
 pub struct Activation {
     unit: UnitId,
     action: Action,
-    district: Option<(DistrictId, CityId)>,
+    district: Option<DistrictId>,
+    city: Option<CityId>,
     count: i32,
 }
 
 pub fn prepare(
+    ids: StockIds,
     r: &CompiledRules,
     s: &GameState,
     rt: &SimRuntime,
@@ -52,9 +54,26 @@ pub fn prepare(
         }
     }
     let mut district = None;
+    let mut host = None;
     let mut count = 0;
     match action.site {
         Site::Any => (),
+        Site::Wonder => {
+            let site = b.wonder_site(plot)?;
+            let c = s.cities().get(site.city)?;
+            if c.owner != actor
+                || b.owner(plot) != Some(actor)
+                || b.wonder(plot).is_some()
+                || c.queue.first()?.item
+                    != (ProductionItem::Wonder {
+                        kind: site.kind,
+                        plot,
+                    })
+            {
+                return None;
+            }
+            host = Some(site.city);
+        }
         Site::Frontier => {
             if b.owner(plot).is_some()
                 || !b
@@ -97,6 +116,18 @@ pub fn prepare(
             }
             let required = match site {
                 Site::District(role) => role,
+                Site::NoCastle => {
+                    if city.has_building(ids.medieval_walls) {
+                        return None;
+                    }
+                    DistrictRole::Center
+                }
+                Site::Entertainment => {
+                    if r.district(d.kind).replaces.unwrap_or(d.kind) != ids.entertainment_complex {
+                        return None;
+                    }
+                    r.district(d.kind).role
+                }
                 Site::SpaceProject => {
                     if !matches!(city.queue.first()?.item,ProductionItem::Project(k) if r.project(k).space.is_some())
                     {
@@ -127,13 +158,15 @@ pub fn prepare(
             {
                 return None;
             }
-            district = Some((id, d.city));
+            district = Some(id);
+            host = Some(d.city);
         }
     }
     Some(Activation {
         unit,
         action,
         district,
+        city: host,
         count,
     })
 }
@@ -192,7 +225,7 @@ impl Activation {
         for &effect in self.action.effects {
             let p = w.state().players().get(actor).unwrap();
             let plot = w.state().units().get(self.unit).unwrap().plot;
-            let city = || self.district.unwrap().1;
+            let city = || self.city.unwrap();
             let replacement = |base| {
                 p.unique_buildings
                     .iter_ones()
@@ -242,6 +275,8 @@ impl Activation {
                         actor,
                         match tech {
                             Technology::Chemistry => ids.chemistry,
+                            Technology::Printing => ids.printing,
+                            Technology::Rocketry => ids.rocketry,
                             Technology::Mathematics => ids.mathematics,
                             Technology::Computers => ids.computers,
                         },
@@ -253,12 +288,32 @@ impl Activation {
                         Building::University => ids.university,
                         Building::Market => ids.market,
                         Building::Bank => ids.bank,
+                        Building::AncientWalls => ids.ancient_walls,
+                        Building::MedievalWalls => ids.medieval_walls,
+                        Building::Workshop => ids.workshop,
+                        Building::Factory => ids.factory,
                     };
                     let k = replacement(base);
                     let city = city();
                     if !w.state().cities().get(city).unwrap().has_building(k) {
                         economy::complete_item(r, w, rt, city, ProductionItem::Building(k));
                     }
+                }
+                ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
+                HousingAmenities(h, a) => w.edit_city(city(), |c| {
+                    c.engineers.housing += h;
+                    c.engineers.amenities += a;
+                }),
+                Appeal(a) => w.edit_city(city(), |c| c.engineers.appeal += a),
+                RegionalProduction | RegionalEntertainment => {
+                    w.edit_district(self.district.unwrap(), |d| {
+                        d.extra_regional_range += 3;
+                        if matches!(effect, RegionalProduction) {
+                            d.extra_regional_production += 2;
+                        } else {
+                            d.extra_regional_entertainment += 1;
+                        }
+                    })
                 }
                 Annex => {
                     let s = w.state();
@@ -268,7 +323,7 @@ impl Activation {
                             .distance(plot, s.cities().get(id).unwrap().plot)
                     });
                     if let Some(id) = closest {
-                        w.claim_plot_for_city(id, plot);
+                        crate::climate::coast::claim(r, w, id, plot);
                         crate::world::activate_annexed_plot(r, w, plot);
                     }
                 }
@@ -316,7 +371,7 @@ impl Activation {
                 }
                 Faith(n) => w.player_mut(actor).unwrap().faith += i64::from(n) * 100,
                 AdjacencyScience => {
-                    w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap().0))
+                    w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
                 }
                 RevealOil => {
                     w.player_mut(actor)
@@ -340,7 +395,7 @@ impl Activation {
                     }
                 }
                 Production(n) => {
-                    let city = self.district.unwrap().1;
+                    let city = self.city.unwrap();
                     if let Some(item) = economy::credit_production(r, w, rt, city, n * 100) {
                         w.edit_city(city, |c| {
                             c.production_overflow = 0;

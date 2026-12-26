@@ -56,6 +56,7 @@ impl WarCause {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomaticHistory {
+    pub tiles_culture_bombed: u32,
     pub denounced_on: Option<u32>,
     /// Last attributed incursion, kept for Holy War even after the warning window closes.
     pub converted_on: Option<u32>,
