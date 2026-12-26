@@ -59,6 +59,8 @@ pub struct Activation {
     scout_shelter: Option<(UnitId, PlotId)>,
     #[serde(default)]
     retreat: Option<(UnitId, PlotId)>,
+    #[serde(default)]
+    field_orders: attacks::FieldOrders,
 }
 
 impl Activation {
@@ -80,6 +82,7 @@ impl Activation {
         self.scout_shelter = None;
         self.retreat = None;
         self.coastal_follow_up = None;
+        self.field_orders = Default::default();
         self.rampage_complete = false;
         self.follow_up = None;
         self.occupation = None;

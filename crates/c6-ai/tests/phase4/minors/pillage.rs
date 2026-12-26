@@ -1,0 +1,220 @@
+use super::*;
+
+fn replay(sim: &Simulator, ai: &mut NpcDriver) -> Command {
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let copy = Simulator::from_snapshot(sim.snapshot());
+    let cmd = npc_order(sim, ai);
+    assert_eq!(cmd, npc_order(&copy, &mut restored));
+    cmd
+}
+
+fn ship(key: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|u| u.key == key)
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raiding() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 4);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(9));
+        w.set_improvement(plot(9), ids.mine);
+        for x in 10..=11 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.set_active_player(C);
+        spawn(w, C, ship("privateer"), 11)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = replay(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut defended = sim.snapshot();
+    spawn(
+        &mut defended.world_mut(&mut DeltaLog::new()),
+        A,
+        ids.warrior,
+        9,
+    );
+    let defended = Simulator::from_snapshot(defended);
+    let mut other = NpcDriver::from_state(ai.state().clone());
+    let invalidated = replay(&defended, &mut other);
+    assert!(!matches!(
+        invalidated,
+        Command::Combat(CombatOrder::CoastalRaid { .. })
+    ));
+    let cmd = replay(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::CoastalRaid {
+            unit,
+            plot: plot(9)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().board().is_improvement_pillaged(plot(9)));
+    let ship = sim.state().units().get(unit).unwrap();
+    assert_eq!(ship.plot, plot(10));
+    assert!(ship.movement.is_zero());
+}
+
+#[test]
+fn wounded_corsair_uses_free_raid_then_shelters_outside_the_archers_range() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(9));
+        w.set_improvement(plot(9), ids.mine);
+        for x in 10..=15 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        spawn(w, A, ids.archer, 8);
+        w.set_active_player(C);
+        let unit = spawn(w, C, ship("ottoman_barbary_corsair"), 10);
+        w.edit_unit(unit, |u| u.hp = 40);
+        unit
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = replay(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::CoastalRaid {
+            unit,
+            plot: plot(9)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(!sim.state().units().get(unit).unwrap().movement.is_zero());
+    let cmd = replay(&sim, &mut ai);
+    assert!(
+        matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if *id==unit),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.distance(v.own_unit(unit).unwrap().plot, plot(8)) > 2);
+}
+
+#[test]
+fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, district)) = scenario(BARBS, |w| {
+        let city = found(w, A, 4);
+        found(w, B, 21);
+        for x in [9, 11] {
+            w.claim_plot_for_city(city, plot(x));
+        }
+        w.set_improvement(plot(9), ids.mine);
+        let center = *w
+            .state()
+            .districts()
+            .get(w.state().board().district(plot(4)).unwrap())
+            .unwrap();
+        let district = w.insert_district(District {
+            city,
+            plot: plot(11),
+            kind: ids.campus,
+            hp: 0,
+            max_hp: 0,
+            ..center
+        });
+        w.set_active_player(C);
+        (spawn(w, C, ids.horseman, 10), district)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = replay(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = replay(&sim, &mut ai);
+    assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().districts().get(district).unwrap().pillaged);
+    assert!(!sim.state().board().is_improvement_pillaged(plot(9)));
+}
+
+#[test]
+fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on_arrival() {
+    let ids = stock_rules().1;
+    let (sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 4);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(9));
+        w.set_improvement(plot(9), ids.mine);
+        w.set_active_player(C);
+        spawn(w, C, ids.horseman, 10)
+    });
+    for destroyed in [false, true] {
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.update_player_sight(C, |p, _, _| {
+            p.visible.remove(plot(9).index());
+        });
+        if destroyed {
+            w.set_improvement_pillaged(plot(9), true);
+        }
+        let mut hidden = Simulator::from_snapshot(s);
+        let mut ai = NpcDriver::new();
+        let cmd = replay(&hidden, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+        );
+        hidden.execute(C, cmd).unwrap();
+        let cmd = replay(&hidden, &mut ai);
+        assert_eq!(
+            matches!(cmd, Command::Combat(CombatOrder::Pillage { .. })),
+            !destroyed,
+            "{cmd:?}"
+        );
+    }
+}
+
+#[test]
+fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() {
+    let ids = stock_rules().1;
+    for kind in [ids.archer, ids.warrior] {
+        let (mut sim, (unit, target)) = scenario(BARBS, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let target = spawn(w, A, ids.builder, 9);
+            let enemy = spawn(w, A, ids.warrior, 7);
+            w.edit_unit(enemy, |u| u.hp = 1);
+            w.set_active_player(C);
+            (spawn(w, C, kind, 10), target)
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = replay(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+        );
+        sim.execute(C, cmd).unwrap();
+        assert!(sim.state().units().get(target).is_none());
+        let u = sim.state().units().get(unit).unwrap();
+        assert_eq!(u.attacks_remaining, 1);
+        assert!(!u.movement.is_zero());
+        let cmd = replay(&sim, &mut ai);
+        assert_eq!(
+            matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,mode:AttackMode::Ranged,..}) if attacker==unit),
+            kind == ids.archer,
+            "{cmd:?}"
+        );
+    }
+}

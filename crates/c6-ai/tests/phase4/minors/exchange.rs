@@ -94,11 +94,7 @@ fn plunder_follows_civilian_capture_and_requires_an_active_route() {
         let cmd = npc_order(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd,
-            Command::Combat(CombatOrder::Attack {
-                attacker: unit,
-                mode: AttackMode::Melee,
-                plot: plot(11)
-            })
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
         );
         sim.execute(C, cmd).unwrap();
         assert!(sim.state().units().get(target).is_none());

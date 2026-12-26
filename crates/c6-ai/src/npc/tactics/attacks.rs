@@ -2,6 +2,8 @@
 //! Each order is checked again against the observer's current view.
 mod assault;
 mod occupation;
+mod pillage;
+pub(super) use pillage::FieldOrders;
 mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
@@ -200,7 +202,8 @@ fn evaluate(
         barbarian = t.barbarian;
         let priority = priority(v, targets, t);
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
-            if !melee
+            if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
+                || !melee
                 || v.player().kind == PlayerKind::FreeCities
                 || occupation::trade_layer(v, targets, t.unit.plot)
             {
@@ -323,6 +326,9 @@ impl NpcAiState {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
+        if let Some(cmd) = self.after_approach(v, targets) {
+            return Some(cmd);
+        }
         if let Some((id, target)) = self.activation.occupation.take()
             && let Some(cmd) = occupation::act(v, targets, id, target)
         {
@@ -436,9 +442,18 @@ impl NpcAiState {
             }
         }
         if v.player().kind == PlayerKind::Barbarian
+            && tier >= Priority::BarbarianCapture
+            && let Some(cmd) = self.capture_on_entry(v, targets, q, false)
+        {
+            return Some(cmd);
+        }
+        if v.player().kind == PlayerKind::Barbarian
             && tier >= Priority::Plunder
             && let Some(cmd) = self.occupy_target(v, targets, q, Priority::Plunder, None)
         {
+            return Some(cmd);
+        }
+        if let Some(cmd) = self.loot(v, targets, q, tier) {
             return Some(cmd);
         }
         let safety = if minor {
@@ -449,6 +464,17 @@ impl NpcAiState {
         if !self.activation.planned
             && tier > safety
             && let Some(cmd) = self.shelter(v, targets, q)
+        {
+            return Some(cmd);
+        }
+        if minor
+            && tier >= Priority::Capture
+            && let Some(cmd) = self.capture_on_entry(v, targets, q, false)
+        {
+            return Some(cmd);
+        }
+        if tier >= Priority::Low
+            && let Some(cmd) = self.capture_on_entry(v, targets, q, true)
         {
             return Some(cmd);
         }

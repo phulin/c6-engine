@@ -185,11 +185,7 @@ fn ordinary_targets_require_favorable_return_exchange_and_capture_uses_live_unit
         if civilian {
             assert_eq!(
                 cmd,
-                Command::Combat(CombatOrder::Attack {
-                    attacker: unit,
-                    mode: AttackMode::Melee,
-                    plot: plot(11)
-                })
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
             );
             s.execute(C, cmd).unwrap();
             assert!(s.state().units().get(target).is_none());
@@ -210,3 +206,6 @@ mod assault;
 
 #[path = "exchange.rs"]
 mod exchange;
+
+#[path = "pillage.rs"]
+mod pillage;
