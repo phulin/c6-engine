@@ -708,3 +708,27 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
         }
     }
 }
+
+#[test]
+fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        (spawn(w, A, ids.warrior, 9), spawn(w, A, ids.warrior, 10))
+    });
+    let shared = plot(11);
+    let command = |unit, x| Command::MoveUnit { unit, to: plot(x) };
+    sim.execute(A, command(first, 8)).unwrap();
+    assert!(sim.state().players().get(A).unwrap().visible.contains(shared.index()));
+    sim.execute(A, command(second, 9)).unwrap();
+    let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for game in [&mut sim, &mut resumed] {
+        game.execute(A, command(first, 7)).unwrap();
+        game.execute(A, command(second, 8)).unwrap();
+        let player = game.state().players().get(A).unwrap();
+        assert!(!player.visible.contains(shared.index()));
+        assert!(player.discovered.contains(shared.index()));
+    }
+    assert_eq!(sim.state(), resumed.state());
+}

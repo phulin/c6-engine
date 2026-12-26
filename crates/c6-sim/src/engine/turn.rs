@@ -126,8 +126,21 @@ impl Simulator {
             .runtime
             .dirty_visibility_mask(&self.state, &self.deltas);
         if !dirty_vis.is_empty() {
+            let movement = visibility::single_move(self.deltas.entries());
             let mut world = self.state.world_mut(&mut self.deltas);
-            visibility::refresh_player_mask(&self.rules, &mut world, &mut self.runtime, dirty_vis);
+            if !movement.is_some_and(|m| {
+                visibility::refresh_move(&self.rules, &mut world, &mut self.runtime, m)
+            }) {
+                visibility::refresh_player_mask(
+                    &self.rules,
+                    &mut world,
+                    &mut self.runtime,
+                    dirty_vis,
+                );
+            }
+            if self.verify_runtime {
+                visibility::verify_sight(&self.rules, &self.state, &self.runtime, dirty_vis);
+            }
         }
 
         // 6. Victory check.

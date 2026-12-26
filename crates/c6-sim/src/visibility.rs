@@ -3,14 +3,14 @@
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Terrain};
-use c6_state::{Board, GameState, RememberedPlot, WorldMut};
+use c6_state::{Board, Delta, GameState, Player, RememberedPlot, WorldMut};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
 /// Stack-allocated frontier: zero heap allocations.
-fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut BitSet) {
+fn visit_sight(board: &Board, origin: PlotId, sight: u32, mut visit: impl FnMut(usize)) {
     let geom = board.geometry();
-    out.insert(origin.index());
+    visit(origin.index());
     if sight == 0 {
         return;
     }
@@ -18,13 +18,13 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
     let ring1 = geom.neighbors_raw(origin);
     for p in ring1 {
         let Some(p) = p.into_option() else { continue };
-        out.insert(p.index());
+        visit(p.index());
     }
     if sight == 1 {
         return;
     }
     // With range two, every neighbor of a transparent adjacent plot is
-    // reachable. Re-inserting the center and ring one is idempotent and
+    // reachable. Counting each path (including overlaps) symmetrically
     // avoids a wrapped hex distance computation for each edge.
     if sight == 2 {
         for p in ring1.into_iter().filter_map(PlotId::into_option) {
@@ -34,7 +34,7 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
                     .into_iter()
                     .filter_map(PlotId::into_option)
                 {
-                    out.insert(n.index());
+                    visit(n.index());
                 }
             }
         }
@@ -62,7 +62,7 @@ fn reveal_from_observer(board: &Board, origin: PlotId, sight: u32, out: &mut Bit
             if geom.distance(origin, n) <= dist {
                 continue;
             }
-            out.insert(n.index());
+            visit(n.index());
             if dist + 1 < sight && tail < frontier.len() && !is_los_blocker(board, n, elevated) {
                 frontier[tail] = (n, dist + 1);
                 tail += 1;
@@ -95,8 +95,23 @@ pub fn snapshot_plot_for_player(
     player_id: PlayerId,
     plot: PlotId,
 ) -> RememberedPlot {
-    let b = state.board();
-    let p = state.players().get(player_id);
+    snapshot(
+        rules,
+        state.board(),
+        state.districts(),
+        state.players().get(player_id),
+        plot,
+    )
+}
+
+#[inline]
+fn snapshot(
+    rules: &CompiledRules,
+    b: &Board,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    p: Option<&Player>,
+    plot: PlotId,
+) -> RememberedPlot {
     let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
     if resource.is_some()
         && let Some(reveal) = rules.resource(resource).reveal_tech
@@ -106,7 +121,7 @@ pub fn snapshot_plot_for_player(
     }
     let district_kind = b
         .district(plot)
-        .and_then(|did| state.districts().get(did))
+        .and_then(|did| districts.get(did))
         .map_or(c6_core::DistrictKind::NONE, |d| d.kind);
     let owner_slot = b
         .owner(plot)
@@ -127,129 +142,183 @@ pub fn snapshot_plot_for_player(
     }
 }
 
-/// Recompute visibility for all players set in `player_mask`. Zero heap allocations per call.
+fn rebuild_paths(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    paths: &mut [u32],
+    visible: &mut BitSet,
+) {
+    paths.fill(0);
+    visible.clear();
+    let mut add = |i: usize| {
+        paths[i] += 1;
+        visible.insert(i);
+    };
+    for &id in &player.units {
+        if let Some(u) = state.units().get(id) {
+            visit_sight(
+                state.board(),
+                u.plot,
+                rules.unit(u.kind).sight as u32,
+                &mut add,
+            );
+        }
+    }
+    for &id in &player.cities {
+        if let Some(city) = state.cities().get(id) {
+            for &plot in &city.territory {
+                visit_sight(state.board(), plot, 1, &mut add);
+            }
+        }
+    }
+}
+
+fn detect_contacts(world: &mut WorldMut<'_>, runtime: &SimRuntime, pid: PlayerId) {
+    let state = world.state();
+    let mut known = state.diplomacy().met_mask(pid);
+    known.insert(pid.index());
+    if known.count() as usize == state.players().slot_count() {
+        return;
+    }
+    let mut contacts = BitMask64::EMPTY;
+    for i in state.players().get(pid).unwrap().visible.iter_ones() {
+        let plot = PlotId::from_index(i);
+        if let Some(owner) = state.board().owner(plot) {
+            contacts.insert(owner.index());
+        }
+        for id in runtime.units_at(plot) {
+            if let Some(unit) = state.units().get(id) {
+                contacts.insert(unit.owner.index());
+            }
+        }
+    }
+    for idx in BitMask64(contacts.0 & !known.0).iter_ones() {
+        world.set_met(pid, PlayerId::from_index(idx));
+    }
+}
+
+/// Only a single displacement with no board, ownership, or research changes can
+/// take this path. Other actions and cold snapshots use the full computation.
+pub(crate) fn single_move(
+    entries: &[Delta],
+) -> Option<(PlayerId, PlotId, PlotId, c6_core::UnitId)> {
+    let mut movement = None;
+    for entry in entries {
+        match *entry {
+            Delta::UnitChanged { .. } => {}
+            Delta::UnitMoved {
+                id,
+                owner,
+                from,
+                to,
+            } if movement.is_none() => {
+                movement = Some((owner, from, to, id));
+            }
+            _ => return None,
+        }
+    }
+    movement
+}
+
+pub(crate) fn refresh_move(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &mut SimRuntime,
+    (pid, from, to, unit): (PlayerId, PlotId, PlotId, c6_core::UnitId),
+) -> bool {
+    let Some(paths) = runtime
+        .sight_paths
+        .get_mut(pid.index())
+        .filter(|p| !p.is_empty())
+    else {
+        return false;
+    };
+    let sight = rules
+        .unit(world.state().units().get(unit).unwrap().kind)
+        .sight as u32;
+    world.update_player_sight(pid, |p, b, districts| {
+        // Add before subtracting so overlapping footprints stay visible.
+        visit_sight(b, to, sight, |i| {
+            paths[i] += 1;
+            if paths[i] == 1 {
+                p.visible.insert(i);
+                p.discovered.insert(i);
+                p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
+            }
+        });
+        visit_sight(b, from, sight, |i| {
+            paths[i] -= 1;
+            if paths[i] == 0 {
+                p.visible.remove(i);
+            }
+        });
+    });
+    detect_contacts(world, runtime, pid);
+    true
+}
+
+/// Full refresh for structural changes and fresh runtimes.
 pub fn refresh_player_mask(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &mut SimRuntime,
     player_mask: BitMask64,
 ) {
-    if player_mask.is_empty() {
-        return;
-    }
-    let plot_count = world.state().board().plot_count();
-    if runtime.scratch.sight_buf.len() != plot_count {
-        runtime.scratch.sight_buf = BitSet::new(plot_count);
-    }
-    runtime.scratch.contacts.clear();
-
-    for p_idx in player_mask.iter_ones() {
-        let pid = PlayerId::from_index(p_idx);
-        let Some(player) = world.state().players().get(pid) else {
+    let state = world.state();
+    let plots = state.board().plot_count();
+    runtime
+        .sight_paths
+        .resize_with(state.players().slot_count(), Vec::new);
+    for idx in player_mask.iter_ones() {
+        let pid = PlayerId::from_index(idx);
+        let Some(player) = world.state().players().get(pid).filter(|p| p.alive) else {
             continue;
         };
-        if !player.alive {
-            continue;
-        }
-        runtime.scratch.sight_buf.clear();
-        let board = world.state().board();
-
-        // 1. Owned units.
-        for &uid in &player.units {
-            if let Some(u) = world.state().units().get(uid) {
-                let sight = rules.unit(u.kind).sight as u32;
-                reveal_from_observer(board, u.plot, sight, &mut runtime.scratch.sight_buf);
-            }
-        }
-        // 2. Owned cities (territory + ring-1 around owned plots).
-        for &cid in &player.cities {
-            if let Some(c) = world.state().cities().get(cid) {
-                for &tp in &c.territory {
-                    runtime.scratch.sight_buf.insert(tp.index());
-                    for n in board.geometry().neighbors_raw(tp) {
-                        if let Some(n) = n.into_option() {
-                            runtime.scratch.sight_buf.insert(n.index());
-                        }
-                    }
-                }
-            }
-        }
-
-        // Detect first contacts across currently visible tiles into a single 64-bit mask.
-        let met_mask = world.state().diplomacy().met_mask(pid);
-        let mut new_contacts = BitMask64::EMPTY;
-        let mut known = met_mask;
-        known.insert(pid.index());
-        if (known.count() as usize) < world.state().players().slot_count() {
-            for plot_idx in runtime.scratch.sight_buf.iter_ones() {
-                let plot = PlotId::from_index(plot_idx);
-                if let Some(owner) = world.state().board().owner(plot)
-                    && owner != pid
-                    && !met_mask.contains(owner.index())
-                {
-                    new_contacts.insert(owner.index());
-                }
-                for uid in runtime.units_at(plot) {
-                    if let Some(u) = world.state().units().get(uid)
-                        && u.owner != pid
-                        && !met_mask.contains(u.owner.index())
-                    {
-                        new_contacts.insert(u.owner.index());
-                    }
-                }
-            }
-        }
-        for other_idx in new_contacts.iter_ones() {
-            runtime
-                .scratch
-                .contacts
-                .push((pid, PlayerId::from_index(other_idx)));
-        }
-
-        // Update player's visible, discovered, and remembered plots in-place (ZERO heap allocations).
-        let sight_buf = &runtime.scratch.sight_buf;
+        let paths = &mut runtime.sight_paths[idx];
+        paths.resize(plots, 0);
+        let visible = &mut runtime.scratch.sight_buf;
+        rebuild_paths(rules, world.state(), player, paths, visible);
         world.update_player_sight(pid, |p, b, districts| {
             p.visible.clear();
-            p.visible.union_with(sight_buf);
-            p.discovered.union_with(sight_buf);
-            for plot_idx in sight_buf.iter_ones() {
-                let plot = PlotId::from_index(plot_idx);
-                let mut resource = b.resource(plot).unwrap_or(c6_core::ResourceKind::NONE);
-                if resource.is_some()
-                    && let Some(reveal) = rules.resource(resource).reveal_tech
-                    && !p.has_tech(reveal)
-                {
-                    resource = c6_core::ResourceKind::NONE;
-                }
-                let district_kind = b
-                    .district(plot)
-                    .and_then(|did| districts.get(did))
-                    .map_or(c6_core::DistrictKind::NONE, |d| d.kind);
-                let owner_slot = b
-                    .owner(plot)
-                    .map_or(RememberedPlot::NONE_OWNER, |o| o.raw() as u8);
-                p.remembered[plot_idx] = RememberedPlot {
-                    terrain: b.terrain(plot),
-                    feature: b.feature(plot),
-                    hills: b.is_hills(plot),
-                    improvement_pillaged: b.is_improvement_pillaged(plot),
-                    route: b.route(plot),
-                    owner_slot,
-                    resource,
-                    improvement: b
-                        .improvement(plot)
-                        .unwrap_or(c6_core::ImprovementKind::NONE),
-                    district_kind,
-                    wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
-                };
+            p.visible.union_with(visible);
+            p.discovered.union_with(visible);
+            for i in visible.iter_ones() {
+                p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
             }
         });
+        detect_contacts(world, runtime, pid);
     }
+}
 
-    let n_contacts = runtime.scratch.contacts.len();
-    for i in 0..n_contacts {
-        let (a, b) = runtime.scratch.contacts[i];
-        world.set_met(a, b);
+/// Cross-check both the cached path multiplicities and the published view.
+pub(crate) fn verify_sight(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    mask: BitMask64,
+) {
+    let mut expected = BitSet::new(state.board().plot_count());
+    let mut paths = vec![0; expected.len()];
+    for i in mask.iter_ones() {
+        let pid = PlayerId::from_index(i);
+        let Some(player) = state.players().get(pid).filter(|p| p.alive) else {
+            continue;
+        };
+        rebuild_paths(rules, state, player, &mut paths, &mut expected);
+        assert_eq!(
+            runtime.sight_paths[i], paths,
+            "sight counts drifted for {pid:?}"
+        );
+        assert_eq!(player.visible, expected, "visibility drifted for {pid:?}");
+        for j in expected.iter_ones() {
+            assert!(player.discovered.contains(j));
+            assert_eq!(
+                player.remembered[j],
+                snapshot_plot_for_player(rules, state, pid, PlotId::from_index(j)),
+                "memory drifted for {pid:?} on {j}"
+            );
+        }
     }
 }
 
@@ -278,7 +347,9 @@ mod tests {
             let origin = PlotId::from_index(i);
             actual.clear();
             expected.clear();
-            reveal_from_observer(board, origin, 2, &mut actual);
+            visit_sight(board, origin, 2, |i| {
+                actual.insert(i);
+            });
             expected.insert(i);
             for p in geometry
                 .neighbors_raw(origin)

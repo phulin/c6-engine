@@ -55,6 +55,9 @@ impl SearchScratch {
 #[derive(Clone, Debug)]
 pub struct SimRuntime {
     plot_count: usize,
+    /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
+    /// are rebuilt lazily after snapshot loading or a structural change.
+    pub(crate) sight_paths: Vec<Vec<u32>>,
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
     unit_prev: Vec<UnitId>,
@@ -69,6 +72,7 @@ impl SimRuntime {
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
             plot_count,
+            sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
             unit_prev: vec![UnitId::NONE; unit_slots],
             unit_next: vec![UnitId::NONE; unit_slots],
@@ -168,6 +172,9 @@ impl SimRuntime {
         let fresh = Self::rebuild(state);
         for i in 0..self.plot_count {
             let p = PlotId::from_index(i);
+            if !self.has_any_unit(p) && !fresh.has_any_unit(p) {
+                continue;
+            }
             let mut a: Vec<UnitId> = self.units_at(p).collect();
             let mut b: Vec<UnitId> = fresh.units_at(p).collect();
             a.sort_unstable();
@@ -191,7 +198,7 @@ impl SimRuntime {
         let mut mask = c6_core::BitMask64::EMPTY;
         for &d in deltas.entries() {
             match d {
-                Delta::FullRebuild | Delta::PlotChanged { .. } => {
+                Delta::FullRebuild | Delta::PlotChanged { .. } | Delta::DistrictChanged { .. } => {
                     all = true;
                     break;
                 }
@@ -202,7 +209,8 @@ impl SimRuntime {
                 | Delta::CityRemoved { owner, .. }
                 | Delta::CityTerritoryChanged { owner, .. }
                 | Delta::CityBuildingsChanged { owner, .. }
-                | Delta::DistrictChanged { owner, .. } => {
+                | Delta::SightChanged { owner }
+                | Delta::PlayerResearchChanged { player: owner } => {
                     if owner.is_some() {
                         mask.insert(owner.index());
                     }
