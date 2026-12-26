@@ -14,17 +14,17 @@ fn visit_sight(
     origin: PlotId,
     sight: u32,
     elevated: bool,
-    mut visit: impl FnMut(usize),
+    mut visit: impl FnMut(usize, bool),
 ) {
     let geom = board.geometry();
-    visit(origin.index());
+    visit(origin.index(), true);
     if sight == 0 {
         return;
     }
     let ring1 = geom.neighbors_raw(origin);
     for p in ring1 {
         let Some(p) = p.into_option() else { continue };
-        visit(p.index());
+        visit(p.index(), true);
     }
     if sight == 1 {
         return;
@@ -40,13 +40,15 @@ fn visit_sight(
             let next = geom.neighbors_raw(p);
             for n in [next[(dir + 5) % 6], next[dir], next[(dir + 1) % 6]] {
                 if n.is_some() && (level <= elevated as u8 || rays::level(board, n) > level) {
-                    visit(n.index());
+                    visit(n.index(), false);
                 }
             }
         }
         return;
     }
-    rays::visit(board, origin, sight, elevated as u8, &mut visit);
+    rays::visit(board, origin, sight, elevated as u8, &mut |i| {
+        visit(i, false)
+    });
 }
 
 #[inline]
@@ -141,27 +143,109 @@ fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) 
     (rules.unit(unit.kind).sight as i32 + extra).max(0) as u32
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub(crate) struct SightCount {
+    visible: u32,
+    detected: u32,
+}
+
+/// Detection is an additional layer of sight, not a global visibility grant.
+#[inline]
+pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Unit) -> bool {
+    let i = u.plot.index();
+    if !p.visible.contains(i) {
+        return false;
+    }
+    if p.id == u.owner || p.detection.contains(i) {
+        return true;
+    }
+    let concealed = r.unit(u.kind).flags.concealed
+        || crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::Concealed);
+    !concealed
+        || (p.detection.is_empty()
+            && p.units
+                .iter()
+                .filter_map(|&id| s.units().get(id))
+                .any(|d| s.board().geometry().distance(d.plot, u.plot) <= 1))
+}
+
+fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
+    let mut recipients = BitMask64::EMPTY;
+    for (ally, _) in state.diplomacy().allies(owner) {
+        recipients.insert(ally.index());
+    }
+    if state
+        .players()
+        .get(owner)
+        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        && let Some(major) = state.suzerain(owner)
+    {
+        recipients.insert(major.index());
+    }
+    recipients
+}
+
+pub(crate) fn recipients(state: &GameState, dirty: BitMask64) -> BitMask64 {
+    let mut targets = dirty;
+    for i in dirty.iter_ones() {
+        targets.0 |= shares_with(state, PlayerId::from_index(i)).0;
+    }
+    targets
+}
+
 fn rebuild_paths(
     rules: &CompiledRules,
     state: &GameState,
     player: &Player,
-    paths: &mut [u32],
+    paths: &mut [SightCount],
     visible: &mut BitSet,
+    detection: &mut BitSet,
 ) {
-    paths.fill(0);
+    paths.fill(SightCount::default());
     visible.clear();
-    let mut add = |i: usize| {
-        paths[i] += 1;
+    detection.clear();
+    let mut add = |i: usize, detect: bool| {
+        paths[i].visible += 1;
         visible.insert(i);
+        if detect {
+            paths[i].detected += 1;
+            detection.insert(i);
+        }
     };
+    // Share direct sources only. A friend's allies cannot relay their sight.
+    add_sources(rules, state, player, &mut add);
+    if player.kind == c6_state::PlayerKind::Major {
+        for (id, source) in state.players().iter() {
+            if !source.alive || id == player.id {
+                continue;
+            }
+            let relation = state.diplomacy().get(player.id, id);
+            if relation.alliance
+                || (source.kind == c6_state::PlayerKind::CityState
+                    && relation.envoys_sent >= 3
+                    && state.suzerain(id) == Some(player.id))
+            {
+                add_sources(rules, state, source, &mut add);
+            }
+        }
+    }
+}
+
+fn add_sources(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    mut add: impl FnMut(usize, bool),
+) {
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
+            let detector = rules.unit(u.kind).flags.detects_concealed;
             visit_sight(
                 state.board(),
                 u.plot,
                 sight_range(rules, state, u),
                 elevated(rules, state.board(), state.districts(), u.plot),
-                &mut add,
+                |i, near| add(i, near || detector),
             );
         }
     }
@@ -205,7 +289,7 @@ fn rebuild_paths(
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {
-                visit_sight(state.board(), plot, 1, false, &mut add);
+                visit_sight(state.board(), plot, 1, false, |i, _| add(i, false));
             }
         }
     }
@@ -213,14 +297,15 @@ fn rebuild_paths(
 
 // Check only unmet empires. A stationary observer can also discover a
 // foreign unit that has entered a plot already in sight.
-fn detect_contacts(world: &mut WorldMut<'_>, pid: PlayerId) {
+fn detect_contacts(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     let state = world.state();
     let mut known = state.diplomacy().met_mask(pid);
     known.insert(pid.index());
     if known.count() as usize == state.players().slot_count() {
         return;
     }
-    let visible = &state.players().get(pid).unwrap().visible;
+    let observer = state.players().get(pid).unwrap();
+    let visible = &observer.visible;
     let mut contacts = BitMask64::EMPTY;
     for (owner, other) in state.players().iter() {
         if known.contains(owner.index()) {
@@ -236,13 +321,13 @@ fn detect_contacts(world: &mut WorldMut<'_>, pid: PlayerId) {
                 .units
                 .iter()
                 .filter_map(|&id| state.units().get(id))
-                .any(|u| other.visible.contains(u.plot.index()));
+                .any(|u| sees_unit(rules, state, other, u));
         if seen_by_other
             || other.units.iter().any(|&id| {
                 state
                     .units()
                     .get(id)
-                    .is_some_and(|u| visible.contains(u.plot.index()))
+                    .is_some_and(|u| sees_unit(rules, state, observer, u))
             })
             || other
                 .cities
@@ -290,6 +375,9 @@ pub(crate) fn refresh_move(
     runtime: &mut SimRuntime,
     (pid, from, to, unit): (PlayerId, PlotId, PlotId, c6_core::UnitId),
 ) -> bool {
+    if !shares_with(world.state(), pid).is_empty() {
+        return false;
+    }
     let Some(paths) = runtime
         .sight_paths
         .get_mut(pid.index())
@@ -297,6 +385,10 @@ pub(crate) fn refresh_move(
     else {
         return false;
     };
+    let detector = rules
+        .unit(world.state().units().get(unit).unwrap().kind)
+        .flags
+        .detects_concealed;
     let sight = sight_range(
         rules,
         world.state(),
@@ -304,22 +396,46 @@ pub(crate) fn refresh_move(
     );
     world.update_player_sight(pid, |p, b, districts| {
         // Add before subtracting so overlapping footprints stay visible.
-        visit_sight(b, to, sight, elevated(rules, b, districts, to), |i| {
-            paths[i] += 1;
-            if paths[i] == 1 {
-                p.visible.insert(i);
-                p.discovered.insert(i);
-                p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
-            }
-        });
-        visit_sight(b, from, sight, elevated(rules, b, districts, from), |i| {
-            paths[i] -= 1;
-            if paths[i] == 0 {
-                p.visible.remove(i);
-            }
-        });
+        visit_sight(
+            b,
+            to,
+            sight,
+            elevated(rules, b, districts, to),
+            |i, near| {
+                if near || detector {
+                    paths[i].detected += 1;
+                    if paths[i].detected == 1 {
+                        p.detection.insert(i);
+                    }
+                }
+                paths[i].visible += 1;
+                if paths[i].visible == 1 {
+                    p.visible.insert(i);
+                    p.discovered.insert(i);
+                    p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
+                }
+            },
+        );
+        visit_sight(
+            b,
+            from,
+            sight,
+            elevated(rules, b, districts, from),
+            |i, near| {
+                if near || detector {
+                    paths[i].detected -= 1;
+                    if paths[i].detected == 0 {
+                        p.detection.remove(i);
+                    }
+                }
+                paths[i].visible -= 1;
+                if paths[i].visible == 0 {
+                    p.visible.remove(i);
+                }
+            },
+        );
     });
-    detect_contacts(world, pid);
+    detect_contacts(rules, world, pid);
     true
 }
 
@@ -341,10 +457,16 @@ pub fn refresh_player_mask(
             continue;
         };
         let paths = &mut runtime.sight_paths[idx];
-        paths.resize(plots, 0);
+        paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
-        rebuild_paths(rules, world.state(), player, paths, visible);
+        let detection = &mut runtime.scratch.detection_buf;
+        rebuild_paths(rules, world.state(), player, paths, visible, detection);
         world.update_player_sight(pid, |p, b, districts| {
+            if p.detection.len() != plots {
+                p.detection = BitSet::new(plots);
+            }
+            p.detection.clear();
+            p.detection.union_with(detection);
             p.visible.clear();
             p.visible.union_with(visible);
             p.discovered.union_with(visible);
@@ -352,7 +474,12 @@ pub fn refresh_player_mask(
                 p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
             }
         });
-        detect_contacts(world, pid);
+    }
+    for i in player_mask.iter_ones() {
+        let pid = PlayerId::from_index(i);
+        if world.state().players().get(pid).is_some_and(|p| p.alive) {
+            detect_contacts(rules, world, pid);
+        }
     }
 }
 
@@ -364,13 +491,22 @@ pub(crate) fn verify_sight(
     mask: BitMask64,
 ) {
     let mut expected = BitSet::new(state.board().plot_count());
-    let mut paths = vec![0; expected.len()];
+    let mut paths = vec![SightCount::default(); expected.len()];
+    let mut detection = BitSet::new(expected.len());
     for i in mask.iter_ones() {
         let pid = PlayerId::from_index(i);
         let Some(player) = state.players().get(pid).filter(|p| p.alive) else {
             continue;
         };
-        rebuild_paths(rules, state, player, &mut paths, &mut expected);
+        rebuild_paths(
+            rules,
+            state,
+            player,
+            &mut paths,
+            &mut expected,
+            &mut detection,
+        );
+        assert_eq!(player.detection, detection, "detection drifted for {pid:?}");
         assert_eq!(
             runtime.sight_paths[i], paths,
             "sight counts drifted for {pid:?}"
@@ -379,11 +515,19 @@ pub(crate) fn verify_sight(
         for j in expected.iter_ones() {
             assert!(player.discovered.contains(j));
             let plot = PlotId::from_index(j);
-            for owner in state.board().owner(plot).into_iter().chain(
-                runtime
-                    .units_at(plot)
-                    .filter_map(|id| state.units().get(id).map(|u| u.owner)),
-            ) {
+            for owner in
+                state
+                    .board()
+                    .owner(plot)
+                    .into_iter()
+                    .chain(runtime.units_at(plot).filter_map(|id| {
+                        state
+                            .units()
+                            .get(id)
+                            .filter(|u| sees_unit(rules, state, player, u))
+                            .map(|u| u.owner)
+                    }))
+            {
                 assert!(
                     owner == pid || state.diplomacy().has_met(pid, owner),
                     "missed contact"
@@ -423,7 +567,7 @@ mod tests {
             let origin = PlotId::from_index(i);
             actual.clear();
             expected.clear();
-            visit_sight(board, origin, 2, board.is_hills(origin), |i| {
+            visit_sight(board, origin, 2, board.is_hills(origin), |i, _| {
                 actual.insert(i);
             });
             expected.insert(i);

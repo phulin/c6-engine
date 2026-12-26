@@ -66,7 +66,7 @@ pub fn prepare(
     if !state
         .players()
         .get(actor)
-        .is_some_and(|p| p.visible.contains(defender.plot.index()))
+        .is_some_and(|p| crate::visibility::sees_unit(rules, state, p, defender))
     {
         return Err(CombatError::NotVisible);
     }

@@ -166,7 +166,7 @@ mod tests {
                 let p = PlotId::from_index(i);
                 for r in 3..=6 {
                     let mut actual = BitSet::new(b.plot_count());
-                    super::super::visit_sight(&b, p, r, false, |j| {
+                    super::super::visit_sight(&b, p, r, false, |j, _| {
                         actual.insert(j);
                     });
                     let mut expected = BitSet::new(b.plot_count());
@@ -186,7 +186,7 @@ mod tests {
         s.world_mut(&mut DeltaLog::new())
             .set_terrain(p(6), Terrain::Mountain, false);
         let mut seen = BitSet::new(143);
-        super::super::visit_sight(s.board(), p(5), 5, false, |i| {
+        super::super::visit_sight(s.board(), p(5), 5, false, |i, _| {
             seen.insert(i);
         });
         assert!(seen.contains(p(6).index()));

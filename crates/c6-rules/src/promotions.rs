@@ -344,6 +344,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "tortoise" | "barding" => vec![bonus(defending(AttackMode::Ranged), 10)],
         "volley" => vec![bonus(All(vec![CombatAttacking, land()]), 5)],
         "garrison" => vec![bonus(CombatOnDistrictOrCity, 10)],
+        "camouflage" => vec![flag(Concealed)],
         "ranger" => vec![flag(IgnoreWoods)],
         "alpine" => vec![flag(IgnoreHills)],
         "guerrilla" => vec![flag(MoveAfterAttack)],

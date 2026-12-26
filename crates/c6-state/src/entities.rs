@@ -200,6 +200,9 @@ pub struct Player {
     pub units: Vec<UnitId>,
     pub discovered: BitSet,
     pub visible: BitSet,
+    /// Plots where a normally concealed unit can be identified.
+    #[serde(default)]
+    pub detection: BitSet,
     #[serde(with = "crate::sparse")]
     pub remembered: Vec<RememberedPlot>,
     pub score: i32,
@@ -273,6 +276,7 @@ impl Player {
             units: Vec::new(),
             discovered: BitSet::new(plot_count),
             visible: BitSet::new(plot_count),
+            detection: BitSet::new(plot_count),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
         }

@@ -917,3 +917,6 @@ mod navigation;
 
 #[path = "phase4/space.rs"]
 mod space;
+
+#[path = "phase4/sight.rs"]
+mod sight;

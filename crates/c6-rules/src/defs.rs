@@ -368,6 +368,10 @@ pub struct UnitFlags {
     pub spy: bool,
     pub can_create_park: bool,
     pub exerts_zoc: bool,
+    #[serde(default)]
+    pub concealed: bool,
+    #[serde(default)]
+    pub detects_concealed: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
     pub can_improve: bool,

@@ -411,12 +411,14 @@ pub fn resolve_target_on_plot(
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<CombatTarget> {
+    let observer = state.players().get(actor)?;
     if mode == AttackMode::Theological {
         return runtime
             .units_at(plot)
             .find(|&id| {
                 state.units().get(id).is_some_and(|u| {
                     u.owner != actor
+                        && crate::visibility::sees_unit(rules, state, observer, u)
                         && u.religion.is_some()
                         && !u.embarked
                         && rules.unit(u.kind).religious_strength > 0
@@ -435,7 +437,9 @@ pub fn resolve_target_on_plot(
         let Some(u) = state.units().get(uid) else {
             continue;
         };
-        if !state.is_at_war(actor, u.owner) {
+        if !state.is_at_war(actor, u.owner)
+            || !crate::visibility::sees_unit(rules, state, observer, u)
+        {
             continue;
         }
         let def = rules.unit(u.kind);

@@ -62,10 +62,10 @@ impl Simulator {
         self.runtime
             .visible_units(&observer.visible)
             .filter(move |&id| {
-                self.state
-                    .units()
-                    .get(id)
-                    .is_some_and(|u| self.state.is_at_war(actor, u.owner))
+                self.state.units().get(id).is_some_and(|u| {
+                    self.state.is_at_war(actor, u.owner)
+                        && crate::visibility::sees_unit(&self.rules, &self.state, observer, u)
+                })
             })
     }
 

@@ -1,0 +1,203 @@
+use super::*;
+use c6_sim::movement::{NavView, route};
+
+fn naval(key: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn a_visible_sea_plot_can_hold_an_undetected_raider() {
+    let (r, ids) = stock_rules();
+    for key in [
+        "privateer",
+        "submarine",
+        "nuclear_submarine",
+        "german_uboat",
+    ] {
+        let (sim, (raider, archer, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_war(A, B, true);
+            for x in 3..=8 {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+            }
+            (
+                spawn(w, B, naval(key), 6),
+                spawn(w, A, ids.archer, 4),
+                spawn(w, A, ids.galley, 3),
+            )
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(view.is_visible(plot(6)));
+        assert!(!view.iter_visible_foreign_units().any(|u| u.id == raider));
+        // The enemy can initiate contact without revealing its own unit.
+        assert!(view.has_met(B));
+        assert!(view.legal_attacks(archer).is_empty());
+        let mut queries = view.spatial_queries();
+        assert_eq!(queries.next_turn_danger()[plot(4).index()], 0);
+        assert!(queries.route(ship, plot(6)).is_some());
+        assert!(
+            queries
+                .attack_origins(archer, AttackMode::Ranged, plot(6), 1)
+                .is_empty()
+        );
+        let mut rt = SimRuntime::rebuild(sim.state());
+        assert!(route(r, sim.state(), &mut rt, ship, plot(6), NavView::Actual, 80).is_none());
+    }
+}
+
+#[test]
+fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
+    let ids = stock_rules().1;
+    let (mut sim, (ship, archer, sub)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        for x in 4..=9 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.set_war(A, B, true);
+        let archer = spawn(w, A, ids.archer, 3);
+        let position = w
+            .state()
+            .board()
+            .geometry()
+            .in_radius(plot(6), 2)
+            .find(|&(p, d)| d == 2 && !w.state().board().terrain(p).is_water())
+            .unwrap()
+            .0;
+        w.move_unit(archer, position);
+        (
+            spawn(w, A, naval("destroyer"), 4),
+            archer,
+            spawn(w, B, naval("submarine"), 6),
+        )
+    });
+    let sees = |sim: &Simulator| {
+        PlayerView::from_simulator(sim, A)
+            .unwrap()
+            .iter_visible_foreign_units()
+            .any(|u| u.id == sub)
+    };
+    assert!(sees(&sim));
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: ship,
+            to: plot(5),
+        },
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: ship,
+            to: plot(4),
+        },
+    )
+    .unwrap();
+    assert!(sees(&sim));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .legal_attacks(archer)
+            .iter()
+            .any(|a| a.target_plot == plot(6))
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+
+    w.remove_unit(ship);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    let sim = Simulator::from_snapshot(state);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .is_visible(plot(6))
+    );
+    assert!(!sees(&sim));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .legal_attacks(archer)
+            .is_empty()
+    );
+}
+
+#[test]
+fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
+    let (r, ids) = stock_rules();
+    let camo = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "camouflage")
+        .unwrap()
+        .kind;
+    let (mut sim, (unit, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        found(w, B, 18);
+        w.set_war(A, B, true);
+        let scout = spawn(w, B, ids.scout, 6);
+        w.edit_unit(scout, |u| {
+            u.promotions.insert(camo.index());
+        });
+        (spawn(w, A, ids.horseman, 4), scout)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.is_visible(plot(6)));
+    assert!(v.iter_visible_foreign_units().next().is_none());
+    sim.execute(
+        A,
+        Command::MoveTo {
+            unit,
+            destination: plot(8),
+        },
+    )
+    .unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!(u.plot, plot(5));
+    assert_eq!(u.standing_order, StandingOrder::None);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.iter_visible_foreign_units().any(|u| u.id == enemy));
+    assert!(v.iter_legal_attacks(unit).any(|a| a.target_plot == plot(6)));
+}
+
+#[test]
+fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
+    let ids = stock_rules().1;
+    let (sim, _) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 1);
+            found(w, B, 22);
+            found(w, C, 13);
+            w.add_envoys(A, C, 3);
+            spawn(w, C, ids.warrior, 10);
+        },
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .is_visible(plot(8))
+    );
+    let mut state = sim.snapshot();
+    let mut rt = SimRuntime::rebuild(&state);
+    let mut log = DeltaLog::new();
+    state.world_mut(&mut log).add_envoys(B, C, 3);
+    let dirty = rt.dirty_visibility_mask(&state, &log);
+    assert!(dirty.contains(A.index()));
+    c6_sim::visibility::refresh_player_mask(
+        stock_rules().0,
+        &mut state.world_mut(&mut log),
+        &mut rt,
+        dirty,
+    );
+    let p = state.players().get(A).unwrap();
+    assert!(!p.visible.contains(plot(8).index()));
+    assert!(p.discovered.contains(plot(8).index()));
+}

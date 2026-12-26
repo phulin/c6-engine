@@ -68,6 +68,16 @@ fn agreements_recheck_balances_and_expire_after_thirty_payments() {
     let mut sim = switch(&sim, B);
     sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
     assert!(sim.state().diplomacy().has_open_borders(A, B));
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .is_visible(plot(10))
+    );
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .is_visible(plot(3))
+    );
     assert!(!sim.state().diplomacy().has_open_borders(B, A));
     assert_eq!(
         sim.state().players().get(A).unwrap().strategic_amount(iron),
@@ -132,6 +142,16 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
     sim.execute(A, Command::Deal(Accept { from: B })).unwrap();
     assert!(sim.state().diplomacy().has_open_borders(B, A));
     assert!(sim.state().diplomacy().has_open_borders(A, B));
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .is_visible(plot(10))
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .is_visible(plot(3))
+    );
     assert!(sim.execute(A, Command::DeclareWar { target: B }).is_err());
     assert_eq!(
         economy::trade::route_yields(sim.rules(), sim.state(), origin, dest).science,

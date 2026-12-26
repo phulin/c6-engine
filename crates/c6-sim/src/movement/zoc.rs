@@ -86,7 +86,12 @@ pub(super) fn at(
             continue;
         }
         if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
-            s.is_at_war(actor, u.owner) && r.unit(u.kind).domain == domain && projects(r, s, u)
+            s.is_at_war(actor, u.owner)
+                && r.unit(u.kind).domain == domain
+                && projects(r, s, u)
+                && s.players()
+                    .get(actor)
+                    .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))
         }) {
             return true;
         }

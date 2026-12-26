@@ -242,7 +242,9 @@ impl<'a> SpatialQueries<'a> {
             let Some(u) = self.state.units().get(id) else {
                 continue;
             };
-            if !self.state.is_at_war(self.actor, u.owner) {
+            if !self.state.is_at_war(self.actor, u.owner)
+                || !crate::visibility::sees_unit(self.rules, self.state, player, u)
+            {
                 continue;
             }
             let mut preview = *u;

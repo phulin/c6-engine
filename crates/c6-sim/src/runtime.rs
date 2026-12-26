@@ -14,6 +14,7 @@ pub struct SearchScratch {
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
+    pub(crate) detection_buf: BitSet,
     pub contacts: Vec<(PlayerId, PlayerId)>,
 }
 
@@ -25,6 +26,7 @@ impl SearchScratch {
             spotted: Vec::new(),
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
+            detection_buf: BitSet::new(plot_count),
             contacts: Vec::with_capacity(8),
         }
     }
@@ -37,7 +39,7 @@ pub struct SimRuntime {
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
     /// are rebuilt lazily after snapshot loading or a structural change.
-    pub(crate) sight_paths: Vec<Vec<u32>>,
+    pub(crate) sight_paths: Vec<Vec<crate::visibility::SightCount>>,
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
     occupied: BitSet,
@@ -232,6 +234,16 @@ impl SimRuntime {
                     mask.insert(new_owner.index());
                 }
                 Delta::DiplomacyChanged { a, b } => {
+                    // An envoy tie can revoke vision from a third player.
+                    if [a, b].iter().any(|&id| {
+                        state
+                            .players()
+                            .get(id)
+                            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+                    }) {
+                        all = true;
+                        break;
+                    }
                     mask.insert(a.index());
                     mask.insert(b.index());
                 }
@@ -246,6 +258,6 @@ impl SimRuntime {
                 }
             }
         }
-        mask
+        crate::visibility::recipients(state, mask)
     }
 }

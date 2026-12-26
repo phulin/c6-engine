@@ -289,13 +289,20 @@ impl Navigation {
         let g = s.board().geometry();
         for (_, u) in s.units().iter() {
             let i = u.plot.index();
-            if observer.is_some_and(|p| !p.visible.contains(i)) {
+            if observer.is_some_and(|p| !crate::visibility::sees_unit(r, s, p, u)) {
                 continue;
             }
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
             self.occupants[i].add(def, u.owner == actor, enemy);
-            if !enemy || !zoc::projects(r, s, u) {
+            if !enemy
+                || !zoc::projects(r, s, u)
+                || (observer.is_none()
+                    && !s
+                        .players()
+                        .get(actor)
+                        .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u)))
+            {
                 continue;
             }
             let z = match def.domain {

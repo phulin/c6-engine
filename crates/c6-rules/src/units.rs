@@ -23,7 +23,11 @@ pub(crate) fn install(r: &mut Ruleset) {
          $slots:literal, $religion:literal, $charges:literal, $progression:literal, $pop:literal,
          $res:literal, $need:literal, $upkeep:literal, $obsolete:literal, $upgrade:literal,
          [$($flag:ident),*]) => {{
-            let flags = UnitFlags { $($flag: true,)* ..UnitFlags::default() };
+            let flags = UnitFlags {
+                concealed: matches!(UnitClass::$class,UnitClass::NavalRaider),
+                detects_concealed: matches!(UnitClass::$class,UnitClass::NavalRaider) || $key=="destroyer",
+                $($flag: true,)* ..UnitFlags::default()
+            };
             let (era, prereq_tech, prereq_civic) = match $unlock {
                 Start => (Era::Ancient, None, None),
                 Tech(k) => (tech(k).era, Some(tech(k).kind), None),

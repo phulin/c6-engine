@@ -142,6 +142,7 @@ pub enum RuleFlag {
     AttackAfterMoving,
     StationaryExtraAttack,
     ExertZoneOfControl,
+    Concealed,
 }
 
 /// A grant determines its trigger. The compiler can never register a kill

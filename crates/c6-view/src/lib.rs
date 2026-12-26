@@ -308,7 +308,9 @@ impl<'a> PlayerView<'a> {
             .visible_units(&self.player.visible)
             .filter_map(|id| {
                 let u = self.state.units().get(id)?;
-                (u.owner != self.actor).then_some(VisibleUnit {
+                (u.owner != self.actor
+                    && c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u))
+                .then_some(VisibleUnit {
                     id,
                     owner: u.owner,
                     kind: u.kind,
