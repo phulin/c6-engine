@@ -412,6 +412,9 @@ impl<'a> SpatialQueries<'a> {
                 let Some(a) = self.scratch.paths.arrival(plot) else {
                     continue;
                 };
+                if !a.can_stop {
+                    continue;
+                }
                 preview.plot = plot;
                 preview.embarked = a.embarked;
                 preview.has_moved = true;

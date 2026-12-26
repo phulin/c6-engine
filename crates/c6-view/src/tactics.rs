@@ -468,3 +468,44 @@ impl PlayerView<'_> {
             .filter(|&plot| self.is_visible(plot))
     }
 }
+
+impl PlayerView<'_> {
+    /// XP2's planner computes outgoing damage once per source and visible
+    /// target. This is a hypothetical exchange. Use attack_origins and
+    /// can_attack to validate the actual positions and orders.
+    pub fn projected_attack(
+        &self,
+        unit: UnitId,
+        mode: AttackMode,
+        plot: PlotId,
+    ) -> Option<AttackOption> {
+        let u = self.own_unit(unit)?;
+        let def = self.rules.unit(u.kind);
+        if !def.supports_attack_mode(mode)
+            || def.domain == c6_rules::Domain::Air
+            || mode == AttackMode::Theological
+        {
+            return None;
+        }
+        let target = self.visible_target(mode, plot)?;
+        let target_hp = match target {
+            combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
+            combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+            _ => return None,
+        };
+        let plan = combat::AttackPlan {
+            attacker: unit,
+            mode,
+            target,
+            target_plot: plot,
+            defense: Default::default(),
+        };
+        Some(AttackOption {
+            target,
+            target_hp,
+            mode,
+            target_plot: plot,
+            forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
+        })
+    }
+}

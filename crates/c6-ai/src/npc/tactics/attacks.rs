@@ -1,10 +1,12 @@
-//! Legal attacks from occupied positions. Rebuild assignments after every
-//! command so a kill, retreat, reveal or capture cannot leave a stale target.
+//! Coordinate visible targets and occupied or reachable firing positions.
+//! Each order is checked again against the observer's current view.
+mod volley;
 use super::*;
+use crate::npc::{NpcOperation, RaidPhase};
 use c6_sim::combat::strikes::Site;
 use c6_state::PlayerKind;
 use c6_view::{AttackOption, VisibleThreat};
-use std::cmp::Reverse;
+pub(super) use volley::Volley;
 
 pub(in crate::npc) fn defensive_strike(v: &PlayerView<'_>) -> Option<Command> {
     for (city, c) in v.owned_cities() {
@@ -115,7 +117,10 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
     }
 }
 
+#[derive(Clone, Copy)]
 struct Shot {
+    start: PlotId,
+    origin: PlotId,
     unit: UnitId,
     hp: i16,
     attack: AttackOption,
@@ -137,6 +142,24 @@ fn evaluate(
     let mut barbarian = false;
     let priority = if let CombatTarget::Unit(id) = attack.target {
         let t = v.visible_threat(id)?;
+        if let Some(RaidCity {
+            units, target_city, ..
+        }) = order
+        {
+            let civilian = !v.rules().unit(t.unit.kind).is_combat();
+            if !civilian
+                && v.iter_visible_foreign_cities()
+                    .find(|c| c.id == *target_city)
+                    .is_some_and(|c| c.owner != t.unit.owner)
+            {
+                return None;
+            }
+            if !units.iter().filter_map(|&id| v.own_unit(id)).any(|member| {
+                v.distance(member.plot, t.unit.plot) <= (member.movement.q8() / 256).max(2)
+            }) {
+                return None;
+            }
+        }
         barbarian = t.barbarian;
         let priority = priority(v, targets, t);
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
@@ -152,7 +175,8 @@ fn evaluate(
             }
             let counter = v.forecast_return(u.id, id)?;
             let loss = f.attacker_damage + counter.defender_damage;
-            if loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
+            let equal_required = !matches!(order,Some(RaidCity{units,..}) if units.len()>1);
+            if equal_required && loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
                 return None;
             }
         }
@@ -180,6 +204,8 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
+        start: u.plot,
+        origin: u.plot,
         unit: u.id,
         hp: u.hp,
         attack,
@@ -189,70 +215,31 @@ fn evaluate(
     })
 }
 
-// With the attackers already in position each source has a single
-// available firing tile. Reserve expected damage by target before
-// sequencing the chosen attacks by weapon, wounds and stable source ID.
-fn first_order(v: &PlayerView<'_>, shots: &[Shot], tier: Priority) -> Option<Command> {
-    let anchor = shots
-        .iter()
-        .filter(|s| s.priority == tier)
-        .map(|s| s.attack.target_plot)
-        .min_by_key(|p| p.index())?;
-    let mut reserved: Vec<(CombatTarget, i32)> = Vec::new();
-    let mut first: Option<&Shot> = None;
-    let sequence = |s: &Shot| {
-        let weapon = match s.attack.mode {
-            AttackMode::Bombard => 0,
-            AttackMode::Ranged => 1,
-            _ => 2,
-        };
-        (weapon, Reverse(s.hp), s.unit.index())
-    };
-    for options in shots.chunk_by(|a, b| a.unit == b.unit) {
-        let mut best = None;
-        let mut profit = 0;
-        for shot in options {
-            if shot.priority != tier || v.distance(anchor, shot.attack.target_plot) >= 6 {
-                continue;
-            }
-            let assigned = reserved
-                .iter()
-                .find(|(target, _)| *target == shot.attack.target)
-                .map_or(0, |&(_, n)| n);
-            // XP2 uses 1.1 in Q8 multiplied by maximum HP, less wounds.
-            let threshold = i32::from(shot.attack.target_hp) + (i32::from(Unit::MAX_HP) * 25 / 256);
-            let mut gain = if assigned < threshold {
-                shot.damage
-            } else {
-                100 - assigned + threshold
-            };
-            if shot.barbarian {
-                gain = gain * 4 / 5
-            }
-            if gain > profit {
-                profit = gain;
-                best = Some(shot);
-            }
+fn eligible(
+    v: &PlayerView<'_>,
+    u: &Unit,
+    order: Option<&NpcOperation>,
+    target: CombatTarget,
+    plot: PlotId,
+) -> bool {
+    match order {
+        Some(
+            Scout { .. }
+            | RaidCity {
+                phase: RaidPhase::Assemble,
+                ..
+            },
+        ) => false,
+        Some(DefendHome { home_plot, .. }) => {
+            matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4
         }
-        let Some(shot) = best else { continue };
-        if let Some((_, n)) = reserved
-            .iter_mut()
-            .find(|(target, _)| *target == shot.attack.target)
-        {
-            *n += shot.damage;
-        } else {
-            reserved.push((shot.attack.target, shot.damage));
+        Some(RaidCity {
+            target_plot, phase, ..
+        }) if matches!(target, CombatTarget::City(_)) => {
+            *target_plot == plot && phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i)))
         }
-        if first.is_none_or(|other| sequence(shot) < sequence(other)) {
-            first = Some(shot)
-        }
+        _ => matches!(target, CombatTarget::Unit(_)),
     }
-    let shot = first?;
-    Some(Command::Combat(CombatOrder::Attack {
-        attacker: shot.unit,
-        mode: shot.attack.mode,
-        plot: shot.attack.target_plot,
-    }))
 }
 
 impl NpcAiState {
@@ -260,7 +247,23 @@ impl NpcAiState {
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
+        scratch: &mut SpatialScratch,
     ) -> Option<Command> {
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let cmd = self.next_shot(v, targets, &mut q);
+        *scratch = q.into_scratch(None);
+        cmd
+    }
+
+    fn next_shot(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
+            return Some(cmd);
+        }
         let mut shots = Vec::new();
         let mut alternative = None;
         let mut tier = Priority::Improve;
@@ -326,33 +329,31 @@ impl NpcAiState {
                     }),
                 ));
             }
-            if !targets.in_range(v, u) {
-                continue;
-            }
-            let eligible = |plan: &c6_sim::combat::AttackPlan| match order {
-                Some(DefendHome { home_plot, .. }) => {
-                    matches!(plan.target, CombatTarget::Unit(_))
-                        && v.distance(*home_plot, plan.target_plot) <= 4
-                }
-                Some(RaidCity {
-                    phase, target_plot, ..
-                }) if !matches!(plan.target, CombatTarget::Unit(_)) => {
-                    *target_plot == plan.target_plot
-                        && phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i)))
-                }
-                _ => matches!(plan.target, CombatTarget::Unit(_)),
-            };
-            for attack in v.iter_attacks_matching(id, eligible) {
-                if let Some(shot) = evaluate(v, targets, u, order, attack)
-                    && shot.priority <= tier
+
+            // XP2 plans turn-one movement only for sources that have not
+            // moved. Scouts, home garrisons and aircraft never reposition here.
+            if !self.activation.planned
+                && !u.has_moved
+                && u.attacks_remaining > 0
+                && def.domain != Domain::Air
+                && !matches!(order,Some(DefendHome{home_plot,..}) if *home_plot==u.plot)
+            {
+                volley::collect(v, targets, q, u, order, &mut shots, &mut tier);
+            } else if targets.in_range(v, u) {
+                for attack in
+                    v.iter_attacks_matching(id, |p| eligible(v, u, order, p.target, p.target_plot))
                 {
-                    tier = shot.priority;
-                    shots.push(shot);
+                    if let Some(shot) = evaluate(v, targets, u, order, attack)
+                        && shot.priority <= tier
+                    {
+                        tier = shot.priority;
+                        shots.push(shot);
+                    }
                 }
             }
         }
-        shots.sort_by_key(|s| (s.unit.index(), s.attack.target_plot.index()));
-        if let Some(cmd) = first_order(v, &shots, tier) {
+        self.activation.volley.plan(v, shots, tier);
+        if let Some(cmd) = self.activation.volley.next(v, targets, &self.operations, q) {
             return Some(cmd);
         }
         let (unit, cmd) = alternative?;

@@ -165,25 +165,7 @@ impl NpcAiState {
                     continue;
                 }
             }
-            // Attack City is independent of the concurrent Operation Move.
-            let tribe = u.tribe.and_then(|t| v.own_tribe(t));
             let def = v.rules().unit(u.kind);
-            if phase.attacks_city(tribe)
-                && v.is_visible(goal)
-                && let Some(mode) = [AttackMode::Ranged, AttackMode::Bombard, AttackMode::Melee]
-                    .into_iter()
-                    .find(|&m| def.supports_attack_mode(m))
-                && let Some(to) = q
-                    .attack_origins(u.id, mode, goal, 1)
-                    .iter()
-                    .copied()
-                    .find(|p| !reserved.contains(p))
-            {
-                if to != u.plot {
-                    self.queue_path(v, q, u, to, reserved);
-                }
-                continue;
-            }
             if in_position {
                 continue;
             }

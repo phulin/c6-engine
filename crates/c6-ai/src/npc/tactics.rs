@@ -39,6 +39,8 @@ pub struct Activation {
     #[serde(default)]
     routes: routes::Routes,
     #[serde(default)]
+    volley: attacks::Volley,
+    #[serde(default)]
     exploration: exploration::Exploration,
 }
 
@@ -47,6 +49,7 @@ impl Activation {
         self.planned = false;
         self.steps.clear();
         self.transits.clear();
+        self.volley = Default::default();
     }
     pub(super) fn available(&self, id: UnitId) -> bool {
         !self.done.contains(&id)
@@ -167,7 +170,7 @@ impl NpcAiState {
         {
             return command;
         }
-        if let Some(command) = self.choose_action(v, targets) {
+        if let Some(command) = self.choose_action(v, targets, scratch) {
             return command;
         }
         if v.player().kind == c6_state::PlayerKind::CityState {
@@ -369,19 +372,7 @@ impl NpcAiState {
                         .filter(|p| risk[p.index()] < risk[u.plot.index()]);
                 }
             } else {
-                let mode = [AttackMode::Ranged, AttackMode::Bombard, AttackMode::Melee]
-                    .into_iter()
-                    .find(|&mode| def.supports_attack_mode(mode));
                 let target = hostile.map(|e| e.plot);
-                if let (Some(mode), Some(target)) = (mode, target) {
-                    goal = q
-                        .attack_origins(id, mode, target, 1)
-                        .iter()
-                        .copied()
-                        .filter(free)
-                        .filter(|p| *p != u.plot && home.is_none_or(|h| v.distance(*p, h) <= 4))
-                        .min_by_key(|&p| (risk[p.index()], v.distance(u.plot, p)));
-                }
                 if goal.is_none()
                     && let Some(t) = target.or(home)
                 {
