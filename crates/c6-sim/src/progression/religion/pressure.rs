@@ -20,7 +20,10 @@ fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityI
         Channel::PressurePercent,
         &EvalContext::for_city(city.owner, city.id),
     );
-    base * 256 * (100 + player + local) / 100
+    let project = city
+        .district_activity(rules)
+        .map_or(0, |a| i32::from(a.religious_pressure_percent));
+    base * 256 * (100 + player + local + project) / 100
 }
 
 fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> bool {

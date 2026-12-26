@@ -90,8 +90,7 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
             continue;
         };
         if c.terrestrial_lasers > 0
-            && c.power_supplied >= c.power_demand
-            && c.power_demand > 0
+            && c.fully_powered(rules)
             && c.districts
                 .iter()
                 .filter_map(|&d| state.districts().get(d))

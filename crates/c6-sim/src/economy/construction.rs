@@ -39,10 +39,8 @@ pub fn production_cost_hundredths(
             let def = rules.project(kind);
             let base = def.cost;
             let cost = if let Some(percent) = def.progress_target_percent {
-                // ComputeCostEscalation rounds the target before interpolation.
-                let target = base * i32::from(percent) / 100;
                 let progress = super::actions::progress_percent(rules, state, player_id) as i32;
-                base + (target - base) * progress / 100
+                super::production::scaled_value(base, percent, progress)
             } else {
                 base
             };
@@ -580,6 +578,9 @@ pub(super) fn finish_funded(
         }
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);
+            if let Some(activity) = &pdef.activity {
+                super::production::award_points(rules, world, owner, activity);
+            }
             if let Some(project) = pdef.weapon {
                 if let c6_rules::WeaponProject::Unlock(device) = project
                     && world

@@ -97,16 +97,13 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     let mut loads = Vec::new();
     for &city in &world.state().players().get(actor).unwrap().cities {
         let c = world.state().cities().get(city).unwrap();
-        let mut load = c
-            .terrestrial_lasers
-            .saturating_mul(c6_rules::SpaceProject::LASER_POWER);
+        let load = c.required_power(rules);
         for i in c
             .buildings
             .iter_ones()
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
             let b = &rules.buildings[i];
-            load = load.saturating_add(b.power_demand);
             if let Some(plant) = &b.plant
                 && let Some(site) = c
                     .districts
@@ -126,7 +123,9 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
                 &crate::modifiers::EvalContext::for_city(actor, city),
             )
             .clamp(0, i32::from(load)) as u16;
-            loads.push((city, c.plot, load, local));
+            // Logistics bypasses fuel dispatch. Keep actual supply separate
+            // so changing the active order removes the benefit immediately.
+            loads.push((city, c.plot, load, local, c.powered_by_project(rules)));
         }
     }
     // Prefer the most fuel-efficient plant, then the stable plot order.
@@ -140,7 +139,10 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             .strategic_amount(plant.fuel);
         let held = held[plant.fuel.index()].min(available);
         let mut remaining = (available - held) * plant.output_per_fuel as i32;
-        for &mut (_, center, load, ref mut supplied) in &mut loads {
+        for &mut (_, center, load, ref mut supplied, by_project) in &mut loads {
+            if by_project {
+                continue;
+            }
             if remaining == 0 {
                 break;
             }
@@ -162,7 +164,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             }
         }
     }
-    for (city, _, demand, supplied) in loads {
+    for (city, _, demand, supplied, _) in loads {
         world.edit_city(city, |c| {
             c.power_demand = demand;
             c.power_supplied = supplied;

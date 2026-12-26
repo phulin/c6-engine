@@ -875,6 +875,8 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    #[serde(default)]
+    pub activity: Option<DistrictActivity>,
     /// MaxPlayerInstances = 1 includes work underway in another city.
     #[serde(default)]
     pub once_per_player: bool,
@@ -894,6 +896,26 @@ pub struct ProjectDef {
     pub cost: i32,
     pub prereq_tech: Option<TechKind>,
     pub space: Option<SpaceProject>,
+}
+
+/// The yields produced by the stock district project conversions.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProjectYield {
+    Gold,
+    Faith,
+    Science,
+    Culture,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DistrictActivity {
+    pub conversion: Option<(ProjectYield, u8)>,
+    pub points: Vec<(GreatPersonClass, u8)>,
+    pub points_target_percent: u16,
+    pub fully_powered: bool,
+    pub religious_pressure_percent: i16,
+    pub amenities: i8,
 }
 
 mod ruleset;

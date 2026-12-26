@@ -428,6 +428,9 @@ pub struct City {
     /// Wonder race refunds enter overflow on the next activation.
     #[serde(default)]
     pub production_salvage: i32,
+    /// Yield from all project credits since the last DoBuilds reset. Indexed
+    /// by ProjectYield. A completed or paused project still pays this income.
+    pub project_yields_q8: [i32; 4],
     pub citizen_focus: CitizenFocus,
     /// Luxury amenities distributed to this city during economy reconciliation.
     #[serde(default)]
@@ -464,6 +467,38 @@ impl City {
     #[inline]
     pub fn active_order(&self) -> Option<&ProductionOrder> {
         self.queue.first()
+    }
+
+    pub fn district_activity<'a>(
+        &self,
+        rules: &'a c6_rules::CompiledRules,
+    ) -> Option<&'a c6_rules::DistrictActivity> {
+        let ProductionItem::Project(kind) = self.active_order()?.item else {
+            return None;
+        };
+        rules.projects.get(kind.index())?.activity.as_ref()
+    }
+
+    pub fn powered_by_project(&self, rules: &c6_rules::CompiledRules) -> bool {
+        self.district_activity(rules)
+            .is_some_and(|a| a.fully_powered)
+    }
+
+    /// Buildings can be completed or pillaged after the last fuel dispatch.
+    pub fn required_power(&self, rules: &c6_rules::CompiledRules) -> u16 {
+        let lasers = self
+            .terrestrial_lasers
+            .saturating_mul(c6_rules::SpaceProject::LASER_POWER);
+        self.buildings
+            .iter_ones()
+            .filter(|&i| !self.pillaged_buildings.contains(i))
+            .fold(lasers, |load, i| {
+                load.saturating_add(rules.buildings[i].power_demand)
+            })
+    }
+
+    pub fn fully_powered(&self, rules: &c6_rules::CompiledRules) -> bool {
+        self.powered_by_project(rules) || self.power_supplied >= self.required_power(rules)
     }
 }
 

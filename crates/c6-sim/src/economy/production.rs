@@ -20,6 +20,29 @@ fn split(value: i64) -> (i32, u8) {
     ((v / CENT) as i32, (v % CENT) as u8)
 }
 
+// ComputeCostEscalation truncates the target before interpolation. The
+// technology/civic progression model is shared by project prices and points.
+pub(super) fn scaled_value(base: i32, percent: u16, progress: i32) -> i32 {
+    let target = base * i32::from(percent) / 100;
+    base + (target - base) * progress / 100
+}
+
+pub(super) fn award_points(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: c6_core::PlayerId,
+    activity: &c6_rules::DistrictActivity,
+) {
+    let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
+    if let Some(mut p) = w.player_mut(owner) {
+        for &(class, base) in &activity.points {
+            let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
+            let total = &mut p.gp_points[class as usize];
+            *total = total.saturating_add(points * 100);
+        }
+    }
+}
+
 fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: ProductionItem) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     let mut scale = ONE;
@@ -87,6 +110,19 @@ pub(super) fn invest(
     } else {
         ((available / TICK) * scale / ONE) * TICK
     };
+    // Conversion uses this credit including overflow before production
+    // bonuses, capped by the entire project price, even on the final turn.
+    let conversion = city
+        .district_activity(rules)
+        .and_then(|a| a.conversion)
+        .map(|(kind, pct)| {
+            let usable = available.min(value(cost, 0)) / TICK;
+            let rate = i64::from(pct) * ONE / 100;
+            (
+                kind,
+                (usable * rate / ONE).clamp(0, i64::from(i32::MAX)) as i32,
+            )
+        });
     let progress = value(order.progress, order.fraction);
     let remaining = (value(cost, 0) - progress).max(0);
     let completed = credit >= remaining;
@@ -94,6 +130,10 @@ pub(super) fn invest(
         super::stockpile::spend(rules, w, city.owner, item);
     }
     w.edit_city(id, |c| {
+        if let Some((kind, amount)) = conversion {
+            let slot = &mut c.project_yields_q8[kind as usize];
+            *slot = slot.saturating_add(amount);
+        }
         (c.production_overflow, c.overflow_fraction) = if completed {
             split(incoming - remaining)
         } else {

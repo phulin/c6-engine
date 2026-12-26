@@ -56,8 +56,10 @@ pub(crate) fn settle_opening(
     let owner = world.state().cities().get(city_id)?.owner;
 
     // (a) Production.
-    if world.state().cities().get(city_id)?.production_salvage > 0 {
+    let city = world.state().cities().get(city_id)?;
+    if city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
         world.edit_city(city_id, |c| {
+            c.project_yields_q8 = [0; 4];
             c.production_overflow = c
                 .production_overflow
                 .saturating_add(std::mem::take(&mut c.production_salvage));

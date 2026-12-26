@@ -161,6 +161,9 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     };
     let demand = (city.population as i32 + 1) / 2;
     let mut supply = city.luxury_amenities as i32;
+    if let Some(activity) = city.district_activity(rules) {
+        supply += i32::from(activity.amenities);
+    }
     for &plot in &city.territory {
         if let Some(kind) = state.board().wonder(plot) {
             supply += rules.wonder(kind).amenities;
@@ -398,7 +401,7 @@ pub(crate) fn opening_yields(
                             continue;
                         }
                         let mut base = b.yields;
-                        if city.power_demand > 0 && city.power_supplied >= city.power_demand {
+                        if city.fully_powered(rules) {
                             for m in &b.modifiers {
                                 if m.predicate == c6_rules::Predicate::CityPowered
                                     && let c6_rules::ModifierOp::AddYields(v) = m.op
@@ -444,6 +447,19 @@ pub(crate) fn opening_yields(
                     / 100;
             }
         }
+    }
+
+    // Stock project amounts are Q8. Sum individual credits before
+    // converting to the public hundredth-unit city yield.
+    if city.project_yields_q8 != [0; 4] {
+        use c6_rules::ProjectYield::*;
+        let income = |k: c6_rules::ProjectYield| {
+            (i64::from(city.project_yields_q8[k as usize]) * 100 / 256) as i32
+        };
+        y.gold += income(Gold);
+        y.faith += income(Faith);
+        y.science += income(Science);
+        y.culture += income(Culture);
     }
 
     // Passive per-citizen yields: +0.5 Science, +0.3 Culture.
