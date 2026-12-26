@@ -1,0 +1,13 @@
+//! Immutable game rules, data-driven entity definitions, and the single unified
+//! declarative modifier IR compiled into O(1) lookup tables.
+
+pub mod catalog;
+pub mod defs;
+pub mod modifier;
+
+pub use catalog::{StockIds, stock_rules};
+pub use defs::*;
+pub use modifier::{
+    Channel, CompiledModifier, CompiledModifiers, CompiledRules, ModifierDef, ModifierOp,
+    ModifierSource, Predicate, RuleFlag, TargetKind,
+};

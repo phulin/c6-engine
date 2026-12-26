@@ -1,0 +1,383 @@
+//! Deterministic map generation (Duel Pangaea, Standard Continents, custom)
+//! and world objects (rivers, resources, barbarian camps, tribal villages).
+//! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
+
+use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
+use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapProfile {
+    DuelPangaea,
+    StandardContinents,
+    Custom { width: u16, height: u16, wrap_x: bool },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MatchConfig {
+    pub seed: u64,
+    pub map_seed: u64,
+    pub profile: MapProfile,
+    pub major_players: u8,
+    pub city_states: u8,
+    pub barbarians: bool,
+    pub tribal_villages: bool,
+    pub turn_limit: u32,
+}
+
+impl Default for MatchConfig {
+    fn default() -> Self {
+        Self {
+            seed: 1,
+            map_seed: 1,
+            profile: MapProfile::DuelPangaea,
+            major_players: 2,
+            city_states: 2,
+            barbarians: true,
+            tribal_villages: true,
+            turn_limit: 500,
+        }
+    }
+}
+
+pub fn generate_game(rules: &CompiledRules, ids: StockIds, cfg: MatchConfig) -> GameState {
+    let (width, height, wrap_x, continents) = match cfg.profile {
+        MapProfile::DuelPangaea => (44, 26, true, 1u8),
+        MapProfile::StandardContinents => (84, 54, true, 2u8),
+        MapProfile::Custom {
+            width,
+            height,
+            wrap_x,
+        } => (width, height, wrap_x, 1u8),
+    };
+
+    let board = Board::new(width, height, wrap_x, Terrain::Ocean);
+    let mut state = GameState::new(
+        cfg.seed,
+        cfg.map_seed,
+        cfg.turn_limit,
+        board,
+        rules.wonders.len(),
+    );
+    let mut deltas = DeltaLog::new();
+    let mut world = state.world_mut(&mut deltas);
+
+    let plot_count = world.state().board().plot_count();
+    let w = width as i32;
+    let h = height as i32;
+
+    // 1. Sculpt land elevation & terrain bands (latitude-based climate + continent blobs).
+    let mut elevation = vec![0i32; plot_count];
+    let centers: Vec<(i32, i32)> = if continents == 1 {
+        vec![(w / 2, h / 2)]
+    } else {
+        vec![(w / 4, h / 2), (3 * w / 4, h / 2)]
+    };
+
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            let lat = ((y as f64 / (h - 1).max(1) as f64) - 0.5).abs() * 2.0; // 0 equator..1 poles
+            let mut best_dist = 999.0f64;
+            let mut best_cont = 1u8;
+            for (ci, &(cx, cy)) in centers.iter().enumerate() {
+                let mut dx = (x - cx).abs();
+                if wrap_x {
+                    dx = dx.min(w - dx);
+                }
+                let dy = y - cy;
+                let rx = if continents == 1 {
+                    (w as f64) * 0.36
+                } else {
+                    (w as f64) * 0.21
+                };
+                let ry = (h as f64) * 0.40;
+                let d = ((dx as f64 / rx).powi(2) + (dy as f64 / ry).powi(2)).sqrt();
+                if d < best_dist {
+                    best_dist = d;
+                    best_cont = (ci + 1) as u8;
+                }
+            }
+            let noise = (world.map_rng().below(100) as f64 - 50.0) / 140.0;
+            let score = 1.0 - best_dist + noise;
+            let plot = PlotId::from_index(idx);
+
+            if y == 0 || y == h - 1 || score < 0.0 {
+                world.set_terrain(plot, Terrain::Ocean, false);
+                elevation[idx] = 0;
+            } else if score < 0.14 {
+                world.set_terrain(plot, Terrain::Coast, false);
+                elevation[idx] = 1;
+            } else {
+                world.set_continent(plot, best_cont);
+                let roll = world.map_rng().below(100);
+                let is_mountain = score > 0.78 && roll < 22;
+                let is_hills = !is_mountain && roll < 28;
+                let terrain = if is_mountain {
+                    Terrain::Mountain
+                } else if lat > 0.85 {
+                    Terrain::Snow
+                } else if lat > 0.68 {
+                    Terrain::Tundra
+                } else if lat < 0.22 && roll % 5 == 0 {
+                    Terrain::Desert
+                } else if roll % 2 == 0 {
+                    Terrain::Grassland
+                } else {
+                    Terrain::Plains
+                };
+                world.set_terrain(plot, terrain, is_hills);
+                elevation[idx] = if is_mountain { 4 } else if is_hills { 3 } else { 2 };
+
+                // Place features on passable land.
+                if terrain.is_passable_land() {
+                    let froll = world.map_rng().below(100);
+                    let feat = match terrain {
+                        Terrain::Grassland | Terrain::Plains => {
+                            if lat < 0.35 && froll < 18 {
+                                Feature::Rainforest
+                            } else if froll < 36 {
+                                Feature::Woods
+                            } else if terrain == Terrain::Grassland && !is_hills && froll < 42 {
+                                Feature::Marsh
+                            } else {
+                                Feature::None
+                            }
+                        }
+                        Terrain::Tundra if froll < 25 => Feature::Woods,
+                        Terrain::Desert if !is_hills && froll < 5 => Feature::Oasis,
+                        _ => Feature::None,
+                    };
+                    if feat != Feature::None {
+                        world.set_feature(plot, feat);
+                    }
+                }
+            }
+        }
+    }
+
+    // Upgrade ocean plots adjacent to land into Coast.
+    let to_coast: Vec<PlotId> = (0..plot_count)
+        .map(PlotId::from_index)
+        .filter(|&p| {
+            world.state().board().terrain(p) == Terrain::Ocean
+                && world
+                    .state()
+                    .board()
+                    .geometry()
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .any(|n| !world.state().board().terrain(n).is_water())
+        })
+        .collect();
+    for p in to_coast {
+        world.set_terrain(p, Terrain::Coast, false);
+    }
+
+    // 2. Carve simple deterministic rivers from interior high tiles toward coast.
+    let river_count = ((width as usize * height as usize) / 220).clamp(3, 18);
+    for _ in 0..river_count {
+        let mut cur = PlotId::from_index(world.map_rng().below(plot_count as u32) as usize);
+        if !world.state().board().is_passable_land(cur) {
+            continue;
+        }
+        for _ in 0..8 {
+            let dir = Direction::ALL[world.map_rng().below(6) as usize];
+            if let Some(next) = world.state().board().geometry().neighbor(cur, dir) {
+                if world.state().board().terrain(next).is_water() {
+                    break;
+                }
+                world.set_river(cur, dir);
+                cur = next;
+            }
+        }
+    }
+    world.recompute_fresh_water();
+
+    // 3. Scatter resources deterministically.
+    for i in 0..plot_count {
+        let p = PlotId::from_index(i);
+        let t = world.state().board().terrain(p);
+        let hills = world.state().board().is_hills(p);
+        let roll = world.map_rng().below(100);
+        if t == Terrain::Coast && roll < 12 {
+            world.set_resource(p, ids.fish);
+        } else if t.is_passable_land() && roll < 14 {
+            let res = match roll % 9 {
+                0 if !hills => ids.wheat,
+                1 if !hills => ids.cattle,
+                2 => ids.stone,
+                3 if hills => ids.iron,
+                4 if !hills => ids.horses,
+                5 if hills => ids.niter,
+                6 => ids.wine,
+                7 => ids.silk,
+                _ => ids.diamonds,
+            };
+            world.set_resource(p, res);
+        }
+    }
+
+    // 4. Create Players: Major Civs, City-States, and Barbarian player.
+    let total_settled = cfg.major_players as usize + cfg.city_states as usize;
+    let mut start_plots: Vec<PlotId> = Vec::with_capacity(total_settled);
+
+    // Pick well-spaced fertile land start positions.
+    let mut candidates: Vec<PlotId> = (0..plot_count)
+        .map(PlotId::from_index)
+        .filter(|&p| {
+            let t = world.state().board().terrain(p);
+            matches!(t, Terrain::Grassland | Terrain::Plains)
+        })
+        .collect();
+    world.map_rng().shuffle(&mut candidates);
+
+    let min_major_sep = (width.min(height) as u32 / 3).clamp(5, 14);
+    for &cand in &candidates {
+        if start_plots.len() >= total_settled {
+            break;
+        }
+        let min_sep = if start_plots.len() < cfg.major_players as usize {
+            min_major_sep
+        } else {
+            5
+        };
+        if start_plots
+            .iter()
+            .all(|&s| world.state().board().geometry().distance(s, cand) >= min_sep)
+        {
+            start_plots.push(cand);
+        }
+    }
+    // Fallback if small custom map couldn't satisfy spacing.
+    if start_plots.len() < total_settled {
+        for &cand in &candidates {
+            if start_plots.len() >= total_settled {
+                break;
+            }
+            if start_plots
+                .iter()
+                .all(|&s| world.state().board().geometry().distance(s, cand) >= 4)
+            {
+                start_plots.push(cand);
+            }
+        }
+    }
+
+    let spawn_unit = |world: &mut c6_state::WorldMut<'_>, owner: PlayerId, kind: c6_core::UnitKind, plot: PlotId| {
+        let def = rules.unit(kind);
+        let mp = MovementPoints::from_whole(def.base_movement as u32);
+        world.spawn_unit(Unit {
+            id: UnitId::NONE,
+            owner,
+            kind,
+            plot,
+            hp: Unit::MAX_HP,
+            movement: mp,
+            movement_start: mp,
+            has_moved: false,
+            attacks_remaining: if def.is_combat() { 1 } else { 0 },
+            charges: def.charges,
+            xp: 0,
+            level: 0,
+            promotions: c6_core::BitMask64::EMPTY,
+            fortified_turns: 0,
+            embarked: false,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+        });
+    };
+
+    // Major players start with 1 Settler + 1 Warrior on their start plot.
+    for i in 0..cfg.major_players as usize {
+        let pid = world.add_player(Player::new(
+            PlayerId::NONE,
+            format!("Player {}", i + 1),
+            PlayerKind::Major,
+            plot_count,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        if let Some(&start) = start_plots.get(i) {
+            spawn_unit(&mut world, pid, ids.settler, start);
+            spawn_unit(&mut world, pid, ids.warrior, start);
+        }
+    }
+
+    // City-States start with 1 Settler + 1 Warrior.
+    for i in 0..cfg.city_states as usize {
+        let pid = world.add_player(Player::new(
+            PlayerId::NONE,
+            format!("City-State {}", i + 1),
+            PlayerKind::CityState,
+            plot_count,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        if let Some(&start) = start_plots.get(cfg.major_players as usize + i) {
+            spawn_unit(&mut world, pid, ids.settler, start);
+            spawn_unit(&mut world, pid, ids.warrior, start);
+        }
+    }
+
+    // Barbarian player + initial camps.
+    if cfg.barbarians {
+        let barb_id = world.add_player(Player::new(
+            PlayerId::NONE,
+            "Barbarians".into(),
+            PlayerKind::Barbarian,
+            plot_count,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+        let camp_target = (cfg.major_players as usize * 2).clamp(2, 8);
+        let mut camp_plots = Vec::new();
+        for &cand in &candidates {
+            if camp_plots.len() >= camp_target {
+                break;
+            }
+            if start_plots
+                .iter()
+                .all(|&s| world.state().board().geometry().distance(s, cand) >= 6)
+                && camp_plots
+                    .iter()
+                    .all(|&c| world.state().board().geometry().distance(c, cand) >= 6)
+            {
+                world.place_camp(cand, 1);
+                spawn_unit(&mut world, barb_id, ids.warrior, cand);
+                camp_plots.push(cand);
+            }
+        }
+    }
+
+    // Tribal Villages.
+    if cfg.tribal_villages {
+        let village_target = (plot_count / 120).clamp(3, 24);
+        let mut placed = 0;
+        for &cand in &candidates {
+            if placed >= village_target {
+                break;
+            }
+            if !world.state().board().has_camp(cand)
+                && start_plots
+                    .iter()
+                    .all(|&s| world.state().board().geometry().distance(s, cand) >= 4)
+            {
+                world.place_village(cand);
+                placed += 1;
+            }
+        }
+    }
+
+    state
+}

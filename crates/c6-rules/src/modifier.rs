@@ -1,0 +1,211 @@
+//! The ONE unified declarative modifier system for c6-engine.
+//!
+//! All recurring effects from policies, buildings, districts, wonders,
+//! governments, promotions, and units compile into flat slices partitioned by
+//! `(TargetKind, Channel)` so hot queries touch only relevant modifiers.
+
+use crate::defs::{AttackMode, Domain, Era, Feature, Ruleset, Terrain, UnitClass};
+use c6_core::{
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, PolicyKind, PromotionKind, TechKind,
+    UnitKind, WonderKind, Yields,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModifierSource {
+    Policy(PolicyKind),
+    Government(GovernmentKind),
+    Building(BuildingKind),
+    District(DistrictKind),
+    Wonder(WonderKind),
+    Promotion(PromotionKind),
+    Unit(UnitKind),
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TargetKind {
+    Player = 0,
+    City = 1,
+    Plot = 2,
+    Unit = 3,
+    Combat = 4,
+}
+
+impl TargetKind {
+    pub const COUNT: usize = 5;
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Channel {
+    YieldFlat = 0,
+    YieldPercent = 1,
+    CombatStrength = 2,
+    MovementAllowance = 3,
+    UnitProductionPercent = 4,
+    BuildingProductionPercent = 5,
+    DistrictProductionPercent = 6,
+    WonderProductionPercent = 7,
+    PurchaseDiscountPercent = 8,
+    Amenities = 9,
+    Housing = 10,
+    SightRange = 11,
+    MaintenanceDiscount = 12,
+    BuilderCharges = 13,
+    InfluencePerTurn = 14,
+}
+
+impl Channel {
+    pub const COUNT: usize = 15;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RuleFlag {
+    IgnoresTerrainCost,
+    IgnoresRiverPenalty,
+    MoveAfterAttack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModifierOp {
+    Add(i32),
+    AddYields(Yields),
+    AddPercent(i32),
+    SetFlag(RuleFlag),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Predicate {
+    Always,
+    IsCapital,
+    AtWar,
+    HasDistrict(DistrictKind),
+    HasBuilding(BuildingKind),
+    HasTech(TechKind),
+    HasCivic(CivicKind),
+    Terrain(Terrain),
+    Feature(Feature),
+    Hills,
+    UnitDomain(Domain),
+    UnitClass(UnitClass),
+    UnitEraAtMost(Era),
+    CombatAttacking,
+    CombatDefending,
+    CombatMethod(AttackMode),
+    CombatVsUnitClass(UnitClass),
+    CombatVsCityOrDistrict,
+    CombatVsWounded,
+    CombatOnRoughTerrain,
+    CombatOnDistrictOrCity,
+    CombatVsBarbarian,
+    All(Vec<Predicate>),
+    Any(Vec<Predicate>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModifierDef {
+    pub target: TargetKind,
+    pub channel: Channel,
+    pub predicate: Predicate,
+    pub op: ModifierOp,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledModifier {
+    pub source: ModifierSource,
+    pub def: ModifierDef,
+}
+
+/// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
+#[derive(Clone, Debug)]
+pub struct CompiledModifiers {
+    buckets: Vec<Vec<CompiledModifier>>,
+}
+
+impl CompiledModifiers {
+    #[inline]
+    const fn bucket_index(target: TargetKind, channel: Channel) -> usize {
+        (target as usize) * Channel::COUNT + (channel as usize)
+    }
+
+    pub fn compile(rules: &Ruleset) -> Self {
+        let mut buckets = vec![Vec::new(); TargetKind::COUNT * Channel::COUNT];
+        let mut push = |source: ModifierSource, list: &[ModifierDef]| {
+            for def in list {
+                let idx = Self::bucket_index(def.target, def.channel);
+                buckets[idx].push(CompiledModifier {
+                    source,
+                    def: def.clone(),
+                });
+            }
+        };
+
+        for p in &rules.policies {
+            push(ModifierSource::Policy(p.kind), &p.modifiers);
+        }
+        for g in &rules.governments {
+            push(ModifierSource::Government(g.kind), &g.modifiers);
+        }
+        for b in &rules.buildings {
+            push(ModifierSource::Building(b.kind), &b.modifiers);
+        }
+        for d in &rules.districts {
+            push(ModifierSource::District(d.kind), &d.modifiers);
+        }
+        for w in &rules.wonders {
+            push(ModifierSource::Wonder(w.kind), &w.modifiers);
+        }
+        for pr in &rules.promotions {
+            push(ModifierSource::Promotion(pr.kind), &pr.modifiers);
+        }
+        for u in &rules.units {
+            push(ModifierSource::Unit(u.kind), &u.modifiers);
+        }
+
+        Self { buckets }
+    }
+
+    #[inline]
+    pub fn slice(&self, target: TargetKind, channel: Channel) -> &[CompiledModifier] {
+        &self.buckets[Self::bucket_index(target, channel)]
+    }
+}
+
+/// Immutable compiled ruleset shared via `Arc<CompiledRules>` across simulation instances.
+#[derive(Clone, Debug)]
+pub struct CompiledRules {
+    pub rules: Ruleset,
+    pub modifiers: CompiledModifiers,
+    pub embark_tech: Option<TechKind>,
+    pub ocean_tech: Option<TechKind>,
+    pub flanking_civic: Option<CivicKind>,
+}
+
+impl CompiledRules {
+    pub fn new(rules: Ruleset) -> Self {
+        let modifiers = CompiledModifiers::compile(&rules);
+        let embark_tech = rules.techs.iter().find(|t| t.allows_embark).map(|t| t.kind);
+        let ocean_tech = rules.techs.iter().find(|t| t.allows_ocean).map(|t| t.kind);
+        let flanking_civic = rules
+            .civics
+            .iter()
+            .find(|c| c.unlocks_flanking)
+            .map(|c| c.kind);
+        Self {
+            rules,
+            modifiers,
+            embark_tech,
+            ocean_tech,
+            flanking_civic,
+        }
+    }
+}
+
+impl std::ops::Deref for CompiledRules {
+    type Target = Ruleset;
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        &self.rules
+    }
+}

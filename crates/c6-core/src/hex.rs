@@ -1,0 +1,265 @@
+//! Pointy-top odd-r hex geometry (matching Civilization VI's grid) with
+//! precomputed flat neighbor tables for branch-free O(1) adjacency lookups.
+
+use crate::ids::{EntityId, PlotId};
+use serde::{Deserialize, Serialize};
+
+/// The 6 hex directions in clockwise order from North-East.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Direction {
+    NorthEast = 0,
+    East = 1,
+    SouthEast = 2,
+    SouthWest = 3,
+    West = 4,
+    NorthWest = 5,
+}
+
+impl Direction {
+    pub const ALL: [Self; 6] = [
+        Self::NorthEast,
+        Self::East,
+        Self::SouthEast,
+        Self::SouthWest,
+        Self::West,
+        Self::NorthWest,
+    ];
+
+    #[inline]
+    pub const fn bit(self) -> u8 {
+        1u8 << (self as u8)
+    }
+
+    #[inline]
+    pub const fn opposite(self) -> Self {
+        Self::ALL[((self as usize) + 3) % 6]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct HexCoord {
+    pub x: u16,
+    pub y: u16,
+}
+
+/// Precomputed hex map geometry.
+/// `neighbors[plot][dir]` holds `PlotId::NONE` when crossing a non-wrapping map edge.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HexGeometry {
+    width: u16,
+    height: u16,
+    wrap_x: bool,
+    neighbors: Vec<[PlotId; 6]>,
+}
+
+impl HexGeometry {
+    pub fn new(width: u16, height: u16, wrap_x: bool) -> Self {
+        assert!(width > 0 && height > 0, "map dimensions must be non-zero");
+        let count = width as usize * height as usize;
+        let mut neighbors = vec![[PlotId::NONE; 6]; count];
+        for y in 0..height {
+            let odd = (y & 1) == 1;
+            // Pointy-top odd-r neighbor offsets matching Civ VI (y=0 at south/bottom or top consistently):
+            // Even rows shift left on NE/SE; odd rows shift right on NE/SE.
+            let deltas: [(i32, i32); 6] = if odd {
+                [(1, 1), (1, 0), (1, -1), (0, -1), (-1, 0), (0, 1)]
+            } else {
+                [(0, 1), (1, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1)]
+            };
+            for x in 0..width {
+                let idx = y as usize * width as usize + x as usize;
+                for (dir_idx, &(dx, dy)) in deltas.iter().enumerate() {
+                    let ny = y as i32 + dy;
+                    if ny < 0 || ny >= height as i32 {
+                        continue;
+                    }
+                    let mut nx = x as i32 + dx;
+                    if wrap_x {
+                        nx = nx.rem_euclid(width as i32);
+                    } else if nx < 0 || nx >= width as i32 {
+                        continue;
+                    }
+                    neighbors[idx][dir_idx] =
+                        PlotId::from_index(ny as usize * width as usize + nx as usize);
+                }
+            }
+        }
+        Self {
+            width,
+            height,
+            wrap_x,
+            neighbors,
+        }
+    }
+
+    #[inline]
+    pub const fn width(&self) -> u16 {
+        self.width
+    }
+
+    #[inline]
+    pub const fn height(&self) -> u16 {
+        self.height
+    }
+
+    #[inline]
+    pub const fn wrap_x(&self) -> bool {
+        self.wrap_x
+    }
+
+    #[inline]
+    pub const fn plot_count(&self) -> usize {
+        self.width as usize * self.height as usize
+    }
+
+    #[inline]
+    pub fn plot_at(&self, x: u16, y: u16) -> Option<PlotId> {
+        if x < self.width && y < self.height {
+            Some(PlotId::from_index(y as usize * self.width as usize + x as usize))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn coord(&self, plot: PlotId) -> HexCoord {
+        let idx = plot.index();
+        HexCoord {
+            x: (idx % self.width as usize) as u16,
+            y: (idx / self.width as usize) as u16,
+        }
+    }
+
+    #[inline]
+    pub fn neighbors_raw(&self, plot: PlotId) -> [PlotId; 6] {
+        self.neighbors[plot.index()]
+    }
+
+    #[inline]
+    pub fn neighbor(&self, plot: PlotId, dir: Direction) -> Option<PlotId> {
+        self.neighbors[plot.index()][dir as usize].into_option()
+    }
+
+    #[inline]
+    pub fn direction_between(&self, from: PlotId, to: PlotId) -> Option<Direction> {
+        let raw = self.neighbors[from.index()];
+        for dir in Direction::ALL {
+            if raw[dir as usize] == to {
+                return Some(dir);
+            }
+        }
+        None
+    }
+
+    #[inline]
+    pub fn is_adjacent(&self, a: PlotId, b: PlotId) -> bool {
+        self.direction_between(a, b).is_some()
+    }
+
+    /// Exact hex grid distance taking cylindrical `wrap_x` into account.
+    #[inline]
+    pub fn distance(&self, a: PlotId, b: PlotId) -> u32 {
+        if a == b {
+            return 0;
+        }
+        let ca = self.coord(a);
+        let cb = self.coord(b);
+        let direct = Self::odd_r_distance(ca.x as i32, ca.y as i32, cb.x as i32, cb.y as i32);
+        if !self.wrap_x {
+            return direct;
+        }
+        let w = self.width as i32;
+        let wrap_left =
+            Self::odd_r_distance(ca.x as i32, ca.y as i32, cb.x as i32 - w, cb.y as i32);
+        let wrap_right =
+            Self::odd_r_distance(ca.x as i32, ca.y as i32, cb.x as i32 + w, cb.y as i32);
+        direct.min(wrap_left).min(wrap_right)
+    }
+
+    #[inline]
+    fn odd_r_distance(ax: i32, ay: i32, bx: i32, by: i32) -> u32 {
+        // Odd-r offset to cube coordinates: q = x - (y - (y&1))/2, r = y
+        let aq = ax - ((ay - (ay & 1)) >> 1);
+        let ar = ay;
+        let as_ = -aq - ar;
+        let bq = bx - ((by - (by & 1)) >> 1);
+        let br = by;
+        let bs = -bq - br;
+        ((aq - bq).abs().max((ar - br).abs()).max((as_ - bs).abs())) as u32
+    }
+
+    /// Visit all plots within `radius` (inclusive) of `center`, invoking `f(plot, dist)`.
+    pub fn for_each_in_radius(&self, center: PlotId, radius: u32, mut f: impl FnMut(PlotId, u32)) {
+        f(center, 0);
+        if radius == 0 {
+            return;
+        }
+        let c = self.coord(center);
+        let r = radius as i32;
+        let min_y = (c.y as i32 - r).max(0) as u16;
+        let max_y = (c.y as i32 + r).min(self.height as i32 - 1) as u16;
+        let w = self.width as i32;
+
+        if !self.wrap_x || (2 * r + 1) >= w {
+            let min_x = if self.wrap_x {
+                0
+            } else {
+                (c.x as i32 - r).max(0) as u16
+            };
+            let max_x = if self.wrap_x {
+                self.width - 1
+            } else {
+                (c.x as i32 + r).min(w - 1) as u16
+            };
+            for y in min_y..=max_y {
+                for x in min_x..=max_x {
+                    let p = PlotId::from_index(y as usize * self.width as usize + x as usize);
+                    if p != center {
+                        let d = self.distance(center, p);
+                        if d <= radius {
+                            f(p, d);
+                        }
+                    }
+                }
+            }
+        } else {
+            for y in min_y..=max_y {
+                for dx in -r..=r {
+                    let x = (c.x as i32 + dx).rem_euclid(w) as u16;
+                    let p = PlotId::from_index(y as usize * self.width as usize + x as usize);
+                    if p != center {
+                        let d = self.distance(center, p);
+                        if d <= radius {
+                            f(p, d);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_neighbors_symmetric_and_wrapping() {
+        let g = HexGeometry::new(12, 8, true);
+        for i in 0..g.plot_count() {
+            let p = PlotId::from_index(i);
+            for dir in Direction::ALL {
+                if let Some(n) = g.neighbor(p, dir) {
+                    assert_eq!(g.neighbor(n, dir.opposite()), Some(p));
+                    assert_eq!(g.distance(p, n), 1);
+                }
+            }
+        }
+        // Verify radius 2 ring count for an interior hex is 1 + 6 + 12 = 19.
+        let center = g.plot_at(5, 4).unwrap();
+        let mut count = 0;
+        g.for_each_in_radius(center, 2, |_, _| count += 1);
+        assert_eq!(count, 19);
+    }
+}

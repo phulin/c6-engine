@@ -1,0 +1,12 @@
+[package]
+name = "c6-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+c6-core.workspace = true
+c6-rules.workspace = true
+c6-state.workspace = true
+serde.workspace = true
+serde_json.workspace = true

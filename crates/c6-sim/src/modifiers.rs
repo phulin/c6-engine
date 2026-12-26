@@ -1,0 +1,252 @@
+//! Single unified modifier evaluator for c6-sim.
+//! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
+
+use c6_core::{CityId, PlayerId, PlotId, UnitId, Yields};
+use c6_rules::{
+    AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
+    TargetKind, UnitClass,
+};
+use c6_state::{GameState, PlayerKind};
+
+#[derive(Clone, Copy, Debug)]
+pub struct EvalContext {
+    pub player: PlayerId,
+    pub city: Option<CityId>,
+    pub unit: Option<UnitId>,
+    pub plot: Option<PlotId>,
+    /// Optional target unit class/era when evaluating production or combat.
+    pub target_unit_kind: Option<c6_core::UnitKind>,
+    pub combat: Option<CombatEvalFacts>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CombatEvalFacts {
+    pub attacking: bool,
+    pub method: AttackMode,
+    pub opponent_class: Option<UnitClass>,
+    pub opponent_is_barbarian: bool,
+    pub opponent_is_wounded: bool,
+    pub opponent_is_site: bool,
+    pub defender_plot: PlotId,
+}
+
+impl EvalContext {
+    pub fn for_player(player: PlayerId) -> Self {
+        Self {
+            player,
+            city: None,
+            unit: None,
+            plot: None,
+            target_unit_kind: None,
+            combat: None,
+        }
+    }
+
+    pub fn for_city(player: PlayerId, city: CityId) -> Self {
+        Self {
+            player,
+            city: Some(city),
+            unit: None,
+            plot: None,
+            target_unit_kind: None,
+            combat: None,
+        }
+    }
+
+    pub fn for_unit(player: PlayerId, unit: UnitId, plot: PlotId) -> Self {
+        Self {
+            player,
+            city: None,
+            unit: Some(unit),
+            plot: Some(plot),
+            target_unit_kind: None,
+            combat: None,
+        }
+    }
+}
+
+#[inline]
+fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource) -> bool {
+    let Some(player) = state.players().get(ctx.player) else {
+        return false;
+    };
+    match source {
+        ModifierSource::Policy(kind) => player.has_policy(kind),
+        ModifierSource::Government(kind) => player.government == kind,
+        ModifierSource::Building(kind) => ctx
+            .city
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| c.has_operating_building(kind)),
+        ModifierSource::District(kind) => ctx
+            .city
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| {
+                c.districts.iter().any(|&did| {
+                    state
+                        .districts()
+                        .get(did)
+                        .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
+                })
+            }),
+        ModifierSource::Wonder(kind) => state
+            .wonder_city(kind)
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| c.owner == ctx.player),
+        ModifierSource::Promotion(kind) => ctx
+            .unit
+            .and_then(|uid| state.units().get(uid))
+            .is_some_and(|u| u.has_promotion(kind)),
+        ModifierSource::Unit(kind) => ctx
+            .unit
+            .and_then(|uid| state.units().get(uid))
+            .is_some_and(|u| u.kind == kind),
+    }
+}
+
+fn predicate_matches(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &EvalContext,
+    pred: &Predicate,
+) -> bool {
+    match pred {
+        Predicate::Always => true,
+        Predicate::IsCapital => ctx
+            .city
+            .is_some_and(|cid| state.players().get(ctx.player).is_some_and(|p| p.capital == cid)),
+        Predicate::AtWar => !state.diplomacy().war_mask(ctx.player).is_empty(),
+        Predicate::HasDistrict(kind) => ctx
+            .city
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| {
+                c.districts.iter().any(|&did| {
+                    state
+                        .districts()
+                        .get(did)
+                        .is_some_and(|d| d.kind == *kind && d.completed && !d.pillaged)
+                })
+            }),
+        Predicate::HasBuilding(kind) => ctx
+            .city
+            .and_then(|cid| state.cities().get(cid))
+            .is_some_and(|c| c.has_operating_building(*kind)),
+        Predicate::HasTech(tech) => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.has_tech(*tech)),
+        Predicate::HasCivic(civic) => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.has_civic(*civic)),
+        Predicate::Terrain(t) => ctx.plot.is_some_and(|p| state.board().terrain(p) == *t),
+        Predicate::Feature(f) => ctx.plot.is_some_and(|p| state.board().feature(p) == *f),
+        Predicate::Hills => ctx.plot.is_some_and(|p| state.board().is_hills(p)),
+        Predicate::UnitDomain(dom) => {
+            let kind = ctx
+                .target_unit_kind
+                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
+            kind.is_some_and(|k| rules.unit(k).domain == *dom)
+        }
+        Predicate::UnitClass(cls) => {
+            let kind = ctx
+                .target_unit_kind
+                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
+            kind.is_some_and(|k| rules.unit(k).class == *cls)
+        }
+        Predicate::UnitEraAtMost(era) => {
+            let kind = ctx
+                .target_unit_kind
+                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
+            kind.is_some_and(|k| rules.unit(k).era <= *era)
+        }
+        Predicate::CombatAttacking => ctx.combat.is_some_and(|c| c.attacking),
+        Predicate::CombatDefending => ctx.combat.is_some_and(|c| !c.attacking),
+        Predicate::CombatMethod(m) => ctx.combat.is_some_and(|c| c.method == *m),
+        Predicate::CombatVsUnitClass(cls) => ctx
+            .combat
+            .is_some_and(|c| c.opponent_class == Some(*cls)),
+        Predicate::CombatVsCityOrDistrict => ctx.combat.is_some_and(|c| c.opponent_is_site),
+        Predicate::CombatVsWounded => ctx.combat.is_some_and(|c| c.opponent_is_wounded),
+        Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| {
+            let b = state.board();
+            b.is_hills(c.defender_plot)
+                || matches!(
+                    b.feature(c.defender_plot),
+                    c6_rules::Feature::Woods | c6_rules::Feature::Rainforest
+                )
+        }),
+        Predicate::CombatOnDistrictOrCity => ctx.plot.is_some_and(|p| {
+            state.board().district(p).is_some() || state.city_at_plot(p).is_some()
+        }),
+        Predicate::CombatVsBarbarian => ctx.combat.is_some_and(|c| c.opponent_is_barbarian),
+        Predicate::All(list) => list
+            .iter()
+            .all(|p| predicate_matches(rules, state, ctx, p)),
+        Predicate::Any(list) => list
+            .iter()
+            .any(|p| predicate_matches(rules, state, ctx, p)),
+    }
+}
+
+#[inline]
+fn matching_modifiers<'r>(
+    rules: &'r CompiledRules,
+    state: &'r GameState,
+    target: TargetKind,
+    channel: Channel,
+    ctx: &'r EvalContext,
+) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
+    rules
+        .modifiers
+        .slice(target, channel)
+        .iter()
+        .filter(move |m| {
+            source_is_active(state, ctx, m.source)
+                && predicate_matches(rules, state, ctx, &m.def.predicate)
+        })
+}
+
+/// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.
+#[inline]
+pub fn sum_i32(
+    rules: &CompiledRules,
+    state: &GameState,
+    target: TargetKind,
+    channel: Channel,
+    ctx: &EvalContext,
+) -> i32 {
+    let mut total = 0i32;
+    for m in matching_modifiers(rules, state, target, channel, ctx) {
+        match m.def.op {
+            ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
+            _ => {}
+        }
+    }
+    total
+}
+
+/// Sum flat `AddYields(y)` modifiers for `(target, channel)`.
+#[inline]
+pub fn sum_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    target: TargetKind,
+    channel: Channel,
+    ctx: &EvalContext,
+) -> Yields {
+    let mut total = Yields::ZERO;
+    for m in matching_modifiers(rules, state, target, channel, ctx) {
+        if let ModifierOp::AddYields(y) = m.def.op {
+            total += y;
+        }
+    }
+    total
+}
+
+#[inline]
+pub fn is_barbarian_player(state: &GameState, player: PlayerId) -> bool {
+    state
+        .players()
+        .get(player)
+        .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+}

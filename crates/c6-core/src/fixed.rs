@@ -1,0 +1,220 @@
+//! Deterministic fixed-point numeric primitives for movement, yields, and roads.
+
+use serde::{Deserialize, Serialize};
+use std::ops::{Add, AddAssign, Sub, SubAssign};
+
+/// Movement stored in exact quarter-points (`1.00 MP == 4`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MovementPoints(u32);
+
+impl MovementPoints {
+    pub const ZERO: Self = Self(0);
+    pub const QUARTER: Self = Self(1);
+    pub const HALF: Self = Self(2);
+    pub const THREE_QUARTERS: Self = Self(3);
+    pub const ONE: Self = Self(4);
+
+    #[inline]
+    pub const fn from_quarters(q: u32) -> Self {
+        Self(q)
+    }
+
+    #[inline]
+    pub const fn from_whole(whole: u32) -> Self {
+        Self(whole.saturating_mul(4))
+    }
+
+    #[inline]
+    pub const fn quarters(self) -> u32 {
+        self.0
+    }
+
+    #[inline]
+    pub const fn is_zero(self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline]
+    pub const fn add_signed_whole(self, delta: i32) -> Self {
+        let q = (self.0 as i64).saturating_add((delta as i64) * 4);
+        if q <= 0 {
+            Self::ZERO
+        } else if q > u32::MAX as i64 {
+            Self(u32::MAX)
+        } else {
+            Self(q as u32)
+        }
+    }
+
+    #[inline]
+    pub const fn spend(self, cost: Self) -> Self {
+        Self(self.0.saturating_sub(cost.0))
+    }
+
+    /// Civ VI movement admission: a unit can enter an adjacent passable tile if
+    /// `remaining >= cost`, OR if it has its full starting allowance (guarantees
+    /// at least 1 tile move per turn for any non-zero allowance).
+    #[inline]
+    pub const fn can_enter(self, cost: Self, max_allowance: Self) -> bool {
+        self.0 > 0 && (self.0 >= cost.0 || self.0 == max_allowance.0)
+    }
+}
+
+impl Add for MovementPoints {
+    type Output = Self;
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Self(self.0.saturating_add(rhs.0))
+    }
+}
+
+impl Sub for MovementPoints {
+    type Output = Self;
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Self(self.0.saturating_sub(rhs.0))
+    }
+}
+
+/// Six core Civilization VI yields in hundredths (`1.00 == 100`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Yields {
+    pub food: i32,
+    pub production: i32,
+    pub gold: i32,
+    pub science: i32,
+    pub culture: i32,
+    pub faith: i32,
+}
+
+impl Yields {
+    pub const ZERO: Self = Self {
+        food: 0,
+        production: 0,
+        gold: 0,
+        science: 0,
+        culture: 0,
+        faith: 0,
+    };
+
+    #[inline]
+    pub const fn whole(
+        food: i32,
+        production: i32,
+        gold: i32,
+        science: i32,
+        culture: i32,
+        faith: i32,
+    ) -> Self {
+        Self {
+            food: food * 100,
+            production: production * 100,
+            gold: gold * 100,
+            science: science * 100,
+            culture: culture * 100,
+            faith: faith * 100,
+        }
+    }
+
+    #[inline]
+    pub const fn total(self) -> i32 {
+        self.food
+            .saturating_add(self.production)
+            .saturating_add(self.gold)
+            .saturating_add(self.science)
+            .saturating_add(self.culture)
+            .saturating_add(self.faith)
+    }
+
+    #[inline]
+    pub const fn scale_percent(self, percent: i32) -> Self {
+        let factor = 100i64 + percent as i64;
+        Self {
+            food: ((self.food as i64 * factor) / 100) as i32,
+            production: ((self.production as i64 * factor) / 100) as i32,
+            gold: ((self.gold as i64 * factor) / 100) as i32,
+            science: ((self.science as i64 * factor) / 100) as i32,
+            culture: ((self.culture as i64 * factor) / 100) as i32,
+            faith: ((self.faith as i64 * factor) / 100) as i32,
+        }
+    }
+}
+
+impl Add for Yields {
+    type Output = Self;
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            food: self.food.saturating_add(rhs.food),
+            production: self.production.saturating_add(rhs.production),
+            gold: self.gold.saturating_add(rhs.gold),
+            science: self.science.saturating_add(rhs.science),
+            culture: self.culture.saturating_add(rhs.culture),
+            faith: self.faith.saturating_add(rhs.faith),
+        }
+    }
+}
+
+impl AddAssign for Yields {
+    #[inline]
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl Sub for Yields {
+    type Output = Self;
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Self {
+            food: self.food.saturating_sub(rhs.food),
+            production: self.production.saturating_sub(rhs.production),
+            gold: self.gold.saturating_sub(rhs.gold),
+            science: self.science.saturating_sub(rhs.science),
+            culture: self.culture.saturating_sub(rhs.culture),
+            faith: self.faith.saturating_sub(rhs.faith),
+        }
+    }
+}
+
+impl SubAssign for Yields {
+    #[inline]
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = *self - rhs;
+    }
+}
+
+/// Road/Railroad tiers ordered by upgrade priority.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum RouteTier {
+    #[default]
+    None = 0,
+    Ancient = 1,
+    Classical = 2,
+    Industrial = 3,
+    Modern = 4,
+    Railroad = 5,
+}
+
+impl RouteTier {
+    /// Edge movement cost when both endpoints have a route.
+    /// Ancient roads do not bridge rivers (full river-crossing penalty applies).
+    #[inline]
+    pub const fn edge_cost(self, other: Self, crosses_river: bool) -> Option<MovementPoints> {
+        let tier = if (self as u8) < (other as u8) {
+            self
+        } else {
+            other
+        };
+        match tier {
+            Self::None => None,
+            Self::Ancient if crosses_river => Some(MovementPoints::from_whole(3)),
+            Self::Ancient | Self::Classical => Some(MovementPoints::ONE),
+            Self::Industrial => Some(MovementPoints::THREE_QUARTERS),
+            Self::Modern => Some(MovementPoints::HALF),
+            Self::Railroad => Some(MovementPoints::QUARTER),
+        }
+    }
+}

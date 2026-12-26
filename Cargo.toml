@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/c6-core",
+    "crates/c6-rules",
+    "crates/c6-state",
+    "crates/c6-sim",
+    "crates/c6-view",
+    "crates/c6-ai",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+c6-core = { path = "crates/c6-core" }
+c6-rules = { path = "crates/c6-rules" }
+c6-state = { path = "crates/c6-state" }
+c6-sim = { path = "crates/c6-sim" }
+c6-view = { path = "crates/c6-view" }
+c6-ai = { path = "crates/c6-ai" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+
+[profile.bench]
+lto = "thin"
+codegen-units = 1
+opt-level = 3

@@ -1,0 +1,22 @@
+//! Authoritative, 100% serializable simulation state (`GameState`) and its
+//! closed mutation barrier (`WorldMut`) emitting typed `Delta` records.
+//!
+//! Architectural invariant: ZERO `#[serde(skip)]` fields, ZERO `OnceLock`/`RwLock`/`Atomic`,
+//! ZERO `BTreeMap`s on hot gameplay paths.
+
+pub mod board;
+pub mod delta;
+pub mod diplomacy;
+pub mod entities;
+pub mod game;
+pub mod world_mut;
+
+pub use board::{Board, RememberedPlot};
+pub use delta::{Delta, DeltaLog, DirtyMask};
+pub use diplomacy::{DiplomacyMatrix, Relation};
+pub use entities::{
+    BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind, ProductionItem,
+    ProductionOrder, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
+};
+pub use game::GameState;
+pub use world_mut::WorldMut;

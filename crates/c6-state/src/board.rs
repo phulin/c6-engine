@@ -1,0 +1,259 @@
+//! Structure-of-Arrays (SoA) hex board for L1/L2 cache locality and O(1) lookups.
+
+use c6_core::{
+    BitSet, CityId, Direction, DistrictId, DistrictKind, EntityId, HexGeometry, ImprovementKind,
+    NaturalWonderKind, PlayerId, PlotId, ResourceKind, RouteTier, WonderKind,
+};
+use c6_rules::{Feature, Terrain};
+use serde::{Deserialize, Serialize};
+
+/// Compact 12-byte remembered plot snapshot per player (flat array indexed by `PlotId`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RememberedPlot {
+    pub terrain: Terrain,
+    pub feature: Feature,
+    pub hills: bool,
+    pub improvement_pillaged: bool,
+    pub route: RouteTier,
+    pub owner_slot: u8, // u8::MAX == NONE
+    pub resource: ResourceKind,
+    pub improvement: ImprovementKind,
+    pub district_kind: DistrictKind,
+    pub wonder: WonderKind,
+}
+
+impl RememberedPlot {
+    pub const NONE_OWNER: u8 = u8::MAX;
+
+    #[inline]
+    pub fn owner(&self) -> Option<PlayerId> {
+        if self.owner_slot == Self::NONE_OWNER {
+            None
+        } else {
+            Some(PlayerId::new(self.owner_slot as u32))
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Board {
+    pub(crate) geometry: HexGeometry,
+    pub(crate) terrain: Vec<Terrain>,
+    pub(crate) hills: BitSet,
+    pub(crate) feature: Vec<Feature>,
+    pub(crate) resource: Vec<ResourceKind>,
+    pub(crate) natural_wonder: Vec<NaturalWonderKind>,
+    pub(crate) owner: Vec<PlayerId>,
+    pub(crate) city_owner: Vec<CityId>,
+    pub(crate) district: Vec<DistrictId>,
+    pub(crate) improvement: Vec<ImprovementKind>,
+    pub(crate) improvement_pillaged: BitSet,
+    pub(crate) wonder: Vec<WonderKind>,
+    pub(crate) route: Vec<RouteTier>,
+    /// 6-bit edge mask: bit `dir as u8` is 1 iff a river lies along that hex edge.
+    pub(crate) river_mask: Vec<u8>,
+    /// 6-bit edge mask: bit `dir as u8` is 1 iff a cliff lies along that hex edge.
+    pub(crate) cliff_mask: Vec<u8>,
+    pub(crate) continent: Vec<u8>,
+    pub(crate) fresh_water: BitSet,
+    pub(crate) camps: BitSet,
+    pub(crate) villages: BitSet,
+}
+
+impl Board {
+    pub fn new(width: u16, height: u16, wrap_x: bool, default_terrain: Terrain) -> Self {
+        let geometry = HexGeometry::new(width, height, wrap_x);
+        let n = geometry.plot_count();
+        Self {
+            geometry,
+            terrain: vec![default_terrain; n],
+            hills: BitSet::new(n),
+            feature: vec![Feature::None; n],
+            resource: vec![ResourceKind::NONE; n],
+            natural_wonder: vec![NaturalWonderKind::NONE; n],
+            owner: vec![PlayerId::NONE; n],
+            city_owner: vec![CityId::NONE; n],
+            district: vec![DistrictId::NONE; n],
+            improvement: vec![ImprovementKind::NONE; n],
+            improvement_pillaged: BitSet::new(n),
+            wonder: vec![WonderKind::NONE; n],
+            route: vec![RouteTier::None; n],
+            river_mask: vec![0u8; n],
+            cliff_mask: vec![0u8; n],
+            continent: vec![0u8; n],
+            fresh_water: BitSet::new(n),
+            camps: BitSet::new(n),
+            villages: BitSet::new(n),
+        }
+    }
+
+    #[inline]
+    pub fn geometry(&self) -> &HexGeometry {
+        &self.geometry
+    }
+
+    #[inline]
+    pub fn plot_count(&self) -> usize {
+        self.terrain.len()
+    }
+
+    #[inline]
+    pub fn terrain(&self, plot: PlotId) -> Terrain {
+        self.terrain[plot.index()]
+    }
+
+    #[inline]
+    pub fn is_hills(&self, plot: PlotId) -> bool {
+        self.hills.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn feature(&self, plot: PlotId) -> Feature {
+        self.feature[plot.index()]
+    }
+
+    #[inline]
+    pub fn resource(&self, plot: PlotId) -> Option<ResourceKind> {
+        let k = self.resource[plot.index()];
+        k.is_some().then_some(k)
+    }
+
+    #[inline]
+    pub fn natural_wonder(&self, plot: PlotId) -> Option<NaturalWonderKind> {
+        let k = self.natural_wonder[plot.index()];
+        k.is_some().then_some(k)
+    }
+
+    #[inline]
+    pub fn owner(&self, plot: PlotId) -> Option<PlayerId> {
+        self.owner[plot.index()].into_option()
+    }
+
+    #[inline]
+    pub fn city_owner(&self, plot: PlotId) -> Option<CityId> {
+        self.city_owner[plot.index()].into_option()
+    }
+
+    #[inline]
+    pub fn district(&self, plot: PlotId) -> Option<DistrictId> {
+        self.district[plot.index()].into_option()
+    }
+
+    #[inline]
+    pub fn improvement(&self, plot: PlotId) -> Option<ImprovementKind> {
+        let k = self.improvement[plot.index()];
+        k.is_some().then_some(k)
+    }
+
+    #[inline]
+    pub fn is_improvement_pillaged(&self, plot: PlotId) -> bool {
+        self.improvement_pillaged.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn wonder(&self, plot: PlotId) -> Option<WonderKind> {
+        let k = self.wonder[plot.index()];
+        k.is_some().then_some(k)
+    }
+
+    #[inline]
+    pub fn route(&self, plot: PlotId) -> RouteTier {
+        self.route[plot.index()]
+    }
+
+    #[inline]
+    pub fn has_river_edge(&self, plot: PlotId, dir: Direction) -> bool {
+        (self.river_mask[plot.index()] & dir.bit()) != 0
+    }
+
+    #[inline]
+    pub fn has_any_river(&self, plot: PlotId) -> bool {
+        self.river_mask[plot.index()] != 0
+    }
+
+    #[inline]
+    pub fn crosses_river(&self, from: PlotId, to: PlotId) -> bool {
+        self.geometry
+            .direction_between(from, to)
+            .is_some_and(|dir| self.has_river_edge(from, dir))
+    }
+
+    #[inline]
+    pub fn has_cliff_edge(&self, plot: PlotId, dir: Direction) -> bool {
+        (self.cliff_mask[plot.index()] & dir.bit()) != 0
+    }
+
+    #[inline]
+    pub fn crosses_cliff(&self, from: PlotId, to: PlotId) -> bool {
+        self.geometry
+            .direction_between(from, to)
+            .is_some_and(|dir| self.has_cliff_edge(from, dir))
+    }
+
+    #[inline]
+    pub fn continent(&self, plot: PlotId) -> u8 {
+        self.continent[plot.index()]
+    }
+
+    #[inline]
+    pub fn has_fresh_water(&self, plot: PlotId) -> bool {
+        self.fresh_water.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn has_camp(&self, plot: PlotId) -> bool {
+        self.camps.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn has_village(&self, plot: PlotId) -> bool {
+        self.villages.contains(plot.index())
+    }
+
+    #[inline]
+    pub fn is_coastal_land(&self, plot: PlotId) -> bool {
+        if self.terrain(plot).is_water() {
+            return false;
+        }
+        self.geometry
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|n| self.terrain(n) == Terrain::Coast)
+    }
+
+    #[inline]
+    pub fn is_passable_land(&self, plot: PlotId) -> bool {
+        self.terrain(plot).is_passable_land() && self.feature(plot) != Feature::Ice
+    }
+
+    #[inline]
+    pub fn is_navigable_water(&self, plot: PlotId) -> bool {
+        self.terrain(plot).is_water() && self.feature(plot) != Feature::Ice
+    }
+
+    /// Recomputes `fresh_water` across the board from rivers, oases, and inland lakes.
+    pub fn recompute_fresh_water(&mut self) {
+        self.fresh_water.clear();
+        for i in 0..self.plot_count() {
+            let p = PlotId::from_index(i);
+            if self.terrain[i].is_water() {
+                continue;
+            }
+            if self.river_mask[i] != 0 || self.feature[i] == Feature::Oasis {
+                self.fresh_water.insert(i);
+                continue;
+            }
+            // Adjacent to Oasis also grants fresh water.
+            let adj_oasis = self
+                .geometry
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| self.feature[n.index()] == Feature::Oasis);
+            if adj_oasis {
+                self.fresh_water.insert(i);
+            }
+        }
+    }
+}

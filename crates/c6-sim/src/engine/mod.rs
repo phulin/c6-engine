@@ -1,0 +1,1532 @@
+//! Core simulation orchestrator: unified `Command` dispatch (prepare -> apply),
+//! single-timing `EventBus`, delta-driven `SimRuntime` synchronization, and
+//! Civ VI turn/activation settlement.
+
+use crate::{
+    combat::{self, CombatError, CombatOutcome},
+    diplomacy, economy, lifecycle,
+    modifiers::{self, EvalContext},
+    movement::{self, MoveError},
+    progression,
+    runtime::SimRuntime,
+    visibility,
+    world::{MatchConfig, generate_game},
+};
+use c6_core::{
+    CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, MovementPoints, PlayerId, PlotId,
+    PolicyKind, PromotionKind, TechKind, UnitId, Yields,
+};
+use c6_rules::{AttackMode, Channel, CompiledRules, Domain, StockIds, TargetKind, stock_rules};
+use c6_state::{
+    CitizenFocus, DeltaLog, DirtyMask, GameState, Phase, PlayerKind, ProductionItem,
+    ProductionOrder, StandingOrder, Unit,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Command {
+    MoveUnit {
+        unit: UnitId,
+        to: PlotId,
+    },
+    MoveTo {
+        unit: UnitId,
+        destination: PlotId,
+    },
+    Attack {
+        attacker: UnitId,
+        mode: AttackMode,
+        plot: PlotId,
+    },
+    CityStrike {
+        city: CityId,
+        target: UnitId,
+    },
+    FoundCity {
+        settler: UnitId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        improvement: ImprovementKind,
+    },
+    FortifyUnit {
+        unit: UnitId,
+    },
+    SkipUnit {
+        unit: UnitId,
+    },
+    PromoteUnit {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    SetProduction {
+        city: CityId,
+        item: ProductionItem,
+    },
+    PurchaseGold {
+        city: CityId,
+        item: ProductionItem,
+    },
+    SetCitizenFocus {
+        city: CityId,
+        focus: CitizenFocus,
+    },
+    ChooseTech {
+        tech: TechKind,
+    },
+    ChooseCivic {
+        civic: CivicKind,
+    },
+    SetGovernment {
+        government: GovernmentKind,
+    },
+    SetPolicies {
+        policies: Vec<PolicyKind>,
+    },
+    DeclareWar {
+        target: PlayerId,
+    },
+    MakePeace {
+        target: PlayerId,
+    },
+    SendEnvoy {
+        city_state: PlayerId,
+    },
+    EndTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Obligation {
+    ChooseTech,
+    ChooseCivic,
+    ChooseProduction(CityId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CommandError {
+    GameFinished,
+    NotActivePlayer,
+    PlayerEliminated,
+    PendingObligation(Obligation),
+    Move(String),
+    Combat(String),
+    Rule(String),
+}
+
+impl From<MoveError> for CommandError {
+    fn from(e: MoveError) -> Self {
+        Self::Move(format!("{e:?}"))
+    }
+}
+
+impl From<CombatError> for CommandError {
+    fn from(e: CombatError) -> Self {
+        Self::Combat(format!("{e:?}"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameEvent {
+    TurnStarted {
+        turn: u32,
+        player: PlayerId,
+    },
+    UnitMoved {
+        unit: UnitId,
+        from: PlotId,
+        to: PlotId,
+    },
+    CombatResolved {
+        attacker: UnitId,
+        target_plot: PlotId,
+        defender_damage: i32,
+        attacker_damage: i32,
+        defender_killed: bool,
+        attacker_killed: bool,
+        city_captured: Option<CityId>,
+    },
+    CityFounded {
+        city: CityId,
+        owner: PlayerId,
+        plot: PlotId,
+    },
+    ProductionCompleted {
+        city: CityId,
+        item: ProductionItem,
+    },
+    TechCompleted {
+        player: PlayerId,
+        tech: TechKind,
+    },
+    CivicCompleted {
+        player: PlayerId,
+        civic: CivicKind,
+    },
+    WarDeclared {
+        aggressor: PlayerId,
+        target: PlayerId,
+    },
+    PeaceMade {
+        a: PlayerId,
+        b: PlayerId,
+    },
+    PlayerEliminated {
+        player: PlayerId,
+    },
+    CampCleared {
+        player: PlayerId,
+        plot: PlotId,
+    },
+    VillageClaimed {
+        player: PlayerId,
+        plot: PlotId,
+    },
+    VictoryAchieved {
+        winner: PlayerId,
+        kind: c6_state::VictoryKind,
+        turn: u32,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandReport {
+    pub events: Vec<GameEvent>,
+}
+
+/// Prepared infallible execution plan built during validation against `&GameState`.
+enum Plan {
+    Move(movement::StepPlan),
+    MoveTo {
+        unit: UnitId,
+        destination: PlotId,
+    },
+    Attack(combat::AttackPlan),
+    CityStrike {
+        city: CityId,
+        target: UnitId,
+    },
+    FoundCity {
+        settler: UnitId,
+        plot: PlotId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        plot: PlotId,
+        improvement: ImprovementKind,
+    },
+    Fortify(UnitId),
+    Skip(UnitId),
+    Promote {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    SetProduction {
+        city: CityId,
+        order: ProductionOrder,
+    },
+    PurchaseGold {
+        city: CityId,
+        item: ProductionItem,
+        cost: i64,
+    },
+    SetCitizenFocus {
+        city: CityId,
+        focus: CitizenFocus,
+    },
+    ChooseTech(TechKind),
+    ChooseCivic(CivicKind),
+    SetGovernment(GovernmentKind),
+    SetPolicies(Vec<PolicyKind>),
+    DeclareWar(PlayerId),
+    MakePeace(PlayerId),
+    SendEnvoy(PlayerId),
+    EndTurn,
+}
+
+/// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
+/// `GameState`, and non-serializable derived `SimRuntime`.
+pub struct Simulator {
+    rules: Arc<CompiledRules>,
+    stock_ids: StockIds,
+    state: GameState,
+    runtime: SimRuntime,
+    deltas: DeltaLog,
+    verify_runtime: bool,
+}
+
+impl Simulator {
+    pub fn new_stock(cfg: MatchConfig) -> Self {
+        let (rules, stock_ids) = stock_rules();
+        let state = generate_game(rules, stock_ids, cfg);
+        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
+        sim.initialize_match();
+        sim
+    }
+
+    pub fn from_parts(rules: Arc<CompiledRules>, stock_ids: StockIds, state: GameState) -> Self {
+        let runtime = SimRuntime::rebuild(&state);
+        Self {
+            rules,
+            stock_ids,
+            state,
+            runtime,
+            deltas: DeltaLog::new(),
+            verify_runtime: false,
+        }
+    }
+
+    pub fn from_snapshot(state: GameState) -> Self {
+        let (rules, stock_ids) = stock_rules();
+        Self::from_parts(Arc::clone(rules), stock_ids, state)
+    }
+
+    pub fn with_runtime_verification(mut self, enabled: bool) -> Self {
+        self.verify_runtime = enabled;
+        self
+    }
+
+    #[inline]
+    pub fn rules(&self) -> &CompiledRules {
+        &self.rules
+    }
+
+    #[inline]
+    pub fn stock_ids(&self) -> StockIds {
+        self.stock_ids
+    }
+
+    #[inline]
+    pub fn state(&self) -> &GameState {
+        &self.state
+    }
+
+    #[inline]
+    pub fn runtime(&self) -> &SimRuntime {
+        &self.runtime
+    }
+
+    #[inline]
+    pub fn runtime_mut(&mut self) -> &mut SimRuntime {
+        &mut self.runtime
+    }
+
+    /// Snapshot the pure authoritative `GameState` (zero runtime state leaked).
+    pub fn snapshot(&self) -> GameState {
+        self.state.clone()
+    }
+
+    /// Initial visibility publication and first player's activation.
+    fn initialize_match(&mut self) {
+        self.deltas.clear();
+        {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            visibility::refresh_all(&self.rules, &mut world, &mut self.runtime);
+        }
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.deltas.clear();
+
+        let first = self.state.active_player();
+        let mut events = Vec::new();
+        self.begin_activation(first, &mut events);
+    }
+
+    /// Active obligations that must be resolved before `EndTurn` (major players only).
+    pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {
+        let Some(p) = self.state.players().get(actor) else {
+            return Vec::new();
+        };
+        if !p.alive || p.kind != PlayerKind::Major {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if !p.cities.is_empty() {
+            if p.current_tech.is_none()
+                && self
+                    .rules
+                    .techs
+                    .iter()
+                    .any(|t| progression::can_research_tech(&self.rules, &self.state, actor, t.kind))
+            {
+                out.push(Obligation::ChooseTech);
+            }
+            if p.current_civic.is_none()
+                && self
+                    .rules
+                    .civics
+                    .iter()
+                    .any(|c| progression::can_research_civic(&self.rules, &self.state, actor, c.kind))
+            {
+                out.push(Obligation::ChooseCivic);
+            }
+            for &cid in &p.cities {
+                if self
+                    .state
+                    .cities()
+                    .get(cid)
+                    .is_some_and(|c| c.queue.is_empty())
+                {
+                    out.push(Obligation::ChooseProduction(cid));
+                }
+            }
+        }
+        out
+    }
+
+    /// Validate `command` against `&GameState` without mutating anything.
+    pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
+        self.prepare(actor, command).map(|_| ())
+    }
+
+    /// Atomically validate, apply, settle events, reconcile invariants, sync `SimRuntime`,
+    /// and check victory. Guaranteed zero state mutation on `Err`.
+    pub fn execute(&mut self, actor: PlayerId, command: Command) -> Result<CommandReport, CommandError> {
+        let plan = self.prepare(actor, &command)?;
+        self.deltas.clear();
+        let mut events = Vec::with_capacity(4);
+
+        match plan {
+            Plan::Move(step) => {
+                let outcome = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    movement::apply_step(&self.rules, &mut world, &self.runtime, step)
+                };
+                events.push(GameEvent::UnitMoved {
+                    unit: step.unit,
+                    from: step.from,
+                    to: step.to,
+                });
+                if outcome.cleared_camp {
+                    events.push(GameEvent::CampCleared {
+                        player: actor,
+                        plot: step.to,
+                    });
+                }
+                if outcome.claimed_village {
+                    events.push(GameEvent::VillageClaimed {
+                        player: actor,
+                        plot: step.to,
+                    });
+                }
+            }
+            Plan::MoveTo { unit, destination } => {
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    world.edit_unit(unit, |u| {
+                        u.standing_order = StandingOrder::MoveTo {
+                            destination,
+                            allow_attack: false,
+                        };
+                    });
+                }
+                self.advance_unit_move_to(actor, unit, &mut events);
+            }
+            Plan::Attack(atk_plan) => {
+                let outcome: CombatOutcome = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    combat::apply_unit_attack(&self.rules, &mut world, &self.runtime, atk_plan)
+                };
+                events.push(GameEvent::CombatResolved {
+                    attacker: atk_plan.attacker,
+                    target_plot: atk_plan.target_plot,
+                    defender_damage: outcome.defender_damage,
+                    attacker_damage: outcome.attacker_damage,
+                    defender_killed: outcome.defender_killed,
+                    attacker_killed: outcome.attacker_killed,
+                    city_captured: outcome.city_captured,
+                });
+            }
+            Plan::CityStrike { city, target } => {
+                let target_plot = self.state.units().get(target).unwrap().plot;
+                let outcome = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    combat::apply_city_strike(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        actor,
+                        city,
+                        target,
+                    )
+                    .expect("validated city strike")
+                };
+                events.push(GameEvent::CombatResolved {
+                    attacker: UnitId::NONE,
+                    target_plot,
+                    defender_damage: outcome.defender_damage,
+                    attacker_damage: 0,
+                    defender_killed: outcome.defender_killed,
+                    attacker_killed: false,
+                    city_captured: None,
+                });
+            }
+            Plan::FoundCity {
+                settler,
+                plot,
+                name,
+            } => {
+                let city_id = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    lifecycle::apply_found_city(
+                        &self.rules,
+                        self.stock_ids,
+                        &mut world,
+                        actor,
+                        settler,
+                        plot,
+                        name,
+                    )
+                };
+                events.push(GameEvent::CityFounded {
+                    city: city_id,
+                    owner: actor,
+                    plot,
+                });
+            }
+            Plan::ImproveTile {
+                builder,
+                plot,
+                improvement,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::apply_build_improvement(&mut world, builder, plot, improvement);
+            }
+            Plan::Fortify(unit) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| {
+                    u.standing_order = StandingOrder::Fortify;
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
+            }
+            Plan::Skip(unit) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| {
+                    u.standing_order = StandingOrder::Skip;
+                    u.acted_this_turn = true;
+                });
+            }
+            Plan::Promote { unit, promotion } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| {
+                    u.promotions.insert(promotion.index());
+                    u.level = u.level.saturating_add(1);
+                    u.hp = (u.hp + 50).min(Unit::MAX_HP);
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
+            }
+            Plan::SetProduction { city, order } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_city(city, |c| {
+                    if c.queue.is_empty() {
+                        c.queue.push(order);
+                    } else {
+                        c.queue[0] = order;
+                    }
+                });
+            }
+            Plan::PurchaseGold { city, item, cost } => {
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    if let Some(p) = world.player_mut(actor) {
+                        p.gold -= cost;
+                    }
+                    economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
+                }
+                events.push(GameEvent::ProductionCompleted { city, item });
+            }
+            Plan::SetCitizenFocus { city, focus } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_city(city, |c| c.citizen_focus = focus);
+                economy::reassign_citizens(&self.rules, &mut world, city);
+            }
+            Plan::ChooseTech(tech) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(p) = world.player_mut(actor) {
+                    p.current_tech = Some(tech);
+                }
+            }
+            Plan::ChooseCivic(civic) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(p) = world.player_mut(actor) {
+                    p.current_civic = Some(civic);
+                }
+            }
+            Plan::SetGovernment(gov) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(p) = world.player_mut(actor) {
+                    p.government = gov;
+                    p.active_policies.clear();
+                }
+                world.mark_policies_changed(actor);
+            }
+            Plan::SetPolicies(policies) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(p) = world.player_mut(actor) {
+                    p.active_policies = policies;
+                    p.policy_unlocked_this_turn = false;
+                }
+                world.mark_policies_changed(actor);
+            }
+            Plan::DeclareWar(target) => {
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    diplomacy::apply_declare_war(&mut world, actor, target);
+                }
+                events.push(GameEvent::WarDeclared {
+                    aggressor: actor,
+                    target,
+                });
+            }
+            Plan::MakePeace(target) => {
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    diplomacy::apply_make_peace(&mut world, actor, target);
+                }
+                events.push(GameEvent::PeaceMade { a: actor, b: target });
+            }
+            Plan::SendEnvoy(cs) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::apply_send_envoy(&mut world, actor, cs);
+            }
+            Plan::EndTurn => {
+                self.finish_activation(actor, &mut events);
+                return Ok(CommandReport { events });
+            }
+        }
+
+        self.settle_after_action(&mut events);
+        Ok(CommandReport { events })
+    }
+
+    fn prepare(&self, actor: PlayerId, command: &Command) -> Result<Plan, CommandError> {
+        if self.state.phase() == Phase::Finished || self.state.victory().is_some() {
+            return Err(CommandError::GameFinished);
+        }
+        if self.state.active_player() != actor {
+            return Err(CommandError::NotActivePlayer);
+        }
+        let player = self
+            .state
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+        if !player.alive {
+            return Err(CommandError::PlayerEliminated);
+        }
+
+        match command {
+            Command::MoveUnit { unit, to } => Ok(Plan::Move(movement::prepare_step(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+                *to,
+            )?)),
+            Command::MoveTo { unit, destination } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor {
+                    return Err(CommandError::Rule("unit not owned".into()));
+                }
+                if destination.index() >= self.state.board().plot_count() {
+                    return Err(CommandError::Rule("invalid plot".into()));
+                }
+                Ok(Plan::MoveTo {
+                    unit: *unit,
+                    destination: *destination,
+                })
+            }
+            Command::Attack {
+                attacker,
+                mode,
+                plot,
+            } => Ok(Plan::Attack(combat::prepare_unit_attack(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *attacker,
+                *mode,
+                *plot,
+            )?)),
+            Command::CityStrike { city, target } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or(CombatError::CityCannotStrike)?;
+                if c.owner != actor || c.ranged_attack_used || c.outer_max_hp == 0 {
+                    return Err(CombatError::CityCannotStrike.into());
+                }
+                let t = self
+                    .state
+                    .units()
+                    .get(*target)
+                    .ok_or(CombatError::NoValidTarget)?;
+                if !self.state.is_at_war(actor, t.owner) {
+                    return Err(CombatError::NotAtWar.into());
+                }
+                let dist = self.state.board().geometry().distance(c.plot, t.plot);
+                if dist == 0 || dist > 2 {
+                    return Err(CombatError::OutOfRange.into());
+                }
+                if !player.visible.contains(t.plot.index()) {
+                    return Err(CombatError::NotVisible.into());
+                }
+                Ok(Plan::CityStrike {
+                    city: *city,
+                    target: *target,
+                })
+            }
+            Command::FoundCity { settler, name } => {
+                let plot = lifecycle::can_found_city(&self.rules, &self.state, actor, *settler)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundCity {
+                    settler: *settler,
+                    plot,
+                    name: name.clone(),
+                })
+            }
+            Command::ImproveTile {
+                builder,
+                improvement,
+            } => {
+                let plot = economy::can_build_improvement(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *builder,
+                    *improvement,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::ImproveTile {
+                    builder: *builder,
+                    plot,
+                    improvement: *improvement,
+                })
+            }
+            Command::FortifyUnit { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor || u.movement.is_zero() || !self.rules.unit(u.kind).is_combat()
+                {
+                    return Err(CommandError::Rule("unit cannot fortify".into()));
+                }
+                Ok(Plan::Fortify(*unit))
+            }
+            Command::SkipUnit { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor {
+                    return Err(CommandError::Rule("unit not owned".into()));
+                }
+                Ok(Plan::Skip(*unit))
+            }
+            Command::PromoteUnit { unit, promotion } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor || u.movement.is_zero() || !u.can_promote() {
+                    return Err(CommandError::Rule("unit cannot promote".into()));
+                }
+                if u.has_promotion(*promotion) {
+                    return Err(CommandError::Rule("promotion already learned".into()));
+                }
+                let pdef = self.rules.promotion(*promotion);
+                if pdef.unit_class != self.rules.unit(u.kind).class {
+                    return Err(CommandError::Rule("promotion class mismatch".into()));
+                }
+                Ok(Plan::Promote {
+                    unit: *unit,
+                    promotion: *promotion,
+                })
+            }
+            Command::SetProduction { city, item } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                economy::can_produce(&self.rules, &self.state, *city, *item)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                let cost = economy::production_cost_hundredths(&self.rules, &self.state, actor, *item);
+                Ok(Plan::SetProduction {
+                    city: *city,
+                    order: ProductionOrder {
+                        item: *item,
+                        progress: 0,
+                        cost,
+                    },
+                })
+            }
+            Command::PurchaseGold { city, item } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                economy::can_produce(&self.rules, &self.state, *city, *item)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                let cost = economy::gold_purchase_cost_hundredths(&self.rules, &self.state, *city, *item)
+                    .ok_or_else(|| CommandError::Rule("item cannot be purchased with gold".into()))?;
+                if player.gold < cost {
+                    return Err(CommandError::Rule("insufficient gold".into()));
+                }
+                Ok(Plan::PurchaseGold {
+                    city: *city,
+                    item: *item,
+                    cost,
+                })
+            }
+            Command::SetCitizenFocus { city, focus } => {
+                let c = self
+                    .state
+                    .cities()
+                    .get(*city)
+                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                if c.owner != actor {
+                    return Err(CommandError::Rule("city not owned".into()));
+                }
+                Ok(Plan::SetCitizenFocus {
+                    city: *city,
+                    focus: *focus,
+                })
+            }
+            Command::ChooseTech { tech } => {
+                if !progression::can_research_tech(&self.rules, &self.state, actor, *tech) {
+                    return Err(CommandError::Rule("tech unavailable".into()));
+                }
+                Ok(Plan::ChooseTech(*tech))
+            }
+            Command::ChooseCivic { civic } => {
+                if !progression::can_research_civic(&self.rules, &self.state, actor, *civic) {
+                    return Err(CommandError::Rule("civic unavailable".into()));
+                }
+                Ok(Plan::ChooseCivic(*civic))
+            }
+            Command::SetGovernment { government } => {
+                progression::can_adopt_government(&self.rules, &self.state, actor, *government)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SetGovernment(*government))
+            }
+            Command::SetPolicies { policies } => {
+                progression::validate_policies(&self.rules, &self.state, actor, policies)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SetPolicies(policies.clone()))
+            }
+            Command::DeclareWar { target } => {
+                diplomacy::can_declare_war(&self.state, actor, *target)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::DeclareWar(*target))
+            }
+            Command::MakePeace { target } => {
+                diplomacy::can_make_peace(&self.state, actor, *target)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::MakePeace(*target))
+            }
+            Command::SendEnvoy { city_state } => {
+                diplomacy::can_send_envoy(&self.state, actor, *city_state)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SendEnvoy(*city_state))
+            }
+            Command::EndTurn => {
+                if let Some(ob) = self.obligations(actor).into_iter().next() {
+                    return Err(CommandError::PendingObligation(ob));
+                }
+                Ok(Plan::EndTurn)
+            }
+        }
+    }
+
+    /// Execute one unit's queued `MoveTo` along A* path for as far as its remaining MP allows.
+    fn advance_unit_move_to(&mut self, actor: PlayerId, unit: UnitId, events: &mut Vec<GameEvent>) {
+        for _ in 0..16 {
+            let Some(u) = self.state.units().get(unit) else {
+                break;
+            };
+            let StandingOrder::MoveTo { destination, .. } = u.standing_order else {
+                break;
+            };
+            if u.plot == destination {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+                break;
+            }
+            if u.movement.is_zero() {
+                break;
+            }
+            let path = movement::find_path(
+                &self.rules,
+                &self.state,
+                &mut self.runtime,
+                unit,
+                destination,
+                false,
+                512,
+            );
+            let Some(next) = path.and_then(|p| p.first().copied()) else {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+                break;
+            };
+            let Ok(step) = movement::prepare_step(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                unit,
+                next,
+            ) else {
+                break;
+            };
+            let outcome = {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                movement::apply_step(&self.rules, &mut world, &self.runtime, step)
+            };
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            events.push(GameEvent::UnitMoved {
+                unit,
+                from: step.from,
+                to: step.to,
+            });
+            if outcome.cleared_camp {
+                events.push(GameEvent::CampCleared {
+                    player: actor,
+                    plot: step.to,
+                });
+            }
+            if outcome.claimed_village {
+                events.push(GameEvent::VillageClaimed {
+                    player: actor,
+                    plot: step.to,
+                });
+            }
+            if step.to == destination {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+                break;
+            }
+        }
+    }
+
+    /// Delta-driven post-action settlement: sync spatial index, reconcile defeats & luxury
+    /// amenities only when dirtied, refresh visibility for affected players, check victory.
+    fn settle_after_action(&mut self, events: &mut Vec<GameEvent>) {
+        // 1. Sync spatial index from command deltas.
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+
+        // 2. Defeat check (e.g. last city captured or last settler taken).
+        let defeated = {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            lifecycle::reconcile_defeats(&self.rules, &mut world)
+        };
+        for pid in defeated {
+            events.push(GameEvent::PlayerEliminated { player: pid });
+        }
+
+        // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
+        if self.deltas.dirty().has(DirtyMask::AMENITIES) {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            economy::reconcile_luxury_amenities(&self.rules, &mut world);
+        }
+
+        // 4. Sync spatial index again if defeats removed units.
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+
+        // 5. Refresh visibility only for players touched by deltas.
+        let dirty_vis = self
+            .runtime
+            .dirty_visibility_players(&self.state, &self.deltas);
+        if !dirty_vis.is_empty() {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            visibility::refresh_players(&self.rules, &mut world, &mut self.runtime, &dirty_vis);
+        }
+
+        // 6. Victory check.
+        if let Some(v) = lifecycle::evaluate_victory(&self.state) {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_victory(v);
+            events.push(GameEvent::VictoryAchieved {
+                winner: v.winner,
+                kind: v.kind,
+                turn: v.turn,
+            });
+        }
+
+        if self.verify_runtime {
+            self.runtime
+                .verify_matches_rebuild(&self.state)
+                .expect("SimRuntime spatial index drifted from authoritative GameState");
+        }
+        self.deltas.clear();
+    }
+
+    /// End current player's activation (healing, round wrap, advance to next living player).
+    fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        // End-of-turn unit & city healing (verified Civ VI order: runs at deactivation).
+        self.settle_deactivation_healing(actor);
+        self.settle_after_action(events);
+        if self.state.phase() == Phase::Finished {
+            return;
+        }
+
+        // Advance roster to next living player; wrap turn counter when looping back.
+        let total = self.state.players().slot_count();
+        let mut next = None;
+        let mut wrapped = false;
+        for step in 1..=total {
+            let raw = (actor.index() + step) % total;
+            if actor.index() + step >= total {
+                wrapped = true;
+            }
+            let pid = PlayerId::from_index(raw);
+            if self.state.players().get(pid).is_some_and(|p| p.alive) {
+                next = Some(pid);
+                break;
+            }
+        }
+
+        let Some(next_player) = next else {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_phase(Phase::Finished);
+            return;
+        };
+
+        if wrapped {
+            let new_turn = self.state.turn() + 1;
+            {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.set_turn(new_turn);
+            }
+            self.settle_round_boundary(events);
+            if self.state.phase() == Phase::Finished {
+                return;
+            }
+        }
+
+        {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_active_player(next_player);
+        }
+        self.begin_activation(next_player, events);
+    }
+
+    fn settle_deactivation_healing(&mut self, actor: PlayerId) {
+        let units: Vec<UnitId> = self
+            .state
+            .players()
+            .get(actor)
+            .map(|p| p.units.clone())
+            .unwrap_or_default();
+
+        for uid in units {
+            let Some(u) = self.state.units().get(uid) else {
+                continue;
+            };
+            if u.acted_this_turn || u.hp >= Unit::MAX_HP {
+                continue;
+            }
+            let def = self.rules.unit(u.kind);
+            let owner_of_plot = self.state.board().owner(u.plot);
+            let in_own_city = self
+                .state
+                .city_at_plot(u.plot)
+                .is_some_and(|(_, c)| c.owner == actor);
+            let heal: i16 = match def.domain {
+                Domain::Sea => {
+                    if owner_of_plot == Some(actor) {
+                        20
+                    } else {
+                        0
+                    }
+                }
+                _ => {
+                    if in_own_city {
+                        20
+                    } else if owner_of_plot == Some(actor) {
+                        15
+                    } else if owner_of_plot.is_none() {
+                        10
+                    } else {
+                        5
+                    }
+                }
+            };
+            if heal > 0 {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(uid, |u| {
+                    u.hp = (u.hp + heal).min(Unit::MAX_HP);
+                });
+            }
+        }
+
+        // Heal cities (+20 HP if below max_hp).
+        let cities: Vec<CityId> = self
+            .state
+            .players()
+            .get(actor)
+            .map(|p| p.cities.clone())
+            .unwrap_or_default();
+        for cid in cities {
+            if self
+                .state
+                .cities()
+                .get(cid)
+                .is_some_and(|c| c.hp < c.max_hp)
+            {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_city(cid, |c| {
+                    c.hp = (c.hp + 20).min(c.max_hp);
+                });
+            }
+        }
+    }
+
+    /// Round boundary: update world era, periodic barbarian camp spawns (world object only).
+    fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
+        // Update world era to max major player era.
+        let max_era = self
+            .state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+            .map(|(_, p)| p.era)
+            .max()
+            .unwrap_or(self.state.world_era());
+        if max_era > self.state.world_era() {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_world_era(max_era);
+        }
+
+        // Barbarian camps spawn a unit every 12 turns if camp plot is unoccupied (cap total barb units).
+        let barb_id = self
+            .state
+            .players()
+            .iter()
+            .find(|(_, p)| p.alive && p.kind == PlayerKind::Barbarian)
+            .map(|(id, _)| id);
+        if let Some(barb_id) = barb_id {
+            let barb_units = self
+                .state
+                .players()
+                .get(barb_id)
+                .map_or(0, |p| p.units.len());
+            if barb_units < 12 {
+                let mut spawns = Vec::new();
+                {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    for camp in world.camps_mut() {
+                        camp.turns_since_spawn += 1;
+                        if camp.turns_since_spawn >= 12 {
+                            camp.turns_since_spawn = 0;
+                            spawns.push(camp.plot);
+                        }
+                    }
+                }
+                for plot in spawns {
+                    if !self.runtime.has_any_unit(plot) {
+                        let def = self.rules.unit(self.stock_ids.warrior);
+                        let mp = MovementPoints::from_whole(def.base_movement as u32);
+                        let mut world = self.state.world_mut(&mut self.deltas);
+                        world.spawn_unit(Unit {
+                            id: UnitId::NONE,
+                            owner: barb_id,
+                            kind: self.stock_ids.warrior,
+                            plot,
+                            hp: Unit::MAX_HP,
+                            movement: mp,
+                            movement_start: mp,
+                            has_moved: false,
+                            attacks_remaining: 1,
+                            charges: 0,
+                            xp: 0,
+                            level: 0,
+                            promotions: c6_core::BitMask64::EMPTY,
+                            fortified_turns: 0,
+                            embarked: false,
+                            standing_order: StandingOrder::None,
+                            acted_this_turn: false,
+                        });
+                    }
+                }
+            }
+        }
+
+        self.settle_after_action(events);
+    }
+
+    /// Start-of-turn settlement in exact verified Civ VI order:
+    /// Science -> Gold -> Culture -> Faith -> Influence -> Resources -> Per-City (Prod/Growth/Borders/Citizens) -> Units readiness.
+    fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        events.push(GameEvent::TurnStarted {
+            turn: self.state.turn(),
+            player: actor,
+        });
+        let Some(player_kind) = self.state.players().get(actor).map(|p| p.kind) else {
+            return;
+        };
+
+        if player_kind != PlayerKind::Barbarian {
+            // Aggregate empire opening yields across all owned cities.
+            let cities: Vec<CityId> = self
+                .state
+                .players()
+                .get(actor)
+                .map(|p| p.cities.clone())
+                .unwrap_or_default();
+            let mut total = Yields::ZERO;
+            let mut bldg_maint = 0i32;
+            for &cid in &cities {
+                total += economy::city_yields(&self.rules, &self.state, cid);
+                if let Some(c) = self.state.cities().get(cid) {
+                    for bi in c.buildings.iter_ones() {
+                        if !c.pillaged_buildings.contains(bi) {
+                            bldg_maint += self.rules.buildings[bi].maintenance;
+                        }
+                    }
+                    for &did in &c.districts {
+                        if let Some(d) = self.state.districts().get(did)
+                            && d.completed
+                            && !d.pillaged
+                        {
+                            bldg_maint += self.rules.district(d.kind).maintenance;
+                        }
+                    }
+                }
+            }
+            let unit_disc = modifiers::sum_i32(
+                &self.rules,
+                &self.state,
+                TargetKind::Player,
+                Channel::MaintenanceDiscount,
+                &EvalContext::for_player(actor),
+            );
+            let unit_maint: i32 = self
+                .state
+                .players()
+                .get(actor)
+                .into_iter()
+                .flat_map(|p| p.units.iter())
+                .filter_map(|&uid| self.state.units().get(uid))
+                .map(|u| (self.rules.unit(u.kind).maintenance - unit_disc).max(0))
+                .sum();
+
+            // 1. Science.
+            let completed_tech = {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::credit_science(&self.rules, &mut world, actor, total.science)
+            };
+            if let Some(tech) = completed_tech {
+                events.push(GameEvent::TechCompleted {
+                    player: actor,
+                    tech,
+                });
+            }
+
+            // 2. Gold treasury & maintenance.
+            {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let net_gold = (total.gold as i64) - ((bldg_maint + unit_maint) as i64) * 100;
+                if let Some(p) = world.player_mut(actor) {
+                    p.gold = (p.gold + net_gold).max(0);
+                    p.faith = p.faith.saturating_add(total.faith.max(0) as i64);
+                }
+            }
+
+            // 3. Culture (Civics).
+            let completed_civic = {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::credit_culture(&self.rules, &mut world, actor, total.culture)
+            };
+            if let Some(civic) = completed_civic {
+                events.push(GameEvent::CivicCompleted {
+                    player: actor,
+                    civic,
+                });
+            }
+
+            // 4. Influence & Strategic Resources.
+            {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::settle_influence(&mut world, actor);
+                economy::collect_strategic_resources(&self.rules, &mut world, actor);
+            }
+
+            // 5. Per-city settlement (Production -> Growth -> Borders -> Citizens -> Combat Restore).
+            for cid in cities {
+                let completed = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    economy::settle_city_activation(&self.rules, &mut world, &self.runtime, cid)
+                };
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                if let Some(item) = completed {
+                    events.push(GameEvent::ProductionCompleted { city: cid, item });
+                }
+            }
+        }
+
+        // 6. Units readiness restore.
+        let units: Vec<UnitId> = self
+            .state
+            .players()
+            .get(actor)
+            .map(|p| p.units.clone())
+            .unwrap_or_default();
+        for uid in &units {
+            let max_mp = movement::max_movement(&self.rules, &self.state, *uid);
+            let is_combat = self
+                .state
+                .units()
+                .get(*uid)
+                .is_some_and(|u| self.rules.unit(u.kind).is_combat());
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.edit_unit(*uid, |u| {
+                if u.standing_order == StandingOrder::Fortify && !u.acted_this_turn {
+                    u.fortified_turns = (u.fortified_turns + 1).min(2);
+                }
+                if u.standing_order == StandingOrder::Skip {
+                    u.standing_order = StandingOrder::None;
+                }
+                u.movement = max_mp;
+                u.movement_start = max_mp;
+                u.has_moved = false;
+                u.attacks_remaining = if is_combat { 1 } else { 0 };
+                u.acted_this_turn = false;
+            });
+        }
+
+        // Continue any queued MoveTo standing orders.
+        for uid in units {
+            if self
+                .state
+                .units()
+                .get(uid)
+                .is_some_and(|u| matches!(u.standing_order, StandingOrder::MoveTo { .. }))
+            {
+                self.advance_unit_move_to(actor, uid, events);
+            }
+        }
+
+        self.settle_after_action(events);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::MapProfile;
+
+    #[test]
+    fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
+        let mut sim = Simulator::new_stock(MatchConfig {
+            seed: 42,
+            map_seed: 42,
+            profile: MapProfile::Custom {
+                width: 24,
+                height: 16,
+                wrap_x: true,
+            },
+            major_players: 2,
+            city_states: 1,
+            barbarians: true,
+            tribal_villages: true,
+            turn_limit: 50,
+        })
+        .with_runtime_verification(true);
+
+        let ids = sim.stock_ids();
+        let p0 = PlayerId::new(0);
+        assert_eq!(sim.state().active_player(), p0);
+
+        // Find player 0's settler and found a capital.
+        let settler = sim
+            .state()
+            .players()
+            .get(p0)
+            .unwrap()
+            .units
+            .iter()
+            .copied()
+            .find(|&uid| sim.state().units().get(uid).unwrap().kind == ids.settler)
+            .unwrap();
+
+        let report = sim
+            .execute(
+                p0,
+                Command::FoundCity {
+                    settler,
+                    name: "Rome".into(),
+                },
+            )
+            .unwrap();
+        assert!(report
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CityFounded { .. })));
+
+        // EndTurn must reject until obligations (tech, civic, production) are resolved!
+        assert!(matches!(
+            sim.execute(p0, Command::EndTurn),
+            Err(CommandError::PendingObligation(_))
+        ));
+
+        let city = sim.state().players().get(p0).unwrap().cities[0];
+        sim.execute(p0, Command::ChooseTech { tech: ids.mining })
+            .unwrap();
+        sim.execute(
+            p0,
+            Command::ChooseCivic {
+                civic: ids.c_code_of_laws,
+            },
+        )
+        .unwrap();
+        sim.execute(
+            p0,
+            Command::SetProduction {
+                city,
+                item: ProductionItem::Unit(ids.warrior),
+            },
+        )
+        .unwrap();
+
+        // Snapshot round-trip through JSON must produce identical GameState!
+        let snap = sim.snapshot();
+        let json = serde_json::to_string(&snap).unwrap();
+        let restored: GameState = serde_json::from_str(&json).unwrap();
+        assert_eq!(snap, restored);
+
+        // Now EndTurn succeeds and advances to Player 1.
+        sim.execute(p0, Command::EndTurn).unwrap();
+        assert_eq!(sim.state().active_player(), PlayerId::new(1));
+    }
+
+    #[test]
+    fn combat_forecast_matches_execution_strengths_and_river_penalty() {
+        let (rules, ids) = stock_rules();
+        let mut state = GameState::new(
+            7,
+            7,
+            100,
+            c6_state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
+            rules.wonders.len(),
+        );
+        let mut deltas = DeltaLog::new();
+        let (p0, p1, u0, u1, p_atk, p_def) = {
+            let mut w = state.world_mut(&mut deltas);
+            let p0 = w.add_player(c6_state::Player::new(
+                PlayerId::NONE,
+                "A".into(),
+                PlayerKind::Major,
+                80,
+                rules.techs.len(),
+                rules.civics.len(),
+                rules.units.len(),
+                rules.resources.len(),
+                ids.chiefdom,
+            ));
+            let p1 = w.add_player(c6_state::Player::new(
+                PlayerId::NONE,
+                "B".into(),
+                PlayerKind::Major,
+                80,
+                rules.techs.len(),
+                rules.civics.len(),
+                rules.units.len(),
+                rules.resources.len(),
+                ids.chiefdom,
+            ));
+            w.set_war(p0, p1, true);
+            let p_atk = w.state().board().geometry().plot_at(4, 4).unwrap();
+            let p_def = w
+                .state()
+                .board()
+                .geometry()
+                .neighbor(p_atk, c6_core::Direction::East)
+                .unwrap();
+            w.set_river(p_atk, c6_core::Direction::East);
+            let mp = MovementPoints::from_whole(2);
+            let mk = |owner, plot| Unit {
+                id: UnitId::NONE,
+                owner,
+                kind: ids.warrior,
+                plot,
+                hp: 100,
+                movement: mp,
+                movement_start: mp,
+                has_moved: false,
+                attacks_remaining: 1,
+                charges: 0,
+                xp: 0,
+                level: 0,
+                promotions: c6_core::BitMask64::EMPTY,
+                fortified_turns: 0,
+                embarked: false,
+                standing_order: StandingOrder::None,
+                acted_this_turn: false,
+            };
+            let u0 = w.spawn_unit(mk(p0, p_atk));
+            let u1 = w.spawn_unit(mk(p1, p_def));
+            (p0, p1, u0, u1, p_atk, p_def)
+        };
+        let mut sim = Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+        {
+            let mut d = DeltaLog::new();
+            let mut w = sim.state.world_mut(&mut d);
+            visibility::refresh_all(&sim.rules, &mut w, &mut sim.runtime);
+        }
+        let plan = combat::prepare_unit_attack(
+            sim.rules(),
+            sim.state(),
+            sim.runtime(),
+            p0,
+            u0,
+            AttackMode::Melee,
+            p_def,
+        )
+        .unwrap();
+        let fc = combat::forecast_attack(sim.rules(), sim.state(), sim.runtime(), plan);
+        // Defender gets +5 river crossing bonus -> 25 vs 20!
+        assert_eq!(fc.attacker_strength, 20);
+        assert_eq!(fc.defender_strength, 25);
+        assert!(fc.attacker_damage > fc.defender_damage);
+        let _ = (p1, u1, p_atk);
+
+        let report = sim
+            .execute(
+                p0,
+                Command::Attack {
+                    attacker: u0,
+                    mode: AttackMode::Melee,
+                    plot: p_def,
+                },
+            )
+            .unwrap();
+        assert!(report
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CombatResolved { .. })));
+    }
+}

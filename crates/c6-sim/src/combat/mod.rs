@@ -1,0 +1,793 @@
+//! Unified combat domain: strength evaluation, target assessment, forecasting,
+//! and resolution.
+//!
+//! Architectural guarantee: forecasts and live execution call the EXACT SAME
+//! `evaluate_unit_strength`, `evaluate_city_defense`, and `compute_damage` functions.
+
+use crate::modifiers::{self, CombatEvalFacts, EvalContext};
+use crate::runtime::SimRuntime;
+use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
+use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+
+pub const COMBAT_BASE_DAMAGE: i32 = 24;
+pub const COMBAT_MAX_EXTRA_DAMAGE: u32 = 12; // uniform 0..=11
+pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
+pub const COMBAT_POWER_SCALING: f64 = 0.04;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CombatTarget {
+    Unit(UnitId),
+    City(CityId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CombatForecast {
+    pub attacker_strength: i32,
+    pub defender_strength: i32,
+    pub defender_damage: i32,
+    pub attacker_damage: i32,
+    pub wall_damage: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CombatOutcome {
+    pub attacker_strength: i32,
+    pub defender_strength: i32,
+    pub defender_damage: i32,
+    pub attacker_damage: i32,
+    pub wall_damage: i32,
+    pub defender_killed: bool,
+    pub attacker_killed: bool,
+    pub city_captured: Option<CityId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CombatError {
+    UnknownUnit,
+    NotOwned,
+    CannotAttack,
+    UnsupportedMode,
+    OutOfRange,
+    NotVisible,
+    NoValidTarget,
+    NotAtWar,
+    CityCannotStrike,
+}
+
+/// Core Civ VI Gathering Storm combat damage formula:
+/// `floor((24 + roll) * exp(0.04 * (atk - def)) + 0.5)`, clamped to `[1, max_hp]`.
+#[inline]
+pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i32) -> i32 {
+    if attacker_str <= 0 {
+        return 1;
+    }
+    if defender_str <= 0 {
+        return max_hp;
+    }
+    let diff = (attacker_str - defender_str) as f64;
+    let raw = ((COMBAT_BASE_DAMAGE + roll) as f64 * (COMBAT_POWER_SCALING * diff).exp() + 0.5)
+        .floor() as i32;
+    raw.clamp(1, max_hp)
+}
+
+/// Health damage penalty: up to `-10` CS linearly with missing HP.
+#[inline]
+pub fn health_penalty(hp: i16, max_hp: i16) -> i32 {
+    if hp >= max_hp || max_hp <= 0 {
+        return 0;
+    }
+    let missing = (max_hp - hp).max(0) as i32;
+    let pct_damaged = (missing * 100) / max_hp as i32;
+    -(pct_damaged / 10)
+}
+
+/// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
+fn count_adjacent_allies(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    owner: PlayerId,
+    exclude: UnitId,
+    around: PlotId,
+    flanking: bool,
+) -> i32 {
+    let mut count = 0i32;
+    for n in state.board().geometry().neighbors_raw(around) {
+        let Some(n) = n.into_option() else { continue };
+        for uid in runtime.units_at(n) {
+            if uid == exclude {
+                continue;
+            }
+            let Some(other) = state.units().get(uid) else {
+                continue;
+            };
+            if other.owner != owner || other.hp <= 0 {
+                continue;
+            }
+            let def = rules.unit(other.kind);
+            if !def.is_combat() || def.domain == Domain::Air {
+                continue;
+            }
+            if flanking && other.embarked {
+                continue;
+            }
+            count += 1;
+        }
+    }
+    count
+}
+
+/// Terrain, feature, improvement, and fortification defense bonus on `plot`.
+pub fn terrain_defense_bonus(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+    let b = state.board();
+    let mut bonus = 0;
+    if b.is_hills(plot) {
+        bonus += 3;
+    }
+    bonus += b.feature(plot).defense_modifier();
+    if let Some(imp) = b.improvement(plot)
+        && !b.is_improvement_pillaged(plot)
+    {
+        bonus += rules.improvement(imp).defense_bonus;
+    }
+    bonus
+}
+
+/// Single authoritative combat strength evaluator for a unit (used by BOTH forecast and resolution).
+pub fn evaluate_unit_strength(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit_id: UnitId,
+    attacking: bool,
+    method: AttackMode,
+    opponent: Option<CombatTarget>,
+    attacker_plot: PlotId,
+    defender_plot: PlotId,
+) -> i32 {
+    let Some(unit) = state.units().get(unit_id) else {
+        return 0;
+    };
+    let def = rules.unit(unit.kind);
+
+    // 1. Base strength for this role.
+    let base = if attacking {
+        match method {
+            AttackMode::Melee => def.melee as i32,
+            AttackMode::Ranged => def.ranged as i32,
+            AttackMode::Bombard => def.bombard as i32,
+        }
+    } else {
+        def.melee as i32
+    };
+    if base <= 0 {
+        return 0;
+    }
+
+    let mut total = base + health_penalty(unit.hp, Unit::MAX_HP);
+
+    let (opp_unit, opp_owner, opp_is_site) = match opponent {
+        Some(CombatTarget::Unit(oid)) => {
+            let ou = state.units().get(oid);
+            (ou, ou.map(|u| u.owner), false)
+        }
+        Some(CombatTarget::City(cid)) => (None, state.cities().get(cid).map(|c| c.owner), true),
+        None => (None, None, false),
+    };
+    let opp_def = opp_unit.map(|u| rules.unit(u.kind));
+    let opp_class = opp_def.map(|d| d.class);
+
+    // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
+    let eval_ctx = EvalContext {
+        player: unit.owner,
+        city: state.board().city_owner(unit.plot),
+        unit: Some(unit_id),
+        plot: Some(unit.plot),
+        target_unit_kind: Some(unit.kind),
+        combat: Some(CombatEvalFacts {
+            attacking,
+            method,
+            opponent_class: opp_class,
+            opponent_is_barbarian: opp_owner
+                .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
+            opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
+            opponent_is_site: opp_is_site,
+            defender_plot,
+        }),
+    };
+    total += modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Combat,
+        Channel::CombatStrength,
+        &eval_ctx,
+    );
+
+    // 3. Class matchups & standard penalties.
+    if let Some(oc) = opp_class {
+        match (def.class, oc) {
+            (UnitClass::AntiCavalry, UnitClass::LightCavalry | UnitClass::HeavyCavalry) => {
+                total += 10;
+            }
+            (UnitClass::Melee, UnitClass::AntiCavalry) => {
+                total += 5;
+            }
+            _ => {}
+        }
+    }
+    if attacking {
+        if method == AttackMode::Melee && unit.embarked {
+            total -= 10;
+        }
+        if method == AttackMode::Ranged && def.class == UnitClass::Ranged {
+            if opp_is_site
+                || (def.domain == Domain::Land
+                    && opp_def.is_some_and(|d| d.domain == Domain::Sea))
+            {
+                total -= 17;
+            }
+        }
+        if method == AttackMode::Bombard
+            && def.class == UnitClass::Siege
+            && opp_def.is_some_and(|d| d.domain == Domain::Land)
+        {
+            total -= 17;
+        }
+    } else {
+        // Defending terrain, feature, fort, fortification, and river crossing.
+        if !unit.embarked && def.domain == Domain::Land {
+            total += terrain_defense_bonus(rules, state, defender_plot);
+            total += (unit.fortified_turns.min(2) as i32) * 3;
+        }
+        if method == AttackMode::Melee && state.board().crosses_river(attacker_plot, defender_plot)
+        {
+            total += 5;
+        }
+    }
+
+    // 4. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
+    if method == AttackMode::Melee
+        && !opp_is_site
+        && rules.flanking_civic.is_some_and(|c| {
+            state
+                .players()
+                .get(unit.owner)
+                .is_some_and(|p| p.has_civic(c))
+        })
+    {
+        let allies = count_adjacent_allies(
+            rules,
+            state,
+            runtime,
+            unit.owner,
+            unit_id,
+            defender_plot,
+            attacking,
+        );
+        total += allies * 2;
+    }
+
+    total.max(1)
+}
+
+/// Authoritative city defensive strength (Civ VI formula).
+pub fn evaluate_city_defense(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    city_id: CityId,
+) -> i32 {
+    let Some(city) = state.cities().get(city_id) else {
+        return 1;
+    };
+    let Some(owner) = state.players().get(city.owner) else {
+        return 1;
+    };
+    let mut base = (owner.highest_melee_strength as i32 - 10).max(10);
+
+    // Garrisoned friendly combat unit can raise city base defense.
+    for uid in runtime.units_at(city.plot) {
+        if let Some(u) = state.units().get(uid)
+            && u.owner == city.owner
+        {
+            let def = rules.unit(u.kind);
+            if def.melee > 0 {
+                let garrison_cs = def.melee as i32 + health_penalty(u.hp, Unit::MAX_HP);
+                base = base.max(garrison_cs);
+            }
+        }
+    }
+
+    // Operating buildings defense (Palace +3, Ancient Walls +3, Medieval Walls +3, etc.).
+    for b_idx in city.buildings.iter_ones() {
+        if !city.pillaged_buildings.contains(b_idx) {
+            base += rules.buildings[b_idx].defense;
+        }
+    }
+
+    // +2 per completed unpillaged non-center district.
+    let extra_districts = city
+        .districts
+        .iter()
+        .filter(|&&did| {
+            state
+                .districts()
+                .get(did)
+                .is_some_and(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
+        })
+        .count() as i32;
+    base += extra_districts * 2;
+
+    // Hill bonus on city tile.
+    if state.board().is_hills(city.plot) {
+        base += 3;
+    }
+
+    // Wounded city penalty.
+    let hp_pen = health_penalty(city.hp, city.max_hp);
+    (base + hp_pen).max(1)
+}
+
+/// Authoritative city ranged strike strength.
+pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities().get(city_id) else {
+        return 0;
+    };
+    let Some(owner) = state.players().get(city.owner) else {
+        return 0;
+    };
+    let base = (owner.highest_ranged_strength as i32)
+        .max((owner.highest_melee_strength as i32 - 10).max(15));
+    let pen = if city.outer_max_hp > 0 && city.outer_hp > 0 {
+        health_penalty(city.outer_hp, city.outer_max_hp)
+    } else {
+        health_penalty(city.hp, city.max_hp)
+    };
+    (base + pen).max(1)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AttackPlan {
+    pub attacker: UnitId,
+    pub mode: AttackMode,
+    pub target: CombatTarget,
+    pub target_plot: PlotId,
+}
+
+/// Find the primary war-enemy target on `plot` for `actor` using `mode`.
+pub fn resolve_target_on_plot(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    mode: AttackMode,
+    plot: PlotId,
+) -> Option<CombatTarget> {
+    if let Some((cid, city)) = state.city_at_plot(plot)
+        && state.is_at_war(actor, city.owner)
+    {
+        return Some(CombatTarget::City(cid));
+    }
+    // Prefer combat unit over civilian unit on the same plot.
+    let mut best_civilian = None;
+    for uid in runtime.units_at(plot) {
+        let Some(u) = state.units().get(uid) else {
+            continue;
+        };
+        if !state.is_at_war(actor, u.owner) {
+            continue;
+        }
+        let def = rules.unit(u.kind);
+        if def.is_combat() {
+            return Some(CombatTarget::Unit(uid));
+        } else if mode == AttackMode::Melee && def.flags.capturable_civilian {
+            best_civilian = Some(CombatTarget::Unit(uid));
+        }
+    }
+    best_civilian
+}
+
+pub fn prepare_unit_attack(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    attacker_id: UnitId,
+    mode: AttackMode,
+    target_plot: PlotId,
+) -> Result<AttackPlan, CombatError> {
+    let unit = state.units().get(attacker_id).ok_or(CombatError::UnknownUnit)?;
+    if unit.owner != actor {
+        return Err(CombatError::NotOwned);
+    }
+    if unit.hp <= 0 || unit.attacks_remaining == 0 || unit.movement.is_zero() {
+        return Err(CombatError::CannotAttack);
+    }
+    let def = rules.unit(unit.kind);
+    if !def.supports_attack_mode(mode) {
+        return Err(CombatError::UnsupportedMode);
+    }
+    if mode != AttackMode::Melee && unit.has_moved && !def.flags.can_attack_after_moving {
+        return Err(CombatError::CannotAttack);
+    }
+    let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
+    if !player.visible.contains(target_plot.index()) {
+        return Err(CombatError::NotVisible);
+    }
+    let dist = state.board().geometry().distance(unit.plot, target_plot);
+    let max_range = if mode == AttackMode::Melee {
+        1
+    } else {
+        def.range as u32
+    };
+    if dist == 0 || dist > max_range {
+        return Err(CombatError::OutOfRange);
+    }
+
+    let target = resolve_target_on_plot(rules, state, runtime, actor, mode, target_plot)
+        .ok_or(CombatError::NoValidTarget)?;
+
+    if let CombatTarget::City(_) = target
+        && mode == AttackMode::Melee
+        && !def.flags.can_capture_cities
+    {
+        return Err(CombatError::CannotAttack);
+    }
+
+    Ok(AttackPlan {
+        attacker: attacker_id,
+        mode,
+        target,
+        target_plot,
+    })
+}
+
+/// Deterministic preview using the exact same strength & wall scaling formulas as live combat.
+pub fn forecast_attack(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+) -> CombatForecast {
+    simulate_numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL, COMBAT_FORECAST_ROLL)
+}
+
+fn simulate_numbers(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+    atk_roll: i32,
+    ret_roll: i32,
+) -> CombatForecast {
+    let attacker = state.units().get(plan.attacker).unwrap();
+    let atk_str = evaluate_unit_strength(
+        rules,
+        state,
+        runtime,
+        plan.attacker,
+        true,
+        plan.mode,
+        Some(plan.target),
+        attacker.plot,
+        plan.target_plot,
+    );
+
+    match plan.target {
+        CombatTarget::Unit(def_id) => {
+            let defender = state.units().get(def_id).unwrap();
+            let def_def = rules.unit(defender.kind);
+            if !def_def.is_combat() {
+                return CombatForecast {
+                    attacker_strength: atk_str,
+                    defender_strength: 0,
+                    defender_damage: defender.hp as i32,
+                    attacker_damage: 0,
+                    wall_damage: 0,
+                };
+            }
+            let def_str = evaluate_unit_strength(
+                rules,
+                state,
+                runtime,
+                def_id,
+                false,
+                plan.mode,
+                Some(CombatTarget::Unit(plan.attacker)),
+                attacker.plot,
+                defender.plot,
+            );
+            let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
+            let mut atk_dmg = if plan.mode == AttackMode::Melee && !defender.embarked {
+                compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
+            } else {
+                0
+            };
+            // Mutually lethal melee tie-break: less overkill survives at 1 HP (ties favor attacker).
+            if plan.mode == AttackMode::Melee
+                && def_dmg >= defender.hp as i32
+                && atk_dmg >= attacker.hp as i32
+            {
+                let def_overkill = def_dmg - defender.hp as i32;
+                let atk_overkill = atk_dmg - attacker.hp as i32;
+                if def_overkill < atk_overkill {
+                    def_dmg = (defender.hp as i32 - 1).max(0);
+                } else {
+                    atk_dmg = (attacker.hp as i32 - 1).max(0);
+                }
+            }
+            CombatForecast {
+                attacker_strength: atk_str,
+                defender_strength: def_str,
+                defender_damage: def_dmg,
+                attacker_damage: atk_dmg,
+                wall_damage: 0,
+            }
+        }
+        CombatTarget::City(city_id) => {
+            let city = state.cities().get(city_id).unwrap();
+            let def_str = evaluate_city_defense(rules, state, runtime, city_id);
+            let raw_garrison = compute_damage(atk_str, def_str, atk_roll, city.max_hp as i32);
+            let (garrison_dmg, wall_dmg) = if city.outer_hp > 0 && city.outer_max_hp > 0 {
+                let wall_pct = match plan.mode {
+                    AttackMode::Melee => 15,
+                    AttackMode::Ranged => 50,
+                    AttackMode::Bombard => 100,
+                };
+                let w_dmg = ((raw_garrison * wall_pct) / 100).max(1);
+                let g_dmg = (raw_garrison * (city.outer_max_hp - city.outer_hp) as i32)
+                    / city.outer_max_hp as i32;
+                (g_dmg.max(1), w_dmg)
+            } else {
+                (raw_garrison, 0)
+            };
+            let atk_dmg = if plan.mode == AttackMode::Melee {
+                compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
+            } else {
+                0
+            };
+            CombatForecast {
+                attacker_strength: atk_str,
+                defender_strength: def_str,
+                defender_damage: garrison_dmg,
+                attacker_damage: atk_dmg,
+                wall_damage: wall_dmg,
+            }
+        }
+    }
+}
+
+pub fn apply_unit_attack(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+) -> CombatOutcome {
+    let atk_roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
+    let ret_roll = if plan.mode == AttackMode::Melee {
+        world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32
+    } else {
+        0
+    };
+    let nums = simulate_numbers(rules, world.state(), runtime, plan, atk_roll, ret_roll);
+
+    let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
+    let mut defender_killed = false;
+    let mut attacker_killed = false;
+    let mut city_captured = None;
+
+    // Spend attacker's attack & movement.
+    world.edit_unit(plan.attacker, |u| {
+        u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
+        u.movement = MovementPoints::ZERO;
+        u.acted_this_turn = true;
+        u.fortified_turns = 0;
+        u.standing_order = StandingOrder::None;
+    });
+
+    match plan.target {
+        CombatTarget::Unit(def_id) => {
+            let is_capturable = world
+                .state()
+                .units()
+                .get(def_id)
+                .is_some_and(|u| rules.unit(u.kind).flags.capturable_civilian);
+            if is_capturable && plan.mode == AttackMode::Melee {
+                world.transfer_unit(def_id, attacker_owner);
+                world.edit_unit(def_id, |u| {
+                    u.movement = MovementPoints::ZERO;
+                    u.standing_order = StandingOrder::None;
+                });
+                world.move_unit(plan.attacker, plan.target_plot);
+                return CombatOutcome {
+                    attacker_strength: nums.attacker_strength,
+                    defender_strength: 0,
+                    defender_damage: 0,
+                    attacker_damage: 0,
+                    wall_damage: 0,
+                    defender_killed: false,
+                    attacker_killed: false,
+                    city_captured: None,
+                };
+            }
+
+            // Apply damage & XP.
+            let def_remaining_hp = {
+                let mut rem = 0i16;
+                world.edit_unit(def_id, |u| {
+                    u.hp = u.hp.saturating_sub(nums.defender_damage as i16);
+                    u.xp = u.xp.saturating_add(2);
+                    rem = u.hp;
+                });
+                rem
+            };
+            let atk_remaining_hp = {
+                let mut rem = 0i16;
+                let xp_gain = if plan.mode == AttackMode::Melee { 4 } else { 2 };
+                world.edit_unit(plan.attacker, |u| {
+                    u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
+                    u.xp = u.xp.saturating_add(xp_gain);
+                    rem = u.hp;
+                });
+                rem
+            };
+
+            if def_remaining_hp <= 0 {
+                world.remove_unit(def_id);
+                defender_killed = true;
+            }
+            if atk_remaining_hp <= 0 {
+                world.remove_unit(plan.attacker);
+                attacker_killed = true;
+            }
+            // Melee victor advances into cleared plot (if no other enemies remain).
+            if plan.mode == AttackMode::Melee && defender_killed && !attacker_killed {
+                let remaining_enemy = runtime.units_at(plan.target_plot).any(|uid| {
+                    uid != def_id
+                        && world.state().units().get(uid).is_some_and(|u| {
+                            world.state().is_at_war(attacker_owner, u.owner)
+                                && rules.unit(u.kind).is_combat()
+                        })
+                });
+                if !remaining_enemy && world.state().city_at_plot(plan.target_plot).is_none() {
+                    world.move_unit(plan.attacker, plan.target_plot);
+                    if !modifiers::is_barbarian_player(world.state(), attacker_owner)
+                        && world.state().board().has_camp(plan.target_plot)
+                        && world.remove_camp(plan.target_plot)
+                    {
+                        if let Some(p) = world.player_mut(attacker_owner) {
+                            p.gold += 4000;
+                        }
+                    }
+                }
+            }
+        }
+        CombatTarget::City(city_id) => {
+            let mut city_hp_after = 0i16;
+            world.edit_city(city_id, |c| {
+                if nums.wall_damage > 0 {
+                    c.outer_hp = c.outer_hp.saturating_sub(nums.wall_damage as i16).max(0);
+                }
+                c.hp = c.hp.saturating_sub(nums.defender_damage as i16).max(0);
+                city_hp_after = c.hp;
+            });
+            let mut atk_hp_after = 0i16;
+            world.edit_unit(plan.attacker, |u| {
+                u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
+                u.xp = u.xp.saturating_add(3);
+                atk_hp_after = u.hp;
+            });
+            if atk_hp_after <= 0 {
+                world.remove_unit(plan.attacker);
+                attacker_killed = true;
+            }
+            if plan.mode == AttackMode::Melee && city_hp_after <= 0 && !attacker_killed {
+                // Capture the city! Transfer ownership, reset HP to half, pop -1 (min 1).
+                let city_plot = world.state().cities().get(city_id).unwrap().plot;
+                world.transfer_city(city_id, attacker_owner);
+                world.edit_city(city_id, |c| {
+                    c.hp = (c.max_hp / 2).max(50);
+                    c.outer_hp = 0;
+                    c.population = c.population.saturating_sub(1).max(1);
+                    c.queue.clear();
+                });
+                // Remove any remaining defeated enemy units inside the captured city.
+                let enemy_garrison: Vec<UnitId> = runtime
+                    .units_at(city_plot)
+                    .filter(|&uid| {
+                        world
+                            .state()
+                            .units()
+                            .get(uid)
+                            .is_some_and(|u| u.owner != attacker_owner)
+                    })
+                    .collect();
+                for gid in enemy_garrison {
+                    world.remove_unit(gid);
+                }
+                world.move_unit(plan.attacker, city_plot);
+                city_captured = Some(city_id);
+            }
+        }
+    }
+
+    CombatOutcome {
+        attacker_strength: nums.attacker_strength,
+        defender_strength: nums.defender_strength,
+        defender_damage: nums.defender_damage,
+        attacker_damage: nums.attacker_damage,
+        wall_damage: nums.wall_damage,
+        defender_killed,
+        attacker_killed,
+        city_captured,
+    }
+}
+
+/// Execute a walled city's ranged strike against an enemy unit within range 2.
+pub fn apply_city_strike(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    city_id: CityId,
+    target_unit: UnitId,
+) -> Result<CombatOutcome, CombatError> {
+    let city = world.state().cities().get(city_id).ok_or(CombatError::CityCannotStrike)?;
+    if city.owner != actor || city.ranged_attack_used || city.outer_max_hp == 0 {
+        return Err(CombatError::CityCannotStrike);
+    }
+    let defender = world.state().units().get(target_unit).ok_or(CombatError::NoValidTarget)?;
+    if !world.state().is_at_war(actor, defender.owner) {
+        return Err(CombatError::NotAtWar);
+    }
+    let dist = world.state().board().geometry().distance(city.plot, defender.plot);
+    if dist == 0 || dist > 2 {
+        return Err(CombatError::OutOfRange);
+    }
+    if !world
+        .state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.visible.contains(defender.plot.index()))
+    {
+        return Err(CombatError::NotVisible);
+    }
+
+    let atk_str = evaluate_city_ranged_strength(world.state(), city_id);
+    let def_str = evaluate_unit_strength(
+        rules,
+        world.state(),
+        runtime,
+        target_unit,
+        false,
+        AttackMode::Ranged,
+        Some(CombatTarget::City(city_id)),
+        city.plot,
+        defender.plot,
+    );
+    let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
+    let dmg = compute_damage(atk_str, def_str, roll, Unit::MAX_HP as i32);
+
+    world.edit_city(city_id, |c| c.ranged_attack_used = true);
+    let mut rem_hp = 0i16;
+    world.edit_unit(target_unit, |u| {
+        u.hp = u.hp.saturating_sub(dmg as i16);
+        rem_hp = u.hp;
+    });
+    let killed = rem_hp <= 0;
+    if killed {
+        world.remove_unit(target_unit);
+    }
+
+    Ok(CombatOutcome {
+        attacker_strength: atk_str,
+        defender_strength: def_str,
+        defender_damage: dmg,
+        attacker_damage: 0,
+        wall_damage: 0,
+        defender_killed: killed,
+        attacker_killed: false,
+        city_captured: None,
+    })
+}

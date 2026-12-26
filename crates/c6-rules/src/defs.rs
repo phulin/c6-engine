@@ -1,0 +1,488 @@
+//! Pure data definitions for all Civilization VI ruleset content.
+//! Every gameplay capability is encoded as data here rather than hardcoded
+//! `match UnitKind` branches inside simulation code.
+
+use crate::modifier::ModifierDef;
+use c6_core::{
+    BitMask128, BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
+    ProjectKind, PromotionKind, ResourceKind, TechKind, UnitKind, WonderKind, Yields,
+};
+use serde::{Deserialize, Serialize};
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Era {
+    #[default]
+    Ancient = 0,
+    Classical = 1,
+    Medieval = 2,
+    Renaissance = 3,
+    Industrial = 4,
+    Modern = 5,
+    Atomic = 6,
+    Information = 7,
+    Future = 8,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Domain {
+    #[default]
+    Land = 0,
+    Sea = 1,
+    Air = 2,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnitClass {
+    #[default]
+    Melee = 0,
+    Ranged = 1,
+    AntiCavalry = 2,
+    LightCavalry = 3,
+    HeavyCavalry = 4,
+    Siege = 5,
+    Recon = 6,
+    NavalMelee = 7,
+    NavalRanged = 8,
+    NavalRaider = 9,
+    NavalCarrier = 10,
+    AirFighter = 11,
+    AirBomber = 12,
+    Civilian = 13,
+    Religious = 14,
+    Support = 15,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormationClass {
+    #[default]
+    LandCombat = 0,
+    Civilian = 1,
+    Support = 2,
+    Naval = 3,
+    Air = 4,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AttackMode {
+    Melee = 0,
+    Ranged = 1,
+    Bombard = 2,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Terrain {
+    #[default]
+    Grassland = 0,
+    Plains = 1,
+    Desert = 2,
+    Tundra = 3,
+    Snow = 4,
+    Coast = 5,
+    Ocean = 6,
+    Mountain = 7,
+}
+
+impl Terrain {
+    pub const COUNT: usize = 8;
+
+    #[inline]
+    pub const fn is_water(self) -> bool {
+        matches!(self, Self::Coast | Self::Ocean)
+    }
+
+    #[inline]
+    pub const fn is_passable_land(self) -> bool {
+        !self.is_water() && !matches!(self, Self::Mountain)
+    }
+
+    /// Stock Gathering Storm base terrain yields (in hundredths).
+    #[inline]
+    pub const fn base_yields(self) -> Yields {
+        match self {
+            Self::Grassland => Yields::whole(2, 0, 0, 0, 0, 0),
+            Self::Plains => Yields::whole(1, 1, 0, 0, 0, 0),
+            Self::Desert => Yields::ZERO,
+            Self::Tundra => Yields::whole(1, 0, 0, 0, 0, 0),
+            Self::Snow => Yields::ZERO,
+            Self::Coast => Yields::whole(1, 0, 1, 0, 0, 0),
+            Self::Ocean => Yields::whole(1, 0, 0, 0, 0, 0),
+            Self::Mountain => Yields::ZERO,
+        }
+    }
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Feature {
+    #[default]
+    None = 0,
+    Woods = 1,
+    Rainforest = 2,
+    Marsh = 3,
+    Floodplains = 4,
+    Ice = 5,
+    Oasis = 6,
+    Reef = 7,
+    VolcanicSoil = 8,
+}
+
+impl Feature {
+    /// Additional movement cost (whole points) for entering a tile with this feature.
+    #[inline]
+    pub const fn movement_surcharge(self) -> u32 {
+        match self {
+            Self::Woods | Self::Rainforest | Self::Marsh | Self::Reef => 1,
+            _ => 0,
+        }
+    }
+
+    /// Combat defense modifier for defending on this feature.
+    #[inline]
+    pub const fn defense_modifier(self) -> i32 {
+        match self {
+            Self::Woods | Self::Rainforest => 3,
+            Self::Marsh | Self::Floodplains => -2,
+            _ => 0,
+        }
+    }
+
+    /// Whether this feature blocks line of sight (like hills).
+    #[inline]
+    pub const fn blocks_sight(self) -> bool {
+        matches!(self, Self::Woods | Self::Rainforest)
+    }
+
+    #[inline]
+    pub const fn yield_delta(self) -> Yields {
+        match self {
+            Self::Woods => Yields::whole(0, 1, 0, 0, 0, 0),
+            Self::Rainforest => Yields::whole(1, 0, 0, 0, 0, 0),
+            Self::Marsh => Yields::whole(1, 0, 0, 0, 0, 0),
+            Self::Floodplains => Yields::whole(3, 0, 0, 0, 0, 0),
+            Self::Oasis => Yields::whole(3, 0, 1, 0, 0, 0),
+            Self::Reef => Yields::whole(1, 1, 0, 0, 0, 0),
+            Self::VolcanicSoil => Yields::whole(1, 1, 0, 0, 0, 0),
+            Self::None | Self::Ice => Yields::ZERO,
+        }
+    }
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResourceClass {
+    Bonus = 0,
+    Luxury = 1,
+    Strategic = 2,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PolicySlotKind {
+    Military = 0,
+    Economic = 1,
+    Diplomatic = 2,
+    Wildcard = 3,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitFlags {
+    pub exerts_zoc: bool,
+    pub ignores_zoc: bool,
+    pub can_found_city: bool,
+    pub can_improve: bool,
+    pub can_capture_cities: bool,
+    pub capturable_civilian: bool,
+    pub free_disembark: bool,
+    pub ignores_hills: bool,
+    pub ignores_woods: bool,
+    pub can_attack_after_moving: bool,
+    pub can_enter_ocean: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitDef {
+    pub kind: UnitKind,
+    pub key: String,
+    pub name: String,
+    pub era: Era,
+    pub domain: Domain,
+    pub class: UnitClass,
+    pub formation: FormationClass,
+    pub base_movement: u8,
+    pub sight: u8,
+    pub melee: i16,
+    pub ranged: i16,
+    pub bombard: i16,
+    pub range: u8,
+    /// Production cost in whole hammers (stored *100 in economy calculations).
+    pub cost: i32,
+    /// Additional production cost per previously trained/purchased copy (e.g. +30 Settler, +4 Builder).
+    pub cost_progression: i32,
+    /// Population consumed on completion (`1` for Settler, requires pop >= 2).
+    pub population_cost: u8,
+    /// Gold maintenance per turn (whole gold).
+    pub maintenance: i32,
+    /// Build/spread charges (`0` for normal combat units).
+    pub charges: u8,
+    pub prereq_tech: Option<TechKind>,
+    pub prereq_civic: Option<CivicKind>,
+    pub prereq_resource: Option<ResourceKind>,
+    pub resource_cost: u16,
+    pub obsolete_tech: Option<TechKind>,
+    pub upgrade_to: Option<UnitKind>,
+    pub flags: UnitFlags,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+impl UnitDef {
+    #[inline]
+    pub const fn is_combat(&self) -> bool {
+        self.melee > 0 || self.ranged > 0 || self.bombard > 0
+    }
+
+    #[inline]
+    pub const fn supports_attack_mode(&self, mode: AttackMode) -> bool {
+        match mode {
+            AttackMode::Melee => self.melee > 0 && self.ranged == 0 && self.bombard == 0,
+            AttackMode::Ranged => self.ranged > 0 && self.range > 0,
+            AttackMode::Bombard => self.bombard > 0 && self.range > 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DistrictDef {
+    pub kind: DistrictKind,
+    pub key: String,
+    pub name: String,
+    pub specialty: bool,
+    pub defensible: bool,
+    pub coastal_only: bool,
+    pub cost: i32,
+    pub maintenance: i32,
+    pub housing: i32,
+    pub citizen_slots: u8,
+    pub citizen_yields: Yields,
+    pub prereq_tech: Option<TechKind>,
+    pub prereq_civic: Option<CivicKind>,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingDef {
+    pub kind: BuildingKind,
+    pub key: String,
+    pub name: String,
+    pub district: DistrictKind,
+    pub prereq_building: Option<BuildingKind>,
+    pub prereq_tech: Option<TechKind>,
+    pub prereq_civic: Option<CivicKind>,
+    pub cost: i32,
+    pub maintenance: i32,
+    pub yields: Yields,
+    pub housing: i32,
+    pub amenities: i32,
+    pub defense: i32,
+    pub outer_defense_hp: i32,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImprovementDef {
+    pub kind: ImprovementKind,
+    pub key: String,
+    pub name: String,
+    pub prereq_tech: Option<TechKind>,
+    pub prereq_civic: Option<CivicKind>,
+    pub yields: Yields,
+    /// Housing in hundredths (`50` == +0.5 housing).
+    pub housing_hundredths: i32,
+    pub defense_bonus: i32,
+    pub requires_hills: bool,
+    pub water_only: bool,
+    pub allowed_terrains: u8, // bitmask of Terrain
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceDef {
+    pub kind: ResourceKind,
+    pub key: String,
+    pub name: String,
+    pub class: ResourceClass,
+    pub reveal_tech: Option<TechKind>,
+    pub improvement: ImprovementKind,
+    pub yields: Yields,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechDef {
+    pub kind: TechKind,
+    pub key: String,
+    pub name: String,
+    pub era: Era,
+    pub cost: i32,
+    pub prereqs: BitMask128,
+    pub allows_embark: bool,
+    pub allows_ocean: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CivicDef {
+    pub kind: CivicKind,
+    pub key: String,
+    pub name: String,
+    pub era: Era,
+    pub cost: i32,
+    pub prereqs: BitMask128,
+    pub unlocks_flanking: bool,
+    pub envoy_grant: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PolicyDef {
+    pub kind: PolicyKind,
+    pub key: String,
+    pub name: String,
+    pub slot: PolicySlotKind,
+    pub prereq_civic: Option<CivicKind>,
+    pub obsolete_civic: Option<CivicKind>,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GovernmentDef {
+    pub kind: GovernmentKind,
+    pub key: String,
+    pub name: String,
+    pub prereq_civic: Option<CivicKind>,
+    pub military_slots: u8,
+    pub economic_slots: u8,
+    pub diplomatic_slots: u8,
+    pub wildcard_slots: u8,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WonderDef {
+    pub kind: WonderKind,
+    pub key: String,
+    pub name: String,
+    pub era: Era,
+    pub cost: i32,
+    pub prereq_tech: Option<TechKind>,
+    pub prereq_civic: Option<CivicKind>,
+    pub yields: Yields,
+    pub amenities: i32,
+    pub housing: i32,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromotionDef {
+    pub kind: PromotionKind,
+    pub key: String,
+    pub name: String,
+    pub unit_class: UnitClass,
+    pub tier: u8,
+    pub modifiers: Vec<ModifierDef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectDef {
+    pub kind: ProjectKind,
+    pub key: String,
+    pub name: String,
+    pub district: DistrictKind,
+    pub cost: i32,
+    pub prereq_tech: Option<TechKind>,
+    pub is_space_race: bool,
+    pub space_stage: u8,
+}
+
+/// The complete immutable ruleset. All tables are dense `Vec`s indexed by `*Kind::index()`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ruleset {
+    pub name: String,
+    pub boost_percent: i32,
+    pub units: Vec<UnitDef>,
+    pub districts: Vec<DistrictDef>,
+    pub buildings: Vec<BuildingDef>,
+    pub improvements: Vec<ImprovementDef>,
+    pub resources: Vec<ResourceDef>,
+    pub techs: Vec<TechDef>,
+    pub civics: Vec<CivicDef>,
+    pub policies: Vec<PolicyDef>,
+    pub governments: Vec<GovernmentDef>,
+    pub wonders: Vec<WonderDef>,
+    pub promotions: Vec<PromotionDef>,
+    pub projects: Vec<ProjectDef>,
+}
+
+impl Ruleset {
+    #[inline]
+    pub fn unit(&self, kind: UnitKind) -> &UnitDef {
+        &self.units[kind.index()]
+    }
+
+    #[inline]
+    pub fn district(&self, kind: DistrictKind) -> &DistrictDef {
+        &self.districts[kind.index()]
+    }
+
+    #[inline]
+    pub fn building(&self, kind: BuildingKind) -> &BuildingDef {
+        &self.buildings[kind.index()]
+    }
+
+    #[inline]
+    pub fn improvement(&self, kind: ImprovementKind) -> &ImprovementDef {
+        &self.improvements[kind.index()]
+    }
+
+    #[inline]
+    pub fn resource(&self, kind: ResourceKind) -> &ResourceDef {
+        &self.resources[kind.index()]
+    }
+
+    #[inline]
+    pub fn tech(&self, kind: TechKind) -> &TechDef {
+        &self.techs[kind.index()]
+    }
+
+    #[inline]
+    pub fn civic(&self, kind: CivicKind) -> &CivicDef {
+        &self.civics[kind.index()]
+    }
+
+    #[inline]
+    pub fn policy(&self, kind: PolicyKind) -> &PolicyDef {
+        &self.policies[kind.index()]
+    }
+
+    #[inline]
+    pub fn government(&self, kind: GovernmentKind) -> &GovernmentDef {
+        &self.governments[kind.index()]
+    }
+
+    #[inline]
+    pub fn wonder(&self, kind: WonderKind) -> &WonderDef {
+        &self.wonders[kind.index()]
+    }
+
+    #[inline]
+    pub fn promotion(&self, kind: PromotionKind) -> &PromotionDef {
+        &self.promotions[kind.index()]
+    }
+
+    #[inline]
+    pub fn project(&self, kind: ProjectKind) -> &ProjectDef {
+        &self.projects[kind.index()]
+    }
+}

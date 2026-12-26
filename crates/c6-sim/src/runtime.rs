@@ -1,0 +1,236 @@
+//! Derived runtime caches and reusable search buffers (`SimRuntime`).
+//!
+//! Completely external to `GameState` (never serialized), kept synchronized
+//! strictly via `WorldMut`'s `DeltaLog`. Cloning `GameState` never leaks
+//! runtime tracking state, and `verify_matches_rebuild` checks equivalence in O(N).
+
+use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
+use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+/// Reusable generation-stamped buffers for zero-allocation pathfinding and reach queries.
+#[derive(Clone, Debug, Default)]
+pub struct SearchScratch {
+    pub stamp: Vec<u32>,
+    pub current_stamp: u32,
+    pub g_cost: Vec<u32>,
+    pub parent: Vec<PlotId>,
+    pub heap: BinaryHeap<Reverse<(u32, u32, PlotId)>>,
+    pub sight_buf: BitSet,
+}
+
+impl SearchScratch {
+    pub fn new(plot_count: usize) -> Self {
+        Self {
+            stamp: vec![0; plot_count],
+            current_stamp: 0,
+            g_cost: vec![u32::MAX; plot_count],
+            parent: vec![PlotId::NONE; plot_count],
+            heap: BinaryHeap::with_capacity(256),
+            sight_buf: BitSet::new(plot_count),
+        }
+    }
+
+    #[inline]
+    pub fn reset_search(&mut self, plot_count: usize) -> u32 {
+        if self.stamp.len() != plot_count {
+            self.stamp.resize(plot_count, 0);
+            self.g_cost.resize(plot_count, u32::MAX);
+            self.parent.resize(plot_count, PlotId::NONE);
+        }
+        self.current_stamp = self.current_stamp.wrapping_add(1);
+        if self.current_stamp == 0 {
+            self.stamp.fill(0);
+            self.current_stamp = 1;
+        }
+        self.heap.clear();
+        self.current_stamp
+    }
+}
+
+/// Non-serializable derived indexes owned by `Simulator`.
+#[derive(Clone, Debug)]
+pub struct SimRuntime {
+    plot_count: usize,
+    /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
+    plot_unit_head: Vec<UnitId>,
+    unit_prev: Vec<UnitId>,
+    unit_next: Vec<UnitId>,
+    /// Reusable scratch buffers for pathfinding and visibility.
+    pub scratch: SearchScratch,
+}
+
+impl SimRuntime {
+    pub fn rebuild(state: &GameState) -> Self {
+        let plot_count = state.board().plot_count();
+        let unit_slots = state.units().slot_count();
+        let mut rt = Self {
+            plot_count,
+            plot_unit_head: vec![UnitId::NONE; plot_count],
+            unit_prev: vec![UnitId::NONE; unit_slots],
+            unit_next: vec![UnitId::NONE; unit_slots],
+            scratch: SearchScratch::new(plot_count),
+        };
+        for (id, unit) in state.units().iter() {
+            rt.link_unit(id, unit.plot);
+        }
+        rt
+    }
+
+    #[inline]
+    fn ensure_unit_slot(&mut self, id: UnitId) {
+        let idx = id.index();
+        if idx >= self.unit_prev.len() {
+            let new_len = (idx + 1).max(self.unit_prev.len() * 2).max(16);
+            self.unit_prev.resize(new_len, UnitId::NONE);
+            self.unit_next.resize(new_len, UnitId::NONE);
+        }
+    }
+
+    #[inline]
+    fn link_unit(&mut self, id: UnitId, plot: PlotId) {
+        self.ensure_unit_slot(id);
+        let head = self.plot_unit_head[plot.index()];
+        debug_assert_ne!(head, id, "double-linking unit {id:?} onto {plot:?}");
+        self.unit_prev[id.index()] = UnitId::NONE;
+        self.unit_next[id.index()] = head;
+        if head.is_some() {
+            self.unit_prev[head.index()] = id;
+        }
+        self.plot_unit_head[plot.index()] = id;
+    }
+
+    #[inline]
+    fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
+        let prev = self.unit_prev[id.index()];
+        let next = self.unit_next[id.index()];
+        if prev.is_some() {
+            self.unit_next[prev.index()] = next;
+        } else if self.plot_unit_head[plot.index()] == id {
+            self.plot_unit_head[plot.index()] = next;
+        }
+        if next.is_some() {
+            self.unit_prev[next.index()] = prev;
+        }
+        self.unit_prev[id.index()] = UnitId::NONE;
+        self.unit_next[id.index()] = UnitId::NONE;
+    }
+
+    /// Incrementally synchronize derived spatial indexes from `WorldMut`'s `DeltaLog`.
+    /// Idempotent: advances `deltas`'s spatial cursor so each delta is applied exactly once.
+    pub fn sync_spatial(&mut self, state: &GameState, deltas: &mut DeltaLog) {
+        if !deltas.dirty().has(DirtyMask::SPATIAL) {
+            let _ = deltas.take_unsynced_spatial();
+            return;
+        }
+        for &delta in deltas.take_unsynced_spatial() {
+            match delta {
+                Delta::FullRebuild => {
+                    *self = Self::rebuild(state);
+                    return;
+                }
+                Delta::UnitSpawned { id, plot, .. } => {
+                    self.link_unit(id, plot);
+                }
+                Delta::UnitMoved { id, from, to, .. } => {
+                    self.unlink_unit(id, from);
+                    self.link_unit(id, to);
+                }
+                Delta::UnitRemoved { id, plot, .. } => {
+                    self.unlink_unit(id, plot);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Iterate all live unit IDs currently standing on `plot` in O(k) time, zero allocations.
+    #[inline]
+    pub fn units_at(&self, plot: PlotId) -> impl Iterator<Item = UnitId> + '_ {
+        let mut cur = self.plot_unit_head[plot.index()];
+        std::iter::from_fn(move || {
+            let id = cur.into_option()?;
+            cur = self.unit_next[id.index()];
+            Some(id)
+        })
+    }
+
+    #[inline]
+    pub fn has_any_unit(&self, plot: PlotId) -> bool {
+        self.plot_unit_head[plot.index()].is_some()
+    }
+
+    /// Fast oracle check: verifies that incremental spatial tracking matches a fresh rebuild.
+    pub fn verify_matches_rebuild(&self, state: &GameState) -> Result<(), String> {
+        let fresh = Self::rebuild(state);
+        for i in 0..self.plot_count {
+            let p = PlotId::from_index(i);
+            let mut a: Vec<UnitId> = self.units_at(p).collect();
+            let mut b: Vec<UnitId> = fresh.units_at(p).collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            if a != b {
+                return Err(format!(
+                    "spatial index drift at {p:?}: live={a:?}, rebuilt={b:?}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Collect players whose visibility needs refresh from a batch of deltas.
+    pub fn dirty_visibility_players(&self, state: &GameState, deltas: &DeltaLog) -> Vec<PlayerId> {
+        if !deltas.dirty().has(DirtyMask::VISIBILITY) {
+            return Vec::new();
+        }
+        let mut all = false;
+        let mut mask = c6_core::BitMask64::EMPTY;
+        for &d in deltas.entries() {
+            match d {
+                Delta::FullRebuild | Delta::PlotChanged { .. } => {
+                    all = true;
+                    break;
+                }
+                Delta::UnitSpawned { owner, .. }
+                | Delta::UnitMoved { owner, .. }
+                | Delta::UnitRemoved { owner, .. }
+                | Delta::CityFounded { owner, .. }
+                | Delta::CityRemoved { owner, .. }
+                | Delta::CityTerritoryChanged { owner, .. }
+                | Delta::CityBuildingsChanged { owner, .. }
+                | Delta::DistrictChanged { owner, .. } => {
+                    if owner.is_some() {
+                        mask.insert(owner.index());
+                    }
+                }
+                Delta::CityOwnerChanged {
+                    old_owner,
+                    new_owner,
+                    ..
+                } => {
+                    mask.insert(old_owner.index());
+                    mask.insert(new_owner.index());
+                }
+                Delta::DiplomacyChanged { a, b } => {
+                    mask.insert(a.index());
+                    mask.insert(b.index());
+                }
+                _ => {}
+            }
+        }
+        if all {
+            state
+                .players()
+                .iter()
+                .filter(|(_, p)| p.alive)
+                .map(|(id, _)| id)
+                .collect()
+        } else {
+            mask.iter_ones()
+                .map(|i| PlayerId::from_index(i))
+                .filter(|&id| state.players().get(id).is_some_and(|p| p.alive))
+                .collect()
+        }
+    }
+}

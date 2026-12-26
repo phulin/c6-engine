@@ -1,0 +1,246 @@
+//! Research (Technologies & Civics), Eurekas/Inspirations (40% GS boosts),
+//! Governments, and Policy Slot loadouts.
+
+use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
+use c6_rules::{CompiledRules, PolicySlotKind};
+use c6_state::{GameState, WorldMut};
+
+#[inline]
+pub fn can_research_tech(rules: &CompiledRules, state: &GameState, actor: PlayerId, tech: TechKind) -> bool {
+    let Some(p) = state.players().get(actor) else {
+        return false;
+    };
+    if p.has_tech(tech) {
+        return false;
+    }
+    let def = rules.tech(tech);
+    p.techs.is_superset(def.prereqs)
+}
+
+#[inline]
+pub fn can_research_civic(rules: &CompiledRules, state: &GameState, actor: PlayerId, civic: CivicKind) -> bool {
+    let Some(p) = state.players().get(actor) else {
+        return false;
+    };
+    if p.has_civic(civic) {
+        return false;
+    }
+    let def = rules.civic(civic);
+    p.civics.is_superset(def.prereqs)
+}
+
+/// Era-scaled tech/civic cost in hundredths (-20% earlier era, +20% later era).
+#[inline]
+pub fn scaled_research_cost(base_cost: i32, item_era: c6_rules::Era, world_era: c6_rules::Era) -> i32 {
+    let mult = if item_era < world_era {
+        80
+    } else if item_era > world_era {
+        120
+    } else {
+        100
+    };
+    ((base_cost * mult) / 100).max(1) * 100
+}
+
+/// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.
+pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> bool {
+    let world_era = world.state().world_era();
+    let def = rules.tech(tech);
+    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let boost = (cost * rules.boost_percent) / 100;
+    let Some(p) = world.player_mut(actor) else {
+        return false;
+    };
+    if p.has_tech(tech) || p.tech_boosts.contains(tech.index()) {
+        return false;
+    }
+    p.tech_boosts.insert(tech.index());
+    let slot = &mut p.tech_progress[tech.index()];
+    *slot = (*slot + boost).min(cost);
+    if *slot >= cost {
+        p.techs.insert(tech.index());
+        if p.current_tech == Some(tech) {
+            p.current_tech = None;
+        }
+        if def.era > p.era {
+            p.era = def.era;
+        }
+        world.mark_research_changed(actor);
+    }
+    true
+}
+
+/// Credit turn science to `actor`'s active tech. Returns `Some(completed_tech)`.
+pub fn credit_science(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    science_hundredths: i32,
+) -> Option<TechKind> {
+    if science_hundredths <= 0 {
+        return None;
+    }
+    let world_era = world.state().world_era();
+    let current = world.state().players().get(actor)?.current_tech;
+    let Some(tech) = current else {
+        if let Some(p) = world.player_mut(actor) {
+            p.science_overflow = p.science_overflow.saturating_add(science_hundredths);
+        }
+        return None;
+    };
+    let def = rules.tech(tech);
+    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let mut completed = false;
+    if let Some(p) = world.player_mut(actor) {
+        let gain = science_hundredths + std::mem::take(&mut p.science_overflow);
+        let prog = &mut p.tech_progress[tech.index()];
+        *prog = prog.saturating_add(gain);
+        if *prog >= cost {
+            p.science_overflow = *prog - cost;
+            *prog = cost;
+            p.techs.insert(tech.index());
+            p.current_tech = None;
+            if def.era > p.era {
+                p.era = def.era;
+            }
+            completed = true;
+        }
+    }
+    if completed {
+        world.mark_research_changed(actor);
+        Some(tech)
+    } else {
+        None
+    }
+}
+
+/// Credit turn culture to `actor`'s active civic. Returns `Some(completed_civic)`.
+pub fn credit_culture(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    culture_hundredths: i32,
+) -> Option<CivicKind> {
+    if culture_hundredths <= 0 {
+        return None;
+    }
+    let world_era = world.state().world_era();
+    let current = world.state().players().get(actor)?.current_civic;
+    let Some(civic) = current else {
+        if let Some(p) = world.player_mut(actor) {
+            p.culture_overflow = p.culture_overflow.saturating_add(culture_hundredths);
+        }
+        return None;
+    };
+    let def = rules.civic(civic);
+    let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let mut completed = false;
+    if let Some(p) = world.player_mut(actor) {
+        let gain = culture_hundredths + std::mem::take(&mut p.culture_overflow);
+        let prog = &mut p.civic_progress[civic.index()];
+        *prog = prog.saturating_add(gain);
+        if *prog >= cost {
+            p.culture_overflow = *prog - cost;
+            *prog = cost;
+            p.civics.insert(civic.index());
+            p.current_civic = None;
+            p.policy_unlocked_this_turn = true;
+            p.envoys_available = p.envoys_available.saturating_add(def.envoy_grant as u16);
+            if def.era > p.era {
+                p.era = def.era;
+            }
+            completed = true;
+        }
+    }
+    if completed {
+        world.mark_research_changed(actor);
+        Some(civic)
+    } else {
+        None
+    }
+}
+
+/// Validate a policy card loadout against `actor`'s current government slots.
+pub fn validate_policies(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    policies: &[PolicyKind],
+) -> Result<(), &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    let gov = rules.government(p.government);
+    let mut mil = 0u8;
+    let mut eco = 0u8;
+    let mut dip = 0u8;
+    let mut wild = 0u8;
+
+    for (i, &pk) in policies.iter().enumerate() {
+        if policies[..i].contains(&pk) {
+            return Err("duplicate policy card");
+        }
+        let def = rules.policy(pk);
+        if let Some(c) = def.prereq_civic
+            && !p.has_civic(c)
+        {
+            return Err("policy civic not unlocked");
+        }
+        if let Some(obs) = def.obsolete_civic
+            && p.has_civic(obs)
+        {
+            return Err("policy card is obsolete");
+        }
+        match def.slot {
+            PolicySlotKind::Military => {
+                if mil < gov.military_slots {
+                    mil += 1;
+                } else if wild < gov.wildcard_slots {
+                    wild += 1;
+                } else {
+                    return Err("no military or wildcard slot available");
+                }
+            }
+            PolicySlotKind::Economic => {
+                if eco < gov.economic_slots {
+                    eco += 1;
+                } else if wild < gov.wildcard_slots {
+                    wild += 1;
+                } else {
+                    return Err("no economic or wildcard slot available");
+                }
+            }
+            PolicySlotKind::Diplomatic => {
+                if dip < gov.diplomatic_slots {
+                    dip += 1;
+                } else if wild < gov.wildcard_slots {
+                    wild += 1;
+                } else {
+                    return Err("no diplomatic or wildcard slot available");
+                }
+            }
+            PolicySlotKind::Wildcard => {
+                if wild < gov.wildcard_slots {
+                    wild += 1;
+                } else {
+                    return Err("no wildcard slot available");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn can_adopt_government(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    gov: GovernmentKind,
+) -> Result<(), &'static str> {
+    let p = state.players().get(actor).ok_or("unknown player")?;
+    let def = rules.government(gov);
+    if let Some(c) = def.prereq_civic
+        && !p.has_civic(c)
+    {
+        return Err("government civic not unlocked");
+    }
+    Ok(())
+}

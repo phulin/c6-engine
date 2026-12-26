@@ -1,0 +1,20 @@
+//! High-throughput Civ VI simulation engine (`c6-sim`).
+//!
+//! Organized into ~8 cohesive domains with zero AI imports and zero catch-all
+//! `query.rs` dumping ground.
+
+pub mod combat;
+pub mod diplomacy;
+pub mod economy;
+pub mod engine;
+pub mod lifecycle;
+pub mod modifiers;
+pub mod movement;
+pub mod progression;
+pub mod runtime;
+pub mod visibility;
+pub mod world;
+
+pub use engine::{Command, CommandError, CommandReport, GameEvent, Obligation, Simulator};
+pub use runtime::SimRuntime;
+pub use world::{MapProfile, MatchConfig};

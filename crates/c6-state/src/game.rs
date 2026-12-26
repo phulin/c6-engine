@@ -1,0 +1,227 @@
+//! Pure serializable `GameState` — zero derived caches, zero `#[serde(skip)]`,
+//! zero interior mutability.
+
+use crate::{
+    board::Board,
+    delta::DeltaLog,
+    diplomacy::DiplomacyMatrix,
+    entities::{BarbarianCamp, City, District, Phase, Player, TradeRoute, Unit, Victory},
+    world_mut::WorldMut,
+};
+use c6_core::{
+    CityId, DistrictId, EntityStore, PlayerId, PlotId, RngStreams, TradeRouteId, UnitId,
+    WonderKind,
+};
+use c6_rules::Era;
+use serde::{Deserialize, Serialize};
+
+pub const SNAPSHOT_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameState {
+    pub(crate) schema_version: u32,
+    pub(crate) seed: u64,
+    pub(crate) map_seed: u64,
+    pub(crate) turn: u32,
+    pub(crate) turn_limit: u32,
+    pub(crate) world_era: Era,
+    pub(crate) active_player: PlayerId,
+    pub(crate) phase: Phase,
+    pub(crate) victory: Option<Victory>,
+    pub(crate) board: Board,
+    pub(crate) players: EntityStore<PlayerId, Player>,
+    pub(crate) cities: EntityStore<CityId, City>,
+    pub(crate) districts: EntityStore<DistrictId, District>,
+    pub(crate) units: EntityStore<UnitId, Unit>,
+    pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
+    pub(crate) diplomacy: DiplomacyMatrix,
+    pub(crate) camps: Vec<BarbarianCamp>,
+    /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
+    pub(crate) wonders_built: Vec<CityId>,
+    pub(crate) rng: RngStreams,
+}
+
+impl GameState {
+    pub fn new(
+        seed: u64,
+        map_seed: u64,
+        turn_limit: u32,
+        board: Board,
+        wonder_count: usize,
+    ) -> Self {
+        Self {
+            schema_version: SNAPSHOT_VERSION,
+            seed,
+            map_seed,
+            turn: 1,
+            turn_limit,
+            world_era: Era::Ancient,
+            active_player: PlayerId::new(0),
+            phase: Phase::Decisions,
+            victory: None,
+            board,
+            players: EntityStore::new(),
+            cities: EntityStore::new(),
+            districts: EntityStore::new(),
+            units: EntityStore::new(),
+            trade_routes: EntityStore::new(),
+            diplomacy: DiplomacyMatrix::default(),
+            camps: Vec::new(),
+            wonders_built: vec![CityId::NONE; wonder_count],
+            rng: RngStreams::new(seed, map_seed),
+        }
+    }
+
+    #[inline]
+    pub fn schema_version(&self) -> u32 {
+        self.schema_version
+    }
+
+    #[inline]
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    #[inline]
+    pub fn map_seed(&self) -> u64 {
+        self.map_seed
+    }
+
+    #[inline]
+    pub fn turn(&self) -> u32 {
+        self.turn
+    }
+
+    #[inline]
+    pub fn turn_limit(&self) -> u32 {
+        self.turn_limit
+    }
+
+    #[inline]
+    pub fn world_era(&self) -> Era {
+        self.world_era
+    }
+
+    #[inline]
+    pub fn active_player(&self) -> PlayerId {
+        self.active_player
+    }
+
+    #[inline]
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    #[inline]
+    pub fn victory(&self) -> Option<Victory> {
+        self.victory
+    }
+
+    #[inline]
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    #[inline]
+    pub fn players(&self) -> &EntityStore<PlayerId, Player> {
+        &self.players
+    }
+
+    #[inline]
+    pub fn cities(&self) -> &EntityStore<CityId, City> {
+        &self.cities
+    }
+
+    #[inline]
+    pub fn districts(&self) -> &EntityStore<DistrictId, District> {
+        &self.districts
+    }
+
+    #[inline]
+    pub fn units(&self) -> &EntityStore<UnitId, Unit> {
+        &self.units
+    }
+
+    #[inline]
+    pub fn trade_routes(&self) -> &EntityStore<TradeRouteId, TradeRoute> {
+        &self.trade_routes
+    }
+
+    #[inline]
+    pub fn diplomacy(&self) -> &DiplomacyMatrix {
+        &self.diplomacy
+    }
+
+    #[inline]
+    pub fn camps(&self) -> &[BarbarianCamp] {
+        &self.camps
+    }
+
+    #[inline]
+    pub fn wonder_city(&self, kind: WonderKind) -> Option<CityId> {
+        let c = self.wonders_built.get(kind.index()).copied()?;
+        if c.is_some() { Some(c) } else { None }
+    }
+
+    #[inline]
+    pub fn rng(&self) -> &RngStreams {
+        &self.rng
+    }
+
+    /// True if `a` and `b` are hostile (either explicit war or one is Barbarian/FreeCities).
+    #[inline]
+    pub fn is_at_war(&self, a: PlayerId, b: PlayerId) -> bool {
+        if a == b {
+            return false;
+        }
+        if self.diplomacy.at_war(a, b) {
+            return true;
+        }
+        let always_hostile = |id: PlayerId| {
+            self.players.get(id).is_some_and(|p| {
+                matches!(
+                    p.kind,
+                    crate::entities::PlayerKind::Barbarian
+                        | crate::entities::PlayerKind::FreeCities
+                )
+            })
+        };
+        always_hostile(a) || always_hostile(b)
+    }
+
+    /// Suzerain of a City-State (unique major player with >= 3 envoys and strictly most envoys).
+    pub fn suzerain(&self, city_state: PlayerId) -> Option<PlayerId> {
+        let mut best_player = None;
+        let mut best_envoys = 2u16; // must have >= 3
+        let mut tied = false;
+        for (pid, p) in self.players.iter() {
+            if !p.alive || p.kind != crate::entities::PlayerKind::Major {
+                continue;
+            }
+            let envoys = self.diplomacy.get(pid, city_state).envoys_sent;
+            if envoys > best_envoys {
+                best_envoys = envoys;
+                best_player = Some(pid);
+                tied = false;
+            } else if envoys == best_envoys && best_player.is_some() {
+                tied = true;
+            }
+        }
+        if tied { None } else { best_player }
+    }
+
+    /// Helper: look up the city centered on `plot`, if any.
+    #[inline]
+    pub fn city_at_plot(&self, plot: PlotId) -> Option<(CityId, &City)> {
+        let cid = self.board.city_owner(plot)?;
+        let city = self.cities.get(cid)?;
+        (city.plot == plot).then_some((cid, city))
+    }
+
+    /// Enter the closed mutation barrier. Every state write goes through `WorldMut`
+    /// and emits typed `Delta` records into `deltas`.
+    #[inline]
+    pub fn world_mut<'a>(&'a mut self, deltas: &'a mut DeltaLog) -> WorldMut<'a> {
+        WorldMut::new(self, deltas)
+    }
+}

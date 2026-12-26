@@ -1,0 +1,338 @@
+//! Authoritative domain entities (Player, City, District, Unit, TradeRoute, Camp).
+//! Flat, compact, zero `BTreeMap`s or `#[serde(skip)]` fields.
+
+use crate::board::RememberedPlot;
+use c6_core::{
+    BitMask64, BitMask128, BitSet, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind,
+    GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind, ProjectKind, ResourceKind,
+    TechKind, UnitId, UnitKind, WonderKind,
+};
+use c6_rules::Era;
+use serde::{Deserialize, Serialize};
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlayerKind {
+    #[default]
+    Major = 0,
+    CityState = 1,
+    Barbarian = 2,
+    FreeCities = 3,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Phase {
+    #[default]
+    Decisions = 0,
+    Finished = 1,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VictoryKind {
+    Domination = 0,
+    Science = 1,
+    Culture = 2,
+    Religion = 3,
+    Diplomacy = 4,
+    Score = 5,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Victory {
+    pub winner: PlayerId,
+    pub kind: VictoryKind,
+    pub turn: u32,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CitizenFocus {
+    #[default]
+    Balanced = 0,
+    Food = 1,
+    Production = 2,
+    Gold = 3,
+    Science = 4,
+    Culture = 5,
+    Faith = 6,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProductionItem {
+    Unit(UnitKind),
+    Building(BuildingKind),
+    District { kind: DistrictKind, plot: PlotId },
+    Wonder { kind: WonderKind, plot: PlotId },
+    Project(ProjectKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductionOrder {
+    pub item: ProductionItem,
+    /// Production invested in hundredths (`1.00 hammer == 100`).
+    pub progress: i32,
+    /// Total cost in hundredths locked when queued/updated.
+    pub cost: i32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StandingOrder {
+    #[default]
+    None,
+    Skip,
+    Sleep,
+    Fortify,
+    FortifyUntilHealed,
+    MoveTo {
+        destination: PlotId,
+        allow_attack: bool,
+    },
+    AutomateExploration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Player {
+    pub id: PlayerId,
+    pub name: String,
+    pub kind: PlayerKind,
+    pub alive: bool,
+    pub capital: CityId,
+    pub original_capital: CityId,
+    /// Gold treasury in hundredths (`1.00 gold == 100`).
+    pub gold: i64,
+    /// Faith balance in hundredths.
+    pub faith: i64,
+    pub era: Era,
+    pub government: GovernmentKind,
+    pub active_policies: Vec<PolicyKind>,
+    pub policy_unlocked_this_turn: bool,
+    pub techs: BitMask128,
+    pub tech_boosts: BitMask128,
+    pub current_tech: Option<TechKind>,
+    pub tech_progress: Vec<i32>,
+    pub science_overflow: i32,
+    pub civics: BitMask128,
+    pub civic_boosts: BitMask128,
+    pub current_civic: Option<CivicKind>,
+    pub civic_progress: Vec<i32>,
+    pub culture_overflow: i32,
+    pub unit_counts: Vec<u16>,
+    pub strategic_stock: Vec<i32>,
+    pub highest_melee_strength: i16,
+    pub highest_ranged_strength: i16,
+    pub envoys_available: u16,
+    pub influence_points: i32,
+    pub space_stage: u8,
+    pub diplomatic_victory_points: u16,
+    pub cities: Vec<CityId>,
+    pub units: Vec<UnitId>,
+    pub discovered: BitSet,
+    pub visible: BitSet,
+    pub remembered: Vec<RememberedPlot>,
+    pub score: i32,
+}
+
+impl Player {
+    pub fn new(
+        id: PlayerId,
+        name: String,
+        kind: PlayerKind,
+        plot_count: usize,
+        tech_count: usize,
+        civic_count: usize,
+        unit_count: usize,
+        resource_count: usize,
+        default_gov: GovernmentKind,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            kind,
+            alive: true,
+            capital: CityId::NONE,
+            original_capital: CityId::NONE,
+            gold: 0,
+            faith: 0,
+            era: Era::Ancient,
+            government: default_gov,
+            active_policies: Vec::new(),
+            policy_unlocked_this_turn: false,
+            techs: BitMask128::EMPTY,
+            tech_boosts: BitMask128::EMPTY,
+            current_tech: None,
+            tech_progress: vec![0; tech_count],
+            science_overflow: 0,
+            civics: BitMask128::EMPTY,
+            civic_boosts: BitMask128::EMPTY,
+            current_civic: None,
+            civic_progress: vec![0; civic_count],
+            culture_overflow: 0,
+            unit_counts: vec![0; unit_count],
+            strategic_stock: vec![0; resource_count],
+            highest_melee_strength: 10,
+            highest_ranged_strength: 0,
+            envoys_available: 0,
+            influence_points: 0,
+            space_stage: 0,
+            diplomatic_victory_points: 0,
+            cities: Vec::new(),
+            units: Vec::new(),
+            discovered: BitSet::new(plot_count),
+            visible: BitSet::new(plot_count),
+            remembered: vec![RememberedPlot::default(); plot_count],
+            score: 0,
+        }
+    }
+
+    #[inline]
+    pub fn has_tech(&self, tech: TechKind) -> bool {
+        self.techs.contains(tech.index())
+    }
+
+    #[inline]
+    pub fn has_civic(&self, civic: CivicKind) -> bool {
+        self.civics.contains(civic.index())
+    }
+
+    #[inline]
+    pub fn has_policy(&self, policy: PolicyKind) -> bool {
+        self.active_policies.contains(&policy)
+    }
+
+    #[inline]
+    pub fn unit_built_count(&self, kind: UnitKind) -> u16 {
+        self.unit_counts.get(kind.index()).copied().unwrap_or(0)
+    }
+
+    #[inline]
+    pub fn strategic_amount(&self, kind: ResourceKind) -> i32 {
+        self.strategic_stock.get(kind.index()).copied().unwrap_or(0)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct City {
+    pub id: CityId,
+    pub owner: PlayerId,
+    pub original_owner: PlayerId,
+    pub is_original_capital: bool,
+    pub name: String,
+    pub plot: PlotId,
+    pub population: u16,
+    /// Food stored toward next citizen in hundredths.
+    pub food_stored: i32,
+    /// Culture stored toward next border tile in hundredths.
+    pub culture_stored: i32,
+    /// Count of tiles expanded via culture (for border expansion curve).
+    pub culture_border_count: u16,
+    /// Loyalty `0..=100`.
+    pub loyalty: i16,
+    /// City garrison HP (`0..=200`).
+    pub hp: i16,
+    pub max_hp: i16,
+    /// Outer wall HP (`0` if unwalled).
+    pub outer_hp: i16,
+    pub outer_max_hp: i16,
+    pub ranged_attack_used: bool,
+    pub founded_turn: u32,
+    pub territory: Vec<PlotId>,
+    pub worked_plots: Vec<PlotId>,
+    pub districts: Vec<DistrictId>,
+    pub buildings: BitMask128,
+    pub pillaged_buildings: BitMask128,
+    pub queue: Vec<ProductionOrder>,
+    pub production_overflow: i32,
+    pub citizen_focus: CitizenFocus,
+    /// Luxury amenities distributed to this city during economy reconciliation.
+    pub luxury_amenities: i16,
+}
+
+impl City {
+    #[inline]
+    pub fn has_building(&self, kind: BuildingKind) -> bool {
+        self.buildings.contains(kind.index())
+    }
+
+    #[inline]
+    pub fn has_operating_building(&self, kind: BuildingKind) -> bool {
+        self.buildings.contains(kind.index()) && !self.pillaged_buildings.contains(kind.index())
+    }
+
+    #[inline]
+    pub fn active_order(&self) -> Option<&ProductionOrder> {
+        self.queue.first()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct District {
+    pub id: DistrictId,
+    pub city: CityId,
+    pub kind: DistrictKind,
+    pub plot: PlotId,
+    pub completed: bool,
+    pub pillaged: bool,
+    pub hp: i16,
+    pub max_hp: i16,
+    pub outer_hp: i16,
+    pub outer_max_hp: i16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unit {
+    pub id: UnitId,
+    pub owner: PlayerId,
+    pub kind: UnitKind,
+    pub plot: PlotId,
+    pub hp: i16,
+    pub movement: MovementPoints,
+    pub movement_start: MovementPoints,
+    pub has_moved: bool,
+    pub attacks_remaining: u8,
+    pub charges: u8,
+    pub xp: u16,
+    pub level: u8,
+    pub promotions: BitMask64,
+    pub fortified_turns: u8,
+    pub embarked: bool,
+    pub standing_order: StandingOrder,
+    pub acted_this_turn: bool,
+}
+
+impl Unit {
+    pub const MAX_HP: i16 = 100;
+
+    #[inline]
+    pub fn has_promotion(&self, kind: c6_core::PromotionKind) -> bool {
+        self.promotions.contains(kind.index())
+    }
+
+    #[inline]
+    pub fn xp_for_next_level(&self) -> u16 {
+        // Civ VI standard promotion thresholds: 15, 45, 90, 150, ... (15 * n*(n+1)/2)
+        let next = self.level as u16 + 1;
+        15u16.saturating_mul(next).saturating_mul(next + 1) / 2
+    }
+
+    #[inline]
+    pub fn can_promote(&self) -> bool {
+        self.xp >= self.xp_for_next_level()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeRoute {
+    pub owner: PlayerId,
+    pub origin: CityId,
+    pub destination: CityId,
+    pub turns_remaining: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BarbarianCamp {
+    pub plot: PlotId,
+    pub spawned_turn: u32,
+    pub turns_since_spawn: u16,
+}
