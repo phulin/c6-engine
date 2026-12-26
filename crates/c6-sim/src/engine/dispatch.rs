@@ -2,7 +2,8 @@
 
 use super::commands::Plan;
 use super::{Command, CommandError, CommandReport, GameEvent, Obligation, Simulator};
-use crate::combat::{CombatError, CombatOutcome};
+use crate::combat::CombatOutcome;
+use crate::combat::strikes::{self, Site};
 use crate::{combat, diplomacy, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_state::{Phase, ProductionItem, ProductionOrder, StandingOrder, Unit};
@@ -169,20 +170,10 @@ impl Simulator {
                     city_captured: outcome.city_captured,
                 });
             }
-            Plan::CityStrike { city, target } => {
-                let target_plot = self.state.units().get(target).unwrap().plot;
-                let outcome = {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    combat::apply_city_strike(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        actor,
-                        city,
-                        target,
-                    )
-                    .expect("validated city strike")
-                };
+            Plan::Strike(plan) => {
+                let target_plot = self.state.units().get(plan.target).unwrap().plot;
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let outcome = strikes::apply(&self.rules, &mut world, &self.runtime, plan);
                 events.push(GameEvent::CombatResolved {
                     attacker: UnitId::NONE,
                     target_plot,
@@ -557,35 +548,20 @@ impl Simulator {
                 *mode,
                 *plot,
             )?)),
-            Command::CityStrike { city, target } => {
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or(CombatError::CityCannotStrike)?;
-                if c.owner != actor || c.ranged_attack_used || c.outer_max_hp == 0 {
-                    return Err(CombatError::CityCannotStrike.into());
-                }
-                let t = self
-                    .state
-                    .units()
-                    .get(*target)
-                    .ok_or(CombatError::NoValidTarget)?;
-                if !self.state.is_at_war(actor, t.owner) {
-                    return Err(CombatError::NotAtWar.into());
-                }
-                let dist = self.state.board().geometry().distance(c.plot, t.plot);
-                if dist == 0 || dist > 2 {
-                    return Err(CombatError::OutOfRange.into());
-                }
-                if !player.visible.contains(t.plot.index()) {
-                    return Err(CombatError::NotVisible.into());
-                }
-                Ok(Plan::CityStrike {
-                    city: *city,
-                    target: *target,
-                })
-            }
+            Command::CityStrike { city, target } => Ok(Plan::Strike(strikes::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                Site::City(*city),
+                *target,
+            )?)),
+            Command::DistrictStrike { district, target } => Ok(Plan::Strike(strikes::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                Site::District(*district),
+                *target,
+            )?)),
             Command::FoundCity { settler, name } => {
                 let plot = lifecycle::can_found_city(&self.rules, &self.state, actor, *settler)
                     .map_err(|m| CommandError::Rule(m.into()))?;

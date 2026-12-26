@@ -401,13 +401,24 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_city_strikes(&self, city: CityId) -> impl Iterator<Item = UnitId> + '_ {
-        self.state.cities().get(city)
-            .filter(|c| c.owner == self.actor && !c.ranged_attack_used && c.outer_max_hp > 0)
-            .into_iter()
-            .flat_map(|c| self.state.board().geometry().in_radius(c.plot, 2).skip(1))
+        self.iter_site_strikes(combat::strikes::Site::City(city))
+    }
+
+    pub fn iter_legal_district_strikes(&self, district: c6_core::DistrictId) -> impl Iterator<Item = UnitId> + '_ {
+        self.iter_site_strikes(combat::strikes::Site::District(district))
+    }
+
+    fn iter_site_strikes(&self, site: combat::strikes::Site) -> impl Iterator<Item = UnitId> + '_ {
+        combat::strikes::origin(self.rules, self.state, self.actor, site).into_iter()
+            .flat_map(|(_, plot)| self.state.board().geometry().in_radius(plot, 2).skip(1))
             .filter(|&(plot, _)| self.is_visible(plot))
             .flat_map(|(plot, _)| self.runtime.units_at(plot))
-            .filter(|&id| self.state.units().get(id).is_some_and(|u| self.is_at_war(u.owner)))
+            .filter(move |&id| combat::strikes::prepare(self.rules,self.state,self.actor,site,id).is_ok())
+    }
+
+    pub fn forecast_strike(&self, site: combat::strikes::Site, target: UnitId) -> Option<CombatForecast> {
+        let plan = combat::strikes::prepare(self.rules,self.state,self.actor,site,target).ok()?;
+        Some(combat::strikes::forecast(self.rules,self.state,self.runtime,plan))
     }
 
     pub fn can_found_city(&self, settler: UnitId) -> bool {

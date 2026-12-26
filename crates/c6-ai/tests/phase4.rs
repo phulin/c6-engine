@@ -915,3 +915,6 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
 
 #[path = "phase4/faith.rs"]
 mod faith;
+
+#[path = "phase4/strikes.rs"]
+mod strikes;

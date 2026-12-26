@@ -6,6 +6,8 @@
 
 pub mod formations;
 mod theology;
+pub mod strikes;
+pub use strikes::apply_city_strike;
 
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
@@ -791,72 +793,4 @@ pub fn apply_unit_attack(
         attacker_killed,
         city_captured,
     }
-}
-
-/// Execute a walled city's ranged strike against an enemy unit within range 2.
-pub fn apply_city_strike(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
-    actor: PlayerId,
-    city_id: CityId,
-    target_unit: UnitId,
-) -> Result<CombatOutcome, CombatError> {
-    let city = world.state().cities().get(city_id).ok_or(CombatError::CityCannotStrike)?;
-    if city.owner != actor || city.ranged_attack_used || city.outer_max_hp == 0 {
-        return Err(CombatError::CityCannotStrike);
-    }
-    let defender = world.state().units().get(target_unit).ok_or(CombatError::NoValidTarget)?;
-    if !world.state().is_at_war(actor, defender.owner) {
-        return Err(CombatError::NotAtWar);
-    }
-    let dist = world.state().board().geometry().distance(city.plot, defender.plot);
-    if dist == 0 || dist > 2 {
-        return Err(CombatError::OutOfRange);
-    }
-    if !world
-        .state()
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.visible.contains(defender.plot.index()))
-    {
-        return Err(CombatError::NotVisible);
-    }
-
-    let atk_str = evaluate_city_ranged_strength(world.state(), city_id);
-    let def_str = evaluate_unit_strength(
-        rules,
-        world.state(),
-        runtime,
-        target_unit,
-        false,
-        AttackMode::Ranged,
-        Some(CombatTarget::City(city_id)),
-        city.plot,
-        defender.plot,
-    );
-    let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let dmg = compute_damage(atk_str, def_str, roll, Unit::MAX_HP as i32);
-
-    world.edit_city(city_id, |c| c.ranged_attack_used = true);
-    let mut rem_hp = 0i16;
-    world.edit_unit(target_unit, |u| {
-        u.hp = u.hp.saturating_sub(dmg as i16);
-        rem_hp = u.hp;
-    });
-    let killed = rem_hp <= 0;
-    if killed {
-        world.remove_unit(target_unit);
-    }
-
-    Ok(CombatOutcome {
-        attacker_strength: atk_str,
-        defender_strength: def_str,
-        defender_damage: dmg,
-        attacker_damage: 0,
-        wall_damage: 0,
-        defender_killed: killed,
-        attacker_killed: false,
-        city_captured: None,
-    })
 }

@@ -16,6 +16,20 @@ use serde::{Deserialize, Serialize};
 pub use heuristic::HeuristicPolicy;
 pub use npc::{NpcAiState, NpcDriver};
 
+fn defensive_strike(view: &PlayerView<'_>) -> Option<Command> {
+    for (id, city) in view.owned_cities().filter(|(_, c)| c.outer_max_hp > 0) {
+        if let Some(target) = view.iter_legal_city_strikes(id).next() {
+            return Some(Command::CityStrike { city: id, target });
+        }
+        for &district in &city.districts {
+            if let Some(target) = view.iter_legal_district_strikes(district).next() {
+                return Some(Command::DistrictStrike { district, target });
+            }
+        }
+    }
+    None
+}
+
 /// Both tactical policies break ties by unit before city, then by view order.
 fn nearest_enemy(view: &PlayerView<'_>, from: PlotId) -> Option<PlotId> {
     view.iter_visible_foreign_units()

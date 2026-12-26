@@ -115,6 +115,7 @@ pub fn apply_found_city(
     // Install City Center district & Ancient Road under city.
     world.set_route(plot, c6_core::RouteTier::Ancient);
     world.insert_district(District {
+        last_strike_turn: None,
         id: DistrictId::NONE,
         city: city_id,
         kind: ids.city_center,

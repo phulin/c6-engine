@@ -133,10 +133,8 @@ impl Policy for HeuristicPolicy {
         }
 
         // 5. Walled city ranged strikes.
-        for (cid, _) in view.owned_cities() {
-            if let Some(target) = view.iter_legal_city_strikes(cid).next() {
-                return Command::CityStrike { city: cid, target };
-            }
+        if let Some(strike) = crate::defensive_strike(view) {
+            return strike;
         }
 
         // 6. Declare war on a met rival major civ once we have a small army.

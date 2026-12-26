@@ -59,6 +59,10 @@ pub enum Command {
         mode: AttackMode,
         plot: PlotId,
     },
+    DistrictStrike {
+        district: c6_core::DistrictId,
+        target: UnitId,
+    },
     CityStrike {
         city: CityId,
         target: UnitId,
@@ -288,10 +292,7 @@ pub(super) enum Plan {
         destination: PlotId,
     },
     Attack(combat::AttackPlan),
-    CityStrike {
-        city: CityId,
-        target: UnitId,
-    },
+    Strike(combat::strikes::StrikePlan),
     FoundCity {
         settler: UnitId,
         plot: PlotId,

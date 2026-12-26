@@ -20,6 +20,7 @@ pub(super) fn reserve_district(
     };
     world.set_improvement(plot, ImprovementKind::NONE);
     let id = world.insert_district(District {
+        last_strike_turn: None,
         id: DistrictId::NONE,
         city,
         kind,

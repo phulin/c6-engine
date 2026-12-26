@@ -364,6 +364,8 @@ impl City {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
+    #[serde(default)]
+    pub last_strike_turn: Option<u32>,
     pub id: DistrictId,
     pub city: CityId,
     pub kind: DistrictKind,
