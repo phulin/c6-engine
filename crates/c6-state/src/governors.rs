@@ -39,6 +39,12 @@ impl Player {
             && mask & promotion.bit() == 0
             && mask & promotion.prerequisites() != 0
     }
+    pub fn has_established_promotion(&self, city: CityId, promotion: GovernorPromotion) -> bool {
+        let g = promotion.governor();
+        self.governor_assignments[g as usize] == city
+            && self.governors.earned[g as usize] & promotion.bit() != 0
+            && self.is_established(g)
+    }
     pub fn is_established(&self, g: G) -> bool {
         let city = self.governor_assignments[g as usize];
         city.is_some()

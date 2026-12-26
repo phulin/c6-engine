@@ -682,12 +682,35 @@ impl<'a> WorldMut<'a> {
             river,
             edges: edges & board.river_mask[plot.index()],
         };
-        match board
+        let start = board
             .floodplains
-            .binary_search_by_key(&plot.index(), |entry| entry.plot.index())
+            .partition_point(|f| f.plot.index() < plot.index());
+        let end = start + board.floodplain_rivers(plot).len();
+        board.floodplains.splice(start..end, [record]);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    /// Record one river segment without changing the primary assignment at a confluence.
+    pub fn add_floodplain_edge(&mut self, plot: PlotId, river: u32, edge: u8) {
+        let board = &mut self.state.board;
+        let edges = edge & board.river_mask[plot.index()];
+        if edges == 0 {
+            return;
+        }
+        let end = board
+            .floodplains
+            .partition_point(|f| f.plot.index() <= plot.index());
+        if let Some(record) = board.floodplains[..end]
+            .iter_mut()
+            .rev()
+            .take_while(|f| f.plot == plot)
+            .find(|f| f.river == river)
         {
-            Ok(i) => board.floodplains[i] = record,
-            Err(i) => board.floodplains.insert(i, record),
+            record.edges |= edges;
+        } else {
+            board
+                .floodplains
+                .insert(end, crate::board::Floodplain { plot, river, edges });
         }
         self.deltas.push(Delta::PlotChanged { plot });
     }

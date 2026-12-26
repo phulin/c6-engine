@@ -233,11 +233,23 @@ impl Board {
 
     #[inline]
     pub fn floodplain(&self, plot: PlotId) -> Option<Floodplain> {
+        self.floodplain_rivers(plot).first().copied()
+    }
+
+    /// First record is the river assigned for Dam placement and flooding.
+    /// Remaining records are other rivers bordering the same floodplain.
+    pub fn floodplain_rivers(&self, plot: PlotId) -> &[Floodplain] {
         let i = self
             .floodplains
-            .binary_search_by_key(&plot.index(), |entry| entry.plot.index())
-            .ok()?;
-        Some(self.floodplains[i])
+            .partition_point(|f| f.plot.index() < plot.index());
+        let rest = &self.floodplains[i..];
+        &rest[..rest.partition_point(|f| f.plot == plot)]
+    }
+
+    pub fn floodplains(&self) -> impl Iterator<Item = Floodplain> + '_ {
+        self.floodplains
+            .chunk_by(|a, b| a.plot == b.plot)
+            .map(|group| group[0])
     }
 
     #[inline]

@@ -722,3 +722,161 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     assert_eq!(capacity(&w), 2);
     assert_eq!(w.state().players().get(A).unwrap().espionage.spies.len(), 2);
 }
+
+fn dam_mission(established: bool) -> (Simulator, CityId) {
+    use c6_core::Direction;
+    use c6_rules::{DistrictRole, Feature, GovernorPromotion};
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (sim, _) = advance(sim.snapshot(), 8);
+    let home = sim.state().players().get(A).unwrap().capital;
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (x, river, owner) in [(3, 2, home), (1, 3, home), (15, 1, city), (17, 1, city)] {
+        w.claim_plot_for_city(owner, plot(x));
+        w.set_feature(plot(x), Feature::Floodplains);
+        w.set_river(plot(x), Direction::East);
+        w.set_river(plot(x), Direction::NorthEast);
+        w.set_floodplain(plot(x), river, 0x3f);
+        if owner == home {
+            w.set_improvement(plot(x), ids.farm);
+        }
+    }
+    w.set_river(plot(17), Direction::West);
+    w.add_floodplain_edge(plot(17), 2, Direction::West.bit());
+    let kind = rules
+        .districts
+        .iter()
+        .find(|d| d.role == DistrictRole::Dam)
+        .unwrap()
+        .kind;
+    economy::complete_item(
+        rules,
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind,
+            plot: plot(17),
+        },
+    );
+    w.add_city_building(city, ids.factory);
+    w.add_city_building(city, ids.workshop);
+    {
+        let promo = GovernorPromotion::ReinforcedMaterials;
+        let g = promo.governor();
+        let mut p = w.player_mut(B).unwrap();
+        p.governors.earned[g as usize] = 1 | promo.bit();
+        p.governor_assignments[g as usize] = city;
+        p.governors
+            .sites
+            .push((g, city, g.turns_to_establish() - u8::from(!established)));
+    }
+    *w.gameplay_rng() = roll_seed(196..216);
+    let (mut sim, _) = advance(state, 8);
+    sim.execute(A, operate(Mission::BreachDam)).unwrap();
+    (sim, city)
+}
+
+#[test]
+fn dam_breach_hits_both_rivers_and_protects_established_liang_only_from_flood() {
+    let ids = stock_rules().1;
+    for established in [false, true] {
+        let (sim, city) = dam_mission(established);
+        assert_eq!(completion(&sim), 16);
+        let (sim, events) = advance(sim.snapshot(), 16);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Success,
+                ..
+            }]
+        ));
+        let state = sim.state();
+        let board = state.board();
+        let damaged = |x| {
+            state
+                .districts()
+                .get(board.district(plot(x)).unwrap())
+                .unwrap()
+                .pillaged
+        };
+        assert!(damaged(17));
+        assert_eq!(damaged(15), !established);
+        for kind in [ids.factory, ids.workshop] {
+            assert_eq!(
+                state
+                    .cities()
+                    .get(city)
+                    .unwrap()
+                    .has_operating_building(kind),
+                established
+            );
+        }
+        assert!(board.is_improvement_pillaged(plot(3)));
+        assert!(!board.is_improvement_pillaged(plot(1)));
+        assert_eq!(board.floodplain(plot(17)).unwrap().edges.count_ones(), 2);
+    }
+}
+
+#[test]
+fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
+    let (sim, _) = dam_mission(false);
+    for fallout in [false, true] {
+        let mut state = sim.snapshot();
+        let id = state.board().district(plot(17)).unwrap();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        if fallout {
+            w.set_fallout(plot(17), 5);
+        } else {
+            w.edit_district(id, |d| d.pillaged = true);
+        }
+        let (mut after, events) = advance(state, 9);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::SpyMissionResolved {
+                outcome: Outcome::Aborted,
+                ..
+            }]
+        ));
+        assert_eq!(after.state().rng(), sim.state().rng());
+        assert!(after.execute(A, operate(Mission::BreachDam)).is_err());
+    }
+}
+
+#[test]
+fn fallout_on_a_second_dam_invalidates_the_first_target() {
+    let (sim, city) = dam_mission(false);
+    let mut state = sim.snapshot();
+    let kind = state
+        .districts()
+        .get(state.board().district(plot(17)).unwrap())
+        .unwrap()
+        .kind;
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.claim_plot_for_city(city, plot(18));
+    economy::complete_item(
+        sim.rules(),
+        &mut w,
+        sim.runtime(),
+        city,
+        ProductionItem::District {
+            kind,
+            plot: plot(18),
+        },
+    );
+    w.set_fallout(plot(18), 5);
+    let (_, events) = advance(state, 9);
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::SpyMissionResolved {
+            outcome: Outcome::Aborted,
+            ..
+        }]
+    ));
+}

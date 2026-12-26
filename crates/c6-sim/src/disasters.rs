@@ -1,0 +1,71 @@
+//! Structural damage from river floods and espionage.
+use crate::economy::queue::prioritize_repair;
+use c6_core::{DistrictId, PlotId};
+use c6_rules::{CompiledRules, DistrictRole, GovernorPromotion};
+use c6_state::WorldMut;
+
+pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, id: DistrictId) {
+    let Some(d) = world.state().districts().get(id) else {
+        return;
+    };
+    let def = rules.district(d.kind);
+    if !d.completed || def.role == DistrictRole::Center {
+        return;
+    }
+    let (city, kind, pillaged) = (d.city, d.kind, d.pillaged);
+    for b in &rules.buildings {
+        if b.pillageable && (b.district == kind || def.replaces == Some(b.district)) {
+            world.pillage_building(city, b.kind);
+        }
+    }
+    if !pillaged {
+        world.edit_district(id, |d| d.pillaged = true);
+        prioritize_repair(rules, world, city, id);
+    }
+}
+
+fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
+    let board = world.state().board();
+    let Some(city) = board
+        .city_owner(plot)
+        .and_then(|id| world.state().cities().get(id))
+    else {
+        return;
+    };
+    if board.owner(plot).is_none()
+        || world.state().players().get(city.owner).is_some_and(|p| {
+            p.has_established_promotion(city.id, GovernorPromotion::ReinforcedMaterials)
+        })
+    {
+        return;
+    }
+    let improved = board.improvement(plot).is_some();
+    if let Some(id) = board.district(plot)
+        && board.wonder_site(plot).is_none()
+    {
+        pillage_district(rules, world, id);
+    }
+    if improved {
+        world.set_improvement_pillaged(plot, true);
+    }
+}
+
+pub(crate) fn breach_dam(rules: &CompiledRules, world: &mut WorldMut<'_>, id: DistrictId) {
+    let Some(d) = world.state().districts().get(id) else {
+        return;
+    };
+    let (plot, city) = (d.plot, d.city);
+    // The spy directly breaches the Dam even if its city is protected from flooding.
+    world.edit_district(id, |d| d.pillaged = true);
+    prioritize_repair(rules, world, city, id);
+    let board = world.state().board();
+    let rivers = board.floodplain_rivers(plot);
+    let affected: Vec<_> = board
+        .floodplains()
+        .filter(|f| rivers.iter().any(|r| r.river == f.river))
+        .map(|f| f.plot)
+        .collect();
+    for plot in affected {
+        damage_structures(rules, world, plot);
+    }
+}

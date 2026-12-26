@@ -238,11 +238,7 @@ pub fn generate_with_leaders(
         if board.feature(plot) != Feature::Floodplains {
             continue;
         }
-        let previous = board.floodplain(plot);
-        if previous.is_none_or(|f| f.river == river) {
-            let mask = previous.map_or(0, |f| f.edges) | edge;
-            world.set_floodplain(plot, river, mask);
-        }
+        world.add_floodplain_edge(plot, river, edge);
     }
     if let Some(cuts) = preliminary {
         regions::assign(&mut world, cuts);

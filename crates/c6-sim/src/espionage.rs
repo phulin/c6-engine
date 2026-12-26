@@ -61,6 +61,7 @@ fn district(
     mission: Mission,
 ) -> Option<DistrictId> {
     let role = match mission {
+        Mission::BreachDam => DistrictRole::Dam,
         Mission::DisruptRocketry => DistrictRole::Spaceport,
         Mission::SabotageProduction => DistrictRole::IndustrialZone,
         Mission::StealTechBoost => DistrictRole::Campus,
@@ -68,20 +69,21 @@ fn district(
         Mission::GreatWorkHeist => DistrictRole::TheaterSquare,
         _ => return None,
     };
-    state
+    let mut sites = state
         .cities()
         .get(city)?
         .districts
         .iter()
-        .copied()
-        .find(|&id| {
-            state.districts().get(id).is_some_and(|d| {
-                rules.district(d.kind).role == role
-                    && d.completed
-                    && state.fallout(d.plot) == 0
-                    && (!d.pillaged || mission == Mission::GreatWorkHeist)
-            })
-        })
+        .filter_map(|&id| state.districts().get(id))
+        .filter(|d| rules.district(d.kind).role == role);
+    let first = sites.next()?;
+    // The target is the first district, but contamination is checked by district type.
+    if state.fallout(first.plot) != 0
+        || sites.any(|d| d.kind == first.kind && state.fallout(d.plot) != 0)
+    {
+        return None;
+    }
+    (first.completed && (!first.pillaged || mission == Mission::GreatWorkHeist)).then_some(first.id)
 }
 
 fn mission_allowed(
@@ -563,6 +565,11 @@ fn reward(
                 }
             }
         }
+        Mission::BreachDam => {
+            if let Some(id) = district(rules, world.state(), s.city, m) {
+                crate::disasters::breach_dam(rules, world, id);
+            }
+        }
         Mission::SabotageProduction | Mission::DisruptRocketry => {
             if let Some(id) = district(rules, world.state(), s.city, m) {
                 world.edit_district(id, |d| d.pillaged = true);
@@ -624,7 +631,10 @@ pub fn settle(
         let mission = job.mission;
         let recheck = matches!(
             mission,
-            Mission::FabricateScandal | Mission::NeutralizeGovernor | Mission::GreatWorkHeist
+            Mission::FabricateScandal
+                | Mission::NeutralizeGovernor
+                | Mission::GreatWorkHeist
+                | Mission::BreachDam
         );
         if job.completes > turn && !recheck {
             continue;
