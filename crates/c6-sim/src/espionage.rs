@@ -3,6 +3,7 @@
 mod escape;
 mod heist;
 pub use escape::routes as escape_routes;
+mod resolution;
 mod sabotage;
 mod scandal;
 use crate::{GameEvent, economy, modifiers, progression};
@@ -404,132 +405,6 @@ fn effects(rules: &CompiledRules, spy: Spy) -> impl Iterator<Item = Effect> + '_
         .filter_map(move |p| p.spy.filter(|_| spy.promotions.contains(p.kind.index())))
 }
 
-fn home_bonus(rules: &CompiledRules, player: &Player, offensive: bool) -> i32 {
-    player
-        .espionage
-        .spies
-        .iter()
-        .flatten()
-        .filter(|spy| {
-            spy.station.is_some_and(|s| {
-                s.owner == player.id && !s.assignment.is_some_and(|a| a.mission == Mission::Travel)
-            })
-        })
-        .flat_map(|&spy| effects(rules, spy))
-        .map(|e| match e {
-            Effect::GlobalOffense(n) if offensive => i32::from(n),
-            Effect::GlobalDefense(n) if !offensive => i32::from(n),
-            _ => 0,
-        })
-        .sum()
-}
-
-// XP2 chooses a weighted result in ascending order with a single RNG draw.
-// The cumulative distribution is the number of ordered 3d6 rolls at or below n.
-fn roll(world: &mut WorldMut<'_>) -> i32 {
-    const CDF: [u32; 16] = [
-        1, 4, 10, 20, 35, 56, 81, 108, 135, 160, 181, 196, 206, 212, 215, 216,
-    ];
-    let draw = world.gameplay_rng().below(216);
-    3 + CDF.partition_point(|&n| n <= draw) as i32
-}
-
-fn result(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    spy: Spy,
-    s: Station,
-    mission: Mission,
-) -> Outcome {
-    let Some(base) = mission.base_roll() else {
-        return Outcome::Success;
-    };
-    let state = world.state();
-    let Some(city) = state.cities().get(s.city) else {
-        return Outcome::Aborted;
-    };
-    let target = district(rules, state, s.city, mission)
-        .and_then(|id| state.districts().get(id))
-        .map_or(city.plot, |d| d.plot);
-    let Some(defender) = state.players().get(s.owner) else {
-        return Outcome::Aborted;
-    };
-    let counter = defender
-        .espionage
-        .spies
-        .iter()
-        .flatten()
-        .find_map(|&agent| {
-            let at = agent.station?;
-            let assignment = at.assignment?;
-            let post = match assignment.mission {
-                Mission::GuardDistrict(id) => state.districts().get(id)?.plot,
-                Mission::Counterspy => state.cities().get(at.city)?.plot,
-                _ => return None,
-            };
-            let adjacent = state.board().geometry().distance(post, target) < 2;
-            let entire_city = at.city == s.city
-                && effects(rules, agent).any(|e| matches!(e, Effect::Surveillance(_)));
-            (adjacent || entire_city).then_some((agent, adjacent))
-        });
-    let offense = effects(rules, spy)
-        .map(|e| match e {
-            Effect::Offensive(m, n) if m == mission => i32::from(n),
-            _ => 0,
-        })
-        .sum::<i32>();
-    let defense = counter.map_or(0, |(agent, adjacent)| {
-        i32::from(agent.rank)
-            + 3
-            + effects(rules, agent)
-                .map(|e| match e {
-                    Effect::Counter(n) if mission.seduction_applies() => i32::from(n),
-                    Effect::Surveillance(n) if adjacent => i32::from(n),
-                    _ => 0,
-                })
-                .sum::<i32>()
-    });
-    let needed = base
-        - i32::from(spy.rank)
-        - offense
-        - if state
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.espionage.sources_until(s.owner, s.city) > state.turn())
-        {
-            2
-        } else {
-            0
-        }
-        - bonus(rules, state, actor, Channel::SpyOffense)
-        - home_bonus(rules, state.players().get(actor).unwrap(), true)
-        + bonus(rules, state, s.owner, Channel::SpyDefense)
-        + home_bonus(rules, defender, false)
-        + defense;
-    let n = roll(world);
-    if n >= needed.clamp(8, 18) {
-        return Outcome::Success;
-    }
-    let success = n >= (needed - 2).clamp(7, 17);
-    if !success {
-        if n >= (needed - 3).clamp(6, 16) {
-            return Outcome::Failure;
-        }
-        if n < (needed - 7).clamp(4, 14) {
-            return Outcome::Killed;
-        }
-        if n < (needed - 5).clamp(5, 15) {
-            return Outcome::Captured;
-        }
-    }
-    if success {
-        Outcome::SuccessMustEscape
-    } else {
-        Outcome::MustEscape
-    }
-}
-
 fn reward(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -664,8 +539,18 @@ pub fn settle(
             .is_some_and(|c| c.owner == s.owner)
             && !world.state().diplomacy().get(actor, s.owner).alliance;
         if !valid {
+            let capital = world
+                .state()
+                .players()
+                .get(actor)
+                .map_or(CityId::NONE, |p| p.capital);
+            spy.station = Some(Station {
+                city: capital,
+                owner: actor,
+                assignment: None,
+            });
             world.edit_spies(actor, |agents| {
-                agents[index].as_mut().unwrap().station = None
+                agents[index] = capital.is_some().then_some(spy)
             });
             continue;
         }
@@ -706,7 +591,7 @@ pub fn settle(
         }
         s.assignment = None;
         let outcome = if valid {
-            result(rules, world, actor, spy, s, mission)
+            resolution::result(rules, ids, world, actor, spy, s, mission)
         } else {
             Outcome::Aborted
         };

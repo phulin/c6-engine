@@ -546,3 +546,135 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .has_operating_building(ids.factory)
     );
 }
+
+#[test]
+fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
+    use c6_state::espionage::{Spy, Station};
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    sim.execute(A, operate(Mission::SabotageProduction))
+        .unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_spies(B, |agents| {
+        agents.push(Some(Spy {
+            station: Some(Station {
+                city,
+                owner: B,
+                assignment: None,
+            }),
+            ..Default::default()
+        }))
+    });
+    w.set_active_player(B);
+    let mut sim = Simulator::from_snapshot(state);
+    let district = sim.state().board().district(plot(15)).unwrap();
+    sim.execute(B, operate(Mission::GuardDistrict(district)))
+        .unwrap();
+    // A level-one guard raises the threshold to 17. Rolls 9 and 10 kill
+    // and capture directly. Roll 12 requires a separate escape.
+    for (range, direct) in [(56..81, true), (81..108, true), (135..160, false)] {
+        let mut state = sim.snapshot();
+        let mut w = state.world_mut(&mut log);
+        w.set_active_player(A);
+        *w.gameplay_rng() = roll_seed(range);
+        let (after, _) = advance(state, 16);
+        let after = if direct {
+            after
+        } else {
+            let mut state = after.snapshot();
+            *state.world_mut(&mut log).gameplay_rng() = roll_seed(81..108);
+            let mut host = Simulator::from_snapshot(state);
+            host.execute(A, escape(stock_rules().1.city_center))
+                .unwrap();
+            host
+        };
+        let guard = after.state().players().get(B).unwrap().espionage.spies[0].unwrap();
+        assert_eq!(guard.station.unwrap().assignment.is_none(), direct);
+        assert_eq!(guard.choices.count(), if direct { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn displacement_cancels_pending_escape_and_restores_the_home_post() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (mut sim, home, city) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    let mut state = sim.snapshot();
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(160..181);
+    let (sim, _) = advance(state, 16);
+    for reason in 0..3 {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        match reason {
+            0 => w.transfer_city(city, A),
+            1 => {
+                w.remove_city(city);
+            }
+            _ => {
+                let mut deal = Deal {
+                    from: A,
+                    to: B,
+                    terms: Terms {
+                        alliance: Some(c6_rules::Alliance::Research),
+                        ..Default::default()
+                    },
+                    expires: 46,
+                    active: false,
+                };
+                w.add_deal(deal);
+                assert!(
+                    w.state().players().get(A).unwrap().espionage.spies[0]
+                        .unwrap()
+                        .escape
+                        .is_some()
+                );
+                deal.active = true;
+                w.add_deal(deal);
+            }
+        }
+        let spy = w.state().players().get(A).unwrap().espionage.spies[0].unwrap();
+        assert!(spy.escape.is_none());
+        let station = spy.station.unwrap();
+        assert_eq!(station.city, home);
+        assert!(station.assignment.is_none());
+        assert!(w.state().cities().get(home).unwrap().works.is_empty());
+        assert!(
+            !c6_sim::engine::iter_obligations(sim.rules(), w.state(), A)
+                .any(|ob| matches!(ob, Obligation::EscapeSpy(_)))
+        );
+    }
+}
+
+#[test]
+fn alliance_diverts_a_spy_in_transit_on_the_next_activation() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).add_deal(Deal {
+        from: B,
+        to: A,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Cultural),
+            ..Default::default()
+        },
+        expires: 31,
+        active: true,
+    });
+    assert_eq!(
+        state.players().get(A).unwrap().espionage.spies[0]
+            .unwrap()
+            .station
+            .unwrap()
+            .city,
+        city
+    );
+    let (mut sim, _) = advance(state, 2);
+    sim.execute(A, operate(Mission::Counterspy)).unwrap();
+}

@@ -3,6 +3,7 @@
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
 mod air;
+mod espionage;
 mod player;
 mod structures;
 pub use player::PlayerEdit;
@@ -132,37 +133,6 @@ impl<'a> WorldMut<'a> {
         }
         self.deltas.push(Delta::FullRebuild);
         id
-    }
-
-    pub fn add_spy_sources(&mut self, player: PlayerId, owner: PlayerId, city: CityId, until: u32) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        p.espionage.sources.retain(|&(_, at, _)| at != city);
-        p.espionage.sources.push((owner, city, until));
-        self.deltas.push(Delta::EspionageChanged { player });
-    }
-
-    pub fn expire_spy_sources(&mut self, player: PlayerId) {
-        let turn = self.state.turn;
-        if let Some(p) = self.state.players.get_mut(player)
-            && p.espionage.needs_expiry(turn)
-        {
-            p.espionage.sources.retain(|&(_, _, until)| until > turn);
-            self.deltas.push(Delta::EspionageChanged { player });
-        }
-    }
-
-    pub fn edit_spies(
-        &mut self,
-        player: PlayerId,
-        update: impl FnOnce(&mut Vec<Option<crate::espionage::Spy>>),
-    ) {
-        let Some(p) = self.state.players.get_mut(player) else {
-            return;
-        };
-        update(&mut p.espionage.spies);
-        self.deltas.push(Delta::EspionageChanged { player });
     }
 
     pub fn set_treasury(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
@@ -495,6 +465,7 @@ impl<'a> WorldMut<'a> {
             p.unassign_governor(city_id);
             p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
+        self.expel_city_spies(city_id);
         let routes: Vec<_> = self
             .state
             .trade_routes
@@ -849,6 +820,9 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.deals.push(deal);
         if deal.active {
             self.state.diplomacy.refresh_agreements(a, b);
+            if deal.terms.alliance.is_some() {
+                self.expel_allied_spies(a, b);
+            }
         }
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
