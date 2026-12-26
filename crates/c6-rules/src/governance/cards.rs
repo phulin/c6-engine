@@ -451,6 +451,31 @@ pub(super) fn attach(r: &mut Ruleset) {
             ModifierDef::flag(crate::RuleFlag::BlockRockBands, Always),
         ],
     );
+    add(
+        "propaganda",
+        vec![m(Player, WearinessPercent, Always, AddPercent(-25))],
+    );
+    add(
+        "defense_of_motherland",
+        vec![
+            m(
+                Player,
+                WearinessPercent,
+                FriendlyTerritory,
+                AddPercent(-100),
+            ),
+            m(
+                City,
+                UnitProductionPercent,
+                All(vec![
+                    UnitClass(U::Support),
+                    UnitEraAtMost(crate::Era::Information),
+                    Not(Box::new(UnitEraAtMost(crate::Era::Industrial))),
+                ]),
+                AddPercent(100),
+            ),
+        ],
+    );
     let plot_discount = || m(City, PlotCostPercent, Always, AddPercent(-20));
     add("land_surveyors", vec![plot_discount()]);
     add(

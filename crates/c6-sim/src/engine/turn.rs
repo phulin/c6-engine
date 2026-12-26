@@ -346,6 +346,7 @@ impl Simulator {
                 {
                     p.advance_governors();
                 }
+                diplomacy::weariness::settle(&mut world, actor);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
                 progression::space::advance(&self.rules, &mut world, actor, events);

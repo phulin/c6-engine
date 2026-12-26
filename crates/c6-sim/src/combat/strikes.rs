@@ -161,6 +161,11 @@ pub(crate) fn apply(
         .units()
         .get(plan.target)
         .is_some_and(|u| u.hp <= 0);
+    if let Some(battle) =
+        crate::diplomacy::weariness::Battle::strike(world.state(), plan.city, plan.target)
+    {
+        battle.apply(rules, world, false, killed);
+    }
     if killed {
         world.remove_unit(plan.target);
     }

@@ -106,6 +106,7 @@ pub(crate) fn apply(
     actor: PlayerId,
     strike: Strike,
 ) -> bool {
+    let battle = crate::diplomacy::weariness::Battle::weapon(world.state(), actor, strike);
     world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
     match strike.launcher {
         Launcher::Silo(plot) => world.fire_silo(plot),
@@ -129,12 +130,18 @@ pub(crate) fn apply(
                 ) as i16;
                 world.record_interception(i.unit);
                 if damage >= unit.hp {
+                    if let Some(b) = battle {
+                        b.apply(rules, world, true, false);
+                    }
                     world.remove_unit(id);
                     return true;
                 }
                 world.edit_unit(id, |u| u.hp -= damage);
             }
         }
+    }
+    if let Some(b) = battle {
+        b.apply(rules, world, false, false);
     }
     let plots: Vec<_> = world
         .state()

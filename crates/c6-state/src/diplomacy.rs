@@ -13,6 +13,8 @@ pub struct Relation {
     #[serde(default)]
     pub alliance_kind: Option<c6_rules::Alliance>,
     pub grievances: i32,
+    #[serde(default)]
+    pub weariness: i32,
     pub peace_until: u32,
     pub war_declared_turn: u32,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
@@ -255,6 +257,11 @@ impl DiplomacyMatrix {
         self.ensure_player(city_state);
         let idx = self.idx(sender, city_state);
         self.cells[idx].envoys_sent = self.cells[idx].envoys_sent.saturating_add(delta);
+    }
+
+    pub(crate) fn change_weariness(&mut self, player: PlayerId, rival: PlayerId, amount: i32) {
+        let idx = self.idx(player, rival);
+        self.cells[idx].weariness = self.cells[idx].weariness.saturating_add(amount).max(0);
     }
 
     pub(crate) fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {

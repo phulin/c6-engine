@@ -852,6 +852,11 @@ impl<'a> WorldMut<'a> {
         });
     }
 
+    pub fn change_weariness(&mut self, a: PlayerId, b: PlayerId, amount: i32) {
+        self.state.diplomacy.change_weariness(a, b, amount);
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
     pub fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
         self.state.diplomacy.add_grievances(against, victim, amount);
         self.deltas.push(Delta::DiplomacyChanged {

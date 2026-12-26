@@ -423,6 +423,8 @@ pub struct City {
     pub production_salvage: i32,
     pub citizen_focus: CitizenFocus,
     /// Luxury amenities distributed to this city during economy reconciliation.
+    #[serde(default)]
+    pub weariness_amenities: u16,
     pub luxury_amenities: i16,
     /// Players that have established trading posts here.
     #[serde(default)]

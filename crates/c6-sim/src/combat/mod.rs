@@ -801,6 +801,7 @@ pub fn apply_unit_attack(
     }
 
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
+    let weariness = crate::diplomacy::weariness::Battle::unit(world.state(), attacker_owner, plan);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -963,6 +964,9 @@ pub fn apply_unit_attack(
         }
     }
 
+    if let Some(battle) = weariness {
+        battle.apply(rules, world, attacker_killed, defender_killed);
+    }
     CombatOutcome {
         attacker_strength: nums.attacker_strength,
         defender_strength: nums.defender_strength,

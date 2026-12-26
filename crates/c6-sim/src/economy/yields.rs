@@ -170,7 +170,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     }
     let ctx = EvalContext::for_city(city.owner, city_id);
     supply += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Amenities, &ctx);
-    supply - demand
+    supply - demand - i32::from(city.weariness_amenities)
 }
 
 /// (growth_percent, non_food_yield_percent) from net amenities (verified GS table).

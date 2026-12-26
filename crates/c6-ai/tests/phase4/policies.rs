@@ -432,3 +432,58 @@ fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
         assert_eq!(v.spatial_queries().route(unit, plot(3)).is_some(), !block);
     }
 }
+
+#[test]
+fn war_weariness_uses_target_land_era_and_domestic_exemption() {
+    let (_, ids) = stock_rules();
+    for (policy, x, expected) in [
+        ("propaganda", 6, 42),
+        ("defense_of_motherland", 6, 56),
+        ("defense_of_motherland", 3, 0),
+        ("propaganda", 3, 21),
+    ] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            slot(w, &[policy]);
+            w.set_war(A, B, true);
+            w.set_world_era(c6_rules::Era::Medieval);
+            spawn(w, B, ids.warrior, x);
+            spawn(w, A, ids.warrior, x - 1)
+        });
+        attack(&mut sim, unit, x);
+        assert_eq!(sim.state().diplomacy().get(A, B).weariness, expected);
+        assert_eq!(sim.state().diplomacy().get(B, A).weariness, 0);
+    }
+}
+
+#[test]
+fn weariness_decays_before_allocating_to_conquered_then_founded_cities() {
+    use c6_sim::diplomacy::{apply_make_peace, weariness::settle};
+    scenario(&[PlayerKind::Major; 3], |w| {
+        let cap = found(w, A, 2);
+        let other = found(w, A, 7);
+        let conquered = found(w, B, 12);
+        found(w, B, 17);
+        found(w, C, 22);
+        w.transfer_city(conquered, A);
+        w.edit_city(cap, |c| c.population = 8);
+        w.edit_city(conquered, |c| c.population = 2);
+        w.set_war(A, B, true);
+        w.change_weariness(A, B, 2450);
+        w.set_met(A, C);
+        w.change_weariness(A, C, 599);
+        settle(w, A);
+        let loss = |w: &WorldMut<'_>, id| w.state().cities().get(id).unwrap().weariness_amenities;
+        assert_eq!(
+            (loss(w, conquered), loss(w, cap), loss(w, other)),
+            (4, 2, 0)
+        );
+        assert_eq!(w.state().diplomacy().get(A, C).weariness, 399);
+        apply_make_peace(w, A, B);
+        assert_eq!(w.state().diplomacy().get(A, B).weariness, 400);
+        settle(w, A);
+        assert_eq!((loss(w, conquered), loss(w, cap)), (0, 0));
+        assert_eq!(w.state().diplomacy().get(A, B).weariness, 200);
+    });
+}

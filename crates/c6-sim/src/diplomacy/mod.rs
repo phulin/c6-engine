@@ -4,6 +4,7 @@ pub mod congress;
 pub mod deals;
 pub mod levy;
 pub mod loyalty;
+pub mod weariness;
 
 use c6_core::PlayerId;
 use c6_state::{GameState, PlayerKind, WorldMut};
@@ -67,6 +68,8 @@ pub fn can_make_peace(
 
 pub fn apply_make_peace(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     world.set_war(actor, target, false);
+    world.change_weariness(actor, target, -2000);
+    world.change_weariness(target, actor, -2000);
     crate::lifecycle::ownership::reset_occupation(world, actor, Some(target));
     crate::lifecycle::ownership::reset_occupation(world, target, Some(actor));
 }

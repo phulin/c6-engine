@@ -143,6 +143,7 @@ pub enum Channel {
     WoundPenaltyDiscount,
     OuterDefenseStrength,
     RangedStrikeStrength,
+    WearinessPercent,
     PlotCostPercent,
     LoyaltyPerTitle,
     InquisitionCharges,
@@ -161,6 +162,7 @@ impl Channel {
             | BuildingProductionPercent
             | DistrictProductionPercent
             | WonderProductionPercent
+            | WearinessPercent
             | PlotCostPercent
             | PurchaseDiscountPercent
             | GrowthPercent
