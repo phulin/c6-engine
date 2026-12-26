@@ -3,7 +3,7 @@
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
-use c6_core::EntityId;
+use c6_core::{BitMask64, EntityId};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
@@ -13,10 +13,12 @@ impl Simulator {
         self.deltas.clear();
         self.initial_arrivals();
         self.resolve_arrivals();
+        self.deltas.mark_sight_published();
         {
             let mut world = self.state.world_mut(&mut self.deltas);
             visibility::refresh_all(&self.rules, &mut world, &mut self.runtime);
         }
+        self.publish_sight();
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         self.deltas.clear();
 
@@ -163,14 +165,27 @@ impl Simulator {
     }
 
     pub(super) fn publish_sight(&mut self) {
-        // 5. Refresh visibility only for players touched by deltas.
-        let (dirty_vis, memory) =
-            self.runtime
-                .sight_updates_with_rules(&self.rules, &self.state, &self.deltas);
-        if dirty_vis.is_empty() && memory.is_empty() {
-            self.deltas.mark_sight_published();
-            return;
+        // Discoveries and first contact can finish quests, unlock techs
+        // or change suzerainty. Publish each new source before verifying
+        // the final footprints, without replaying earlier moves.
+        let mut touched = BitMask64::EMPTY;
+        while !self.deltas.pending_sight().is_empty() {
+            let (dirty, memory) =
+                self.runtime
+                    .sight_updates_with_rules(&self.rules, &self.state, &self.deltas);
+            if dirty.is_empty() && memory.is_empty() {
+                self.deltas.mark_sight_published();
+                break;
+            }
+            touched.0 |= dirty.0 | memory.0;
+            self.publish_sight_batch(dirty, memory);
         }
+        if self.verify_runtime && !touched.is_empty() {
+            visibility::verify_sight(&self.rules, &self.state, &self.runtime, touched);
+        }
+    }
+
+    fn publish_sight_batch(&mut self, dirty_vis: BitMask64, memory: BitMask64) {
         let incremental = !dirty_vis.is_empty()
             && visibility::units::plan(
                 &self.rules,
@@ -216,6 +231,8 @@ impl Simulator {
                 }
             }
         }
+        // Consume only the input batch. The callbacks below append their own deltas.
+        self.deltas.mark_sight_published();
         let mut world = self.state.world_mut(&mut self.deltas);
         if incremental {
             visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
@@ -241,15 +258,6 @@ impl Simulator {
                 &mut world,
                 memory,
                 &self.runtime.scratch.seen_changes,
-            );
-        }
-        self.deltas.mark_sight_published();
-        if self.verify_runtime {
-            visibility::verify_sight(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                c6_core::BitMask64(dirty_vis.0 | memory.0),
             );
         }
     }

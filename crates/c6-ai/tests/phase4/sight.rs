@@ -417,3 +417,48 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
         }
     }
 }
+
+#[test]
+fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
+    use c6_state::quests::{Assignment, Quest};
+    let (_, ids) = stock_rules();
+    let (mut sim, unit) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 1);
+            found(w, B, 14);
+            found(w, C, 21);
+            spawn(w, C, ids.warrior, 19);
+            spawn(w, B, ids.warrior, 9);
+            w.set_met(A, C);
+            w.add_envoys(A, C, 2);
+            w.edit_quests(|q| {
+                q.assign(Assignment {
+                    actor: A,
+                    minor: C,
+                    objective: Quest::Eureka(ids.writing),
+                })
+            });
+            spawn(w, A, ids.warrior, 6)
+        },
+    );
+    assert!(!sim.state().diplomacy().has_met(A, B));
+    assert!(
+        !sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .visible
+            .contains(plot(19).index())
+    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
+    )
+    .unwrap();
+    assert!(sim.state().diplomacy().has_met(A, B));
+    assert_eq!(sim.state().suzerain(C), Some(A));
+    let p = sim.state().players().get(A).unwrap();
+    assert!(p.visible.contains(plot(19).index()));
+    assert!(p.detection.contains(plot(19).index()));
+}
