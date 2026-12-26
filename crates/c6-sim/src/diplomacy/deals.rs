@@ -272,6 +272,7 @@ pub(crate) fn apply(
     if plan.status == Status::Proposed {
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
+        super::congress::emergency::gift(world, &d);
         if d.terms.peace.is_some() {
             super::war::peace(rules, world, from, to, events);
         }

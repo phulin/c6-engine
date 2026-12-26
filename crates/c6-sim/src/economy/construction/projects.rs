@@ -141,6 +141,9 @@ pub(super) fn finish(
         }
     }
     // Building costs are paid before the project advances and awards points.
+    if pdef.aid_score != 0 {
+        crate::diplomacy::congress::emergency::project(world, owner, pdef.aid_score);
+    }
     if let Some((event, score)) = pdef.competition {
         world.score_competition(owner, event, score);
     }

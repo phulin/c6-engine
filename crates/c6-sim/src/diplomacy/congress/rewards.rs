@@ -13,8 +13,8 @@ struct Place {
     bottom: bool,
 }
 
-fn standings(event: &Competition) -> Vec<Place> {
-    let mut entries: Vec<_> = event.entrants.iter().filter(|e| e.score > 0).collect();
+fn standings(entrants: &[c6_state::congress::Entrant]) -> Vec<Place> {
+    let mut entries: Vec<_> = entrants.iter().filter(|e| e.score > 0).collect();
     entries.sort_by_key(|e| std::cmp::Reverse(e.score));
     let count = entries.len();
     let mut places: Vec<_> = entries
@@ -31,9 +31,26 @@ fn standings(event: &Competition) -> Vec<Place> {
     places
 }
 
+pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[c6_state::congress::Entrant]) {
+    for place in standings(entrants) {
+        let mut p = w.player_mut(place.actor).unwrap();
+        if place.first {
+            p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(2));
+        }
+        let favor = if place.top {
+            100
+        } else if place.bottom {
+            50
+        } else {
+            0
+        };
+        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(favor));
+    }
+}
+
 pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition) {
     use Kind::*;
-    let places = standings(event);
+    let places = standings(&event.entrants);
     for &Place {
         actor,
         first,

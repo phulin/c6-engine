@@ -63,49 +63,22 @@ pub(super) fn decide(
         return;
     };
     let turn = w.state().turn();
-    let mut votes = 0;
-    let mut participants = Vec::new();
-    for e in &c.entrants {
-        if !super::major(w.state(), e.player) {
-            continue;
-        }
-        let v = ballots
-            .iter()
-            .find(|(id, v)| *id == e.player && v.choice.target.issue() == Issue::Competition(kind));
-        let count = v.map_or(-1, |(_, v)| {
-            if v.choice.support {
-                i32::from(v.votes)
-            } else {
-                -i32::from(v.votes)
-            }
-        });
-        votes += count;
-        if count > 0 {
-            participants.push(*e);
-        }
-    }
-    let passed = votes > 0 && !participants.is_empty();
+    let issue = Issue::Competition(kind);
+    let entrants = super::ballots::discussion(issue, ballots, &c.entrants);
+    let passed = entrants.is_some();
     w.edit_congress(|c| {
         let event = c.competitions.iter_mut().find(|e| e.kind == kind).unwrap();
-        if passed {
+        if let Some(entrants) = entrants {
             event.stage = Stage::Approved;
             event.start = turn;
             event.end = turn + super::INTERVAL;
-            event.entrants = participants;
+            event.entrants = entrants;
         } else {
             event.stage = Stage::Rejected;
             event.end = event.start;
         }
     });
-    for &(actor, v) in ballots {
-        if v.choice.target.issue() == Issue::Competition(kind)
-            && v.choice.support != passed
-            && v.cost() != 0
-        {
-            let mut p = w.player_mut(actor).unwrap();
-            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(v.cost()));
-        }
-    }
+    super::ballots::refund_discussion(w, issue, ballots, passed);
     events.push(GameEvent::CompetitionVote { kind, passed });
 }
 

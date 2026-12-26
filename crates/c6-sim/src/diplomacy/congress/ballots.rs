@@ -116,3 +116,53 @@ pub(super) fn tally(
         .target;
     Some(Resolution { target, support })
 }
+
+/// Discussions include signed votes from beneficiaries in the margin. Only
+/// affirmative votes by invited participants count toward enrollment.
+pub(super) fn discussion(
+    issue: Issue,
+    ballots: &[(PlayerId, Vote)],
+    invitees: &[c6_state::congress::Entrant],
+) -> Option<Vec<c6_state::congress::Entrant>> {
+    let votes = ballots
+        .iter()
+        .filter(|(_, v)| v.choice.target.issue() == issue);
+    let net: i32 = votes
+        .clone()
+        .map(|(_, v)| {
+            if v.choice.support {
+                i32::from(v.votes)
+            } else {
+                -i32::from(v.votes)
+            }
+        })
+        .sum();
+    if net <= 0 {
+        return None;
+    }
+    let entrants: Vec<_> = invitees
+        .iter()
+        .copied()
+        .filter(|e| {
+            votes
+                .clone()
+                .any(|(id, v)| *id == e.player && v.choice.support)
+        })
+        .collect();
+    (!entrants.is_empty()).then_some(entrants)
+}
+
+pub(super) fn refund_discussion(
+    w: &mut c6_state::WorldMut<'_>,
+    issue: Issue,
+    ballots: &[(PlayerId, Vote)],
+    passed: bool,
+) {
+    for &(actor, vote) in ballots {
+        if vote.choice.target.issue() == issue && vote.choice.support != passed && vote.cost() != 0
+        {
+            let mut p = w.player_mut(actor).unwrap();
+            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(vote.cost()));
+        }
+    }
+}

@@ -482,6 +482,7 @@ impl Simulator {
         }
 
         progression::great_people::begin_round(&self.rules, &mut world);
+        diplomacy::congress::emergency::settle(&mut world, events);
         diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
         diplomacy::award_favor(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {

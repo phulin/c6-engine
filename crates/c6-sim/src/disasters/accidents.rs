@@ -41,6 +41,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
     // All three stock accidents inherit Hexes = 0. The reactor itself
     // is disabled before the first roll, bypassing governor protection.
     w.pillage_building(reactor.city, reactor.building);
+    let mut impact = super::damage::Impact::default();
     for &(effect, chance) in accident_damage(event.severity) {
         if w.gameplay_rng().below(100) >= chance {
             continue;
@@ -57,9 +58,10 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
             // DestroySpecifiedBuilding requires a city center. A reactor's
             // industrial zone cannot satisfy that test, but the row rolls.
             Effect::DestroySpecifiedBuilding => {}
-            _ => super::damage::apply(r, w, p, effect, 20, &mut record),
+            _ => super::damage::apply(r, w, p, effect, 20, &mut record, &mut impact),
         }
     }
+    impact.report(w);
     crate::economy::reassign_citizens(r, w, reactor.city);
     w.edit_climate(|c| c.disasters.history.push(record));
     record

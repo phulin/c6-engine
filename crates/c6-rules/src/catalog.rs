@@ -440,6 +440,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
             plant: None,
@@ -516,6 +517,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                aid_score: 0,
                 competition: None,
                 repair_outer_defenses: false,
                 plant: None,
@@ -540,6 +542,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
             plant: None,
@@ -582,6 +585,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
+            aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
             plant: None,
@@ -604,6 +608,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     }
     projects::district_activities(&mut r);
     r.projects.push(ProjectDef {
+        aid_score: 0,
         competition: None,
         repair_outer_defenses: false,
         plant: None,
@@ -630,6 +635,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     });
     projects::power_plants(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
     r.projects.push(ProjectDef {
+        aid_score: 0,
         competition: None,
         repair_outer_defenses: true,
         plant: None,
@@ -649,28 +655,30 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         weapon: None,
         space: None,
     });
-    for (key, name, district, kind, score) in [
+    for (key, name, district, competition, aid_score) in [
         (
             "train_athletes",
             "Train Athletes",
             city_center,
-            crate::CompetitionKind::WorldGames,
-            50,
+            Some((crate::CompetitionKind::WorldGames, 50)),
+            0,
         ),
         (
             "train_astronauts",
             "Train Astronauts",
             spaceport,
-            crate::CompetitionKind::SpaceStation,
-            30,
+            Some((crate::CompetitionKind::SpaceStation, 30)),
+            0,
         ),
+        ("send_aid", "Send Aid", city_center, None, 200),
     ] {
         r.projects.push(ProjectDef {
+            aid_score,
             kind: ProjectKind::new(r.projects.len() as u16),
             key: key.into(),
             name: name.into(),
             district,
-            competition: Some((kind, score)),
+            competition,
             cost: 200,
             repair_outer_defenses: false,
             plant: None,

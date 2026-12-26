@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiplomacyOrder {
+    ProposeEmergency(c6_state::congress::EmergencyKey),
     DeclareWar {
         target: PlayerId,
     },
@@ -43,6 +44,7 @@ pub enum DiplomacyOrder {
 }
 
 pub(in crate::engine) enum Plan {
+    ProposeEmergency(c6_state::congress::EmergencyKey),
     DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
     Denounce(PlayerId),
     RequestPromise(PlayerId, c6_state::diplomacy::PromiseKind),
@@ -60,6 +62,12 @@ impl Simulator {
         player: &c6_state::Player,
     ) -> Result<Plan, CommandError> {
         match command {
+            DiplomacyOrder::ProposeEmergency(key) => {
+                diplomacy::congress::emergency::proposals(&self.state, actor)
+                    .any(|e| e == *key)
+                    .then_some(Plan::ProposeEmergency(*key))
+                    .ok_or_else(|| CommandError::Rule("emergency request unavailable".into()))
+            }
             DiplomacyOrder::DeclareWar { target }
             | DiplomacyOrder::DeclareWarWithCause { target, .. } => {
                 let requested = if let DiplomacyOrder::DeclareWarWithCause { cause, .. } = command {
@@ -140,6 +148,12 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::ProposeEmergency(key) => diplomacy::congress::emergency::submit(
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                key,
+                events,
+            ),
             Plan::Denounce(target) => diplomacy::statements::denounce(
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,

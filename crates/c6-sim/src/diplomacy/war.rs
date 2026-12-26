@@ -104,7 +104,11 @@ fn begin(
         .get(b)
         .filter(|p| p.kind == PlayerKind::CityState)
         .map(|_| super::influence::Influence::before(w.state(), b));
+    super::congress::emergency::renege(w, a, b);
     w.begin_war(a, b, cause);
+    // XP2 installs the emergency listener before player diplomacy listeners.
+    // This declaration's own grievances are still pending at the aid check.
+    super::congress::emergency::war(w, a, b);
     if let Some(before) = influence {
         before.resolve(rules, w, a);
     }

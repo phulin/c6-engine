@@ -181,6 +181,16 @@ pub enum GameEvent {
         outcome: crate::espionage::Outcome,
     },
     CongressOpened,
+    EmergencyProposed {
+        proposer: PlayerId,
+        key: c6_state::congress::EmergencyKey,
+    },
+    EmergencyVote {
+        key: c6_state::congress::EmergencyKey,
+        passed: bool,
+    },
+    EmergencyStarted(c6_state::congress::EmergencyKey),
+    EmergencyCompleted(c6_state::congress::EmergencyKey),
     ResolutionPassed(c6_state::congress::Resolution),
     CompetitionVote {
         kind: c6_rules::CompetitionKind,

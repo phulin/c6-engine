@@ -177,3 +177,6 @@ mod regular;
 
 #[path = "congress/competitions.rs"]
 mod competitions;
+
+#[path = "congress/aid.rs"]
+mod aid;

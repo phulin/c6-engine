@@ -4,6 +4,7 @@ mod agenda;
 mod ballots;
 pub(crate) mod competitions;
 mod effects;
+pub mod emergency;
 mod rewards;
 mod targets;
 use crate::GameEvent;
@@ -41,6 +42,12 @@ pub(crate) fn validate_with_rules(
     {
         return Err("no pending vote on this issue");
     }
+    if let Issue::Emergency(key) = vote.choice.target.issue()
+        && key.target == actor
+        && !vote.choice.support
+    {
+        return Err("aid recipients cannot oppose their request");
+    }
     if vote.votes == 0 || vote.cost() > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");
     }
@@ -76,6 +83,14 @@ pub(crate) fn resolve(
         std::mem::swap(&mut agenda, &mut session.agenda);
     });
     ballots.retain(|(id, _)| major(world.state(), *id));
+    if matches!(agenda.first(), Some(Issue::Emergency(_))) {
+        for issue in agenda {
+            if let Issue::Emergency(key) = issue {
+                emergency::decide(world, key, &ballots, events);
+            }
+        }
+        return;
+    }
     let competition = agenda.iter().find_map(|i| match i {
         Issue::Competition(k) => Some(*k),
         _ => None,
@@ -147,6 +162,7 @@ pub(crate) fn advance_with_rules(
         return;
     }
     if !world.state().congress().agenda.is_empty()
+        || emergency::open(world, events)
         || turn < world.state().congress().next_session.max(INTERVAL)
     {
         return;
@@ -154,6 +170,14 @@ pub(crate) fn advance_with_rules(
     let mut selection = agenda::select(rules, world);
     selection.extend(competitions::propose(rules, world));
     world.edit_congress(|session| {
+        // Regular stage one removes old, failed and completed discussions.
+        // A still-running proposal continues to reserve the sender/target pair.
+        session.proposals.retain(|(_, key)| {
+            session
+                .emergencies
+                .iter()
+                .any(|e| e.key == *key && e.accepting_scores())
+        });
         session.next_session = turn + INTERVAL;
         session.agenda = selection;
     });

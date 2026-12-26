@@ -98,10 +98,12 @@ pub(super) fn start(
                 plots,
             })
         });
+        let mut impact = damage::Impact::default();
         for p in plots {
-            damage::weather(r, w, p, event, 100, &mut record);
+            damage::weather(r, w, p, event, 100, &mut record, &mut impact);
             lose_fertility(w, p, phase, &mut record);
         }
+        impact.report(w);
         reassign(r, w, &plots);
     } else {
         record.direction = placement::wind(w, center, true);
@@ -196,12 +198,13 @@ fn effects(
     phase: u8,
     strength: u32,
 ) {
+    let mut impact = damage::Impact::default();
     for p in placement::footprint(w.state().board(), record.current, event.hexes) {
         if affected.contains(&p) {
             continue;
         }
         affected.push(p);
-        damage::weather(r, w, p, event, strength, record);
+        damage::weather(r, w, p, event, strength, record, &mut impact);
         if !w.state().board().is_passable_land(p) {
             continue;
         }
@@ -219,6 +222,7 @@ fn effects(
             }
         }
     }
+    impact.report(w);
 }
 
 fn lose_fertility(w: &mut WorldMut<'_>, p: PlotId, phase: u8, record: &mut Occurrence) {

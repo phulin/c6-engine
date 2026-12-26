@@ -16,6 +16,7 @@ pub(super) fn district_activities(r: &mut Ruleset) {
             .expect("project prerequisite")
             .kind;
         r.projects.push(ProjectDef {
+            aid_score: 0,
             competition: None,
             repair_outer_defenses: false,
             plant: None,
@@ -218,6 +219,7 @@ fn add_plant(
         ),
     };
     r.projects.push(ProjectDef {
+        aid_score: 0,
         competition,
         repair_outer_defenses: false,
         plant: Some(plant),

@@ -10,6 +10,7 @@ pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target>
     use Issue::*;
     let era = s.world_era();
     match issue {
+        Emergency(key) => vec![Target::Emergency(key)],
         Competition(kind) => vec![Target::Competition(kind)],
         TradeTreaty | ArmsControl | BorderControl | MigrationTreaty | PublicRelations
         | DiplomaticVictory => {

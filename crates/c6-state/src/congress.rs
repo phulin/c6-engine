@@ -1,6 +1,8 @@
 //! Public session results and private votes, stored with the match.
+mod emergency;
 use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, UnitClass};
+pub use emergency::{Emergency, EmergencyKey, EmergencyKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +27,7 @@ pub enum Issue {
     PublicRelations,
     EspionagePact,
     Competition(c6_rules::CompetitionKind),
+    Emergency(EmergencyKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +71,7 @@ pub enum Target {
     Grievances(PlayerId),
     Operation(c6_rules::Mission),
     Competition(c6_rules::CompetitionKind),
+    Emergency(EmergencyKey),
 }
 
 impl Target {
@@ -92,6 +96,7 @@ impl Target {
             Self::Feature(_) => Issue::DeforestationTreaty,
             Self::Grievances(_) => Issue::PublicRelations,
             Self::Operation(_) => Issue::EspionagePact,
+            Self::Emergency(key) => Issue::Emergency(key),
             Self::Competition(kind) => Issue::Competition(kind),
         }
     }
@@ -123,6 +128,9 @@ pub struct Congress {
     pub ballots: Vec<(PlayerId, Vote)>,
     pub resolutions: Vec<Resolution>,
     pub competitions: Vec<Competition>,
+    pub emergencies: Vec<Emergency>,
+    pub proposals: Vec<(PlayerId, EmergencyKey)>,
+    pub last_special_session: Option<u32>,
 }
 
 impl Congress {
@@ -141,6 +149,13 @@ impl Congress {
 
     pub fn pending(&self, player: PlayerId) -> impl Iterator<Item = Issue> + '_ {
         self.agenda.iter().copied().filter(move |&issue| {
+            if let Issue::Emergency(key) = issue
+                && !self
+                    .emergency(key)
+                    .is_some_and(|e| e.voting_eligible(player))
+            {
+                return false;
+            }
             !self
                 .ballots
                 .iter()

@@ -260,6 +260,9 @@ pub(super) fn check_item(
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
+            if def.aid_score != 0 && !state.congress().can_send_aid(city.owner) {
+                return Err("not participating in aid");
+            }
             if let Some((event, _)) = def.competition
                 && !state.congress().member(event, city.owner)
             {

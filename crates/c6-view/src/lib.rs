@@ -4,6 +4,7 @@
 //! Architectural invariant: zero interior mutability (`OnceLock`, `AtomicBool`,
 //! `RefCell`), zero engine signaling backdoors.
 
+mod congress;
 mod deals;
 pub use deals::DealAssets;
 
@@ -412,29 +413,6 @@ impl<'a> PlayerView<'a> {
 
     pub fn founded_religions(&self) -> impl Iterator<Item = c6_core::ReligionId> + '_ {
         self.state.religions().iter().map(|(id, _)| id)
-    }
-
-    pub fn congress_targets(
-        &self,
-        issue: c6_state::congress::Issue,
-    ) -> Vec<c6_state::congress::Target> {
-        c6_sim::diplomacy::congress::choices(self.rules, self.state, self.actor, issue)
-    }
-
-    pub fn competitions(&self) -> impl Iterator<Item = &'a c6_state::congress::Competition> + '_ {
-        self.state
-            .congress()
-            .competitions
-            .iter()
-            .filter(|c| c.stage != c6_state::congress::Stage::Proposed)
-    }
-    pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
-        &self.state.congress().resolutions
-    }
-
-    pub fn next_congress(&self) -> Option<u32> {
-        let turn = self.state.congress().next_session;
-        (turn > 0).then_some(turn)
     }
 
     /// Quote in hundredths of gold for an observed plot next to our territory.

@@ -284,6 +284,7 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
         };
         counts[event.severity.index()] += 1;
     });
+    let mut impact = damage::Impact::default();
     if !record.mitigated {
         if river.is_none() {
             for &p in &targets {
@@ -297,11 +298,11 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
             }
         }
         if river.is_some() {
-            damage::resolve(r, w, event, &targets, &mut record);
+            damage::resolve(r, w, event, &targets, &mut record, &mut impact);
         } else {
             for ring in [&targets[..split], &targets[split..]] {
                 if !ring.is_empty() {
-                    damage::resolve(r, w, event, ring, &mut record);
+                    damage::resolve(r, w, event, ring, &mut record, &mut impact);
                 }
             }
         }
@@ -321,6 +322,7 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
             crate::economy::reassign_citizens(r, w, id);
         }
     }
+    impact.report(w);
     w.edit_climate(|climate| climate.disasters.history.push(record));
     record
 }

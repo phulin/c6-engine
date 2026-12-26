@@ -1,6 +1,6 @@
 //! XP2 rolls each damage row across all plots before advancing to the next.
 //! The extended eruption ring instead rolls the whole table on each plot.
-use c6_core::{ImprovementKind, PlotId};
+use c6_core::{ImprovementKind, PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
@@ -10,12 +10,38 @@ use c6_state::{GameState, StandingOrder, WorldMut, disasters::Occurrence};
 use Effect::*;
 use c6_rules::disasters::Effect;
 
+/// Half-points charged to each owner by one random-event signal. A storm
+/// issues one signal per footprint, even on a turn with several moves.
+#[derive(Default)]
+pub(super) struct Impact(Vec<(PlayerId, u32)>);
+
+impl Impact {
+    fn add(&mut self, id: PlayerId, amount: u32) {
+        if amount == 0 {
+            return;
+        }
+        if let Some((_, total)) = self.0.iter_mut().find(|(p, _)| *p == id) {
+            *total += amount;
+        } else {
+            self.0.push((id, amount));
+        }
+    }
+
+    pub(super) fn report(mut self, w: &mut WorldMut<'_>) {
+        self.0.sort_unstable_by_key(|(id, _)| id.index());
+        for (id, amount) in self.0 {
+            crate::diplomacy::congress::emergency::disaster(w, id, amount);
+        }
+    }
+}
+
 pub(super) fn resolve(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Event,
     targets: &[PlotId],
     record: &mut Occurrence,
+    impact: &mut Impact,
 ) {
     let rows = [
         (Destroy, event.destruction),
@@ -46,7 +72,7 @@ pub(super) fn resolve(
                 continue;
             }
             if w.gameplay_rng().below(100) < chance {
-                apply(r, w, p, kind, event.damage, record);
+                apply(r, w, p, kind, event.damage, record, impact);
             }
         }
     }
@@ -64,7 +90,7 @@ pub(super) fn resolve(
                 0
             };
             if w.gameplay_rng().below(100) < chance {
-                apply(r, w, p, kind, event.damage, record);
+                apply(r, w, p, kind, event.damage, record, impact);
             }
         }
         if let Some(city) = w.state().board().city_owner(p) {
@@ -113,11 +139,29 @@ pub(super) fn apply(
     kind: Effect,
     base: i16,
     record: &mut Occurrence,
+    impact: &mut Impact,
 ) {
     if matches!(kind, Land | Naval | Civilians) {
-        record.units_lost += units(r, w, p, kind, base, record.source);
+        record.units_lost += units(r, w, p, kind, base, record.source, impact);
         return;
     }
+    let previous = record.tiles_damaged;
+    let owner = w.state().board().owner(p);
+    tile(r, w, p, kind, base, record, impact);
+    if let Some(id) = owner {
+        impact.add(id, record.tiles_damaged - previous);
+    }
+}
+
+fn tile(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    p: PlotId,
+    kind: Effect,
+    base: i16,
+    record: &mut Occurrence,
+    impact: &mut Impact,
+) {
     let s = w.state();
     let b = s.board();
     let Some(city) = b.city_owner(p).and_then(|id| s.cities().get(id)) else {
@@ -126,6 +170,7 @@ pub(super) fn apply(
     let id = city.id;
     if kind == Population {
         if city.population > 1 {
+            impact.add(city.owner, 2);
             crate::progression::religion::benefits::change(r, w, id, |c| c.population -= 1);
             record.population_lost += 1;
         }
@@ -221,6 +266,7 @@ fn units(
     effect: Effect,
     base: i16,
     source: Source,
+    impact: &mut Impact,
 ) -> u32 {
     let civilians = effect == Civilians;
     let domain = if effect == Naval {
@@ -278,6 +324,7 @@ fn units(
         if damage >= hp {
             w.remove_unit(id);
             killed += 1;
+            impact.add(owner, 2);
         } else {
             w.take_waypoints(id);
             w.edit_unit(id, |u| {
@@ -297,6 +344,7 @@ pub(super) fn weather(
     event: c6_rules::weather::Weather,
     strength: u32,
     record: &mut Occurrence,
+    impact: &mut Impact,
 ) {
     for (row, kind) in [
         Destroy,
@@ -339,6 +387,6 @@ pub(super) fn weather(
         } else {
             40
         };
-        apply(r, w, p, kind, base, record);
+        apply(r, w, p, kind, base, record, impact);
     }
 }
