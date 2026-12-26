@@ -1,0 +1,13 @@
+name: Single-threaded self-play
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  self-play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --workspace
+      - run: python3 scripts/check_self_play.py
