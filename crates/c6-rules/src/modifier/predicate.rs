@@ -61,6 +61,7 @@ pub enum Predicate {
     RecentLiberationWar,
     RecentWarReceived,
     RecentCityLiberation,
+    RecentCityCapture(u32),
     RecentTerritorialWar,
     RecentSurpriseWar,
     NearbyFriendlyUnit(UnitKind),

@@ -84,6 +84,13 @@ pub(crate) fn capture(
     previous: PlayerId,
     raze: bool,
 ) {
+    // Occupation and razing start the diplomatic yield window, even if
+    // the Warlord's Throne is built or repaired after this capture.
+    let city_owner = w.state().cities().get(id).unwrap().owner;
+    let turn = w.state().turn();
+    w.player_mut(city_owner)
+        .unwrap()
+        .set_city_captured_turn(Some(turn));
     let s = w.state();
     let city = s.cities().get(id).unwrap();
     let actor = city.owner;

@@ -386,6 +386,11 @@ pub(super) fn predicate_matches(
             .players()
             .get(ctx.player)
             .is_some_and(|p| p.ages.age == *age),
+        Predicate::RecentCityCapture(duration) => state
+            .players()
+            .get(ctx.player)
+            .and_then(|p| p.city_captured_turn)
+            .is_some_and(|turn| turn > 0 && state.turn().saturating_sub(turn) <= *duration),
         Predicate::RecentLiberationWar
         | Predicate::RecentTerritorialWar
         | Predicate::RecentSurpriseWar

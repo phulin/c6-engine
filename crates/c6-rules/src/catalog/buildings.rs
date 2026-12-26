@@ -2,6 +2,7 @@
 use super::*;
 
 pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
+    government_plaza(r, ids);
     r.buildings[ids.monument.index()]
         .modifiers
         .push(ModifierDef {
@@ -190,4 +191,72 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             predicate: Predicate::HasTech(electricity),
             op: ModifierOp::AddYields(Yields::whole(0, 0, 0, 0, 4, 0)),
         });
+}
+
+fn government_plaza(r: &mut Ruleset, ids: StockIds) {
+    use crate::{Grant, Predicate::*, TargetKind::*};
+    use Channel::*;
+    let effect = |target, channel: Channel, predicate, amount| ModifierDef {
+        target,
+        channel,
+        predicate,
+        op: channel.scalar(amount),
+    };
+    r.districts
+        .iter_mut()
+        .find(|d| d.role == crate::DistrictRole::Government)
+        .unwrap()
+        .modifiers
+        .push(effect(City, LoyaltyPerTurn, Always, 8));
+    let mut add = |key: &str, m| {
+        r.buildings
+            .iter_mut()
+            .find(|b| b.key == key)
+            .expect("Government Plaza building")
+            .empire_modifiers
+            .push(m);
+    };
+    add("gov_tall", effect(City, Housing, HasGovernor, 4));
+    add("gov_tall", effect(City, Amenities, HasGovernor, 2));
+    add(
+        "gov_tall",
+        effect(City, LoyaltyPerTurn, Not(Box::new(HasGovernor)), -2),
+    );
+    add("gov_wide", effect(City, UnitProductionPercent, Settler, 50));
+    add(
+        "gov_wide",
+        ModifierDef::grant(Grant::FoundUnit(ids.builder), Always),
+    );
+    add(
+        "gov_conquest",
+        ModifierDef {
+            target: City,
+            channel: LocalYieldPercent,
+            predicate: RecentCityCapture(5),
+            op: ModifierOp::AddYields(Yields {
+                production: 20,
+                ..Yields::ZERO
+            }),
+        },
+    );
+    add("gov_citystates", effect(Player, LevyDiscount, Always, 50));
+    add("gov_citystates", effect(Player, DiplomaticFavor, Always, 3));
+    add("gov_citystates", effect(Combat, CombatStrength, Levied, 4));
+    add(
+        "gov_citystates",
+        effect(Player, SuzerainUnitStrength, Always, 4),
+    );
+    add(
+        "gov_faith",
+        effect(Unit, FaithOnImprovementPlunder, Always, 15),
+    );
+    add(
+        "gov_faith",
+        effect(Unit, FaithOnDistrictPlunder, Always, 30),
+    );
+    add("gov_military", effect(Unit, PostCombatHeal, Always, 20));
+    add(
+        "gov_science",
+        effect(Player, ProjectChargePercent, Always, 2),
+    );
 }

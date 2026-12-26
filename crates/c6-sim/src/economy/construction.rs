@@ -420,10 +420,11 @@ pub(super) fn finish_funded(
             if first_build && let Some(unit) = bdef.free_unit {
                 grant_unit(rules, world, Some(runtime), city_id, unit);
             }
-            if bdef.government_tier > 0
+            if first_build
+                && bdef.government_tier > 0
                 && let Some(mut p) = world.player_mut(owner)
             {
-                p.set_governor_titles(p.governor_titles.saturating_add(1));
+                p.grant_plaza_title(Some(kind));
                 if rules.government(p.government).tier == bdef.government_tier {
                     p.insert_government_legacy(p.government);
                 }
@@ -443,6 +444,11 @@ pub(super) fn finish_funded(
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
             });
+            if rules.district(kind).role == c6_rules::DistrictRole::Government
+                && let Some(mut p) = world.player_mut(owner)
+            {
+                p.grant_plaza_title(None);
+            }
             if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
                 && world
                     .state()

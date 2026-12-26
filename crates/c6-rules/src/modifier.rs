@@ -24,6 +24,8 @@ pub enum ModifierSource {
     Wonder(WonderKind),
     Promotion(PromotionKind),
     Unit(UnitKind),
+    /// Applies to recipients throughout the owner’s empire.
+    EmpireBuilding(BuildingKind),
 }
 
 // Every index used in the packed modifier tables must grow with its enum.
@@ -226,6 +228,11 @@ pub enum Channel {
     FormationDiscount,
     ImprovementTourismPercent,
     ResortTourismPercent,
+    ProjectChargePercent,
+    PostCombatHeal,
+    SuzerainUnitStrength,
+    FaithOnImprovementPlunder,
+    FaithOnDistrictPlunder,
 }
 }
 
@@ -298,6 +305,7 @@ impl Channel {
             | WeaponMaintenanceDiscount
             | WorkTourismPercent
             | TourismReduction
+            | ProjectChargePercent
             | DistrictChargePercent
             | KillFaithPercent
             | WoundPenaltyDiscount
@@ -659,6 +667,7 @@ impl CompiledModifiers {
         }
         for b in &rules.buildings {
             push(ModifierSource::Building(b.kind), &b.modifiers);
+            push(ModifierSource::EmpireBuilding(b.kind), &b.empire_modifiers);
         }
         for d in &rules.districts {
             push(ModifierSource::District(d.kind), &d.modifiers);

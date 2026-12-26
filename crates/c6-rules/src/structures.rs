@@ -352,6 +352,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             let (citizen_slots,citizen_yields)=specialist($key,$worship);
             r.buildings.push(BuildingDef {
+                empire_modifiers: Vec::new(),
                 collection_index: building_index($key),
                 requires_adjacent_river:matches!($key,"water_mill"|"palgum"),
                 training: crate::training::Training::building($key),

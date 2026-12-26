@@ -49,6 +49,9 @@ pub enum UnitOrder {
     BuildRoute {
         engineer: UnitId,
     },
+    ProjectProduction {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -57,7 +60,7 @@ pub(in crate::engine) enum Plan {
     RepairRoute(UnitId, PlotId),
     BuildRoute(economy::routes::BuildRoute),
     BuilderAction(economy::actions::BuilderPlan),
-    DistrictProduction(economy::district_charge::Contribution),
+    Contribution(economy::district_charge::Contribution),
     FoundCity {
         settler: UnitId,
         plot: PlotId,
@@ -83,9 +86,16 @@ impl Simulator {
         command: &UnitOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            UnitOrder::ProjectProduction { unit } => {
+                economy::district_charge::prepare_project(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::Contribution)
+                    .ok_or_else(|| {
+                        CommandError::Rule("cannot contribute build charges to this project".into())
+                    })
+            }
             UnitOrder::DistrictProduction { unit } => {
                 economy::district_charge::prepare(&self.rules, &self.state, actor, *unit)
-                    .map(Plan::DistrictProduction)
+                    .map(Plan::Contribution)
                     .ok_or_else(|| {
                         CommandError::Rule(
                             "cannot contribute a build charge to this district".into(),
@@ -245,7 +255,7 @@ impl Simulator {
                 actor,
                 events,
             ),
-            Plan::DistrictProduction(plan) => {
+            Plan::Contribution(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(item) = plan.apply(&self.rules, &mut world, &self.runtime) {
                     events.push(GameEvent::ProductionCompleted {

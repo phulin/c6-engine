@@ -234,6 +234,18 @@ impl PlayerEdit<'_> {
         }
         changed
     }
+    /// The permanent player requirements grant one title for the district
+    /// and one per distinct Government Plaza building.
+    pub fn grant_plaza_title(&mut self, building: Option<c6_core::BuildingKind>) {
+        let grants = &mut self.player.governors;
+        let first = match building {
+            None => !std::mem::replace(&mut grants.plaza_title, true),
+            Some(kind) => grants.building_titles.insert(kind.index()),
+        };
+        if first {
+            self.set_governor_titles(self.player.governor_titles.saturating_add(1));
+        }
+    }
     pub fn insert_government_legacy(&mut self, kind: GovernmentKind) -> bool {
         let index = kind.index();
         let changed = self.player.government_legacies.insert(index);
@@ -313,6 +325,7 @@ player_fields! {
         set_war_received_turn: war_received_turn: Option<u32>,
         set_barbarians_killed: barbarians_killed: u16,
         set_city_liberated_turn: city_liberated_turn: Option<u32>,
+        set_city_captured_turn: city_captured_turn: Option<u32>,
         set_city_state: city_state: Option<c6_rules::CityState>,
         set_culture_overflow: culture_overflow: i32,
         set_current_civic: current_civic: Option<CivicKind>,

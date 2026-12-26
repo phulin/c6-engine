@@ -136,6 +136,12 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
         }
         ModifierSource::Policy(kind) => player.has_policy(kind),
         ModifierSource::Government(kind) => player.government == kind,
+        ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
+            state
+                .cities()
+                .get(id)
+                .is_some_and(|c| c.has_operating_building(kind))
+        }),
         ModifierSource::Building(kind) => ctx
             .city
             .and_then(|cid| state.cities().get(cid))

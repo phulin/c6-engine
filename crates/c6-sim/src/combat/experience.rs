@@ -155,6 +155,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let defeated = victim.owner;
     let class = r.unit(victor.kind).promotion_class;
     let strength = air::combat_base(r, s, victim);
+    let heal = modifiers::unit_bonus(r, s, victor, Channel::PostCombatHeal);
     let faith = strength * modifiers::unit_bonus(r, s, victor, Channel::KillFaithPercent) / 100;
     let gold = if r.unit(victim.kind).domain == c6_rules::Domain::Sea {
         strength * modifiers::unit_bonus(r, s, victor, Channel::NavalKillGoldPercent) / 100
@@ -162,7 +163,12 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
         0
     };
     let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
-    if points > 0 && great_people::can_earn_class(r, s, owner, GreatPersonClass::General) {
+    if heal > 0 && victor.hp > 0 {
+        w.edit_unit(winner, |u| {
+            u.hp = u.hp.saturating_add(heal as i16).min(c6_state::Unit::MAX_HP)
+        });
+    }
+    if points > 0 && great_people::can_earn_class(r, w.state(), owner, GreatPersonClass::General) {
         great_people::change_points(r, w, owner, GreatPersonClass::General, points * 100);
     }
     if gold > 0 {

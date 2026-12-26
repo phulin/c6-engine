@@ -44,6 +44,7 @@ pub enum RewardYield {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Grant {
     FoundBuilding(BuildingKind),
+    FoundUnit(UnitKind),
     StartTech(TechKind),
     StartBoost(TechKind),
     DedicationBoost(crate::Dedication, Era, TechKind),
@@ -73,7 +74,8 @@ impl Grant {
             DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {
                 ModifierHook::DedicationSelected
             }
-            FoundBuilding(_)
+            FoundUnit(_)
+            | FoundBuilding(_)
             | CapitalPopulation(_)
             | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
             TradingPost(PostTrigger::CityAcquired) | CapitalRoad => ModifierHook::CityAcquired,

@@ -167,6 +167,7 @@ pub fn apply_found_city(
         overflow_fraction: 0,
         production_salvage: 0,
         project_yields_q8: [0; 4],
+        used_project_charge: false,
         citizen_focus: CitizenFocus::Balanced,
         weariness_amenities: 0,
         luxury_amenities: 0,

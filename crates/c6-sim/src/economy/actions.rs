@@ -197,6 +197,7 @@ pub struct PillagePlan {
     /// Whole yields or hit points after game-progress scaling and policies.
     pub amount: i32,
     pub additional: Option<(PlunderKind, i32)>,
+    pub bonus_faith: i32,
 }
 
 /// Spies and military pillaging both select the most expensive operating
@@ -330,13 +331,28 @@ pub(super) fn prepare_plunder(
         let base = modifiers::sum_i32(rules, state, TargetKind::Player, channel, &ctx);
         (base > 0).then(|| (kind, scale(kind, base)))
     });
+    // Combat::Manager pays the Chapel once for each distinct positive
+    // plunder type, after scaling. The Chapel amount itself stays flat.
+    let amount = scale(plunder, i32::from(base));
+    let count = i32::from(amount > 0)
+        + i32::from(
+            additional.is_some_and(|(other, n)| n > 0 && (other != plunder || amount == 0)),
+        );
+    let faith_channel = if matches!(target, PillageTarget::Improvement) {
+        Channel::FaithOnImprovementPlunder
+    } else {
+        Channel::FaithOnDistrictPlunder
+    };
+    let bonus_faith =
+        count * modifiers::sum_i32(rules, state, TargetKind::Unit, faith_channel, &ctx);
     Ok(PillagePlan {
         target,
         unit: unit_id,
         plot,
         cost,
         plunder,
-        amount: scale(plunder, i32::from(base)),
+        amount,
+        bonus_faith,
         additional,
     })
 }
@@ -371,6 +387,9 @@ pub fn apply_pillage(
             .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
     {
         world.edit_tribe(id, |t| t.raid_score += 5);
+    }
+    if plan.bonus_faith > 0 {
+        *world.player_mut(actor).unwrap().faith_mut() += i64::from(plan.bonus_faith) * 100;
     }
     let event = award(rules, world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {

@@ -44,6 +44,10 @@ impl<'a> PlayerView<'a> {
     pub fn next_citizen_lock(&self, city: CityId, plot: PlotId) -> Option<u8> {
         economy::citizens::next_lock(self.rules, self.state, self.actor, city, plot)
     }
+    pub fn can_contribute_project_production(&self, unit: UnitId) -> bool {
+        economy::district_charge::prepare_project(self.rules, self.state, self.actor, unit)
+            .is_some()
+    }
     pub fn can_contribute_district_production(&self, unit: UnitId) -> bool {
         economy::district_charge::prepare(self.rules, self.state, self.actor, unit).is_some()
     }

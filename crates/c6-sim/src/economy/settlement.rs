@@ -60,8 +60,9 @@ pub(crate) fn settle_opening(
 
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
-    if city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
+    if city.used_project_charge || city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
         world.edit_city(city_id, |c| {
+            c.used_project_charge = false;
             c.project_yields_q8 = [0; 4];
             c.production_overflow = c
                 .production_overflow

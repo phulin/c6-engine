@@ -345,6 +345,22 @@ pub(super) fn unit_strength_q8(
         &eval_ctx,
     );
 
+    // Unlevied units remain with their city-state. Levied units belong to
+    // their commander and receive the parallel unit modifier instead.
+    if state
+        .players()
+        .get(unit.owner)
+        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        && let Some(suzerain) = state.suzerain(unit.owner)
+    {
+        total += modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::Player,
+            Channel::SuzerainUnitStrength,
+            &modifiers::EvalContext::for_player(suzerain),
+        );
+    }
     // Formation bonuses in the global modifier table describe normal combat.
     // Both AA formation levels instead contribute +7 via GetAntiAirCombat.
     if anti_air {

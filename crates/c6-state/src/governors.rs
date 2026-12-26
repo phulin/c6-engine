@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Governors {
+    /// Permanent title grants survive losing the Government Plaza.
+    pub plaza_title: bool,
+    pub building_titles: c6_core::BitMask128,
     pub neutralized: [u8; G::COUNT],
     pub earned: [u8; G::COUNT],
     pub sites: Vec<(G, CityId, u8)>,
