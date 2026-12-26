@@ -933,3 +933,6 @@ mod espionage;
 
 #[path = "phase4/air.rs"]
 mod air;
+
+#[path = "phase4/weapons.rs"]
+mod weapons;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum Delta {
     TreasuryChanged { player: PlayerId },
     EspionageChanged { player: PlayerId },
+    ArsenalChanged { player: PlayerId },
     CongressChanged,
     SightChanged { owner: PlayerId },
     UnitSpawned {
@@ -171,7 +172,7 @@ impl DeltaLog {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
-            Delta::TreasuryChanged { .. } | Delta::CongressChanged | Delta::ReligionChanged { .. } | Delta::AgeChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
+            Delta::ArsenalChanged { .. } | Delta::TreasuryChanged { .. } | Delta::CongressChanged | Delta::ReligionChanged { .. } | Delta::AgeChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
                 self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::FullRebuild => {

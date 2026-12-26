@@ -1,0 +1,77 @@
+use super::*;
+use c6_rules::{Device, WeaponProject};
+use c6_sim::combat::weapons::{Launcher, Strike, maintenance};
+use c6_state::ProductionItem;
+
+#[test]
+fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
+    let (rules, ids) = stock_rules();
+    for device in [Device::Nuclear, Device::Thermonuclear] {
+        let project = |weapon| {
+            rules
+                .projects
+                .iter()
+                .find(|p| p.weapon == Some(weapon))
+                .unwrap()
+        };
+        let unlock = project(WeaponProject::Unlock(device));
+        let build = project(WeaponProject::Produce(device, ids.uranium));
+        let (mut sim, (city, inside, outside, engineer)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 3);
+            let city = found(w, B, 10);
+            w.set_war(A, B, true);
+            let p = w.player_mut(A).unwrap();
+            p.techs.insert(ids.rocketry.index());
+            p.techs.insert(unlock.prereq_tech.unwrap().index());
+            let rt = SimRuntime::rebuild(w.state());
+            let program = ProductionItem::Project(unlock.kind);
+            let item = ProductionItem::Project(build.kind);
+            assert!(economy::can_produce(rules, w.state(), home, item).is_err());
+            assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
+            economy::complete_item(rules, w, &rt, home, program);
+            assert!(economy::can_produce(rules, w.state(), home, program).is_err());
+            assert!(economy::can_produce(rules, w.state(), home, item).is_err());
+            w.player_mut(A).unwrap().strategic_stock[ids.uranium.index()] = device.cost();
+            assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
+            economy::complete_item(rules, w, &rt, home, item);
+            let p = w.state().players().get(A).unwrap();
+            assert_eq!(p.strategic_amount(ids.uranium), 0);
+            assert_eq!(maintenance(p), device.upkeep());
+            w.edit_city(city, |c| c.population = 10);
+            let engineer = spawn(w, A, ids.military_engineer, 4);
+            spawn(w, A, ids.scout, 8);
+            let inside = spawn(w, B, ids.warrior, 10 + device.radius());
+            let outside = spawn(w, B, ids.warrior, 11 + device.radius());
+            (city, inside, outside, engineer)
+        });
+        let order = Command::Launch(Strike {
+            device,
+            launcher: Launcher::Silo(plot(4)),
+            target: plot(10),
+        });
+        let before = sim.snapshot();
+        assert!(sim.execute(A, order.clone()).is_err());
+        assert_eq!(sim.state(), &before);
+        sim.execute(
+            A,
+            Command::ImproveTile {
+                builder: engineer,
+                improvement: ids.missile_silo,
+            },
+        )
+        .unwrap();
+        sim.execute(A, order.clone()).unwrap();
+        assert!(sim.execute(A, order).is_err());
+        let state = sim.state();
+        assert_eq!(state.players().get(A).unwrap().weapons, [0, 0]);
+        assert!(state.units().get(inside).is_none());
+        assert!(state.units().get(outside).is_some());
+        assert_eq!(state.cities().get(city).unwrap().population, 5);
+        assert_eq!(state.fallout(plot(10 + device.radius())), device.duration());
+        assert_eq!(state.fallout(plot(11 + device.radius())), 0);
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        state.world_mut(&mut log).set_turn(device.duration() + 1);
+        assert!(!state.has_fallout());
+    }
+}

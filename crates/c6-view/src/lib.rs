@@ -157,6 +157,10 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn fallout(&self, plot: PlotId) -> Option<u32> {
+        self.is_visible(plot).then(||self.state.fallout(plot))
+    }
+
     pub fn flight(&self, unit: UnitId) -> Option<&'a c6_state::air::Flight> {
         self.state.units().get(unit).filter(|u|u.owner == self.actor)?;
         self.state.flight(unit)

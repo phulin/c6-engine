@@ -7,6 +7,7 @@
 pub mod formations;
 mod theology;
 pub mod air;
+pub mod weapons;
 pub mod strikes;
 pub use strikes::apply_city_strike;
 

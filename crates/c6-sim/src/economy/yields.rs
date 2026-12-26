@@ -16,6 +16,7 @@ pub fn plot_yields(
     plot: PlotId,
     owner: Option<PlayerId>,
 ) -> Yields {
+    if state.fallout(plot)>0 {return Yields::ZERO;}
     let b = state.board();
     let mut y = b.terrain(plot).base_yields();
     if b.is_hills(plot) {

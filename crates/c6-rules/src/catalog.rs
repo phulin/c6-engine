@@ -100,6 +100,7 @@ pub struct StockIds {
     pub lumber_mill: ImprovementKind,
     pub fort: ImprovementKind,
     pub oil_well: ImprovementKind,
+    pub missile_silo: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
@@ -281,6 +282,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let cartography = tech("cartography");
     let gunpowder = tech("gunpowder");
     let rocketry = tech("rocketry");
+    let fission = tech("nuclear_fission");
+    let fusion = tech("nuclear_fusion");
     let celestial_navigation = tech("celestial_navigation");
     let c_code_of_laws = civic("code_of_laws");
     let c_craftsmanship = civic("craftsmanship");
@@ -318,6 +321,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            engineer_only: key == "missile_silo",
+            silo: key == "missile_silo",
             mine: key == "mine",
             requires_resource: key == "oil_well",
             kind,
@@ -348,6 +353,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
 
     let oil_well = add_imp("oil_well", "Oil Well", Some(tech("refining")), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
+    let missile_silo = add_imp("missile_silo", "Missile Silo", Some(rocketry), Yields::ZERO, 0, 0, PlunderKind::Gold, false, false, land);
 
     let harvest = |tech, food, production, gold| HarvestDef {
         tech, yields: Yields::whole(food, production, gold, 0, 0, 0),
@@ -543,6 +549,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             cost,
             prereq_tech: Some(rocketry),
             is_space_race: true,
+            weapon: None,
             space_stage: stage,
         });
         kind
@@ -552,6 +559,22 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, 3);
     let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, 4);
 
+    for (device, tech_key, unlock, name, build, title, cost) in [
+        (Device::Nuclear, fission, "manhattan_project", "Manhattan Project", "build_nuclear_device", "Build Nuclear Device", 800),
+        (Device::Thermonuclear, fusion, "operation_ivy", "Operation Ivy", "build_thermonuclear_device", "Build Thermonuclear Device", 1000),
+    ] {
+        let prereq_tech = Some(tech_key);
+        for (key, name, cost, weapon) in [
+            (unlock, name, 1000, WeaponProject::Unlock(device)),
+            (build, title, cost, WeaponProject::Produce(device, uranium)),
+        ] {
+            r.projects.push(ProjectDef {
+                kind: ProjectKind::new(r.projects.len() as u16), key:key.into(), name:name.into(),
+                district:city_center, cost, prereq_tech, weapon:Some(weapon),
+                is_space_race:false, space_stage:0,
+            });
+        }
+    }
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");
@@ -645,6 +668,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         lumber_mill,
         fort,
         oil_well,
+        missile_silo,
         wheat,
         cattle,
         stone,

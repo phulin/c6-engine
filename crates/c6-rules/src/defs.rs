@@ -488,6 +488,8 @@ pub struct BuildingDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub engineer_only: bool,
+    pub silo: bool,
     pub requires_resource: bool,
     pub mine: bool,
     pub kind: ImprovementKind,
@@ -634,6 +636,7 @@ pub struct PromotionDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    pub weapon: Option<WeaponProject>,
     pub kind: ProjectKind,
     pub key: String,
     pub name: String,
@@ -732,4 +735,22 @@ impl Ruleset {
     pub fn belief(&self, id: c6_core::BeliefId) -> &BeliefDef {
         &self.beliefs[id.index()]
     }
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Device { Nuclear, Thermonuclear }
+
+impl Device {
+    pub const fn radius(self) -> u32 { self as u32 + 1 }
+    pub const fn duration(self) -> u32 { self.radius() * 10 }
+    pub const fn range(self) -> u32 { 12 + self as u32 * 3 }
+    pub const fn upkeep(self) -> i32 { 14 + self as i32 * 2 }
+    pub const fn cost(self) -> i32 { self.radius() as i32 * 10 }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WeaponProject {
+    Unlock(Device),
+    Produce(Device, ResourceKind),
 }

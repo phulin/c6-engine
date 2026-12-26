@@ -457,6 +457,16 @@ pub fn can_produce(
             if !has_dist {
                 return Err("missing required district for project");
             }
+            if let Some(weapon) = def.weapon {
+                use c6_rules::WeaponProject::*;
+                match weapon {
+                    Unlock(d) if player.weapon_programs[d as usize] => return Err("program already completed"),
+                    Produce(d,resource) if !player.weapon_programs[d as usize] || player.strategic_amount(resource)<d.cost() => {
+                        return Err("missing program or uranium");
+                    }
+                    _ => {}
+                }
+            }
             if def.is_space_race && player.space_stage + 1 != def.space_stage {
                 return Err("must complete earlier space race project first");
             }
@@ -607,6 +617,15 @@ pub fn complete_item(
         }
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);
+            if let Some(project) = pdef.weapon {
+                world.edit_arsenal(owner, |p| match project {
+                    c6_rules::WeaponProject::Unlock(device) => p.weapon_programs[device as usize]=true,
+                    c6_rules::WeaponProject::Produce(device, resource) => {
+                        p.strategic_stock[resource.index()] -= device.cost();
+                        p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
+                    }
+                });
+            }
             if pdef.is_space_race
                 && let Some(p) = world.player_mut(owner)
                 && p.space_stage < pdef.space_stage
@@ -747,11 +766,12 @@ pub fn can_build_improvement(
         return Err("unit not owned");
     }
     let udef = rules.unit(unit.kind);
-    if !udef.flags.can_improve || unit.charges == 0 || unit.movement.is_zero() {
+    let idef = rules.improvements.get(kind.index()).ok_or("unknown improvement")?;
+    let capable = if idef.engineer_only { udef.flags.engineer } else { udef.flags.can_improve };
+    if !capable || unit.charges == 0 || unit.movement.is_zero() {
         return Err("unit cannot build improvement");
     }
     let player = state.players().get(actor).ok_or("unknown player")?;
-    let idef = rules.improvement(kind);
     if let Some(t) = idef.prereq_tech
         && !player.has_tech(t)
     {

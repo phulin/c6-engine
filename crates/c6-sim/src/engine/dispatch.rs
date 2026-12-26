@@ -416,6 +416,16 @@ impl Simulator {
                 }
                 world.mark_policies_changed(actor);
             }
+            Plan::Launch(strike) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let intercepted =
+                    combat::weapons::apply(&self.rules, &mut world, &self.runtime, actor, strike);
+                events.push(GameEvent::DeviceLaunched {
+                    player: actor,
+                    strike,
+                    intercepted,
+                });
+            }
             Plan::Air(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::air::apply(&mut world, plan);

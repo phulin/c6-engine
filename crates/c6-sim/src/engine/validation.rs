@@ -418,6 +418,11 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetPolicies(policies.clone()))
             }
+            Command::Launch(strike) => {
+                combat::weapons::validate(&self.rules, &self.state, &self.runtime, actor, *strike)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Launch(*strike))
+            }
             Command::Air(order) => combat::air::prepare(&self.rules, &self.state, actor, *order)
                 .map(Plan::Air)
                 .map_err(|m| CommandError::Rule(m.into())),

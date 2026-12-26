@@ -36,6 +36,10 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) pending_capture: Option<PendingCapture>,
     pub(crate) victory: Option<Victory>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) fallout: Vec<(PlotId, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) fired_silos: Vec<PlotId>,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
     pub(crate) cities: EntityStore<CityId, City>,
@@ -76,6 +80,8 @@ impl GameState {
             phase: Phase::Decisions,
             pending_capture: None,
             victory: None,
+            fallout: Vec::new(),
+            fired_silos: Vec::new(),
             board,
             players: EntityStore::new(),
             cities: EntityStore::new(),
@@ -146,6 +152,14 @@ impl GameState {
     }
 
     #[inline]
+    pub fn fallout(&self, plot: PlotId) -> u32 {
+        self.fallout.iter().find(|(id,_)| *id==plot).map_or(0,|(_,until)| until.saturating_sub(self.turn))
+    }
+
+    pub fn has_fallout(&self) -> bool { !self.fallout.is_empty() }
+
+    pub fn silo_fired(&self, plot: PlotId) -> bool { self.fired_silos.contains(&plot) }
+
     pub fn board(&self) -> &Board {
         &self.board
     }

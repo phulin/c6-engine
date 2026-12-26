@@ -250,6 +250,7 @@ fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BuilderAction {
+    CleanFallout,
     RemoveFeature,
     HarvestResource,
     RepairImprovement,
@@ -292,6 +293,10 @@ pub fn prepare_builder_action(
         action,
         yields: c6_core::Yields::ZERO,
     };
+    if action == BuilderAction::CleanFallout {
+        if state.fallout(plot)==0 {return Err("no fallout");}
+        return Ok(plan);
+    }
     if action == BuilderAction::RepairImprovement {
         if b.improvement(plot).is_none() || !b.is_improvement_pillaged(plot) {
             return Err("nothing to repair");
@@ -334,6 +339,7 @@ pub fn apply_builder_action(
     plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
     match plan.action {
+        BuilderAction::CleanFallout => world.set_fallout(plan.plot,0),
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
             world.edit_unit(plan.builder, |u| {

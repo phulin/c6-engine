@@ -51,6 +51,13 @@ impl<'a> WorldMut<'a> {
     // --- Turn / Phase / Global ---
 
     pub fn set_turn(&mut self, turn: u32) {
+        if self.state.turn != turn {
+            self.state.fired_silos.clear();
+            self.state.fallout.retain(|&(plot,until)| {
+                if until <= turn { self.deltas.push(Delta::PlotChanged { plot }); }
+                until > turn
+            });
+        }
         self.state.turn = turn;
     }
 
@@ -498,6 +505,24 @@ impl<'a> WorldMut<'a> {
     }
 
     // --- Board mutations ---
+
+    pub fn set_fallout(&mut self, plot: PlotId, duration: u32) {
+        self.state.fallout.retain(|(p,_)| *p != plot);
+        if duration > 0 {
+            self.state.fallout.push((plot,self.state.turn+duration));
+        }
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn fire_silo(&mut self, plot: PlotId) {
+        self.state.fired_silos.push(plot);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn edit_arsenal(&mut self, player: PlayerId, update: impl FnOnce(&mut Player)) {
+        update(self.state.players.get_mut(player).unwrap());
+        self.deltas.push(Delta::ArsenalChanged { player });
+    }
 
     pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
         let i = plot.index();

@@ -175,6 +175,7 @@ impl Simulator {
             progression::culture::settle_tourism(&self.rules, &mut world, actor);
         }
         self.settle_deactivation_healing(actor);
+        crate::combat::weapons::expose(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
             return;
@@ -476,6 +477,9 @@ impl Simulator {
                 .count() as i32;
             let unit_maint = unit_maint
                 + agents * (self.rules.unit(self.stock_ids.spy).maintenance - unit_disc).max(0);
+
+            let unit_maint = unit_maint
+                + crate::combat::weapons::maintenance(self.state.players().get(actor).unwrap());
 
             // 1. Science.
             let completed_tech = {

@@ -142,6 +142,7 @@ pub enum Command {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Order),
     Espionage(crate::espionage::Order),
     Vote(c6_state::congress::Vote),
@@ -257,6 +258,11 @@ pub enum GameEvent {
         player: PlayerId,
         unit: UnitId,
     },
+    DeviceLaunched {
+        player: PlayerId,
+        strike: crate::combat::weapons::Strike,
+        intercepted: bool,
+    },
     SpyMissionResolved {
         player: PlayerId,
         spy: u16,
@@ -304,6 +310,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
+    Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Plan),
     Merge(combat::formations::Merge),
     ChooseDedication(c6_rules::Dedication),
