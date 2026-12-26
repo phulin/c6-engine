@@ -76,6 +76,11 @@ impl WorldMut<'_> {
                 .is_some_and(|p| p.kind == crate::PlayerKind::Major)
         }) {
             let turn = self.state.turn;
+            if cause == WarCause::Surprise {
+                self.player_mut(a)
+                    .unwrap()
+                    .set_surprise_war_turn(Some(turn));
+            }
             self.player_mut(b)
                 .unwrap()
                 .set_war_received_turn(Some(turn));

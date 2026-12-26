@@ -208,6 +208,8 @@ pub enum Channel {
     OwnedLuxuryAttack,
     WorkYield,
     MilitaryToWildcard,
+    MaxWarmongerPercent,
+    MartialLawLoyalty,
     ImprovedRouteLevel,
 }
 }
@@ -226,6 +228,7 @@ impl Channel {
             | PeaceConcertPercent
             | FlankingPercent
             | WearinessPercent
+            | MaxWarmongerPercent
             | PlotCostPercent
             | PurchaseDiscountPercent
             | GrowthPercent
@@ -471,6 +474,7 @@ pub enum Predicate {
     RecentWarReceived,
     RecentCityLiberation,
     RecentTerritorialWar,
+    RecentSurpriseWar,
     Builder,
     Settler,
     MilitaryUnit,

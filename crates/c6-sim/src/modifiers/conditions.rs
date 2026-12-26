@@ -300,6 +300,7 @@ pub(super) fn predicate_matches(
             .is_some_and(|p| p.ages.age == *age),
         Predicate::RecentLiberationWar
         | Predicate::RecentTerritorialWar
+        | Predicate::RecentSurpriseWar
         | Predicate::RecentWarReceived
         | Predicate::RecentCityLiberation => state
             .players()
@@ -307,6 +308,7 @@ pub(super) fn predicate_matches(
             .and_then(|p| match pred {
                 Predicate::RecentLiberationWar => p.liberation_war_turn,
                 Predicate::RecentTerritorialWar => p.territorial_war_turn,
+                Predicate::RecentSurpriseWar => p.surprise_war_turn,
                 Predicate::RecentWarReceived => p.war_received_turn,
                 _ => p.city_liberated_turn,
             })

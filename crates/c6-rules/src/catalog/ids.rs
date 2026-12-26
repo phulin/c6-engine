@@ -99,6 +99,7 @@ pub struct StockIds {
     pub airstrip: ImprovementKind,
     pub kampung: ImprovementKind,
     pub outback_station: ImprovementKind,
+    pub pairidaeza: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,

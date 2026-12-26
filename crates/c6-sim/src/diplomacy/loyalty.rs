@@ -295,7 +295,13 @@ fn local(
         })
     }) {
         if city.occupied {
-            points += 8;
+            points += 8 + sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::MartialLawLoyalty,
+                &ctx,
+            );
         }
         points += sum_i32(
             rules,

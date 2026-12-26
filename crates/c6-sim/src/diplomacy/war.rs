@@ -226,9 +226,34 @@ pub(super) fn declare_agreed(
             progression::boost_civic(rules, w, a, ids.c_defensive_tactics);
         }
     }
-    grievances(w, a, b, minor, cause.warmonger_percent());
+    grievances(
+        w,
+        a,
+        b,
+        minor,
+        warmonger_percent(rules, w.state(), a, cause),
+    );
     align_minors(rules, w, events);
     super::levy::settle_with_rules(rules, w);
+}
+
+/// The player's maximum affects declarations and combat weariness.
+/// City capture uses a separate table of grievance percentages.
+pub(super) fn warmonger_percent(
+    r: &CompiledRules,
+    s: &GameState,
+    player: PlayerId,
+    cause: WarCause,
+) -> i32 {
+    let base = cause.warmonger_percent();
+    let limit = crate::modifiers::sum_i32(
+        r,
+        s,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::MaxWarmongerPercent,
+        &crate::modifiers::EvalContext::for_player(player),
+    );
+    if limit > 0 { base.min(limit) } else { base }
 }
 
 fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amount: i32) {

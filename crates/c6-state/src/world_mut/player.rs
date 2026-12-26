@@ -309,6 +309,7 @@ macro_rules! player_fields {
 player_fields! {
     set {
         set_alive: alive: bool,
+        set_surprise_war_turn: surprise_war_turn: Option<u32>,
         set_war_received_turn: war_received_turn: Option<u32>,
         set_barbarians_killed: barbarians_killed: u16,
         set_city_liberated_turn: city_liberated_turn: Option<u32>,

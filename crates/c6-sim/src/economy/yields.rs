@@ -86,26 +86,7 @@ pub fn plot_yields(
         && !b.is_improvement_pillaged(plot)
     {
         let def = rules.improvement(imp);
-        y += def.yields;
-        y += improvement_adjacency(state, plot, def);
-        if let Some(player) = owner.and_then(|id| state.players().get(id)) {
-            use c6_rules::resources::YieldRequirement::*;
-            for &(requirement, bonus) in &def.bonus_yields {
-                if match requirement {
-                    Tech(t) => player.has_tech(t),
-                    Civic(c) => player.has_civic(c),
-                } {
-                    y += bonus;
-                }
-            }
-        }
-        if def.production_civic.is_some_and(|civic| {
-            owner
-                .and_then(|o| state.players().get(o))
-                .is_some_and(|p| p.has_civic(civic))
-        }) {
-            y.production += 100;
-        }
+        y += improvement_yields(state, plot, owner, def);
         if def.renewable_power > 0
             && let Some(city) = b.city_owner(plot)
             && owner.and_then(|o| state.players().get(o)).is_some_and(|p| {
@@ -596,7 +577,59 @@ fn score_plot_for_focus(y: Yields, focus: CitizenFocus) -> i32 {
 
 /// XP2 evaluates improvement adjacencies for the current owner of the
 /// improved tile. The neighboring improvements may belong to other players.
-pub(crate) fn improvement_adjacency(
+/// The same improvement contribution drives worked plots and Flight tourism.
+pub(crate) fn improvement_yields(
+    state: &GameState,
+    plot: PlotId,
+    owner: Option<PlayerId>,
+    def: &c6_rules::ImprovementDef,
+) -> Yields {
+    let mut y = def.yields;
+    y += improvement_adjacency(state, plot, def);
+    if let Some(player) = owner.and_then(|id| state.players().get(id)) {
+        use c6_rules::resources::YieldRequirement::*;
+        for &(requirement, bonus) in &def.bonus_yields {
+            if match requirement {
+                Tech(t) => player.has_tech(t),
+                Civic(c) => player.has_civic(c),
+            } {
+                y += bonus;
+            }
+        }
+    }
+    if def.production_civic.is_some_and(|civic| {
+        owner
+            .and_then(|o| state.players().get(o))
+            .is_some_and(|p| p.has_civic(civic))
+    }) {
+        y.production += 100;
+    }
+    if !def.district_yields.is_empty() {
+        let board = state.board();
+        for adjacent in board
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            // A named adjacency row tests the precise district type across
+            // any border. Pillaged and incomplete districts do not count.
+            if let Some(d) = board
+                .district(adjacent)
+                .and_then(|id| state.districts().get(id))
+                && d.completed
+                && !d.pillaged
+                && let Some((_, amount)) =
+                    def.district_yields.iter().find(|(kind, _)| d.kind == *kind)
+            {
+                y += *amount;
+            }
+        }
+    }
+    y
+}
+
+fn improvement_adjacency(
     state: &GameState,
     plot: PlotId,
     def: &c6_rules::ImprovementDef,

@@ -851,6 +851,8 @@ mod movement;
 mod navigation;
 #[path = "phase4/pacts.rs"]
 mod pacts;
+#[path = "phase4/persia.rs"]
+mod persia;
 #[path = "phase4/pillage.rs"]
 mod pillage;
 #[path = "phase4/poland.rs"]

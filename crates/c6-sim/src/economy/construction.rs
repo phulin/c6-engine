@@ -757,6 +757,15 @@ pub(super) fn improvement_site(
         return Err("improvement requires hills");
     }
     let tbit = 1u8 << (b.terrain(plot) as u8);
+    if idef.excludes_adjacent_copy
+        && b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|p| b.improvement(p) == Some(kind))
+    {
+        return Err("improvement cannot be adjacent to another of its kind");
+    }
     if let Some(hills) = idef.clear_site_hills
         && ((b.is_hills(plot) && hills & tbit == 0)
             || b.feature(plot) != c6_rules::Feature::None

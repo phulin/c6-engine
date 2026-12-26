@@ -129,6 +129,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         airstrip,
         kampung,
         outback_station,
+        pairidaeza,
         wheat,
         cattle,
         stone,
@@ -828,6 +829,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         airstrip,
         kampung,
         outback_station,
+        pairidaeza,
         mountain_tunnel,
         wheat,
         cattle,
@@ -921,6 +923,14 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         terrestrial_laser,
     };
 
+    let gold = Yields::whole(0, 0, 1, 0, 0, 0);
+    let culture = Yields::whole(0, 0, 0, 0, 1, 0);
+    r.improvements[ids.pairidaeza.index()].district_yields = vec![
+        (ids.city_center, gold),
+        (ids.commercial_hub, gold),
+        (ids.holy_site, culture),
+        (ids.theater_square, culture),
+    ];
     crate::resources::install(&mut r, ids);
     crate::boosts::install(&mut r, ids);
     r.villages = Some(crate::villages::Villages::stock(ids));

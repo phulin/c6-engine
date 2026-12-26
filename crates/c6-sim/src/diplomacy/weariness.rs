@@ -89,11 +89,11 @@ impl Battle {
     ) {
         let (a, d) = (self.attacker, self.defender);
         // The defender subtracts the raw percentage without era scaling.
-        let war = w
-            .state()
-            .diplomacy()
-            .war_cause(a, d)
-            .map_or(0, |cause| cause.warmonger_percent());
+        let war = |actor| {
+            w.state().diplomacy().war_cause(a, d).map_or(0, |cause| {
+                super::war::warmonger_percent(r, w.state(), actor, cause)
+            })
+        };
         let era = (w.state().world_era() as i32).min(4) * 6;
         for (player, opponent, home, dead, multiplier, nuclear) in [
             (
@@ -101,10 +101,10 @@ impl Battle {
                 d,
                 self.domestic[0],
                 attacker_dead,
-                16 + war * era / 100,
+                16 + war(a) * era / 100,
                 self.wmd,
             ),
-            (d, a, self.domestic[1], defender_dead, 16 - war, false),
+            (d, a, self.domestic[1], defender_dead, 16 - war(d), false),
         ] {
             if multiplier <= 0 {
                 continue;

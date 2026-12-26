@@ -15,6 +15,7 @@ pub(super) struct TileIds {
     pub airstrip: ImprovementKind,
     pub kampung: ImprovementKind,
     pub outback_station: ImprovementKind,
+    pub pairidaeza: ImprovementKind,
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
     pub stone: ResourceKind,
@@ -85,6 +86,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             production_civic: None,
             housing_tech: None,
             food_tourism_tech: None,
+            culture_tourism_tech: None,
+            district_yields: Vec::new(),
+            excludes_adjacent_copy: false,
             seaside_resort: key == "beach_resort",
             drought_vulnerable: matches!(
                 key,
@@ -379,6 +383,30 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         true,
         water,
     );
+    let pairidaeza = add_imp(
+        "pairidaeza",
+        "Pairidaeza",
+        None,
+        Yields::whole(0, 0, 2, 0, 1, 0),
+        0,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        fertile,
+    );
+    let def = &mut r.improvements[pairidaeza.index()];
+    def.prereq_civic = Some(civic("early_empire"));
+    def.civilization = Some(crate::Civilization::Persia);
+    def.clear_site_hills = Some(fertile);
+    def.excludes_adjacent_copy = true;
+    def.appeal = 1;
+    let culture = Yields::whole(0, 0, 0, 0, 1, 0);
+    def.bonus_yields.push((
+        crate::resources::YieldRequirement::Civic(civic("diplomatic_service")),
+        culture,
+    ));
+    def.culture_tourism_tech = Some(tech("flight"));
     let def = &mut r.improvements[outback_station.index()];
     def.prereq_civic = Some(civic("guilds"));
     def.civilization = Some(crate::Civilization::Australia);
@@ -648,6 +676,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         airstrip,
         kampung,
         outback_station,
+        pairidaeza,
         wheat,
         cattle,
         stone,

@@ -72,6 +72,21 @@ pub(crate) fn populate(
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
+        C::Persia => vec![
+            player(ImprovedRouteLevel, 1),
+            effect(
+                Player,
+                TradeCapacity,
+                HasCivic(ids.c_political_philosophy),
+                Add(1),
+            ),
+            effect(
+                City,
+                TradeSent,
+                Not(Box::new(InternationalRoute)),
+                AddYields(Y::whole(0, 0, 2, 0, 1, 0)),
+            ),
+        ],
         C::Poland => vec![
             player(MilitaryToWildcard, 1),
             ModifierDef::flag(
@@ -312,6 +327,11 @@ pub(crate) fn populate(
     };
     def.abilities = match def.leader {
         Leader::Tamar => vec![player(SameReligionEnvoyBonus, 1)],
+        Leader::Cyrus => vec![
+            city(MartialLawLoyalty, Always, 5),
+            effect(Unit, MovementAllowance, RecentSurpriseWar, Add(2)),
+            player(MaxWarmongerPercent, 100),
+        ],
         Leader::Jadwiga => vec![
             ModifierDef::flag(crate::RuleFlag::CultureBombConversion, Always),
             effect(

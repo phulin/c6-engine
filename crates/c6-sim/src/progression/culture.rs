@@ -98,9 +98,11 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 if def.seaside_resort {
                     regular += super::parks::appeal(r, s, plot).max(0);
                 }
-                if def.food_tourism_tech.is_some_and(|t| player.has_tech(t)) {
-                    regular +=
-                        crate::economy::yields::improvement_adjacency(s, plot, def).food / 100;
+                let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
+                let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
+                if food || culture {
+                    let y = crate::economy::yields::improvement_yields(s, plot, Some(actor), def);
+                    regular += if food { y.food } else { y.culture } / 100;
                 }
             }
         }
