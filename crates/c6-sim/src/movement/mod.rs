@@ -36,6 +36,7 @@ pub enum MoveError {
     UnknownUnit,
     NotOwned,
     NotAdjacent,
+    InvalidSwap,
     NoMovement,
     Impassable,
     ClosedBorders,
@@ -305,6 +306,38 @@ pub fn prepare_step(
     unit_id: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, MoveError> {
+    prepare_directed_step(rules, state, runtime, actor, unit_id, to, false)
+}
+
+/// Both halves must be legal before the first unit moves.
+pub fn prepare_swap(
+    rules: &CompiledRules, state: &GameState, runtime: &SimRuntime, actor: PlayerId,
+    first: UnitId, second: UnitId,
+) -> Result<[StepPlan; 2], MoveError> {
+    let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
+    let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;
+    if a.owner != actor || b.owner != actor {
+        return Err(MoveError::NotOwned);
+    }
+    if a.plot == b.plot || rules.unit(a.kind).formation != rules.unit(b.kind).formation {
+        return Err(MoveError::InvalidSwap);
+    }
+    for (id, u) in [(first, a), (second, b)] {
+        if has_friendly_formation_conflict(rules, state, runtime, actor,
+            rules.unit(u.kind).formation, u.plot, Some(id)) {
+            return Err(MoveError::BlockedByFriendlyStack);
+        }
+    }
+    Ok([
+        prepare_directed_step(rules, state, runtime, actor, first, b.plot, true)?,
+        prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?,
+    ])
+}
+
+fn prepare_directed_step(
+    rules: &CompiledRules, state: &GameState, runtime: &SimRuntime, actor: PlayerId,
+    unit_id: UnitId, to: PlotId, swapping: bool,
+) -> Result<StepPlan, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
@@ -312,7 +345,7 @@ pub fn prepare_step(
     if unit.movement.is_zero() {
         return Err(MoveError::NoMovement);
     }
-    let step = evaluate_step(rules, state, runtime, unit_id, unit.plot, to, unit.embarked, false)?;
+    let step = evaluate_step(rules, state, runtime, unit_id, unit.plot, to, unit.embarked, swapping)?;
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
         unit.movement_start
@@ -369,7 +402,13 @@ pub fn apply_step(
         outcome.captured_civilians.push(cid);
     }
 
-    // Move the unit and spend movement.
+    move_and_spend(world, plan);
+
+    collect_plot_rewards(world, plan, actor, &mut outcome);
+    outcome
+}
+
+pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
     world.move_unit(plan.unit, plan.to);
     world.edit_unit(plan.unit, |u| {
         if plan.triggers_zoc || plan.cost >= u.movement {
@@ -383,6 +422,9 @@ pub fn apply_step(
         u.embarked = plan.next_embarked;
     });
 
+}
+
+fn collect_plot_rewards(world: &mut WorldMut<'_>, plan: StepPlan, actor: PlayerId, outcome: &mut StepOutcome) {
     // Clear barbarian camp if entered by a non-barbarian unit.
     let is_barb = modifiers::is_barbarian_player(world.state(), actor);
     if !is_barb && world.state().board().has_camp(plan.to) {
@@ -432,7 +474,6 @@ pub fn apply_step(
         }
     }
 
-    outcome
 }
 
 /// Checks whether a unit can end on `plot` with same-formation friendly stacking check.

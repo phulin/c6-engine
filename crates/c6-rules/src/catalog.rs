@@ -369,6 +369,9 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         false,
     );
 
+    let celestial_navigation = add_tech("celestial_navigation", "Celestial Navigation",
+        Era::Classical, 120, &[sailing, astrology], false, false);
+
     // --- Civics ---
     let mut add_civic = |key: &str,
                          name: &str,
@@ -529,6 +532,15 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let lumber_mill = add_imp("lumber_mill", "Lumber Mill", Some(construction), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
     let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
 
+    let harvest = |tech, food, production, gold| HarvestDef {
+        tech, yields: Yields::whole(food, production, gold, 0, 0, 0),
+    };
+    r.feature_removal = vec![
+        (Feature::Woods, harvest(mining, 0, 20, 0)),
+        (Feature::Rainforest, harvest(bronze_working, 10, 10, 0)),
+        (Feature::Marsh, harvest(irrigation, 20, 0, 0)),
+    ];
+
     // --- Resources ---
     let mut add_res = |key: &str,
                        name: &str,
@@ -539,6 +551,17 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
      -> ResourceKind {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
+            harvest: match key {
+                "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
+                "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
+                "deer" => Some(harvest(animal_husbandry, 0, 20, 0)),
+                "stone" => Some(harvest(masonry, 0, 20, 0)),
+                "fish" => Some(harvest(celestial_navigation, 20, 0, 0)),
+                "crabs" => Some(harvest(celestial_navigation, 0, 0, 40)),
+                "copper" => Some(harvest(mining, 0, 0, 40)),
+                "bananas" => Some(harvest(irrigation, 20, 0, 0)),
+                _ => None,
+            },
             kind,
             key: key.into(),
             name: name.into(),

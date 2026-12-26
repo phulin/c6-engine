@@ -834,32 +834,7 @@ pub fn settle_city_activation(
             item_pct += modifiers::sum_i32(rules, world.state(), TargetKind::City, ch, &ctx);
         }
         let prod_gain = ((yields.production as i64 * (100 + item_pct as i64)) / 100).max(0) as i32;
-        let mut finished = false;
-        world.edit_city(city_id, |c| {
-            let overflow = std::mem::take(&mut c.production_overflow);
-            if let Some(order) = c.queue.first_mut() {
-                order.progress = order.progress.saturating_add(prod_gain).saturating_add(overflow);
-                if order.progress >= order.cost {
-                    c.production_overflow = order.progress - order.cost;
-                    finished = true;
-                }
-            }
-        });
-        if finished {
-            let order = {
-                let mut popped = None;
-                world.edit_city(city_id, |c| {
-                    if !c.queue.is_empty() {
-                        popped = Some(c.queue.remove(0));
-                    }
-                });
-                popped
-            };
-            if let Some(order) = order {
-                complete_item(rules, world, runtime, city_id, order.item);
-                completed_item = Some(order.item);
-            }
-        }
+        completed_item = credit_production(rules, world, runtime, city_id, prod_gain);
     }
 
     // (b) Growth (re-read housing/amenities after any building completion).
@@ -882,27 +857,7 @@ pub fn settle_city_activation(
     } else {
         surplus
     };
-    let mut pop_changed = false;
-    world.edit_city(city_id, |c| {
-        c.food_stored = c.food_stored.saturating_add(delta_food);
-        let thresh = food_threshold_hundredths(c.population);
-        if c.food_stored >= thresh {
-            c.food_stored -= thresh;
-            c.population = c.population.saturating_add(1);
-            let next_thresh = food_threshold_hundredths(c.population);
-            c.food_stored = c.food_stored.min(next_thresh - 1);
-            pop_changed = true;
-        } else if c.food_stored < 0 {
-            if c.population > 1 {
-                c.population -= 1;
-                let prev_thresh = food_threshold_hundredths(c.population);
-                c.food_stored = (prev_thresh + c.food_stored).max(0);
-                pop_changed = true;
-            } else {
-                c.food_stored = 0;
-            }
-        }
-    });
+    let mut pop_changed = credit_food(world, city_id, delta_food);
 
     // (c) Border expansion.
     let mut expand_border = false;
@@ -1131,6 +1086,10 @@ pub fn apply_build_improvement(
     kind: ImprovementKind,
 ) {
     world.set_improvement(plot, kind);
+    consume_builder_charge(world, builder_id);
+}
+
+pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
     let mut remove = false;
     world.edit_unit(builder_id, |u| {
         u.charges = u.charges.saturating_sub(1);
@@ -1155,4 +1114,52 @@ pub fn default_opening_order(rules: &CompiledRules, state: &GameState, city_id: 
         progress: 0,
         cost,
     }
+}
+
+/// Credit production from either a turn or a one-time harvest, consuming overflow once.
+pub fn credit_production(
+    rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &SimRuntime,
+    city_id: CityId, gain: i32,
+) -> Option<ProductionItem> {
+    let mut finished = None;
+    world.edit_city(city_id, |c| {
+        c.production_overflow = c.production_overflow.saturating_add(gain);
+        if let Some(order) = c.queue.first_mut() {
+            order.progress = order.progress.saturating_add(std::mem::take(&mut c.production_overflow));
+            if order.progress >= order.cost {
+                c.production_overflow = order.progress - order.cost;
+                finished = Some(c.queue.remove(0).item);
+            }
+        }
+    });
+    if let Some(item) = finished {
+        complete_item(rules, world, runtime, city_id, item);
+    }
+    finished
+}
+
+pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -> bool {
+    let mut pop_changed = false;
+    world.edit_city(city_id, |c| {
+        c.food_stored = c.food_stored.saturating_add(delta_food);
+        let thresh = food_threshold_hundredths(c.population);
+        if c.food_stored >= thresh {
+            c.food_stored -= thresh;
+            c.population = c.population.saturating_add(1);
+            let next_thresh = food_threshold_hundredths(c.population);
+            c.food_stored = c.food_stored.min(next_thresh - 1);
+            pop_changed = true;
+        } else if c.food_stored < 0 {
+            if c.population > 1 {
+                c.population -= 1;
+                let prev_thresh = food_threshold_hundredths(c.population);
+                c.food_stored = (prev_thresh + c.food_stored).max(0);
+                pop_changed = true;
+            } else {
+                c.food_stored = 0;
+            }
+        }
+    });
+
+    pop_changed
 }

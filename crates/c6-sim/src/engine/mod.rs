@@ -28,6 +28,8 @@ use std::sync::Arc;
 /// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
+    SwapUnits { first: UnitId, second: UnitId },
+    BuilderAction { builder: UnitId, action: crate::BuilderAction },
     ResolveCapture {
         city: CityId,
         disposition: CaptureDisposition,
@@ -243,6 +245,8 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 enum Plan {
+    Swap([movement::StepPlan; 2]),
+    BuilderAction(economy::actions::BuilderPlan),
     ResolveCapture(CityId, CaptureDisposition),
     Move(movement::StepPlan),
     MoveTo {
@@ -467,6 +471,33 @@ impl Simulator {
         let mut events = Vec::with_capacity(4);
 
         match plan {
+            Plan::Swap(steps) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                for step in steps {
+                    movement::move_and_spend(&mut world, step);
+                    world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+                    events.push(GameEvent::UnitMoved { unit: step.unit, from: step.from, to: step.to });
+                }
+            }
+            Plan::BuilderAction(plan) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let city = plan.city;
+                let pop = world.state().cities().get(city).unwrap().population;
+                if let Some(item) = economy::actions::apply_builder_action(
+                    &self.rules, &mut world, &self.runtime, actor, plan,
+                ) {
+                    progression::boosts::on_production_completed(
+                        &self.rules, self.stock_ids, &mut world, actor, item,
+                    );
+                    events.push(GameEvent::ProductionCompleted { city, item });
+                }
+                let new_pop = world.state().cities().get(city).unwrap().population;
+                if new_pop > pop {
+                    progression::boosts::on_city_grew(
+                        &self.rules, self.stock_ids, &mut world, actor, new_pop,
+                    );
+                }
+            }
             Plan::ResolveCapture(city, disposition) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 lifecycle::ownership::resolve(&self.rules, &mut world, city, disposition);
@@ -825,6 +856,14 @@ impl Simulator {
             return Err(CommandError::PendingObligation(Obligation::ResolveCapture(capture.city)));
         }
         match command {
+            Command::SwapUnits { first, second } => Ok(Plan::Swap(movement::prepare_swap(
+                &self.rules, &self.state, &self.runtime, actor, *first, *second,
+            )?)),
+            Command::BuilderAction { builder, action } => {
+                economy::actions::prepare_builder_action(
+                    &self.rules, &self.state, actor, *builder, *action,
+                ).map(Plan::BuilderAction).map_err(|m| CommandError::Rule(m.into()))
+            }
             Command::ResolveCapture { city, disposition } => {
                 lifecycle::ownership::validate_disposition(&self.state, actor, *city, *disposition)
                     .map_err(|m| CommandError::Rule(m.into()))?;

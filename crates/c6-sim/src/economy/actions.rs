@@ -67,7 +67,12 @@ pub fn prepare_upgrade(
     })
 }
 
-pub fn apply_upgrade(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePlan) {
+pub fn apply_upgrade(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plan: UpgradePlan,
+) {
     let new_def = rules.unit(plan.next_kind);
     if let Some(p) = world.player_mut(actor) {
         p.gold -= plan.gold_cost_hundredths;
@@ -147,11 +152,7 @@ pub fn apply_pillage(
     plan: PillagePlan,
 ) {
     // Verified GS scaling: non-heal rewards scale up to 10x with max(%tech, %civic).
-    let progress_pct = world.state().players().get(actor).map_or(0i64, |p| {
-        let t = (p.techs.count() as i64 * 100) / rules.techs.len().max(1) as i64;
-        let c = (p.civics.count() as i64 * 100) / rules.civics.len().max(1) as i64;
-        t.max(c)
-    });
+    let progress_pct = progress_percent(rules, world.state(), actor);
     let scale = |base: i64| -> i64 { (base + (9 * base * progress_pct) / 100) * 100 };
 
     world.set_improvement_pillaged(plan.plot, true);
@@ -189,4 +190,129 @@ pub fn apply_pillage(
         }
         PlunderKind::Heal | PlunderKind::None => {}
     }
+}
+
+fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+    let Some(p) = state.players().get(actor) else {
+        return 0;
+    };
+    let tech = p.techs.count() as i64 * 100 / rules.techs.len().max(1) as i64;
+    let civic = p.civics.count() as i64 * 100 / rules.civics.len().max(1) as i64;
+    tech.max(civic).min(100)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BuilderAction {
+    RemoveFeature,
+    HarvestResource,
+    RepairImprovement,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BuilderPlan {
+    pub builder: UnitId,
+    pub city: c6_core::CityId,
+    pub plot: PlotId,
+    pub action: BuilderAction,
+    pub yields: c6_core::Yields,
+}
+
+pub fn prepare_builder_action(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    builder: UnitId,
+    action: BuilderAction,
+) -> Result<BuilderPlan, &'static str> {
+    let u = state.units().get(builder).ok_or("unknown builder")?;
+    if u.owner != actor
+        || !rules.unit(u.kind).flags.can_improve
+        || u.charges == 0
+        || u.movement.is_zero()
+    {
+        return Err("builder unavailable");
+    }
+    let b = state.board();
+    let plot = u.plot;
+    let city = b.city_owner(plot).ok_or("unowned plot")?;
+    if b.owner(plot) != Some(actor) || b.district(plot).is_some() || b.wonder(plot).is_some() {
+        return Err("requires an owned plot without a district or wonder");
+    }
+    let mut plan = BuilderPlan {
+        builder,
+        city,
+        plot,
+        action,
+        yields: c6_core::Yields::ZERO,
+    };
+    if action == BuilderAction::RepairImprovement {
+        if b.improvement(plot).is_none() || !b.is_improvement_pillaged(plot) {
+            return Err("nothing to repair");
+        }
+        return Ok(plan);
+    }
+    if b.improvement(plot).is_some() {
+        return Err("remove improvement first");
+    }
+    let harvest = if action == BuilderAction::RemoveFeature {
+        rules
+            .feature_removal
+            .iter()
+            .find(|(f, _)| *f == b.feature(plot))
+            .map(|(_, h)| *h)
+    } else {
+        b.resource(plot).and_then(|k| rules.resource(k).harvest)
+    }
+    .ok_or("nothing harvestable")?;
+    if !state
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.has_tech(harvest.tech))
+    {
+        return Err("missing harvest technology");
+    }
+    let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
+    let scale = |v: i32| v * factor / 10_000 * 100;
+    plan.yields.food = scale(harvest.yields.food);
+    plan.yields.production = scale(harvest.yields.production);
+    plan.yields.gold = scale(harvest.yields.gold);
+    Ok(plan)
+}
+
+pub fn apply_builder_action(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &crate::SimRuntime,
+    actor: PlayerId,
+    plan: BuilderPlan,
+) -> Option<c6_state::ProductionItem> {
+    match plan.action {
+        BuilderAction::RepairImprovement => {
+            world.set_improvement_pillaged(plan.plot, false);
+            world.edit_unit(plan.builder, |u| {
+                u.movement = MovementPoints::ZERO;
+                u.acted_this_turn = true;
+            });
+        }
+        BuilderAction::RemoveFeature => world.set_feature(plan.plot, c6_rules::Feature::None),
+        BuilderAction::HarvestResource => {
+            world.set_resource(plan.plot, c6_core::ResourceKind::NONE)
+        }
+    }
+    if plan.action != BuilderAction::RepairImprovement {
+        super::consume_builder_charge(world, plan.builder);
+    }
+    if let Some(p) = world.player_mut(actor) {
+        p.gold = p.gold.saturating_add(plan.yields.gold as i64);
+    }
+    let finished = if plan.yields.production > 0 {
+        super::credit_production(rules, world, runtime, plan.city, plan.yields.production)
+    } else {
+        None
+    };
+    if plan.yields.food > 0 {
+        super::credit_food(world, plan.city, plan.yields.food);
+    }
+    super::reassign_citizens(rules, world, plan.city);
+    finished
 }

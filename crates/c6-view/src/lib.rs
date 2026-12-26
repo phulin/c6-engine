@@ -366,6 +366,16 @@ impl<'a> PlayerView<'a> {
         items
     }
 
+    pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
+        movement::prepare_swap(self.rules, self.state, self.runtime, self.actor, first, second).is_ok()
+    }
+
+    /// Returns the immediate harvest reward, or None when the action is unavailable.
+    pub fn builder_action_yields(&self, builder: UnitId, action: c6_sim::BuilderAction) -> Option<Yields> {
+        economy::actions::prepare_builder_action(self.rules, self.state, self.actor, builder, action)
+            .ok().map(|plan| plan.yields)
+    }
+
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
         let Some(u) = self.state.units().get(unit) else {
             return Vec::new();

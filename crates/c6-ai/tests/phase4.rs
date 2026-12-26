@@ -265,3 +265,94 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);
     }
 }
+
+#[test]
+fn swap_is_atomic_and_charges_each_directed_cost() {
+    let (mut sim, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 14);
+        w.set_feature(plot(4), c6_rules::Feature::Woods);
+        let ids = stock_rules().1;
+        (spawn(w, A, ids.warrior, 3), spawn(w, A, ids.warrior, 4))
+    });
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_swap_units(first, second)
+    );
+    sim.execute(A, Command::SwapUnits { first, second })
+        .unwrap();
+    let units = sim.state().units();
+    assert_eq!(units.get(first).unwrap().movement, MovementPoints::ZERO);
+    assert_eq!(units.get(second).unwrap().movement, MovementPoints::ONE);
+    assert_eq!(sim.runtime().units_at(plot(4)).next(), Some(first));
+    let saved = sim.snapshot();
+    assert!(
+        sim.execute(
+            A,
+            Command::SwapUnits {
+                first: second,
+                second: first
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(&saved, sim.state());
+}
+
+#[test]
+fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
+    use c6_sim::BuilderAction::*;
+    use c6_state::ProductionItem;
+    let ids = stock_rules().1;
+    let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 14);
+        let p = w.player_mut(A).unwrap();
+        p.techs.insert(ids.mining.index());
+        p.techs.insert(ids.pottery.index());
+        w.set_feature(plot(1), c6_rules::Feature::Woods);
+        w.set_resource(plot(3), ids.wheat);
+        (
+            city,
+            spawn(w, A, ids.builder, 1),
+            spawn(w, A, ids.builder, 3),
+        )
+    });
+    let item = ProductionItem::Unit(ids.scout);
+    sim.execute(A, Command::SetProduction { city, item })
+        .unwrap();
+    let command = |builder, action| Command::BuilderAction { builder, action };
+    let saved = sim.snapshot();
+    assert!(sim.execute(A, command(chopper, HarvestResource)).is_err());
+    assert_eq!(&saved, sim.state());
+    let reward = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .builder_action_yields(chopper, RemoveFeature)
+        .unwrap();
+    let report = sim.execute(A, command(chopper, RemoveFeature)).unwrap();
+    let cost = sim.rules().unit(ids.scout).cost * 100;
+    let c = sim.state().cities().get(city).unwrap();
+    if reward.production >= cost {
+        assert!(
+            report
+                .events
+                .contains(&GameEvent::ProductionCompleted { city, item })
+        );
+        assert_eq!(c.production_overflow, reward.production - cost);
+    } else {
+        assert_eq!(c.active_order().unwrap().progress, reward.production);
+    }
+    assert_eq!(
+        sim.state().board().feature(plot(1)),
+        c6_rules::Feature::None
+    );
+    sim.execute(A, command(farmer, HarvestResource)).unwrap();
+    assert_eq!(sim.state().cities().get(city).unwrap().population, 2);
+    assert_eq!(sim.state().board().resource(plot(3)), None);
+    for uid in [chopper, farmer] {
+        let u = sim.state().units().get(uid).unwrap();
+        assert_eq!(u.charges, sim.rules().unit(ids.builder).charges - 1);
+        assert!(u.movement.is_zero());
+    }
+}

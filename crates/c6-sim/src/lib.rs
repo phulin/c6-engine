@@ -15,6 +15,7 @@ pub mod runtime;
 pub mod visibility;
 pub mod world;
 
+pub use economy::actions::BuilderAction;
 pub use engine::{Command, CommandError, CommandReport, GameEvent, Obligation, Simulator};
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;

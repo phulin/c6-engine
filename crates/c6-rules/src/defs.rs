@@ -402,8 +402,15 @@ pub struct ImprovementDef {
     pub modifiers: Vec<ModifierDef>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestDef {
+    pub tech: TechKind,
+    pub yields: Yields,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceDef {
+    pub harvest: Option<HarvestDef>,
     pub kind: ResourceKind,
     pub key: String,
     pub name: String,
@@ -505,6 +512,7 @@ pub struct ProjectDef {
 pub struct Ruleset {
     #[serde(default)]
     pub global_modifiers: Vec<ModifierDef>,
+    pub feature_removal: Vec<(Feature, HarvestDef)>,
     pub name: String,
     pub boost_percent: i32,
     pub units: Vec<UnitDef>,
