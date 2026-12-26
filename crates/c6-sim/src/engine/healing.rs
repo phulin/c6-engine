@@ -60,7 +60,12 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
         })
         .max()
         .unwrap_or_default();
-    best.saturating_add(aura as i16)
+    let b = s.board();
+    let improvement = b
+        .improvement(u.plot)
+        .filter(|_| b.owner(u.plot) == Some(u.owner) && !b.is_improvement_pillaged(u.plot))
+        .map_or(0, |kind| r.improvement(kind).religious_healing);
+    best.max(improvement).saturating_add(aura as i16)
 }
 
 pub(super) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {

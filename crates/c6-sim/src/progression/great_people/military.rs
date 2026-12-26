@@ -122,23 +122,10 @@ pub(super) fn technologies(
     n: u8,
     events: &mut Vec<GameEvent>,
 ) {
-    // XP2 builds one weighted list before the first award.
-    let mut choices: Vec<_> = r
-        .techs
-        .iter()
-        .filter(|d| {
-            !w.state().players().get(actor).unwrap().has_tech(d.kind)
-                && progression::can_research_tech(r, w.state(), actor, d.kind)
-        })
-        .collect();
-    choices.sort_unstable_by_key(|d| d.collection_index);
-    for _ in 0..choices.len().min(usize::from(n)) {
-        let i = w.gameplay_rng().draw_index(choices.len());
-        let tech = choices.remove(i).kind;
-        progression::grant_technology(r, w, actor, tech);
+    progression::grant_random_technologies(r, w, actor, n, |tech| {
         events.push(GameEvent::TechCompleted {
             player: actor,
             tech,
         });
-    }
+    });
 }

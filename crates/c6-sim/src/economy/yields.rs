@@ -95,6 +95,27 @@ fn tile<const NATURAL: bool>(
             }
             y += w.adjacent;
         }
+        if !NATURAL
+            && let Some(k) = b.improvement(n)
+            && let Some((food, production)) = rules.improvement(k).nazca_unlocks
+            && !b.is_improvement_pillaged(n)
+            && b.owner(n) == b.owner(plot)
+            && let Some(p) = b.owner(plot).and_then(|id| state.players().get(id))
+        {
+            // Each intact line modifies adjacent plots of its owner, across city borders.
+            y.faith += 100;
+            if b.resource(plot)
+                .is_some_and(|k| state.sees_resource(p, rules.resource(k)))
+            {
+                y.faith += 100;
+            }
+            if b.terrain(plot) == c6_rules::Terrain::Desert && p.has_civic(food) {
+                y.food += 100;
+            }
+            if !b.is_hills(plot) && p.has_tech(production) {
+                y.production += 100;
+            }
+        }
         // XP2 evaluates each adjacent district independently. The receiving
         // tile can belong to a different city of the same player. Only
         // pillaging the source building itself suppresses this bonus.
@@ -134,7 +155,11 @@ fn tile<const NATURAL: bool>(
         && !b.is_improvement_pillaged(plot)
     {
         let def = rules.improvement(imp);
-        y += improvement_yields(state, plot, owner, def);
+        y += improvement_yields(rules, state, plot, owner, def);
+        if def.science_from_appeal_percent != 0 {
+            let value = crate::progression::parks::appeal(rules, state, plot);
+            y.science += 100 * (value * def.science_from_appeal_percent / 100);
+        }
         if def.renewable_power > 0
             && let Some(city) = b.city_owner(plot)
             && owner.and_then(|o| state.players().get(o)).is_some_and(|p| {
@@ -251,7 +276,17 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
             && !b.is_improvement_pillaged(p)
         {
             let def = rules.improvement(imp);
-            hundredths += def.housing_hundredths;
+            if b.geometry().distance(city.plot, p) <= CITY_WORK_RADIUS {
+                hundredths += def.housing_hundredths;
+            }
+            if def.housing_civic.is_some_and(|c| {
+                state
+                    .players()
+                    .get(city.owner)
+                    .is_some_and(|p| p.has_civic(c))
+            }) {
+                hundredths += 100;
+            }
             if def.housing_tech.is_some_and(|tech| {
                 state
                     .players()
@@ -331,16 +366,28 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
             .any(|d| d.completed && !d.pillaged && rules.district(d.kind).entertainment_complex);
         supply += 1 + i32::from(entertainment);
     }
+    let mut capped_amenities = 0;
     for &plot in &city.territory {
         if let Some(k) = b.improvement(plot)
             && !b.is_improvement_pillaged(plot)
         {
-            supply += rules.improvement(k).amenities;
+            let def = rules.improvement(k);
+            supply += def.amenities;
+            if let Some(civic) = def.amenity_limit_civic {
+                let limit = 1 + i32::from(
+                    state
+                        .players()
+                        .get(city.owner)
+                        .is_some_and(|p| p.has_civic(civic)),
+                );
+                capped_amenities = (capped_amenities + 1).min(limit);
+            }
         }
         if let Some(kind) = state.board().wonder(plot) {
             supply += rules.wonder(kind).amenities;
         }
     }
+    supply += capped_amenities;
     supply += i32::from(city.wonder_amenities);
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
@@ -676,14 +723,15 @@ pub(super) fn opening_for_workers(
 /// XP2 evaluates improvement adjacencies for the current owner of the
 /// improved tile. The neighboring improvements may belong to other players.
 /// The same improvement contribution drives worked plots and Flight tourism.
-pub(crate) fn improvement_yields(
+fn improvement_yields(
+    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     owner: Option<PlayerId>,
     def: &c6_rules::ImprovementDef,
 ) -> Yields {
     let mut y = def.yields;
-    y += improvement_adjacency(state, plot, def);
+    y += improvement_adjacency(rules, state, plot, def);
     if let Some(player) = owner.and_then(|id| state.players().get(id)) {
         use c6_rules::resources::YieldRequirement::*;
         for &(requirement, bonus) in &def.bonus_yields {
@@ -728,6 +776,7 @@ pub(crate) fn improvement_yields(
 }
 
 fn improvement_adjacency(
+    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     def: &c6_rules::ImprovementDef,
@@ -740,19 +789,60 @@ fn improvement_adjacency(
         return Yields::ZERO;
     };
     let mut y = Yields::ZERO;
-    for row in &def.adjacency {
-        if row.tech.is_some_and(|tech| !owner.has_tech(tech))
-            || row.civic.is_some_and(|civic| !owner.has_civic(civic))
-        {
-            continue;
-        }
-        let n = b
-            .geometry()
+    use c6_rules::ImprovementNeighbor::*;
+    use c6_rules::resources::YieldRequirement;
+    let known = |progress| match progress {
+        YieldRequirement::Tech(t) => owner.has_tech(t),
+        YieldRequirement::Civic(c) => owner.has_civic(c),
+    };
+    let neighbors = || {
+        b.geometry()
             .neighbors_raw(plot)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .filter(|&p| b.improvement(p) == Some(row.neighbor) && !b.is_improvement_pillaged(p))
-            .count();
+    };
+    for row in &def.adjacency {
+        if row
+            .required_progress
+            .is_some_and(|progress| !known(progress))
+            || row.obsolete.is_some_and(known)
+        {
+            continue;
+        }
+        // Feature and district rows are rounded independently. The Moai's
+        // two plot modifiers are predicates, each payable once.
+        let n = match row.neighbor {
+            Coastal => usize::from(neighbors().any(|p| b.terrain(p) == c6_rules::Terrain::Coast)),
+            VolcanicSoilNearby => usize::from(
+                neighbors()
+                    .chain(std::iter::once(plot))
+                    .any(|p| b.feature(p) == c6_rules::Feature::VolcanicSoil),
+            ),
+            source => neighbors()
+                .filter(|&p| match source {
+                    Improvement(k) => b.improvement(p) == Some(k) && !b.is_improvement_pillaged(p),
+                    Feature(f) => b.feature(p) == f,
+                    Resource(class) => b.resource(p).is_some_and(|k| {
+                        let res = rules.resource(k);
+                        res.class == class
+                            && owner.discovered.contains(p.index())
+                            && state.sees_resource(owner, res)
+                    }),
+                    OwnedDistrict | District(_) => b
+                        .district(p)
+                        .and_then(|id| state.districts().get(id))
+                        .is_some_and(|d| {
+                            d.completed
+                                && !d.pillaged
+                                && match source {
+                                    District(k) => d.kind == k,
+                                    _ => b.owner(p) == Some(owner.id),
+                                }
+                        }),
+                    Coastal | VolcanicSoilNearby => unreachable!(),
+                })
+                .count(),
+        };
         for _ in 0..n / usize::from(row.required) {
             y += row.yields;
         }

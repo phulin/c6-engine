@@ -111,3 +111,61 @@ pub(super) fn levied(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
     });
     record(r, w, actor, Moment::Levied { near_enemy });
 }
+
+/// The permanent Nalanda modifier tests current ownership of an intact
+/// Mahavihara. A suzerain can inherit one instead of building it.
+pub(crate) fn nalanda(
+    r: &c6_rules::CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    use c6_rules::CityState::Nalanda;
+    let s = w.state();
+
+    use c6_state::NalandaReward::*;
+    let minor = s
+        .players()
+        .iter()
+        .find(|(_, p)| p.alive && p.city_state == Some(Nalanda))
+        .map(|(minor, _)| minor);
+    let b = s.board();
+    let changes: Vec<_> = s
+        .players()
+        .iter()
+        .filter_map(|(actor, p)| {
+            if !p.alive || p.nalanda_reward == Granted {
+                return None;
+            }
+            let attach = p.nalanda_reward == Unavailable;
+            if attach && !minor.is_some_and(|id| s.receives_suzerain_bonus(actor, id)) {
+                return None;
+            }
+            let grant = p
+                .cities
+                .iter()
+                .filter_map(|&id| s.cities().get(id))
+                .flat_map(|city| &city.territory)
+                .any(|&plot| {
+                    b.owner(plot) == Some(actor)
+                        && b.improvement(plot)
+                            .is_some_and(|k| r.improvement(k).city_state == Some(Nalanda))
+                        && !b.is_improvement_pillaged(plot)
+                });
+            (attach || grant).then_some((actor, attach, grant))
+        })
+        .collect();
+    for (actor, attach, grant) in changes {
+        let mut p = w.player_mut(actor).unwrap();
+        if attach {
+            p.attach_nalanda_reward();
+        }
+        if grant && p.claim_nalanda_technology() {
+            crate::progression::grant_random_technologies(r, w, actor, 1, |tech| {
+                events.push(crate::GameEvent::TechCompleted {
+                    player: actor,
+                    tech,
+                });
+            });
+        }
+    }
+}

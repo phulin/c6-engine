@@ -203,11 +203,18 @@ fn tile_tourism(r: &CompiledRules, s: &GameState, player: &Player, city: &c6_sta
         } else {
             let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
             let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
-            if !(food || culture) {
+            let faith = def.faith_tourism_tech.is_some_and(|t| player.has_tech(t));
+            if !(food || culture || faith) {
                 continue;
             }
             let y = crate::economy::yields::developed_yields(r, s, plot, player.id);
-            (if food { y.food } else { y.culture }) / 100
+            (if food {
+                y.food
+            } else if faith {
+                y.faith
+            } else {
+                y.culture
+            }) / 100
         };
         let factor = *multiplier
             .get_or_insert_with(|| 100 + local(Channel::ImprovementTourismPercent).max(0));

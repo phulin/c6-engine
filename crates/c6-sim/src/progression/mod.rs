@@ -327,6 +327,32 @@ pub fn boost_civic(
     true
 }
 
+/// Nalanda, tribal villages, wonders and Great People use the same research pool.
+pub(crate) fn grant_random_technologies(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    n: u8,
+    mut granted: impl FnMut(TechKind),
+) {
+    // XP2 builds one weighted list before the first award.
+    let mut choices: Vec<_> = r
+        .techs
+        .iter()
+        .filter(|d| {
+            !w.state().players().get(actor).unwrap().has_tech(d.kind)
+                && can_research_tech(r, w.state(), actor, d.kind)
+        })
+        .collect();
+    choices.sort_unstable_by_key(|d| d.collection_index);
+    for _ in 0..choices.len().min(usize::from(n)) {
+        let i = w.gameplay_rng().draw_index(choices.len());
+        let tech = choices.remove(i).kind;
+        grant_technology(r, w, actor, tech);
+        granted(tech);
+    }
+}
+
 /// A free technology keeps any unrelated research selection and overflow.
 pub(crate) fn grant_technology(
     rules: &CompiledRules,

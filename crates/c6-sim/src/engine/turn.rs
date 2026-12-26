@@ -87,6 +87,15 @@ impl Simulator {
             crate::diplomacy::levy::settle_with_rules(&self.rules, &mut world);
         }
 
+        // Construction, repair, ownership and suzerainty changes can all
+        // satisfy the same requirement, including on the first loaded action.
+        if !self.reconciled || self.deltas.dirty().has(DirtyMask::AMENITIES) {
+            diplomacy::influence::nalanda(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                events,
+            );
+        }
         // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
         if self.deltas.dirty().has(DirtyMask::AMENITIES) {
             let mut world = self.state.world_mut(&mut self.deltas);

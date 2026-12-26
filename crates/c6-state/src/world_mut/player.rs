@@ -280,6 +280,18 @@ impl PlayerEdit<'_> {
         }
         changed
     }
+    pub fn attach_nalanda_reward(&mut self) {
+        if self.player.nalanda_reward == crate::NalandaReward::Unavailable {
+            self.player.nalanda_reward = crate::NalandaReward::Attached;
+        }
+    }
+    pub fn claim_nalanda_technology(&mut self) -> bool {
+        if self.player.nalanda_reward != crate::NalandaReward::Attached {
+            return false;
+        }
+        self.player.nalanda_reward = crate::NalandaReward::Granted;
+        true
+    }
     pub fn repeat_tech(&mut self) {
         self.player.repeated_techs += 1;
         self.research_changed();

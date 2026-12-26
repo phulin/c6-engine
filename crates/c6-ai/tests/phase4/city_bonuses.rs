@@ -277,3 +277,5 @@ mod religion;
 mod resources;
 #[path = "city_bonuses/trade.rs"]
 mod routes;
+#[path = "city_bonuses/sites.rs"]
+mod sites;

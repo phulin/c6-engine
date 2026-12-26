@@ -529,75 +529,8 @@ impl UnitDef {
 mod districts;
 pub use districts::*;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ImprovementAdjacency {
-    pub neighbor: ImprovementKind,
-    pub required: u8,
-    pub yields: Yields,
-    pub tech: Option<TechKind>,
-    pub civic: Option<CivicKind>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ImprovementDef {
-    #[serde(default)]
-    pub renewable_power: u16,
-    #[serde(default)]
-    pub requires_fissure: bool,
-    pub civilization: Option<crate::Civilization>,
-    pub adjacent_sea_resource: bool,
-    pub adjacency: Vec<ImprovementAdjacency>,
-    /// Terrain-only rows impose separate hills restrictions and admit
-    /// neither features nor visible resources.
-    pub clear_site_hills: Option<u8>,
-    pub production_civic: Option<CivicKind>,
-    pub housing_tech: Option<TechKind>,
-    pub food_tourism_tech: Option<TechKind>,
-    pub culture_tourism_tech: Option<TechKind>,
-    pub district_yields: Vec<(DistrictKind, Yields)>,
-    pub excludes_adjacent_copy: bool,
-    pub disaster_resistant: bool,
-    pub drought_vulnerable: bool,
-    pub prevents_drought: bool,
-    pub seaside_resort: bool,
-    pub appeal_tourism: bool,
-    pub adjacent_build: bool,
-    pub amenities: i32,
-    #[serde(default)]
-    pub air_slots: u8,
-    pub engineer_only: bool,
-    pub grant_fortification: u8,
-    pub neutral_site: bool,
-    pub silo: bool,
-    pub tile_zoc: bool,
-    pub adjacent_zoc: bool,
-    pub tunnel: bool,
-    pub requires_resource: bool,
-    #[serde(default)]
-    pub appeal: i8,
-    #[serde(default)]
-    pub bonus_yields: Vec<(crate::resources::YieldRequirement, Yields)>,
-    pub mine: bool,
-    #[serde(default)]
-    pub quarry: bool,
-    #[serde(default)]
-    pub lumber_mill: bool,
-    pub kind: ImprovementKind,
-    pub key: String,
-    pub name: String,
-    pub prereq_tech: Option<TechKind>,
-    pub prereq_civic: Option<CivicKind>,
-    pub yields: Yields,
-    /// Housing in hundredths (`50` == +0.5 housing).
-    pub housing_hundredths: i32,
-    pub defense_bonus: i32,
-    pub plunder: PlunderKind,
-    pub plunder_amount: u16,
-    pub requires_hills: bool,
-    pub water_only: bool,
-    pub allowed_terrains: u8, // bitmask of Terrain
-    pub modifiers: Vec<ModifierDef>,
-}
+mod improvements;
+pub use improvements::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HarvestDef {

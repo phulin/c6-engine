@@ -936,6 +936,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         (ids.holy_site, culture),
         (ids.theater_square, culture),
     ];
+    tiles::sites::install(&mut r, ids);
     crate::resources::install(&mut r, ids);
     buildings::install(&mut r, ids);
     crate::boosts::install(&mut r, ids);

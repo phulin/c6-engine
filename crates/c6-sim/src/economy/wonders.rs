@@ -210,21 +210,7 @@ fn grant_research(
             p.set_culture_overflow(overflow);
         }
     } else {
-        let mut pool: Vec<_> = r
-            .techs
-            .iter()
-            .filter(|t| {
-                !w.state().players().get(owner).unwrap().has_tech(t.kind)
-                    && progression::can_research_tech(r, w.state(), owner, t.kind)
-            })
-            .collect();
-        pool.sort_unstable_by_key(|t| t.collection_index);
-        for _ in 0..usize::from(count).min(pool.len()) {
-            let t = pool.remove(w.gameplay_rng().draw_index(pool.len()));
-            if !w.state().players().get(owner).unwrap().has_tech(t.kind) {
-                progression::grant_technology(r, w, owner, t.kind);
-            }
-        }
+        progression::grant_random_technologies(r, w, owner, count, |_| {});
     }
 }
 

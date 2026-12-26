@@ -602,6 +602,12 @@ pub(crate) fn improvement_site(
     }) {
         return Err("improvement unavailable to this civilization");
     }
+    if idef
+        .city_state
+        .is_some_and(|minor| !state.has_city_state_bonus(actor, minor))
+    {
+        return Err("city-state improvement is unavailable");
+    }
     if idef.adjacent_sea_resource {
         super::placement::sea_resource_site(rules, state, player, plot)?;
     }
@@ -706,6 +712,28 @@ pub(crate) fn improvement_site(
             .any(|p| b.improvement(p) == Some(kind))
     {
         return Err("improvement cannot be adjacent to another of its kind");
+    }
+    if idef.excludes_adjacent_woods_and_rainforest
+        && b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|p| {
+                matches!(
+                    b.feature(p),
+                    c6_rules::Feature::Woods | c6_rules::Feature::Rainforest
+                )
+            })
+    {
+        return Err("cannot build adjacent to woods or rainforest");
+    }
+    // Valid features take precedence over terrain, but never over a visible resource.
+    if idef.valid_feature == Some(b.feature(plot))
+        && !b
+            .resource(plot)
+            .is_some_and(|k| state.sees_resource(player, rules.resource(k)))
+    {
+        return Ok(plot);
     }
     if let Some(hills) = idef.clear_site_hills
         && ((b.is_hills(plot) && hills & tbit == 0)

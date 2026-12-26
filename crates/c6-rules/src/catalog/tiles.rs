@@ -1,3 +1,4 @@
+pub(super) mod sites;
 use super::*;
 pub(super) struct TileIds {
     pub farm: ImprovementKind,
@@ -79,6 +80,16 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            city_state: None,
+            valid_feature: None,
+            excludes_adjacent_woods_and_rainforest: false,
+            unworkable: false,
+            religious_healing: 0,
+            science_from_appeal_percent: 0,
+            faith_tourism_tech: None,
+            amenity_limit_civic: None,
+            housing_civic: None,
+            nazca_unlocks: None,
             renewable_power: match key {
                 "solar_farm" => 2,
                 "geothermal_plant" => 4,
@@ -428,6 +439,27 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         terrain_mask(&[Terrain::Mountain]),
     );
+    let sites = sites::rows();
+    for row in &sites {
+        add_imp(
+            row.key,
+            row.name,
+            None,
+            row.yields,
+            row.housing,
+            row.defense,
+            row.plunder,
+            false,
+            false,
+            row.terrain,
+        );
+    }
+    for (row, def) in sites.iter().rev().zip(r.improvements.iter_mut().rev()) {
+        def.city_state = Some(row.city);
+        def.excludes_adjacent_copy = row.isolated;
+        def.clear_site_hills = Some(if row.flat { 0 } else { row.terrain });
+        def.valid_feature = row.feature;
+    }
     let def = &mut r.improvements[ski_resort.index()];
     def.prereq_civic = Some(civic("professional_sports"));
     def.excludes_adjacent_copy = true;
@@ -453,13 +485,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
     def.clear_site_hills = Some(terrain_mask(&[Terrain::Desert]));
     let food = Yields::whole(1, 0, 0, 0, 0, 0);
     let production = Yields::whole(0, 1, 0, 0, 0, 0);
-    let adjacent = |neighbor, required, yields, tech, civic| ImprovementAdjacency {
-        neighbor,
-        required,
-        yields,
-        tech,
-        civic,
-    };
+    let adjacent =
+        |neighbor, required, yields, tech: Option<TechKind>, civic: Option<CivicKind>| {
+            ImprovementAdjacency {
+                neighbor: ImprovementNeighbor::Improvement(neighbor),
+                required,
+                yields,
+                required_progress: tech
+                    .map(crate::resources::YieldRequirement::Tech)
+                    .or_else(|| civic.map(crate::resources::YieldRequirement::Civic)),
+                obsolete: None,
+            }
+        };
     def.adjacency = vec![
         adjacent(pasture, 1, food, None, None),
         adjacent(outback_station, 2, production, steam, None),

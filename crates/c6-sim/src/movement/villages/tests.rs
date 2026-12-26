@@ -69,7 +69,7 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
 }
 
 #[test]
-fn speed_adjusts_unit_and_plot_gates_and_only_gold_and_faith_grants() {
+fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
     use c6_rules::GameSpeed;
     let (r, i) = stock_rules();
     let table = r.villages.as_ref().unwrap();
@@ -121,7 +121,7 @@ fn speed_adjusts_unit_and_plot_gates_and_only_gold_and_faith_grants() {
                 p.diplomatic_favor,
                 p.strategic_amount(i.iron)
             ),
-            (gold * 100, faith * 100, 20, 20)
+            (gold * 100, faith * 100, 20, faith as i32)
         );
     }
 }

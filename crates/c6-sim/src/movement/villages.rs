@@ -215,7 +215,7 @@ fn apply(
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {
                 w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
-                    i32::from(n);
+                    speed.adjust(i32::from(n));
             }
         }
         Reward::Experience(n) => experience::change(w, required_unit().id, n),
@@ -248,20 +248,7 @@ fn apply(
             construction::grant_unit(r, w, None, nearest(s, required_unit()), k)
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
-        Reward::Technology => {
-            let mut choices: Vec<_> = r
-                .techs
-                .iter()
-                .filter(|d| {
-                    !p.has_tech(d.kind) && progression::can_research_tech(r, s, owner, d.kind)
-                })
-                .collect();
-            choices.sort_unstable_by_key(|d| d.collection_index);
-            if !choices.is_empty() {
-                let tech = choices[w.gameplay_rng().draw_index(choices.len())];
-                progression::grant_technology(r, w, owner, tech.kind);
-            }
-        }
+        Reward::Technology => progression::grant_random_technologies(r, w, owner, 1, |_| {}),
         Reward::Eurekas(n) => eurekas(r, w, owner, n),
         Reward::Inspirations(n) => inspirations(r, w, owner, n),
     }

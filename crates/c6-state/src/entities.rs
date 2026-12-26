@@ -231,6 +231,16 @@ impl VillageHistory {
     }
 }
 
+/// Both Nalanda modifiers are permanent. Gaining suzerainty attaches
+/// the reward even if the first qualifying improvement comes later.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NalandaReward {
+    #[default]
+    Unavailable,
+    Attached,
+    Granted,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     #[serde(default)]
@@ -288,6 +298,7 @@ pub struct Player {
     pub last_policy_change: Option<u32>,
     pub techs: BitMask128,
     pub tech_boosts: BitMask128,
+    pub nalanda_reward: NalandaReward,
     pub repeated_techs: u32,
     pub repeated_civics: u32,
     pub current_tech: Option<TechKind>,
@@ -478,6 +489,7 @@ impl Player {
             last_policy_change: None,
             techs: BitMask128::EMPTY,
             tech_boosts: BitMask128::EMPTY,
+            nalanda_reward: NalandaReward::default(),
             repeated_techs: 0,
             repeated_civics: 0,
             current_tech: None,
