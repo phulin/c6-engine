@@ -74,23 +74,26 @@ pub(crate) fn formation_price(
     base
 }
 
-/// Current player price in whole production before city, formation or
-/// Congress adjustments. City-state levies use the commander's price.
+/// Whole production before formation and Congress modifiers. Player::Units
+/// scales the escalated cost, including all previously built copies.
 pub(crate) fn current_unit_cost(
     rules: &CompiledRules,
     state: &GameState,
     player_id: PlayerId,
     kind: UnitKind,
 ) -> i32 {
-    let player = state.players().get(player_id);
     let def = rules.unit(kind);
-    let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
-    if let Some(percent) = def.progress_target_percent {
+    let cost = if let Some(percent) = def.progress_target_percent {
         let progress = super::super::actions::progress_percent(rules, state, player_id) as i32;
         super::super::production::scaled_value(def.cost, percent, progress)
     } else {
+        let built = state
+            .players()
+            .get(player_id)
+            .map_or(0, |p| p.unit_built_count(kind)) as i32;
         def.cost + def.cost_progression * built
-    }
+    };
+    state.game_speed().adjust(cost)
 }
 
 /// Production cost before city-specific discounts. Use
@@ -110,13 +113,14 @@ fn production_cost(
     city: Option<&c6_state::City>,
     item: ProductionItem,
 ) -> i32 {
+    let speed = state.game_speed();
     match item {
         ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
             let cost = super::super::district_cost::price(rules, state, player_id, d.kind, d.plot);
             super::super::district_cost::repair(cost)
         }),
         ProductionItem::RepairBuilding(kind) => {
-            super::super::district_cost::repair(rules.building(kind).cost.max(1))
+            super::super::district_cost::repair(speed.adjust(rules.building(kind).cost).max(1))
         }
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
@@ -129,11 +133,17 @@ fn production_cost(
                 as i32
                 * 100
         }
-        ProductionItem::Building(kind) => rules.building(kind).cost.max(1) * 100,
+        ProductionItem::Building(kind) => {
+            let def = rules.building(kind);
+            let multiplier = city
+                .filter(|_| def.blocks_coastal_flooding)
+                .map_or(1, |city| crate::climate::coast::multiplier(state, city));
+            speed.adjust(def.cost * multiplier).max(1) * 100
+        }
         ProductionItem::District { kind, plot } => {
             super::super::district_cost::price(rules, state, player_id, kind, plot) * 100
         }
-        ProductionItem::Wonder { kind, .. } => rules.wonder(kind).cost.max(1) * 100,
+        ProductionItem::Wonder { kind, .. } => speed.adjust(rules.wonder(kind).cost).max(1) * 100,
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
             let base = def.cost;
@@ -144,7 +154,7 @@ fn production_cost(
             } else {
                 base
             };
-            cost.max(1) * 100
+            speed.adjust(cost).max(1) * 100
         }
     }
 }
@@ -161,13 +171,7 @@ pub fn city_production_cost_hundredths(
     {
         return super::super::defenses::cost(state, city);
     }
-    let base = production_cost(rules, state, city.owner, Some(city), item);
-    if let ProductionItem::Building(k) = item
-        && rules.building(k).blocks_coastal_flooding
-    {
-        return base * crate::climate::coast::multiplier(state, city);
-    }
-    base
+    production_cost(rules, state, city.owner, Some(city), item)
 }
 
 /// The barracks and stable requirement is a single OR, regardless of
@@ -244,7 +248,7 @@ pub fn gold_purchase_cost_hundredths(
             {
                 return None;
             }
-            let prod = i64::from(city_production_cost_hundredths(rules, state, city, item));
+
             let mut ctx = EvalContext::for_city(owner, city_id);
             let unit_discount = if let Some(k) = item.unit() {
                 ctx.target_unit_kind = Some(k);
@@ -266,6 +270,15 @@ pub fn gold_purchase_cost_hundredths(
                 &ctx,
             )
             .saturating_add(unit_discount) as i64;
+            if let ProductionItem::Building(k) = item {
+                return Some(super::super::purchases::building_price(
+                    state,
+                    rules.building(k).cost,
+                    true,
+                    disc as i32,
+                ));
+            }
+            let prod = i64::from(city_production_cost_hundredths(rules, state, city, item));
             let gold = (prod * 4 * (100 - disc) / 10000).max(1);
             let gold = if let Some(k) = item.unit() {
                 super::super::congress::price(state, rules.unit(k), UnitCost::Gold, gold)

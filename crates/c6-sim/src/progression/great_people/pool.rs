@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{BeliefKind, Era, great_people::individuals};
 use c6_state::{climate::MapSize, great_people::Past};
 
-fn cost(era: Era, world_era: Era) -> i32 {
+fn cost(era: Era, world_era: Era, speed: c6_rules::GameSpeed) -> i32 {
     let mut points = [30, 60, 120, 240, 420, 660, 960, 1320, 1320][era as usize];
     // The Ancient start is exempt. Every iteration uses the full era gap.
     if world_era != Era::Ancient {
@@ -11,7 +11,7 @@ fn cost(era: Era, world_era: Era) -> i32 {
             points += points * gap * 30 / 100;
         }
     }
-    points / 5 * 5
+    speed.adjust(points) / 5 * 5
 }
 
 fn prophet_limit(rules: &CompiledRules, s: &GameState) -> usize {
@@ -80,7 +80,7 @@ fn draw(
     let index = w.gameplay_rng().below(candidates.len() as u32) as usize;
     Some(Offer {
         person: candidates[index],
-        cost: cost(era, w.state().world_era()),
+        cost: cost(era, w.state().world_era(), w.state().game_speed()),
         claimant: None,
         passed: Default::default(),
     })
@@ -160,9 +160,14 @@ mod tests {
     use super::*;
     #[test]
     fn prices_compound_the_entire_gap_before_rounding_to_five() {
-        assert_eq!(cost(Era::Renaissance, Era::Ancient), 240);
-        assert_eq!(cost(Era::Renaissance, Era::Classical), 610);
-        assert_eq!(cost(Era::Renaissance, Era::Medieval), 310);
-        assert_eq!(cost(Era::Renaissance, Era::Modern), 240);
+        let price = |era| cost(Era::Renaissance, era, c6_rules::GameSpeed::Standard);
+        assert_eq!(price(Era::Ancient), 240);
+        assert_eq!(price(Era::Classical), 610);
+        assert_eq!(price(Era::Medieval), 310);
+        assert_eq!(price(Era::Modern), 240);
+        assert_eq!(
+            cost(Era::Renaissance, Era::Classical, c6_rules::GameSpeed::Quick),
+            410
+        );
     }
 }

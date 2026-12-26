@@ -620,6 +620,10 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    /// Whole light-years required to win at the current speed.
+    pub fn expedition_target(&self) -> u16 {
+        c6_rules::SpaceProject::distance(self.state.game_speed())
+    }
     /// Current expedition travel in light-years per activation.
     pub fn expedition_speed(&self) -> u16 {
         progression::space::speed(self.rules, self.state, self.actor)
@@ -685,18 +689,20 @@ impl<'a> PlayerView<'a> {
     }
     /// Cost in hundredths of science at the current world era.
     pub fn technology_cost(&self, kind: TechKind) -> Option<i32> {
-        Some(progression::scaled_research_cost(
+        Some(progression::research_cost_at_speed(
             self.technology_node(kind)?.cost,
             self.rules.tech(kind).era,
             self.state.world_era(),
+            self.state.game_speed(),
         ))
     }
     /// Cost in hundredths of culture at the current world era.
     pub fn civic_cost(&self, kind: CivicKind) -> Option<i32> {
-        Some(progression::scaled_research_cost(
+        Some(progression::research_cost_at_speed(
             self.civic_node(kind)?.cost,
             self.rules.civic(kind).era,
             self.state.world_era(),
+            self.state.game_speed(),
         ))
     }
 

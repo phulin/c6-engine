@@ -58,7 +58,9 @@ pub fn prepare_upgrade(
     {
         return Err("upgrade unavailable");
     }
-    let diff = (new_def.cost - old_def.cost).max(0);
+    let cost = |kind| super::construction::current_unit_cost(rules, state, actor, kind);
+    let diff = (cost(next_kind) - cost(unit.kind)).max(0);
+    let speed = state.game_speed();
     // Upgrade costs use different rounding and discount order for gold and resources.
     let discount = |channel| {
         crate::modifiers::sum_i32(
@@ -70,7 +72,8 @@ pub fn prepare_upgrade(
         )
         .clamp(0, 100)
     };
-    let base = (10 + 2 * diff) * unit.formation.resource_multiplier();
+    let base_q8 =
+        (speed.adjust_q8(10 * 256) + 2 * diff * 256) * unit.formation.resource_multiplier();
     // Rules::Units::GetUpgradeCost applies the levy multiplier after
     // the normal gold minimum, before truncating to PURCHASE_DIVISOR.
     let levy_rate = if state.diplomacy().is_levied(unit_id) {
@@ -78,9 +81,14 @@ pub fn prepare_upgrade(
     } else {
         256
     };
-    let gold_q8 =
-        (base * (256 - discount(c6_rules::Channel::UpgradeGoldDiscount) * 256 / 100)).max(15 * 256);
-    let raw_gold = gold_q8 * levy_rate / (256 * 256);
+    let rate = discount(c6_rules::Channel::UpgradeGoldDiscount) * 256 / 100;
+    // Compare against the unscaled threshold. Only the replacement is scaled.
+    let mut gold_q8 = base_q8 - base_q8 * rate / 256;
+    if gold_q8 < 15 * 256 {
+        gold_q8 = speed.adjust(15) * 256;
+    }
+    gold_q8 -= gold_q8 * (256 - levy_rate) / 256;
+    let raw_gold = gold_q8 / 256;
     let gold_whole = raw_gold - (raw_gold % 5);
     let gold_cost = (gold_whole as i64) * 100;
     if player.gold < gold_cost {
@@ -94,9 +102,10 @@ pub fn prepare_upgrade(
         // Unit::Upgrade truncates the discounted levy amount first.
         // A levy can reduce it to zero. Only positive amounts are then
         // subject to the ordinary discount and minimum of one.
-        let cost =
-            i32::from(new_def.resource_cost) * unit.formation.resource_multiplier() * levy_rate
-                / 256;
+        let cost = super::stockpile::unit_resource_cost(state, new_def)
+            * unit.formation.resource_multiplier()
+            * levy_rate
+            / 256;
         let need =
             cost - cost * (discount(c6_rules::Channel::UpgradeResourceDiscount) * 256 / 100) / 256;
         let need = if cost > 0 { need.max(1) } else { 0 };

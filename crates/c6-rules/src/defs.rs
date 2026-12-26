@@ -766,6 +766,11 @@ pub enum SpaceProject {
 
 impl SpaceProject {
     pub const DISTANCE: u16 = 50;
+    /// Victory compares fixed-point science points, so whole light-years
+    /// must reach the ceiling of the scaled threshold (34 on Quick).
+    pub fn distance(speed: crate::GameSpeed) -> u16 {
+        ((speed.adjust_q8(i32::from(Self::DISTANCE) * 256) + 255) >> 8) as u16
+    }
     pub const LASER_ALUMINUM: i32 = 30;
     pub const LASER_POWER: u16 = 5;
 

@@ -184,3 +184,207 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         assert_eq!(cost(&sim), 0);
     }
 }
+
+#[test]
+fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
+    use c6_sim::progression;
+    let (r, i) = stock_rules();
+    for (speed, food, culture, tech, boost, civic) in [
+        (GameSpeed::Online, 16, 10, 72, 27, 10),
+        (GameSpeed::Quick, 22, 13, 96, 37, 13),
+        (GameSpeed::Standard, 33, 20, 144, 56, 20),
+        (GameSpeed::Epic, 50, 30, 216, 85, 30),
+        (GameSpeed::Marathon, 101, 60, 432, 170, 60),
+    ] {
+        let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 18);
+            w.edit_city(city, |c| c.population = 3);
+            assert_eq!(economy::food_threshold_at_speed(3, speed), food * 100);
+            assert!(!economy::credit_food(w, city, food * 100 - 1));
+            assert!(economy::credit_food(w, city, 1));
+            assert_eq!(
+                economy::border_culture_cost_at_speed(1, speed),
+                culture * 100
+            );
+            assert!(progression::boost_tech(r, w, A, i.iron_working));
+            let mut p = w.player_mut(A).unwrap();
+            assert_eq!(p.tech_progress[i.iron_working.index()], boost * 100);
+            p.set_current_tech(Some(i.iron_working));
+            p.set_current_civic(Some(i.c_code_of_laws));
+            assert_eq!(
+                progression::credit_science(r, w, A, (tech - boost) * 100 - 1),
+                None
+            );
+            assert_eq!(
+                progression::credit_science(r, w, A, 1),
+                Some(i.iron_working)
+            );
+            assert_eq!(progression::credit_culture(r, w, A, civic * 100 - 1), None);
+            assert_eq!(
+                progression::credit_culture(r, w, A, 1),
+                Some(i.c_code_of_laws)
+            );
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.technology_cost(i.iron_working), Some(tech * 100));
+        assert_eq!(v.civic_cost(i.c_code_of_laws), Some(civic * 100));
+    }
+    // 33 * 120% * 150% gives 59, whereas dropping the fraction early gives 58.
+    assert_eq!(
+        progression::research_cost_at_speed(33, Era::Classical, Era::Ancient, GameSpeed::Epic),
+        5900
+    );
+}
+
+#[test]
+fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units() {
+    use c6_state::ProductionItem::{Building, Project, Unit as Train};
+    let (r, i) = stock_rules();
+    for (speed, build, gold, faith, train, unit_gold, project) in [
+        (GameSpeed::Online, 32, 130, 65, 20, 80, 450),
+        (GameSpeed::Quick, 43, 170, 85, 26, 100, 603),
+        (GameSpeed::Standard, 65, 260, 130, 40, 160, 900),
+        (GameSpeed::Epic, 97, 390, 195, 60, 240, 1350),
+        (GameSpeed::Marathon, 195, 780, 390, 120, 480, 2700),
+    ] {
+        let (mut sim, city) = scenario_at_speed(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            speed,
+            |w| {
+                let city = found(w, A, 2);
+                found(w, B, 15);
+                found(w, C, 21);
+                w.player_mut(C)
+                    .unwrap()
+                    .set_city_state(Some(c6_rules::CityState::Valletta));
+                w.add_envoys(A, C, 3);
+                let mut p = w.player_mut(A).unwrap();
+                p.insert_tech(i.pottery);
+                p.set_gold(unit_gold * 100);
+                p.set_faith(faith * 100);
+                city
+            },
+        );
+        let price = |item| economy::production_cost_hundredths(r, sim.state(), A, item);
+        assert_eq!(price(Building(i.granary)), build * 100);
+        assert_eq!(price(Train(i.warrior)), train * 100);
+        assert_eq!(price(Project(i.earth_satellite)), project * 100);
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            view.gold_purchase_cost(city, Building(i.granary)),
+            Some(gold * 100)
+        );
+        assert_eq!(
+            view.gold_purchase_cost(city, Train(i.warrior)),
+            Some(unit_gold * 100)
+        );
+        assert_eq!(view.faith_building_cost(city, i.granary), Some(faith * 100));
+        sim.execute(
+            A,
+            Command::City(CityOrder::PurchaseBuildingFaith {
+                city,
+                building: i.granary,
+            }),
+        )
+        .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::PurchaseGold {
+                city,
+                item: Train(i.warrior),
+            }),
+        )
+        .unwrap();
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!((p.gold, p.faith), (0, 0));
+    }
+}
+
+#[test]
+fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separately() {
+    let (r, i) = stock_rules();
+    let (mut sim, (city, unit)) =
+        scenario_at_speed(&[PlayerKind::Major; 2], GameSpeed::Quick, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 17);
+            let unit = spawn(w, A, i.warrior, 3);
+            w.add_city_building(city, i.barracks);
+            let armory = r.buildings.iter().find(|b| b.key == "armory").unwrap().kind;
+            w.add_city_building(city, armory);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.iron_working);
+            p.strategic_stock_mut()[i.iron.index()] = 26;
+            p.set_gold(7000);
+            (city, unit)
+        });
+    let item = c6_state::ProductionItem::Unit(i.swordsman);
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.available_strategic_resource(i.iron), 13);
+    assert_eq!(v.stockpile_capacity(), 33 + 6 + 6);
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .cost,
+        6000
+    );
+    let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
+    assert_eq!(plan.gold_cost_hundredths, 7000);
+    assert_eq!(plan.resource, Some((i.iron, 13)));
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+        .unwrap();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.player().gold, 0);
+    assert_eq!(view.available_strategic_resource(i.iron), 0);
+}
+
+#[test]
+fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
+    use c6_rules::{GreatPersonClass as Class, great_people::actions::Legacy};
+    for (speed, cost, points, target) in [
+        (GameSpeed::Online, 30, 50, 25),
+        (GameSpeed::Quick, 40, 67, 34),
+        (GameSpeed::Standard, 60, 100, 50),
+        (GameSpeed::Epic, 90, 150, 75),
+        (GameSpeed::Marathon, 180, 300, 150),
+    ] {
+        let (mut sim, ()) = scenario_at_speed(
+            &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+            speed,
+            |w| {
+                found(w, A, 2);
+                found(w, B, 10);
+                found(w, C, 20);
+                c6_sim::progression::great_people::initialize(stock_rules().0, w);
+                w.retire_person(C, Legacy::FreePersonPoints);
+                let mut p = w.player_mut(B).unwrap();
+                p.space_mut().space_stage = 4;
+                p.space_mut().expedition_distance = target - 1;
+            },
+        );
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let offer = v
+            .great_people()
+            .find(|o| o.person.definition().unwrap().class == Class::Writer)
+            .unwrap();
+        assert_eq!(offer.points_cost, cost);
+        assert_eq!(
+            v.player().person_points_at_speed(Class::Writer, speed),
+            points * 100
+        );
+        assert!(offer.can_recruit);
+        assert_eq!(v.expedition_target(), target);
+        assert!(lifecycle::evaluate_victory(sim.state()).is_none());
+        sim.execute(A, Command::EndTurn).unwrap();
+        assert_eq!(
+            sim.state().victory().unwrap().kind,
+            c6_state::VictoryKind::Science
+        );
+    }
+}

@@ -16,17 +16,26 @@ use c6_state::{GameState, ProductionItem, WorldMut};
 /// `15 + 8*n + floor(n^1.5)` where `n = pop - 1`.
 #[inline]
 pub fn food_threshold_hundredths(pop: u16) -> i32 {
-    let n = pop.saturating_sub(1) as f64;
-    let whole = (15.0 + 8.0 * n + n.powf(1.5)).floor() as i32;
-    whole * 100
+    food_threshold_at_speed(pop, c6_rules::GameSpeed::Standard)
 }
 
-/// Standard Civ VI border expansion culture cost for the `k`-th cultural tile (in hundredths).
-/// `10 + floor((6*k)^1.3)`.
-#[inline]
+/// The fractional power term is converted to Q8 before adjusting the total.
+pub fn food_threshold_at_speed(pop: u16, speed: c6_rules::GameSpeed) -> i32 {
+    let n = i32::from(pop.saturating_sub(1));
+    let power = (n as f32).powf(1.5);
+    let q8 = (15 + 8 * n) * 256 + (power * 256.0) as i32;
+    (speed.adjust_q8(q8) >> 8) * 100
+}
+
+/// Standard culture cost for the next cultural tile (in hundredths).
 pub fn border_culture_cost_hundredths(k: u16) -> i32 {
-    let whole = 10 + ((6.0 * k as f64).powf(1.3)).floor() as i32;
-    whole * 100
+    border_culture_cost_at_speed(k, c6_rules::GameSpeed::Standard)
+}
+
+/// City::Culture drops the fractional power term before speed scaling.
+pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
+    let whole = 10 + (6.0 * f64::from(k)).powf(f64::from(1.3_f32)) as i32;
+    speed.adjust(whole) * 100
 }
 
 /// Settle one city's start-of-turn economy in exact Civ VI order:
@@ -136,13 +145,14 @@ pub(crate) fn settle_opening(
         .congress()
         .outcome(c6_state::congress::Target::Borders(owner))
         == Some(false);
+    let speed = world.state().game_speed();
     let mut expand_border = false;
     world.edit_city(city_id, |c| {
         if blocked {
             return;
         }
         c.culture_stored = c.culture_stored.saturating_add(border_culture);
-        let cost = border_culture_cost_hundredths(c.culture_border_count);
+        let cost = border_culture_cost_at_speed(c.culture_border_count, speed);
         if c.culture_stored >= cost {
             c.culture_stored -= cost;
             expand_border = true;
@@ -393,7 +403,8 @@ fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c
         &EvalContext::for_city(owner, city),
     );
     if pct > 0 {
-        crate::progression::credit_science(r, w, owner, def.cost * pct);
+        let cost = w.state().game_speed().adjust(def.cost);
+        crate::progression::credit_science(r, w, owner, cost * pct);
     }
 }
 
@@ -407,20 +418,21 @@ pub(super) fn credit_food_with_rules(
     city_id: CityId,
     delta_food: i32,
 ) -> bool {
+    let speed = world.state().game_speed();
     let mut pop_changed = false;
     crate::progression::religion::benefits::change(rules, world, city_id, |c| {
         c.food_stored = c.food_stored.saturating_add(delta_food);
-        let thresh = food_threshold_hundredths(c.population);
+        let thresh = food_threshold_at_speed(c.population, speed);
         if c.food_stored >= thresh {
             c.food_stored -= thresh;
             c.population = c.population.saturating_add(1);
-            let next_thresh = food_threshold_hundredths(c.population);
+            let next_thresh = food_threshold_at_speed(c.population, speed);
             c.food_stored = c.food_stored.min(next_thresh - 1);
             pop_changed = true;
         } else if c.food_stored < 0 {
             if c.population > 1 {
                 c.population -= 1;
-                let prev_thresh = food_threshold_hundredths(c.population);
+                let prev_thresh = food_threshold_at_speed(c.population, speed);
                 c.food_stored = (prev_thresh + c.food_stored).max(0);
                 pop_changed = true;
             } else {
@@ -432,7 +444,7 @@ pub(super) fn credit_food_with_rules(
     pop_changed
 }
 
-/// City::Gold::GetPlotPurchaseCost on standard speed, in hundredths of gold.
+/// City::Gold::GetPlotPurchaseCost, in hundredths of gold.
 /// Adjacency is to any territory of the owner, including another city.
 pub fn plot_purchase_cost(
     rules: &CompiledRules,
@@ -457,6 +469,7 @@ pub fn plot_purchase_cost(
     }
     let base = 25 * i64::from(distance);
     let mut cost = base + 4 * base * super::actions::progress_percent(rules, state, actor) / 100;
+    cost = i64::from(state.game_speed().adjust(cost as i32));
     // Purchase divisor is applied before the card, never after it.
     cost -= cost % 5;
     let pct = modifiers::sum_i32(

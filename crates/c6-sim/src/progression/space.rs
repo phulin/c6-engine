@@ -81,7 +81,9 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
-    if p.space.space_stage < 4 || p.space.expedition_distance >= SpaceProject::DISTANCE {
+    if p.space.space_stage < 4
+        || p.space.expedition_distance >= SpaceProject::distance(state.game_speed())
+    {
         return 0;
     }
     let mut speed = 1u16
@@ -119,12 +121,10 @@ pub(crate) fn advance(
     if speed == 0 {
         return;
     }
+    let limit = SpaceProject::distance(world.state().game_speed());
     let mut p = world.player_mut(actor).unwrap();
-    p.space_mut().expedition_distance = p
-        .space
-        .expedition_distance
-        .saturating_add(speed)
-        .min(SpaceProject::DISTANCE);
+    p.space_mut().expedition_distance =
+        p.space.expedition_distance.saturating_add(speed).min(limit);
     events.push(GameEvent::ExpeditionAdvanced {
         player: actor,
         distance: p.space.expedition_distance,

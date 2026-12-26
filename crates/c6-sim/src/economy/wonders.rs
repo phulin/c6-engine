@@ -198,11 +198,7 @@ fn grant_research(
             if w.state().players().get(owner).unwrap().has_civic(c.kind) {
                 continue;
             }
-            let total = progression::scaled_research_cost(
-                w.state().civic_node(c).cost,
-                c.era,
-                w.state().world_era(),
-            );
+            let total = progression::civic_cost(w.state(), c);
             let mut p = w.player_mut(owner).unwrap();
             let cost = total - p.civic_progress[c.kind.index()];
             let (old, overflow) = (p.current_civic, p.culture_overflow);

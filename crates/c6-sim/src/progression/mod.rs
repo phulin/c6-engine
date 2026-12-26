@@ -123,6 +123,22 @@ pub fn scaled_research_cost(
     item_era: c6_rules::Era,
     world_era: c6_rules::Era,
 ) -> i32 {
+    research_cost_at_speed(
+        base_cost,
+        item_era,
+        world_era,
+        c6_rules::GameSpeed::Standard,
+    )
+}
+
+/// Game::Techs and Game::Culture keep the fractional era price until after
+/// applying game speed. Only the final result is truncated to whole points.
+pub fn research_cost_at_speed(
+    base_cost: i32,
+    item_era: c6_rules::Era,
+    world_era: c6_rules::Era,
+    speed: c6_rules::GameSpeed,
+) -> i32 {
     let mult = if item_era < world_era {
         80
     } else if item_era > world_era {
@@ -130,7 +146,25 @@ pub fn scaled_research_cost(
     } else {
         100
     };
-    ((base_cost * mult) / 100).max(1) * 100
+    let q8 = (i64::from(base_cost) * 256 * mult / 100) as i32;
+    let adjusted = speed.adjust_q8(q8);
+    if adjusted <= 0 {
+        100
+    } else {
+        (adjusted >> 8) * 100
+    }
+}
+
+fn technology_cost(s: &GameState, d: &c6_rules::TechDef) -> i32 {
+    research_cost_at_speed(
+        s.technology_node(d).cost,
+        d.era,
+        s.world_era(),
+        s.game_speed(),
+    )
+}
+pub(crate) fn civic_cost(s: &GameState, d: &c6_rules::CivicDef) -> i32 {
+    research_cost_at_speed(s.civic_node(d).cost, d.era, s.world_era(), s.game_speed())
 }
 
 fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::TechDef) {
@@ -167,7 +201,6 @@ pub fn boost_tech(
     actor: PlayerId,
     tech: TechKind,
 ) -> bool {
-    let world_era = world.state().world_era();
     let def = rules.tech(tech);
     let Some(p) = world.state().players().get(actor) else {
         return false;
@@ -179,7 +212,7 @@ pub fn boost_tech(
     {
         return false;
     }
-    let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
+    let cost = technology_cost(world.state(), def);
     let extra = crate::modifiers::sum_i32(
         rules,
         world.state(),
@@ -222,7 +255,6 @@ pub fn boost_civic(
     actor: PlayerId,
     civic: CivicKind,
 ) -> bool {
-    let world_era = world.state().world_era();
     let def = rules.civic(civic);
     let Some(p) = world.state().players().get(actor) else {
         return false;
@@ -234,7 +266,7 @@ pub fn boost_civic(
     {
         return false;
     }
-    let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
+    let cost = civic_cost(world.state(), def);
     let extra = crate::modifiers::sum_i32(
         rules,
         world.state(),
@@ -303,8 +335,7 @@ pub(crate) fn grant_technology(
     kind: TechKind,
 ) {
     let t = rules.tech(kind);
-    let era = w.state().world_era();
-    let total = scaled_research_cost(w.state().technology_node(t).cost, t.era, era);
+    let total = technology_cost(w.state(), t);
     let mut p = w.player_mut(owner).unwrap();
     let cost = total - p.tech_progress[t.kind.index()];
     let (old, overflow) = (p.current_tech, p.science_overflow);
@@ -326,7 +357,6 @@ pub fn credit_science(
     if science_hundredths <= 0 {
         return None;
     }
-    let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_tech;
     let Some(tech) = current else {
         if let Some(mut p) = world.player_mut(actor) {
@@ -335,7 +365,7 @@ pub fn credit_science(
         return None;
     };
     let def = rules.tech(tech);
-    let cost = scaled_research_cost(world.state().technology_node(def).cost, def.era, world_era);
+    let cost = technology_cost(world.state(), def);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = science_hundredths + std::mem::take(p.science_overflow_mut());
@@ -378,7 +408,6 @@ pub fn credit_culture(
     {
         return None;
     }
-    let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_civic;
     let Some(civic) = current else {
         if let Some(mut p) = world.player_mut(actor) {
@@ -387,7 +416,7 @@ pub fn credit_culture(
         return None;
     };
     let def = rules.civic(civic);
-    let cost = scaled_research_cost(world.state().civic_node(def).cost, def.era, world_era);
+    let cost = civic_cost(world.state(), def);
     let mut completed = false;
     if let Some(mut p) = world.player_mut(actor) {
         let gain = culture_hundredths.saturating_add(std::mem::take(p.culture_overflow_mut()));

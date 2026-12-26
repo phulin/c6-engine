@@ -266,6 +266,8 @@ impl Activation {
         // An engineer who finishes a wonder with the last activation
         // is already expended before the wonder's modifiers take effect.
         let expended = w.state().units().get(self.unit).unwrap().charges == 1;
+        // ScaleByGameSpeed applies to each modifier argument before effect-specific counts.
+        let speed = w.state().game_speed();
         for &effect in self.action.effects {
             let p = w.state().players().get(actor).unwrap();
             let plot = w.state().units().get(self.unit).unwrap().plot;
@@ -374,7 +376,9 @@ impl Activation {
                         crate::economy::reassign_citizens(r, w, id);
                     }
                 }
-                Gold(n) => *w.player_mut(actor).unwrap().gold_mut() += i64::from(n) * 100,
+                Gold(n) => {
+                    *w.player_mut(actor).unwrap().gold_mut() += i64::from(speed.adjust(n)) * 100
+                }
                 GovernorTitle => {
                     let mut p = w.player_mut(actor).unwrap();
                     p.set_governor_titles(p.governor_titles.saturating_add(1));
@@ -438,7 +442,9 @@ impl Activation {
                 Spawn(kind, promote) => {
                     super::military::reinforce(r, w, actor, plot, kind, promote)
                 }
-                Faith(n) => *w.player_mut(actor).unwrap().faith_mut() += i64::from(n) * 100,
+                Faith(n) => {
+                    *w.player_mut(actor).unwrap().faith_mut() += i64::from(speed.adjust(n)) * 100
+                }
                 AdjacencyScience => {
                     w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
                 }
@@ -449,6 +455,7 @@ impl Activation {
                     crate::progression::boosts::resource_revealed(r, w, actor, ids.oil);
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {
+                    let n = speed.adjust(n);
                     let (amount, reps) = if matches!(effect, ArtifactScience(_)) {
                         (n * self.count, 1)
                     } else {
@@ -465,7 +472,9 @@ impl Activation {
                 }
                 Production(n) => {
                     let city = self.city.unwrap();
-                    if let Some(item) = economy::credit_production(r, w, rt, city, n * 100) {
+                    if let Some(item) =
+                        economy::credit_production(r, w, rt, city, speed.adjust(n) * 100)
+                    {
                         w.edit_city(city, |c| {
                             c.production_overflow = 0;
                             c.overflow_fraction = 0;

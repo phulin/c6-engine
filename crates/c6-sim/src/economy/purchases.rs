@@ -9,8 +9,17 @@ use c6_core::{CityId, DistrictKind, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, GovernorPromotion, TargetKind};
 use c6_state::{GameState, ProductionItem, WorldMut};
 
-pub(crate) fn price(production: i32, gold: bool, discount: i32) -> i64 {
-    let base = i64::from(production) * if gold { 4 } else { 2 };
+// Buildings convert to the purchase currency first. District and unit
+// definitions instead expose their already scaled whole production price.
+pub(crate) fn building_price(s: &GameState, production: i32, gold: bool, discount: i32) -> i64 {
+    price(
+        s.game_speed().adjust(production * if gold { 4 } else { 2 }),
+        discount,
+    )
+}
+
+fn price(base: i32, discount: i32) -> i64 {
+    let base = i64::from(base);
     let whole = (base * i64::from(100 - discount.max(0)) / 100).max(1);
     (whole - whole % 5) * 100
 }
@@ -52,8 +61,7 @@ fn district(
         &EvalContext::for_city(owner, city),
     );
     Some(price(
-        district_cost::current(r, s, owner, kind),
-        gold,
+        district_cost::current(r, s, owner, kind) * if gold { 4 } else { 2 },
         discount,
     ))
 }

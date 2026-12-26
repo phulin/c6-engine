@@ -349,7 +349,8 @@ pub(crate) fn evaluate_victory_with_rules(
     for major in majors() {
         if state.players().get(major).is_some_and(|p| {
             p.space.space_stage >= 4
-                && p.space.expedition_distance >= c6_rules::SpaceProject::DISTANCE
+                && p.space.expedition_distance
+                    >= c6_rules::SpaceProject::distance(state.game_speed())
         }) {
             return Some(Victory {
                 winner: state.team_representative(major)?,

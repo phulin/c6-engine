@@ -136,7 +136,7 @@ pub(super) fn current(
     let def = rules.district(kind);
     let mut base = def.cost;
     match def.pricing {
-        DistrictCost::Fixed => return base.max(1),
+        DistrictCost::Fixed => return state.game_speed().adjust(base).max(1),
         DistrictCost::UnderAverage(reduction)
             if state.players().get(owner).is_some_and(|p| {
                 p.district_discounts
@@ -149,7 +149,10 @@ pub(super) fn current(
         _ => {}
     }
     let progress = super::actions::progress_percent(rules, state, owner) as i32;
-    (base + 9 * base * progress / 100).max(1)
+    state
+        .game_speed()
+        .adjust(base + 9 * base * progress / 100)
+        .max(1)
 }
 
 /// Pillaging leaves floor(75% of cost) production already invested.

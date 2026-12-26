@@ -249,5 +249,7 @@ pub fn building_cost(
         return Err("faith purchase unavailable");
     }
     // Purchases use definition cost, even for variable-cost Flood Barriers.
-    Ok(crate::economy::purchases::price(b.cost, false, discount))
+    Ok(crate::economy::purchases::building_price(
+        state, b.cost, false, discount,
+    ))
 }

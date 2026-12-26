@@ -88,7 +88,7 @@ pub(super) fn damage(s: &GameState, c: &City) -> i16 {
 }
 
 pub(super) fn cost(s: &GameState, c: &City) -> i32 {
-    i32::from(damage(s, c)) / REPAIR_RATE * 100
+    s.game_speed().adjust(i32::from(damage(s, c)) / REPAIR_RATE) * 100
 }
 
 pub(super) fn eligible(s: &GameState, c: &City) -> Result<(), &'static str> {

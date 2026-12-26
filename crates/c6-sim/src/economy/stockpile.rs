@@ -8,6 +8,11 @@ use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
 use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
 
+pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) -> i32 {
+    let base = i32::from(unit.resource_cost);
+    state.game_speed().adjust(base).max(i32::from(base > 0))
+}
+
 fn cost(
     rules: &CompiledRules,
     state: &GameState,
@@ -24,7 +29,7 @@ fn cost(
                 state,
                 state.cities().get(city)?,
                 item,
-                i32::from(unit.resource_cost),
+                unit_resource_cost(state, unit),
             );
             // BuildQueue::GetUnitResourceCost rounds the Q8 discount
             // before subtracting it, then clamps the charge to one.
@@ -36,9 +41,12 @@ fn cost(
         ProductionItem::Project(k) => {
             let project = rules.projects.get(k.index())?;
             if let Some(WeaponProject::Produce(device, resource)) = project.weapon {
-                Some((resource, device.cost()))
+                Some((resource, state.game_speed().adjust(device.cost())))
             } else if let Some(SpaceProject::LagrangeLaser(resource)) = project.space {
-                Some((resource, SpaceProject::LASER_ALUMINUM))
+                Some((
+                    resource,
+                    state.game_speed().adjust(SpaceProject::LASER_ALUMINUM),
+                ))
             } else {
                 None
             }
@@ -158,7 +166,7 @@ pub(super) fn spend(
 const BASE_CAP: i32 = 50;
 
 pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i32 {
-    BASE_CAP
+    state.game_speed().adjust(BASE_CAP)
         + player
             .cities
             .iter()
@@ -179,7 +187,8 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     let Some(p) = w.state().players().get(actor) else {
         return;
     };
-    if p.strategic_stock.iter().all(|&n| n <= BASE_CAP) {
+    let base_cap = w.state().game_speed().adjust(BASE_CAP);
+    if p.strategic_stock.iter().all(|&n| n <= base_cap) {
         return;
     }
     let cap = capacity(rules, w.state(), p);

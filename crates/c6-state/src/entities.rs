@@ -518,20 +518,34 @@ impl Player {
     pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
         self.resource_knowledge().sees_resource(res)
     }
+    /// Standard speed. For live offers use free_person_points_at_speed.
     pub fn free_person_points(&self) -> i32 {
+        self.free_person_points_at_speed(c6_rules::GameSpeed::Standard)
+    }
+
+    pub fn free_person_points_at_speed(&self, speed: c6_rules::GameSpeed) -> i32 {
         i32::from(self.competition_rewards.free_points)
             + if self
                 .gp_bonuses
                 .contains(c6_rules::great_people::actions::Legacy::FreePersonPoints as usize)
             {
-                100
+                speed.adjust(100)
             } else {
                 0
             }
     }
-    /// Hundredths including points that cannot be spent down.
+    /// Standard speed total in hundredths.
     pub fn person_points(&self, class: GreatPersonClass) -> i32 {
-        self.gp_points[class as usize].saturating_add(100 * self.free_person_points())
+        self.person_points_at_speed(class, c6_rules::GameSpeed::Standard)
+    }
+
+    /// Hundredths including points that cannot be spent down.
+    pub fn person_points_at_speed(
+        &self,
+        class: GreatPersonClass,
+        speed: c6_rules::GameSpeed,
+    ) -> i32 {
+        self.gp_points[class as usize].saturating_add(100 * self.free_person_points_at_speed(speed))
     }
 
     #[inline]

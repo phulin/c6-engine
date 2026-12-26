@@ -506,6 +506,10 @@ pub fn sum_i32(
                     .map_or(0, |p| i32::from(p.bankruptcy_amenities));
                 total = total.saturating_sub(loss);
             }
+            // Resources::ChangeResourceStockpileCap scales each source separately.
+            ModifierOp::Add(v) if channel == Channel::StockpileCapacity => {
+                total = total.saturating_add(state.game_speed().adjust(v))
+            }
             ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
             _ => {}
         }
