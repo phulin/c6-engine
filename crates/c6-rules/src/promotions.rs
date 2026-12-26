@@ -369,13 +369,22 @@ fn effects(key: &str) -> Vec<ModifierDef> {
     let versus = |classes: &[Class]| Any(classes.iter().copied().map(CombatVsUnitClass).collect());
     let land = || CombatVsDomain(Domain::Land);
     let sea = || CombatVsDomain(Domain::Sea);
+    let attacking = |predicate| All(vec![CombatAttacking, predicate]);
+    let against_defenses = |strength| bonus(attacking(DefenderOnDefensibleDistrict), strength);
     match key {
         "escort_mobility" => vec![flag(EscortMobility)],
         "convoy" => vec![bonus(InEscort, 10)],
-        "battlecry" => vec![bonus(versus(&[Class::Melee, Class::Ranged]), 7)],
-        "tortoise" | "barding" => vec![bonus(defending(AttackMode::Ranged), 10)],
+        "battlecry" => vec![bonus(
+            attacking(versus(&[Class::Melee, Class::Ranged, Class::AntiCavalry])),
+            7,
+        )],
+        "barding" => vec![bonus(defending(AttackMode::Ranged), 7)],
+        "tortoise" => vec![bonus(defending(AttackMode::Ranged), 10)],
         "volley" => vec![bonus(All(vec![CombatAttacking, land()]), 5)],
-        "garrison" => vec![bonus(CombatOnDistrictOrCity, 10)],
+        "garrison" => vec![bonus(
+            Any(vec![CombatOnDistrictOrCity, AttackerOnDefensiveImprovement]),
+            10,
+        )],
         "depredation" | "superfortress" => vec![flag(AdvancedPillaging)],
         "loot" => vec![flag(ConductCoastalRaid), stat(RaidGold, 50)],
         "camouflage" => vec![flag(Concealed)],
@@ -389,21 +398,27 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "redeploy" | "helmsman" | "swift_keel" | "advanced_engines" => {
             vec![stat(MovementAllowance, 1)]
         }
-        "amphibious" => vec![flag(IgnoresRiverPenalty)],
+        "amphibious" => vec![flag(IgnoresRiverPenalty), flag(IgnoreShores)],
         "zweihander" => vec![bonus(CombatVsUnitClass(Class::AntiCavalry), 7)],
-        "urban_warfare" => vec![bonus(CombatOnDistrictOrCity, 10)],
+        "urban_warfare" => vec![bonus(
+            All(vec![CombatMethod(AttackMode::Melee), DefenderOnDistrict]),
+            10,
+        )],
         "elite_guard" | "breakthrough" => vec![stat(ExtraAttacks, 1), flag(MoveAfterAttack)],
         "arrow_storm" => vec![bonus(
-            All(vec![CombatAttacking, Any(vec![land(), sea()])]),
+            attacking(Not(Box::new(CombatVsDomain(Domain::Air)))),
             7,
         )],
-        "incendiaries" => vec![bonus(CombatVsCityOrDistrict, 7)],
+        "incendiaries" | "bombardment" => vec![against_defenses(7)],
         "suppression" => vec![flag(ExertZoneOfControl)],
-        "emplacement" => vec![bonus(CombatDefending, 10)],
+        // XP2's all-of set queries the city center district type on the
+        // proposed combat itself. It exposes no IDistrictInterface, so
+        // DistrictTypeMatches is never met, even on a city strike.
+        "emplacement" => Vec::new(),
         "expert_marksman" => vec![stat(ExtraAttacks, 1), flag(StationaryExtraAttack)],
-        "grape_shot" => vec![bonus(All(vec![CombatAttacking, land()]), 7)],
+        "grape_shot" => vec![bonus(land(), 7)],
         "crew_weapons" => vec![bonus(CombatDefending, 7)],
-        "shrapnel" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
+        "shrapnel" => vec![bonus(land(), 10)],
         "shells" => vec![bonus(CombatVsCityOrDistrict, 10)],
         "advanced_rangefinding" => vec![bonus(All(vec![CombatAttacking, sea()]), 10)],
         "expert_crew" => vec![flag(AttackAfterMoving)],
@@ -412,23 +427,35 @@ fn effects(key: &str) -> Vec<ModifierDef> {
             versus(&[Class::LightCavalry, Class::HeavyCavalry]),
             5,
         )],
-        "thrust" => vec![bonus(CombatVsUnitClass(Class::Melee), 10)],
-        "schiltron" => vec![bonus(defending(AttackMode::Melee), 10)],
+        "thrust" => vec![bonus(CombatVsUnitClass(Class::Melee), 5)],
+        "schiltron" => vec![bonus(
+            All(vec![CombatDefending, CombatVsUnitClass(Class::Melee)]),
+            10,
+        )],
         "choke_points" => vec![bonus(All(vec![CombatDefending, CombatOnRoughTerrain]), 7)],
         "caparison" => vec![bonus(CombatVsUnitClass(Class::AntiCavalry), 5)],
-        "coursers" => vec![bonus(versus(&[Class::Ranged, Class::Siege]), 5)],
-        "spiking_the_guns" => vec![bonus(CombatVsUnitClass(Class::Siege), 7)],
+        "coursers" => vec![bonus(attacking(versus(&[Class::Ranged, Class::Siege])), 5)],
+        "spiking_the_guns" => vec![bonus(attacking(CombatVsUnitClass(Class::Siege)), 7)],
         "roadies" => vec![stat(MovementAllowance, 4)],
         "pursuit" => vec![stat(MovementAllowance, 1)],
         "charge" => vec![bonus(All(vec![CombatAttacking, CombatVsFortified]), 10)],
-        "marauding" => vec![bonus(CombatOnDistrictOrCity, 7)],
-        "rout" => vec![bonus(CombatVsWounded, 5)],
+        "marauding" => vec![bonus(attacking(DefenderOnDistrict), 7)],
+        "rout" => vec![bonus(attacking(CombatVsWounded), 5)],
+        "square" => vec![stat(SupportPercent, 100)],
+        "double_envelopment" | "monk_shadow_strike" => vec![stat(FlankingPercent, 100)],
+        "hold_the_line" => vec![stat(AdjacentAntiCavalry, 10)],
+        "reactive_armor" => vec![bonus(
+            All(vec![
+                CombatDefending,
+                versus(&[Class::AntiCavalry, Class::HeavyCavalry]),
+            ]),
+            7,
+        )],
         "armor_piercing" => vec![bonus(CombatVsUnitClass(Class::HeavyCavalry), 7)],
         "embolon" => vec![bonus(sea(), 7)],
         "reinforced_hull" => vec![bonus(defending(AttackMode::Ranged), 10)],
         "line_of_battle" => vec![bonus(All(vec![CombatAttacking, sea()]), 7)],
-        "bombardment" => vec![bonus(CombatVsCityOrDistrict, 7)],
-        "rolling_barrage" => vec![bonus(All(vec![CombatAttacking, land()]), 10)],
+        "rolling_barrage" => vec![against_defenses(10)],
         "flight_deck" | "hangar_deck" | "super_carrier" => vec![stat(AirSlots, 1)],
         "dogfighting" | "box_formation" => vec![bonus(CombatVsUnitClass(Class::AirFighter), 7)],
         "interceptor" => vec![bonus(CombatVsUnitClass(Class::AirBomber), 7)],

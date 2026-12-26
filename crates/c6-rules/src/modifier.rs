@@ -211,6 +211,7 @@ pub enum Channel {
     MaxWarmongerPercent,
     MartialLawLoyalty,
     SupportPercent,
+    AdjacentAntiCavalry,
     GeneralPointsOnKill,
     TrainedSciencePercent,
     ImprovedRouteLevel,

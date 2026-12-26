@@ -70,6 +70,7 @@ pub(crate) fn install(r: &mut Ruleset) {
          $res:literal, $need:literal, $upkeep:literal, $obsolete:literal, $upgrade:literal,
          [$($flag:ident),*] $(, $rebel:ident)?) => {{
             let flags = UnitFlags {
+                ranged_cavalry: matches!($key, "barbarian_horse_archer" | "scythian_horse_archer" | "egyptian_chariot_archer" | "mongolian_keshig"),
                 anti_air_class: matches!($key, "antiair_gun" | "mobile_sam" | "destroyer" | "battleship" | "missile_cruiser" | "brazilian_minas_geraes"),
                 concealed: matches!(UnitClass::$class,UnitClass::NavalRaider),
                 detects_concealed: matches!(UnitClass::$class, UnitClass::NavalRaider) || matches!($key, "scout" | "destroyer"),

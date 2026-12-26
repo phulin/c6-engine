@@ -247,14 +247,15 @@ pub(crate) fn prepare_attack_from(
     if matches!(mode, AttackMode::Ranged | AttackMode::Bombard)
         && def.domain != Domain::Air
         && ((unit.embarked && !def.flags.fights_embarked)
-            || !crate::visibility::clear_shot(
-                rules,
-                state,
-                player,
-                unit.plot,
-                target_plot,
-                Some(unit),
-            ))
+            || max_range <= 2
+                && !crate::visibility::clear_shot(
+                    rules,
+                    state,
+                    player,
+                    unit.plot,
+                    target_plot,
+                    Some(unit),
+                ))
     {
         return Err(CombatError::CannotAttack);
     }

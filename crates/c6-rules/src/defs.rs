@@ -295,6 +295,8 @@ pub struct UnitFlags {
     pub major_civ_only: bool,
     #[serde(default)]
     pub anti_air_class: bool,
+    #[serde(default)]
+    pub ranged_cavalry: bool,
     pub ignores_zoc: bool,
     pub can_found_city: bool,
     pub can_improve: bool,

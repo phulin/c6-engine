@@ -35,7 +35,7 @@ fn count_adjacent_allies(
                 continue;
             }
             let def = rules.unit(other.kind);
-            if !def.is_combat() || def.domain == Domain::Air {
+            if !def.is_combat() || (flanking && def.domain == Domain::Air) {
                 continue;
             }
             if flanking && other.embarked {
@@ -294,7 +294,7 @@ pub(super) fn unit_strength_q8(
     }
 
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
-    let opp_class = opp_def.map(|d| d.class);
+    let opp_class = opp_def.map(|d| d.promotion_class);
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
     let unit_plot = air::position(rules, state, unit);
@@ -329,6 +329,7 @@ pub(super) fn unit_strength_q8(
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
             opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
             opponent_is_site: opp_is_site,
+            attacker_plot,
             defender_plot,
         }),
     };
@@ -359,10 +360,30 @@ pub(super) fn unit_strength_q8(
                 c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
             ));
     total += matchup(def, opp_def, site_penalty, attacking, method);
+    // Hold the Line attaches the same cavalry counter to adjacent friendly
+    // units outside the anti-cavalry promotion class.
+    if def.promotion_class != UnitClass::AntiCavalry && opp_def.is_some_and(cavalry_tag) {
+        for p in state
+            .board()
+            .geometry()
+            .neighbors_raw(unit_plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            for id in runtime.units_at(p) {
+                if let Some(source) = state.units().get(id).filter(|u| u.owner == unit.owner) {
+                    total +=
+                        modifiers::unit_bonus(rules, state, source, Channel::AdjacentAntiCavalry);
+                }
+            }
+        }
+    }
     if attacking {
         if method == AttackMode::Melee
             && unit.embarked
-            && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoresRiverPenalty)
+            && !def.flags.fights_embarked
+            && state.board().is_coastal_land(defender_plot)
+            && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreShores)
         {
             total -= 10;
         }
@@ -478,6 +499,11 @@ pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: Ci
     )
 }
 
+fn cavalry_tag(def: &c6_rules::UnitDef) -> bool {
+    def.flags.ranged_cavalry
+        || matches!(def.class, UnitClass::LightCavalry | UnitClass::HeavyCavalry)
+}
+
 /// Unit-only strength modifiers also apply in neutral combat comparisons.
 pub(super) fn matchup(
     def: &c6_rules::UnitDef,
@@ -487,17 +513,13 @@ pub(super) fn matchup(
     method: AttackMode,
 ) -> i32 {
     let mut total = 0;
-    let opp_class = opp_def.map(|o| o.class);
-    if let Some(oc) = opp_class {
-        match (def.class, oc) {
-            (UnitClass::AntiCavalry, UnitClass::LightCavalry | UnitClass::HeavyCavalry) => {
-                total += 10;
-            }
-            (UnitClass::Melee, UnitClass::AntiCavalry) => {
-                total += 5;
-            }
-            _ => {}
-        }
+    if def.class == UnitClass::AntiCavalry && opp_def.is_some_and(cavalry_tag) {
+        total += 10;
+    }
+    if matches!(def.promotion_class, UnitClass::Melee | UnitClass::Nihang)
+        && opp_def.is_some_and(|o| o.promotion_class == UnitClass::AntiCavalry)
+    {
+        total += 5;
     }
     if attacking {
         if method == AttackMode::Ranged

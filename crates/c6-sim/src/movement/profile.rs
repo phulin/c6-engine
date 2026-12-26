@@ -240,13 +240,12 @@ impl Member {
                     ))
                 || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             cliffs: ability(RuleFlag::ScaleCliffs),
-            rivers: f.ignores_rivers,
+            rivers: f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty),
             hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
             woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
             terrain: def.religious_strength > 0
                 && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
-            free_disembark: f.free_disembark
-                || (def.religious_strength > 0 && ability(RuleFlag::IgnoreShores)),
+            free_disembark: f.free_disembark || ability(RuleFlag::IgnoreShores),
             open: super::borders::exempt(def),
             district_access: f.is_trader || f.spy,
             blocked_by: {

@@ -611,7 +611,8 @@ impl<'a> SpatialQueries<'a> {
                             hit(p.index());
                         }
                     }
-                } else if self.rules.unit(u.kind).domain == Domain::Air {
+                } else if self.rules.unit(u.kind).domain == Domain::Air || (!embarked && range > 2)
+                {
                     for (p, _) in g.in_radius(origin, range).skip(1) {
                         if player.discovered.contains(p.index()) {
                             hit(p.index());

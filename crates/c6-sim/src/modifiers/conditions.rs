@@ -672,11 +672,35 @@ pub(super) fn predicate_matches(
             b.is_hills(c.defender_plot)
                 || matches!(
                     b.feature(c.defender_plot),
-                    c6_rules::Feature::Woods | c6_rules::Feature::Rainforest
+                    c6_rules::Feature::Woods
+                        | c6_rules::Feature::Rainforest
+                        | c6_rules::Feature::Marsh
                 )
         }),
-        Predicate::CombatOnDistrictOrCity => ctx.plot.is_some_and(|p| {
-            state.board().district(p).is_some() || state.city_at_plot(p).is_some()
+        Predicate::CombatOnDistrictOrCity
+        | Predicate::DefenderOnDistrict
+        | Predicate::DefenderOnDefensibleDistrict => {
+            let plot = if matches!(pred, Predicate::CombatOnDistrictOrCity) {
+                ctx.plot
+            } else {
+                ctx.combat.map(|c| c.defender_plot)
+            };
+            plot.and_then(|p| state.board().district(p))
+                .and_then(|id| state.districts().get(id))
+                .is_some_and(|d| {
+                    let def = rules.district(d.kind);
+                    def.role == c6_rules::DistrictRole::Center
+                        || (d.completed
+                            && !d.pillaged
+                            && (!matches!(pred, Predicate::DefenderOnDefensibleDistrict)
+                                || (def.defensible && d.max_hp > 0)))
+                })
+        }
+        Predicate::AttackerOnDefensiveImprovement => ctx.combat.is_some_and(|c| {
+            let b = state.board();
+            !b.is_improvement_pillaged(c.attacker_plot)
+                && b.improvement(c.attacker_plot)
+                    .is_some_and(|k| rules.improvement(k).defense_bonus >= 1)
         }),
         Predicate::CombatVsBarbarian => ctx.combat.is_some_and(|c| c.opponent_is_barbarian),
         Predicate::All(list) => list.iter().all(|p| predicate_matches(rules, state, ctx, p)),
