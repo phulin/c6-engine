@@ -1,6 +1,6 @@
 use super::*;
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
-use c6_core::{Rng, UnitKind};
+use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, WorkKind, stock_rules};
 use c6_state::{Board, DeltaLog};
 
@@ -112,7 +112,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     // At turn one Culture has 350 weight, followed by Gold, Military,
     // Science and Survivors at 700 each. Gold offers only the small grant.
     let mut rng = (0..)
-        .map(Rng::from_seed)
+        .map(StockRng::from_seed)
         .find(|rng| (350..700).contains(&rng.clone().below(3150)))
         .unwrap();
     crate::progression::great_people::initialize(stock_rules().0, &mut w);
@@ -221,11 +221,14 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             let mut s = original.clone();
             let mut w = s.world_mut(&mut log);
             let mut rng = (0..)
-                .map(Rng::from_seed)
+                .map(StockRng::from_seed)
                 .find(|rng| {
                     let mut test = *rng;
                     test.below(4900) / 700 == group as u32
                         && (low..low + weight).contains(&test.below(100))
+                        // Keep exercising first-in-the-world Classical era score
+                        // by targeting Iron Working on the free technology roll.
+                        && ((group,row)!=(4,0)||test.below(6)==5)
                 })
                 .unwrap();
             low += weight;
@@ -376,7 +379,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     drop(p);
     let u = *w.state().units().get(id).unwrap();
     let mut expected = w.state().rng().gameplay;
-    expected.next_u64();
+    expected.draw_index(1);
     apply(r, &mut w, ACTOR, Some(&u), None, Reward::Eurekas(2));
     assert_eq!(s.rng().gameplay, expected);
     let p = s.players().get(ACTOR).unwrap();
@@ -469,7 +472,7 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         w.player_mut(ACTOR).unwrap().human_difficulty = Some(Difficulty::Prince);
         w.claim_plot_for_city(p.capital, HUT);
         let mut rng = (0..)
-            .map(Rng::from_seed)
+            .map(StockRng::from_seed)
             .find(|rng| {
                 let mut roll = *rng;
                 roll.below(3500) / 700 == index

@@ -1,6 +1,6 @@
 //! Standard XP2 outpost density and weighted selection. A draw consumes a
 //! whole region even if the historical spacing check then vetoes the site.
-use c6_core::{BitSet, EntityId, PlotId, Rng};
+use c6_core::{BitSet, EntityId, PlotId, StockRng};
 use c6_rules::{Difficulty, Feature};
 use c6_state::{GameState, PlayerKind};
 
@@ -156,7 +156,7 @@ impl CampMap {
         draws
     }
 
-    pub(super) fn draw(&mut self, rng: &mut Rng) -> Option<PlotId> {
+    pub(super) fn draw(&mut self, rng: &mut StockRng) -> Option<PlotId> {
         if self.weight == 0 {
             return None;
         }

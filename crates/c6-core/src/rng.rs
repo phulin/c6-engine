@@ -1,5 +1,5 @@
-//! Fast deterministic PRNG (Xoshiro256**) with explicit separated streams
-//! for gameplay, map generation, and policy seeding.
+//! Independent streams for native gameplay draws, map generation and policy seeding.
+use crate::StockRng;
 
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +57,7 @@ impl Rng {
         (m >> 32) as u32
     }
 
-    /// A gameplay choice that consumes a roll even in a singleton pool.
+    /// An indexed choice that consumes a roll even in a singleton pool.
     #[inline]
     pub fn draw_index(&mut self, len: usize) -> usize {
         assert!(len > 0 && len <= u32::MAX as usize);
@@ -88,7 +88,7 @@ impl Rng {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RngStreams {
-    pub gameplay: Rng,
+    pub gameplay: StockRng,
     pub map: Rng,
     pub policy: Rng,
 }
@@ -96,7 +96,7 @@ pub struct RngStreams {
 impl RngStreams {
     pub fn new(gameplay_seed: u64, map_seed: u64) -> Self {
         Self {
-            gameplay: Rng::from_seed(gameplay_seed ^ 0x1111_2222_3333_4444),
+            gameplay: StockRng::from_seed(gameplay_seed),
             map: Rng::from_seed(map_seed ^ 0x5555_6666_7777_8888),
             policy: Rng::from_seed(gameplay_seed ^ 0x9999_aaaa_bbbb_cccc),
         }

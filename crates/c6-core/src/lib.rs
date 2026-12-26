@@ -7,6 +7,7 @@ pub mod fixed;
 pub mod hex;
 pub mod ids;
 pub mod rng;
+mod stock_rng;
 pub mod store;
 
 pub use bitset::{BitMask64, BitMask128, BitMask192, BitSet};
@@ -18,4 +19,5 @@ pub use ids::{
     ReligionId, ResourceKind, TechKind, TradeRouteId, TribeId, UnitId, UnitKind, WonderKind,
 };
 pub use rng::{Rng, RngStreams};
+pub use stock_rng::StockRng;
 pub use store::EntityStore;

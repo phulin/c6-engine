@@ -474,3 +474,44 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
         );
     }
 }
+
+#[test]
+fn original_capitals_decide_domination_even_while_the_rival_survives() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (home, capital, remaining, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let capital = found(w, B, 8);
+        let remaining = found(w, B, 16);
+        w.edit_city(capital, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (home, capital, remaining, spawn(w, A, ids.warrior, 7))
+    });
+    attack(&mut sim, attacker, 8);
+    assert_eq!(sim.state().victory(), None);
+    let bytes = bincode::serialize(&sim.snapshot()).unwrap();
+    let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
+    for branch in [&mut sim, &mut resumed] {
+        branch
+            .execute(
+                A,
+                Command::ResolveCapture {
+                    city: capital,
+                    disposition: Choice::Keep,
+                },
+            )
+            .unwrap();
+        let s = branch.state();
+        assert!(s.players().get(B).unwrap().alive);
+        assert_eq!(s.cities().get(remaining).unwrap().owner, B);
+        let victory = s.victory().unwrap();
+        assert_eq!(
+            (victory.kind, victory.winner),
+            (c6_state::VictoryKind::Domination, A)
+        );
+        for (pid, id) in [(A, home), (B, capital)] {
+            assert_eq!(s.players().get(pid).unwrap().original_capital, id);
+            assert_eq!(s.cities().get(id).unwrap().owner, victory.winner);
+        }
+    }
+    assert_eq!(sim.state(), resumed.state());
+}

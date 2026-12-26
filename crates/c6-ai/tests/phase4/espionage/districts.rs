@@ -344,6 +344,19 @@ fn siphon_does_not_sample_the_completion_turn() {
     );
 }
 
+// A lone City Center is a weight-one police choice. XP2 consumes
+// that choice before the second roll determines escape.
+fn escape_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
+    (0..10000)
+        .map(c6_core::StockRng::from_seed)
+        .find(|&state| {
+            let mut rng = state;
+            rng.below(1);
+            range.contains(&rng.below(216))
+        })
+        .unwrap()
+}
+
 fn escape(route: c6_core::DistrictKind) -> Command {
     Command::Espionage(Order::Escape { spy: 0, route })
 }
@@ -356,7 +369,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let mut s = sim.snapshot();
     // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
     *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
-        .map(c6_core::Rng::from_seed)
+        .map(c6_core::StockRng::from_seed)
         .find(|rng| {
             let mut r = rng.clone();
             (108..135).contains(&r.below(216))
@@ -467,7 +480,7 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     for (range, escaped) in [(181..196, true), (108..135, false)] {
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        *restored.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(range);
+        *restored.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(range);
         let mut after = Simulator::from_snapshot(restored).with_runtime_verification(true);
         after
             .execute(A, escape(stock_rules().1.city_center))
@@ -498,7 +511,7 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
         [GameEvent::SpyEscapeRequired { success: false, .. }]
     ));
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(181..196);
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
     let report = after
         .execute(A, escape(stock_rules().1.city_center))
@@ -544,7 +557,7 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .has_operating_building(ids.factory)
     );
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(135..160);
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(135..160);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, escape(ids.city_center)).unwrap();
     assert_eq!(
@@ -601,7 +614,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
             after
         } else {
             let mut state = after.snapshot();
-            *state.world_mut(&mut log).gameplay_rng() = roll_seed(81..108);
+            *state.world_mut(&mut log).gameplay_rng() = escape_seed(81..108);
             let mut host = Simulator::from_snapshot(state);
             host.execute(A, escape(stock_rules().1.city_center))
                 .unwrap();

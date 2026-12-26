@@ -46,7 +46,7 @@ impl<'a> WorldMut<'a> {
     }
 
     #[inline]
-    pub fn gameplay_rng(&mut self) -> &mut Rng {
+    pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
         self.deltas.push(Delta::GameplayRngAccessed);
         &mut self.state.rng.gameplay
     }

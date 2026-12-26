@@ -44,8 +44,7 @@ fn discover(w: &mut WorldMut<'_>) {
 
 pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
-    w.gameplay_rng()
-        .draw_index(usize::from((limit as u16).max(1))) as u32
+    w.gameplay_rng().below(limit)
 }
 
 fn activity(w: &mut WorldMut<'_>, turns: u32) {

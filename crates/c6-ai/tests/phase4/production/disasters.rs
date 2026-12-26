@@ -1,5 +1,5 @@
 use super::*;
-use c6_core::{Direction, NaturalWonderKind, Rng, Yields};
+use c6_core::{Direction, NaturalWonderKind, StockRng, Yields};
 use c6_rules::{
     DistrictRole, Feature, Leader,
     disasters::{EVENTS, Intensity, Severity, Source},
@@ -37,12 +37,12 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
 
 // Select a deterministic stream for a weighted interval. Only the round
 // hook gets to choose and apply the event, including after reload.
-fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut Rng) -> bool) -> Option<Occurrence> {
+fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Option<Occurrence> {
     sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     *state.world_mut(&mut log).gameplay_rng() = (1..100000)
-        .map(Rng::from_seed)
+        .map(StockRng::from_seed)
         .find(|r| accept(&mut r.clone()))
         .unwrap();
     let before = serde_json::to_vec(&state).unwrap();

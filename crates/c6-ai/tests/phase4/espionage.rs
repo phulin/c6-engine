@@ -147,7 +147,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let mut found_success = false;
     for seed in 0..32 {
         let mut state = sim.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::Rng::from_seed(seed);
+        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::StockRng::from_seed(seed);
         let save = serde_json::to_vec(&state).unwrap();
         let (a, events) = advance(state, 16);
         let (b, restored) = advance(serde_json::from_slice(&save).unwrap(), 16);
@@ -214,7 +214,8 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let sim = (0..128)
             .find_map(|seed| {
                 let mut s = state.clone();
-                *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::Rng::from_seed(seed);
+                *s.world_mut(&mut DeltaLog::new()).gameplay_rng() =
+                    c6_core::StockRng::from_seed(seed);
                 let (result, events) = advance(s, 16);
                 matches!(
                     events.first(),
@@ -273,9 +274,9 @@ fn completion(sim: &Simulator) -> u32 {
         .completes
 }
 
-fn roll_seed(range: std::ops::Range<u32>) -> c6_core::Rng {
+fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
     (0..10000)
-        .map(c6_core::Rng::from_seed)
+        .map(c6_core::StockRng::from_seed)
         .find(|&rng| range.contains(&rng.clone().below(216)))
         .unwrap()
 }

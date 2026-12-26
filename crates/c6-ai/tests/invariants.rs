@@ -508,3 +508,25 @@ fn nonspatial_writes_are_logged_without_replaying_a_move() {
     assert!(log.take_unsynced_spatial().is_empty());
     runtime.verify_matches_rebuild(&state).unwrap();
 }
+
+#[test]
+fn sync_random_stream_is_raw_seeded_and_round_trips_without_touching_map_or_policy() {
+    use c6_core::{RngStreams, StockRng};
+    let mut streams = RngStreams::new(0x1_0000_0001, 19);
+    let original = streams;
+    assert_eq!(streams.gameplay, StockRng::from_seed(1));
+    assert_eq!(streams.gameplay.below(0), 0);
+    assert_eq!(streams.gameplay.below(1), 0);
+    assert_eq!(streams.gameplay.call_count(), 2);
+    let binary = bincode::serialize(&streams).unwrap();
+    let json = serde_json::to_vec(&streams).unwrap();
+    for mut saved in [
+        bincode::deserialize::<RngStreams>(&binary).unwrap(),
+        serde_json::from_slice(&json).unwrap(),
+    ] {
+        assert_eq!(saved.gameplay.below(12), 1);
+        assert_eq!(saved.gameplay.below(100), 76);
+        assert_eq!(saved.gameplay.call_count(), 4);
+        assert_eq!((saved.map, saved.policy), (original.map, original.policy));
+    }
+}
