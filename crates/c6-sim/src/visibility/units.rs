@@ -76,6 +76,7 @@ pub(crate) fn plan(
             | Delta::ArmyReportsChanged { .. }
             | Delta::TreasuryChanged { .. }
             | Delta::GameplayRngAccessed
+            | Delta::IntelligenceChanged
             | Delta::PolicyRngAccessed
             | Delta::MapRngAccessed
             | Delta::PlayerChanged { .. }

@@ -272,6 +272,7 @@ pub(crate) fn apply(
     if plan.status == Status::Proposed {
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
+        use super::intelligence::gossip::{Gossip, notify};
         super::congress::emergency::gift(world, &d);
         if d.terms.peace.is_some() {
             super::war::peace(rules, world, from, to, events);
@@ -294,6 +295,16 @@ pub(crate) fn apply(
             || t.request.open_borders
             || t.give.gold_per_turn != t.request.gold_per_turn;
         if t.alliance.is_some() || t.friendship {
+            notify(
+                world,
+                if t.alliance.is_some() {
+                    Gossip::Alliance
+                } else {
+                    Gossip::Friendship
+                },
+                from,
+                Some(to),
+            );
             if t.alliance.is_some()
                 && let Some(i) = world.state().diplomacy().deals().iter().position(|old| {
                     old.active && old.between(d.from, d.to) && old.terms.alliance.is_some()
@@ -318,6 +329,7 @@ pub(crate) fn apply(
             d.terms.friendship = false;
             d.terms.alliance = None;
         }
+        notify(world, Gossip::Deal, from, Some(to));
         if recurring {
             world.add_deal(d);
         }

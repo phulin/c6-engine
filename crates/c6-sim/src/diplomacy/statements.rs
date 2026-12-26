@@ -36,6 +36,8 @@ pub(crate) fn denounce(
     h.denounced_on = Some(w.state().turn());
     w.set_diplomatic_history(actor, target, h);
     w.add_grievances(actor, target, 25);
+    use super::intelligence::gossip::{Gossip, notify};
+    notify(w, Gossip::Denounced, actor, Some(target));
     events.push(GameEvent::Denounced { actor, target });
 }
 

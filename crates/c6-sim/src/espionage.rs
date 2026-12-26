@@ -273,7 +273,13 @@ pub fn validate(
     }
     match order {
         Order::Promote { promotion, .. } => {
-            if !spy.choices.contains(promotion.index())
+            if spy.rank >= 3
+                || !rules.promotions.get(promotion.index()).is_some_and(|p| {
+                    p.unit_class == c6_rules::UnitClass::Spy
+                        && (p.parents.is_empty()
+                            || p.parents.iter().any(|k| spy.promotions.contains(k.index())))
+                })
+                || !spy.choices.contains(promotion.index())
                 || spy.promotions.contains(promotion.index())
             {
                 return Err("spy promotion unavailable");
@@ -725,6 +731,7 @@ pub fn settle(
             && (spy.escape.is_none() || spy.escape == Some(c6_state::espionage::Escape::Applied))
         {
             reward(rules, world, actor, s, job, spy.rank);
+            spy_report(world, s.owner, mission, escaping.then_some(actor));
             if mission.base_roll().is_some() {
                 offer_promotion(rules, world, actor, ids, &mut spy);
             }
@@ -740,6 +747,9 @@ pub fn settle(
             crate::diplomacy::statements::detected(world, s.owner, actor);
             world.add_grievances(actor, s.owner, 25);
         }
+        if outcome == Outcome::Captured {
+            capture_report(world, s.owner, actor);
+        }
         spy.station = (!detected).then_some(s);
         spy.captured_by = matches!(outcome, Outcome::Captured).then_some(s.owner);
         world.edit_spies(actor, |agents| {
@@ -753,4 +763,42 @@ pub fn settle(
             outcome,
         });
     }
+}
+
+fn capture_report(w: &mut WorldMut<'_>, host: PlayerId, actor: PlayerId) {
+    use crate::diplomacy::intelligence::gossip::{Gossip, notify};
+    if w.state()
+        .players()
+        .get(host)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        notify(w, Gossip::SpyCaptured, host, Some(actor));
+    }
+}
+
+/// Undetected successes deliberately leave the agent's civilization unknown.
+/// Portable rewards are only reported on successful escape.
+fn spy_report(w: &mut WorldMut<'_>, host: PlayerId, mission: Mission, detected: Option<PlayerId>) {
+    use crate::diplomacy::intelligence::gossip::{Gossip, notify};
+    if !w
+        .state()
+        .players()
+        .get(host)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        return;
+    }
+    let kind = match mission {
+        Mission::SiphonFunds => Gossip::SiphonFunds,
+        Mission::StealTechBoost => Gossip::StealTechBoost,
+        Mission::RecruitPartisans => Gossip::RecruitPartisans,
+        Mission::BreachDam => Gossip::BreachDam,
+        Mission::SabotageProduction => Gossip::SabotageProduction,
+        Mission::GreatWorkHeist => Gossip::GreatWorkHeist,
+        Mission::DisruptRocketry => Gossip::DisruptRocketry,
+        Mission::NeutralizeGovernor => Gossip::NeutralizeGovernor,
+        Mission::FomentUnrest => Gossip::FomentUnrest,
+        _ => return,
+    };
+    notify(w, kind, host, detected)
 }

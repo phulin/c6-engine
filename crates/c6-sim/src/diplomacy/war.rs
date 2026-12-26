@@ -140,8 +140,20 @@ fn begin(
         .get(b)
         .filter(|p| p.kind == PlayerKind::CityState)
         .map(|_| super::influence::Influence::before(w.state(), b));
+    let reneged = w
+        .state()
+        .diplomacy()
+        .deals()
+        .iter()
+        .any(|d| d.active && d.between(a, b));
     super::congress::emergency::renege(w, a, b);
     w.begin_war(a, b, cause);
+    use super::intelligence::gossip::{Gossip, notify};
+    notify(w, Gossip::DeclaredWar, a, Some(b));
+    notify(w, Gossip::ReceivedWar, b, Some(a));
+    if reneged && w.state().players().get(a).unwrap().kind == PlayerKind::Major {
+        notify(w, Gossip::Renege, a, Some(b));
+    }
     // XP2 installs the emergency listener before player diplomacy listeners.
     // This declaration's own grievances are still pending at the aid check.
     super::congress::emergency::war(w, a, b, cause);

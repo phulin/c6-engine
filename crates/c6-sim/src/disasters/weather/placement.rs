@@ -189,19 +189,8 @@ fn nearest(s: &GameState, p: PlotId) -> Option<PlayerId> {
 pub(super) fn name(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) -> Option<(PlayerId, u8)> {
     let s = w.state();
     let player = nearest(s, p)?;
-    let count = r
-        .leader(s.players().get(player)?.leader)
-        .map_or(40, |l| l.citizen_names);
-    let mut usage = vec![0u32; count as usize];
-    for storm in &s.climate().disasters.storms {
-        if let Some((id, i)) = storm.name
-            && id == player
-        {
-            usage[i as usize] += 1;
-        }
-    }
-    let min = *usage.iter().min()?;
-    let indices = || usage.iter().enumerate().filter(|&(_, &v)| v == min);
-    let selected = roll(w, indices().count() as u32);
-    Some((player, indices().nth(selected as usize)?.0 as u8))
+    Some((
+        player,
+        crate::diplomacy::intelligence::citizen(r, w, player, false).0,
+    ))
 }

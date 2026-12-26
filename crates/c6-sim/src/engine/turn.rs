@@ -201,6 +201,11 @@ impl Simulator {
 
     /// End current player's activation (healing, round wrap, advance to next living player).
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        diplomacy::intelligence::deactivate(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+            actor,
+        );
         economy::stockpile::trim(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
@@ -501,6 +506,7 @@ impl Simulator {
     /// Start-of-turn settlement in exact verified Civ VI order:
     /// Science -> Gold -> Culture -> Faith -> Influence -> Resources -> Per-City (Prod/Growth/Borders/Citizens) -> Units readiness.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        diplomacy::intelligence::gossip::flush(&mut self.state.world_mut(&mut self.deltas));
         events.push(GameEvent::TurnStarted {
             turn: self.state.turn(),
             player: actor,

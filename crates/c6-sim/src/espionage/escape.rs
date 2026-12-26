@@ -154,6 +154,7 @@ pub(super) fn resolve(
             );
         }
         if promote {
+            super::spy_report(world, station.owner, job.mission, Some(actor));
             offer_promotion(rules, world, actor, ids, &mut agent);
         }
         let time = rules.district(route).spy_travel_turns.unwrap_or_default();
@@ -175,6 +176,7 @@ pub(super) fn resolve(
             },
         )
     } else if draw >= needed - 2 && !minor_center {
+        super::capture_report(world, station.owner, actor);
         agent.captured_by = Some(station.owner);
         (
             Some(agent),

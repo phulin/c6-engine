@@ -30,6 +30,7 @@ pub enum Delta {
     EraChanged,
     EraTransitionScheduled,
     GameplayRngAccessed,
+    IntelligenceChanged,
     MapRngAccessed,
     PolicyRngAccessed,
     TradeRoutesChanged,
@@ -221,6 +222,7 @@ impl DeltaLog {
             | Delta::TurnChanged
             | Delta::PhaseChanged
             | Delta::GameplayRngAccessed
+            | Delta::IntelligenceChanged
             | Delta::MapRngAccessed
             | Delta::PolicyRngAccessed
             | Delta::RaidCooldownChanged { .. }

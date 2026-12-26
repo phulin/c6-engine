@@ -505,6 +505,9 @@ pub(crate) fn grant_unit(
         .is_some();
     if def.flags.spy {
         let mut agent = c6_state::espionage::Spy::default();
+        agent.citizen = Some(crate::diplomacy::intelligence::citizen(
+            rules, world, owner, false,
+        ));
         let mut ctx = EvalContext::for_player(owner);
         ctx.target_unit_kind = Some(kind);
         if promotion

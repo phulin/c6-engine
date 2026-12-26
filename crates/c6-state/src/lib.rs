@@ -17,6 +17,7 @@ pub mod espionage;
 pub mod game;
 pub mod governors;
 pub mod great_people;
+pub mod intelligence;
 pub mod quests;
 mod religion;
 pub mod research;

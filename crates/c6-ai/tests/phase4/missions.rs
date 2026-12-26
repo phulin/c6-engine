@@ -1,3 +1,5 @@
+#[path = "intelligence.rs"]
+mod intelligence;
 use super::{pacts::reload, *};
 use c6_rules::DistrictRole;
 use c6_sim::{DiplomacyOrder as Order, diplomacy, progression};

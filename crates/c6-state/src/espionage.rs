@@ -32,6 +32,7 @@ pub enum Escape {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
+    pub citizen: Option<crate::intelligence::CitizenId>,
     pub escape: Option<Escape>,
     pub rank: u8,
     #[serde(default)]

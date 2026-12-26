@@ -1,0 +1,189 @@
+//! Private reports retain the identities known at delivery.
+use c6_core::PlayerId;
+use serde::{Deserialize, Serialize};
+/// Civilization-local row index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CitizenId(pub u8);
+/// The last active XP2 source supplies the contact even at capped visibility.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Source {
+    Printing,
+    Trader,
+    Mission,
+    Trait,
+    Alliance,
+    ListeningPost,
+    TradingPost,
+    SeniorSpy,
+    Journalism,
+}
+impl Source {
+    pub const ALL: [Self; 9] = [
+        Self::Printing,
+        Self::Trader,
+        Self::Mission,
+        Self::Trait,
+        Self::Alliance,
+        Self::ListeningPost,
+        Self::TradingPost,
+        Self::SeniorSpy,
+        Self::Journalism,
+    ];
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Visibility(u16);
+impl Visibility {
+    pub fn insert(&mut self, source: Source) {
+        self.0 |= 1 << source as u8;
+    }
+    pub fn sources(self) -> impl DoubleEndedIterator<Item = Source> {
+        Source::ALL
+            .into_iter()
+            .filter(move |s| self.0 & (1 << *s as u8) != 0)
+    }
+    pub fn level(self) -> u8 {
+        self.0.count_ones().min(4) as u8
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contact {
+    pub since: u32,
+    pub level: u8,
+    pub source: Option<Source>,
+    pub citizen: Option<CitizenId>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gossip {
+    DeclaredWar,
+    ReceivedWar,
+    Alliance,
+    Friendship,
+    Delegation,
+    Embassy,
+    Denounced,
+    Deal,
+    Renege,
+    Influence,
+    SpyCaptured,
+    BreachDam,
+    DisruptRocketry,
+    FomentUnrest,
+    GreatWorkHeist,
+    NeutralizeGovernor,
+    RecruitPartisans,
+    SabotageProduction,
+    SiphonFunds,
+    StealTechBoost,
+}
+impl Gossip {
+    pub const fn level(self) -> u8 {
+        match self {
+            Self::DeclaredWar | Self::ReceivedWar => 0,
+            Self::Alliance
+            | Self::Friendship
+            | Self::Delegation
+            | Self::Denounced
+            | Self::Deal
+            | Self::Renege => 1,
+            Self::Embassy | Self::SpyCaptured => 2,
+            Self::Influence
+            | Self::BreachDam
+            | Self::DisruptRocketry
+            | Self::FomentUnrest
+            | Self::GreatWorkHeist
+            | Self::NeutralizeGovernor
+            | Self::SabotageProduction => 3,
+            Self::RecruitPartisans | Self::SiphonFunds | Self::StealTechBoost => 4,
+        }
+    }
+    /// Only the two-party diplomatic incidents use both parties' contacts.
+    /// Espionage and city-state reports have a single diplomatic subject.
+    pub const fn bilateral(self) -> bool {
+        matches!(
+            self,
+            Self::DeclaredWar
+                | Self::ReceivedWar
+                | Self::Alliance
+                | Self::Friendship
+                | Self::Delegation
+                | Self::Embassy
+                | Self::Denounced
+                | Self::Deal
+        )
+    }
+    pub const fn filtered(self) -> bool {
+        !matches!(self, Self::DeclaredWar | Self::Alliance | Self::Denounced)
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Incident {
+    pub turn: u32,
+    pub kind: Gossip,
+    pub subject: PlayerId,
+    pub other: Option<PlayerId>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    pub turn: u32,
+    pub kind: Gossip,
+    pub subject: Option<PlayerId>,
+    pub other: Option<PlayerId>,
+    pub contact: Contact,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Observer {
+    contacts: Vec<Option<Contact>>,
+    reports: Vec<Report>,
+    usage: Vec<u32>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Intelligence {
+    observers: Vec<Observer>,
+    pub pending: Vec<Incident>,
+}
+impl Intelligence {
+    fn observer_mut(&mut self, id: PlayerId) -> &mut Observer {
+        if id.index() >= self.observers.len() {
+            self.observers
+                .resize_with(id.index() + 1, Observer::default);
+        }
+        &mut self.observers[id.index()]
+    }
+    pub fn contact(&self, id: PlayerId, other: PlayerId) -> Option<Contact> {
+        self.observers
+            .get(id.index())?
+            .contacts
+            .get(other.index())
+            .copied()
+            .flatten()
+    }
+    pub fn record(&mut self, id: PlayerId, other: PlayerId, contact: Contact) {
+        let row = &mut self.observer_mut(id).contacts;
+        if other.index() >= row.len() {
+            row.resize(other.index() + 1, None);
+        }
+        row[other.index()] = Some(contact);
+    }
+    pub fn reports(&self, id: PlayerId) -> &[Report] {
+        self.observers
+            .get(id.index())
+            .map_or(&[], |o| o.reports.as_slice())
+    }
+    pub fn deliver(&mut self, id: PlayerId, report: Report) {
+        self.observer_mut(id).reports.push(report)
+    }
+    pub fn usage(&self, id: PlayerId) -> &[u32] {
+        self.observers
+            .get(id.index())
+            .map_or(&[], |o| o.usage.as_slice())
+    }
+    pub fn name(&mut self, id: PlayerId, citizen: CitizenId) {
+        let usage = &mut self.observer_mut(id).usage;
+        let index = usize::from(citizen.0);
+        if index >= usage.len() {
+            usage.resize(index + 1, 0);
+        }
+        usage[index] += 1;
+    }
+}

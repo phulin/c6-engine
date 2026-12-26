@@ -62,6 +62,16 @@ pub(crate) fn answer(
     *w.player_mut(sender).unwrap().gold_mut() -= amount;
     *w.player_mut(host).unwrap().gold_mut() += amount;
     w.set_representation(sender, host, Representation::Present(kind));
+    use super::intelligence::gossip::{Gossip, notify};
+    notify(
+        w,
+        match kind {
+            Mission::Delegation => Gossip::Delegation,
+            Mission::Embassy => Gossip::Embassy,
+        },
+        host,
+        Some(sender),
+    );
     if kind == Mission::Embassy
         && let Some(center) = w
             .state()
