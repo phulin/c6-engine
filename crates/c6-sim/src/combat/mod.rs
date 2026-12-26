@@ -22,7 +22,8 @@ use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 pub const COMBAT_BASE_DAMAGE: i32 = 24;
 pub const COMBAT_MAX_EXTRA_DAMAGE: u32 = 12; // uniform 0..=11
 pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
-pub const COMBAT_POWER_SCALING: f64 = 0.04;
+/// XP2 assigns the global float to a FixedPointT<8> damage parameter.
+pub const COMBAT_POWER_SCALING: f64 = ((0.04_f32 * 256.0) as i32) as f64 / 256.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CombatTarget {

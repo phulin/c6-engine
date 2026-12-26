@@ -1,23 +1,26 @@
-//! Integer approximation of exp(diff / 25). Even an i32 HP cap saturates
-//! before +540 and a minimum roll rounds down to the damage floor by -540.
-use super::COMBAT_BASE_DAMAGE;
+//! XP2 damage uses a Q8 exponent followed by single-precision multiplication.
+//! Compile the factors once so replays never depend on the platform expf.
+use super::{COMBAT_BASE_DAMAGE, COMBAT_POWER_SCALING};
+
+// At this strength gap all legal rolls saturate even an i32 HP cap.
 const LIMIT: i32 = 540;
-const ONE: u128 = 1 << 60;
-
-// exp(±1/25), independently rounded to Q60. Split the product so even
-// the largest positive table entry fits without an intermediate overflow.
-const fn advance(x: u128, factor: u128) -> u128 {
-    (x >> 60) * factor + (((x & (ONE - 1)) * factor + ONE / 2) >> 60)
-}
-
-static MULTIPLIER: [u128; 1081] = {
-    let mut table = [ONE; 1081];
+static MULTIPLIER: [f32; (2 * LIMIT + 1) as usize] = {
+    // Sum exp(10/256) to f64 precision before building the two halves.
+    let mut factor = 1.0;
+    let mut i = 12;
+    while i > 0 {
+        factor = 1.0 + factor * COMBAT_POWER_SCALING / i as f64;
+        i -= 1;
+    }
+    let mut table = [1.0; (2 * LIMIT + 1) as usize];
     let center = LIMIT as usize;
-    let mut i = 1;
-    while i <= center {
-        table[center + i] = advance(table[center + i - 1], 1_199_973_123_792_905_491);
-        table[center - i] = advance(table[center - i + 1], 1_107_714_805_797_865_125);
-        i += 1;
+    let mut power = 1.0;
+    let mut gap = 1;
+    while gap <= center {
+        power *= factor;
+        table[center + gap] = power as f32;
+        table[center - gap] = (1.0 / power) as f32;
+        gap += 1;
     }
     table
 };
@@ -32,22 +35,21 @@ pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i
         return max_hp;
     }
     let diff = (attacker_str - defender_str).clamp(-LIMIT, LIMIT);
-    let base = (i64::from(COMBAT_BASE_DAMAGE) + i64::from(roll)).max(0) as u128;
-    let damage = (base * MULTIPLIER[(diff + LIMIT) as usize] + ONE / 2) >> 60;
-    damage.max(1).min(max_hp.max(1) as u128) as i32
+    let base = COMBAT_BASE_DAMAGE.saturating_add(roll) as f32;
+    let damage = base * MULTIPLIER[(diff + LIMIT) as usize] + 0.5;
+    (damage as i32).clamp(1, max_hp.max(1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::{COMBAT_MAX_EXTRA_DAMAGE, COMBAT_POWER_SCALING};
+    use crate::combat::COMBAT_MAX_EXTRA_DAMAGE;
     #[test]
     fn every_roll_and_strength_gap_matches_the_original_formula() {
         for diff in -600..=600 {
             for roll in 0..COMBAT_MAX_EXTRA_DAMAGE as i32 {
-                let exact = (f64::from(COMBAT_BASE_DAMAGE + roll)
-                    * (COMBAT_POWER_SCALING * f64::from(diff)).exp())
-                .round() as i32;
+                let exponent = (diff * 10) as f32 / 256.0;
+                let exact = ((24 + roll) as f32 * exponent.exp() + 0.5).floor() as i32;
                 for hp in [100, 200, 400, i16::MAX as i32, i32::MAX] {
                     assert_eq!(
                         compute_damage(601 + diff, 601, roll, hp),
@@ -57,6 +59,7 @@ mod tests {
                 }
             }
         }
+        assert_eq!(compute_damage(25, 20, 6, 100), 36);
         assert_eq!(compute_damage(0, 99, 0, 200), 1);
         assert_eq!(compute_damage(99, 0, 0, 200), 200);
     }
