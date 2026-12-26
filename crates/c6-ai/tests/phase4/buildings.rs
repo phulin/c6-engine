@@ -527,6 +527,10 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
             found(w, B, 18);
+            if def.tracks_religion() {
+                let faith = crate::layers::religion(w, A, city);
+                w.edit_city(city, |c| c.found_religion(faith));
+            }
             if let Some(res) = def.prereq_resource {
                 w.player_mut(A).unwrap().strategic_stock_mut()[res.index()] =
                     i32::from(def.resource_cost);

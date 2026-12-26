@@ -366,11 +366,20 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
         .find(|d| d.key == "stonehenge")
         .unwrap()
         .kind;
-    for leader in [None, Some(Leader::Mvemba)] {
+    for (leader, converted) in [
+        (None, false),
+        (Some(Leader::Mvemba), true),
+        (Some(Leader::Mvemba), false),
+    ] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
-            found(w, B, 17);
+            let abroad = found(w, B, 17);
             w.player_mut(A).unwrap().set_leader(leader);
+            let majority = converted.then(|| {
+                let religion = crate::layers::religion(w, B, abroad);
+                w.edit_city(city, |c| c.found_religion(religion));
+                religion
+            });
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
@@ -383,20 +392,23 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
                 },
             );
             let p = w.state().players().get(A).unwrap();
-            assert_eq!(p.units.len(), 1);
-            let unit = w.state().units().get(p.units[0]).unwrap();
-            assert_eq!(
-                unit.kind,
-                if leader.is_none() {
-                    ids.great_prophet
-                } else {
-                    ids.apostle
-                }
-            );
             assert_eq!(
                 w.state().great_people().received(A, G::Prophet),
                 leader.is_none()
             );
+            if leader.is_some() && majority.is_none() {
+                // A free Apostle still needs a religion to represent.
+                assert!(p.units.is_empty());
+                return;
+            }
+            assert_eq!(p.units.len(), 1);
+            let unit = w.state().units().get(p.units[0]).unwrap();
+            if leader.is_none() {
+                assert_eq!(unit.kind, ids.great_prophet);
+            } else {
+                assert_eq!(unit.kind, ids.apostle);
+                assert_eq!(unit.religion, majority);
+            }
         });
     }
 }
