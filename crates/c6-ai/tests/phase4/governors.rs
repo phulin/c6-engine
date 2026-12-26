@@ -333,3 +333,160 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         }
     });
 }
+
+#[test]
+fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus() {
+    let (rules, ids) = stock_rules();
+    for revealed in [false, true] {
+        let (mut sim, city) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 21);
+                let city = found(w, C, 13);
+                w.set_met(A, C);
+                if revealed {
+                    spawn(w, A, ids.warrior, 12);
+                }
+                let mut p = w.player_mut(A).unwrap();
+                p.governor_titles = 1;
+                p.envoys_available = 1;
+                p.active_policies.push(
+                    rules
+                        .policies
+                        .iter()
+                        .find(|p| p.key == "diplomatic_league")
+                        .unwrap()
+                        .kind,
+                );
+                city
+            },
+        );
+        assert!(
+            sim.execute(
+                A,
+                Command::AssignGovernor {
+                    governor: G::Victor,
+                    city
+                }
+            )
+            .is_err()
+        );
+        let assigned = sim.execute(
+            A,
+            Command::AssignGovernor {
+                governor: G::Amani,
+                city,
+            },
+        );
+        if !revealed {
+            assert!(assigned.is_err());
+            continue;
+        }
+        assigned.unwrap();
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for _ in 0..5 {
+            assert_eq!(w.state().effective_envoys(A, C), 0);
+            w.player_mut(A).unwrap().advance_governors();
+        }
+        assert_eq!(w.state().effective_envoys(A, C), 2);
+        assert_eq!(w.state().suzerain(C), None);
+        assert_eq!(w.state().players().get(A).unwrap().envoys_available, 1);
+        c6_sim::diplomacy::apply_send_envoy(&mut w, A, C);
+        assert_eq!(w.state().diplomacy().get(A, C).envoys_sent, 2);
+        assert_eq!(w.state().effective_envoys(A, C), 4);
+        assert_eq!(w.state().suzerain(C), Some(A));
+    }
+}
+
+#[test]
+fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, warrior)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            let home = found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 13);
+            w.set_met(A, C);
+            w.set_met(B, C);
+            w.add_envoys(A, C, 1);
+            w.add_envoys(B, C, 4);
+            establish(w, city, G::Amani, &[P::Affluence, P::ForeignInvestor], 5);
+            w.player_mut(A).unwrap().governor_titles = 1;
+            w.player_mut(A).unwrap().gold = 20000;
+            spawn(w, C, ids.builder, 10);
+            (home, spawn(w, C, ids.warrior, 14))
+        },
+    );
+    let sight = |sim: &Simulator, actor| {
+        PlayerView::from_simulator(sim, actor)
+            .unwrap()
+            .is_visible(plot(8))
+    };
+    assert!(!sight(&sim, A) && sight(&sim, B));
+    sim.execute(
+        A,
+        Command::PromoteGovernor {
+            promotion: P::Puppeteer,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .effective_envoys(C),
+        Some(6)
+    );
+    assert!(sight(&sim, A) && !sight(&sim, B));
+    sim.execute(A, Command::Levy { city_state: C }).unwrap();
+    assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
+    sim.execute(
+        A,
+        Command::AssignGovernor {
+            governor: G::Amani,
+            city: home,
+        },
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(warrior).unwrap().owner, C);
+    assert_eq!(sim.state().effective_envoys(A, C), 1);
+    assert!(!sight(&sim, A) && sight(&sim, B));
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}
+
+#[test]
+fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() {
+    let (sim, city) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 13);
+            for id in [A, B] {
+                w.set_met(id, C);
+                w.add_envoys(id, C, 1);
+                let mut p = w.player_mut(id).unwrap();
+                p.governor_assignments[G::Amani as usize] = city;
+                p.governors.sites.push((G::Amani, city, 5));
+            }
+            city
+        },
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    c6_sim::diplomacy::apply_declare_war(&mut w, A, C);
+    assert_eq!(w.state().effective_envoys(A, C), 0);
+    assert_eq!(w.state().suzerain(C), Some(B));
+    assert!(w.state().players().get(A).unwrap().has_governor(G::Amani));
+    assert!(c6_sim::diplomacy::loyalty::can_assign_governor(w.state(), A, G::Amani, city).is_err());
+    w.transfer_city(city, A);
+    for id in [A, B] {
+        let p = w.state().players().get(id).unwrap();
+        assert_eq!(p.governor_at(city), None);
+        assert!(p.governors.sites.is_empty());
+    }
+}

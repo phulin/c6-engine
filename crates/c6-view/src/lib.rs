@@ -319,7 +319,6 @@ impl<'a> PlayerView<'a> {
         (turn > 0).then_some(turn)
     }
 
-    /// Price in hundredths of gold, available only to the current suzerain.
     /// Quote in hundredths of gold for an observed plot next to our territory.
     pub fn plot_purchase_cost(&self, city: CityId, plot: PlotId) -> Option<i64> {
         if plot.index() >= self.plot_count() || !self.is_visible(plot) {
@@ -327,6 +326,15 @@ impl<'a> PlayerView<'a> {
         }
         c6_sim::economy::plot_purchase_cost(self.rules, self.state, self.actor, city, plot)
     }
+
+    /// Our influence including established governor bonuses in a known City-State.
+    pub fn effective_envoys(&self, minor: PlayerId) -> Option<i32> {
+        let p = self.state.players().get(minor)?;
+        (p.alive && p.kind == PlayerKind::CityState && self.has_met(minor))
+            .then(|| self.state.effective_envoys(self.actor, minor))
+    }
+
+    /// Price in hundredths of gold, available only to the current suzerain.
     pub fn levy_cost(&self, city_state: PlayerId) -> Option<i64> {
         diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)
     }

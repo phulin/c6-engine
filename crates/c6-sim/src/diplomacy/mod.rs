@@ -41,6 +41,7 @@ pub fn can_declare_war(
 
 pub fn apply_declare_war(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     world.set_war(actor, target, true);
+    crate::diplomacy::levy::settle(world);
     world.add_grievances(actor, target, 100);
     crate::economy::trade::cancel_routes_between(world, actor, target);
 }
@@ -135,6 +136,7 @@ pub(crate) fn send_envoy(
         p.envoys_available = p.envoys_available.saturating_sub(1);
     }
     world.add_envoys(actor, city_state, sent as u16);
+    crate::diplomacy::levy::settle(world);
 }
 
 /// Stock rules convenience entry point.

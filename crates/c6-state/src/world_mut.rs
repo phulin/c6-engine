@@ -465,6 +465,24 @@ impl<'a> WorldMut<'a> {
             p.unassign_governor(city_id);
             p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
+        // A captured or razed city also loses every visiting ambassador.
+        for (id, p) in self.state.players.iter_mut() {
+            if id == owner {
+                continue;
+            }
+            let assigned =
+                p.governor_assignments[c6_rules::GovernorKind::Amani as usize] == city_id;
+            let old_len = p.governors.sites.len();
+            p.governors.sites.retain(|&(_, site, _)| site != city_id);
+            if assigned {
+                p.unassign_governor(city_id);
+                self.deltas
+                    .push(Delta::DiplomacyChanged { a: id, b: owner });
+            }
+            if assigned || old_len != p.governors.sites.len() {
+                self.deltas.push(Delta::PlayerChanged { player: id });
+            }
+        }
         self.expel_city_spies(city_id);
         let routes: Vec<_> = self
             .state
@@ -845,6 +863,28 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
         let turn = self.state.turn;
+        if at_war {
+            for (sender, host) in [(a, b), (b, a)] {
+                if let Some(p) = self.state.players.get(sender) {
+                    let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
+                    if site.is_some()
+                        && self.state.cities.get(site).is_some_and(|c| c.owner == host)
+                        && let Some(mut p) = self.player_mut(sender)
+                    {
+                        p.unassign_governor(site);
+                    }
+                }
+            }
+            // The attacked City-State blocks influence from the aggressor.
+            if self
+                .state
+                .players
+                .get(b)
+                .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
+            {
+                self.state.diplomacy.remove_envoys(a, b, u16::MAX);
+            }
+        }
         self.state.diplomacy.set_war(a, b, at_war, turn);
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }

@@ -20,8 +20,21 @@ pub fn can_assign_governor(
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
     let c = state.cities().get(city).ok_or("unknown city")?;
-    if c.owner != actor {
-        return Err("city not owned");
+    if !p.discovered.contains(c.plot.index()) {
+        return Err("city not revealed");
+    }
+    if c.owner != actor
+        && !(governor == GovernorKind::Amani
+            && p.alive
+            && p.kind == PlayerKind::Major
+            && state
+                .players()
+                .get(c.owner)
+                .is_some_and(|host| host.alive && host.kind == PlayerKind::CityState)
+            && state.diplomacy().has_met(actor, c.owner)
+            && !state.is_at_war(actor, c.owner))
+    {
+        return Err("governor cannot serve in this city");
     }
     if p.governors.neutralized[governor as usize] != 0 {
         return Err("governor neutralized");
@@ -255,10 +268,10 @@ fn local(
             .players()
             .iter()
             .filter(|(_, v)| v.alive && v.kind == PlayerKind::Major)
-            .map(|(id, _)| state.diplomacy().get(id, owner).envoys_sent)
+            .map(|(id, _)| state.effective_envoys(id, owner))
             .max()
             .unwrap_or(0);
-        points += 20 + 2 * i32::from(envoys);
+        points += 20 + 2 * envoys;
     }
     if let Some((founded, majority)) = p.religion.zip(city.majority_religion()) {
         points += if founded == majority { 3 } else { -3 };

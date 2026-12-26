@@ -20,6 +20,19 @@ impl Governors {
 }
 
 impl Player {
+    /// Established posting and the Puppeteer multiplier, independent of sent envoys.
+    pub(crate) fn ambassador(&self) -> Option<(CityId, i32)> {
+        if !self.is_established(G::Amani) {
+            return None;
+        }
+        let doubled =
+            self.governors.earned[G::Amani as usize] & GovernorPromotion::Puppeteer.bit() != 0;
+        Some((
+            self.governor_assignments[G::Amani as usize],
+            1 + i32::from(doubled),
+        ))
+    }
+
     pub fn governor_at(&self, city: CityId) -> Option<G> {
         G::ALL
             .into_iter()

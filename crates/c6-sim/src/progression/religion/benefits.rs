@@ -116,6 +116,7 @@ pub(crate) fn check_conversion(rules: &CompiledRules, w: &mut WorldMut<'_>, city
     let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
     if n > 0 {
         w.reward_conversion(actor, minor, n as u16);
+        crate::diplomacy::levy::settle(w);
     }
 }
 

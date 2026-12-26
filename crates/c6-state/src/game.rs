@@ -321,16 +321,29 @@ impl GameState {
         always_hostile(a) || always_hostile(b)
     }
 
+    /// XP2 Influence::GetTokensReceived. Virtual envoys never consume a token
+    /// or change eligibility for the first physically sent envoy.
+    pub fn effective_envoys(&self, sender: PlayerId, minor: PlayerId) -> i32 {
+        let sent = i32::from(self.diplomacy.get(sender, minor).envoys_sent);
+        if let Some((city, multiplier)) = self.players.get(sender).and_then(Player::ambassador)
+            && sender != minor
+            && self.cities.get(city).is_some_and(|c| c.owner == minor)
+        {
+            return (sent + 2) * multiplier;
+        }
+        sent
+    }
+
     /// Suzerain of a City-State (unique major player with >= 3 envoys and strictly most envoys).
     pub fn suzerain(&self, city_state: PlayerId) -> Option<PlayerId> {
         let mut best_player = None;
-        let mut best_envoys = 2u16; // must have >= 3
+        let mut best_envoys = 2; // must have >= 3
         let mut tied = false;
         for (pid, p) in self.players.iter() {
             if !p.alive || p.kind != crate::entities::PlayerKind::Major {
                 continue;
             }
-            let envoys = self.diplomacy.get(pid, city_state).envoys_sent;
+            let envoys = self.effective_envoys(pid, city_state);
             if envoys > best_envoys {
                 best_envoys = envoys;
                 best_player = Some(pid);

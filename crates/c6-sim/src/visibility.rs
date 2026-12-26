@@ -415,7 +415,7 @@ fn rebuild_paths(
             let relation = state.diplomacy().get(player.id, id);
             if relation.alliance
                 || (source.kind == c6_state::PlayerKind::CityState
-                    && relation.envoys_sent >= 3
+                    && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
                 add_sources(rules, state, source, &mut add);

@@ -483,10 +483,12 @@ impl Simulator {
                     p.governor_titles -= 1;
                     p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
                 }
+                diplomacy::levy::settle(&mut world);
             }
             Plan::AssignGovernor { governor, city } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
+                diplomacy::levy::settle(&mut world);
             }
             Plan::SetProduction {
                 city,

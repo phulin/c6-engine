@@ -8,6 +8,8 @@ pub struct PlayerEdit<'a> {
     player: &'a mut Player,
     log: &'a mut DeltaLog,
     id: PlayerId,
+    cities: &'a c6_core::EntityStore<c6_core::CityId, crate::City>,
+    ambassador: Option<(c6_core::CityId, i32)>,
     research: (BitMask128, BitMask128),
     government: (GovernmentKind, BitMask64),
     policies: BitMask192,
@@ -39,6 +41,8 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::PlayerChanged { player: id });
         Some(PlayerEdit {
             id,
+            cities: &self.state.cities,
+            ambassador: player.ambassador(),
             research: (player.techs, player.civics),
             government: (player.government, player.government_legacies),
             policies: policies(player),
@@ -76,6 +80,22 @@ impl Drop for PlayerEdit<'_> {
             "use the WorldMut sight and roster operations"
         );
         let player = self.id;
+        let post = p.ambassador();
+        if self.ambassador != post {
+            let mut previous = None;
+            for (city, _) in [self.ambassador, post].into_iter().flatten() {
+                if let Some(c) = self.cities.get(city)
+                    && c.owner != player
+                    && Some(c.owner) != previous
+                {
+                    self.log.push(Delta::DiplomacyChanged {
+                        a: player,
+                        b: c.owner,
+                    });
+                    previous = Some(c.owner);
+                }
+            }
+        }
         if self.ages != p.ages {
             self.log.push(Delta::AgeChanged { player });
         }

@@ -470,8 +470,7 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerEnvoy(y) => {
                     for (id, p) in state.players().iter() {
                         if p.alive && p.kind == PlayerKind::CityState {
-                            let count =
-                                i32::from(state.diplomacy().get(ctx.player, id).envoys_sent);
+                            let count = state.effective_envoys(ctx.player, id);
                             total += y.scale_percent((count - 1) * 100);
                         }
                     }
