@@ -207,12 +207,7 @@ pub(crate) fn advance(
     let (uid, distance) = nearest?;
     // OperationMoveNode checks current position first. Planning::CanReach
     // with movesRemain=true then requires a legal stop on the exact ring.
-    if distance <= 2
-        || queries?
-            .reach(uid, 1)
-            .iter()
-            .any(|a| a.can_stop && !a.remaining.is_zero() && g.distance(a.plot, goal) == 2)
-    {
+    if distance <= 2 || queries?.can_reach_ring_with_moves(uid, goal, 2) {
         Some(ExpeditionProgress::AtTarget { since: s.turn() })
     } else {
         None

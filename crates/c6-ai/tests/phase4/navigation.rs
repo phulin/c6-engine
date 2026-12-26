@@ -747,3 +747,31 @@ fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
         assert!(!v.can_step(b, p));
     }
 }
+
+#[test]
+fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_transit() {
+    let (r, ids) = stock_rules();
+    for hostile in [false, true] {
+        let (sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
+            for x in [3, 4, 6] {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+            }
+            w.set_feature(plot(6), Feature::Lake);
+            found(w, if hostile { B } else { A }, 5);
+            w.set_war(A, B, true);
+            if !hostile {
+                spawn(w, A, ids.galley, 5);
+            }
+            spawn(w, A, ids.galley, 3)
+        });
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let path = route(r, sim.state(), &mut rt, ship, plot(6), NavView::Actual, 100);
+        if hostile {
+            assert!(path.is_none());
+        } else {
+            let path = path.unwrap();
+            assert_eq!(path.last().unwrap().plot, plot(6));
+            assert!(!path.iter().find(|a| a.plot == plot(5)).unwrap().can_stop);
+        }
+    }
+}

@@ -517,6 +517,21 @@ impl Navigation {
         from: PlotId,
         to: PlotId,
     ) -> bool {
+        // Terrain components include city centers and ignore occupancy.
+        // An isolated lake may connect to the sea only through a hostile
+        // city. Check for a possible last edge before opening the search.
+        // A stranded unit can leave an invalid origin, and a tunnel can
+        // supply a non-neighbor predecessor. Friendly transit is legal.
+        if !self.has_portals() || profile.lead.domain == Domain::Sea {
+            if !self.passable(profile, to)
+                || !g
+                    .neighbors_raw(to)
+                    .into_iter()
+                    .any(|p| p == from || (p.is_some() && self.passable(profile, p)))
+            {
+                return false;
+            }
+        }
         let components = match profile.lead.domain {
             Domain::Air => return false,
             Domain::Sea => {
@@ -542,6 +557,16 @@ impl Navigation {
     pub(super) fn conflict(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
         self.occupants[p.index()].conflict(profile.formations)
     }
+    /// Observer-wide lower bound, even before a unit profile or component
+    /// labels have been prepared. A tunnel costs two MP for its entire jump.
+    pub(super) fn minimum_per_hex(&self) -> u32 {
+        if self.max_span == 0 {
+            self.terrain_min
+        } else {
+            self.terrain_min.min(Mp::from_whole(2).q8() / self.max_span)
+        }
+    }
+
     pub(super) fn has_portals(&self) -> bool {
         self.max_span != 0
     }

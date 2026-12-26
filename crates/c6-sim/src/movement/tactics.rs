@@ -129,6 +129,38 @@ impl<'a> SpatialQueries<'a> {
         ok
     }
 
+    /// Planning::CanReach with a nonzero radius and movesRemain=true.
+    /// Spending the entire pool on a minimum move never qualifies.
+    pub(crate) fn can_reach_ring_with_moves(
+        &mut self,
+        id: UnitId,
+        goal: PlotId,
+        radius: u32,
+    ) -> bool {
+        let Some(u) = self.own(id) else { return false };
+        let g = self.state.board().geometry();
+        let gap = g.distance(u.plot, goal).abs_diff(radius);
+        if u.movement.is_zero() || gap == 0 {
+            return !u.movement.is_zero();
+        }
+        let nav = &mut self.scratch.nav;
+        if nav
+            .prepare(
+                self.rules,
+                self.state,
+                self.actor,
+                NavView::Observed(self.actor),
+            )
+            .is_none()
+            || gap.saturating_mul(nav.minimum_per_hex()) >= u.movement.q8()
+        {
+            return false;
+        }
+        self.reach(id, 1)
+            .iter()
+            .any(|a| a.can_stop && !a.remaining.is_zero() && g.distance(a.plot, goal) == radius)
+    }
+
     /// Query the verified milestone using this observer's own movement batch.
     pub fn expedition_advance(
         &mut self,
