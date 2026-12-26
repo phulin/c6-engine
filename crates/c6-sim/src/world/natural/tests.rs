@@ -19,7 +19,8 @@ fn footprint(s: &GameState, p: PlotId, name: &str, placed: &[PlotId]) -> Option<
         board: s.board(),
         bases: &bases,
         placed,
-        ice: &[],
+        ice: &footprint::ice_exclusion(s.board()),
+        cache: None,
     };
     let def = site(name);
     Some(sites.footprint(p, def)?[..def.shape.tiles()].to_vec())
@@ -192,4 +193,36 @@ fn collection_order_preserves_board_ids_and_ha_long_bay_allows_river_mouths() {
     w.set_river(PlotId::new(p.index() as u32 - 1), Direction::West);
     assert!(footprint(&s, p, "Great Barrier Reef", &[]).is_none());
     assert_eq!(footprint(&s, p, "Hạ Long Bay", &[]), Some(vec![p, e]));
+}
+
+#[test]
+fn ice_exclusion_matches_the_direct_distance_scan_across_wrap_and_radius_boundaries() {
+    for (width, height) in [(1, 513), (15, 17), (16, 16), (44, 26), (84, 54), (106, 66)] {
+        for wrap in [false, true] {
+            let mut s = GameState::new(
+                1,
+                1,
+                100,
+                Board::new(width, height, wrap, Terrain::Coast),
+                0,
+            );
+            let g = s.board().geometry().clone();
+            let ice = [(0, 0), (0, height / 2), (width - 1, height - 1)]
+                .map(|(x, y)| g.plot_at(x, y).unwrap());
+            for p in ice {
+                s.world_mut(&mut DeltaLog::new())
+                    .set_feature(p, Feature::Ice);
+            }
+            let near = footprint::ice_exclusion(s.board());
+            let radius = (s.board().plot_count() as u32 / 256).min(24);
+            for (i, marked) in near.into_iter().enumerate() {
+                let p = PlotId::from_index(i);
+                assert_eq!(
+                    marked,
+                    ice.iter().any(|&q| g.distance(p, q) <= radius),
+                    "{width}x{height} wrap={wrap} plot={i}"
+                );
+            }
+        }
+    }
 }

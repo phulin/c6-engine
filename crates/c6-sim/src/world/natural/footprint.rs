@@ -10,82 +10,144 @@ pub(super) struct Sites<'a> {
     pub board: &'a Board,
     pub bases: &'a [Terrain],
     pub placed: &'a [PlotId],
-    pub ice: &'a [PlotId],
+    pub ice: &'a [bool],
+    pub cache: Option<&'a [Facts]>,
 }
 
-impl Sites<'_> {
-    fn terrain(&self, p: PlotId) -> u32 {
-        let b = self.board;
+/// Facts shared by all wonder definitions before the first placement.
+/// Re-read them from the board when validating the winning anchor.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Facts {
+    terrain: u32,
+    adjacent: u32,
+    features: u16,
+    lake: bool,
+    river: bool,
+    coast: bool,
+    passable: bool,
+    land: bool,
+}
+
+impl Facts {
+    fn terrain(b: &Board, bases: &[Terrain], p: PlotId) -> u32 {
         if b.terrain(p) == Terrain::Mountain {
-            WonderTerrain::bit(self.bases[p.index()], false, true)
+            WonderTerrain::bit(bases[p.index()], false, true)
         } else {
             WonderTerrain::bit(b.terrain(p), b.is_hills(p), false)
         }
     }
-    fn valid(&self, p: PlotId, s: &Landmark) -> bool {
-        let b = self.board;
+
+    pub(super) fn read(b: &Board, bases: &[Terrain], p: PlotId) -> Self {
         let lake = b.feature(p) == Feature::Lake;
-        if (b.feature(p) != Feature::None && !lake)
-            || b.natural_wonder(p).is_some()
-            || (s.no_river && b.has_any_river(p))
-            || (if lake {
-                !s.lake
-            } else {
-                self.terrain(p) & s.valid.0 == 0
-            })
-        {
-            return false;
+        if (!lake && b.feature(p) != Feature::None) || b.natural_wonder(p).is_some() {
+            return Self::default();
         }
-        let g = b.geometry();
-        let mut coast = false;
-        let mut land = false;
-        let mut feature = false;
-        let mut matching = s.adjacent_terrain.0 == 0;
-        for q in g
+        let mut f = Self {
+            terrain: Self::terrain(b, bases, p),
+            lake,
+            river: b.has_any_river(p),
+            ..Self::default()
+        };
+        for q in b
+            .geometry()
             .neighbors_raw(p)
             .into_iter()
             .filter_map(PlotId::into_option)
         {
-            if (s.no_river && b.has_any_river(q))
-                || (s.clear_neighbors && !matches!(b.feature(q), Feature::None | Feature::Lake))
-                || (s.lake && b.feature(q) == Feature::Lake)
-                || self.terrain(q) & s.excluded.0 != 0
-            {
+            f.adjacent |= Self::terrain(b, bases, q);
+            f.features |= 1 << b.feature(q) as u8;
+            f.river |= b.has_any_river(q);
+            f.coast |= b.is_navigable_water(q) && b.feature(q) != Feature::Lake;
+            f.passable |= b.terrain(q).is_passable_land();
+            f.land |= !b.terrain(q).is_water();
+        }
+        f.coast &= !b.terrain(p).is_water();
+        f
+    }
+
+    #[inline]
+    fn matches(self, s: &Landmark) -> bool {
+        const LAKE: u16 = 1 << Feature::Lake as u8;
+        const CLEAR: u16 = LAKE | (1 << Feature::None as u8);
+        if self.lake {
+            if !s.lake {
                 return false;
             }
-            coast |= b.is_navigable_water(q) && b.feature(q) != Feature::Lake;
-            land |= b.terrain(q).is_passable_land();
-            matching |= self.terrain(q) & s.adjacent_terrain.0 != 0;
-            feature |= Some(b.feature(q)) == s.adjacent_feature;
-        }
-        coast &= !b.terrain(p).is_water();
-        if !matching
-            || (s.adjacent_land && !land)
-            || (s.adjacent_feature.is_some() && !feature)
-            || matches!(
-                (s.coast, coast),
-                (CoastRule::Inland, true) | (CoastRule::Coastal, false)
-            )
-        {
+        } else if self.terrain & s.valid.0 == 0 {
             return false;
         }
+        !(s.no_river && self.river
+            || s.clear_neighbors && self.features & !CLEAR != 0
+            || s.lake && self.features & LAKE != 0
+            || self.adjacent & s.excluded.0 != 0
+            || s.adjacent_terrain.0 != 0 && self.adjacent & s.adjacent_terrain.0 == 0
+            || s.adjacent_land && !self.passable
+            || s.adjacent_feature
+                .is_some_and(|f| self.features & (1 << f as u8) == 0)
+            || matches!(
+                (s.coast, self.coast),
+                (CoastRule::Inland, true) | (CoastRule::Coastal, false)
+            ))
+    }
+}
+
+/// AVOID_FEATURE_MAX_MULTIPLIER 0.004 is one Q8 step. Expand the ice
+/// exclusion by hex rings on the wrapped geometry, visiting each cell once.
+pub(super) fn ice_exclusion(b: &Board) -> Vec<bool> {
+    let mut near = vec![false; b.plot_count()];
+    let mut queue = Vec::with_capacity(near.len());
+    for (i, flag) in near.iter_mut().enumerate() {
+        let p = PlotId::from_index(i);
+        if b.feature(p) == Feature::Ice {
+            *flag = true;
+            queue.push(p);
+        }
+    }
+    let mut start = 0;
+    for _ in 0..(b.plot_count() / 256).min(24) {
+        let end = queue.len();
+        if start == end {
+            break;
+        }
+        for i in start..end {
+            for q in b.geometry().neighbors_raw(queue[i]) {
+                if q.is_some() && !near[q.index()] {
+                    near[q.index()] = true;
+                    queue.push(q);
+                }
+            }
+        }
+        start = end;
+    }
+    near
+}
+
+impl Sites<'_> {
+    #[inline]
+    fn valid(&self, p: PlotId, s: &Landmark) -> bool {
+        let f = self.cache.map_or_else(
+            || Facts::read(self.board, self.bases, p),
+            |facts| facts[p.index()],
+        );
+        if !f.matches(s) || (s.avoid_ice && self.ice[p.index()]) {
+            return false;
+        }
+        let g = self.board.geometry();
         if let Some((low, high)) = s.land_distance {
-            let nearest = g
-                .in_radius(p, u32::from(high))
-                .filter_map(|(q, d)| (!b.terrain(q).is_water()).then_some(d))
-                .min();
+            let nearest = if !self.board.terrain(p).is_water() {
+                Some(0)
+            } else if f.land && high > 0 {
+                Some(1)
+            } else if high <= 1 {
+                None
+            } else {
+                g.in_radius(p, u32::from(high))
+                    .filter_map(|(q, d)| (!self.board.terrain(q).is_water()).then_some(d))
+                    .min()
+            };
             if nearest.is_none_or(|d| d < u32::from(low)) {
                 return false;
             }
-        }
-        // AVOID_FEATURE_MAX_MULTIPLIER 0.004 is one Q8 step.
-        if s.avoid_ice
-            && self
-                .ice
-                .iter()
-                .any(|&q| g.distance(p, q) <= (b.plot_count() as u32 / 256).min(24))
-        {
-            return false;
         }
         !self.placed.iter().any(|&q| g.distance(p, q) <= 8)
     }

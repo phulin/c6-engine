@@ -22,9 +22,9 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
         },
         |size| usize::from(super::MapSettings::stock(size).natural_wonders),
     );
-    let ice: Vec<_> = (0..n)
-        .map(PlotId::from_index)
-        .filter(|&p| b.feature(p) == Feature::Ice)
+    let ice = footprint::ice_exclusion(b);
+    let cache: Vec<_> = (0..n)
+        .map(|i| footprint::Facts::read(b, bases, PlotId::from_index(i)))
         .collect();
     let mut placed = Vec::new();
     let sites = Sites {
@@ -32,6 +32,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
         bases,
         placed: &placed,
         ice: &ice,
+        cache: Some(&cache),
     };
     let mut choices = Vec::new();
     for (i, def) in r.natural_wonders.iter().enumerate() {
@@ -76,6 +77,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
             bases,
             placed: &placed,
             ice: &ice,
+            cache: None,
         };
         let Some(tiles) = sites.footprint(p, site) else {
             continue;
