@@ -263,3 +263,68 @@ fn huey_yields_apply_empire_wide_and_move_on_capture_while_the_city_keeps_amenit
     assert_eq!(yields(sim.state(), 3, A), sea);
     assert_eq!(sim.state().cities().get(city).unwrap().wonder_amenities, 1);
 }
+
+fn local_percent(s: &GameState, city: CityId) -> c6_core::Yields {
+    c6_sim::modifiers::sum_yields(
+        stock_rules().0,
+        s,
+        TargetKind::City,
+        Channel::LocalYieldPercent,
+        &EvalContext::for_city(A, city),
+    )
+}
+
+#[test]
+fn amundsen_scott_counts_owned_snow_in_three_rings_for_each_city_including_hills_and_center() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let host = found(w, A, 2);
+        let inland = found(w, A, 10);
+        let other = found(w, A, 15);
+        found(w, B, 21);
+        build(w, host, "amundsen_scott_research_station", 3);
+        let bonuses = |s: &GameState, id| {
+            let y = local_percent(s, id);
+            (y.production, y.science)
+        };
+        assert_eq!(bonuses(w.state(), host), (10, 20));
+        for x in [9, 10, 11, 13, 14] {
+            w.set_terrain(plot(x), Terrain::Snow, x == 11);
+        }
+        assert_eq!(bonuses(w.state(), inland), (10, 20));
+        // XP2's count starts at one. The fourth owned snow tile, on ring
+        // three and assigned to the neighboring city, meets the threshold.
+        w.claim_plot_for_city(other, plot(13));
+        assert_eq!(bonuses(w.state(), inland), (20, 40));
+        assert_eq!(bonuses(w.state(), other), (10, 20));
+        w.set_terrain(plot(10), Terrain::Tundra, false);
+        assert_eq!(bonuses(w.state(), inland), (10, 20));
+    });
+}
+
+#[test]
+fn casa_requires_established_governors_and_uses_the_home_continent() {
+    use c6_rules::GovernorKind as G;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_continent(plot(2), 1);
+        w.set_continent(plot(9), 2);
+        let capital = found(w, A, 2);
+        let away = found(w, A, 9);
+        found(w, B, 17);
+        build(w, capital, "casa_de_contratacion", 3);
+        assert_eq!(w.state().players().get(A).unwrap().governor_titles, 3);
+        let bonuses = |s: &GameState, id| {
+            let y = local_percent(s, id);
+            (y.production, y.gold, y.faith)
+        };
+        w.assign_governor(A, G::Victor, away);
+        w.assign_governor(A, G::Magnus, capital);
+        assert_eq!(bonuses(w.state(), away), (0, 0, 0));
+        for _ in 0..5 {
+            w.advance_governors(A);
+        }
+        assert_eq!(bonuses(w.state(), away), (15, 15, 15));
+        assert_eq!(bonuses(w.state(), capital), (0, 0, 0));
+        w.unassign_governor(A, away);
+        assert_eq!(bonuses(w.state(), away), (0, 0, 0));
+    });
+}

@@ -219,7 +219,20 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             }
             "sydney_opera_house" => vec![gp(G::Musician, 3)],
             "kotoku_in" => vec![pct(here(), 0, 0, 0, 20)],
-            "casa_de_contratacion" => vec![gp(G::Merchant, 3)],
+            "casa_de_contratacion" => vec![
+                gp(G::Merchant, 3),
+                effect(
+                    City,
+                    LocalYieldPercent,
+                    All(vec![ForeignContinentCity, EstablishedTitles(1)]),
+                    AddYields(Y {
+                        production: 15,
+                        gold: 15,
+                        faith: 15,
+                        ..Y::ZERO
+                    }),
+                ),
+            ],
             "st_basils_cathedral" => vec![
                 plot(Terrain(T::Tundra), Y::whole(1, 1, 0, 0, 1, 0)),
                 effect(City, ReligiousTourismPercent, here(), AddPercent(100)),
@@ -227,7 +240,11 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "taj_mahal" => vec![player(MomentScore, 1)],
             "statue_liberty" => vec![effect(City, LoyaltyFloor, NearWonder(w.kind, 6), Add(100))],
             "amundsen_scott_research_station" => {
-                vec![gp(G::Scientist, 5), pct(Always, 10, 20, 0, 0)]
+                vec![
+                    gp(G::Scientist, 5),
+                    pct(Always, 10, 20, 0, 0),
+                    pct(CityTerrainCount(T::Snow, 5), 10, 20, 0, 0),
+                ]
             }
             "machu_picchu" => vec![
                 effect(

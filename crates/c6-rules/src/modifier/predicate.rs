@@ -14,6 +14,8 @@ pub enum Predicate {
     CulturalAllianceRoute,
     SharedResearch,
     HomeContinent,
+    ForeignContinentCity,
+    CityTerrainCount(Terrain, u8),
     FoundedCoastalHomeContinent,
     FoundedByAnotherPlayer,
     IncomingTradeBonus(u8),

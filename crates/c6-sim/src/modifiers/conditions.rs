@@ -172,6 +172,31 @@ pub(super) fn predicate_matches(
                         }) == Some(state.board().continent(c.plot))
                     })
             }),
+        Predicate::ForeignContinentCity => ctx
+            .city
+            .and_then(|city| state.cities().get(city))
+            .is_some_and(|c| {
+                state.players().get(c.owner).is_some_and(|p| {
+                    state.cities().get(p.capital).is_some()
+                        && p.home_continent
+                            .is_some_and(|home| home != state.board().continent(c.plot))
+                })
+            }),
+        Predicate::CityTerrainCount(t, amount) => ctx
+            .city
+            .and_then(|city| state.cities().get(city))
+            .is_some_and(|c| {
+                // XP2 starts the count at one, then visits the center and three
+                // rings. Other cities' tiles qualify when they have the same owner.
+                let b = state.board();
+                let needed = usize::from(amount.saturating_sub(1));
+                b.geometry()
+                    .neighborhood(c.plot, 3)
+                    .filter(|&p| b.owner(p) == Some(c.owner) && b.terrain(p) == *t)
+                    .take(needed)
+                    .count()
+                    == needed
+            }),
         Predicate::HomeContinent => state
             .players()
             .get(ctx.player)
