@@ -4,6 +4,7 @@
 
 pub(crate) mod barbarians;
 mod landscape;
+mod regions;
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
@@ -197,6 +198,9 @@ pub fn generate_with_leaders(
         world.set_terrain(p, Terrain::Coast, false);
     }
 
+    let preliminary = cfg
+        .barbarians
+        .then(|| regions::preliminary(world.state().board()));
     landscape::lakes(&mut world);
 
     // 2. Trace short river segments from distinct land sources.
@@ -219,6 +223,9 @@ pub fn generate_with_leaders(
         }
     }
     landscape::features(rules, &mut world);
+    if let Some(cuts) = preliminary {
+        regions::assign(&mut world, cuts);
+    }
     world.recompute_fresh_water();
 
     // 3. Scatter resources deterministically.

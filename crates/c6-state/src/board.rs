@@ -77,6 +77,10 @@ pub struct Board {
     pub(crate) river_mask: Vec<u8>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a cliff lies along that hex edge.
     pub(crate) cliff_mask: Vec<u8>,
+    /// One-based camp region at map creation. Zero excludes small areas
+    /// and obstacles. Scenario boards may defer analysis until activation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) camp_regions: Vec<u16>,
     pub(crate) continent: Vec<u8>,
     pub(crate) fresh_water: BitSet,
     pub(crate) camps: BitSet,
@@ -89,6 +93,7 @@ impl Board {
         let n = geometry.plot_count();
         Self {
             geometry,
+            camp_regions: Vec::new(),
             terrain: vec![default_terrain; n],
             hills: BitSet::new(n),
             feature: vec![Feature::None; n],
@@ -216,6 +221,11 @@ impl Board {
         self.geometry
             .direction_between(from, to)
             .is_some_and(|dir| self.has_cliff_edge(from, dir))
+    }
+
+    #[inline]
+    pub fn camp_regions(&self) -> &[u16] {
+        &self.camp_regions
     }
 
     #[inline]

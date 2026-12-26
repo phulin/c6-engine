@@ -30,6 +30,7 @@ pub enum Delta {
     PolicyRngAccessed,
     TradeRoutesChanged,
     CampsChanged,
+    RegionsChanged,
     GreatPersonThresholdChanged,
     FreshWaterChanged,
     TreasuryChanged {
@@ -180,6 +181,7 @@ impl DeltaLog {
             | Delta::GameplayRngAccessed
             | Delta::MapRngAccessed
             | Delta::PolicyRngAccessed
+            | Delta::RegionsChanged
             | Delta::CampsChanged => {}
             Delta::CityChanged { .. }
             | Delta::PlayerChanged { .. }

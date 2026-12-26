@@ -702,6 +702,12 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    pub fn set_camp_regions(&mut self, labels: Vec<u16>) {
+        assert_eq!(labels.len(), self.state.board.plot_count());
+        self.state.board.camp_regions = labels;
+        self.deltas.push(Delta::RegionsChanged);
+    }
+
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
         self.deltas.push(Delta::PlotChanged { plot });

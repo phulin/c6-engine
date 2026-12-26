@@ -1,0 +1,332 @@
+//! Passable land regions used by the barbarian camp lottery. Area size
+//! follows map wrapping, while region expansion stops at the map seam.
+mod circles;
+mod cuts;
+mod mesh;
+
+use c6_core::{EntityId, HexGeometry, PlotId};
+use c6_state::{Board, WorldMut};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+impl std::ops::Sub for Point {
+    type Output = Self;
+    fn sub(self, p: Self) -> Self {
+        Self {
+            x: self.x - p.x,
+            y: self.y - p.y,
+        }
+    }
+}
+impl Point {
+    fn at(g: &HexGeometry, p: PlotId) -> Self {
+        let c = g.coord(p);
+        Self {
+            x: i32::from(c.x) - i32::from(c.y) / 2,
+            y: i32::from(c.y),
+        }
+    }
+    fn plot(self, g: &HexGeometry, wrap: bool) -> Option<PlotId> {
+        if !(0..i32::from(g.height())).contains(&self.y) {
+            return None;
+        }
+        let mut x = self.x + self.y / 2;
+        let width = i32::from(g.width());
+        if wrap && g.wrap_x() {
+            x = x.rem_euclid(width);
+        }
+        if !(0..width).contains(&x) {
+            return None;
+        }
+        g.plot_at(x as u16, self.y as u16)
+    }
+    fn project(self) -> i32 {
+        self.x * 2 + self.y
+    }
+    fn dot(self, b: Self) -> f32 {
+        (3 * self.project() * b.project() + 9 * self.y * b.y) as f32 * 0.25
+    }
+    fn norm(self) -> i32 {
+        self.dot(self) as i32
+    }
+    fn cross(self, b: Self) -> i64 {
+        i64::from(self.x) * i64::from(b.y) - i64::from(self.y) * i64::from(b.x)
+    }
+    fn distance(self) -> i32 {
+        self.x.abs().max(self.y.abs()).max((self.x + self.y).abs())
+    }
+    fn scaled(self) -> Self {
+        Self {
+            x: self.x * 256,
+            y: self.y * 256,
+        }
+    }
+}
+
+// A shared endpoint alone does not constitute a crossing.
+fn interior(p: Point, a: Point, b: Point) -> bool {
+    p != a
+        && p != b
+        && (a.x.min(b.x)..=a.x.max(b.x)).contains(&p.x)
+        && (a.y.min(b.y)..=a.y.max(b.y)).contains(&p.y)
+}
+
+fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let u = (b - a).cross(c - a);
+    let v = (b - a).cross(d - a);
+    let w = (d - c).cross(a - c);
+    let z = (d - c).cross(b - c);
+    (u.signum() * v.signum() < 0 && w.signum() * z.signum() < 0)
+        || (u == 0 && interior(c, a, b))
+        || (v == 0 && interior(d, a, b))
+        || (w == 0 && interior(a, c, d))
+        || (z == 0 && interior(b, c, d))
+}
+
+pub(super) struct Cut {
+    a: Point,
+    b: Point,
+    cells: Vec<Point>,
+}
+
+impl Cut {
+    fn new(mut a: Point, mut b: Point) -> Self {
+        if a > b {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let delta = b - a;
+        let n = delta.distance();
+        let (dx, dy) = (delta.x as f32 / n as f32, delta.y as f32 / n as f32);
+        let (mut x, mut y) = (a.x as f32, a.y as f32);
+        let mut cells = Vec::new();
+        for _ in 0..n {
+            x += dx;
+            y += dy;
+            let values = [x, y, -x - y];
+            let mut r = values.map(f32::round);
+            let sum = r[0] + r[1] + r[2];
+            if sum != 0. {
+                let errors = std::array::from_fn::<_, 3, _>(|k| (values[k] - r[k]) * sum.signum());
+                let k = if errors[0] <= errors[1] && errors[0] <= errors[2] {
+                    0
+                } else if errors[1] <= errors[2] {
+                    1
+                } else {
+                    2
+                };
+                r[k] -= sum;
+            }
+            let cell = Point {
+                x: r[0] as i32,
+                y: r[1] as i32,
+            };
+            if cell != a && cell != b && cells.last() != Some(&cell) {
+                cells.push(cell);
+            }
+        }
+        Self { a, b, cells }
+    }
+}
+
+fn allowed(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> bool {
+    for cut in lines {
+        let both = match (
+            src && cut.cells.contains(&from),
+            dst && cut.cells.contains(&to),
+        ) {
+            (false, false) => continue,
+            (true, true) => true,
+            _ => false,
+        };
+        if intersects(cut.a, cut.b, from, to) {
+            let on_line = |p: Point| (cut.b - cut.a).cross(p - cut.a) == 0;
+            // A plot exactly on the cut belongs to the first region
+            // entering it. It cannot then seed the far side.
+            return on_line(to) && both == on_line(from);
+        }
+        if both {
+            return true;
+        }
+    }
+    true
+}
+
+struct Analysis {
+    land: Vec<bool>,
+    area: Vec<usize>,
+    sizes: Vec<usize>,
+    near: Vec<bool>,
+    cuts: Vec<Cut>,
+}
+
+pub(super) fn preliminary(b: &Board) -> Vec<Cut> {
+    analyze(b).cuts
+}
+
+fn analyze(b: &Board) -> Analysis {
+    let g = b.geometry();
+    let land: Vec<_> = (0..b.plot_count())
+        .map(|i| b.is_passable_land(PlotId::from_index(i)))
+        .collect();
+    let mut area = vec![usize::MAX; land.len()];
+    let mut queue = Vec::new();
+    let mut sizes = Vec::new();
+    let mut points = Vec::new();
+    for i in 0..land.len() {
+        let start = PlotId::from_index(i);
+        if !land[i] {
+            points.push(Point::at(g, start));
+            continue;
+        }
+        if area[i] != usize::MAX {
+            continue;
+        }
+        area[i] = sizes.len();
+        queue.clear();
+        queue.push(start);
+        let mut head = 0;
+        while head < queue.len() {
+            for p in g.neighbors_raw(queue[head]) {
+                if p.is_some() && land[p.index()] && area[p.index()] == usize::MAX {
+                    area[p.index()] = sizes.len();
+                    queue.push(p);
+                }
+            }
+            head += 1;
+        }
+        sizes.push(queue.len());
+    }
+    let faces = mesh::triangulate(points);
+    let mut cuts = cuts::locate(b, &faces);
+    let mut near = vec![false; land.len()];
+    for line in &cuts {
+        for &p in &line.cells {
+            if let Some(id) = p.plot(g, false) {
+                near[id.index()] = true;
+            }
+        }
+    }
+    cuts.retain(|line| {
+        let mut first = None;
+        for &c in &line.cells {
+            let Some(p) = c.plot(g, false) else {
+                return false;
+            };
+            let id = area[p.index()];
+            if first.is_some_and(|v| v != id) {
+                return false;
+            }
+            first = Some(id);
+        }
+        first.is_some_and(|v| v != usize::MAX)
+    });
+    Analysis {
+        land,
+        area,
+        sizes,
+        near,
+        cuts,
+    }
+}
+
+/// Both XP2 map scripts analyze the base terrain, then analyze again
+/// after lakes. Lines accumulate, but only the current pass flags plots.
+pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>) {
+    let labels = partition(world.state().board(), earlier);
+    world.set_camp_regions(labels);
+}
+
+pub(super) fn partition(b: &Board, mut earlier: Vec<Cut>) -> Vec<u16> {
+    let g = b.geometry();
+    let Analysis {
+        land,
+        area,
+        sizes,
+        near,
+        cuts,
+    } = analyze(b);
+    earlier.extend(cuts);
+    let mut queue = Vec::new();
+    let mut labels = vec![0; land.len()];
+    let mut count = 0;
+    for i in 0..land.len() {
+        if !land[i] || labels[i] != 0 || sizes[area[i]] <= 10 {
+            continue;
+        }
+        count += 1;
+        labels[i] = count;
+        queue.clear();
+        queue.push(PlotId::from_index(i));
+        let mut head = 0;
+        while head < queue.len() {
+            let from = queue[head];
+            head += 1;
+            for p in g.neighbors_raw(from) {
+                if p.is_none() || !land[p.index()] || labels[p.index()] != 0 {
+                    continue;
+                }
+                let a = Point::at(g, from);
+                let b = Point::at(g, p);
+                if (a - b).distance() != 1 {
+                    continue;
+                }
+                if (near[p.index()] || near[from.index()])
+                    && !allowed(&earlier, a, b, near[from.index()], near[p.index()])
+                {
+                    continue;
+                }
+                labels[p.index()] = count;
+                queue.push(p);
+            }
+        }
+    }
+    labels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_rules::Terrain;
+    use c6_state::{DeltaLog, GameState};
+
+    #[test]
+    fn small_area_cutoff_uses_wrapped_area_but_regions_do_not_cross_the_seam() {
+        let mut s = GameState::new(0, 1, 5, Board::new(10, 6, true, Terrain::Ocean), 0);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for i in 0..5 {
+            for p in [i * 10, i * 10 + 9] {
+                w.set_terrain(PlotId::new(p), Terrain::Grassland, false);
+            }
+        }
+        assert!(partition(w.state().board(), vec![]).iter().all(|&r| r == 0));
+        w.set_terrain(PlotId::new(50), Terrain::Grassland, false);
+        let regions = partition(w.state().board(), vec![]);
+        assert_eq!(regions.iter().filter(|&&id| id != 0).count(), 11);
+        assert_ne!(regions[0], regions[9]);
+    }
+
+    #[test]
+    fn cocircular_faces_keep_separate_nodes_and_stable_diagonals() {
+        let p = |x, y| Point { x, y };
+        let vertices = vec![p(0, 4), p(4, 0), p(8, 0), p(8, 4), p(4, 8), p(0, 8)];
+        let faces = mesh::triangulate(vertices);
+        assert_eq!(faces.len(), 4);
+        for f in faces {
+            assert_eq!(circles::circle(f, false), Some((p(1024, 1024), 1773)));
+        }
+    }
+
+    #[test]
+    fn cut_tiles_enter_from_one_side_but_cannot_seed_the_other() {
+        let p = |x, y| Point { x, y };
+        let cuts = [Cut::new(p(0, 2), p(4, 2))];
+        assert!(allowed(&cuts, p(2, 1), p(2, 2), false, true));
+        assert!(!allowed(&cuts, p(2, 2), p(2, 3), true, false));
+        assert!(allowed(&cuts, p(2, 2), p(3, 2), true, true));
+    }
+}
