@@ -219,6 +219,21 @@ pub(crate) fn can_mobilize(
     };
     p.kind == PlayerKind::FreeCities
         && raid.members.is_none()
+        && p.cities
+            .iter()
+            .filter_map(|&id| {
+                s.cities()
+                    .get(id)?
+                    .identity
+                    .independent
+                    .as_ref()?
+                    .retaliation
+                    .as_ref()?
+                    .members
+                    .as_ref()
+            })
+            .count()
+            < 10
         && s.is_at_war(actor, raid.attacker)
         && s.cities()
             .get(raid.city)

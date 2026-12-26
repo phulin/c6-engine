@@ -2,6 +2,7 @@
 //! the live view between orders, including after a unit changes position.
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
+mod field;
 pub(super) use attacks::defensive_strike;
 mod expedition;
 mod exploration;
@@ -31,6 +32,8 @@ pub struct Activation {
     #[serde(default)]
     transits: Vec<(usize, Vec<PlotId>)>,
     done: Vec<UnitId>,
+    #[serde(default)]
+    sheltered: Vec<PlotId>,
     #[serde(default)]
     workers: Vec<workers::Contract>,
     #[serde(default)]
@@ -63,6 +66,7 @@ impl Activation {
         self.key = Some(key);
         self.replan();
         self.done.clear();
+        self.sheltered.clear();
         self.exploration.reset();
         self.coastal_follow_up = None;
         self.rampage_complete = false;
@@ -80,6 +84,7 @@ pub(super) struct Targets {
     enemies: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
     orders: Vec<usize>,
+    influence: Vec<u16>,
 }
 
 impl Targets {
@@ -249,7 +254,7 @@ impl NpcAiState {
         v: &PlayerView<'_>,
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
-        targets: &Targets,
+        targets: &mut Targets,
     ) -> Option<Command> {
         self.activation.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
@@ -257,7 +262,7 @@ impl NpcAiState {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
-        let mut danger = None;
+        q.observed_influence_into(&mut targets.influence);
         let mut reserved = Vec::new();
         self.plan_expeditions(v, &mut q, &mut reserved);
         for (id, u) in v.owned_units() {
@@ -292,72 +297,14 @@ impl NpcAiState {
             if def.is_combat() && home == Some(u.plot) {
                 continue;
             }
-            let hostile = targets
-                .enemies
-                .iter()
-                .filter(|e| home.is_none_or(|h| v.distance(h, e.plot) <= 4))
-                .min_by_key(|e| {
-                    (
-                        matches!(order,Some(Relief{threat,..}) if e.plot!=*threat),
-                        v.distance(home.unwrap_or(u.plot), e.plot),
-                        e.hp,
-                    )
-                });
-            if def.is_combat()
-                && let Some(h) = home
-            {
-                if hostile.is_none()
-                    && v.distance(h, u.plot) <= 2
-                    && (reserved.contains(&h)
-                        || v.owned_units().any(|(_, other)| {
-                            other.plot == h && v.rules().unit(other.kind).is_combat()
-                        }))
-                {
-                    continue;
-                }
-            }
-            // A healthy unassigned fighter without a target has no
-            // movement objective.
-            if u.hp >= 40 && !def.flags.can_improve && order.is_none() && hostile.is_none() {
-                continue;
-            }
-            let risk = danger.get_or_insert_with(|| {
-                q.take_movement_danger_for(|unit| {
-                    let def = v.rules().unit(unit.kind);
-                    if def.domain == Domain::Air
-                        || (!def.is_combat() && !def.flags.can_improve)
-                        || !self.activation.available(unit.id)
-                    {
-                        return false;
-                    }
-                    match targets
-                        .orders
-                        .get(unit.id.index())
-                        .and_then(|&i| self.operations.get(i))
-                    {
-                        Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. }) => false,
-                        Some(
-                            DefendHome { home_plot, .. }
-                            | Garrison { home_plot, .. }
-                            | Relief { home_plot, .. },
-                        ) => !def.is_combat() || *home_plot != unit.plot,
-                        None => {
-                            unit.hp < 40 || def.flags.can_improve || !targets.enemies.is_empty()
-                        }
-                    }
-                })
-            });
-            let safe = |p: PlotId| risk[p.index()] == 0;
-            let free = |p: &PlotId| !reserved.contains(p);
-            let mut goal = None;
-            if def.flags.can_improve {
-                goal = q
-                    .reach(id, 1)
+            let risk = &targets.influence;
+            let goal = if def.flags.can_improve {
+                q.reach(id, 1)
                     .iter()
                     .map(|a| a.plot)
-                    .filter(free)
+                    .filter(|p| !reserved.contains(p))
                     .filter(|&p| {
-                        safe(p)
+                        risk[p.index()] == 0
                             && v.remembered_plot(p).is_some_and(|m| {
                                 m.owner() == Some(v.actor())
                                     && m.improvement.is_none()
@@ -370,44 +317,54 @@ impl NpcAiState {
                             v.remembered_plot(p).unwrap().resource.is_some(),
                             rng.below(256),
                         )
-                    });
-            } else if u.hp < 40 {
-                if !safe(u.plot) {
-                    goal = q
-                        .reach(id, 1)
-                        .iter()
-                        .map(|a| a.plot)
-                        .filter(free)
-                        .min_by_key(|&p| (risk[p.index()], home.map(|h| v.distance(p, h))))
-                        .filter(|p| risk[p.index()] < risk[u.plot.index()]);
-                }
-            } else {
-                let target = hostile.map(|e| e.plot);
-                if goal.is_none()
-                    && let Some(t) = target.or(home)
+                    })
+            } else if v.player().kind == c6_state::PlayerKind::CityState
+                && u.hp < Unit::MAX_HP
+                && !u.embarked
+                && risk[u.plot.index()] == 0
+            {
+                if def.domain != Domain::Sea
+                    || v.remembered_plot(u.plot)
+                        .is_some_and(|m| m.owner() == Some(v.actor()))
                 {
-                    goal = q
-                        .reach(id, 1)
-                        .iter()
-                        .map(|a| a.plot)
-                        .filter(free)
-                        .filter(|&p| {
-                            home.is_none_or(|h| {
-                                v.distance(p, h) <= 4 || v.distance(p, h) < v.distance(u.plot, h)
-                            })
-                        })
-                        .filter(|&p| v.distance(p, t) < v.distance(u.plot, t))
-                        .min_by_key(|&p| (v.distance(p, t), risk[p.index()]));
-                    if goal.is_none() && v.distance(u.plot, t) > 2 {
-                        goal = approach(&mut self.activation.routes, v, &mut q, u, t, &reserved);
-                    }
+                    continue;
                 }
-            }
+                v.owned_cities()
+                    .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
+                    .and_then(|(_, c)| q.route(id, c.plot))
+                    .and_then(|path| {
+                        path.iter()
+                            .rev()
+                            .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+                    })
+                    .map(|a| a.plot)
+            } else if let Some(Relief { threat, .. }) = order {
+                approach(
+                    &mut self.activation.routes,
+                    v,
+                    &mut q,
+                    u,
+                    *threat,
+                    &reserved,
+                )
+            } else if let Some(Garrison { home_plot, .. }) = order {
+                approach(
+                    &mut self.activation.routes,
+                    v,
+                    &mut q,
+                    u,
+                    *home_plot,
+                    &reserved,
+                )
+            } else {
+                field::chase(v, &mut q, u, targets, &reserved)
+                    .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))
+            };
             if let Some(to) = goal {
                 self.queue_path(v, &mut q, u, to, &mut reserved);
             }
         }
-        *scratch = q.into_scratch(danger);
+        *scratch = q.into_scratch(None);
         self.finish_batch();
         None
     }

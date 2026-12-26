@@ -393,6 +393,14 @@ impl Simulator {
     }
 
     fn settle_deactivation_healing(&mut self, actor: PlayerId) {
+        if self
+            .state
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+        {
+            return;
+        }
         let units: Vec<UnitId> = self
             .state
             .players()

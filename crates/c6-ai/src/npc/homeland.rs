@@ -224,6 +224,20 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
         })
         .collect();
     if v.player().kind == PlayerKind::FreeCities {
+        // FreeCitiesOperationLimits caps simultaneous CITY_ASSAULT operations.
+        let mut openings = 10usize.saturating_sub(
+            v.owned_cities()
+                .filter_map(|(_, c)| {
+                    c.identity
+                        .independent
+                        .as_ref()?
+                        .retaliation
+                        .as_ref()?
+                        .members
+                        .as_ref()
+                })
+                .count(),
+        );
         for (_, home) in v.owned_cities() {
             let Some(f) = home.identity.independent.as_deref() else {
                 continue;
@@ -238,6 +252,12 @@ pub(super) fn plan(v: &PlayerView<'_>, ops: &mut Vec<NpcOperation>, memory: &mut
                 .collect::<Vec<_>>();
             if units.is_empty() || raid.members.is_none() && units.len() < 2 {
                 continue;
+            }
+            if raid.members.is_none() {
+                if openings == 0 {
+                    continue;
+                }
+                openings -= 1;
             }
             troops.retain(|u| !units.contains(&u.id));
             ops.push(FreeCityAssault {

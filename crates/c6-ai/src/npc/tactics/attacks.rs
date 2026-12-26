@@ -72,13 +72,21 @@ fn strike_target(
 enum Priority {
     Assault,
     High,
+    MinorSafety,
     BarbarianCapture,
     Medium,
+    Safety,
     Capture,
     Promotion,
+    Formation,
     Low,
     Siege,
     Improve,
+}
+
+pub(super) fn low_priority(v: &PlayerView<'_>, targets: &Targets, id: UnitId) -> bool {
+    v.visible_threat(id)
+        .is_some_and(|t| priority(v, targets, t) == Priority::Low)
 }
 
 fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority {
@@ -179,7 +187,7 @@ fn evaluate(
         barbarian = t.barbarian;
         let priority = priority(v, targets, t);
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
-            if !melee {
+            if !melee || v.player().kind == PlayerKind::FreeCities {
                 return None;
             }
             damage = 150;
@@ -317,6 +325,10 @@ impl NpcAiState {
         {
             return Some(cmd);
         }
+        let minor = v.player().kind == PlayerKind::CityState;
+        if minor && let Some(cmd) = self.support(v, q) {
+            return Some(cmd);
+        }
         let mut shots = Vec::new();
         let mut alternative = None;
         let mut tier = Priority::Improve;
@@ -357,9 +369,9 @@ impl NpcAiState {
             {
                 continue;
             }
-            if v.player().kind != PlayerKind::Barbarian
+            if minor
                 && tier > Priority::Promotion
-                && let Some(promotion) = v.iter_legal_promotions(id).next()
+                && let Some(promotion) = self.promotion(v, u)
             {
                 tier = Priority::Promotion;
                 alternative = Some((
@@ -371,6 +383,13 @@ impl NpcAiState {
                 ));
             }
 
+            if minor
+                && tier > Priority::Formation
+                && let Some(cmd) = field::merge(v, u)
+            {
+                tier = Priority::Formation;
+                alternative = Some((id, cmd));
+            }
             // XP2 plans turn-one movement only for sources that have not
             // moved. Scouts, home garrisons and aircraft never reposition here.
             if !self.activation.planned
@@ -394,6 +413,17 @@ impl NpcAiState {
                     }
                 }
             }
+        }
+        let safety = if minor {
+            Priority::MinorSafety
+        } else {
+            Priority::Safety
+        };
+        if !self.activation.planned
+            && tier > safety
+            && let Some(cmd) = self.shelter(v, targets, q)
+        {
+            return Some(cmd);
         }
         self.activation.volley.plan(v, shots, tier);
         if let Some(cmd) =

@@ -325,14 +325,14 @@ impl Simulator {
                 world.edit_unit(unit, |u| {
                     u.standing_order = StandingOrder::Fortify;
                     u.movement = MovementPoints::ZERO;
-                    u.acted_this_turn = true;
+                    // Waiting preserves whether this unit already acted.
                 });
             }
             Plan::Skip(unit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
                     u.standing_order = StandingOrder::Skip;
-                    u.acted_this_turn = true;
+                    // Waiting preserves whether this unit already acted.
                 });
             }
         }
