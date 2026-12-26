@@ -221,6 +221,8 @@ pub enum Channel {
     FeatureAppeal,
     FreePowerPercent,
     GreenEnergyTourismPercent,
+    DeferredSpreadCharges,
+    HealingAura,
 }
 }
 
@@ -357,6 +359,7 @@ pub enum RuleFlag {
     IgnoreShores,
     OceanAccess,
     CultureBombConversion,
+    ConvertBarbarians,
 }
 }
 

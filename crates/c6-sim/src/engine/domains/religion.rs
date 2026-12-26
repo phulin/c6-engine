@@ -28,9 +28,13 @@ pub enum ReligionOrder {
     SpreadReligion {
         unit: UnitId,
     },
+    ConvertBarbarians {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
+    ConvertBarbarians(UnitId, Vec<UnitId>),
     LaunchInquisition(UnitId, u8),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),
     FoundPantheon(BeliefId),
@@ -111,6 +115,21 @@ impl Simulator {
                     follower_belief: *follower_belief,
                 })
             }
+            ReligionOrder::ConvertBarbarians { unit } => {
+                let targets = progression::religion::conversion::targets(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *unit,
+                );
+                if targets.is_empty() {
+                    return Err(CommandError::Rule(
+                        "barbarian conversion unavailable".into(),
+                    ));
+                }
+                Ok(Plan::ConvertBarbarians(*unit, targets))
+            }
             ReligionOrder::SpreadReligion { unit } => {
                 let (city, religion) = progression::religion::can_spread_religion(
                     &self.rules,
@@ -130,6 +149,16 @@ impl Simulator {
 
     pub(in crate::engine) fn apply_religion(&mut self, actor: PlayerId, plan: Plan) {
         match plan {
+            Plan::ConvertBarbarians(unit, targets) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::conversion::apply(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    unit,
+                    targets,
+                );
+            }
             Plan::LaunchInquisition(apostle, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(mut p) = world.player_mut(actor) {

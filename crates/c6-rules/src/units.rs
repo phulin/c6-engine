@@ -276,6 +276,12 @@ pub(crate) fn install(r: &mut Ruleset) {
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
+        if matches!(unit.key.as_str(),"medic"|"supply_convoy") {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::HealingAura,
+                predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
+            });
+        }
         if unit.key=="aztec_eagle_warrior" {
             unit.capture_combat_as=Some(builder);
         }

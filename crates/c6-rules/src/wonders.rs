@@ -113,10 +113,16 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 crate::RuleFlag::ProphetSite,
                 here(),
             )],
-            "mont_st_michel" => vec![crate::ModifierDef::flag(
-                crate::RuleFlag::Martyr,
-                UnitType(ids.apostle),
-            )],
+            "mont_st_michel" => {
+                w.grants_promotion = Some(
+                    r.promotions
+                        .iter()
+                        .find(|p| p.key == "martyr")
+                        .unwrap()
+                        .kind,
+                );
+                vec![]
+            }
             "cristo_redentor" => vec![crate::ModifierDef::flag(
                 crate::RuleFlag::ProtectReligiousTourism,
                 Always,

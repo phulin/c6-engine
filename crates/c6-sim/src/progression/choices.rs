@@ -84,3 +84,48 @@ pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: Promoti
         }
     }
 }
+
+// GrantPromotion records selection frequency without consuming a choice,
+// changing level or clearing an already generated proposal.
+fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+    let Some(u) = w.state().units().get(id) else {
+        return;
+    };
+    if r.unit(u.kind).promotion_class != r.promotion(p).unit_class || u.has_promotion(p) {
+        return;
+    }
+    selected(w, u.owner, p);
+    w.edit_unit(id, |u| {
+        u.promotions.insert(p.index());
+    });
+}
+
+pub(crate) fn new_unit(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    let owner = w.state().units().get(id).unwrap().owner;
+    for wonder in &r.wonders {
+        if let Some(p) = wonder.grants_promotion
+            && w.state()
+                .wonder_city(wonder.kind)
+                .and_then(|city| w.state().cities().get(city))
+                .is_some_and(|c| c.owner == owner)
+        {
+            grant(r, w, id, p);
+        }
+    }
+}
+
+pub(crate) fn wonder_acquired(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: c6_core::CityId,
+    kind: c6_core::WonderKind,
+) {
+    let Some(p) = r.wonder(kind).grants_promotion else {
+        return;
+    };
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let units = w.state().players().get(owner).unwrap().units.clone();
+    for id in units {
+        grant(r, w, id, p);
+    }
+}

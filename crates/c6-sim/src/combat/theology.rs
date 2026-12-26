@@ -4,7 +4,12 @@ use c6_core::{CityId, EntityId, UnitId};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{GameState, Unit, WorldMut};
 
-pub(super) fn strength(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
+pub(super) fn strength(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &Unit,
+    defender_plot: c6_core::PlotId,
+) -> i32 {
     let base = rules.unit(unit.kind).religious_strength as i32;
     let local = match (unit.religion, state.city_at_plot(unit.plot)) {
         (Some(id), Some((city, _)))
@@ -18,6 +23,24 @@ pub(super) fn strength(rules: &CompiledRules, state: &GameState, unit: &Unit) ->
         (Some(id), Some((_, city))) if city.majority_religion() == Some(id) => 5,
         _ => 0,
     };
+    // Grand Inquisitor checks the owning city's majority on the defense
+    // plot for both sides of a theological battle.
+    let city_bonus = state
+        .board()
+        .city_owner(defender_plot)
+        .and_then(|id| {
+            let city = state.cities().get(id)?;
+            (city.majority_religion()? == unit.religion?).then(|| {
+                modifiers::sum_i32(
+                    rules,
+                    state,
+                    c6_rules::TargetKind::City,
+                    Channel::TheologicalStrength,
+                    &modifiers::EvalContext::for_city(city.owner, id),
+                )
+            })
+        })
+        .unwrap_or_default();
     let congress = if unit
         .religion
         .is_some_and(|id| state.congress().world_religion(id) == Some(true))
@@ -31,6 +54,7 @@ pub(super) fn strength(rules: &CompiledRules, state: &GameState, unit: &Unit) ->
         0
     };
     (base
+        + city_bonus
         + congress
         + local
         + health_penalty(unit.hp, Unit::MAX_HP)

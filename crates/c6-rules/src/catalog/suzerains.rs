@@ -6,6 +6,10 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     use Channel::*;
     use ModifierOp::*;
     use Predicate::*;
+    r.global_modifiers.push(ModifierDef::flag(
+        crate::RuleFlag::UnlimitedPromotionChoices,
+        All(vec![ReceivesCityStateBonus(Yerevan), UnitType(ids.apostle)]),
+    ));
     let mut city = |channel, predicate, op| {
         r.global_modifiers.push(ModifierDef {
             target: TargetKind::City,

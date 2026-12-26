@@ -3,6 +3,7 @@
 //! Religious Victory evaluation.
 
 pub mod benefits;
+pub mod conversion;
 mod pressure;
 pub use pressure::settle_pressure;
 

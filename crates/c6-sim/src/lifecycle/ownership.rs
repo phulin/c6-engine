@@ -151,6 +151,12 @@ fn transfer_with_identity(
     crate::combat::air::evacuate_city(rules, world, city);
     crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
     world.transfer_city(city, recipient);
+    for wonder in &rules.wonders {
+        if wonder.grants_promotion.is_some() && world.state().wonder_city(wonder.kind) == Some(city)
+        {
+            crate::progression::choices::wonder_acquired(rules, world, city, wonder.kind);
+        }
+    }
 
     world.edit_city(city, |c| {
         c.loyalty = loyalty;

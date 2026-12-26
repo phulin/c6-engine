@@ -1,8 +1,9 @@
 //! Temporary command of a city-state army. Track stable unit IDs so casualties
 //! stay dead, upgrades persist and newly trained defenders remain at home.
+use crate::movement::borders::hand_over;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, FormationClass, UnitClass};
-use c6_state::{GameState, PlayerKind, StandingOrder, WorldMut, diplomacy::Levy};
+use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::Levy};
 
 fn troops<'a>(
     rules: &'a CompiledRules,
@@ -62,19 +63,6 @@ pub fn cost(
         &crate::modifiers::EvalContext::for_player(actor),
     );
     (cost > 0).then_some(cost * i64::from(100 - discount.clamp(0, 100)) / 100)
-}
-
-fn hand_over(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId, recipient: PlayerId) {
-    world.transfer_unit(id, recipient);
-    if let Some(kind) = world.state().units().get(id).map(|u| u.kind) {
-        crate::progression::boosts::unit_created(rules, world, recipient, kind);
-    }
-    world.edit_unit(id, |u| {
-        u.standing_order = StandingOrder::None;
-        u.movement = c6_core::MovementPoints::ZERO;
-        u.fortified_turns = 0;
-    });
-    crate::movement::borders::changed_command(rules, world, id);
 }
 
 pub(crate) fn apply(

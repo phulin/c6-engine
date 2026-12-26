@@ -100,6 +100,7 @@ pub(super) fn finish(
     start(rules, w, city, kind, plot);
     resolve_site(rules, w, plot, true);
     w.complete_wonder(kind, city, plot);
+    crate::progression::choices::wonder_acquired(rules, w, city, kind);
 
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.

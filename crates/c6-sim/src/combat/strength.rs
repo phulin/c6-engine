@@ -233,7 +233,9 @@ pub(super) fn unit_strength_q8(
                     })
             });
         return 256
-            * (theology::strength(rules, state, unit) + intelligence + 10 * i32::from(alliance));
+            * (theology::strength(rules, state, unit, defender_plot)
+                + intelligence
+                + 10 * i32::from(alliance));
     }
 
     // 1. Base strength for this role.

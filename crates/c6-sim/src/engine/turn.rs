@@ -5,7 +5,7 @@ use crate::modifiers::EvalContext;
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, UnitId};
-use c6_rules::{Channel, Domain, TargetKind};
+use c6_rules::{Channel, TargetKind};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
 impl Simulator {
@@ -377,80 +377,7 @@ impl Simulator {
             {
                 continue;
             }
-            let owner_of_plot = self.state.board().owner(u.plot);
-            if owner_of_plot != Some(actor)
-                && modifiers::has_flag(
-                    &self.rules,
-                    &self.state,
-                    c6_rules::RuleFlag::NoForeignHealing,
-                    &EvalContext::for_player(actor),
-                )
-            {
-                continue;
-            }
-            let in_own_city = self
-                .state
-                .city_at_plot(u.plot)
-                .is_some_and(|(_, c)| c.owner == actor);
-            let heal: i16 = match def.domain {
-                Domain::Sea => {
-                    use crate::movement::borders::{Territory, territory};
-                    match territory(&self.state, actor, u.plot) {
-                        Territory::Friendly => 20,
-                        Territory::Neutral => modifiers::unit_bonus(
-                            &self.rules,
-                            &self.state,
-                            u,
-                            Channel::NeutralHealing,
-                        ) as i16,
-                        Territory::Enemy => modifiers::unit_bonus(
-                            &self.rules,
-                            &self.state,
-                            u,
-                            Channel::EnemyHealing,
-                        ) as i16,
-                    }
-                }
-                _ => {
-                    if in_own_city {
-                        20
-                    } else if owner_of_plot == Some(actor) {
-                        15
-                    } else if owner_of_plot.is_none() {
-                        10
-                    } else {
-                        5
-                    }
-                }
-            };
-            let heal = heal
-                .saturating_add(
-                    self.state
-                        .congress()
-                        .emergency_healing(u.owner, self.state.board().owner(u.plot)),
-                )
-                .saturating_add(crate::progression::great_people::actions::healing(
-                    &self.state,
-                    u,
-                ))
-                .saturating_add(
-                    modifiers::unit_bonus(&self.rules, &self.state, u, Channel::Healing) as i16,
-                );
-            let heal = if def.domain == Domain::Land {
-                let b = self.state.board();
-                let bonus = b
-                    .geometry()
-                    .neighbors_raw(u.plot)
-                    .into_iter()
-                    .filter_map(c6_core::PlotId::into_option)
-                    .filter_map(|p| b.landmark(p))
-                    .map(|s| s.healing)
-                    .max()
-                    .unwrap_or_default();
-                heal.saturating_add(i16::from(bonus))
-            } else {
-                heal
-            };
+            let heal = super::healing::rate(&self.rules, &self.state, &self.runtime, u);
             if heal > 0 {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(uid, |u| {

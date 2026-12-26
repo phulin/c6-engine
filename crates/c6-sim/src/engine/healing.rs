@@ -1,0 +1,133 @@
+//! End-of-activation healing. Religious units use a separate health modifier
+//! group and never inherit ordinary unit auras or territory base rates.
+use crate::modifiers::{self, EvalContext};
+use crate::movement::borders::{Territory, territory};
+use crate::{SimRuntime, economy};
+use c6_core::{EntityId, PlotId};
+use c6_rules::{
+    Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, RuleFlag, TargetKind,
+};
+use c6_state::{GameState, Unit};
+
+fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
+    s.board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .chain(std::iter::once(plot))
+}
+
+fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
+    let mut aura = 0;
+    let best = nearby(s, u.plot)
+        .filter_map(|plot| {
+            let district = s.districts().get(s.board().district(plot)?)?;
+            let city = s.cities().get(district.city)?;
+            if !district.completed || r.district(district.kind).role != DistrictRole::HolySite {
+                return None;
+            }
+            let mut ctx = EvalContext::for_city(city.owner, district.city);
+            ctx.plot = Some(plot);
+            // Holy Waters attaches to each eligible Holy Site and affects all
+            // religious units nearby. The district base rate only helps its owner.
+            aura += modifiers::sum_i32(r, s, TargetKind::City, Channel::Healing, &ctx);
+            if city.owner != u.owner {
+                return None;
+            }
+            let mut faith = 0;
+            if !district.pillaged {
+                let pct = modifiers::sum_i32(
+                    r,
+                    s,
+                    TargetKind::City,
+                    Channel::DistrictAdjacencyPercent,
+                    &ctx,
+                );
+                faith = economy::district_adjacency_yields(r, s, district.kind, plot)
+                    .scale_percent(pct)
+                    .faith;
+            }
+            for i in city.buildings.iter_ones() {
+                let building = &r.buildings[i];
+                if !city.pillaged_buildings.contains(i)
+                    && r.district(building.district).role == DistrictRole::HolySite
+                {
+                    faith += building.yields.faith;
+                }
+            }
+            Some((3 * (faith / 100)) as i16)
+        })
+        .max()
+        .unwrap_or_default();
+    best.saturating_add(aura as i16)
+}
+
+pub(super) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
+    let ground = territory(s, u.owner, u.plot);
+    if ground != Territory::Friendly
+        && modifiers::has_flag(
+            r,
+            s,
+            RuleFlag::NoForeignHealing,
+            &EvalContext::for_player(u.owner),
+        )
+    {
+        return 0;
+    }
+    let def = r.unit(u.kind);
+    let b = s.board();
+    if def.domain != Domain::Sea
+        && b.owner(u.plot) == Some(u.owner)
+        && let Some(city) = b.city_owner(u.plot)
+        && s.players()
+            .get(u.owner)
+            .is_some_and(|p| p.has_established_promotion(city, GovernorPromotion::LayingOnOfHands))
+    {
+        return Unit::MAX_HP;
+    }
+    if def.religious_strength > 0 {
+        return religious(r, s, u);
+    }
+    let base: i16 = match (def.domain, ground) {
+        (Domain::Sea, Territory::Friendly) => 20,
+        (Domain::Sea, Territory::Neutral) => {
+            modifiers::unit_bonus(r, s, u, Channel::NeutralHealing) as i16
+        }
+        (Domain::Sea, Territory::Enemy) => {
+            modifiers::unit_bonus(r, s, u, Channel::EnemyHealing) as i16
+        }
+        (_, Territory::Friendly) => {
+            if s.city_at_plot(u.plot).is_some() {
+                20
+            } else {
+                15
+            }
+        }
+        _ if u.embarked => return 0,
+        (_, Territory::Neutral) => 10,
+        (_, Territory::Enemy) => 5,
+    };
+    let mut heal = base
+        .saturating_add(s.congress().emergency_healing(u.owner, b.owner(u.plot)))
+        .saturating_add(crate::progression::great_people::actions::healing(s, u))
+        .saturating_add(modifiers::unit_bonus(r, s, u, Channel::Healing) as i16);
+    let mut landmark = 0;
+    for plot in nearby(s, u.plot) {
+        if plot != u.plot
+            && def.domain == Domain::Land
+            && let Some(site) = b.landmark(plot)
+        {
+            landmark = landmark.max(site.healing);
+        }
+        for source in rt
+            .units_at(plot)
+            .filter_map(|id| s.units().get(id))
+            .filter(|source| source.owner == u.owner)
+        {
+            heal = heal
+                .saturating_add(modifiers::unit_bonus(r, s, source, Channel::HealingAura) as i16);
+        }
+    }
+    heal.saturating_add(i16::from(landmark))
+}

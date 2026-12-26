@@ -406,6 +406,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _=>(0,Open),
             };
             r.wonders.push(WonderDef {
+                grants_promotion:None,
                 work_slots, collection,
                 extra_person_charge: ($key=="halicarnassus_mausoleum").then_some(crate::GreatPersonClass::Engineer),
                 adjacent_capital:$key=="apadana",

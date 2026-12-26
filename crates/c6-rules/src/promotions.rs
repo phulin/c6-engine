@@ -504,7 +504,11 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "gdr_bonus_movement" => vec![stat(MovementAllowance, 3), stat(JumpRange, 5)],
         "debater" => vec![stat(TheologicalStrength, 20)],
         "martyr" => vec![flag(Martyr)],
-        "proselytizer" => vec![stat(PressureRemoval, 75)],
+        // Added to the unit's innate 25% expulsion.
+        "proselytizer" => vec![stat(PressureRemoval, 50)],
+        "pilgrim" => vec![stat(DeferredSpreadCharges, 3)],
+        "heathen_conversion" => vec![flag(ConvertBarbarians)],
+        "chaplain" => vec![stat(HealingAura, 20)],
         "indulgence_vendor" => vec![stat(ConversionGold, 100)],
         "translator" => vec![stat(SpreadStrength, 200)],
         "orator" => vec![stat(SpreadCharges, 2)],

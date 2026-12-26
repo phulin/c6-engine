@@ -697,6 +697,14 @@ fn grant_at_origin(
         def.promotion_class,
         c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
     ) {
+        if def.promotion_class == c6_rules::UnitClass::Apostle {
+            if world.state().players().get(owner).is_some_and(|p| {
+                p.has_established_promotion(city_id, c6_rules::GovernorPromotion::PatronSaint)
+            }) {
+                world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
+            }
+            crate::progression::choices::new_unit(rules, world, unit);
+        }
         crate::progression::choices::offer(rules, world, unit);
     }
     if let Some((base, _)) = base {

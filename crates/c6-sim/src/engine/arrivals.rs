@@ -9,7 +9,9 @@ impl Simulator {
         };
         let def = self.rules.unit(unit.kind);
         let b = self.state.board();
-        let current = self.state.unit_grants(id).training;
+        let grants = self.state.unit_grants(id);
+        let current = grants.training;
+        let mut pilgrim = false;
         let mut next = current;
         let site = b.landmark(plot);
         if let Some(grant) = site.and_then(|s| s.entry_training)
@@ -25,11 +27,19 @@ impl Simulator {
             .into_iter()
             .filter_map(PlotId::into_option)
         {
+            pilgrim |= grants.deferred_charges > 0 && b.natural_wonder(n).is_some();
             if let Some(grant) = b.landmark(n).and_then(|s| s.adjacent_training)
                 && grant.accepts(def)
             {
                 next.insert(grant);
             }
+        }
+        if pilgrim {
+            let mut w = self.state.world_mut(&mut self.deltas);
+            w.edit_unit_grants(id, |g| g.deferred_charges = 0);
+            w.edit_unit(id, |u| {
+                u.charges = u.charges.saturating_add(grants.deferred_charges)
+            });
         }
         if next != current {
             use c6_rules::training::Training::Lysefjord;

@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub struct UnitGrants {
     pub experience_percent: i32,
     pub training: TrainingFlags,
+    pub stored_promotions: u8,
+    pub deferred_charges: u8,
 }
 impl GameState {
     #[inline]

@@ -321,21 +321,25 @@ impl Simulator {
                 progression::constructed_improvement(&self.rules, &mut world, plot);
             }
             Plan::Promote { unit, promotion } => {
-                let charges = |state: &c6_state::GameState| {
+                let charges = |state: &c6_state::GameState, channel| {
                     modifiers::unit_bonus(
                         &self.rules,
                         state,
                         state.units().get(unit).unwrap(),
-                        c6_rules::Channel::SpreadCharges,
+                        channel,
                     )
                 };
-                let old = charges(&self.state);
+                use c6_rules::Channel::{DeferredSpreadCharges, SpreadCharges};
+                let old = charges(&self.state, SpreadCharges);
+                let deferred = charges(&self.state, DeferredSpreadCharges);
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
                     u.promotion_choices = None;
                     u.promotions.insert(promotion.index());
                     u.level = u.level.saturating_add(1);
-                    u.hp = (u.hp + 50).min(Unit::MAX_HP);
+                    if self.rules.unit(u.kind).is_combat() {
+                        u.hp = (u.hp + 50).min(Unit::MAX_HP);
+                    }
                     u.movement = MovementPoints::ZERO;
                     u.acted_this_turn = true;
                 });
@@ -344,6 +348,10 @@ impl Simulator {
                     c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
                 ) {
                     progression::choices::selected(&mut world, actor, promotion);
+                    if world.state().unit_grants(unit).stored_promotions > 0 {
+                        world.edit_unit_grants(unit, |g| g.stored_promotions -= 1);
+                        progression::choices::offer(&self.rules, &mut world, unit);
+                    }
                 }
                 // XP2 starts at level one. Unit.level counts earned promotions.
                 if world.state().units().get(unit).unwrap().level == 4 {
@@ -354,7 +362,13 @@ impl Simulator {
                         progression::ages::Moment::Veteran,
                     );
                 }
-                let extra = charges(world.state()) - old;
+                let earned = charges(world.state(), DeferredSpreadCharges) - deferred;
+                if earned > 0 {
+                    world.edit_unit_grants(unit, |g| {
+                        g.deferred_charges = g.deferred_charges.saturating_add(earned as u8)
+                    });
+                }
+                let extra = charges(world.state(), SpreadCharges) - old;
                 if extra > 0 {
                     world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));
                 }

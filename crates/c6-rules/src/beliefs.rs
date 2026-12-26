@@ -165,12 +165,8 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             crate::RuleFlag::MonasticIsolation,
             Always,
         )],
-        "holy_waters" => vec![effect(
-            Unit,
-            Healing,
-            All(vec![ReligiousUnit, NearHolySite(1)]),
-            Add(10),
-        )],
+        // The source is the Holy Site's majority religion, not the patient's.
+        "holy_waters" => vec![city(Healing, Always, 10)],
         "religious_community" => [
             None,
             Some(building("shrine")),

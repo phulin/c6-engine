@@ -692,6 +692,8 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    /// A permanent grant to matching units when the wonder or unit is acquired.
+    pub grants_promotion: Option<c6_core::PromotionKind>,
     pub extra_person_charge: Option<GreatPersonClass>,
     pub work_slots: u8,
     pub collection: crate::works::Collection,

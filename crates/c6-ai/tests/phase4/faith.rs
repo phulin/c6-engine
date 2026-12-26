@@ -1,3 +1,5 @@
+#[path = "apostles.rs"]
+mod apostles;
 use super::*;
 use c6_core::BeliefId;
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
