@@ -167,6 +167,10 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn known_players(&self) -> Vec<(PlayerId, PlayerKind, bool)> {
+        self.iter_known_players().collect()
+    }
+
+    pub fn iter_known_players(&self) -> impl Iterator<Item = (PlayerId, PlayerKind, bool)> + '_ {
         self.state
             .players()
             .iter()
@@ -174,7 +178,6 @@ impl<'a> PlayerView<'a> {
                 id != self.actor && p.alive && self.state.diplomacy().has_met(self.actor, id)
             })
             .map(|(id, p)| (id, p.kind, self.state.is_at_war(self.actor, id)))
-            .collect()
     }
 
     pub fn owned_units(&self) -> impl Iterator<Item = (UnitId, &'a Unit)> + '_ {
@@ -209,21 +212,21 @@ impl<'a> PlayerView<'a> {
 
     /// All currently visible foreign cities (strictly fog-redacted).
     pub fn visible_foreign_cities(&self) -> Vec<VisibleCity> {
-        let mut out = Vec::new();
-        for (cid, c) in self.state.cities().iter() {
-            if c.owner != self.actor && self.is_visible(c.plot) {
-                out.push(VisibleCity {
-                    id: cid,
-                    owner: c.owner,
-                    plot: c.plot,
-                    hp: c.hp,
-                    max_hp: c.max_hp,
-                    outer_hp: c.outer_hp,
-                    population: c.population,
-                });
-            }
-        }
-        out
+        self.iter_visible_foreign_cities().collect()
+    }
+
+    pub fn iter_visible_foreign_cities(&self) -> impl Iterator<Item = VisibleCity> + '_ {
+        self.state.cities().iter()
+            .filter(|(_, c)| c.owner != self.actor && self.is_visible(c.plot))
+            .map(|(id, c)| VisibleCity {
+                id,
+                owner: c.owner,
+                plot: c.plot,
+                hp: c.hp,
+                max_hp: c.max_hp,
+                outer_hp: c.outer_hp,
+                population: c.population,
+            })
     }
 
     pub fn city_yields(&self, city: CityId) -> Yields {
@@ -252,53 +255,35 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn obligations(&self) -> Vec<Obligation> {
-        if let Some(city) = self.pending_capture() {
-            return vec![Obligation::ResolveCapture(city)];
-        }
-        if !self.player.alive || self.player.kind != PlayerKind::Major {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        if self.player.dedication_choices > 0 {
-            out.push(Obligation::ChooseDedication);
-        }
-        if !self.player.cities.is_empty() {
-            if self.player.current_tech.is_none() && !self.available_techs().is_empty() {
-                out.push(Obligation::ChooseTech);
-            }
-            if self.player.current_civic.is_none() && !self.available_civics().is_empty() {
-                out.push(Obligation::ChooseCivic);
-            }
-            for &cid in &self.player.cities {
-                if self
-                    .state
-                    .cities()
-                    .get(cid)
-                    .is_some_and(|c| c.queue.is_empty())
-                {
-                    out.push(Obligation::ChooseProduction(cid));
-                }
-            }
-        }
-        out
+        self.iter_obligations().collect()
+    }
+
+    pub fn iter_obligations(&self) -> impl Iterator<Item = Obligation> + '_ {
+        c6_sim::engine::iter_obligations(self.rules, self.state, self.actor)
     }
 
     pub fn available_techs(&self) -> Vec<TechKind> {
+        self.iter_available_techs().collect()
+    }
+
+    pub fn iter_available_techs(&self) -> impl Iterator<Item = TechKind> + '_ {
         self.rules
             .techs
             .iter()
             .filter(|t| progression::can_research_tech(self.rules, self.state, self.actor, t.kind))
             .map(|t| t.kind)
-            .collect()
     }
 
     pub fn available_civics(&self) -> Vec<CivicKind> {
+        self.iter_available_civics().collect()
+    }
+
+    pub fn iter_available_civics(&self) -> impl Iterator<Item = CivicKind> + '_ {
         self.rules
             .civics
             .iter()
             .filter(|c| progression::can_research_civic(self.rules, self.state, self.actor, c.kind))
             .map(|c| c.kind)
-            .collect()
     }
 
     pub fn available_governments(&self) -> Vec<GovernmentKind> {

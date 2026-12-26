@@ -118,8 +118,6 @@ impl NpcDriver {
 
         // 2. Shared Tactical Pass (Barbarians, City-States, Free Cities):
         //    Priority: Promote -> High-value Attack -> Move toward hostile -> Wander/Fortify.
-        let enemies = view.visible_foreign_units();
-        let enemy_cities = view.visible_foreign_cities();
 
         for (uid, u) in view.owned_units() {
             if self.acted_units.contains(&uid) || u.movement.is_zero() {
@@ -157,23 +155,14 @@ impl NpcDriver {
             }
 
             // Move toward nearest visible hostile unit or city (or wander near home).
-            let moves = view.legal_step_moves(uid);
+            let mut steps = [PlotId::NONE; 6];
+            let moves = crate::legal_steps(view, uid, &mut steps);
             if moves.is_empty() {
                 self.acted_units.push(uid);
                 continue;
             }
 
-            let target_plot = enemies
-                .iter()
-                .filter(|e| view.is_at_war(e.owner))
-                .map(|e| e.plot)
-                .chain(
-                    enemy_cities
-                        .iter()
-                        .filter(|c| view.is_at_war(c.owner))
-                        .map(|c| c.plot),
-                )
-                .min_by_key(|&p| view.distance(u.plot, p));
+            let target_plot = crate::nearest_enemy(view, u.plot);
 
             let chosen = if let Some(goal) = target_plot {
                 moves
@@ -187,14 +176,12 @@ impl NpcDriver {
                     .next()
                     .map(|(_, c)| c.plot)
                     .unwrap_or(u.plot);
-                let nearby: Vec<PlotId> = moves
-                    .into_iter()
-                    .filter(|&m| view.distance(m, cap) <= 4)
-                    .collect();
-                if nearby.is_empty() {
+                let mut nearby = moves.iter().copied().filter(|&m| view.distance(m, cap) <= 4);
+                let count = nearby.clone().count();
+                if count == 0 {
                     None
                 } else {
-                    Some(nearby[rng.below(nearby.len() as u32) as usize])
+                    nearby.nth(rng.below(count as u32) as usize)
                 }
             } else {
                 // Barbarian wander / raid patrol.

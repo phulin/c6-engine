@@ -848,7 +848,7 @@ impl Simulator {
                 Ok(Plan::SendEnvoy(*city_state))
             }
             Command::EndTurn => {
-                if let Some(ob) = self.obligations(actor).into_iter().next() {
+                if let Some(ob) = self.iter_obligations(actor).next() {
                     return Err(CommandError::PendingObligation(ob));
                 }
                 Ok(Plan::EndTurn)

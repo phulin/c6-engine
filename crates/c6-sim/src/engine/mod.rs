@@ -89,49 +89,55 @@ impl Simulator {
         self.state.clone()
     }
 
-    /// Capture decisions take precedence over all other obligations.
-    pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {
-        let Some(p) = self.state.players().get(actor) else {
-            return Vec::new();
-        };
-        if let Some(capture) = self.state.pending_capture()
-            && self.state.active_player() == actor
-        {
-            return vec![Obligation::ResolveCapture(capture.city)];
-        }
-        if !p.alive || p.kind != PlayerKind::Major {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        if p.dedication_choices > 0 {
-            out.push(Obligation::ChooseDedication);
-        }
-        if !p.cities.is_empty() {
-            if p.current_tech.is_none()
-                && self.rules.techs.iter().any(|t| {
-                    progression::can_research_tech(&self.rules, &self.state, actor, t.kind)
-                })
-            {
-                out.push(Obligation::ChooseTech);
-            }
-            if p.current_civic.is_none()
-                && self.rules.civics.iter().any(|c| {
-                    progression::can_research_civic(&self.rules, &self.state, actor, c.kind)
-                })
-            {
-                out.push(Obligation::ChooseCivic);
-            }
-            for &cid in &p.cities {
-                if self
-                    .state
-                    .cities()
-                    .get(cid)
-                    .is_some_and(|c| c.queue.is_empty())
-                {
-                    out.push(Obligation::ChooseProduction(cid));
-                }
-            }
-        }
-        out
+    pub fn iter_obligations(&self, actor: PlayerId) -> impl Iterator<Item = Obligation> + '_ {
+        iter_obligations(&self.rules, &self.state, actor)
     }
+
+    pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {
+        self.iter_obligations(actor).collect()
+    }
+}
+
+/// Single source for end-turn validation and player-facing choices.
+/// A pending capture temporarily supersedes every other decision.
+pub fn iter_obligations<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    actor: PlayerId,
+) -> impl Iterator<Item = Obligation> + 'a {
+    let player = state.players().get(actor);
+    let capture = state
+        .pending_capture()
+        .filter(|_| player.is_some() && state.active_player() == actor)
+        .map(|c| Obligation::ResolveCapture(c.city));
+    let major = player.filter(|p| capture.is_none() && p.alive && p.kind == PlayerKind::Major);
+    let dedication = major
+        .filter(|p| p.dedication_choices > 0)
+        .map(|_| Obligation::ChooseDedication);
+    let choices = major
+        .filter(|p| !p.cities.is_empty())
+        .into_iter()
+        .flat_map(move |p| {
+            let tech = p.current_tech.is_none()
+                && rules
+                    .techs
+                    .iter()
+                    .any(|t| progression::can_research_tech(rules, state, actor, t.kind));
+            let civic = p.current_civic.is_none()
+                && rules
+                    .civics
+                    .iter()
+                    .any(|c| progression::can_research_civic(rules, state, actor, c.kind));
+            let production = p
+                .cities
+                .iter()
+                .copied()
+                .filter(|&id| state.cities().get(id).is_some_and(|c| c.queue.is_empty()))
+                .map(Obligation::ChooseProduction);
+            tech.then_some(Obligation::ChooseTech)
+                .into_iter()
+                .chain(civic.then_some(Obligation::ChooseCivic))
+                .chain(production)
+        });
+    capture.into_iter().chain(dedication).chain(choices)
 }

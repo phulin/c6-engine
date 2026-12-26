@@ -30,7 +30,7 @@ impl Policy for HeuristicPolicy {
         let ids = view.stock_ids();
 
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
-        for ob in view.obligations() {
+        for ob in view.iter_obligations() {
             match ob {
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
@@ -41,12 +41,12 @@ impl Policy for HeuristicPolicy {
                     city, disposition: c6_sim::CaptureDisposition::Keep,
                 },
                 Obligation::ChooseTech => {
-                    if let Some(&tech) = view.available_techs().first() {
+                    if let Some(tech) = view.iter_available_techs().next() {
                         return Command::ChooseTech { tech };
                     }
                 }
                 Obligation::ChooseCivic => {
-                    if let Some(&civic) = view.available_civics().first() {
+                    if let Some(civic) = view.iter_available_civics().next() {
                         return Command::ChooseCivic { civic };
                     }
                 }
@@ -112,7 +112,7 @@ impl Policy for HeuristicPolicy {
 
         // 3c. Send envoys to any met peaceable City-State.
         if view.player().envoys_available > 0 {
-            for (pid, pkind, at_war) in view.known_players() {
+            for (pid, pkind, at_war) in view.iter_known_players() {
                 if pkind == PlayerKind::CityState && !at_war && view.can_send_envoy(pid) {
                     return Command::SendEnvoy { city_state: pid };
                 }
@@ -141,7 +141,7 @@ impl Policy for HeuristicPolicy {
 
         // 6. Declare war on a met rival major civ once we have a small army.
         if view.player().units.len() >= 5 {
-            for (pid, pkind, at_war) in view.known_players() {
+            for (pid, pkind, at_war) in view.iter_known_players() {
                 if pkind == PlayerKind::Major && !at_war && view.can_declare_war(pid) {
                     return Command::DeclareWar { target: pid };
                 }
@@ -149,8 +149,6 @@ impl Policy for HeuristicPolicy {
         }
 
         // 7. Unit actions: Found city -> Improve tile -> Promote -> Attack -> Move/Explore.
-        let enemies = view.visible_foreign_units();
-        let enemy_cities = view.visible_foreign_cities();
 
         for (uid, u) in view.owned_units() {
             if self.acted_units.contains(&uid) || u.movement.is_zero() {
@@ -188,7 +186,8 @@ impl Policy for HeuristicPolicy {
                         improvement: imp,
                     };
                 }
-                let moves = view.legal_step_moves(uid);
+                let mut steps = [PlotId::NONE; 6];
+                let moves = crate::legal_steps(view, uid, &mut steps);
                 self.acted_units.push(uid);
                 if !moves.is_empty() {
                     let to = moves[rng.below(moves.len() as u32) as usize];
@@ -256,7 +255,8 @@ impl Policy for HeuristicPolicy {
             }
 
             // Move toward visible village, barbarian camp, war enemy, or unexplored frontier.
-            let moves = view.legal_step_moves(uid);
+            let mut steps = [PlotId::NONE; 6];
+            let moves = crate::legal_steps(view, uid, &mut steps);
             if moves.is_empty() {
                 self.acted_units.push(uid);
                 continue;
@@ -267,17 +267,7 @@ impl Policy for HeuristicPolicy {
                 .copied()
                 .find(|&m| view.is_visible_village(m) || view.is_visible_camp(m))
                 .or_else(|| {
-                    let goal = enemies
-                        .iter()
-                        .filter(|e| view.is_at_war(e.owner))
-                        .map(|e| e.plot)
-                        .chain(
-                            enemy_cities
-                                .iter()
-                                .filter(|c| view.is_at_war(c.owner))
-                                .map(|c| c.plot),
-                        )
-                        .min_by_key(|&p| view.distance(u.plot, p))?;
+                    let goal = crate::nearest_enemy(view, u.plot)?;
                     moves
                         .iter()
                         .copied()

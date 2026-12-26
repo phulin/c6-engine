@@ -7,7 +7,7 @@
 pub mod heuristic;
 pub mod npc;
 
-use c6_core::Rng;
+use c6_core::{PlotId, Rng, UnitId};
 use c6_sim::{Command, CommandError, Simulator};
 use c6_state::{GameState, Phase, PlayerKind, Victory};
 use c6_view::PlayerView;
@@ -15,6 +15,27 @@ use serde::{Deserialize, Serialize};
 
 pub use heuristic::HeuristicPolicy;
 pub use npc::{NpcAiState, NpcDriver};
+
+/// Both tactical policies break ties by unit before city, then by view order.
+fn nearest_enemy(view: &PlayerView<'_>, from: PlotId) -> Option<PlotId> {
+    view.iter_visible_foreign_units()
+        .filter(|e| view.is_at_war(e.owner))
+        .map(|e| e.plot)
+        .chain(view.iter_visible_foreign_cities()
+            .filter(|c| view.is_at_war(c.owner))
+            .map(|c| c.plot))
+        .min_by_key(|&p| view.distance(from, p))
+}
+
+/// Keep validated moves for scoring and random selection without allocating a Vec.
+fn legal_steps<'a>(view: &PlayerView<'_>, unit: UnitId, buf: &'a mut [PlotId; 6]) -> &'a [PlotId] {
+    let mut len = 0;
+    for step in view.iter_legal_step_moves(unit) {
+        buf[len] = step;
+        len += 1;
+    }
+    &buf[..len]
+}
 
 /// External decision policy interface for any player.
 pub trait Policy {

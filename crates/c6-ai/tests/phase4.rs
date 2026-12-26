@@ -445,6 +445,14 @@ fn lazy_actions_respect_ownership_and_visibility() {
         (home, away, warrior, raider)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.iter_known_players().collect::<Vec<_>>(), [(B, PlayerKind::Major, true)]);
+    assert!(view.iter_visible_foreign_cities().next().is_none());
+    assert_eq!(
+        view.iter_obligations().collect::<Vec<_>>(),
+        [Obligation::ChooseTech, Obligation::ChooseCivic, Obligation::ChooseProduction(home)]
+    );
+    assert!(view.iter_available_techs().next().is_some());
+    assert!(view.iter_available_civics().next().is_some());
     assert!(
         view.iter_producible_items(home)
             .any(|it| it == c6_state::ProductionItem::Unit(ids.scout))
