@@ -68,30 +68,45 @@ impl Mesh {
 
     fn bottom(&self, left: Range<usize>, right: Range<usize>) -> Option<[usize; 2]> {
         let key = |i: usize| (self.points[i].y, self.points[i].x);
-        let mut rows = [left.clone(), right.clone()].map(|range| {
+        let [l, r] = [left, right].map(|range| {
             let mut v: Vec<_> = range.collect();
             v.sort_unstable_by_key(|&i| key(i));
-            v.into_iter().peekable()
+            v
         });
-        let [l, r] = &mut rows;
-        let mut i = l.next()?;
-        let mut j = r.next()?;
+        let (mut i, mut j) = (0, 0);
         loop {
-            let a = self.points[i];
-            let b = self.points[j];
-            let blocked = (left.start..right.end).any(|u| {
-                self.incident[u]
-                    .iter()
-                    .any(|&(v, _)| u < v && intersects(a, b, self.points[u], self.points[v]))
+            let a = self.points[l[i]];
+            let b = self.points[r[j]];
+            let top = a.y.max(b.y);
+            // At least one endpoint of any crossing edge lies at or
+            // below the higher base endpoint. Inspect it from that end,
+            // including ties for collinear edges along the bottom row.
+            let blocked = [&l, &r].into_iter().any(|row| {
+                row.iter()
+                    .take_while(|&&u| self.points[u].y <= top)
+                    .any(|&u| {
+                        let c = self.points[u];
+                        self.incident[u].iter().any(|&(v, _)| {
+                            let d = self.points[v];
+                            (c.y, u) < (d.y, v) && d.y >= a.y.min(b.y) && intersects(a, b, c, d)
+                        })
+                    })
             });
+            #[cfg(test)]
+            assert_eq!(
+                blocked,
+                l.iter().chain(&r).any(|&u| self.incident[u]
+                    .iter()
+                    .any(|&(v, _)| u < v && intersects(a, b, self.points[u], self.points[v])))
+            );
             if !blocked {
-                return Some([i, j]);
+                return Some([l[i], r[j]]);
             }
-            match (l.peek(), r.peek()) {
+            match (l.get(i + 1), r.get(j + 1)) {
                 (None, None) => return None,
-                (Some(&x), Some(&y)) if key(x) < key(y) => i = l.next()?,
-                (_, Some(_)) => j = r.next()?,
-                _ => i = l.next()?,
+                (Some(&x), Some(&y)) if key(x) < key(y) => i += 1,
+                (_, Some(_)) => j += 1,
+                _ => i += 1,
             }
         }
     }

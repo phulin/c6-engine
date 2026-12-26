@@ -100,23 +100,36 @@ fn prune(nodes: &mut [Node]) {
             }
         }
     }
-    for i in 0..nodes.len() {
+    // The vertical term alone exceeds the threshold for |dy| > 2r.
+    // Keep the original quantized comparison for every possible competitor.
+    let mut rows: Vec<_> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| !n.links.removed)
+        .map(|(i, n)| (n.center.y, i))
+        .collect();
+    rows.sort_unstable();
+    for &(_, i) in &rows {
         let n = &nodes[i];
-        if n.links.removed {
-            continue;
-        }
         let r = mul(n.radius, n.radius) * 3;
-        let peak = r > 12 * 256
-            && !nodes.iter().any(|other| {
-                if other.links.removed || other.radius < n.radius {
-                    return false;
-                }
-                let d = n.center - other.center;
-                let x = d.x + d.y / 2;
-                let distance = mul(x, x) * 3 + mul(mul(d.y, d.y), 576);
-                distance > 0 && distance <= r
-            });
-        nodes[i].links.region = n.links.adjacent.len() != 2 || peak;
+        nodes[i].links.region = n.links.adjacent.len() != 2
+            || r > 12 * 256 && {
+                let span = n.radius.abs() * 2;
+                let start = rows.partition_point(|&(y, _)| y < n.center.y - span);
+                !rows[start..]
+                    .iter()
+                    .take_while(|&&(y, _)| y <= n.center.y + span)
+                    .any(|&(_, j)| {
+                        let other = &nodes[j];
+                        if other.radius < n.radius {
+                            return false;
+                        }
+                        let d = n.center - other.center;
+                        let x = d.x + d.y / 2;
+                        let distance = mul(x, x) * 3 + mul(mul(d.y, d.y), 576);
+                        distance > 0 && distance <= r
+                    })
+            };
     }
 }
 
@@ -208,14 +221,43 @@ fn merge(nodes: &mut [Node]) {
     }
 }
 
-fn containing(faces: &[Triangle], p: Point) -> Option<Triangle> {
-    faces.iter().copied().find(|&[a, b, c]| {
-        let offset = p - a.scaled();
-        let det = (b - a).cross(c - a);
-        let u = offset.cross(c - a) / det;
-        let v = (b - a).cross(offset) / det;
-        u >= 0 && v >= 0 && u + v <= 256
-    })
+fn contains([a, b, c]: Triangle, p: Point) -> bool {
+    let offset = p - a.scaled();
+    let det = (b - a).cross(c - a);
+    let u = offset.cross(c - a) / det;
+    let v = (b - a).cross(offset) / det;
+    u >= 0 && v >= 0 && u + v <= 256
+}
+
+/// Visit faces in the original order. A center on a shared edge belongs
+/// to the first matching face, even when truncation admits both sides.
+fn containing(faces: &[Triangle], nodes: &[Node]) -> Vec<Option<usize>> {
+    let mut rows: Vec<_> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| !n.links.pairs.is_empty())
+        .map(|(i, n)| (n.center.y, i))
+        .collect();
+    rows.sort_unstable();
+    let mut result = vec![None; nodes.len()];
+    for (index, &face) in faces.iter().enumerate() {
+        let [a, b, c] = face.map(|p| p.y);
+        let (lo, hi) = (a.min(b).min(c), a.max(b).max(c));
+        // The exact barycentric weights sum to 256. Truncating u and v
+        // can admit u or v > -1 and 256-u-v > -2. At most two weights
+        // can be negative, so three row spans cover all rounding slack.
+        let pad = (hi - lo) * 3;
+        let start = rows.partition_point(|&(y, _)| y < lo * 256 - pad);
+        for &(_, i) in rows[start..]
+            .iter()
+            .take_while(|&&(y, _)| y <= hi * 256 + pad)
+        {
+            if result[i].is_none() && contains(face, nodes[i].center) {
+                result[i] = Some(index);
+            }
+        }
+    }
+    result
 }
 
 fn crosses(p: Point, q: Point, [a, b]: [Point; 2]) -> bool {
@@ -245,14 +287,12 @@ pub(super) fn locate(b: &Board, faces: &[Triangle]) -> Vec<Cut> {
     mark_passes(&mut nodes);
     merge(&mut nodes);
     let mut cuts = Vec::new();
-    for n in &nodes {
-        if n.links.pairs.is_empty() {
-            continue;
-        }
-        let p = n.center;
-        let Some(face) = containing(faces, p) else {
+    for (n, index) in nodes.iter().zip(containing(faces, &nodes)) {
+        let Some(index) = index else {
             continue;
         };
+        let face = faces[index];
+        let p = n.center;
         let sides = sides(face);
         let mut selected = None;
         for pair in &n.links.pairs {
@@ -280,4 +320,34 @@ pub(super) fn locate(b: &Board, faces: &[Triangle]) -> Vec<Cut> {
         }
     }
     cuts
+}
+
+#[test]
+fn row_index_preserves_truncated_weights_and_first_face_ties() {
+    let p = |x, y| Point { x, y };
+    let faces = [
+        [p(0, 0), p(6, 0), p(0, 6)],
+        [p(6, 6), p(6, 0), p(0, 6)],
+        [p(1, 14), p(0, 0), p(5, 1)],
+    ];
+    let mut nodes = Vec::new();
+    for y in [-12, -5, -1, 0, 1, 255, 768, 1536, 1539, 3584, 3588, 3600] {
+        for x in -8..=1550 {
+            let mut links = Links::default();
+            links.pairs.push([0, 1]);
+            nodes.push(Node {
+                center: p(x, y),
+                links,
+                radius: 0,
+            });
+        }
+    }
+    for (index, node) in containing(&faces, &nodes).into_iter().zip(&nodes) {
+        assert_eq!(
+            index,
+            faces.iter().position(|&f| contains(f, node.center)),
+            "{:?}",
+            node.center
+        );
+    }
 }
