@@ -142,6 +142,17 @@ pub(crate) fn prepare(
     if !rel.met || rel.at_war || terms == Terms::default() {
         return Err("empty deal or unavailable partner");
     }
+    if terms.friendship
+        && (rel.history.denounced_on.is_some()
+            || state
+                .diplomacy()
+                .get(to, from)
+                .history
+                .denounced_on
+                .is_some())
+    {
+        return Err("active denouncement");
+    }
     if terms.friendship && rel.friendship {
         return Err("already friends");
     }

@@ -167,6 +167,7 @@ pub(crate) fn populate(
         C::Phoenicia => vec![city(LoyaltyFloor, FoundedCoastalHomeContinent, 100)],
         C::Zulu => vec![city(GarrisonLoyalty, Always, 3)],
         C::Canada => vec![
+            ModifierDef::flag(crate::RuleFlag::NoSurpriseWar, Always),
             plot(
                 All(vec![
                     Terrain(T::Tundra),
@@ -315,6 +316,16 @@ pub(crate) fn populate(
                     .collect()),
                 Add(15),
             ),
+        ],
+        Leader::RobertTheBruce => vec![
+            ModifierDef::flag(crate::RuleFlag::EarlyLiberationWar, Always),
+            local(RecentLiberationWar, 100, 0, 0),
+            effect(Unit, MovementAllowance, RecentLiberationWar, Add(2)),
+        ],
+        Leader::Chandragupta => vec![
+            ModifierDef::flag(crate::RuleFlag::EarlyTerritorialWar, Always),
+            combat(RecentTerritorialWar, 5),
+            effect(Unit, MovementAllowance, RecentTerritorialWar, Add(2)),
         ],
         Leader::Tomyris => vec![combat(CombatVsWounded, 5)],
         Leader::Philip => vec![combat(DifferentReligion, 5)],

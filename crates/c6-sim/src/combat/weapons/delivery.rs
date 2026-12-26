@@ -14,12 +14,13 @@ pub struct Forecast {
 
 pub fn forecast(
     rules: &CompiledRules,
+    ids: c6_rules::StockIds,
     state: &GameState,
     rt: &SimRuntime,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<Forecast, &'static str> {
-    validate(rules, state, rt, actor, strike)?;
+    validate(rules, ids, state, rt, actor, strike)?;
     Ok(simulate(rules, state, rt, strike, || COMBAT_FORECAST_ROLL).0)
 }
 

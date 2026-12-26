@@ -26,7 +26,7 @@ fn agreement(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, kind: Option<Allian
         },
     });
 }
-fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
+pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut log = DeltaLog::new();
@@ -68,14 +68,14 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     assert_eq!(wars(&mut sim, B), [(A, B), (C, A)]);
     let s = sim.state();
     let d = s.diplomacy();
-    assert_eq!(d.get(A, B).initiated_war, Some(WarCause::Formal));
+    assert_eq!(d.get(A, B).initiated_war, Some(WarCause::Surprise));
     assert_eq!(d.get(A, C).initiated_war, None);
     assert_eq!(d.get(C, A).initiated_war, Some(WarCause::DefensivePact));
     assert!(d.has_met(A, C));
     assert!(!s.is_at_war(D, B));
     assert!(!s.is_at_war(D, C));
-    assert_eq!(d.get(A, B).grievances, 100);
-    assert_eq!(d.get(A, C).grievances, 50);
+    assert_eq!(d.get(A, B).grievances, 150);
+    assert_eq!(d.get(A, C).grievances, 75);
     assert_eq!(d.get(C, A).grievances, 0);
     for id in [A, B] {
         assert!(
@@ -131,8 +131,8 @@ fn pact_respects_friendship_alliance_peace_and_existing_war() {
             assert_eq!(d.get(A, C).war_declared_turn, 1);
         }
         assert!(!d.at_war(A, D));
-        assert_eq!(d.get(A, D).grievances, 25);
-        assert_eq!(d.get(A, C).grievances, 50);
+        assert_eq!(d.get(A, D).grievances, 37);
+        assert_eq!(d.get(A, C).grievances, 75);
     }
 }
 
@@ -302,7 +302,7 @@ fn defensive_grievance_share_truncates_before_alliance_and_friendship_percentage
     });
     wars(&mut sim, B);
     let d = sim.state().diplomacy();
-    assert_eq!(d.get(A, B).grievances, 110);
-    assert_eq!(d.get(A, C).grievances, 12);
-    assert_eq!(d.get(A, D).grievances, 6);
+    assert_eq!(d.get(A, B).grievances, 160);
+    assert_eq!(d.get(A, C).grievances, 18);
+    assert_eq!(d.get(A, D).grievances, 9);
 }

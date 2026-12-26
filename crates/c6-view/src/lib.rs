@@ -721,7 +721,39 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
-        diplomacy::can_declare_war(self.state, self.actor, target).is_ok()
+        self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Surprise)
+            || self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Formal)
+    }
+    pub fn can_declare_war_with_cause(
+        &self,
+        target: PlayerId,
+        cause: c6_state::diplomacy::WarCause,
+    ) -> bool {
+        diplomacy::can_declare_war_with_cause(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.actor,
+            target,
+            cause,
+        )
+    }
+    pub fn war_choices(
+        &self,
+        target: PlayerId,
+    ) -> impl Iterator<Item = c6_state::diplomacy::WarCause> + '_ {
+        c6_state::diplomacy::WarCause::DECLARATIONS
+            .into_iter()
+            .filter(move |&cause| self.can_declare_war_with_cause(target, cause))
+    }
+    pub fn can_denounce(&self, target: PlayerId) -> bool {
+        diplomacy::statements::can_denounce(self.state, self.actor, target)
+    }
+    pub fn can_request_conversion_promise(&self, target: PlayerId) -> bool {
+        diplomacy::statements::can_request(self.state, self.actor, target)
+    }
+    pub fn can_answer_conversion_promise(&self, requester: PlayerId) -> bool {
+        diplomacy::statements::can_answer(self.state, self.actor, requester)
     }
 
     pub fn can_send_envoy(&self, city_state: PlayerId) -> bool {

@@ -202,3 +202,26 @@ fn colonization_uses_majority_before_settling_even_for_a_foreign_religion() {
         assert_eq!(pressure(w, neutral, faith), 0);
     });
 }
+
+#[test]
+fn passive_majority_change_never_counts_as_a_foreign_conversion_for_war_or_promises() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 1);
+        let target = found(w, B, 10);
+        let rival = found(w, B, 21);
+        let faith = religion(w, A, home, None);
+        religion(w, B, rival, None);
+        w.set_met(A, B);
+        w.edit_city(target, |c| c.add_religion_pressure(faith, 46));
+        assert_eq!(
+            w.state().cities().get(target).unwrap().majority_religion(),
+            None
+        );
+        spread(w, A);
+        assert_eq!(
+            w.state().cities().get(target).unwrap().majority_religion(),
+            Some(faith)
+        );
+        assert_eq!(w.state().diplomacy().get(B, A).history.converted_on, None);
+    });
+}

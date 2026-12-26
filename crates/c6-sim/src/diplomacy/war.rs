@@ -5,7 +5,11 @@ use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::WarCause};
 
-fn eligible(s: &GameState, actor: PlayerId, target: PlayerId) -> Result<(), &'static str> {
+pub(super) fn eligible(
+    s: &GameState,
+    actor: PlayerId,
+    target: PlayerId,
+) -> Result<(), &'static str> {
     if actor == target {
         return Err("cannot declare war on self");
     }
@@ -35,11 +39,8 @@ pub fn can_declare_war(
     actor: PlayerId,
     target: PlayerId,
 ) -> Result<(), &'static str> {
-    eligible(s, actor, target)?;
-    if !s.diplomacy().has_met(actor, target) {
-        return Err("have not met target");
-    }
-    Ok(())
+    let (rules, ids) = c6_rules::stock_rules();
+    super::casus::select(rules, ids, s, actor, target, None).map(|_| ())
 }
 
 pub fn can_make_peace(
@@ -80,7 +81,8 @@ pub fn can_make_peace(
 
 pub fn apply_declare_war(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     let (rules, ids) = c6_rules::stock_rules();
-    declare(rules, ids, w, actor, target, &mut Vec::new());
+    let cause = super::casus::default_cause(w.state(), actor, target);
+    declare_with_cause(rules, ids, w, actor, target, cause, &mut Vec::new());
 }
 
 pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
@@ -117,27 +119,6 @@ fn finish(
     events.push(GameEvent::PeaceMade { a, b });
 }
 
-pub(crate) fn declare(
-    rules: &CompiledRules,
-    ids: StockIds,
-    w: &mut WorldMut<'_>,
-    a: PlayerId,
-    b: PlayerId,
-    events: &mut Vec<GameEvent>,
-) {
-    let cause = if w
-        .state()
-        .players()
-        .get(b)
-        .is_some_and(|p| p.kind == PlayerKind::CityState)
-    {
-        WarCause::Surprise
-    } else {
-        WarCause::Formal
-    };
-    declare_with_cause(rules, ids, w, a, b, cause, events);
-}
-
 pub(crate) fn declare_with_cause(
     rules: &CompiledRules,
     ids: StockIds,
@@ -147,11 +128,22 @@ pub(crate) fn declare_with_cause(
     cause: WarCause,
     events: &mut Vec<GameEvent>,
 ) {
-    if eligible(w.state(), a, b).is_err() {
+    if eligible(w.state(), a, b).is_err()
+        || !super::casus::justified(rules, ids, w.state(), a, b, cause)
+    {
         return;
     }
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
     begin(w, a, b, cause, events);
+    if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
+        let turn = w.state().turn();
+        match cause {
+            WarCause::Liberation => w.player_mut(a).unwrap().liberation_war_turn = Some(turn),
+            WarCause::Territorial => w.player_mut(a).unwrap().territorial_war_turn = Some(turn),
+            _ => {}
+        }
+        progression::boost_civic(rules, w, a, ids.c_nationalism);
+    }
     if !minor {
         progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
         // A pact does not invoke a second pact. Forced contact is allowed

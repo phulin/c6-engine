@@ -197,6 +197,10 @@ pub struct Player {
     #[serde(default)]
     pub government_legacies: BitMask64,
     #[serde(default)]
+    pub territorial_war_turn: Option<u32>,
+    #[serde(default)]
+    pub liberation_war_turn: Option<u32>,
+    #[serde(default)]
     pub diplomatic_favor: i32,
     pub active_policies: Vec<PolicyKind>,
     pub policy_unlocked_this_turn: bool,
@@ -307,6 +311,8 @@ impl Player {
             },
             government: default_gov,
             government_legacies: BitMask64::EMPTY,
+            territorial_war_turn: None,
+            liberation_war_turn: None,
             diplomatic_favor: 0,
             active_policies: Vec::new(),
             policy_unlocked_this_turn: false,

@@ -2,6 +2,16 @@ use super::{Delta, PlayerId, WorldMut};
 use crate::diplomacy::WarCause;
 
 impl WorldMut<'_> {
+    pub fn set_diplomatic_history(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        history: crate::diplomacy::DiplomaticHistory,
+    ) {
+        self.state.diplomacy.set_history(a, b, history);
+        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
+    }
+
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
         if at_war {
             self.begin_war(a, b, WarCause::Formal);

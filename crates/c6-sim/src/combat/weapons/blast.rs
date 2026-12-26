@@ -201,7 +201,14 @@ pub(super) fn detonate(
     spies(w, actor, &plots);
     for i in victims.iter_ones() {
         let owner = PlayerId::new(i as u32);
-        if diplomacy::can_declare_war(w.state(), actor, owner).is_ok() {
+        if diplomacy::can_declare_war_with_cause(
+            rules,
+            ids,
+            w.state(),
+            actor,
+            owner,
+            c6_state::diplomacy::WarCause::Surprise,
+        ) {
             diplomacy::war::declare_with_cause(
                 rules,
                 ids,

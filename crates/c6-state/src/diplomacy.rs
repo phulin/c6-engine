@@ -11,20 +11,73 @@ pub enum WarCause {
     Surprise,
     DefensivePact,
     Suzerain(PlayerId),
+    Holy,
+    Liberation,
+    Reconquest,
+    Protectorate,
+    Colonial,
+    Territorial,
+    GoldenAge,
+    Ideological,
+    Retribution,
 }
 
 impl WarCause {
+    /// Declarations available to the initiating player, excluding automatic joins.
+    pub const DECLARATIONS: [Self; 11] = [
+        Self::Surprise,
+        Self::Formal,
+        Self::Holy,
+        Self::Liberation,
+        Self::Reconquest,
+        Self::Protectorate,
+        Self::Colonial,
+        Self::Territorial,
+        Self::GoldenAge,
+        Self::Ideological,
+        Self::Retribution,
+    ];
+
     pub const fn warmonger_percent(self) -> i32 {
         match self {
             Self::Formal => 100,
             Self::Surprise => 150,
-            Self::DefensivePact | Self::Suzerain(_) => 0,
+            Self::Territorial => 75,
+            Self::Colonial | Self::Holy | Self::Ideological | Self::Retribution => 50,
+            Self::GoldenAge => 25,
+            Self::DefensivePact
+            | Self::Suzerain(_)
+            | Self::Liberation
+            | Self::Reconquest
+            | Self::Protectorate => 0,
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiplomaticHistory {
+    pub denounced_on: Option<u32>,
+    /// Last attributed incursion, kept for Holy War even after the warning window closes.
+    pub converted_on: Option<u32>,
+    pub conversion_request: bool,
+    pub conversion_promise: Option<Promise>,
+    pub broken_promise_on: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Promise {
+    pub turn: u32,
+    pub accepted: bool,
+    pub broken: bool,
+    pub reported: bool,
+    /// Retain the last answer to exclude older incursions from later requests.
+    pub expired: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Relation {
+    #[serde(default)]
+    pub history: DiplomaticHistory,
     pub met: bool,
     pub at_war: bool,
     pub open_borders: bool,
@@ -87,6 +140,11 @@ impl DiplomacyMatrix {
         self.allies(owner).find_map(|(other, k)| {
             (k == kind && self.get(owner, other).alliance_level() >= level).then_some(other)
         })
+    }
+
+    pub(crate) fn set_history(&mut self, a: PlayerId, b: PlayerId, history: DiplomaticHistory) {
+        let i = self.idx(a, b);
+        self.cells[i].history = history;
     }
 
     pub(crate) fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
@@ -271,6 +329,8 @@ impl DiplomacyMatrix {
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
+            self.cells[ab].history.denounced_on = None;
+            self.cells[ba].history.denounced_on = None;
             self.cells[ab].met = true;
             self.cells[ba].met = true;
             self.cells[ab].open_borders = false;

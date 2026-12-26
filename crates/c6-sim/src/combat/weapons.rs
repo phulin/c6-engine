@@ -42,6 +42,7 @@ fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
 
 pub fn validate(
     rules: &CompiledRules,
+    ids: c6_rules::StockIds,
     state: &GameState,
     runtime: &SimRuntime,
     actor: PlayerId,
@@ -107,7 +108,14 @@ pub fn validate(
     let can_hit = |owner| {
         owner == actor
             || state.is_at_war(actor, owner)
-            || diplomacy::can_declare_war(state, actor, owner).is_ok()
+            || diplomacy::can_declare_war_with_cause(
+                rules,
+                ids,
+                state,
+                actor,
+                owner,
+                c6_state::diplomacy::WarCause::Surprise,
+            )
     };
     for (plot, dist) in b
         .geometry()

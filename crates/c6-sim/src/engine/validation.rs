@@ -660,8 +660,15 @@ impl Simulator {
                 Ok(Plan::SetPolicies(policies.clone()))
             }
             Command::Launch(strike) => {
-                combat::weapons::validate(&self.rules, &self.state, &self.runtime, actor, *strike)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
+                combat::weapons::validate(
+                    &self.rules,
+                    self.stock_ids,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *strike,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Launch(*strike))
             }
             Command::Air(order) => combat::air::prepare(&self.rules, &self.state, actor, *order)
@@ -692,10 +699,37 @@ impl Simulator {
                     .map(Plan::Deal)
                     .map_err(|m| CommandError::Rule(m.into()))
             }
-            Command::DeclareWar { target } => {
-                diplomacy::can_declare_war(&self.state, actor, *target)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::DeclareWar(*target))
+            Command::DeclareWar { target } | Command::DeclareWarWithCause { target, .. } => {
+                let requested = if let Command::DeclareWarWithCause { cause, .. } = command {
+                    Some(*cause)
+                } else {
+                    None
+                };
+                diplomacy::casus::select(
+                    &self.rules,
+                    self.stock_ids,
+                    &self.state,
+                    actor,
+                    *target,
+                    requested,
+                )
+                .map(|cause| Plan::DeclareWar(*target, cause))
+                .map_err(|m| CommandError::Rule(m.into()))
+            }
+            Command::Denounce { target } => {
+                diplomacy::statements::can_denounce(&self.state, actor, *target)
+                    .then_some(Plan::Denounce(*target))
+                    .ok_or_else(|| CommandError::Rule("cannot denounce".into()))
+            }
+            Command::RequestConversionPromise { target } => {
+                diplomacy::statements::can_request(&self.state, actor, *target)
+                    .then_some(Plan::RequestConversionPromise(*target))
+                    .ok_or_else(|| CommandError::Rule("cannot request promise".into()))
+            }
+            Command::AnswerConversionPromise { requester, accept } => {
+                diplomacy::statements::can_answer(&self.state, actor, *requester)
+                    .then_some(Plan::AnswerConversionPromise(*requester, *accept))
+                    .ok_or_else(|| CommandError::Rule("no conversion request".into()))
             }
             Command::MakePeace { target } => {
                 diplomacy::can_make_peace(&self.state, actor, *target)

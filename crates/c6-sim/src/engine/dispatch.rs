@@ -675,14 +675,34 @@ impl Simulator {
                     plan,
                 ));
             }
-            Plan::DeclareWar(target) => {
+            Plan::Denounce(target) => diplomacy::statements::denounce(
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                target,
+                &mut events,
+            ),
+            Plan::RequestConversionPromise(target) => diplomacy::statements::request(
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                target,
+                &mut events,
+            ),
+            Plan::AnswerConversionPromise(requester, accept) => diplomacy::statements::answer(
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                requester,
+                accept,
+                &mut events,
+            ),
+            Plan::DeclareWar(target, cause) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::war::declare(
+                diplomacy::war::declare_with_cause(
                     &self.rules,
                     self.stock_ids,
                     &mut world,
                     actor,
                     target,
+                    cause,
                     &mut events,
                 );
             }

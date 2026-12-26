@@ -250,7 +250,15 @@ impl<'a> PlayerView<'a> {
         {
             return None;
         }
-        combat::weapons::forecast(self.rules, self.state, self.runtime, self.actor, strike).ok()
+        combat::weapons::forecast(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.runtime,
+            self.actor,
+            strike,
+        )
+        .ok()
     }
 
     pub fn forecast_strike(

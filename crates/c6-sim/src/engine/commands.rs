@@ -244,6 +244,20 @@ pub enum Command {
         unit: UnitId,
         plot: PlotId,
     },
+    Denounce {
+        target: PlayerId,
+    },
+    DeclareWarWithCause {
+        target: PlayerId,
+        cause: c6_state::diplomacy::WarCause,
+    },
+    RequestConversionPromise {
+        target: PlayerId,
+    },
+    AnswerConversionPromise {
+        requester: PlayerId,
+        accept: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,6 +412,23 @@ pub enum GameEvent {
         to: PlayerId,
         status: crate::diplomacy::deals::Status,
     },
+    Denounced {
+        actor: PlayerId,
+        target: PlayerId,
+    },
+    ConversionPromiseRequested {
+        requester: PlayerId,
+        target: PlayerId,
+    },
+    ConversionPromiseAnswered {
+        requester: PlayerId,
+        target: PlayerId,
+        accepted: bool,
+    },
+    ConversionPromiseBroken {
+        requester: PlayerId,
+        target: PlayerId,
+    },
     WarDeclared {
         aggressor: PlayerId,
         target: PlayerId,
@@ -540,7 +571,10 @@ pub(super) enum Plan {
     GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
-    DeclareWar(PlayerId),
+    DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
+    Denounce(PlayerId),
+    RequestConversionPromise(PlayerId),
+    AnswerConversionPromise(PlayerId, bool),
     MakePeace(PlayerId),
     Levy(PlayerId, i64),
     SendEnvoy(PlayerId),

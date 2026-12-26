@@ -442,6 +442,7 @@ impl Simulator {
                     p.advance_governors();
                 }
                 diplomacy::levy::settle(&mut world);
+                diplomacy::statements::settle(&mut world, actor, events);
                 diplomacy::weariness::settle(&mut world, actor);
                 crate::climate::reset_consumption(&mut world, actor);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);

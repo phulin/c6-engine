@@ -297,6 +297,9 @@ pub enum RuleFlag {
     ShareAllianceSight,
     ConductCoastalRaid,
     AdvancedCoastalRaid,
+    NoSurpriseWar,
+    EarlyLiberationWar,
+    EarlyTerritorialWar,
 }
 }
 
@@ -314,6 +317,9 @@ impl RuleFlag {
             | BlockRockBands
             | UnlimitedPromotionChoices
             | DisableInfluence
+            | NoSurpriseWar
+            | EarlyLiberationWar
+            | EarlyTerritorialWar
             | ShareAllianceSight
             | GoldenAgeQuests
             | ProtectReligiousTourism => TargetKind::Player,
@@ -410,6 +416,8 @@ pub enum Predicate {
     CityPowered,
     Age(crate::Age),
     GoldenDedication(crate::Dedication),
+    RecentLiberationWar,
+    RecentTerritorialWar,
     Builder,
     Settler,
     MilitaryUnit,

@@ -123,3 +123,39 @@ fn launch(sim: &mut Simulator, strike: Strike, intercepted: bool) -> Vec<GameEve
     );
     report.events
 }
+
+#[test]
+fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
+    use c6_state::diplomacy::WarCause;
+    let (mut sim, strike) = scenario(&[PlayerKind::Major; 2], |w| {
+        let strike = silo(w);
+        found(w, B, 10);
+        w.set_met(A, B);
+        w.set_turn(10);
+        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Laurier);
+        strike
+    });
+    sim.execute(A, Command::Denounce { target: B }).unwrap();
+    let mut sim = super::pacts::reload(&sim, A, 15);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.can_declare_war_with_cause(B, WarCause::Formal));
+    assert!(!v.can_declare_war_with_cause(B, WarCause::Surprise));
+    assert!(
+        c6_sim::combat::weapons::forecast(
+            sim.rules(),
+            sim.stock_ids(),
+            sim.state(),
+            sim.runtime(),
+            A,
+            strike
+        )
+        .is_err()
+    );
+    assert!(sim.execute(A, Command::Launch(strike)).is_err());
+    sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+    launch(&mut sim, strike, false);
+    assert_eq!(
+        sim.state().diplomacy().war_cause(A, B),
+        Some(WarCause::Formal)
+    );
+}

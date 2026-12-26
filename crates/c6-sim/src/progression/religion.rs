@@ -423,10 +423,12 @@ pub fn apply_spread(
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
     .clamp(0, 100);
+    let previous = crate::diplomacy::statements::majority(city);
     let converted = benefits::change(rules, world, city_id, |c| {
         c.remove_other_religions(religion, remove);
         c.add_pressure_q8(religion, strength);
     });
+    crate::diplomacy::statements::active_spread(world, city_id, owner, previous);
     if converted == Some(religion)
         && gold > 0
         && let Some(mut player) = world.player_mut(owner)
