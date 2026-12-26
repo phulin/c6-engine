@@ -23,6 +23,20 @@ pub enum Legacy {
     IndustrialBomb,
     RocketEngineering,
     SpaceEngineering,
+    NavalRangedProduction,
+    OceanNavigation,
+    NavalCombat,
+    DrakePlunder,
+    ChingPlunder,
+    NavalFlanking,
+    LandFlanking,
+    ReducedWeariness,
+    RaiderProduction,
+    MilitaryProduction,
+    IroncladCoal,
+    BattleshipCoal,
+    SubmarineOil,
+    TankOil,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +57,11 @@ pub enum Site {
     Wonder,
     NoCastle,
     Entertainment,
+    Experience,
+    Single,
+    Vacant,
+    Barbarians,
+    RelicSlot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +82,8 @@ pub enum Building {
     MedievalWalls,
     Workshop,
     Factory,
+    Lighthouse,
+    Shipyard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +115,16 @@ pub enum Effect {
     HousingAmenities(i16, i16),
     RegionalProduction,
     RegionalEntertainment,
+    Promote,
+    ExperienceBonus(i32),
+    TrainingAbility(i32),
+    Form(crate::MilitaryFormation),
+    Spawn(Reinforcement, bool),
+    Loyalty(i16),
+    Relic,
+    Convert,
+    AirSlot,
+    Technologies(u8),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Luxury {
@@ -109,18 +140,109 @@ pub struct Action {
     pub effects: &'static [Effect],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reinforcement {
+    Bombard,
+    Cavalry,
+    SpecOps,
+    Tank,
+    ModernAt,
+    Quadrireme,
+    Privateer,
+    Ironclad,
+    Battleship,
+    Submarine,
+}
+impl Reinforcement {
+    pub(crate) fn stock(key: &str) -> Option<Self> {
+        use Reinforcement::*;
+        Some(match key {
+            "bombard" => Bombard,
+            "cavalry" | "russian_cossack" | "hungary_huszar" => Cavalry,
+            "spec_ops" => SpecOps,
+            "tank" => Tank,
+            "modern_at" => ModernAt,
+            "quadrireme" => Quadrireme,
+            "privateer" | "english_seadog" | "ottoman_barbary_corsair" => Privateer,
+            "ironclad" => Ironclad,
+            "battleship" | "brazilian_minas_geraes" => Battleship,
+            "submarine" | "german_uboat" => Submarine,
+            _ => return None,
+        })
+    }
+}
+
 impl super::Individual {
     pub fn action(&self) -> Option<Action> {
+        use crate::MilitaryFormation::{Army, Corps};
         use Effect::*;
         use Era::*;
         use Legacy::*;
+        use Reinforcement::*;
         use Site::*;
         use Surrounding::*;
+        let harbor = District(D::Harbor);
         let hub = District(D::CommercialHub);
         let center = District(D::Center);
         let industrial = District(D::IndustrialZone);
         let campus = District(D::Campus);
         let (site, effects): (Site, &'static [Effect]) = match self.key {
+            "boudica" => (Barbarians, &[Convert]),
+            "hannibal_barca" | "artemisia" => (Experience, &[Promote]),
+            "aethelflaed" => (center, &[Loyalty(2)]),
+            "el_cid" | "gaius_duilius" => (Single, &[Form(Corps)]),
+            "genghis_khan" => (Experience, &[Promote, ExperienceBonus(25)]),
+            "timur" => (Experience, &[Promote, TrainingAbility(25)]),
+            "gustavus_adolphus" => (Vacant, &[Spawn(Bombard, true)]),
+            "joan_of_arc" => (RelicSlot, &[Relic]),
+            "ana_nzinga" => (Any, &[Envoys(1)]),
+            "napoleon_bonaparte" | "santa_cruz" => (Single, &[Form(Army)]),
+            "rani_lakshmibai" => (Vacant, &[Spawn(Cavalry, true)]),
+            "simon_bolivar" => (center, &[Loyalty(4)]),
+            "john_monash" => (Experience, &[Promote, TrainingAbility(75)]),
+            "marina_raskova" => (District(D::Aerodrome), &[AirSlot]),
+            "samori_ture" => (Vacant, &[Spawn(SpecOps, true)]),
+            "dwight_eisenhower" => (Any, &[Retire(MilitaryProduction)]),
+            "georgy_zhukov" => (Any, &[Retire(LandFlanking)]),
+            "douglas_macarthur" => (Vacant, &[Spawn(Tank, true), Retire(TankOil)]),
+            "ahmad_shah_massoud" => (Vacant, &[Spawn(ModernAt, true)]),
+            "vijaya_wimalaratne" | "sergey_gorshkov" => {
+                (Experience, &[Promote, TrainingAbility(100)])
+            }
+            "sudirman" => (center, &[Loyalty(6)]),
+            "themistocles" => (
+                Vacant,
+                &[Spawn(Quadrireme, false), Retire(NavalRangedProduction)],
+            ),
+            "leif_erikson" => (Any, &[Retire(OceanNavigation)]),
+            "rajendra_chola" => (Any, &[Retire(NavalCombat)]),
+            "zheng_he" => (harbor, &[IncomingGold, Trader, TradeCapacity]),
+            "francis_drake" => (Vacant, &[Retire(DrakePlunder), Spawn(Privateer, true)]),
+            "yi_sun_sin" => (Vacant, &[Spawn(Ironclad, true), Retire(IroncladCoal)]),
+            "ching_shih" => (Any, &[Retire(ChingPlunder), Gold(500)]),
+            "horatio_nelson" => (
+                harbor,
+                &[
+                    Retire(NavalFlanking),
+                    Grant(Building::Lighthouse),
+                    Grant(Building::Shipyard),
+                ],
+            ),
+            "laskarina_bouboulina" => (Experience, &[Promote, TrainingAbility(50)]),
+            "franz_von_hipper" => (Vacant, &[Spawn(Battleship, true), Retire(BattleshipCoal)]),
+            "joaquim_marques_lisboa" => (Any, &[Retire(ReducedWeariness)]),
+            "chester_nimitz" => (
+                Vacant,
+                &[
+                    Retire(RaiderProduction),
+                    Spawn(Submarine, true),
+                    Retire(SubmarineOil),
+                ],
+            ),
+            "grace_hopper" => (Any, &[Technologies(2)]),
+            "clancy_fernando" => (Experience, &[Promote, TrainingAbility(200)]),
+            "ferdinand_magellan" => (VisibleLuxury, &[CopyResource, Gold(300)]),
+            "togo_heihachiro" => (harbor, &[Loyalty(6)]),
             "bi_sheng" => (center, &[ExtraDistrict, Eureka(Technology::Printing)]),
             "isidore_of_miletus" => (Wonder, &[Production(215)]),
             "james_of_st_george" => (
@@ -273,7 +395,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             .push(add(City, TourismFlat, Retired(legacy), Add(10)));
     }
     for channel in [TradeReceived, TradeToOrigin] {
-        for level in 1..=2 {
+        for level in 1..=3 {
             r.global_modifiers.push(add(
                 City,
                 channel,
@@ -289,7 +411,95 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             DistrictRole(D::IndustrialZone),
         ]),
     ));
+    use crate::UnitClass as U;
+    let naval = |legacy| {
+        All(vec![
+            Retired(legacy),
+            Any(vec![
+                UnitClass(U::NavalMelee),
+                UnitClass(U::NavalRanged),
+                UnitClass(U::NavalRaider),
+                UnitClass(U::NavalCarrier),
+            ]),
+        ])
+    };
     r.global_modifiers.extend([
+        add(
+            City,
+            UnitProductionPercent,
+            All(vec![Retired(MilitaryProduction), MilitaryUnit]),
+            AddPercent(5),
+        ),
+        add(
+            City,
+            UnitProductionPercent,
+            All(vec![
+                Retired(NavalRangedProduction),
+                UnitClass(U::NavalRanged),
+            ]),
+            AddPercent(20),
+        ),
+        add(
+            City,
+            UnitProductionPercent,
+            All(vec![Retired(RaiderProduction), UnitClass(U::NavalRaider)]),
+            AddPercent(20),
+        ),
+        add(Unit, SightRange, naval(OceanNavigation), Add(1)),
+        add(Combat, CombatStrength, naval(NavalCombat), Add(3)),
+        add(
+            Unit,
+            PlunderYieldPercent,
+            naval(DrakePlunder),
+            AddPercent(50),
+        ),
+        add(
+            Unit,
+            PlunderYieldPercent,
+            naval(ChingPlunder),
+            AddPercent(60),
+        ),
+        add(Unit, FlankingPercent, naval(NavalFlanking), AddPercent(50)),
+        add(
+            Unit,
+            FlankingPercent,
+            All(vec![
+                Retired(LandFlanking),
+                UnitDomain(Domain::Land),
+                MilitaryAbilityClass,
+            ]),
+            AddPercent(50),
+        ),
+        add(
+            Player,
+            WearinessPercent,
+            Retired(ReducedWeariness),
+            AddPercent(-25),
+        ),
+        add(
+            Player,
+            FreeResource,
+            Retired(IroncladCoal),
+            ResourceGrant(ids.coal, 1),
+        ),
+        add(
+            Player,
+            FreeResource,
+            Retired(BattleshipCoal),
+            ResourceGrant(ids.coal, 1),
+        ),
+        add(
+            Player,
+            FreeResource,
+            Retired(SubmarineOil),
+            ResourceGrant(ids.oil, 1),
+        ),
+        add(
+            Player,
+            FreeResource,
+            Retired(TankOil),
+            ResourceGrant(ids.oil, 1),
+        ),
         add(
             City,
             SpaceProductionPercent,

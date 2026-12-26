@@ -110,7 +110,8 @@ pub(crate) fn allowance(
         Channel::MovementAllowance,
         &ctx,
     );
-    MovementPoints::from_whole(base).add_signed_whole(bonus)
+    let commander = crate::progression::great_people::military::commanded(rules, state, u, plot);
+    MovementPoints::from_whole(base).add_signed_whole(bonus + i32::from(commander))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

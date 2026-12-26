@@ -36,6 +36,20 @@ fn policies(p: &Player) -> BitMask192 {
 }
 
 impl WorldMut<'_> {
+    pub fn retire_person(
+        &mut self,
+        owner: PlayerId,
+        bonus: c6_rules::great_people::actions::Legacy,
+    ) {
+        self.player_mut(owner)
+            .unwrap()
+            .gp_bonuses
+            .insert(bonus as usize);
+        if bonus == c6_rules::great_people::actions::Legacy::OceanNavigation {
+            self.deltas.push(Delta::SightChanged { owner });
+        }
+    }
+
     pub fn edit_great_people(
         &mut self,
         change: impl FnOnce(&mut crate::great_people::GreatPeople),

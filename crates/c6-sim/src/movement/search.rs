@@ -185,6 +185,7 @@ struct Query<'a> {
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
+    commanders: Vec<Option<PlotId>>,
     profile: UnitMoveProfile,
     goal: Option<PlotId>,
     bound: Option<u32>,
@@ -198,8 +199,20 @@ struct Query<'a> {
 impl Query<'_> {
     #[inline]
     fn refill(&self, a: Arrival) -> Mp {
-        self.profile
-            .allowance(self.nav.territory(a.plot), a.embarked)
+        self.allowance(a.plot, a.embarked)
+    }
+
+    fn allowance(&self, plot: PlotId, embarked: bool) -> Mp {
+        let territory = self.nav.territory(plot);
+        if self
+            .commanders
+            .iter()
+            .any(|p| p.is_none_or(|p| self.geom.distance(p, plot) <= 2))
+        {
+            self.profile.commanded(territory, embarked)
+        } else {
+            self.profile.allowance(territory, embarked)
+        }
     }
 
     #[inline]
@@ -295,9 +308,7 @@ impl Query<'_> {
         let full = label.parent == NONE && self.fresh;
         let cost = step.cost + a.exit_cost;
         let now = !a.remaining.is_zero() && (a.remaining >= cost || full && !tunnel);
-        let allowance = self
-            .profile
-            .allowance(self.nav.territory(a.plot), step.next_embarked);
+        let allowance = self.allowance(a.plot, step.next_embarked);
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -338,13 +349,7 @@ impl Query<'_> {
         }
         // A voluntary wait can be essential before a friendly stack, or if
         // crossing to a slower domain would otherwise waste a larger refill.
-        if now
-            && can_stop
-            && refill - step.cost
-                <= self
-                    .profile
-                    .allowance(self.nav.territory(to), step.next_embarked)
-        {
+        if now && can_stop && refill - step.cost <= self.allowance(to, step.next_embarked) {
             return;
         }
         let next = arrive(a.turn + 1, refill, step.cost);
@@ -400,7 +405,13 @@ pub(super) fn run<const SINGLE: bool>(
     };
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
-    let maximum = profile.maximum();
+    let commanders: Vec<_> = std::iter::once(u)
+        .chain(u.escort.and_then(|id| state.units().get(id)))
+        .flat_map(|m| crate::progression::great_people::military::commanders(r, state, m))
+        .collect();
+    let maximum = profile
+        .maximum()
+        .add_signed_whole(i32::from(!commanders.is_empty()));
     let mut min_edge = nav.minimum(&profile, start);
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
@@ -443,6 +454,7 @@ pub(super) fn run<const SINGLE: bool>(
         _ => None,
     };
     let q = Query {
+        commanders,
         nav,
         field,
         geom,

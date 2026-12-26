@@ -197,6 +197,7 @@ pub enum Channel {
     ReligiousTourismPercent,
     FaithAdjacencyFoodPercent,
     JumpRange,
+    FlankingPercent,
 }
 }
 
@@ -212,6 +213,7 @@ impl Channel {
             | WonderProductionPercent
             | UnitPurchaseDiscount
             | PeaceConcertPercent
+            | FlankingPercent
             | WearinessPercent
             | PlotCostPercent
             | PurchaseDiscountPercent
@@ -446,6 +448,7 @@ pub enum Predicate {
     Builder,
     Settler,
     MilitaryUnit,
+    MilitaryAbilityClass,
     HasGovernor,
     EstablishedTitles(u8),
     EstablishedGovernor(crate::GovernorKind),

@@ -163,6 +163,7 @@ pub fn apply_found_city(
         luxury_amenities: 0,
         incoming_trade_bonuses: 0,
         medici_bank: None,
+        military_loyalty: 0,
         engineers: Default::default(),
         trading_posts: Default::default(),
         faiths: Vec::new(),

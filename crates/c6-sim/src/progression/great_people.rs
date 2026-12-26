@@ -1,6 +1,7 @@
 //! XP2 Great People. Point totals are hundredths. Offer and patronage prices
 //! are whole points or whole units of currency.
 pub mod actions;
+pub(crate) mod military;
 mod pool;
 use super::ages::Recruitment;
 use crate::modifiers::{self, EvalContext};

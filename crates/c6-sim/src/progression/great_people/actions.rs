@@ -14,6 +14,7 @@ pub struct Activation {
     district: Option<DistrictId>,
     city: Option<CityId>,
     count: i32,
+    target: Option<UnitId>,
 }
 
 pub fn prepare(
@@ -56,8 +57,46 @@ pub fn prepare(
     let mut district = None;
     let mut host = None;
     let mut count = 0;
+    let mut target = None;
+    let military = || {
+        rt.units_at(plot)
+            .filter_map(|id| s.units().get(id))
+            .filter(|u| {
+                let d = r.unit(u.kind);
+                d.on_primary_layer() && d.domain == def.domain && d.is_combat()
+            })
+    };
     match action.site {
         Site::Any => (),
+        Site::Vacant => {
+            if military().next().is_some() {
+                return None;
+            }
+        }
+        Site::Single | Site::Experience => {
+            target = Some(
+                military()
+                    .find(|u| {
+                        let d = r.unit(u.kind);
+                        u.owner == actor
+                            && if action.site == Site::Single {
+                                u.formation == c6_rules::MilitaryFormation::Single
+                                    && d.can_form_military_formation()
+                            } else {
+                                d.earns_experience() && !u.can_promote()
+                            }
+                    })?
+                    .id,
+            );
+        }
+        Site::Barbarians => {
+            if !super::military::barbarians(r, s, rt, plot).any(|u| u.plot != plot) {
+                return None;
+            }
+        }
+        Site::RelicSlot => {
+            progression::works::relic_slot(r, s, actor, plot)?;
+        }
         Site::Wonder => {
             let site = b.wonder_site(plot)?;
             let c = s.cities().get(site.city)?;
@@ -86,7 +125,8 @@ pub fn prepare(
         }
         Site::VisibleLuxury => {
             let resource = r.resource(b.resource(plot)?);
-            if (b.district(plot).is_some() && b.owner(plot) != Some(actor))
+            if (def.domain == c6_rules::Domain::Sea && !b.is_navigable_water(plot))
+                || (b.district(plot).is_some() && b.owner(plot) != Some(actor))
                 || resource.class != c6_rules::ResourceClass::Luxury
                 || !s.players().get(actor)?.sees_resource(resource)
             {
@@ -167,6 +207,7 @@ pub fn prepare(
         action,
         district,
         city: host,
+        target,
         count,
     })
 }
@@ -290,6 +331,8 @@ impl Activation {
                         Building::Bank => ids.bank,
                         Building::AncientWalls => ids.ancient_walls,
                         Building::MedievalWalls => ids.medieval_walls,
+                        Building::Shipyard => ids.shipyard,
+                        Building::Lighthouse => ids.lighthouse,
                         Building::Workshop => ids.workshop,
                         Building::Factory => ids.factory,
                     };
@@ -363,11 +406,25 @@ impl Activation {
                     w.player_mut(actor).unwrap().free_luxuries.push((k, n));
                     economy::allocate_luxuries(r, w, actor);
                 }
-                Retire(legacy) => {
-                    w.player_mut(actor)
-                        .unwrap()
-                        .gp_bonuses
-                        .insert(legacy as usize);
+                Retire(legacy) => w.retire_person(actor, legacy),
+                Technologies(n) => super::military::technologies(r, w, actor, n, events),
+                Relic => progression::works::relic(r, w, actor, self.unit),
+                AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
+                Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
+                Convert => super::military::convert(r, w, rt, actor, plot),
+                Form(rank) => w.edit_unit(self.target.unwrap(), |u| u.formation = rank),
+                Promote => w.edit_unit(self.target.unwrap(), |u| u.xp = u.xp_for_next_level()),
+                ExperienceBonus(amount) | TrainingAbility(amount) => {
+                    let id = self.target.unwrap();
+                    if matches!(effect, ExperienceBonus(_))
+                        || r.unit(w.state().units().get(id).unwrap().kind)
+                            .military_ability_class()
+                    {
+                        w.edit_great_people(|gp| gp.experience.push((id, amount)))
+                    }
+                }
+                Spawn(kind, promote) => {
+                    super::military::reinforce(r, w, actor, plot, kind, promote)
                 }
                 Faith(n) => w.player_mut(actor).unwrap().faith += i64::from(n) * 100,
                 AdjacencyScience => {

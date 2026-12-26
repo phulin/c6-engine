@@ -251,13 +251,14 @@ fn local(
     };
     let mut ctx = EvalContext::for_city(owner, city.id);
     ctx.plot = Some(city.plot);
-    let mut points = sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::LoyaltyPerTurn,
-        &ctx,
-    );
+    let mut points = i32::from(city.military_loyalty)
+        + sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::LoyaltyPerTurn,
+            &ctx,
+        );
     if let Some(g) = p.governor_at(city.id) {
         points += 8 + i32::from(p.governor_title_count(g))
             * sum_i32(

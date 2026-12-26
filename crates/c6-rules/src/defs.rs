@@ -319,7 +319,6 @@ pub struct UnitFlags {
     pub requires_inquisition: bool,
     pub theological_attack: bool,
     pub can_found_religion: bool,
-    pub general_aura: bool,
     pub ignores_closed_borders: bool,
 }
 
@@ -327,6 +326,8 @@ pub struct UnitFlags {
 pub struct UnitDef {
     #[serde(default)]
     pub great_person: bool,
+    #[serde(default)]
+    pub reinforcement: Option<crate::great_people::actions::Reinforcement>,
     /// XP2 definition order, distinct from our stable entity IDs.
     pub collection_index: u8,
     /// Rebellion tag after applying the forbidden AI tags.

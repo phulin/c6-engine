@@ -442,6 +442,10 @@ pub(super) fn predicate_matches(
                                 .is_some_and(|p| p.sees_resource(res)))
                 })
         }),
+        Predicate::MilitaryAbilityClass => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| rules.unit(u.kind).military_ability_class()),
         Predicate::MilitaryUnit => ctx
             .target_unit_kind
             .is_some_and(|k| rules.unit(k).is_combat()),

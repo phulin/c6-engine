@@ -273,6 +273,17 @@ pub fn unit_bonus(
     u: &c6_state::Unit,
     channel: Channel,
 ) -> i32 {
+    let training = if channel == Channel::ExperiencePercent {
+        state
+            .great_people()
+            .experience
+            .iter()
+            .filter(|(id, _)| *id == u.id)
+            .map(|(_, n)| n)
+            .sum::<i32>()
+    } else {
+        0
+    };
     if !rules.modifiers.may_modify_unit(channel, &u.promotions)
         && rules
             .modifiers
@@ -283,15 +294,16 @@ pub fn unit_bonus(
             )
             .is_empty()
     {
-        return 0;
+        return training;
     }
-    sum_i32(
-        rules,
-        state,
-        TargetKind::Unit,
-        channel,
-        &EvalContext::for_unit(u.owner, u.id, u.plot),
-    )
+    training
+        + sum_i32(
+            rules,
+            state,
+            TargetKind::Unit,
+            channel,
+            &EvalContext::for_unit(u.owner, u.id, u.plot),
+        )
 }
 
 #[inline]

@@ -4,6 +4,25 @@ use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags}
 use c6_core::UnitKind;
 
 impl UnitDef {
+    /// Training abilities and Zhukov target regular military class tags.
+    pub fn military_ability_class(&self) -> bool {
+        use UnitClass::*;
+        matches!(
+            self.promotion_class,
+            Recon
+                | Melee
+                | Ranged
+                | AntiCavalry
+                | LightCavalry
+                | HeavyCavalry
+                | Siege
+                | NavalMelee
+                | NavalRanged
+                | NavalRaider
+                | NavalCarrier
+        )
+    }
+
     /// XP2 excludes non-formation units from the player's trained strength records.
     pub fn can_form_military_formation(&self) -> bool {
         self.is_combat()
@@ -64,6 +83,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                reinforcement: crate::great_people::actions::Reinforcement::stock($key),
                 great_person: $key.starts_with("great_"),
                 collection_index: $index,
                 rebel_role: unit!(@role $($rebel)?),
@@ -133,7 +153,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(3, "missionary", "Missionary", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 100, 3, 6, 0, "", 0, 0, "", "", [ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!(4, "apostle", "Apostle", Land, Civilian, Religious, Start, 200, 4, 2, 0, 0, 0, 0, 0, 0, 0, 110, 3, 15, 0, "", 0, 0, "", "", [evangelize_belief, launch_inquisition, theological_attack, ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!(13, "great_prophet", "Great Prophet", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, can_found_religion, untrainable]);
-    unit!(9, "great_general", "Great General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, general_aura, untrainable]);
+    unit!(9, "great_general", "Great General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(5, "inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [requires_inquisition, theological_attack, ignores_closed_borders, untrainable, faith_purchase]);
     unit!(6, "guru", "Guru", Land, Civilian, Religious, Start, 120, 4, 2, 0, 0, 0, 0, 0, 0, 0, 90, 0, 12, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
     unit!(7, "warrior_monk", "Warrior Monk", Land, LandCombat, Melee, Start, 100, 3, 2, 2, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase]);

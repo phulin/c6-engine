@@ -733,6 +733,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         market,
         bank,
         lighthouse,
+        shipyard: r
+            .buildings
+            .iter()
+            .find(|d| d.key == "shipyard")
+            .unwrap()
+            .kind,
         barracks,
         amphitheater,
         workshop,

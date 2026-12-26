@@ -74,6 +74,7 @@ pub struct StockIds {
     pub market: BuildingKind,
     pub bank: BuildingKind,
     pub lighthouse: BuildingKind,
+    pub shipyard: BuildingKind,
     pub barracks: BuildingKind,
     pub amphitheater: BuildingKind,
     pub workshop: BuildingKind,

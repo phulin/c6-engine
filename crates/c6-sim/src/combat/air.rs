@@ -53,7 +53,10 @@ fn base_slot(
                 .filter(|&i| !c.pillaged_buildings.contains(i))
                 .map(|i| i32::from(rules.buildings[i].air_slots))
                 .sum();
-            (d.plot, 4 + extra)
+            (
+                d.plot,
+                4 + extra + i32::from(state.great_people().extra_air_slot == Some(id)),
+            )
         }
         Base::Airstrip(plot) => {
             let b = state.board();

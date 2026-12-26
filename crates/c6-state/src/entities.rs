@@ -512,6 +512,7 @@ pub struct City {
     pub luxury_amenities: i16,
     pub incoming_trade_bonuses: u8,
     pub medici_bank: Option<BuildingKind>,
+    pub military_loyalty: i16,
     pub engineers: crate::great_people::EngineerBonuses,
     /// Players that have established trading posts here.
     #[serde(default)]

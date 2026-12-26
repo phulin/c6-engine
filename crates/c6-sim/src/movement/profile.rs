@@ -223,7 +223,12 @@ impl Member {
             can_embark: p.kind != c6_state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
                     || def.early_embark.is_some_and(|t| p.has_tech(t))),
-            ocean: f.can_enter_ocean || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
+            ocean: f.can_enter_ocean
+                || (def.domain == Domain::Sea
+                    && p.gp_bonuses.contains(
+                        c6_rules::great_people::actions::Legacy::OceanNavigation as usize,
+                    ))
+                || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             cliffs: ability(RuleFlag::ScaleCliffs),
             rivers: f.ignores_rivers,
             hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
@@ -365,6 +370,7 @@ pub(super) struct UnitMoveProfile {
     pub zoc: bool,
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
     allowances: [[Mp; 2]; 3],
+    led: [[Mp; 2]; 3],
 }
 
 impl UnitMoveProfile {
@@ -373,6 +379,7 @@ impl UnitMoveProfile {
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
         let mut allowances = [[Mp::MAX; 2]; 3];
+        let mut led = allowances;
         let mut escort = None;
         let embarked_base = super::embarked_base(r, s, u.owner);
         for id in [Some(u.id), u.escort].into_iter().flatten() {
@@ -385,6 +392,14 @@ impl UnitMoveProfile {
             }
             let base = r.unit(member.kind).base_movement as u32;
             let bonuses = modifiers::movement_bonuses(r, s, member);
+            for (bonus, row) in bonuses.into_iter().zip(&mut led) {
+                for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
+                    *allowance = (*allowance).min(
+                        Mp::from_whole(whole)
+                            .add_signed_whole(bonus + i32::from(r.unit(member.kind).is_combat())),
+                    );
+                }
+            }
             for (bonus, row) in bonuses.into_iter().zip(&mut allowances) {
                 for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
                     *allowance = (*allowance).min(Mp::from_whole(whole).add_signed_whole(bonus));
@@ -397,11 +412,15 @@ impl UnitMoveProfile {
             formations,
             zoc,
             allowances,
+            led,
         })
     }
 
     pub fn allowance(&self, territory: usize, embarked: bool) -> Mp {
         self.allowances[territory][embarked as usize]
+    }
+    pub fn commanded(&self, territory: usize, embarked: bool) -> Mp {
+        self.led[territory][embarked as usize]
     }
     pub fn maximum(self) -> Mp {
         let land = self

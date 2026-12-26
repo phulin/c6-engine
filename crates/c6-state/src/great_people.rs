@@ -21,6 +21,9 @@ pub struct Past {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GreatPeople {
+    /// District and unit grants stay with their recipients after retirement.
+    pub extra_air_slot: Option<c6_core::DistrictId>,
+    pub experience: Vec<(UnitId, i32)>,
     pub holy_science: Option<c6_core::DistrictId>,
     pub initialized: bool,
     pub current: [Option<Offer>; GreatPersonClass::COUNT],

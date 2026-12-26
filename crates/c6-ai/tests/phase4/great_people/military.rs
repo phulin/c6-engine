@@ -1,0 +1,578 @@
+use super::actions::{activate, setup};
+use super::*;
+use c6_rules::{Channel, DistrictRole as Role, MilitaryFormation as Rank, TargetKind, WorkKind};
+use c6_sim::{
+    combat,
+    diplomacy::loyalty,
+    modifiers::{self, EvalContext},
+    movement,
+    progression::{self, works},
+};
+
+fn kind(name: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|d| d.key == name)
+        .unwrap()
+        .kind
+}
+
+fn recruit(
+    name: &str,
+    extra: impl FnOnce(&mut WorldMut<'_>, CityId),
+) -> (Simulator, CityId, UnitId) {
+    let sea = individuals().find(|(_, d)| d.key == name).unwrap().1.class == G::Admiral;
+    setup(name, sea.then_some(Role::Harbor), |w, c| {
+        if sea {
+            w.set_terrain(plot(3), Terrain::Coast, false);
+        }
+        extra(w, c)
+    })
+}
+
+fn strength(sim: &Simulator, id: UnitId) -> i32 {
+    let u = sim.state().units().get(id).unwrap();
+    combat::evaluate_unit_strength(
+        stock_rules().0,
+        sim.state(),
+        sim.runtime(),
+        id,
+        true,
+        AttackMode::Melee,
+        None,
+        u.plot,
+        plot(4),
+    )
+}
+
+fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
+    modifiers::unit_bonus(
+        stock_rules().0,
+        sim.state(),
+        sim.state().units().get(id).unwrap(),
+        ch,
+    )
+}
+
+fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
+    let mut ctx = EvalContext::for_city(A, city);
+    ctx.target_unit_kind = Some(k);
+    modifiers::sum_i32(
+        stock_rules().0,
+        sim.state(),
+        TargetKind::City,
+        Channel::UnitProductionPercent,
+        &ctx,
+    )
+}
+
+#[test]
+fn every_military_person_has_one_charge_or_one_work() {
+    let mut total = 0;
+    for (id, d) in individuals().filter(|(_, d)| matches!(d.class, G::Admiral | G::General)) {
+        total += 1;
+        assert_eq!(id.works().len() + usize::from(d.action_charges), 1);
+        assert_eq!(d.action().is_some(), id.works().is_empty(), "{}", d.key);
+    }
+    assert_eq!(total, 42);
+}
+
+#[test]
+fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
+    let (r, ids) = stock_rules();
+    let (mut sim, c, g) = setup("sun_tzu", Some(Role::Center), |w, _| {
+        spawn(w, A, ids.warrior, 1);
+        spawn(w, A, ids.swordsman, 2);
+        spawn(w, A, ids.musketman, 3);
+        spawn(w, A, ids.knight, 4);
+        spawn(w, A, ids.swordsman, 5);
+    });
+    assert_eq!(sim.state().units().get(g).unwrap().charges, 1);
+    assert!(
+        sim.validate(A, &Command::ActivateGreatPerson { unit: g })
+            .is_err()
+    );
+    let troops = sim.state().players().get(A).unwrap().units[..5].to_vec();
+    let before: Vec<_> = troops
+        .iter()
+        .map(|&id| {
+            (
+                strength(&sim, id),
+                movement::max_movement(r, sim.state(), id),
+            )
+        })
+        .collect();
+    let slot = works::creation(r, sim.state(), A, g).unwrap().slot;
+    sim.execute(
+        A,
+        Command::GreatWork(works::Order::Create { creator: g, slot }),
+    )
+    .unwrap();
+    assert!(sim.state().units().get(g).is_none());
+    assert_eq!(
+        sim.state().cities().get(c).unwrap().works[0].kind,
+        WorkKind::Writing
+    );
+    for ((id, (cs, mp)), led) in troops.into_iter().zip(before).zip([0, 1, 0, 1, 0]) {
+        assert_eq!(cs - strength(&sim, id), 5 * led);
+        assert_eq!(
+            mp,
+            movement::max_movement(r, sim.state(), id) + MovementPoints::from_whole(led as u32)
+        );
+    }
+}
+
+#[test]
+fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
+    let (_, ids) = stock_rules();
+    for (name, k, percent) in [
+        ("artemisia", ids.galley, 0),
+        ("hannibal_barca", ids.warrior, 0),
+        ("genghis_khan", ids.warrior, 25),
+        ("timur", ids.warrior, 25),
+        ("john_monash", ids.warrior, 75),
+        ("vijaya_wimalaratne", ids.warrior, 100),
+        ("laskarina_bouboulina", ids.galley, 50),
+        ("sergey_gorshkov", ids.galley, 100),
+        ("clancy_fernando", ids.galley, 200),
+    ] {
+        let (mut sim, _, gp) = recruit(name, |w, _| {
+            spawn(
+                w,
+                A,
+                if k == ids.galley {
+                    ids.warrior
+                } else {
+                    ids.galley
+                },
+                3,
+            );
+        });
+        assert!(
+            sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .is_err()
+        );
+        let mut s = sim.snapshot();
+        let id = spawn(&mut s.world_mut(&mut DeltaLog::new()), A, k, 3);
+        let mut locked = s.clone();
+        locked
+            .world_mut(&mut DeltaLog::new())
+            .edit_unit(id, |u| u.xp = u.xp_for_next_level());
+        assert!(
+            Simulator::from_snapshot(locked)
+                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .is_err()
+        );
+        sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        activate(&mut sim, gp);
+        sim = restore(&sim, A);
+        assert!(sim.state().units().get(id).unwrap().can_promote());
+        assert_eq!(bonus(&sim, id, Channel::ExperiencePercent), percent);
+        assert_eq!(
+            bonus(
+                &sim,
+                sim.state().players().get(A).unwrap().units[0],
+                Channel::ExperiencePercent
+            ),
+            0
+        );
+    }
+}
+
+#[test]
+fn formation_retirements_require_a_single_and_bypass_civic_gates() {
+    let (_, ids) = stock_rules();
+    for (name, k, rank) in [
+        ("gaius_duilius", ids.galley, Rank::Corps),
+        ("el_cid", ids.warrior, Rank::Corps),
+        ("santa_cruz", ids.galley, Rank::Army),
+        ("napoleon_bonaparte", ids.warrior, Rank::Army),
+    ] {
+        let (mut sim, _, gp) = recruit(name, |w, _| {
+            spawn(w, A, k, 3);
+        });
+        let id = sim.state().players().get(A).unwrap().units[0];
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new())
+            .edit_unit(id, |u| u.formation = Rank::Corps);
+        assert!(
+            Simulator::from_snapshot(s)
+                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .is_err()
+        );
+        activate(&mut sim, gp);
+        assert_eq!(sim.state().units().get(id).unwrap().formation, rank);
+    }
+}
+
+#[test]
+fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_grants() {
+    let (r, ids) = stock_rules();
+    for (name, unit, res) in [
+        ("themistocles", "quadrireme", None),
+        ("francis_drake", "english_seadog", None),
+        ("yi_sun_sin", "ironclad", Some(ids.coal)),
+        ("franz_von_hipper", "brazilian_minas_geraes", Some(ids.coal)),
+        ("chester_nimitz", "german_uboat", Some(ids.oil)),
+        ("gustavus_adolphus", "bombard", None),
+        ("rani_lakshmibai", "russian_cossack", None),
+        ("samori_ture", "spec_ops", None),
+        ("douglas_macarthur", "tank", Some(ids.oil)),
+        ("ahmad_shah_massoud", "modern_at", None),
+    ] {
+        let k = kind(unit);
+        let (mut sim, c, gp) = recruit(name, |w, _| {
+            if r.unit(k).flags.unique {
+                w.player_mut(A).unwrap().unique_units.insert(k.index());
+            }
+        });
+        let mut s = sim.snapshot();
+        spawn(&mut s.world_mut(&mut DeltaLog::new()), B, k, 3);
+        assert!(
+            Simulator::from_snapshot(s)
+                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .is_err()
+        );
+        activate(&mut sim, gp);
+        let p = sim.state().players().get(A).unwrap();
+        let u = sim.state().units().get(p.units[0]).unwrap();
+        assert_eq!(u.kind, k, "{name}");
+        assert_eq!(u.plot, plot(3));
+        assert_eq!(u.can_promote(), unit != "quadrireme");
+        assert_eq!(p.unit_counts[k.index()], 1);
+        if matches!(name, "themistocles" | "chester_nimitz") {
+            assert_eq!(production(&sim, c, k), 20);
+        }
+        if name == "francis_drake" {
+            assert_eq!(bonus(&sim, u.id, Channel::PlunderYieldPercent), 50);
+        }
+        if let Some(res) = res {
+            let mut s = sim.snapshot();
+            economy::collect_strategic_resources(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+            assert_eq!(s.players().get(A).unwrap().strategic_stock[res.index()], 1);
+        }
+    }
+}
+
+#[test]
+fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formation() {
+    let (r, ids) = stock_rules();
+    let (sim, _, gp) = recruit("boudica", |_, _| {});
+    assert!(
+        sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
+            .is_err()
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        "Raiders".into(),
+        PlayerKind::Barbarian,
+        192,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    let old = spawn(&mut w, C, ids.warrior, 4);
+    w.edit_unit(old, |u| {
+        u.hp = 37;
+        u.xp = 8;
+        u.formation = Rank::Corps;
+    });
+    let near = spawn(&mut w, C, ids.builder, 4);
+    let far = spawn(&mut w, C, ids.slinger, 5);
+    let other = spawn(&mut w, B, ids.warrior, 2);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    activate(&mut sim, gp);
+    let s = sim.state();
+    assert!(s.units().get(old).is_none() && s.units().get(near).is_none());
+    assert_eq!(s.units().get(far).unwrap().owner, C);
+    assert_eq!(s.units().get(other).unwrap().owner, B);
+    let troops = &s.players().get(A).unwrap().units;
+    assert_eq!(troops.len(), 2);
+    let u = troops
+        .iter()
+        .filter_map(|&id| s.units().get(id))
+        .find(|u| u.kind == ids.warrior)
+        .unwrap();
+    assert_eq!(
+        (u.hp, u.xp, u.formation, u.plot),
+        (37, 8, Rank::Corps, plot(4))
+    );
+    assert!(u.acted_this_turn && u.movement.is_zero());
+}
+#[test]
+fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
+    use c6_state::air::Base;
+    let (r, ids) = stock_rules();
+    for (name, amount) in [
+        ("aethelflaed", 2),
+        ("simon_bolivar", 4),
+        ("sudirman", 6),
+        ("togo_heihachiro", 6),
+    ] {
+        let (mut sim, c, gp) = if name == "togo_heihachiro" {
+            recruit(name, |_, _| {})
+        } else {
+            setup(name, Some(Role::Center), |_, _| {})
+        };
+        let delta =
+            |sim: &Simulator| loyalty::loyalty_per_turn_q8(r, sim.state(), sim.runtime(), c);
+        let before = delta(&sim);
+        activate(&mut sim, gp);
+        assert_eq!(delta(&sim) - before, amount * 256);
+    }
+    let (mut sim, c, gp) = recruit("zheng_he", |_, _| {});
+    let cap = sim.state().players().get(A).unwrap().trade_capacity;
+    activate(&mut sim, gp);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.trade_capacity, cap + 1);
+    assert_eq!(
+        sim.state().units().get(p.units[0]).unwrap().kind,
+        ids.trader
+    );
+    assert_eq!(
+        sim.state().cities().get(c).unwrap().incoming_trade_bonuses,
+        1
+    );
+    let (mut sim, _, gp) = setup("marina_raskova", Some(Role::Aerodrome), |w, _| {
+        let base = Base::Aerodrome(w.state().board().district(plot(3)).unwrap());
+        for _ in 0..4 {
+            let id = spawn(w, A, kind("fighter"), 3);
+            w.base_aircraft(id, base);
+        }
+    });
+    let base = Base::Aerodrome(sim.state().board().district(plot(3)).unwrap());
+    assert!(combat::air::available_base(r, sim.state(), A, base).is_none());
+    activate(&mut sim, gp);
+    assert_eq!(
+        combat::air::available_base(r, restore(&sim, A).state(), A, base),
+        Some(plot(3))
+    );
+}
+
+#[test]
+fn joan_requires_a_relic_venue_and_nzinga_awards_an_envoy() {
+    let ids = stock_rules().1;
+    let (sim, _, gp) = recruit("joan_of_arc", |w, c| w.remove_city_building(c, ids.palace));
+    assert!(
+        sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
+            .is_err()
+    );
+    let (mut sim, c, gp) = recruit("joan_of_arc", |_, _| {});
+    activate(&mut sim, gp);
+    assert_eq!(
+        sim.state().cities().get(c).unwrap().works[0].kind,
+        WorkKind::Relic
+    );
+    let (mut sim, _, gp) = recruit("ana_nzinga", |_, _| {});
+    let n = sim.state().players().get(A).unwrap().envoys_available;
+    activate(&mut sim, gp);
+    assert_eq!(
+        sim.state().players().get(A).unwrap().envoys_available,
+        n + 1
+    );
+}
+
+#[test]
+fn hopper_selects_two_distinct_researchable_technologies_before_awarding_either() {
+    let (r, _) = stock_rules();
+    let (mut sim, _, gp) = recruit("grace_hopper", |_, _| {});
+    let mut copy = restore(&sim, A);
+    let before = sim.snapshot();
+    activate(&mut sim, gp);
+    activate(&mut copy, gp);
+    let gained = sim.state().players().get(A).unwrap().techs;
+    assert_eq!(gained, copy.state().players().get(A).unwrap().techs);
+    assert_eq!(gained.count(), 2);
+    for t in &r.techs {
+        if gained.contains(t.kind.index()) {
+            assert!(progression::can_research_tech(r, &before, A, t.kind));
+        }
+    }
+}
+
+#[test]
+fn magellan_requires_water_and_copies_the_visible_luxury() {
+    let (_, ids) = stock_rules();
+    let (mut sim, _, gp) = recruit("ferdinand_magellan", |w, _| {
+        w.set_resource(plot(3), ids.wine);
+        w.set_resource(plot(2), ids.wine);
+    });
+    let mut land = sim.snapshot();
+    land.world_mut(&mut DeltaLog::new()).move_unit(gp, plot(2));
+    assert!(
+        Simulator::from_snapshot(land)
+            .validate(A, &Command::ActivateGreatPerson { unit: gp })
+            .is_err()
+    );
+    let before = sim.state().players().get(A).unwrap().gold;
+    activate(&mut sim, gp);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.gold, before + 30000);
+    assert_eq!(p.free_luxuries, vec![(ids.wine, 1)]);
+}
+
+#[test]
+fn naval_and_land_legacies_apply_to_their_respective_units() {
+    let (r, ids) = stock_rules();
+    for (name, sea) in [("horatio_nelson", true), ("georgy_zhukov", false)] {
+        let (mut sim, c, gp) = recruit(name, |w, _| {
+            w.player_mut(A)
+                .unwrap()
+                .civics
+                .insert(r.flanking_civic.unwrap().index());
+            let k = if sea { ids.galley } else { ids.warrior };
+            spawn(w, A, k, 3);
+            spawn(w, A, k, 5);
+        });
+        let id = sim.state().players().get(A).unwrap().units[0];
+        let before = strength(&sim, id);
+        activate(&mut sim, gp);
+        assert_eq!(strength(&sim, id), before + 1);
+        if sea {
+            let c = sim.state().cities().get(c).unwrap();
+            assert!(c.has_building(ids.lighthouse) && c.has_building(ids.shipyard));
+        }
+    }
+    let (mut sim, c, gp) = recruit("dwight_eisenhower", |_, _| {});
+    activate(&mut sim, gp);
+    assert_eq!(production(&sim, c, ids.warrior), 5);
+    assert_eq!(production(&sim, c, ids.builder), 0);
+    let (mut sim, _, gp) = recruit("rajendra_chola", |w, _| {
+        spawn(w, A, ids.galley, 3);
+    });
+    let id = sim.state().players().get(A).unwrap().units[0];
+    let before = strength(&sim, id);
+    activate(&mut sim, gp);
+    assert_eq!(strength(&sim, id), before + 3);
+    let (mut sim, _, gp) = recruit("ching_shih", |w, _| {
+        spawn(w, A, ids.galley, 3);
+    });
+    let before = sim.state().players().get(A).unwrap().gold;
+    activate(&mut sim, gp);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.gold, before + 50000);
+    assert_eq!(bonus(&sim, p.units[0], Channel::PlunderYieldPercent), 60);
+    let (mut sim, _, gp) = recruit("joaquim_marques_lisboa", |_, _| {});
+    activate(&mut sim, gp);
+    for home in [false, true] {
+        let mut ctx = EvalContext::for_player(A);
+        ctx.friendly_territory = Some(home);
+        assert_eq!(
+            modifiers::sum_i32(
+                r,
+                sim.state(),
+                TargetKind::Player,
+                Channel::WearinessPercent,
+                &ctx
+            ),
+            -25
+        );
+    }
+}
+
+#[test]
+fn erikson_opens_ocean_and_recomputes_existing_naval_sight() {
+    let (r, ids) = stock_rules();
+    let (mut sim, _, gp) = recruit("leif_erikson", |w, _| {
+        for x in 4..=10 {
+            w.set_terrain(plot(x), Terrain::Ocean, false);
+        }
+        w.set_terrain(plot(7), Terrain::Coast, false);
+        spawn(w, A, ids.galley, 7);
+    });
+    let id = sim.state().players().get(A).unwrap().units[0];
+    let can_sail = |sim: &Simulator| {
+        movement::evaluate_step(
+            r,
+            sim.state(),
+            sim.runtime(),
+            id,
+            plot(7),
+            plot(8),
+            false,
+            false,
+        )
+        .is_ok()
+    };
+    assert!(!can_sail(&sim));
+    assert!(
+        !sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .visible
+            .contains(plot(10).index())
+    );
+    activate(&mut sim, gp);
+    assert!(can_sail(&sim));
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .visible
+            .contains(plot(10).index())
+    );
+}
+
+#[test]
+fn route_search_refills_when_entering_and_leaving_commander_range() {
+    let (r, ids) = stock_rules();
+    for (x, dest, expected) in [(7, 2, true), (5, 10, false)] {
+        let (sim, _, _) = recruit("hannibal_barca", |w, _| {
+            spawn(w, A, ids.swordsman, x);
+        });
+        let id = sim.state().players().get(A).unwrap().units[0];
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let reach =
+            movement::tactical_reach(r, sim.state(), &mut rt, id, movement::NavView::Actual, 2);
+        assert_eq!(reach.iter().any(|a| a.plot == plot(dest)), expected);
+    }
+}
+
+#[test]
+fn admiral_bonuses_do_not_stack_or_reach_land_units() {
+    let (r, ids) = stock_rules();
+    let (sim, _, gp) = recruit("artemisia", |w, _| {
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        spawn(w, A, kind("quadrireme"), 4);
+        spawn(w, A, ids.swordsman, 5);
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let admiral = w.state().units().get(gp).unwrap().kind;
+    let other = spawn(&mut w, A, admiral, 4);
+    let person = individuals()
+        .find(|(_, d)| d.key == "gaius_duilius")
+        .unwrap()
+        .0;
+    w.edit_great_people(|g| {
+        g.past.push(c6_state::great_people::Past {
+            person,
+            turn: 1,
+            recipient: Some((A, other)),
+        })
+    });
+    let both = Simulator::from_snapshot(s);
+    let ship = sim.state().players().get(A).unwrap().units[0];
+    let land = sim.state().players().get(A).unwrap().units[1];
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).remove_unit(gp);
+    let none = Simulator::from_snapshot(s);
+    for stage in [&sim, &both] {
+        assert_eq!(strength(stage, ship) - strength(&none, ship), 5);
+        assert_eq!(strength(stage, land), strength(&none, land));
+        assert_eq!(
+            movement::max_movement(r, stage.state(), ship),
+            movement::max_movement(r, none.state(), ship) + MovementPoints::ONE
+        );
+    }
+}
