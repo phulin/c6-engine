@@ -15,11 +15,9 @@ pub fn can_research_tech(rules: &CompiledRules, state: &GameState, actor: Player
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    if p.has_tech(tech) {
-        return false;
-    }
-    let def = rules.tech(tech);
-    p.techs.is_superset(def.prereqs)
+    rules.techs.get(tech.index()).is_some_and(|def| {
+        (!p.has_tech(tech) || def.repeatable) && p.techs.is_superset(def.prereqs)
+    })
 }
 
 #[inline]
@@ -27,11 +25,9 @@ pub fn can_research_civic(rules: &CompiledRules, state: &GameState, actor: Playe
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    if p.has_civic(civic) {
-        return false;
-    }
-    let def = rules.civic(civic);
-    p.civics.is_superset(def.prereqs)
+    rules.civics.get(civic.index()).is_some_and(|def| {
+        (!p.has_civic(civic) || def.repeatable) && p.civics.is_superset(def.prereqs)
+    })
 }
 
 /// Era-scaled tech/civic cost in hundredths (-20% earlier era, +20% later era).
@@ -134,7 +130,7 @@ pub fn credit_science(
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
             p.science_overflow = *prog - cost;
-            *prog = cost;
+            *prog = if def.repeatable { 0 } else { cost };
             p.techs.insert(tech.index());
             p.current_tech = None;
             if def.era > p.era {
@@ -181,7 +177,7 @@ pub fn credit_culture(
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
             p.culture_overflow = *prog - cost;
-            *prog = cost;
+            *prog = if def.repeatable { 0 } else { cost };
             p.civics.insert(civic.index());
             p.current_civic = None;
             p.policy_unlocked_this_turn = true;

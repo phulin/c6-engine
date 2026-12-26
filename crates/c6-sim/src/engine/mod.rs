@@ -362,8 +362,9 @@ impl Simulator {
         }
     }
 
-    pub fn from_snapshot(state: GameState) -> Self {
+    pub fn from_snapshot(mut state: GameState) -> Self {
         let (rules, stock_ids) = stock_rules();
+        state.world_mut(&mut DeltaLog::new()).extend_catalog(rules);
         Self::from_parts(Arc::clone(rules), stock_ids, state)
     }
 

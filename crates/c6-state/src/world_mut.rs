@@ -71,6 +71,20 @@ impl<'a> WorldMut<'a> {
 
     // --- Players ---
 
+    /// Older saves may predate appended catalog entries. Existing IDs are stable.
+    pub fn extend_catalog(&mut self, rules: &c6_rules::CompiledRules) {
+        for (_, p) in self.state.players.iter_mut() {
+            p.tech_progress.resize(p.tech_progress.len().max(rules.techs.len()), 0);
+            p.civic_progress.resize(p.civic_progress.len().max(rules.civics.len()), 0);
+            p.strategic_stock.resize(p.strategic_stock.len().max(rules.resources.len()), 0);
+            p.unit_counts.resize(p.unit_counts.len().max(rules.units.len()), 0);
+        }
+        if self.state.wonders_built.len() < rules.wonders.len() {
+            self.state.wonders_built.resize(rules.wonders.len(), CityId::NONE);
+        }
+        self.deltas.push(Delta::FullRebuild);
+    }
+
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;

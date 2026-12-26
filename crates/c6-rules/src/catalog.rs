@@ -5,7 +5,7 @@
 use crate::defs::*;
 use crate::modifier::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
 use c6_core::{
-    BitMask128, BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
+    BuildingKind, CivicKind, DistrictKind, GovernmentKind, ImprovementKind, PolicyKind,
     ProjectKind, PromotionKind, ResourceKind, TechKind, UnitKind, WonderKind, Yields,
 };
 use std::sync::{Arc, LazyLock};
@@ -159,14 +159,6 @@ fn terrain_mask(terrains: &[Terrain]) -> u8 {
     terrains.iter().fold(0u8, |m, &t| m | (1u8 << (t as u8)))
 }
 
-fn mask_of<I: Copy>(items: &[I], idx: impl Fn(I) -> usize) -> BitMask128 {
-    let mut m = BitMask128::EMPTY;
-    for &item in items {
-        m.insert(idx(item));
-    }
-    m
-}
-
 pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut r = Ruleset {
         name: "Gathering Storm Core".into(),
@@ -186,299 +178,43 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         }
     }
 
-    // --- Techs ---
-    let mut add_tech = |key: &str,
-                        name: &str,
-                        era: Era,
-                        cost: i32,
-                        prereqs: &[TechKind],
-                        embark: bool,
-                        ocean: bool|
-     -> TechKind {
-        let kind = TechKind::new(r.techs.len() as u16);
-        r.techs.push(TechDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            era,
-            cost,
-            prereqs: mask_of(prereqs, TechKind::index),
-            allows_embark: embark,
-            allows_ocean: ocean,
-        });
-        kind
-    };
-
-    let pottery = add_tech("pottery", "Pottery", Era::Ancient, 25, &[], false, false);
-    let animal_husbandry = add_tech(
-        "animal_husbandry",
-        "Animal Husbandry",
-        Era::Ancient,
-        25,
-        &[],
-        false,
-        false,
-    );
-    let mining = add_tech("mining", "Mining", Era::Ancient, 25, &[], false, false);
-    let sailing = add_tech("sailing", "Sailing", Era::Ancient, 50, &[], false, false);
-    let astrology = add_tech("astrology", "Astrology", Era::Ancient, 50, &[], false, false);
-    let irrigation = add_tech(
-        "irrigation",
-        "Irrigation",
-        Era::Ancient,
-        50,
-        &[pottery],
-        false,
-        false,
-    );
-    let writing = add_tech(
-        "writing",
-        "Writing",
-        Era::Ancient,
-        50,
-        &[pottery],
-        false,
-        false,
-    );
-    let archery = add_tech(
-        "archery",
-        "Archery",
-        Era::Ancient,
-        50,
-        &[animal_husbandry],
-        false,
-        false,
-    );
-    let masonry = add_tech("masonry", "Masonry", Era::Ancient, 80, &[mining], false, false);
-    let bronze_working = add_tech(
-        "bronze_working",
-        "Bronze Working",
-        Era::Ancient,
-        80,
-        &[mining],
-        false,
-        false,
-    );
-    let wheel = add_tech("wheel", "The Wheel", Era::Ancient, 80, &[mining], false, false);
-    let shipbuilding = add_tech(
-        "shipbuilding",
-        "Shipbuilding",
-        Era::Classical,
-        200,
-        &[sailing],
-        true,
-        false,
-    );
-    let horseback_riding = add_tech(
-        "horseback_riding",
-        "Horseback Riding",
-        Era::Classical,
-        120,
-        &[archery],
-        false,
-        false,
-    );
-    let iron_working = add_tech(
-        "iron_working",
-        "Iron Working",
-        Era::Classical,
-        120,
-        &[bronze_working],
-        false,
-        false,
-    );
-    let currency = add_tech(
-        "currency",
-        "Currency",
-        Era::Classical,
-        120,
-        &[writing],
-        false,
-        false,
-    );
-    let engineering = add_tech(
-        "engineering",
-        "Engineering",
-        Era::Classical,
-        200,
-        &[wheel],
-        false,
-        false,
-    );
-    let construction = add_tech(
-        "construction",
-        "Construction",
-        Era::Classical,
-        200,
-        &[masonry, horseback_riding],
-        false,
-        false,
-    );
-    let machinery = add_tech(
-        "machinery",
-        "Machinery",
-        Era::Medieval,
-        300,
-        &[iron_working, engineering],
-        false,
-        false,
-    );
-    let stirrups = add_tech(
-        "stirrups",
-        "Stirrups",
-        Era::Medieval,
-        390,
-        &[horseback_riding],
-        false,
-        false,
-    );
-    let apprenticeship = add_tech(
-        "apprenticeship",
-        "Apprenticeship",
-        Era::Medieval,
-        300,
-        &[currency, horseback_riding],
-        false,
-        false,
-    );
-    let cartography = add_tech(
-        "cartography",
-        "Cartography",
-        Era::Renaissance,
-        540,
-        &[shipbuilding],
-        false,
-        true,
-    );
-    let gunpowder = add_tech(
-        "gunpowder",
-        "Gunpowder",
-        Era::Renaissance,
-        660,
-        &[apprenticeship, stirrups],
-        false,
-        false,
-    );
-    let rocketry = add_tech(
-        "rocketry",
-        "Rocketry",
-        Era::Atomic,
-        1480,
-        &[gunpowder, machinery],
-        false,
-        false,
-    );
-
-    let celestial_navigation = add_tech("celestial_navigation", "Celestial Navigation",
-        Era::Classical, 120, &[sailing, astrology], false, false);
-
-    // --- Civics ---
-    let mut add_civic = |key: &str,
-                         name: &str,
-                         era: Era,
-                         cost: i32,
-                         prereqs: &[CivicKind],
-                         flanking: bool,
-                         envoys: u8|
-     -> CivicKind {
-        let kind = CivicKind::new(r.civics.len() as u16);
-        r.civics.push(CivicDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            era,
-            cost,
-            prereqs: mask_of(prereqs, CivicKind::index),
-            unlocks_flanking: flanking,
-            envoy_grant: envoys,
-            trade_routes: u8::from(key == "foreign_trade"),
-            governor_titles: u8::from(matches!(key, "state_workforce" | "early_empire")),
-        });
-        kind
-    };
-
-    let c_code_of_laws = add_civic("code_of_laws", "Code of Laws", Era::Ancient, 20, &[], false, 0);
-    let c_craftsmanship = add_civic(
-        "craftsmanship",
-        "Craftsmanship",
-        Era::Ancient,
-        40,
-        &[c_code_of_laws],
-        false,
-        0,
-    );
-    let c_foreign_trade = add_civic(
-        "foreign_trade",
-        "Foreign Trade",
-        Era::Ancient,
-        40,
-        &[c_code_of_laws],
-        false,
-        0,
-    );
-    let c_military_tradition = add_civic(
-        "military_tradition",
-        "Military Tradition",
-        Era::Ancient,
-        50,
-        &[c_craftsmanship],
-        true,
-        1,
-    );
-    let c_state_workforce = add_civic(
-        "state_workforce",
-        "State Workforce",
-        Era::Ancient,
-        70,
-        &[c_craftsmanship],
-        false,
-        0,
-    );
-    let c_early_empire = add_civic(
-        "early_empire",
-        "Early Empire",
-        Era::Ancient,
-        70,
-        &[c_foreign_trade],
-        false,
-        0,
-    );
-    let c_mysticism = add_civic(
-        "mysticism",
-        "Mysticism",
-        Era::Ancient,
-        50,
-        &[c_foreign_trade],
-        false,
-        1,
-    );
-    let c_games_and_recreation = add_civic(
-        "games_and_recreation",
-        "Games and Recreation",
-        Era::Classical,
-        110,
-        &[c_state_workforce],
-        false,
-        0,
-    );
-    let c_political_philosophy = add_civic(
-        "political_philosophy",
-        "Political Philosophy",
-        Era::Classical,
-        110,
-        &[c_state_workforce, c_early_empire],
-        false,
-        0,
-    );
-    let c_drama_and_poetry = add_civic(
-        "drama_and_poetry",
-        "Drama and Poetry",
-        Era::Classical,
-        110,
-        &[c_early_empire],
-        false,
-        0,
-    );
+    crate::research::install(&mut r);
+    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).expect("stock tech").kind;
+    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).expect("stock civic").kind;
+    let pottery = tech("pottery");
+    let animal_husbandry = tech("animal_husbandry");
+    let mining = tech("mining");
+    let sailing = tech("sailing");
+    let astrology = tech("astrology");
+    let irrigation = tech("irrigation");
+    let writing = tech("writing");
+    let archery = tech("archery");
+    let masonry = tech("masonry");
+    let bronze_working = tech("bronze_working");
+    let wheel = tech("wheel");
+    let shipbuilding = tech("shipbuilding");
+    let horseback_riding = tech("horseback_riding");
+    let iron_working = tech("iron_working");
+    let currency = tech("currency");
+    let engineering = tech("engineering");
+    let construction = tech("construction");
+    let machinery = tech("machinery");
+    let stirrups = tech("stirrups");
+    let apprenticeship = tech("apprenticeship");
+    let cartography = tech("cartography");
+    let gunpowder = tech("gunpowder");
+    let rocketry = tech("rocketry");
+    let celestial_navigation = tech("celestial_navigation");
+    let c_code_of_laws = civic("code_of_laws");
+    let c_craftsmanship = civic("craftsmanship");
+    let c_foreign_trade = civic("foreign_trade");
+    let c_military_tradition = civic("military_tradition");
+    let c_state_workforce = civic("state_workforce");
+    let c_early_empire = civic("early_empire");
+    let c_mysticism = civic("mysticism");
+    let c_games_and_recreation = civic("games_and_recreation");
+    let c_political_philosophy = civic("political_philosophy");
+    let c_drama_and_poetry = civic("drama_and_poetry");
 
     // --- Improvements ---
     let land = terrain_mask(&[

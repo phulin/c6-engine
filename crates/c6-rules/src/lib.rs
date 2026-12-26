@@ -4,6 +4,7 @@
 pub mod catalog;
 pub mod defs;
 pub mod modifier;
+mod research;
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;

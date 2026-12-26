@@ -429,6 +429,7 @@ pub struct TechDef {
     pub era: Era,
     pub cost: i32,
     pub prereqs: BitMask128,
+    pub repeatable: bool,
     pub allows_embark: bool,
     pub allows_ocean: bool,
 }
@@ -441,6 +442,7 @@ pub struct CivicDef {
     pub era: Era,
     pub cost: i32,
     pub prereqs: BitMask128,
+    pub repeatable: bool,
     pub unlocks_flanking: bool,
     pub envoy_grant: u8,
     pub trade_routes: u8,
