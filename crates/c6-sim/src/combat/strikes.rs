@@ -108,6 +108,7 @@ fn numbers(
     runtime: &SimRuntime,
     plan: StrikePlan,
     roll: i32,
+    projected: Option<PlotId>,
 ) -> CombatForecast {
     let defender = state.units().get(plan.target).unwrap();
     let c = state.cities().get(plan.city).unwrap();
@@ -141,8 +142,10 @@ fn numbers(
         AttackMode::Ranged,
         Some(target),
         plan.plot,
-        defender.plot,
-        strength::StrengthRole::Primary,
+        projected.unwrap_or(defender.plot),
+        projected.map_or(strength::StrengthRole::Primary, |_| {
+            strength::StrengthRole::Projected(defender.owner)
+        }),
     );
     CombatForecast {
         pillaged: false,
@@ -160,7 +163,7 @@ pub fn forecast(
     runtime: &SimRuntime,
     plan: StrikePlan,
 ) -> CombatForecast {
-    numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL)
+    numbers(rules, state, runtime, plan, COMBAT_FORECAST_ROLL, None)
 }
 
 pub(crate) fn apply(
@@ -170,7 +173,7 @@ pub(crate) fn apply(
     plan: StrikePlan,
 ) -> CombatOutcome {
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let result = numbers(rules, world.state(), runtime, plan, roll);
+    let result = numbers(rules, world.state(), runtime, plan, roll, None);
     let turn = world.state().turn();
     match plan.site {
         Site::City(id) => world.edit_city(id, |c| c.ranged_attack_used = true),
@@ -308,6 +311,7 @@ pub fn projected_return(
     rt: &SimRuntime,
     unit: UnitId,
     plot: PlotId,
+    defender_plot: PlotId,
 ) -> Option<CombatForecast> {
     let info = assault_site(r, s, s.units().get(unit)?.owner, plot)?;
     if !info.armed {
@@ -318,7 +322,7 @@ pub fn projected_return(
         CombatTarget::District(id) => (Site::District(id), s.districts().get(id)?.city),
         _ => return None,
     };
-    Some(forecast(
+    Some(numbers(
         r,
         s,
         rt,
@@ -328,5 +332,7 @@ pub fn projected_return(
             plot,
             target: unit,
         },
+        COMBAT_FORECAST_ROLL,
+        Some(defender_plot),
     ))
 }

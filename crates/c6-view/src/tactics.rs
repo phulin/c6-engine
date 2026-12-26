@@ -466,7 +466,19 @@ impl PlayerView<'_> {
     /// This is a strength comparison, independent of remaining attacks,
     /// movement, and whether the target can currently reach that position.
     pub fn forecast_return(&self, unit: UnitId, opponent: UnitId) -> Option<CombatForecast> {
-        let ours = self.own_unit(unit)?;
+        self.forecast_return_at(unit, opponent, self.own_unit(unit)?.plot)
+    }
+
+    pub fn forecast_return_at(
+        &self,
+        unit: UnitId,
+        opponent: UnitId,
+        origin: PlotId,
+    ) -> Option<CombatForecast> {
+        self.own_unit(unit)?;
+        if origin.index() >= self.plot_count() || !self.is_discovered(origin) {
+            return None;
+        }
         let enemy = self.state.units().get(opponent)?;
         let def = self.rules.unit(enemy.kind);
         if !self.is_at_war(enemy.owner)
@@ -479,7 +491,7 @@ impl PlayerView<'_> {
         let mode = [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
             .into_iter()
             .find(|&m| def.supports_attack_mode(m))?;
-        Some(combat::forecast_attack(
+        Some(combat::forecast_counter(
             self.rules,
             self.state,
             self.runtime,
@@ -487,9 +499,10 @@ impl PlayerView<'_> {
                 defense: Default::default(),
                 attacker: opponent,
                 target: combat::CombatTarget::Unit(unit),
-                target_plot: ours.plot,
+                target_plot: origin,
                 mode,
             },
+            self.actor,
         ))
     }
 
@@ -582,8 +595,20 @@ impl PlayerView<'_> {
     }
 
     pub fn projected_site_return(&self, unit: UnitId, plot: PlotId) -> Option<CombatForecast> {
+        self.projected_site_return_at(unit, plot, self.own_unit(unit)?.plot)
+    }
+
+    pub fn projected_site_return_at(
+        &self,
+        unit: UnitId,
+        plot: PlotId,
+        origin: PlotId,
+    ) -> Option<CombatForecast> {
         self.own_unit(unit)?;
-        combat::strikes::projected_return(self.rules, self.state, self.runtime, unit, plot)
+        if origin.index() >= self.plot_count() || !self.is_discovered(origin) {
+            return None;
+        }
+        combat::strikes::projected_return(self.rules, self.state, self.runtime, unit, plot, origin)
     }
 
     pub fn exerts_control(&self, unit: UnitId) -> bool {

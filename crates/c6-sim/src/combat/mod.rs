@@ -341,8 +341,36 @@ fn simulate(
         0
     };
     (
-        simulate_units(rules, state, runtime, plan, atk_roll, ret_roll),
+        simulate_units(
+            rules,
+            state,
+            runtime,
+            plan,
+            atk_roll,
+            ret_roll,
+            strength::StrengthRole::Primary,
+        ),
         Default::default(),
+    )
+}
+
+/// Reverse tactical exchange at an observed prospective firing position.
+/// Only the combat location changes. Neither member actually moves.
+pub fn forecast_counter(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+    observer: PlayerId,
+) -> CombatForecast {
+    simulate_units(
+        rules,
+        state,
+        runtime,
+        plan,
+        COMBAT_FORECAST_ROLL,
+        COMBAT_FORECAST_ROLL,
+        strength::StrengthRole::Projected(observer),
     )
 }
 
@@ -353,12 +381,13 @@ fn simulate_units(
     plan: AttackPlan,
     atk_roll: i32,
     ret_roll: i32,
+    role: strength::StrengthRole,
 ) -> CombatForecast {
     let CombatTarget::Unit(def_id) = plan.target else {
         unreachable!()
     };
     let attacker = state.units().get(plan.attacker).unwrap();
-    let atk_str = evaluate_unit_strength(
+    let atk_str = (strength::unit_strength_q8(
         rules,
         state,
         runtime,
@@ -368,7 +397,9 @@ fn simulate_units(
         Some(plan.target),
         attacker.plot,
         plan.target_plot,
-    );
+        role,
+    ) + 128)
+        / 256;
 
     let defender = state.units().get(def_id).unwrap();
     let def_def = rules.unit(defender.kind);
@@ -382,7 +413,7 @@ fn simulate_units(
             wall_damage: 0,
         };
     }
-    let def_str = evaluate_unit_strength(
+    let def_str = (strength::unit_strength_q8(
         rules,
         state,
         runtime,
@@ -391,8 +422,10 @@ fn simulate_units(
         plan.mode,
         Some(CombatTarget::Unit(plan.attacker)),
         attacker.plot,
-        defender.plot,
-    );
+        plan.target_plot,
+        role,
+    ) + 128)
+        / 256;
     let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
     let mut atk_dmg =
         if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) && !defender.embarked {

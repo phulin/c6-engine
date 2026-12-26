@@ -308,7 +308,14 @@ pub(super) fn predicate_matches(
                 .board()
                 .geometry()
                 .neighborhood(c.defender_plot, *radius)
-                .any(|p| state.board().owner(p) == Some(ctx.player))
+                .any(|p| {
+                    if let Some(observer) = c.observer.and_then(|id| state.players().get(id)) {
+                        observer.discovered.contains(p.index())
+                            && observer.remembered[p.index()].owner() == Some(ctx.player)
+                    } else {
+                        state.board().owner(p) == Some(ctx.player)
+                    }
+                })
         }),
         Predicate::DifferentReligion => {
             let religion = |id| {
@@ -616,6 +623,14 @@ pub(super) fn predicate_matches(
             .is_some_and(|d| rules.district(d.kind).role == *role),
         Predicate::FollowsFoundedReligion | Predicate::ForeignCityFollowingReligion => ctx
             .combat
+            .filter(|c| {
+                c.observer.is_none_or(|id| {
+                    state
+                        .players()
+                        .get(id)
+                        .is_some_and(|p| p.visible.contains(c.defender_plot.index()))
+                })
+            })
             .and_then(|c| state.board().city_owner(c.defender_plot))
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| {
@@ -748,9 +763,19 @@ pub(super) fn predicate_matches(
         Predicate::CombatVsWounded => ctx.combat.is_some_and(|c| c.opponent_is_wounded),
         Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| {
             let b = state.board();
-            b.is_hills(c.defender_plot)
+            let (hills, feature) = c
+                .observer
+                .and_then(|id| state.players().get(id))
+                .map_or_else(
+                    || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
+                    |observer| {
+                        let m = observer.remembered[c.defender_plot.index()];
+                        (m.hills, m.feature)
+                    },
+                );
+            hills
                 || matches!(
-                    b.feature(c.defender_plot),
+                    feature,
                     c6_rules::Feature::Woods
                         | c6_rules::Feature::Rainforest
                         | c6_rules::Feature::Marsh
@@ -764,6 +789,28 @@ pub(super) fn predicate_matches(
             } else {
                 ctx.combat.map(|c| c.defender_plot)
             };
+            if let Some(p) = plot
+                && let Some(observer) = ctx
+                    .combat
+                    .and_then(|c| c.observer)
+                    .and_then(|id| state.players().get(id))
+                && !observer.visible.contains(p.index())
+            {
+                let m = observer.remembered[p.index()];
+                return m
+                    .district_kind
+                    .is_some()
+                    .then_some(m.district_kind)
+                    .is_some_and(|k| {
+                        let def = rules.district(k);
+                        def.role == c6_rules::DistrictRole::Center
+                            || (m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0
+                                && (!matches!(pred, Predicate::DefenderOnDefensibleDistrict)
+                                    || (def.defensible
+                                        && m.navigation & c6_state::RememberedPlot::NO_GARRISON
+                                            == 0)))
+                    });
+            }
             plot.and_then(|p| state.board().district(p))
                 .and_then(|id| state.districts().get(id))
                 .is_some_and(|d| {

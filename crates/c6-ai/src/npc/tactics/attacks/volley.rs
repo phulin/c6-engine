@@ -121,14 +121,14 @@ pub(super) fn collect(
             let Some(attack) = v.projected_attack(u.id, mode, p) else {
                 continue;
             };
-            let Some(shot) = evaluate(v, targets, u, order, attack) else {
-                continue;
-            };
-            if shot.priority > *tier {
-                continue;
-            }
             for pos in origins {
                 let origin = pos.plot;
+                let Some(shot) = evaluate(v, targets, u, order, attack, origin) else {
+                    continue;
+                };
+                if shot.priority > *tier {
+                    continue;
+                }
                 if pos.next_turn && origin == u.plot
                     || !pos.next_turn && origin != u.plot && u.has_moved
                     || shot.guard && origin != u.plot
@@ -340,6 +340,28 @@ impl Volley {
             }
             return Some(cmd);
         }
+        // ExecuteAttack checks melee reach after all approaches. An
+        // adjacent dual-mode unit that can now close waits for the melee
+        // pass, even if its original assignment was a ranged attack.
+        for aim in &mut self.fire {
+            if aim.mode == AttackMode::Ranged
+                && let Some(u) = v.own_unit(aim.unit)
+                && u.plot == aim.origin
+            {
+                let def = v.rules().unit(u.kind);
+                if def.melee > def.ranged
+                    && v.can_attack(u.id, AttackMode::Melee, aim.target)
+                    && v.visible_target(AttackMode::Melee, aim.target) == Some(aim.defender)
+                {
+                    aim.mode = AttackMode::Melee;
+                }
+            }
+        }
+        self.fire.sort_by_key(|a| match a.mode {
+            AttackMode::Bombard => 2,
+            AttackMode::Ranged => 1,
+            _ => 0,
+        });
         while let Some(aim) = self.fire.pop() {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
@@ -376,6 +398,6 @@ impl Aim {
             return true;
         }
         v.projected_attack(self.unit, self.mode, self.target)
-            .is_some_and(|a| evaluate(v, targets, u, order, a).is_some())
+            .is_some_and(|a| evaluate(v, targets, u, order, a, self.origin).is_some())
     }
 }

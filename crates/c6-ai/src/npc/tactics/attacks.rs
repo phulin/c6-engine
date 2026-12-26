@@ -1,6 +1,7 @@
 //! Coordinate visible targets and occupied or reachable firing positions.
 //! Each order is checked again against the observer's current view.
 mod assault;
+mod occupation;
 mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
@@ -74,6 +75,7 @@ enum Priority {
     High,
     MinorSafety,
     BarbarianCapture,
+    Plunder,
     Medium,
     Safety,
     Capture,
@@ -149,6 +151,7 @@ fn evaluate(
     u: &Unit,
     order: Option<&super::super::NpcOperation>,
     attack: AttackOption,
+    origin: PlotId,
 ) -> Option<Shot> {
     let guard = matches!(order, Some(Garrison { .. }))
         || u.tribe
@@ -187,7 +190,10 @@ fn evaluate(
         barbarian = t.barbarian;
         let priority = priority(v, targets, t);
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
-            if !melee || v.player().kind == PlayerKind::FreeCities {
+            if !melee
+                || v.player().kind == PlayerKind::FreeCities
+                || occupation::trade_layer(v, targets, t.unit.plot)
+            {
                 return None;
             }
             damage = 150;
@@ -197,7 +203,7 @@ fn evaluate(
             if melee && v.in_defensible_district(u.id) {
                 return None;
             }
-            let counter = v.forecast_return(u.id, id)?;
+            let counter = v.forecast_return_at(u.id, id, origin)?;
             let loss = f.attacker_damage + counter.defender_damage;
             let equal_required = !matches!(order,Some(RaidCity{units,..}|FreeCityAssault{units,..}) if units.len()>1);
             if equal_required && loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
@@ -209,7 +215,7 @@ fn evaluate(
         let site = v.assault_site(attack.target_plot)?;
         max_hp = site.max_hp;
         let reply = v
-            .projected_site_return(u.id, attack.target_plot)
+            .projected_site_return_at(u.id, attack.target_plot, origin)
             .map_or(0, |r| r.defender_damage);
         if f.attacker_damage + reply > i32::from(u.hp) {
             return None;
@@ -252,7 +258,7 @@ fn evaluate(
         guard,
         max_hp,
         start: u.plot,
-        origin: u.plot,
+        origin,
         unit: u.id,
         hp: u.hp,
         attack,
@@ -307,6 +313,11 @@ impl NpcAiState {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
+        if let Some((id, target)) = self.activation.occupation.take()
+            && let Some(cmd) = occupation::act(v, targets, id, target)
+        {
+            return Some(cmd);
+        }
         if let Some(cmd) =
             self.activation
                 .volley
@@ -403,7 +414,7 @@ impl NpcAiState {
                 for attack in
                     v.iter_attacks_matching(id, |p| eligible(v, u, order, p.target, p.target_plot))
                 {
-                    if let Some(shot) = evaluate(v, targets, u, order, attack)
+                    if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
                         && shot.priority <= tier
                     {
                         if !shot.guard {
@@ -414,6 +425,12 @@ impl NpcAiState {
                 }
             }
         }
+        if v.player().kind == PlayerKind::Barbarian
+            && tier >= Priority::Plunder
+            && let Some(cmd) = self.occupy_target(v, targets, q, Priority::Plunder, None)
+        {
+            return Some(cmd);
+        }
         let safety = if minor {
             Priority::MinorSafety
         } else {
@@ -422,6 +439,21 @@ impl NpcAiState {
         if !self.activation.planned
             && tier > safety
             && let Some(cmd) = self.shelter(v, targets, q)
+        {
+            return Some(cmd);
+        }
+        if tier >= Priority::Low
+            && let Some(cmd) = self.occupy_target(
+                v,
+                targets,
+                q,
+                Priority::Low,
+                shots
+                    .iter()
+                    .filter(|s| s.priority == Priority::Low)
+                    .map(|s| s.attack.target_plot.index())
+                    .min(),
+            )
         {
             return Some(cmd);
         }

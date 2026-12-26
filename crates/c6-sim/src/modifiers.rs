@@ -29,6 +29,8 @@ pub struct EvalContext {
 
 #[derive(Clone, Copy, Debug)]
 pub struct CombatEvalFacts {
+    /// Only tactical projections restrict site data to an observer.
+    pub observer: Option<PlayerId>,
     pub attacking: bool,
     /// Air support selection precedes the specific melee or ranged exchange.
     pub method: Option<AttackMode>,

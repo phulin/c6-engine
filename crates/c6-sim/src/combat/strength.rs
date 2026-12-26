@@ -20,6 +20,7 @@ fn count_adjacent_allies(
     exclude: UnitId,
     around: PlotId,
     flanking: bool,
+    observer: Option<PlayerId>,
 ) -> i32 {
     let mut count = 0i32;
     for n in state.board().geometry().neighbors_raw(around) {
@@ -31,7 +32,14 @@ fn count_adjacent_allies(
             let Some(other) = state.units().get(uid) else {
                 continue;
             };
-            if other.owner != owner || other.hp <= 0 {
+            if other.owner != owner
+                || other.hp <= 0
+                || observer
+                    .and_then(|id| state.players().get(id))
+                    .is_some_and(|p| {
+                        p.id != other.owner && !crate::visibility::sees_unit(rules, state, p, other)
+                    })
+            {
                 continue;
             }
             let def = rules.unit(other.kind);
@@ -49,18 +57,37 @@ fn count_adjacent_allies(
 
 /// Terrain, feature, improvement, and fortification defense bonus on `plot`.
 pub fn terrain_defense_bonus(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+    defense_at(rules, state, plot, None)
+}
+
+fn defense_at(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    observer: Option<PlayerId>,
+) -> i32 {
     let b = state.board();
+    let memory = observer
+        .and_then(|id| state.players().get(id))
+        .filter(|p| !p.visible.contains(plot.index()))
+        .map(|p| p.remembered[plot.index()]);
     let mut bonus = 0;
-    if b.is_hills(plot) {
+    if memory.map_or_else(|| b.is_hills(plot), |m| m.hills) {
         bonus += 3;
     }
-    bonus += b.feature(plot).defense_modifier();
+    bonus += memory
+        .map_or_else(|| b.feature(plot), |m| m.feature)
+        .defense_modifier();
     if let Some(site) = b.landmark(plot) {
         bonus += i32::from(site.defense);
     }
-    if let Some(imp) = b.improvement(plot)
-        && !b.is_improvement_pillaged(plot)
-    {
+    if let Some(imp) = memory.map_or_else(
+        || b.improvement(plot),
+        |m| m.improvement.is_some().then_some(m.improvement),
+    ) && !memory.map_or_else(
+        || b.is_improvement_pillaged(plot),
+        |m| m.improvement_pillaged,
+    ) {
         bonus += rules.improvement(imp).defense_bonus;
     }
     bonus
@@ -153,6 +180,7 @@ pub(super) fn wound_q8(rules: &CompiledRules, state: &GameState, u: &Unit, damag
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum StrengthRole {
+    Projected(PlayerId),
     Primary,
     SupportComparison,
     AgainstBattery,
@@ -189,6 +217,11 @@ pub(super) fn unit_strength_q8(
         return 0;
     };
     let def = rules.unit(unit.kind);
+
+    let (role, observer) = match role {
+        StrengthRole::Projected(id) => (StrengthRole::Primary, Some(id)),
+        other => (other, None),
+    };
 
     let (opp_unit, opp_owner, opp_is_site) = match opponent {
         Some(CombatTarget::Unit(oid)) => {
@@ -329,6 +362,7 @@ pub(super) fn unit_strength_q8(
         target_unit_kind: Some(unit.kind),
         great_person: None,
         combat: Some(CombatEvalFacts {
+            observer,
             attacking,
             // Proposed combats use the weapon, even when the final result
             // is classified as air combat.
@@ -428,7 +462,7 @@ pub(super) fn unit_strength_q8(
         }
         // Defending terrain, feature, fort, fortification, and river crossing.
         if !unit.embarked && def.domain == Domain::Land {
-            total += terrain_defense_bonus(rules, state, defender_plot);
+            total += defense_at(rules, state, defender_plot, observer);
             total += (unit.fortified_turns.min(2) as i32) * 3;
         }
         if method == AttackMode::Melee
@@ -464,6 +498,7 @@ pub(super) fn unit_strength_q8(
             unit_id,
             defender_plot,
             attacking,
+            observer,
         );
         let percent = if allies > 0 {
             modifiers::unit_bonus(
