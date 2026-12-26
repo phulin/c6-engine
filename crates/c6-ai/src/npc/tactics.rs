@@ -46,6 +46,7 @@ impl Activation {
 pub(super) struct Targets {
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
+    enemies: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
     orders: Vec<usize>,
 }
@@ -78,7 +79,14 @@ impl Targets {
         self.shape = shape;
         let mut count = 0;
         // Religious enemies can be targets even during peace.
-        for p in v.iter_visible_foreign_units().map(|u| u.plot).chain(
+        self.enemies.clear();
+        let units = v.iter_visible_foreign_units().map(|u| {
+            if v.is_at_war(u.owner) {
+                self.enemies.push(u);
+            }
+            u.plot
+        });
+        for p in units.chain(
             v.iter_visible_foreign_cities()
                 .filter(|c| v.is_at_war(c.owner))
                 .map(|c| c.plot),
@@ -205,9 +213,8 @@ impl NpcAiState {
                     if melee
                         && u.plot == *home_plot
                         && kill
-                        && v.iter_visible_foreign_units().any(|other| {
+                        && targets.enemies.iter().any(|other| {
                             other.plot != attack.target_plot
-                                && v.is_at_war(other.owner)
                                 && v.rules().unit(other.kind).is_combat()
                                 && v.distance(*home_plot, other.plot) <= 2
                         })
@@ -233,7 +240,7 @@ impl NpcAiState {
             return command;
         }
         if !self.activation.planned {
-            self.plan_moves(v, rng, scratch);
+            self.plan_moves(v, rng, scratch, targets);
             self.activation.planned = true;
         }
         while let Some((unit, from, to)) = self.activation.steps.pop() {
@@ -284,7 +291,13 @@ impl NpcAiState {
         Command::EndTurn
     }
 
-    fn plan_moves(&mut self, v: &PlayerView<'_>, rng: &mut Rng, scratch: &mut SpatialScratch) {
+    fn plan_moves(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        scratch: &mut SpatialScratch,
+        targets: &Targets,
+    ) {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         self.check_arrivals(v, &mut q);
         let mut danger = None;
@@ -300,7 +313,10 @@ impl NpcAiState {
                 {
                     continue;
                 }
-                let order = self.order(id);
+                let order = targets
+                    .orders
+                    .get(id.index())
+                    .and_then(|&i| self.operations.get(i));
                 if matches!(order, Some(Scout { .. })) != scouting {
                     continue;
                 }
@@ -326,22 +342,21 @@ impl NpcAiState {
                     )),
                     _ => None,
                 };
-                let hostile = v
-                    .iter_visible_foreign_units()
+                if def.is_combat() && home == Some(u.plot) {
+                    continue;
+                }
+                let hostile = targets
+                    .enemies
+                    .iter()
                     .filter(|e| {
-                        v.is_at_war(e.owner)
-                            && raid.is_none_or(|(city, _, _)| {
-                                v.distance(u.plot, e.plot) <= 3 || v.distance(city, e.plot) <= 3
-                            })
-                            && home.is_none_or(|h| v.distance(h, e.plot) <= 4)
+                        raid.is_none_or(|(city, _, _)| {
+                            v.distance(u.plot, e.plot) <= 3 || v.distance(city, e.plot) <= 3
+                        }) && home.is_none_or(|h| v.distance(h, e.plot) <= 4)
                     })
                     .min_by_key(|e| (v.distance(home.unwrap_or(u.plot), e.plot), e.hp));
                 if def.is_combat()
                     && let Some(h) = home
                 {
-                    if h == u.plot {
-                        continue;
-                    }
                     if hostile.is_none()
                         && v.distance(h, u.plot) <= 2
                         && (reserved.contains(&h)
@@ -352,41 +367,53 @@ impl NpcAiState {
                         continue;
                     }
                 }
+                // A healthy unassigned fighter without a target has no
+                // movement objective. A reporting scout ignores danger.
+                if u.hp >= 40 && !def.flags.can_improve && order.is_none() && hostile.is_none() {
+                    continue;
+                }
+                if let Some(Scout {
+                    camp,
+                    report: Some(_),
+                    ..
+                }) = order
+                {
+                    if let Some(to) = approach(v, &mut q, u, *camp, &reserved) {
+                        self.queue_path(v, &mut q, u, to, &mut reserved);
+                    }
+                    continue;
+                }
                 let risk = danger.get_or_insert_with(|| q.take_next_turn_danger());
                 let safe = |p: PlotId| risk[p.index()] == 0;
                 let free = |p: &PlotId| !reserved.contains(p);
                 let mut goal = None;
-                if let Some(Scout { camp, report, .. }) = order {
-                    if report.is_some() {
-                        goal = approach(v, &mut q, u, *camp, &reserved);
-                    } else {
+                if scouting {
+                    goal = q
+                        .frontier(id)
+                        .and_then(|path| {
+                            path.iter().rev().find(|a| {
+                                a.turn == 0 && a.can_stop && safe(a.plot) && free(&a.plot)
+                            })
+                        })
+                        .map(|a| a.plot);
+                    if goal.is_none() {
                         goal = q
-                            .frontier(id)
-                            .and_then(|path| {
-                                path.iter().rev().find(|a| {
-                                    a.turn == 0 && a.can_stop && safe(a.plot) && free(&a.plot)
-                                })
+                            .reach(id, 1)
+                            .iter()
+                            .filter(|a| free(&a.plot))
+                            .max_by_key(|a| {
+                                let unseen = v
+                                    .neighbors(a.plot)
+                                    .into_iter()
+                                    .filter(|p| p.is_some() && !v.is_discovered(*p))
+                                    .count();
+                                (
+                                    std::cmp::Reverse(risk[a.plot.index()]),
+                                    unseen,
+                                    rng.below(256),
+                                )
                             })
                             .map(|a| a.plot);
-                        if goal.is_none() {
-                            goal = q
-                                .reach(id, 1)
-                                .iter()
-                                .filter(|a| free(&a.plot))
-                                .max_by_key(|a| {
-                                    let unseen = v
-                                        .neighbors(a.plot)
-                                        .into_iter()
-                                        .filter(|p| p.is_some() && !v.is_discovered(*p))
-                                        .count();
-                                    (
-                                        std::cmp::Reverse(risk[a.plot.index()]),
-                                        unseen,
-                                        rng.below(256),
-                                    )
-                                })
-                                .map(|a| a.plot);
-                        }
                     }
                 } else if def.flags.can_improve {
                     goal = q
@@ -487,31 +514,8 @@ impl NpcAiState {
                         }
                     }
                 }
-                let Some(to) = goal else {
-                    continue;
-                };
-                let mut from = u.plot;
-                if v.distance(from, to) == 1 && v.can_step(id, to) {
-                    self.activation.steps.push((id, from, to));
-                    from = to;
-                } else if let Some(path) = q.take_path_to(id, to) {
-                    let mut via = Vec::new();
-                    for a in path.iter().take_while(|a| a.turn == 0) {
-                        if !a.can_stop {
-                            via.push(a.plot);
-                            continue;
-                        }
-                        if !via.is_empty() || a.tunnel {
-                            self.activation
-                                .transits
-                                .push((self.activation.steps.len(), std::mem::take(&mut via)));
-                        }
-                        self.activation.steps.push((id, from, a.plot));
-                        from = a.plot;
-                    }
-                }
-                if from != u.plot {
-                    reserved.push(from);
+                if let Some(to) = goal {
+                    self.queue_path(v, &mut q, u, to, &mut reserved);
                 }
             }
         }
@@ -522,6 +526,39 @@ impl NpcAiState {
             *index = n - 1 - *index;
         }
         self.activation.transits.reverse();
+    }
+    fn queue_path(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        u: &Unit,
+        to: PlotId,
+        reserved: &mut Vec<PlotId>,
+    ) {
+        let id = u.id;
+        let mut from = u.plot;
+        if v.distance(from, to) == 1 && v.can_step(id, to) {
+            self.activation.steps.push((id, from, to));
+            from = to;
+        } else if let Some(path) = q.take_path_to(id, to) {
+            let mut via = Vec::new();
+            for a in path.iter().take_while(|a| a.turn == 0) {
+                if !a.can_stop {
+                    via.push(a.plot);
+                    continue;
+                }
+                if !via.is_empty() || a.tunnel {
+                    self.activation
+                        .transits
+                        .push((self.activation.steps.len(), std::mem::take(&mut via)));
+                }
+                self.activation.steps.push((id, from, a.plot));
+                from = a.plot;
+            }
+        }
+        if from != u.plot {
+            reserved.push(from);
+        }
     }
 }
 

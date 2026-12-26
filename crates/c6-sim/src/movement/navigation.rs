@@ -539,6 +539,39 @@ impl Navigation {
     pub(super) fn portals(&self, p: PlotId) -> &[PlotId] {
         self.portals.get(p.index()).map_or(&[], Vec::as_slice)
     }
+    #[inline]
+    pub(super) fn tile(&self, p: PlotId) -> TileNav {
+        self.tiles[p.index()]
+    }
+
+    #[inline]
+    fn enemy_city(&self, i: usize) -> bool {
+        self.tiles[i].city()
+            && self.sites[i]
+                .owner
+                .is_some_and(|id| self.war.contains(id.index()))
+    }
+
+    #[inline]
+    fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
+        let i = to.index();
+        Edge {
+            from: self.tiles[from.index()],
+            to: self.tiles[i],
+            dir,
+            closed: !self.allowed(to),
+            enemy_city: self.enemy_city(i),
+            occupants: self.occupants[i],
+        }
+    }
+
+    /// The relaxed reverse search needs legality only. No edge cost,
+    /// exit charge or ZoC projection can affect its hop count.
+    #[inline]
+    pub(super) fn passable(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
+        profile.can_enter(self.edge(p, p, 0), self.embarked(p))
+    }
+
     #[inline(always)]
     pub(super) fn step(
         &self,
@@ -549,17 +582,11 @@ impl Navigation {
         embarked: bool,
     ) -> Option<StepCost> {
         let i = to.index();
-        let tile = self.tiles[i];
-        let occupants = self.occupants[i];
-        let enemy_city = tile.city()
-            && self.sites[i]
-                .owner
-                .is_some_and(|id| self.war.contains(id.index()));
         let mut step = if dir == 6 {
             if embarked
                 || profile.lead.domain != Domain::Land
-                || enemy_city
-                || occupants.blocks_tunnel(profile.formations)
+                || self.enemy_city(i)
+                || self.occupants[i].blocks_tunnel(profile.formations)
             {
                 return None;
             }
@@ -569,15 +596,7 @@ impl Navigation {
                 triggers_zoc: false,
             }
         } else {
-            let edge = Edge {
-                from: self.tiles[from.index()],
-                to: tile,
-                dir,
-                closed: !self.allowed(to),
-                enemy_city,
-                occupants,
-            };
-            profile.step(edge, embarked)?
+            profile.step(self.edge(from, to, dir), embarked)?
         };
         let sea = step.next_embarked || profile.lead.domain == Domain::Sea;
         step.triggers_zoc = profile.zoc

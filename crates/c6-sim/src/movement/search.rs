@@ -387,9 +387,7 @@ pub(super) fn run<const SINGLE: bool>(
         (Some(fields), Some(seen))
             if !nav.has_portals()
                 && !borders_fog(geom, seen, start)
-                && nav
-                    .step(&profile, start, start, 0, nav.embarked(start))
-                    .is_some() =>
+                && nav.passable(&profile, start) =>
         {
             let hops = fields.distances(geom, nav, seen, &profile);
             if hops[start.index()] == u32::MAX {

@@ -582,6 +582,21 @@ impl CompiledModifiers {
     }
 
     #[inline]
+    pub fn may_grant_flag(
+        &self,
+        leader: Option<crate::Leader>,
+        flag: RuleFlag,
+        learned: &c6_core::BitMask192,
+    ) -> bool {
+        let i = Self::FLAGS + flag as usize;
+        self.promotion_sources[i]
+            .as_ref()
+            .is_none_or(|mask| mask.intersects(learned))
+            || leader
+                .is_some_and(|id| !self.bucket((id as usize + 1) * Self::STRIDE + i).is_empty())
+    }
+
+    #[inline]
     pub fn may_modify_unit(&self, channel: Channel, learned: &c6_core::BitMask192) -> bool {
         self.promotion_sources[Self::bucket_index(TargetKind::Unit, channel)]
             .as_ref()
@@ -684,6 +699,34 @@ mod tests {
                 (ModifierSource::Global, channel, op)
             );
         }
+    }
+
+    #[test]
+    fn promotion_only_flags_reject_untrained_units_but_keep_leader_grants() {
+        let (rules, _) = crate::stock_rules();
+        let flag = RuleFlag::ScaleCliffs;
+        let mut learned = c6_core::BitMask192::default();
+        assert!(!rules.modifiers.may_grant_flag(None, flag, &learned));
+        let entry = rules.modifiers.flags(None, flag).next().unwrap();
+        let ModifierSource::Promotion(id) = entry.source else {
+            panic!("promotion expected")
+        };
+        learned.insert(id.index());
+        assert!(rules.modifiers.may_grant_flag(None, flag, &learned));
+        let mut data = rules.rules.clone();
+        let leader = data.leaders[0].leader;
+        data.leaders[0].abilities.push(entry.def.clone());
+        let compiled = CompiledRules::new(data);
+        assert!(
+            compiled
+                .modifiers
+                .may_grant_flag(Some(leader), flag, &Default::default())
+        );
+        assert!(
+            !compiled
+                .modifiers
+                .may_grant_flag(None, flag, &Default::default())
+        );
     }
 
     #[test]

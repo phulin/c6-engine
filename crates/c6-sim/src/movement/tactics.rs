@@ -375,8 +375,13 @@ impl<'a> SpatialQueries<'a> {
                     }
                 };
                 if let Some(member) = melee {
-                    let tile =
-                        |p| super::navigation::observed_tile(self.rules, self.state, player, p);
+                    let tile = |p| {
+                        if mobile {
+                            self.scratch.nav.tile(p)
+                        } else {
+                            super::navigation::observed_tile(self.rules, self.state, player, p)
+                        }
+                    };
                     let from = tile(origin);
                     for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
                         if p.is_some()

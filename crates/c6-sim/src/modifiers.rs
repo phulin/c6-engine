@@ -592,12 +592,15 @@ pub fn has_ability(
     u: &c6_state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
-    has_flag(
-        rules,
-        state,
-        flag,
-        &EvalContext::for_unit(u.owner, u.id, u.plot),
-    )
+    let leader = state.players().get(u.owner).and_then(|p| p.leader);
+    if !rules.modifiers.may_grant_flag(leader, flag, &u.promotions) {
+        return false;
+    }
+    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
+    rules
+        .modifiers
+        .flags(leader, flag)
+        .any(|m| active(rules, state, &ctx, m))
 }
 
 #[inline]

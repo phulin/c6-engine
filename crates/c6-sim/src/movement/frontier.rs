@@ -53,7 +53,7 @@ impl Frontiers {
         queue.clear();
         // Test each destination on its own surface. Relaxing incoming
         // cliffs, MP, ZoC and transit costs can only shorten the bound.
-        let pass = |p| nav.step(profile, p, p, 0, nav.embarked(p)).is_some();
+        let pass = |p| nav.passable(profile, p);
         for i in seen.iter_ones() {
             let p = PlotId::new(i as u32);
             if borders_fog(g, seen, p) && !nav.conflict(profile, p) && pass(p) {

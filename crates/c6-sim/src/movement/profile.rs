@@ -179,8 +179,7 @@ impl Member {
             enemy_city: false,
             occupants: Default::default(),
         };
-        self.step(edge, embarked, true)
-            .is_ok_and(|cost| !cost.next_embarked)
+        self.entry(edge, embarked, true).is_ok_and(|next| !next)
     }
 
     #[inline]
@@ -210,7 +209,7 @@ impl Member {
     }
 
     #[inline(always)]
-    pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
+    fn entry(&self, edge: Edge, embarked: bool, pass: bool) -> Result<bool, MoveError> {
         let Edge {
             from,
             to,
@@ -252,6 +251,16 @@ impl Member {
         if !pass && occupants.conflict(mask) {
             return Err(MoveError::BlockedByFriendlyStack);
         }
+        Ok(next_embarked)
+    }
+
+    #[inline(always)]
+    pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
+        let next_embarked = self.entry(edge, embarked, pass)?;
+        let Edge { from, to, dir, .. } = edge;
+        let bridge = self.domain == Domain::Land && to.bridge();
+        let water = to.water() && !bridge;
+        let transition = self.domain == Domain::Land && next_embarked != embarked;
         let river = !self.rivers && !water && !from.water() && from.river(dir);
         let cost = if bridge {
             Mp::HALF
@@ -363,6 +372,16 @@ impl UnitMoveProfile {
             land
         }
     }
+    #[inline]
+    pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
+        let Ok(next) = self.lead.entry(edge, embarked, true) else {
+            return false;
+        };
+        self.escort
+            .is_none_or(|partner| partner.entry(edge, embarked, true) == Ok(next))
+    }
+
+    #[inline]
     pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
         let mut step = self.lead.step(edge, embarked, true).ok()?;
         if let Some(partner) = self.escort {
