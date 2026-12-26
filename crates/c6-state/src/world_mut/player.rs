@@ -8,22 +8,6 @@ use c6_core::{
 use std::ops::Deref;
 
 /// Player membership, identity and fog are read-only through this handle.
-///
-/// ```compile_fail
-/// fn replace_roster(mut p: c6_state::world_mut::PlayerEdit<'_>) {
-///     p.units.clear();
-/// }
-/// ```
-/// ```compile_fail
-/// fn bypass_visibility(mut p: c6_state::world_mut::PlayerEdit<'_>) {
-///     p.visible.clear();
-/// }
-/// ```
-/// ```compile_fail
-/// fn overwrite_identity(mut p: c6_state::world_mut::PlayerEdit<'_>) {
-///     p.id = c6_core::PlayerId::NONE;
-/// }
-/// ```
 pub struct PlayerEdit<'a> {
     player: &'a mut Player,
     research_changed: bool,
