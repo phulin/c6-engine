@@ -318,8 +318,8 @@ pub(super) struct UnitMoveProfile {
     pub escort: Option<Member>,
     pub formations: u8,
     pub zoc: bool,
-    // Indexed by friendly territory and embarked state respectively.
-    allowances: [[Mp; 2]; 2],
+    // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
+    allowances: [[Mp; 2]; 3],
 }
 
 impl UnitMoveProfile {
@@ -327,7 +327,7 @@ impl UnitMoveProfile {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
-        let mut allowances = [[Mp::MAX; 2]; 2];
+        let mut allowances = [[Mp::MAX; 2]; 3];
         let mut escort = None;
         let embarked_base = super::embarked_base(r, s, u.owner);
         for id in [Some(u.id), u.escort].into_iter().flatten() {
@@ -340,8 +340,9 @@ impl UnitMoveProfile {
             }
             let base = r.unit(member.kind).base_movement as u32;
             let mut ctx = modifiers::EvalContext::for_unit(member.owner, id, member.plot);
-            for (friendly, row) in allowances.iter_mut().enumerate() {
-                ctx.friendly_territory = Some(friendly != 0);
+            for (territory, row) in allowances.iter_mut().enumerate() {
+                ctx.friendly_territory = Some(territory == 1);
+                ctx.enemy_territory = Some(territory == 2);
                 let bonus = modifiers::sum_i32(
                     r,
                     s,
@@ -363,16 +364,16 @@ impl UnitMoveProfile {
         })
     }
 
-    pub fn allowance(&self, friendly: bool, embarked: bool) -> Mp {
-        self.allowances[friendly as usize][embarked as usize]
+    pub fn allowance(&self, territory: usize, embarked: bool) -> Mp {
+        self.allowances[territory][embarked as usize]
     }
     pub fn maximum(self) -> Mp {
         let land = self
-            .allowance(false, false)
-            .max(self.allowance(true, false));
+            .allowance(0, false)
+            .max(self.allowance(1, false).max(self.allowance(2, false)));
         if self.lead.domain == Domain::Land && self.lead.can_embark {
-            land.max(self.allowance(false, true))
-                .max(self.allowance(true, true))
+            land.max(self.allowance(0, true))
+                .max(self.allowance(1, true).max(self.allowance(2, true)))
         } else {
             land
         }

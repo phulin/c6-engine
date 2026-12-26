@@ -125,6 +125,25 @@ pub enum Channel {
     ConquestPopulationPercent,
     StockpileCapacity,
     ResourceExtraction,
+    DistrictYieldFlat,
+    DistrictProductionYieldPercent,
+    BuildingYieldPercent,
+    FreeResource,
+    DiplomaticFavor,
+    DiplomaticVoteRefundPercent,
+    UpgradeGoldDiscount,
+    UpgradeResourceDiscount,
+    WeaponMaintenanceDiscount,
+    ExperiencePercent,
+    ExtraTechBoosts,
+    FirstEnvoyBonus,
+    RivalEnvoyBonus,
+    WorkTourismPercent,
+    TourismReduction,
+    WoundPenaltyDiscount,
+    OuterDefenseStrength,
+    RangedStrikeStrength,
+    PlotCostPercent,
     Triggered,
 }
 
@@ -140,6 +159,7 @@ impl Channel {
             | BuildingProductionPercent
             | DistrictProductionPercent
             | WonderProductionPercent
+            | PlotCostPercent
             | PurchaseDiscountPercent
             | GrowthPercent
             | CitizenPressurePercent
@@ -166,6 +186,16 @@ impl Channel {
             | ConquestPopulationPercent
             | ForeignPressurePercent
             | TradeTourismPercent
+            | DistrictProductionYieldPercent
+            | BuildingYieldPercent
+            | DiplomaticVoteRefundPercent
+            | UpgradeGoldDiscount
+            | UpgradeResourceDiscount
+            | WeaponMaintenanceDiscount
+            | WorkTourismPercent
+            | TourismReduction
+            | WoundPenaltyDiscount
+            | ExperiencePercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }
@@ -199,6 +229,9 @@ pub enum RuleFlag {
     Martyr,
     PreventResourceHarvest,
     SkipFreeCity,
+    DisableInfluence,
+    NoForeignHealing,
+    DisableGrievanceDecay,
     ProtectReligiousTourism,
 }
 
@@ -211,6 +244,9 @@ impl RuleFlag {
             | ConvertNewCities
             | PreventResourceHarvest
             | SkipFreeCity
+            | NoForeignHealing
+            | DisableGrievanceDecay
+            | DisableInfluence
             | ProtectReligiousTourism => TargetKind::Player,
             JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
                 TargetKind::City
@@ -247,6 +283,7 @@ pub enum Grant {
     CapitalRoad,
     DestinationPost,
     AnnexTradePlot(u8),
+    KillEarlierEraGoldPercent(i32),
     KillCulturePercent(i32),
     KillFaithPercent(i32),
     HealOnKill(i16),
@@ -264,9 +301,10 @@ impl Grant {
             DestinationPost => ModifierHook::RouteStarted,
             AnnexTradePlot(_) => ModifierHook::TraderMoved,
             ResearchUnit(..) => ModifierHook::TechCompleted,
-            KillCulturePercent(_) | KillFaithPercent(_) | HealOnKill(_) => {
-                ModifierHook::UnitDefeated
-            }
+            KillEarlierEraGoldPercent(_)
+            | KillCulturePercent(_)
+            | KillFaithPercent(_)
+            | HealOnKill(_) => ModifierHook::UnitDefeated,
             CampFaith(_) | CampHeal(_) => ModifierHook::CampCleared,
         }
     }
@@ -295,6 +333,10 @@ pub enum ModifierOp {
     PerAdjacentFeature(Feature, Yields),
     PerAdjacentTerrain(Terrain, Yields),
     PerSuzerainty(Yields),
+    PerEnvoy(Yields),
+    PerPopulation(Yields),
+    GreatPersonPoints(crate::GreatPersonClass, i32),
+    ResourceGrant(c6_core::ResourceKind, i32),
     PerTerritoryTerrain(Terrain, Yields),
     PerDestinationImprovement(c6_core::ImprovementKind, Yields),
     PerDestinationResource(crate::ResourceClass, Yields),
@@ -329,6 +371,8 @@ pub enum Predicate {
     Levied,
     OpponentAge(crate::Age),
     OpponentMinor,
+    OpponentEraAtLeast(Era),
+    CombatNearOwned(u16),
     DifferentReligion,
     ProducingDistrict(crate::DistrictRole),
     ProducingNearRiver,
@@ -350,6 +394,13 @@ pub enum Predicate {
     HasGovernor,
     SpecialtyDistricts(u8),
     ProducingWalls,
+    ProducingBuildingIn(crate::DistrictRole),
+    ProducingWeaponProject,
+    HasGarrison,
+    Work(crate::WorkKind),
+    EnemyTerritory,
+    PopulationAtLeast(u16),
+    AdjacencyAtLeast(i32),
     WonderEraAtMost(Era),
     FriendlyTerritory,
     SpreadsReligion,
@@ -426,16 +477,21 @@ impl ModifierDef {
                 | TradePost
                 | TradeToDestination
                 | TradeToOrigin
+                | DistrictYieldFlat
                 | DistrictAdjacencyFlat
         );
         match self.op {
+            GreatPersonPoints(..) => {
+                self.target == TargetKind::City && self.channel == GreatPersonFlat
+            }
+            ResourceGrant(..) => self.target == TargetKind::City && self.channel == FreeResource,
             Grant(g) => {
                 self.channel == Triggered && self.target == Self::grant(g, Predicate::Always).target
             }
             SetFlag(f) => self.channel == Abilities && self.target == f.target(),
             Add(n) | AddPercent(n) => {
                 !yields
-                    && !matches!(self.channel, Triggered | Abilities)
+                    && !matches!(self.channel, Triggered | Abilities | FreeResource)
                     && self.op == self.channel.scalar(n)
             }
             PerDestinationImprovement(..) | PerDestinationResource(..) => {

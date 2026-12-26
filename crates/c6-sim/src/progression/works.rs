@@ -14,7 +14,7 @@ pub enum Order {
 }
 
 pub fn output(city: &City) -> (Yields, i32) {
-    let (y, t, relics) = output_with_theme(city, 0, |_| false);
+    let (y, t, relics) = output_with_theme(city, 0, |_| false, |_| 0);
     (y, t + relics)
 }
 
@@ -44,22 +44,38 @@ pub(super) fn split_output(
         c6_rules::Channel::RelicPercent,
         &crate::modifiers::EvalContext::for_city(city.owner, city.id),
     );
-    output_with_theme(city, relic, |building| {
-        let slots = rules.building(building).work_slots as usize;
-        auto && slots >= 3
-            && city
-                .works
-                .iter()
-                .filter(|w| w.slot.building == building)
-                .count()
-                == slots
-    })
+    output_with_theme(
+        city,
+        relic,
+        |building| {
+            let slots = rules.building(building).work_slots as usize;
+            auto && slots >= 3
+                && city
+                    .works
+                    .iter()
+                    .filter(|w| w.slot.building == building)
+                    .count()
+                    == slots
+        },
+        |kind| {
+            let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
+            ctx.work = Some(kind);
+            crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::WorkTourismPercent,
+                &ctx,
+            )
+        },
+    )
 }
 
 fn output_with_theme(
     city: &City,
     relic: i32,
     themed: impl Fn(c6_core::BuildingKind) -> bool,
+    bonus: impl Fn(WorkKind) -> i32,
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
     let mut yields = Yields::ZERO;
@@ -73,9 +89,10 @@ fn output_with_theme(
             y = y.scale_percent(relic);
             t = t * (100 + relic) / 100;
         }
+        let mut scale = 100 + bonus(work.kind);
         if themed(work.slot.building) {
             y += y;
-            t *= 2;
+            scale += 100;
         } else if work.kind == WorkKind::Art {
             let mut creators = [UnitId::NONE; 3];
             let mut count = 0;
@@ -91,7 +108,7 @@ fn output_with_theme(
             }
             if count == 3 {
                 y += y;
-                t *= 2;
+                scale += 100;
             } else if city.works.iter().any(|w| {
                 w.slot.building == work.slot.building
                     && w.creator == work.creator
@@ -101,6 +118,7 @@ fn output_with_theme(
                 t = 1;
             }
         }
+        t = t * scale / 100;
         yields += y;
         if work.kind == WorkKind::Relic {
             religious += t;

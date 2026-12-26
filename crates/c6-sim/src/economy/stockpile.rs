@@ -173,6 +173,18 @@ pub fn collect_strategic_resources(
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
+        let ctx = EvalContext::for_city(actor, cid);
+        for m in modifiers::matching_modifiers(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::FreeResource,
+            &ctx,
+        ) {
+            if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
+                gains[res.index()] += n;
+            }
+        }
         for &plot in &c.territory {
             let Some(res) = b.resource(plot) else {
                 continue;

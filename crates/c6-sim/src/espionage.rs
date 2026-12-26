@@ -351,14 +351,19 @@ fn reward(
             world.player_mut(actor).unwrap().gold += lost;
         }
         Mission::StealTechBoost => {
-            let p = world.state().players().get(actor).unwrap();
-            let other = world.state().players().get(s.owner).unwrap();
-            if let Some(t) = rules.techs.iter().find(|t| {
-                other.has_tech(t.kind)
-                    && !p.has_tech(t.kind)
-                    && !p.tech_boosts.contains(t.kind.index())
-            }) {
-                progression::boost_tech(rules, world, actor, t.kind);
+            let count = 1 + bonus(rules, world.state(), actor, Channel::ExtraTechBoosts);
+            for _ in 0..count {
+                let p = world.state().players().get(actor).unwrap();
+                let other = world.state().players().get(s.owner).unwrap();
+                if let Some(t) = rules.techs.iter().find(|t| {
+                    other.has_tech(t.kind)
+                        && !p.has_tech(t.kind)
+                        && !p.tech_boosts.contains(t.kind.index())
+                }) {
+                    progression::boost_tech(rules, world, actor, t.kind);
+                } else {
+                    break;
+                }
             }
         }
         Mission::SabotageProduction | Mission::DisruptRocketry => {

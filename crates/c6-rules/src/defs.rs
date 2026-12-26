@@ -561,6 +561,7 @@ pub enum DistrictRole {
     Aqueduct,
     Government,
     Spaceport,
+    Neighborhood,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -630,7 +631,7 @@ pub struct BuildingDef {
     pub replaces: Option<BuildingKind>,
     pub work_slots: u8,
     pub work_type: Option<WorkKind>,
-    pub person_points: Option<(GreatPersonClass, u8)>,
+    pub person_points: Vec<(GreatPersonClass, u8)>,
     pub air_slots: u8,
     pub government_tier: u8,
     pub unique: bool,
@@ -1004,7 +1005,7 @@ pub enum WeaponProject {
     Produce(Device, ResourceKind),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkKind {
     Writing,
     Art,

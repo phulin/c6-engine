@@ -528,8 +528,12 @@ impl Navigation {
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tiles[p.index()].land()
     }
-    pub(super) fn friendly(&self, p: PlotId) -> bool {
-        self.sites[p.index()].owner == self.actor
+    pub(super) fn territory(&self, p: PlotId) -> usize {
+        match self.sites[p.index()].owner {
+            Some(id) if Some(id) == self.actor => 1,
+            Some(id) if self.war.contains(id.index()) => 2,
+            _ => 0,
+        }
     }
     // Reach and frontier queries never need a full-map flood fill.
     fn label_land(&mut self, g: &HexGeometry) {

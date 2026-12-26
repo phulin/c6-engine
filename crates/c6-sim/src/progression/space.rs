@@ -52,6 +52,15 @@ pub(crate) fn complete(
             for &id in &player.cities {
                 science = science.saturating_add(economy::city_yields(rules, state, id).science);
             }
+            let pct = modifiers::sum_yields(
+                rules,
+                state,
+                TargetKind::Player,
+                Channel::LocalYieldPercent,
+                &modifiers::EvalContext::for_player(owner),
+            )
+            .science;
+            science = science * (100 + pct) / 100;
             super::credit_culture(rules, world, owner, science.saturating_mul(10));
         }
         SpaceProject::MarsColony | SpaceProject::Expedition => {}

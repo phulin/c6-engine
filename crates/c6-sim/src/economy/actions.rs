@@ -48,7 +48,19 @@ pub fn prepare_upgrade(
     }
     let diff = (new_def.cost - old_def.cost).max(0);
     // Verified GS formula: base(10) + 2 * prod_diff, floor at 15, round down to multiple of 5.
-    let raw_gold = (10 + 2 * diff).max(15) * unit.formation.cost_percent() / 100;
+    let discount = |channel| {
+        crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            channel,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .clamp(0, 100)
+    };
+    let base = (10 + 2 * diff) * unit.formation.resource_multiplier();
+    let raw_gold =
+        (base * (256 - discount(c6_rules::Channel::UpgradeGoldDiscount) * 256 / 100) / 256).max(15);
     let gold_whole = raw_gold - (raw_gold % 5);
     let gold_cost = (gold_whole as i64) * 100;
     if player.gold < gold_cost {
@@ -59,6 +71,9 @@ pub fn prepare_upgrade(
         && old_def.prereq_resource != Some(rk)
     {
         let need = i32::from(new_def.resource_cost) * unit.formation.resource_multiplier();
+        let need = (need
+            - need * (discount(c6_rules::Channel::UpgradeResourceDiscount) * 256 / 100) / 256)
+            .max(1);
         if super::stockpile::available(rules, state, player, rk) < need {
             return Err("insufficient strategic resource to upgrade");
         }

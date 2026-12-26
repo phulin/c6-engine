@@ -100,7 +100,7 @@ pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId
     out.secular + out.religious.iter().sum::<i32>()
 }
 
-fn majority_religion(s: &GameState, p: &Player) -> Option<ReligionId> {
+pub(crate) fn majority_religion(s: &GameState, p: &Player) -> Option<ReligionId> {
     s.religions().iter().find_map(|(id, _)| {
         let cities = p
             .cities
@@ -139,7 +139,7 @@ fn gain_q8(
     if base <= 0 {
         return 0;
     }
-    let mut pct = 100;
+    let mut pct = 100 - bonus(r, s, id, Channel::TourismReduction);
     if s.diplomacy().has_open_borders(id, p.id) {
         pct += 25;
     }

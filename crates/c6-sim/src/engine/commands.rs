@@ -171,6 +171,10 @@ pub enum Command {
         city: CityId,
         item: ProductionItem,
     },
+    PurchasePlot {
+        city: CityId,
+        plot: PlotId,
+    },
     PurchaseGold {
         city: CityId,
         item: ProductionItem,
@@ -462,6 +466,11 @@ pub(super) enum Plan {
         city: CityId,
         order: ProductionOrder,
         append: bool,
+    },
+    PurchasePlot {
+        city: CityId,
+        plot: PlotId,
+        cost: i64,
     },
     PurchaseGold {
         city: CityId,

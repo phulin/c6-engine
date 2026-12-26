@@ -190,7 +190,7 @@ impl Query<'_> {
     #[inline]
     fn refill(&self, a: Arrival) -> Mp {
         self.profile
-            .allowance(self.nav.friendly(a.plot), a.embarked)
+            .allowance(self.nav.territory(a.plot), a.embarked)
     }
 
     #[inline]
@@ -288,7 +288,7 @@ impl Query<'_> {
         let now = !a.remaining.is_zero() && (a.remaining >= cost || full && !tunnel);
         let allowance = self
             .profile
-            .allowance(self.nav.friendly(a.plot), step.next_embarked);
+            .allowance(self.nav.territory(a.plot), step.next_embarked);
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -334,7 +334,7 @@ impl Query<'_> {
             && refill - step.cost
                 <= self
                     .profile
-                    .allowance(self.nav.friendly(to), step.next_embarked)
+                    .allowance(self.nav.territory(to), step.next_embarked)
         {
             return;
         }
@@ -406,12 +406,12 @@ pub(super) fn run<const SINGLE: bool>(
             // lower bound at the smallest possible fresh budget, including
             // territory changes and the actual first-turn allowance.
             let mut cap = profile
-                .allowance(false, false)
-                .min(profile.allowance(true, false));
+                .allowance(0, false)
+                .min(profile.allowance(1, false).min(profile.allowance(2, false)));
             if profile.lead.can_embark {
                 cap = cap
-                    .min(profile.allowance(false, true))
-                    .min(profile.allowance(true, true));
+                    .min(profile.allowance(0, true))
+                    .min(profile.allowance(1, true).min(profile.allowance(2, true)));
             }
             if fresh && !remaining.is_zero() {
                 cap = cap.min(remaining);

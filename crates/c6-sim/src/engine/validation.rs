@@ -517,6 +517,19 @@ impl Simulator {
                     },
                 })
             }
+            Command::PurchasePlot { city, plot } => {
+                let cost =
+                    economy::plot_purchase_cost(&self.rules, &self.state, actor, *city, *plot)
+                        .ok_or_else(|| CommandError::Rule("plot cannot be purchased".into()))?;
+                if player.gold < cost {
+                    return Err(CommandError::Rule("insufficient gold".into()));
+                }
+                Ok(Plan::PurchasePlot {
+                    city: *city,
+                    plot: *plot,
+                    cost,
+                })
+            }
             Command::PurchaseGold { city, item } => {
                 let c = self
                     .state

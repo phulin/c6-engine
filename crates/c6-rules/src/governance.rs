@@ -1,6 +1,7 @@
 //! Government slots, influence, policy availability and recurring effects.
 //! Preserve the original seven policy and four government IDs.
 mod bonuses;
+mod cards;
 mod early;
 mod trade;
 use crate::*;
@@ -792,6 +793,7 @@ pub(super) fn populate(r: &mut Ruleset) {
         Legacy(gov("democracy")),
     );
     bonuses::attach(r);
+    cards::attach(r);
 }
 
 fn effects(key: &str) -> Vec<ModifierDef> {
@@ -852,6 +854,16 @@ fn effects(key: &str) -> Vec<ModifierDef> {
             production(UnitClass(Class::Spy), 50),
             effect(Player, SpyTimePercent, Always, AddPercent(-25)),
         ],
+        "theocracy" => vec![effect(Unit, TheologicalStrength, ReligiousUnit, Add(5))],
+        "communism" => vec![effect(
+            City,
+            YieldFlat,
+            HasGovernor,
+            PerPopulation(Yields {
+                production: 60,
+                ..Yields::ZERO
+            }),
+        )],
         "autocracy" => vec![
             flat(IsCapital, Yields::whole(1, 1, 1, 1, 1, 1)),
             effect(City, WonderProductionPercent, Always, AddPercent(10)),

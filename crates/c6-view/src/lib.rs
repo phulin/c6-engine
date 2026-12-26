@@ -302,6 +302,13 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Price in hundredths of gold, available only to the current suzerain.
+    /// Quote in hundredths of gold for an observed plot next to our territory.
+    pub fn plot_purchase_cost(&self, city: CityId, plot: PlotId) -> Option<i64> {
+        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
+            return None;
+        }
+        c6_sim::economy::plot_purchase_cost(self.rules, self.state, self.actor, city, plot)
+    }
     pub fn levy_cost(&self, city_state: PlayerId) -> Option<i64> {
         diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)
     }

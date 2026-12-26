@@ -473,6 +473,13 @@ impl Simulator {
                     economy::queue::activate_front(&self.rules, &mut world, city);
                 }
             }
+            Plan::PurchasePlot { city, plot, cost } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.gold -= cost;
+                }
+                world.claim_plot_for_city(city, plot);
+            }
             Plan::PurchaseGold { city, item, cost } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
@@ -575,7 +582,7 @@ impl Simulator {
             }
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::apply_send_envoy(&mut world, actor, cs);
+                diplomacy::send_envoy(&self.rules, &mut world, actor, cs);
                 progression::religion::benefits::on_envoy(&self.rules, &mut world, actor, cs);
             }
             Plan::EndTurn => {

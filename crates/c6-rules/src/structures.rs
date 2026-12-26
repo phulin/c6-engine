@@ -2,6 +2,28 @@
 use crate::*;
 use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 
+fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
+    use GreatPersonClass::*;
+    match key {
+        "barracks" | "stable" | "ordu" | "armory" | "military_academy" => vec![(General, 1)],
+        "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
+        "market" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
+        "library" | "university" | "madrasa" | "research_lab" => vec![(Scientist, 1)],
+        "shrine" | "temple" | "stave_church" => vec![(Prophet, 1)],
+        "workshop"
+        | "factory"
+        | "electronics_factory"
+        | "coal_power_plant"
+        | "oil_power_plant"
+        | "nuclear_power_plant" => vec![(Engineer, 1)],
+        "amphitheater" => vec![(Writer, 1)],
+        "museum_art" | "museum_artifact" => vec![(Writer, 1), (Artist, 2)],
+        "broadcast_center" | "film_studio" => vec![(Artist, 1), (Musician, 2)],
+        "queens_bibliotheque" => vec![(Artist, 2), (Writer, 2), (Musician, 2)],
+        _ => Vec::new(),
+    }
+}
+
 enum Unlock {
     Start,
     Tech(&'static str),
@@ -72,7 +94,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("entertainment_complex", "Entertainment Complex", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
     district("spaceport", "Spaceport", Tech("rocketry"), DistrictRole::Spaceport, PlunderKind::Science, false, false, false, false, 1800, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("aerodrome", "Aerodrome", Tech("flight"), DistrictRole::Aerodrome, PlunderKind::Gold, true, false, false, false, 54, 1, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
-    district("neighborhood", "Neighborhood", Civic("urbanization"), DistrictRole::General, PlunderKind::Gold, false, true, false, false, 54, 0, 4, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
+    district("neighborhood", "Neighborhood", Civic("urbanization"), DistrictRole::Neighborhood, PlunderKind::Gold, false, true, false, false, 54, 0, 4, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("aqueduct", "Aqueduct", Tech("engineering"), DistrictRole::Aqueduct, PlunderKind::Gold, false, false, false, false, 36, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("wonder", "Wonder", Start, DistrictRole::General, PlunderKind::None, false, false, false, false, 0, 0, 0, Yields::ZERO, Yields::ZERO, Yields::ZERO, None);
     district("acropolis", "Acropolis", Civic("drama_and_poetry"), DistrictRole::General, PlunderKind::Culture, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 0, 2, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 1, 0), None);
@@ -105,18 +127,18 @@ pub(crate) fn install(r: &mut Ruleset) {
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
             buildings.push($key);
-            let (work_slots, work_type, person_points) = match $key {
-                "palace" => (1, None, None),
-                "amphitheater" => (2, Some(WorkKind::Writing), Some((GreatPersonClass::Writer,1))),
-                "museum_art" => (3, Some(WorkKind::Art), Some((GreatPersonClass::Artist,2))),
-                "museum_artifact" => (3, Some(WorkKind::Artifact), Some((GreatPersonClass::Artist,2))),
-                "broadcast_center" | "film_studio" => (1, Some(WorkKind::Music), Some((GreatPersonClass::Musician,2))),
-                "temple" | "stave_church" => (1, Some(WorkKind::Relic), None),
-                _ => (0,None,None),
+            let (work_slots, work_type) = match $key {
+                "palace" => (1, None),
+                "amphitheater" => (2, Some(WorkKind::Writing)),
+                "museum_art" => (3, Some(WorkKind::Art)),
+                "museum_artifact" => (3, Some(WorkKind::Artifact)),
+                "broadcast_center" | "film_studio" => (1, Some(WorkKind::Music)),
+                "temple" | "stave_church" => (1, Some(WorkKind::Relic)),
+                _ => (0,None),
             };
             r.buildings.push(BuildingDef {
                 replaces: None,
-                work_slots, work_type, person_points,
+                work_slots, work_type, person_points: building_points($key),
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,

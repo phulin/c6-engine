@@ -132,6 +132,25 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     hundredths / 100
 }
 
+pub(crate) fn garrisoned(rules: &CompiledRules, state: &GameState, city: &c6_state::City) -> bool {
+    state.players().get(city.owner).is_some_and(|owner| {
+        owner.units.iter().any(|&id| {
+            state.units().get(id).is_some_and(|u| {
+                let def = rules.unit(u.kind);
+                def.domain != c6_rules::Domain::Air
+                    && def.is_combat()
+                    && state
+                        .board()
+                        .district(u.plot)
+                        .and_then(|did| state.districts().get(did))
+                        .is_some_and(|d| {
+                            d.city == city.id && d.completed && rules.district(d.kind).defensible
+                        })
+            })
+        })
+    })
+}
+
 /// Net amenities (`supply - ceil(pop/2)`).
 pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities().get(city_id) else {
@@ -346,8 +365,69 @@ pub(crate) fn opening_yields(
                 Channel::DistrictAdjacencyFlat,
                 &ctx,
             );
-            let adj = (district_adjacency_yields(rules, state, d.kind, d.plot) + extra)
+            let mut adj = (district_adjacency_yields(rules, state, d.kind, d.plot) + extra)
                 .scale_percent(pct);
+            let role = rules.district(d.kind).role;
+            use c6_rules::DistrictRole::*;
+            ctx.adjacency = match role {
+                Campus => adj.science,
+                CommercialHub => adj.gold,
+                TheaterSquare => adj.culture,
+                HolySite => adj.faith,
+                _ => 0,
+            } / 100;
+            if matches!(role, Campus | CommercialHub | TheaterSquare | HolySite) {
+                let boost = modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::City,
+                    Channel::BuildingYieldPercent,
+                    &ctx,
+                );
+                if boost != 0 {
+                    for bi in city
+                        .buildings
+                        .iter_ones()
+                        .filter(|&i| !city.pillaged_buildings.contains(i))
+                    {
+                        let b = &rules.buildings[bi];
+                        if rules.district(b.district).role != role {
+                            continue;
+                        }
+                        let mut base = b.yields;
+                        if city.power_demand > 0 && city.power_supplied >= city.power_demand {
+                            for m in &b.modifiers {
+                                if m.predicate == c6_rules::Predicate::CityPowered
+                                    && let c6_rules::ModifierOp::AddYields(v) = m.op
+                                {
+                                    base += v;
+                                }
+                            }
+                        }
+                        match role {
+                            Campus => y.science += base.science * boost / 100,
+                            CommercialHub => y.gold += base.gold * boost / 100,
+                            TheaterSquare => y.culture += base.culture * boost / 100,
+                            HolySite => y.faith += base.faith * boost / 100,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if role == Neighborhood {
+                adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
+            }
+            if adj.production != 0 {
+                adj.production += adj.production
+                    * modifiers::sum_i32(
+                        rules,
+                        state,
+                        TargetKind::City,
+                        Channel::DistrictProductionYieldPercent,
+                        &ctx,
+                    )
+                    / 100;
+            }
             y += adj;
             if rules.district(d.kind).role == c6_rules::DistrictRole::HolySite {
                 y.production += adj.faith

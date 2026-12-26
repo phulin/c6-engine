@@ -77,7 +77,7 @@ fn tally(ballots: &[(PlayerId, Vote)], issue: Issue) -> Option<Resolution> {
     best
 }
 
-fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+fn resolve(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let mut ballots = Vec::new();
     let mut agenda = Vec::new();
     world.edit_congress(|session| {
@@ -93,8 +93,22 @@ fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             .iter()
             .filter(|(_, v)| v.choice.target.issue() == issue)
         {
+            let refund =
+                if issue == Issue::DiplomaticVictory && !winner.support && v.choice == winner {
+                    let pct = crate::modifiers::sum_i32(
+                        rules,
+                        world.state(),
+                        c6_rules::TargetKind::Player,
+                        c6_rules::Channel::DiplomaticVoteRefundPercent,
+                        &crate::modifiers::EvalContext::for_player(id),
+                    );
+                    v.cost() * pct / 100
+                } else {
+                    0
+                };
             let mut p = world.player_mut(id).unwrap();
             if v.choice == winner {
+                p.diplomatic_favor = p.diplomatic_favor.saturating_add(refund);
                 p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(1);
             } else {
                 let refund = if v.choice.support == winner.support {
@@ -121,13 +135,21 @@ fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
 }
 
 pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    advance_with_rules(c6_rules::stock_rules().0, world, events)
+}
+
+pub(crate) fn advance_with_rules(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
     let turn = world.state().turn();
     let era = world.state().world_era();
     if era < Era::Medieval {
         return;
     }
     if !world.state().congress().agenda.is_empty() {
-        resolve(world, events);
+        resolve(rules, world, events);
     }
     if turn >= world.state().congress().next_session {
         let religion = era <= Era::Industrial && world.state().religions().iter().next().is_some();

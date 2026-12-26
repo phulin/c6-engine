@@ -105,7 +105,11 @@ pub fn kill(rules: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitId, loser: 
             rules,
             w,
             EvalContext::for_unit(victor.owner, winner, defeated.plot),
-            Event::Kill(winner, i32::from(victim.melee)),
+            Event::Kill(
+                winner,
+                i32::from(victim.melee),
+                rules.unit(victor.kind).era > victim.era,
+            ),
         );
     }
 }
@@ -131,7 +135,7 @@ enum Event {
     TraderMoved(PlotId),
     Research(TechKind),
     Found(CityId, bool),
-    Kill(UnitId, i32),
+    Kill(UnitId, i32, bool),
     Camp(Option<UnitId>),
 }
 
@@ -195,16 +199,21 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 crate::economy::construction::grant_unit(rules, w, &runtime, city, kind);
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(_)) => {}
-            (Event::Kill(unit, _), Grant::HealOnKill(amount))
+            (Event::Kill(unit, ..), Grant::HealOnKill(amount))
             | (Event::Camp(Some(unit)), Grant::CampHeal(amount)) => {
                 w.edit_unit(unit, |u| {
                     u.hp = u.hp.saturating_add(amount).min(c6_state::Unit::MAX_HP)
                 });
             }
-            (Event::Kill(_, strength), Grant::KillCulturePercent(pct)) => {
+            (Event::Kill(_, strength, earlier), Grant::KillEarlierEraGoldPercent(pct)) => {
+                if earlier && let Some(mut p) = w.player_mut(owner) {
+                    p.gold += i64::from(strength * pct / 100) * 100;
+                }
+            }
+            (Event::Kill(_, strength, _), Grant::KillCulturePercent(pct)) => {
                 crate::progression::credit_culture(rules, w, owner, strength * pct);
             }
-            (Event::Kill(_, strength), Grant::KillFaithPercent(pct)) => {
+            (Event::Kill(_, strength, _), Grant::KillFaithPercent(pct)) => {
                 w.player_mut(owner).unwrap().faith += i64::from(strength * pct);
             }
             (Event::Camp(None), Grant::CampHeal(_)) => {}

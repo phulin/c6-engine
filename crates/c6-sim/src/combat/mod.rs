@@ -177,7 +177,11 @@ pub fn evaluate_unit_strength(
         return 0;
     }
 
-    let mut total = base + health_penalty(unit.hp, Unit::MAX_HP);
+    let mut total = base;
+    if unit.hp < Unit::MAX_HP {
+        let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
+        total += health_penalty(unit.hp, Unit::MAX_HP) * (100 - discount) / 100;
+    }
 
     let (opp_unit, opp_owner, opp_is_site) = match opponent {
         Some(CombatTarget::Unit(oid)) => {
@@ -193,6 +197,9 @@ pub fn evaluate_unit_strength(
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
     let eval_ctx = EvalContext {
         friendly_territory: None,
+        enemy_territory: None,
+        adjacency: 0,
+        work: None,
         player: unit.owner,
         city: state.board().city_owner(unit.plot),
         unit: Some(unit_id),
@@ -204,6 +211,7 @@ pub fn evaluate_unit_strength(
             method,
             opponent_owner: opp_owner,
             opponent_class: opp_class,
+            opponent_era: opp_def.map(|d| d.era),
             opponent_domain: opp_def.map(|d| d.domain),
             opponent_fortified: opp_unit.is_some_and(|u| u.fortified_turns > 0),
             opponent_is_barbarian: opp_owner
@@ -372,6 +380,21 @@ pub fn evaluate_city_defense(
         base += 3;
     }
 
+    if city.outer_max_hp > 0
+        && city
+            .buildings
+            .iter_ones()
+            .any(|i| rules.buildings[i].outer_defense_hp > 0 && rules.buildings[i].defense > 0)
+    {
+        base += modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::OuterDefenseStrength,
+            &EvalContext::for_city(city.owner, city_id),
+        );
+    }
+
     // Wounded city penalty.
     let hp_pen = health_penalty(city.hp, city.max_hp);
     (base + hp_pen).max(1)
@@ -379,6 +402,10 @@ pub fn evaluate_city_defense(
 
 /// Authoritative city ranged strike strength.
 pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 {
+    city_strike_strength(c6_rules::stock_rules().0, state, city_id)
+}
+
+fn city_strike_strength(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities().get(city_id) else {
         return 0;
     };
@@ -392,7 +419,14 @@ pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 
     } else {
         health_penalty(city.hp, city.max_hp)
     };
-    (base + pen).max(1)
+    let bonus = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::RangedStrikeStrength,
+        &EvalContext::for_city(city.owner, city_id),
+    );
+    (base + pen + bonus).max(1)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -754,9 +788,16 @@ pub fn apply_unit_attack(
         0
     };
     let nums = simulate_numbers(rules, world.state(), runtime, plan, atk_roll, ret_roll);
+    let experience = |s: &GameState, id, amount| {
+        let bonus = s.units().get(id).map_or(0, |u| {
+            modifiers::unit_bonus(rules, s, u, Channel::ExperiencePercent)
+        });
+        (amount * (100 + bonus).max(0) / 100) as u16
+    };
     if let Some(interceptor) = plan.interception {
+        let xp = experience(world.state(), interceptor.unit, 2);
         world.record_interception(interceptor.unit);
-        world.edit_unit(interceptor.unit, |u| u.xp = u.xp.saturating_add(2));
+        world.edit_unit(interceptor.unit, |u| u.xp = u.xp.saturating_add(xp));
     }
 
     let attacker_owner = world.state().units().get(plan.attacker).unwrap().owner;
@@ -819,16 +860,21 @@ pub fn apply_unit_attack(
             // Apply damage & XP.
             let def_remaining_hp = {
                 let mut rem = 0i16;
+                let xp = experience(world.state(), def_id, 2);
                 world.edit_unit(def_id, |u| {
                     u.hp = u.hp.saturating_sub(nums.defender_damage as i16);
-                    u.xp = u.xp.saturating_add(2);
+                    u.xp = u.xp.saturating_add(xp);
                     rem = u.hp;
                 });
                 rem
             };
             let atk_remaining_hp = {
                 let mut rem = 0i16;
-                let xp_gain = if plan.mode == AttackMode::Melee { 4 } else { 2 };
+                let xp_gain = experience(
+                    world.state(),
+                    plan.attacker,
+                    if plan.mode == AttackMode::Melee { 4 } else { 2 },
+                );
                 world.edit_unit(plan.attacker, |u| {
                     u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
                     u.xp = u.xp.saturating_add(xp_gain);
@@ -901,9 +947,10 @@ pub fn apply_unit_attack(
                 city_hp_after = c.hp;
             });
             let mut atk_hp_after = 0i16;
+            let xp = experience(world.state(), plan.attacker, 3);
             world.edit_unit(plan.attacker, |u| {
                 u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
-                u.xp = u.xp.saturating_add(3);
+                u.xp = u.xp.saturating_add(xp);
                 atk_hp_after = u.hp;
             });
             if atk_hp_after <= 0 {

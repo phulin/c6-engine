@@ -211,6 +211,16 @@ impl Simulator {
             }
             let def = self.rules.unit(u.kind);
             let owner_of_plot = self.state.board().owner(u.plot);
+            if owner_of_plot != Some(actor)
+                && modifiers::has_flag(
+                    &self.rules,
+                    &self.state,
+                    c6_rules::RuleFlag::NoForeignHealing,
+                    &EvalContext::for_player(actor),
+                )
+            {
+                continue;
+            }
             let in_own_city = self
                 .state
                 .city_at_plot(u.plot)
@@ -273,6 +283,7 @@ impl Simulator {
 
     /// Round boundary for the world era and Congress.
     fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
+        diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         // Update world era to max major player era.
         let max_era = self
             .state
@@ -296,7 +307,7 @@ impl Simulator {
 
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
-            diplomacy::congress::advance(&mut world, events);
+            diplomacy::congress::advance_with_rules(&self.rules, &mut world, events);
         }
 
         self.settle_after_action(events);
@@ -362,6 +373,13 @@ impl Simulator {
                     }
                 }
             }
+            let pct = batch.sum(
+                TargetKind::Player,
+                Channel::LocalYieldPercent,
+                &EvalContext::for_player(actor),
+            );
+            total.science = total.science * (100 + pct.science) / 100;
+            total.culture = total.culture * (100 + pct.culture) / 100;
             let unit_disc = modifiers::sum_i32(
                 &self.rules,
                 &self.state,
@@ -379,7 +397,14 @@ impl Simulator {
             let unit_maint = unit_maint
                 + agents * (self.rules.unit(self.stock_ids.spy).maintenance - unit_disc).max(0);
 
-            let unit_maint = unit_maint + crate::combat::weapons::maintenance(player);
+            let weapon_discount = modifiers::sum_i32(
+                &self.rules,
+                &self.state,
+                TargetKind::Player,
+                Channel::WeaponMaintenanceDiscount,
+                &EvalContext::for_player(actor),
+            );
+            let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
             // 1. Science.
             let completed_tech = {
@@ -396,7 +421,9 @@ impl Simulator {
             // 2. Gold treasury & maintenance.
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                let net_gold = (total.gold as i64) - ((bldg_maint + unit_maint) as i64) * 100;
+                let net_gold = (total.gold as i64)
+                    - ((bldg_maint + unit_maint) as i64) * 100
+                    - i64::from(weapons);
                 economy::treasury::settle(
                     &self.rules,
                     &mut world,

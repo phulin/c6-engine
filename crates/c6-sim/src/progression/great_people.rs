@@ -23,22 +23,26 @@ pub fn settle_great_people(
         let Some(c) = world.state().cities().get(cid) else {
             continue;
         };
+        let mut local = [0; GreatPersonClass::COUNT];
+        let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
+        for m in crate::modifiers::matching_modifiers(
+            rules,
+            world.state(),
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::GreatPersonFlat,
+            &ctx,
+        ) {
+            if let c6_rules::ModifierOp::GreatPersonPoints(class, n) = m.def.op {
+                local[class as usize] += n;
+            }
+        }
         for bi in c
             .buildings
             .iter_ones()
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
-            if let Some((class, amount)) = rules.buildings[bi].person_points {
-                let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
-                ctx.great_person = Some(class);
-                let pct = crate::modifiers::sum_i32(
-                    rules,
-                    world.state(),
-                    c6_rules::TargetKind::Player,
-                    c6_rules::Channel::GreatPersonPointsPercent,
-                    &ctx,
-                );
-                gains[class as usize] += i32::from(amount) * (100 + pct).max(0);
+            for &(class, amount) in &rules.buildings[bi].person_points {
+                local[class as usize] += i32::from(amount);
             }
         }
         for &did in &c.districts {
@@ -47,7 +51,20 @@ pub fn settle_great_people(
                 && !d.pillaged
                 && let Some(class) = rules.district(d.kind).gp_class
             {
-                let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
+                ctx.great_person = Some(class);
+                let bonus = crate::modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsFlat,
+                    &ctx,
+                );
+                local[class as usize] += 1 + bonus;
+            }
+        }
+        for class in GreatPersonClass::ALL {
+            let base = local[class as usize];
+            if base > 0 {
                 ctx.great_person = Some(class);
                 let pct = crate::modifiers::sum_i32(
                     rules,
@@ -56,14 +73,7 @@ pub fn settle_great_people(
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
-                let bonus = crate::modifiers::sum_i32(
-                    rules,
-                    world.state(),
-                    c6_rules::TargetKind::Player,
-                    c6_rules::Channel::GreatPersonPointsFlat,
-                    &ctx,
-                );
-                gains[class as usize] += (1 + bonus) * (100 + pct).max(0);
+                gains[class as usize] += base * (100 + pct).max(0);
             }
         }
     }

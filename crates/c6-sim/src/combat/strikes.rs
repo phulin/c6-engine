@@ -1,7 +1,7 @@
 //! Ranged strikes from cities and defensible districts share targeting and damage.
 use super::{
     COMBAT_FORECAST_ROLL, COMBAT_MAX_EXTRA_DAMAGE, CombatError, CombatForecast, CombatOutcome,
-    CombatTarget, compute_damage, evaluate_city_ranged_strength, evaluate_unit_strength,
+    CombatTarget, city_strike_strength, compute_damage, evaluate_unit_strength,
 };
 use crate::SimRuntime;
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
@@ -110,7 +110,7 @@ fn numbers(
     roll: i32,
 ) -> CombatForecast {
     let defender = state.units().get(plan.target).unwrap();
-    let atk = evaluate_city_ranged_strength(state, plan.city);
+    let atk = city_strike_strength(rules, state, plan.city);
     let def = evaluate_unit_strength(
         rules,
         state,

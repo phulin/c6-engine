@@ -330,3 +330,41 @@ pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -
 
     pop_changed
 }
+
+/// City::Gold::GetPlotPurchaseCost on standard speed, in hundredths of gold.
+/// Adjacency is to any territory of the owner, including another city.
+pub fn plot_purchase_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    city: CityId,
+    plot: PlotId,
+) -> Option<i64> {
+    let c = state.cities().get(city)?;
+    let board = state.board();
+    if actor != c.owner || plot.index() >= board.plot_count() || board.owner(plot).is_some() {
+        return None;
+    }
+    let distance = board.geometry().distance(c.plot, plot);
+    if distance > 3
+        || !board
+            .geometry()
+            .neighborhood(plot, 1)
+            .any(|p| board.owner(p) == Some(actor))
+    {
+        return None;
+    }
+    let base = 25 * i64::from(distance);
+    let mut cost = base + 4 * base * super::actions::progress_percent(rules, state, actor) / 100;
+    // Purchase divisor is applied before the card, never after it.
+    cost -= cost % 5;
+    let pct = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::PlotCostPercent,
+        &EvalContext::for_city(actor, city),
+    );
+    cost = cost * (100 + i64::from(pct)) / 100;
+    (cost > 0).then_some(cost * 100)
+}
