@@ -1,4 +1,5 @@
 //! Expansion 2 FeatureGenerator and CoastalLowlands map passes.
+use super::rank;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
 use c6_state::{Board, WorldMut, climate::Lowland};
@@ -101,50 +102,6 @@ fn score(b: &Board, p: PlotId) -> Option<i32> {
         }
     }
     Some(value)
-}
-
-// Equal scores straddle the cutoff and elevation boundaries. Preserve
-// the median-of-three partition order of Lua's table.sort.
-pub(super) fn rank<T>(tiles: &mut [(T, i32)]) {
-    if tiles.len() < 2 {
-        return;
-    }
-    let end = tiles.len() - 1;
-    if tiles[0].1 < tiles[end].1 {
-        tiles.swap(0, end);
-    }
-    if end == 1 {
-        return;
-    }
-    let mid = end / 2;
-    if tiles[mid].1 > tiles[0].1 {
-        tiles.swap(mid, 0);
-    } else if tiles[mid].1 < tiles[end].1 {
-        tiles.swap(mid, end);
-    }
-    if end == 2 {
-        return;
-    }
-    tiles.swap(mid, end - 1);
-    let pivot = tiles[end - 1].1;
-    let (mut left, mut right) = (0, end - 1);
-    loop {
-        left += 1;
-        while tiles[left].1 > pivot {
-            left += 1;
-        }
-        right -= 1;
-        while tiles[right].1 < pivot {
-            right -= 1;
-        }
-        if left >= right {
-            break;
-        }
-        tiles.swap(left, right);
-    }
-    tiles.swap(left, end - 1);
-    rank(&mut tiles[..left]);
-    rank(&mut tiles[left + 1..]);
 }
 
 pub(super) fn mark_lowlands(w: &mut WorldMut<'_>) {

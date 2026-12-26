@@ -28,6 +28,6 @@ pub use engine::{
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{
-    CityStatePool, CityStateSelection, CityStateSelectionError, MapProfile, MapScript, MapSettings,
-    MapSize, MatchConfig,
+    CityStatePool, CityStateSelection, CityStateSelectionError, MapOptions, MapProfile, MapScript,
+    MapSettings, MapSize, MatchConfig, ResourceAbundance,
 };

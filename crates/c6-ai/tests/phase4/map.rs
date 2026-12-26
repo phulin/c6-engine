@@ -229,3 +229,32 @@ fn overriding_dimensions_preserves_the_selected_size_and_explicit_seats() {
     assert_eq!(sim.state().climate().map_size, None);
     assert_eq!(sim.state().board().plot_count(), 64 * 32);
 }
+
+#[test]
+fn generation_options_preserve_default_matches_and_deterministically_change_deposits() {
+    use c6_sim::{MapOptions, ResourceAbundance};
+    let cfg = MatchConfig::default();
+    let generate = |resources| {
+        Simulator::new_stock_with_options(cfg, &[], Default::default(), MapOptions { resources })
+            .unwrap()
+    };
+    let standard = generate(ResourceAbundance::Standard);
+    assert_eq!(standard.state(), Simulator::new_stock(cfg).state());
+    for option in [
+        ResourceAbundance::Sparse,
+        ResourceAbundance::Abundant,
+        ResourceAbundance::Random,
+    ] {
+        let sim = generate(option);
+        let s = sim.state();
+        let other = generate(option);
+        assert_eq!(s, other.state());
+        let b = s.board();
+        assert!(
+            (0..b.plot_count())
+                .map(PlotId::from_index)
+                .any(|p| b.resource(p) != standard.state().board().resource(p))
+        );
+        assert_eq!(s.rng().policy, standard.state().rng().policy);
+    }
+}

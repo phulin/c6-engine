@@ -8,13 +8,21 @@ pub use barbarians::rallied as tribe_rallied;
 mod coast;
 mod landscape;
 mod natural;
+mod ranking;
+use ranking::rank;
 mod regions;
 mod resources;
-pub use resources::can_place_resource;
+pub use resources::{ResourceAbundance, can_place_resource};
 mod roster;
 mod setup;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
 pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
+
+/// Generation-time choices independent of the map script and seat count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MapOptions {
+    pub resources: ResourceAbundance,
+}
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
@@ -119,6 +127,17 @@ pub fn generate_with_roster(
     cfg: MatchConfig,
     leaders: &[c6_rules::Leader],
     minors: CityStateSelection<'_>,
+) -> Result<GameState, CityStateSelectionError> {
+    generate_with_options(rules, ids, cfg, leaders, minors, MapOptions::default())
+}
+
+pub fn generate_with_options(
+    rules: &CompiledRules,
+    ids: StockIds,
+    cfg: MatchConfig,
+    leaders: &[c6_rules::Leader],
+    minors: CityStateSelection<'_>,
+    options: MapOptions,
 ) -> Result<GameState, CityStateSelectionError> {
     let (width, height, wrap_x) = cfg.profile.dimensions();
     let stock = cfg.profile.stock_selection();
@@ -291,36 +310,8 @@ pub fn generate_with_roster(
 
     coast::mark_lowlands(&mut world);
 
-    // 3. Scatter resources deterministically.
-    for i in 0..plot_count {
-        let p = PlotId::from_index(i);
-        let t = world.state().board().terrain(p);
-        if world.state().board().natural_wonder(p).is_some() {
-            continue;
-        }
-        let hills = world.state().board().is_hills(p);
-        let roll = world.map_rng().below(100);
-        if t == Terrain::Coast && world.state().board().feature(p) != Feature::Ice && roll < 12 {
-            world.set_resource(p, ids.fish);
-        } else if t.is_passable_land() && roll < 14 {
-            let res = match roll {
-                9 => ids.coal,
-                10 => ids.oil,
-                11 => ids.uranium,
-                12 => ids.aluminum,
-                0 if !hills => ids.wheat,
-                1 if !hills => ids.cattle,
-                2 => ids.stone,
-                3 if hills => ids.iron,
-                4 | 13 if !hills => ids.horses,
-                5 if hills => ids.niter,
-                6 => ids.wine,
-                7 => ids.silk,
-                _ => ids.diamonds,
-            };
-            world.set_resource(p, res);
-        }
-    }
+    // 3. Resources are allocated by continent, latitude and availability.
+    resources::place(rules, &mut world, stock, options.resources);
 
     // 4. Create Players: Major Civs, City-States, and Barbarian player.
     let total_settled = cfg.major_players as usize + roster.len();

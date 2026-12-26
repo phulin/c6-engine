@@ -54,8 +54,19 @@ impl Simulator {
         leaders: &[c6_rules::Leader],
         minors: crate::CityStateSelection<'_>,
     ) -> Result<Self, crate::CityStateSelectionError> {
+        Self::new_stock_with_options(cfg, leaders, minors, Default::default())
+    }
+
+    /// Choose map-generation options without overriding the caller's roster.
+    pub fn new_stock_with_options(
+        cfg: MatchConfig,
+        leaders: &[c6_rules::Leader],
+        minors: crate::CityStateSelection<'_>,
+        options: crate::MapOptions,
+    ) -> Result<Self, crate::CityStateSelectionError> {
         let (rules, stock_ids) = stock_rules();
-        let state = crate::world::generate_with_roster(rules, stock_ids, cfg, leaders, minors)?;
+        let state =
+            crate::world::generate_with_options(rules, stock_ids, cfg, leaders, minors, options)?;
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
         Ok(sim)

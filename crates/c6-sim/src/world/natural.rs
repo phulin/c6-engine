@@ -49,7 +49,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
     for (_, roll) in &mut choices {
         *roll = w.map_rng().below(100) as i32;
     }
-    super::coast::rank(&mut choices);
+    super::rank(&mut choices);
     let mut anchors = Vec::new();
     for ((i, mut plots), _) in choices {
         if anchors.len() == count {
@@ -69,7 +69,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
             };
             *score += w.map_rng().below(100) as i32;
         }
-        super::coast::rank(&mut plots);
+        super::rank(&mut plots);
         let p = plots[0].0;
         let site = &r.natural_wonders[i].site;
         let sites = Sites {
