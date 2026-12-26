@@ -1,0 +1,370 @@
+//! Recurring yields, housing, amenities, district adjacency and citizen assignment.
+
+use super::trade;
+use crate::modifiers::{self, EvalContext};
+use c6_core::EntityId;
+use c6_core::{CityId, DistrictKind, PlayerId, PlotId, Yields};
+use c6_rules::{Channel, CompiledRules, TargetKind, Terrain};
+use c6_state::{CitizenFocus, GameState, WorldMut};
+
+pub const CITY_WORK_RADIUS: u32 = 3;
+
+/// Base yields of a single plot (in hundredths).
+pub fn plot_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    owner: Option<PlayerId>,
+) -> Yields {
+    let b = state.board();
+    let mut y = b.terrain(plot).base_yields();
+    if b.is_hills(plot) {
+        y.production += 100;
+    }
+    y += b.feature(plot).yield_delta();
+
+    if let Some(res_kind) = b.resource(plot) {
+        let res = rules.resource(res_kind);
+        let revealed = res.reveal_tech.is_none_or(|t| {
+            owner
+                .and_then(|o| state.players().get(o))
+                .is_some_and(|p| p.has_tech(t))
+        });
+        if revealed {
+            y += res.yields;
+        }
+    }
+
+    if let Some(imp) = b.improvement(plot)
+        && !b.is_improvement_pillaged(plot)
+    {
+        y += rules.improvement(imp).yields;
+    }
+    y
+}
+
+/// City center plot yields: terrain+feature raised to minimum 2 Food / 1 Production.
+pub fn city_center_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    owner: PlayerId,
+) -> Yields {
+    let mut y = plot_yields(rules, state, plot, Some(owner));
+    if y.food < 200 {
+        y.food = 200;
+    }
+    if y.production < 100 {
+        y.production = 100;
+    }
+    y
+}
+
+/// Housing total for `city_id` (in whole housing, floored from hundredths).
+pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities().get(city_id) else {
+        return 0;
+    };
+    let b = state.board();
+    // Water housing: Fresh Water 5, Coast 3, None 2.
+    let water = if b.has_fresh_water(city.plot) {
+        500
+    } else if b.is_coastal_land(city.plot) {
+        300
+    } else {
+        200
+    };
+    let mut hundredths = water;
+
+    for &plot in &city.territory {
+        if let Some(kind) = b.wonder(plot) {
+            hundredths += rules.wonder(kind).housing * 100;
+        }
+    }
+    // Operating buildings.
+    for bi in city.buildings.iter_ones() {
+        if !city.pillaged_buildings.contains(bi) {
+            hundredths += rules.buildings[bi].housing * 100;
+        }
+    }
+    // Operating districts.
+    for &did in &city.districts {
+        if let Some(d) = state.districts().get(did)
+            && d.completed
+            && !d.pillaged
+        {
+            hundredths += rules.district(d.kind).housing * 100;
+        }
+    }
+    // Unpillaged improvements inside territory.
+    for &p in &city.territory {
+        if let Some(imp) = b.improvement(p)
+            && !b.is_improvement_pillaged(p)
+        {
+            hundredths += rules.improvement(imp).housing_hundredths;
+        }
+    }
+    // Declarative modifiers (governments, policies, wonders).
+    let ctx = EvalContext::for_city(city.owner, city_id);
+    hundredths += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Housing, &ctx) * 100;
+
+    hundredths / 100
+}
+
+/// Net amenities (`supply - ceil(pop/2)`).
+pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
+    let Some(city) = state.cities().get(city_id) else {
+        return 0;
+    };
+    let demand = (city.population as i32 + 1) / 2;
+    let mut supply = city.luxury_amenities as i32;
+    for &plot in &city.territory {
+        if let Some(kind) = state.board().wonder(plot) {
+            supply += rules.wonder(kind).amenities;
+        }
+    }
+    for bi in city.buildings.iter_ones() {
+        if !city.pillaged_buildings.contains(bi) {
+            supply += rules.buildings[bi].amenities;
+        }
+    }
+    let ctx = EvalContext::for_city(city.owner, city_id);
+    supply += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Amenities, &ctx);
+    supply - demand
+}
+
+/// (growth_percent, non_food_yield_percent) from net amenities (verified GS table).
+#[inline]
+pub fn amenity_modifiers(net: i32) -> (i32, i32) {
+    if net >= 5 {
+        (20, 20)
+    } else if net >= 3 {
+        (10, 10)
+    } else if net >= 0 {
+        (0, 0)
+    } else if net >= -2 {
+        (-15, -10)
+    } else if net >= -4 {
+        (-30, -20)
+    } else if net >= -6 {
+        (-100, -30)
+    } else {
+        (-100, -40)
+    }
+}
+
+/// Housing growth multiplier in percent (`100`, `50`, `25`, `0`).
+#[inline]
+pub fn housing_growth_percent(housing: i32, pop: u16) -> i32 {
+    let surplus = housing.max(0) - pop as i32;
+    if surplus >= 2 {
+        100
+    } else if surplus == 1 {
+        50
+    } else if surplus >= -4 {
+        25
+    } else {
+        0
+    }
+}
+
+/// District adjacency yields for a single completed district.
+pub fn district_adjacency_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    district_kind: DistrictKind,
+    plot: PlotId,
+) -> Yields {
+    let b = state.board();
+    let geom = b.geometry();
+    use c6_rules::DistrictRole;
+    let mut y = Yields::ZERO;
+    let mut mountains = 0;
+    let mut rainforest = 0;
+    let mut woods = 0;
+    let mut districts_adj = 0;
+    let mut coast_res = 0;
+    let mut mines = 0;
+
+    for n in geom.neighbors_raw(plot) {
+        let Some(n) = n.into_option() else { continue };
+        if b.terrain(n) == Terrain::Mountain {
+            mountains += 1;
+        }
+        match b.feature(n) {
+            c6_rules::Feature::Rainforest => rainforest += 1,
+            c6_rules::Feature::Woods => woods += 1,
+            _ => {}
+        }
+        if b.district(n).is_some() {
+            districts_adj += 1;
+        }
+        if b.terrain(n) == Terrain::Coast && b.resource(n).is_some() {
+            coast_res += 1;
+        }
+        if let Some(imp) = b.improvement(n)
+            && !b.is_improvement_pillaged(n)
+            && rules.improvement(imp).mine
+        {
+            mines += 1;
+        }
+    }
+
+    match rules.district(district_kind).role {
+        DistrictRole::Campus => {
+            y.science += (mountains + rainforest / 2 + districts_adj / 2) * 100;
+        }
+        DistrictRole::HolySite => {
+            y.faith += (mountains + woods / 2 + districts_adj / 2) * 100;
+        }
+        DistrictRole::CommercialHub => {
+            let river = if b.has_any_river(plot) { 2 } else { 0 };
+            y.gold += (river + districts_adj / 2) * 100;
+        }
+        DistrictRole::Harbor => {
+            let city_adj = geom
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| state.city_at_plot(n).is_some());
+            y.gold += (if city_adj { 2 } else { 0 } + coast_res + districts_adj / 2) * 100;
+        }
+        DistrictRole::IndustrialZone => {
+            y.production += (mines + districts_adj / 2) * 100;
+        }
+        DistrictRole::TheaterSquare => {
+            let wonders_adj = geom
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .filter(|&n| b.wonder(n).is_some())
+                .count() as i32;
+            y.culture += (wonders_adj * 2 + districts_adj / 2) * 100;
+        }
+        _ => {}
+    }
+    y
+}
+
+/// Complete recurring yields for `city_id` (in hundredths).
+pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
+    let Some(city) = state.cities().get(city_id) else {
+        return Yields::ZERO;
+    };
+    let mut y = city_center_yields(rules, state, city.plot, city.owner);
+
+    for &plot in &city.territory {
+        if let Some(kind) = state.board().wonder(plot) {
+            y += rules.wonder(kind).yields;
+        }
+    }
+    // Worked plots.
+    for &p in &city.worked_plots {
+        if p != city.plot {
+            y += plot_yields(rules, state, p, Some(city.owner));
+        }
+    }
+
+    // Operating buildings.
+    for bi in city.buildings.iter_ones() {
+        if !city.pillaged_buildings.contains(bi) {
+            y += rules.buildings[bi].yields;
+        }
+    }
+
+    // Completed unpillaged districts adjacency.
+    for &did in &city.districts {
+        if let Some(d) = state.districts().get(did)
+            && d.completed
+            && !d.pillaged
+        {
+            y += district_adjacency_yields(rules, state, d.kind, d.plot);
+        }
+    }
+
+    // Passive per-citizen yields: +0.5 Science, +0.3 Culture.
+    y.science += (city.population as i32) * 50;
+    y.culture += (city.population as i32) * 30;
+
+    // Active outgoing trade route yields.
+    y += trade::city_trade_route_yields(rules, state, city_id);
+
+    // Pantheon & majority religion follower belief bonuses.
+    if let Some(p) = state.players().get(city.owner)
+        && let Some(panth) = p.pantheon
+    {
+        y += rules.belief(panth).yields;
+    }
+    if let Some(rel_id) = city.majority_religion()
+        && let Some(rel) = state.religions().get(rel_id)
+    {
+        y += rules.belief(rel.follower_belief).yields;
+    }
+
+    // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
+    let ctx = EvalContext::for_city(city.owner, city_id);
+    y += modifiers::sum_yields(rules, state, TargetKind::City, Channel::YieldFlat, &ctx);
+
+    // Happiness and loyalty are additive percentage points on non-food yields.
+    let (_, amenity_pct) = amenity_modifiers(city_net_amenities(rules, state, city_id));
+    let non_food_pct = (amenity_pct
+        + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx))
+    .max(-100);
+    if non_food_pct != 0 {
+        let food = y.food;
+        y = y.scale_percent(non_food_pct);
+        y.food = food;
+    }
+
+    y
+}
+
+/// Assign up to `city.population` best workable plots within radius 3.
+pub fn reassign_citizens(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return;
+    };
+    let pop = city.population as usize;
+    let center = city.plot;
+    let owner = city.owner;
+    let focus = city.citizen_focus;
+    let geom = world.state().board().geometry();
+
+    let mut candidates: Vec<(i32, PlotId)> = city
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| {
+            p != center
+                && geom.distance(center, p) <= CITY_WORK_RADIUS
+                && world.state().board().terrain(p) != Terrain::Mountain
+                && world.state().board().district(p).is_none()
+                && world.state().board().wonder(p).is_none()
+        })
+        .map(|p| {
+            let y = plot_yields(rules, world.state(), p, Some(owner));
+            let score = score_plot_for_focus(y, focus);
+            (score, p)
+        })
+        .collect();
+
+    // Deterministic sort: highest score first, lowest PlotId tie-break.
+    candidates.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let worked: Vec<PlotId> = candidates.into_iter().take(pop).map(|(_, p)| p).collect();
+    world.edit_city(city_id, |c| c.worked_plots = worked);
+}
+
+#[inline]
+fn score_plot_for_focus(y: Yields, focus: CitizenFocus) -> i32 {
+    match focus {
+        CitizenFocus::Balanced => {
+            y.food * 3 + y.production * 3 + y.science * 2 + y.culture * 2 + y.gold + y.faith
+        }
+        CitizenFocus::Food => y.food * 6 + y.production * 2 + y.total(),
+        CitizenFocus::Production => y.production * 6 + y.food * 2 + y.total(),
+        CitizenFocus::Gold => y.gold * 6 + y.total(),
+        CitizenFocus::Science => y.science * 6 + y.total(),
+        CitizenFocus::Culture => y.culture * 6 + y.total(),
+        CitizenFocus::Faith => y.faith * 6 + y.total(),
+    }
+}

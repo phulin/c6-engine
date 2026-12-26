@@ -1,0 +1,347 @@
+//! Public command and event types with the internal validated execution plan.
+
+use crate::combat::CombatError;
+use crate::movement::MoveError;
+use crate::{CaptureDisposition, combat, economy, movement};
+use c6_core::{
+    BeliefId, CityId, CivicKind, GovernmentKind, ImprovementKind, PlayerId, PlotId, PolicyKind,
+    PromotionKind, TechKind, UnitId, UnitKind,
+};
+use c6_rules::{AttackMode, GovernorKind};
+use c6_state::{CitizenFocus, ProductionItem, ProductionOrder};
+use serde::{Deserialize, Serialize};
+
+/// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Command {
+    ChooseDedication {
+        dedication: c6_rules::Dedication,
+    },
+    QueueProduction {
+        city: CityId,
+        item: ProductionItem,
+    },
+    MoveProduction {
+        city: CityId,
+        from: usize,
+        to: usize,
+    },
+    CancelProduction {
+        city: CityId,
+        index: usize,
+    },
+    SwapUnits {
+        first: UnitId,
+        second: UnitId,
+    },
+    BuilderAction {
+        builder: UnitId,
+        action: crate::BuilderAction,
+    },
+    ResolveCapture {
+        city: CityId,
+        disposition: CaptureDisposition,
+    },
+    MoveUnit {
+        unit: UnitId,
+        to: PlotId,
+    },
+    MoveTo {
+        unit: UnitId,
+        destination: PlotId,
+    },
+    Attack {
+        attacker: UnitId,
+        mode: AttackMode,
+        plot: PlotId,
+    },
+    CityStrike {
+        city: CityId,
+        target: UnitId,
+    },
+    FoundCity {
+        settler: UnitId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        improvement: ImprovementKind,
+    },
+    FortifyUnit {
+        unit: UnitId,
+    },
+    SkipUnit {
+        unit: UnitId,
+    },
+    PromoteUnit {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    UpgradeUnit {
+        unit: UnitId,
+    },
+    Pillage {
+        unit: UnitId,
+    },
+    EstablishTradeRoute {
+        trader: UnitId,
+        destination: CityId,
+    },
+    FoundPantheon {
+        belief: BeliefId,
+    },
+    FoundReligion {
+        prophet: UnitId,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    PurchaseFaith {
+        city: CityId,
+        unit: UnitKind,
+    },
+    SpreadReligion {
+        unit: UnitId,
+    },
+    AssignGovernor {
+        governor: GovernorKind,
+        city: CityId,
+    },
+    SetProduction {
+        city: CityId,
+        item: ProductionItem,
+    },
+    PurchaseGold {
+        city: CityId,
+        item: ProductionItem,
+    },
+    SetCitizenFocus {
+        city: CityId,
+        focus: CitizenFocus,
+    },
+    ChooseTech {
+        tech: TechKind,
+    },
+    ChooseCivic {
+        civic: CivicKind,
+    },
+    SetGovernment {
+        government: GovernmentKind,
+    },
+    SetPolicies {
+        policies: Vec<PolicyKind>,
+    },
+    DeclareWar {
+        target: PlayerId,
+    },
+    MakePeace {
+        target: PlayerId,
+    },
+    SendEnvoy {
+        city_state: PlayerId,
+    },
+    EndTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Obligation {
+    ChooseDedication,
+    ResolveCapture(CityId),
+    ChooseTech,
+    ChooseCivic,
+    ChooseProduction(CityId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CommandError {
+    GameFinished,
+    NotActivePlayer,
+    PlayerEliminated,
+    PendingObligation(Obligation),
+    Move(String),
+    Combat(String),
+    Rule(String),
+}
+
+impl From<MoveError> for CommandError {
+    fn from(e: MoveError) -> Self {
+        Self::Move(format!("{e:?}"))
+    }
+}
+
+impl From<CombatError> for CommandError {
+    fn from(e: CombatError) -> Self {
+        Self::Combat(format!("{e:?}"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameEvent {
+    AgeStarted {
+        player: PlayerId,
+        age: c6_rules::Age,
+        era: c6_rules::Era,
+    },
+    CaptureResolved {
+        city: CityId,
+        disposition: CaptureDisposition,
+        owner: Option<PlayerId>,
+    },
+    CityRebelled {
+        city: CityId,
+        previous_owner: PlayerId,
+        new_owner: PlayerId,
+    },
+    TurnStarted {
+        turn: u32,
+        player: PlayerId,
+    },
+    UnitMoved {
+        unit: UnitId,
+        from: PlotId,
+        to: PlotId,
+    },
+    CombatResolved {
+        attacker: UnitId,
+        target_plot: PlotId,
+        defender_damage: i32,
+        attacker_damage: i32,
+        defender_killed: bool,
+        attacker_killed: bool,
+        city_captured: Option<CityId>,
+    },
+    CityFounded {
+        city: CityId,
+        owner: PlayerId,
+        plot: PlotId,
+    },
+    ProductionCompleted {
+        city: CityId,
+        item: ProductionItem,
+    },
+    TechCompleted {
+        player: PlayerId,
+        tech: TechKind,
+    },
+    CivicCompleted {
+        player: PlayerId,
+        civic: CivicKind,
+    },
+    WarDeclared {
+        aggressor: PlayerId,
+        target: PlayerId,
+    },
+    PeaceMade {
+        a: PlayerId,
+        b: PlayerId,
+    },
+    PlayerEliminated {
+        player: PlayerId,
+    },
+    CampCleared {
+        player: PlayerId,
+        plot: PlotId,
+    },
+    VillageClaimed {
+        player: PlayerId,
+        plot: PlotId,
+    },
+    VictoryAchieved {
+        winner: PlayerId,
+        kind: c6_state::VictoryKind,
+        turn: u32,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandReport {
+    pub events: Vec<GameEvent>,
+}
+
+/// Prepared infallible execution plan built during validation against `&GameState`.
+pub(super) enum Plan {
+    ChooseDedication(c6_rules::Dedication),
+    EditQueue {
+        city: CityId,
+        from: usize,
+        to: Option<usize>,
+    },
+    Swap([movement::StepPlan; 2]),
+    BuilderAction(economy::actions::BuilderPlan),
+    ResolveCapture(CityId, CaptureDisposition),
+    Move(movement::StepPlan),
+    MoveTo {
+        unit: UnitId,
+        destination: PlotId,
+    },
+    Attack(combat::AttackPlan),
+    CityStrike {
+        city: CityId,
+        target: UnitId,
+    },
+    FoundCity {
+        settler: UnitId,
+        plot: PlotId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        plot: PlotId,
+        improvement: ImprovementKind,
+    },
+    Fortify(UnitId),
+    Skip(UnitId),
+    Promote {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    Upgrade(economy::actions::UpgradePlan),
+    Pillage(economy::actions::PillagePlan),
+    EstablishTradeRoute {
+        trader: UnitId,
+        origin: CityId,
+        destination: CityId,
+    },
+    FoundPantheon(BeliefId),
+    FoundReligion {
+        prophet: UnitId,
+        holy_city: CityId,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    PurchaseFaith {
+        city: CityId,
+        unit: UnitKind,
+        cost: i64,
+    },
+    SpreadReligion {
+        unit: UnitId,
+        city: CityId,
+        religion: c6_core::ReligionId,
+    },
+    AssignGovernor {
+        governor: GovernorKind,
+        city: CityId,
+    },
+    SetProduction {
+        city: CityId,
+        order: ProductionOrder,
+        append: bool,
+    },
+    PurchaseGold {
+        city: CityId,
+        item: ProductionItem,
+        cost: i64,
+    },
+    SetCitizenFocus {
+        city: CityId,
+        focus: CitizenFocus,
+    },
+    ChooseTech(TechKind),
+    ChooseCivic(CivicKind),
+    SetGovernment(GovernmentKind),
+    SetPolicies(Vec<PolicyKind>),
+    DeclareWar(PlayerId),
+    MakePeace(PlayerId),
+    SendEnvoy(PlayerId),
+    EndTurn,
+}

@@ -1,0 +1,762 @@
+//! Production eligibility, pricing, completion and builder improvements.
+
+use super::{CITY_WORK_RADIUS, queue, reassign_citizens};
+use crate::modifiers::{self, EvalContext};
+use crate::movement;
+use crate::runtime::SimRuntime;
+use c6_core::EntityId;
+use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind, Terrain};
+use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
+
+/// Production cost in hundredths for `item` for `player_id`.
+pub fn production_cost_hundredths(
+    rules: &CompiledRules,
+    state: &GameState,
+    player_id: PlayerId,
+    item: ProductionItem,
+) -> i32 {
+    let player = state.players().get(player_id);
+    match item {
+        ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
+            production_cost_hundredths(
+                rules,
+                state,
+                player_id,
+                ProductionItem::District {
+                    kind: d.kind,
+                    plot: d.plot,
+                },
+            ) / 4
+        }),
+        ProductionItem::RepairBuilding(kind) => rules.building(kind).cost.max(1) * 25,
+        ProductionItem::Unit(kind) => {
+            let def = rules.unit(kind);
+            let built = player.map_or(0, |p| p.unit_built_count(kind)) as i32;
+            (def.cost + def.cost_progression * built).max(1) * 100
+        }
+        ProductionItem::Building(kind) => rules.building(kind).cost.max(1) * 100,
+        ProductionItem::District { kind, .. } => {
+            let base = rules.district(kind).cost.max(1);
+            // District cost scales 1x..5x with tech/civic completion fraction.
+            let prog_pct = player.map_or(0, |p| {
+                let tech_pct = (p.techs.count() * 100) / rules.techs.len().max(1) as u32;
+                let civic_pct = (p.civics.count() * 100) / rules.civics.len().max(1) as u32;
+                tech_pct.max(civic_pct) as i32
+            });
+            let scaled = base * (100 + prog_pct * 4) / 100;
+            scaled.max(1) * 100
+        }
+        ProductionItem::Wonder { kind, .. } => rules.wonder(kind).cost.max(1) * 100,
+        ProductionItem::Project(kind) => rules.project(kind).cost.max(1) * 100,
+    }
+}
+
+/// Gold purchase cost in hundredths (`4x` production cost, discounted by modifiers).
+pub fn gold_purchase_cost_hundredths(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    item: ProductionItem,
+) -> Option<i64> {
+    match item {
+        ProductionItem::Unit(_) | ProductionItem::Building(_) => {
+            let owner = state.cities().get(city_id)?.owner;
+            let prod = production_cost_hundredths(rules, state, owner, item) as i64;
+            let ctx = EvalContext::for_city(owner, city_id);
+            let disc = modifiers::sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::PurchaseDiscountPercent,
+                &ctx,
+            )
+            .clamp(0, 80) as i64;
+            Some((prod * 4 * (100 - disc)) / 100)
+        }
+        _ => None,
+    }
+}
+
+/// Check if `city_id` is legally allowed to produce/queue `item`.
+pub fn can_produce(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    item: ProductionItem,
+) -> Result<(), &'static str> {
+    let city = state.cities().get(city_id).ok_or("unknown city")?;
+    let player = state.players().get(city.owner).ok_or("unknown owner")?;
+
+    let prerequisites_met = |def: &c6_rules::BuildingDef| {
+        def.prereq_building.is_none_or(|b| {
+            city.has_operating_building(b)
+                || def
+                    .alternative_prereqs
+                    .iter()
+                    .any(|&k| city.has_operating_building(k))
+        })
+    };
+    match item {
+        ProductionItem::Unit(kind) if kind.index() >= rules.units.len() => Err("unknown unit"),
+        ProductionItem::Building(kind) if kind.index() >= rules.buildings.len() => {
+            Err("unknown building")
+        }
+        ProductionItem::District { kind, .. } if kind.index() >= rules.districts.len() => {
+            Err("unknown district")
+        }
+        ProductionItem::Wonder { kind, .. } if kind.index() >= rules.wonders.len() => {
+            Err("unknown wonder")
+        }
+        ProductionItem::Project(kind) if kind.index() >= rules.projects.len() => {
+            Err("unknown project")
+        }
+        ProductionItem::RepairDistrict(id) => {
+            if state
+                .districts()
+                .get(id)
+                .is_some_and(|d| d.city == city_id && d.pillaged)
+            {
+                Ok(())
+            } else {
+                Err("no pillaged district in this city")
+            }
+        }
+        ProductionItem::RepairBuilding(kind) => {
+            let def = rules
+                .buildings
+                .get(kind.index())
+                .ok_or("unknown building")?;
+            if !city.pillaged_buildings.contains(kind.index()) {
+                return Err("building is not pillaged");
+            }
+            if !city.districts.iter().any(|&id| {
+                state
+                    .districts()
+                    .get(id)
+                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+            }) {
+                return Err("repair district first");
+            }
+            if !prerequisites_met(def) {
+                return Err("repair prerequisite first");
+            }
+            Ok(())
+        }
+        ProductionItem::Unit(kind) => {
+            let def = rules.unit(kind);
+            if def.cost <= 0
+                || def.flags.untrainable
+                || (def.flags.unique && !player.unique_units.contains(kind.index()))
+            {
+                return Err("unit cannot be trained via production");
+            }
+            if let Some(t) = def.prereq_tech
+                && !player.has_tech(t)
+            {
+                return Err("missing prerequisite technology");
+            }
+            if let Some(c) = def.prereq_civic
+                && !player.has_civic(c)
+            {
+                return Err("missing prerequisite civic");
+            }
+            if let Some(obs) = def.obsolete_tech
+                && player.has_tech(obs)
+            {
+                return Err("unit is obsolete");
+            }
+            if def.population_cost > 0 && city.population <= def.population_cost as u16 {
+                return Err("city population too low");
+            }
+            if let Some(res) = def.prereq_resource
+                && def.resource_cost > 0
+                && player.strategic_amount(res) < def.resource_cost as i32
+            {
+                return Err("insufficient strategic resource");
+            }
+            if def.domain == Domain::Sea {
+                let has_coast_or_harbor = state.board().is_coastal_land(city.plot)
+                    || city.districts.iter().any(|&did| {
+                        state
+                            .districts()
+                            .get(did)
+                            .is_some_and(|d| d.completed && rules.district(d.kind).coastal_only)
+                    });
+                if !has_coast_or_harbor {
+                    return Err("naval unit requires coastal city or harbor");
+                }
+            }
+            Ok(())
+        }
+        ProductionItem::Building(kind) => {
+            let def = rules.building(kind);
+            if def.unique && !player.unique_buildings.contains(kind.index()) {
+                return Err("unique building unavailable");
+            }
+            if def.excludes.iter().any(|&other| city.has_building(other)) {
+                return Err("mutually exclusive building");
+            }
+            if def.worship && city.majority_religion().is_none() {
+                return Err("worship building requires a religion");
+            }
+            if def.palace || def.cost <= 0 {
+                return Err("building cannot be constructed");
+            }
+            if def.plant.is_some()
+                && city
+                    .buildings
+                    .iter_ones()
+                    .any(|i| rules.buildings[i].plant.is_some())
+            {
+                return Err("city already has a power plant");
+            }
+            if city.has_building(kind) {
+                return Err("building already constructed");
+            }
+            if let Some(t) = def.prereq_tech
+                && !player.has_tech(t)
+            {
+                return Err("missing prerequisite technology");
+            }
+            if let Some(c) = def.prereq_civic
+                && !player.has_civic(c)
+            {
+                return Err("missing prerequisite civic");
+            }
+            if !prerequisites_met(def) {
+                return Err("missing prerequisite building");
+            }
+            let has_dist = city.districts.iter().any(|&did| {
+                state
+                    .districts()
+                    .get(did)
+                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+            });
+            if !has_dist {
+                return Err("missing required district");
+            }
+            Ok(())
+        }
+        ProductionItem::District { kind, plot } => {
+            let def = rules.district(kind);
+            if def.unique && !player.unique_districts.contains(kind.index()) {
+                return Err("unique district unavailable");
+            }
+            if def.cost == 0 {
+                return Err("cannot construct city center");
+            }
+            if let Some(t) = def.prereq_tech
+                && !player.has_tech(t)
+            {
+                return Err("missing prerequisite technology");
+            }
+            if let Some(c) = def.prereq_civic
+                && !player.has_civic(c)
+            {
+                return Err("missing prerequisite civic");
+            }
+            if plot.index() < state.board().plot_count()
+                && let Some(id) = state.board().district(plot)
+                && let Some(d) = state.districts().get(id)
+                && d.city == city_id
+                && d.kind == kind
+                && !d.completed
+                && !d.pillaged
+            {
+                return Ok(());
+            }
+            if city
+                .districts
+                .iter()
+                .any(|&did| state.districts().get(did).is_some_and(|d| d.kind == kind))
+            {
+                return Err("district already exists in city");
+            }
+            if def.specialty {
+                let cap = 1 + (city.population.saturating_sub(1) as usize) / 3;
+                let existing = city
+                    .districts
+                    .iter()
+                    .filter(|&&did| {
+                        state
+                            .districts()
+                            .get(did)
+                            .is_some_and(|d| rules.district(d.kind).specialty)
+                    })
+                    .count();
+                if existing >= cap {
+                    return Err("city at specialty district capacity");
+                }
+            }
+            if !city.territory.contains(&plot)
+                || state.board().geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
+            {
+                return Err("plot outside city workable range");
+            }
+            if plot == city.plot
+                || state.board().district(plot).is_some()
+                || state.board().wonder(plot).is_some()
+            {
+                return Err("plot already occupied");
+            }
+            if state.board().natural_wonder(plot).is_some() {
+                return Err("natural wonder tile");
+            }
+            use c6_rules::DistrictRole;
+            let b = state.board();
+            let adj = b.geometry().is_adjacent(city.plot, plot);
+            match def.role {
+                DistrictRole::Encampment if adj => return Err("encampment adjacent to center"),
+                DistrictRole::Aqueduct
+                    if !adj
+                        || !(b.has_fresh_water(plot)
+                            || b.geometry()
+                                .neighbors_raw(plot)
+                                .into_iter()
+                                .filter_map(PlotId::into_option)
+                                .any(|n| b.terrain(n) == Terrain::Mountain)) =>
+                {
+                    return Err("aqueduct needs water and city center");
+                }
+                DistrictRole::Dam
+                    if b.feature(plot) != c6_rules::Feature::Floodplains
+                        || !b.has_any_river(plot) =>
+                {
+                    return Err("dam requires river floodplains");
+                }
+                DistrictRole::Canal
+                    if b.is_hills(plot)
+                        || b.geometry()
+                            .neighbors_raw(plot)
+                            .into_iter()
+                            .filter_map(PlotId::into_option)
+                            .filter(|&n| b.is_navigable_water(n) || state.city_at_plot(n).is_some())
+                            .count()
+                            < 2 =>
+                {
+                    return Err("canal needs two water or city neighbors");
+                }
+                DistrictRole::Government
+                    if player
+                        .cities
+                        .iter()
+                        .filter_map(|&c| state.cities().get(c))
+                        .flat_map(|c| &c.districts)
+                        .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind)) =>
+                {
+                    return Err("one government plaza per empire");
+                }
+                _ => {}
+            }
+            if def.coastal_only {
+                if state.board().terrain(plot) != Terrain::Coast {
+                    return Err("coastal district must be placed on Coast");
+                }
+            } else if !state.board().is_passable_land(plot) {
+                return Err("district requires passable land");
+            }
+            Ok(())
+        }
+        ProductionItem::Wonder { kind, plot } => {
+            let def = rules.wonder(kind);
+            if state.wonder_city(kind).is_some() {
+                return Err("wonder already built");
+            }
+            if let Some(t) = def.prereq_tech
+                && !player.has_tech(t)
+            {
+                return Err("missing prerequisite technology");
+            }
+            if let Some(c) = def.prereq_civic
+                && !player.has_civic(c)
+            {
+                return Err("missing prerequisite civic");
+            }
+            let b = state.board();
+            if !city.territory.contains(&plot)
+                || b.geometry().distance(city.plot, plot) > CITY_WORK_RADIUS
+                || b.natural_wonder(plot).is_some()
+                || plot == city.plot
+                || state.board().district(plot).is_some()
+                || state.board().wonder(plot).is_some()
+            {
+                return Err("invalid wonder plot");
+            }
+            let surface = b.terrain(plot) as u8 + 8 * u8::from(b.is_hills(plot));
+            if (def.terrain_mask == 0 && !b.is_passable_land(plot))
+                || (def.terrain_mask != 0 && def.terrain_mask & (1 << surface) == 0)
+                || (def.feature_mask != 0 && def.feature_mask & (1 << b.feature(plot) as u8) == 0)
+                || (def.coastal && !b.is_coastal_land(plot))
+                || (def.river && !b.has_any_river(plot))
+                || def
+                    .requires
+                    .iter()
+                    .any(|&building| !city.has_operating_building(building))
+            {
+                return Err("wonder site requirements not met");
+            }
+            let neighbors = || {
+                b.geometry()
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+            };
+            if (def.mountain && !neighbors().any(|p| b.terrain(p) == Terrain::Mountain))
+                || def
+                    .adjacent_resource
+                    .is_some_and(|r| !neighbors().any(|p| b.resource(p) == Some(r)))
+                || def
+                    .adjacent_improvement
+                    .is_some_and(|i| !neighbors().any(|p| b.improvement(p) == Some(i)))
+                || def.adjacent_district.is_some_and(|k| {
+                    !neighbors().any(|p| {
+                        b.district(p)
+                            .and_then(|id| state.districts().get(id))
+                            .is_some_and(|d| d.kind == k && d.completed && !d.pillaged)
+                    })
+                })
+            {
+                return Err("missing wonder adjacency");
+            }
+            Ok(())
+        }
+        ProductionItem::Project(kind) => {
+            let def = rules.project(kind);
+            if let Some(t) = def.prereq_tech
+                && !player.has_tech(t)
+            {
+                return Err("missing prerequisite technology");
+            }
+            let has_dist = city.districts.iter().any(|&did| {
+                state
+                    .districts()
+                    .get(did)
+                    .is_some_and(|d| d.kind == def.district && d.completed && !d.pillaged)
+            });
+            if !has_dist {
+                return Err("missing required district for project");
+            }
+            if def.is_space_race && player.space_stage + 1 != def.space_stage {
+                return Err("must complete earlier space race project first");
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Faith purchase validation & cost for religious units (Missionary, Apostle).
+pub fn faith_purchase_cost_hundredths(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    unit_kind: UnitKind,
+) -> Result<i64, &'static str> {
+    let city = state.cities().get(city_id).ok_or("unknown city")?;
+    let def = rules
+        .units
+        .get(unit_kind.index())
+        .ok_or("unknown faith unit")?;
+    let p = state.players().get(city.owner).ok_or("unknown player")?;
+    if def.prereq_tech.is_some_and(|t| !p.has_tech(t))
+        || def.prereq_civic.is_some_and(|c| !p.has_civic(c))
+        || (def.flags.unique && !p.unique_units.contains(unit_kind.index()))
+    {
+        return Err("missing faith purchase prerequisite");
+    }
+    if def.faith_cost <= 0 {
+        return Err("unit cannot be purchased with faith");
+    }
+    if def.religious_strength > 0 {
+        let has_holy_site = city.districts.iter().any(|&did| {
+            state.districts().get(did).is_some_and(|d| {
+                d.completed
+                    && !d.pillaged
+                    && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+            })
+        });
+        if !has_holy_site {
+            return Err("requires completed Holy Site");
+        }
+        if city.majority_religion().is_none() {
+            return Err("city has no majority religion");
+        }
+    }
+    Ok(
+        (def.faith_cost as i64
+            + p.unit_built_count(unit_kind) as i64 * def.cost_progression as i64)
+            * 100,
+    )
+}
+
+/// Complete a produced or purchased item for `city_id`.
+pub fn complete_item(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    item: ProductionItem,
+) {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return;
+    };
+    let owner = city.owner;
+    let city_plot = city.plot;
+
+    match item {
+        ProductionItem::RepairDistrict(id) => world.edit_district(id, |d| d.pillaged = false),
+        ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
+        ProductionItem::Unit(kind) => {
+            let def = rules.unit(kind);
+            if def.population_cost > 0 {
+                world.edit_city(city_id, |c| {
+                    c.population = c
+                        .population
+                        .saturating_sub(def.population_cost as u16)
+                        .max(1);
+                });
+            }
+            let spawn_plot =
+                choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot);
+            let extra_charges = if def.flags.can_improve {
+                let ctx = EvalContext::for_player(owner);
+                modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    TargetKind::Player,
+                    Channel::BuilderCharges,
+                    &ctx,
+                )
+                .max(0) as u8
+            } else {
+                0
+            };
+            let max_mp = MovementPoints::from_whole(def.base_movement as u32);
+            let unit_religion = if def.flags.can_spread_religion {
+                world
+                    .state()
+                    .cities()
+                    .get(city_id)
+                    .and_then(|c| c.majority_religion())
+            } else {
+                None
+            };
+            world.spawn_unit(Unit {
+                id: UnitId::NONE,
+                owner,
+                kind,
+                plot: spawn_plot,
+                hp: Unit::MAX_HP,
+                movement: max_mp,
+                movement_start: max_mp,
+                has_moved: false,
+                attacks_remaining: if def.is_combat() { 1 } else { 0 },
+                charges: def.charges.saturating_add(extra_charges),
+                xp: 0,
+                level: 0,
+                promotions: c6_core::BitMask64::EMPTY,
+                fortified_turns: 0,
+                embarked: false,
+                standing_order: StandingOrder::None,
+                acted_this_turn: false,
+                religion: unit_religion,
+            });
+            if let Some(p) = world.player_mut(owner) {
+                if let Some(resource) = def.prereq_resource {
+                    let stock = &mut p.strategic_stock[resource.index()];
+                    *stock = (*stock - def.resource_cost as i32).max(0);
+                }
+                if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
+                    *slot = slot.saturating_add(1);
+                }
+                if def.melee > p.highest_melee_strength {
+                    p.highest_melee_strength = def.melee;
+                }
+                if def.ranged > p.highest_ranged_strength {
+                    p.highest_ranged_strength = def.ranged;
+                }
+            }
+        }
+        ProductionItem::Building(kind) => {
+            let bdef = rules.building(kind);
+            world.add_city_building(city_id, kind);
+            if bdef.outer_defense_hp > 0 {
+                world.edit_city(city_id, |c| {
+                    let add = bdef.outer_defense_hp as i16;
+                    c.outer_max_hp = c.outer_max_hp.saturating_add(add);
+                    c.outer_hp = c.outer_hp.saturating_add(add);
+                });
+            }
+        }
+        ProductionItem::District { kind, plot } => {
+            let id = queue::reserve_district(rules, world, city_id, kind, plot);
+            world.edit_district(id, |d| d.completed = true);
+            if rules.district(kind).specialty {
+                crate::progression::ages::record(
+                    world,
+                    owner,
+                    crate::progression::ages::Moment::SpecialtyDistrict,
+                );
+            }
+        }
+        ProductionItem::Wonder { kind, plot } => {
+            world.set_improvement(plot, ImprovementKind::NONE);
+            world.complete_wonder(kind, city_id, plot);
+            reassign_citizens(rules, world, city_id);
+            crate::progression::ages::record(
+                world,
+                owner,
+                crate::progression::ages::Moment::Wonder,
+            );
+        }
+        ProductionItem::Project(kind) => {
+            let pdef = rules.project(kind);
+            if pdef.is_space_race
+                && let Some(p) = world.player_mut(owner)
+                && p.space_stage < pdef.space_stage
+            {
+                p.space_stage = pdef.space_stage;
+            }
+        }
+    }
+}
+
+fn choose_spawn_plot(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    owner: PlayerId,
+    kind: UnitKind,
+    city_plot: PlotId,
+) -> PlotId {
+    let def = rules.unit(kind);
+    let can_stand = |p: PlotId| -> bool {
+        let terrain_ok = match def.domain {
+            Domain::Land => state.board().is_passable_land(p),
+            Domain::Sea => state.board().is_navigable_water(p) || p == city_plot,
+            Domain::Air => true,
+        };
+        terrain_ok
+            && !movement::has_friendly_formation_conflict(
+                rules,
+                state,
+                runtime,
+                owner,
+                def.formation,
+                p,
+                None,
+            )
+    };
+    if can_stand(city_plot) {
+        return city_plot;
+    }
+    for n in state.board().geometry().neighbors_raw(city_plot) {
+        if let Some(p) = n.into_option()
+            && can_stand(p)
+        {
+            return p;
+        }
+    }
+    city_plot
+}
+
+/// Check if a builder can build `improvement` on its current plot.
+pub fn can_build_improvement(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    builder_id: UnitId,
+    kind: ImprovementKind,
+) -> Result<PlotId, &'static str> {
+    let unit = state.units().get(builder_id).ok_or("unknown unit")?;
+    if unit.owner != actor {
+        return Err("unit not owned");
+    }
+    let udef = rules.unit(unit.kind);
+    if !udef.flags.can_improve || unit.charges == 0 || unit.movement.is_zero() {
+        return Err("unit cannot build improvement");
+    }
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    let idef = rules.improvement(kind);
+    if let Some(t) = idef.prereq_tech
+        && !player.has_tech(t)
+    {
+        return Err("missing prerequisite technology");
+    }
+    if let Some(c) = idef.prereq_civic
+        && !player.has_civic(c)
+    {
+        return Err("missing prerequisite civic");
+    }
+    let plot = unit.plot;
+    let b = state.board();
+    if b.owner(plot) != Some(actor) {
+        return Err("plot must be inside own territory");
+    }
+    if b.district(plot).is_some() || b.wonder(plot).is_some() || b.improvement(plot).is_some() {
+        return Err("plot already has improvement or district");
+    }
+    if idef.requires_resource
+        && !b
+            .resource(plot)
+            .is_some_and(|r| rules.resource(r).improvement == kind)
+    {
+        return Err("missing resource");
+    }
+    if idef.requires_hills && !b.is_hills(plot) {
+        // Mines can also be built on flat tiles if the tile has a mine resource (iron/diamonds).
+        let res_ok = b
+            .resource(plot)
+            .is_some_and(|rk| rules.resource(rk).improvement == kind);
+        if !res_ok {
+            return Err("improvement requires hills");
+        }
+    }
+    let tbit = 1u8 << (b.terrain(plot) as u8);
+    if (idef.allowed_terrains & tbit) == 0 {
+        return Err("invalid terrain for improvement");
+    }
+    Ok(plot)
+}
+
+pub fn apply_build_improvement(
+    world: &mut WorldMut<'_>,
+    builder_id: UnitId,
+    plot: PlotId,
+    kind: ImprovementKind,
+) {
+    world.set_improvement(plot, kind);
+    consume_builder_charge(world, builder_id);
+}
+
+pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
+    let mut remove = false;
+    world.edit_unit(builder_id, |u| {
+        u.charges = u.charges.saturating_sub(1);
+        u.movement = MovementPoints::ZERO;
+        u.acted_this_turn = true;
+        if u.charges == 0 {
+            remove = true;
+        }
+    });
+    if remove {
+        world.remove_unit(builder_id);
+    }
+}
+
+/// Set default production order for a newly founded city (helper for initial setup).
+pub fn default_opening_order(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    ids: StockIds,
+) -> ProductionOrder {
+    let owner = state.cities().get(city_id).unwrap().owner;
+    let item = ProductionItem::Unit(ids.warrior);
+    let cost = production_cost_hundredths(rules, state, owner, item);
+    ProductionOrder {
+        item,
+        progress: 0,
+        cost,
+    }
+}
