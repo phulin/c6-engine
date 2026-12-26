@@ -533,6 +533,12 @@ impl Simulator {
                 }
             }
             self.runtime.scratch.opening = cities;
+        } else {
+            crate::world::barbarians::share_research(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
         }
 
         // 6. Units readiness restore.

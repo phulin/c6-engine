@@ -1,6 +1,7 @@
 //! Immutable game rules, data-driven entity definitions, and the single unified
 //! declarative modifier IR compiled into O(1) lookup tables.
 
+pub mod barbarians;
 mod beliefs;
 pub mod catalog;
 pub mod defs;

@@ -289,3 +289,25 @@ fn defensive_threat_projection_refreshes_spent_enemy_movement_only_in_preview() 
         MovementPoints::ZERO
     );
 }
+
+#[test]
+fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            spawn(w, A, ids.settler, 2);
+            spawn(w, B, ids.settler, 21);
+            w.set_terrain(plot(11), c6_rules::Terrain::Coast, false);
+            w.player_mut(A).unwrap().techs.insert(ids.archery.index());
+            spawn(w, C, ids.warrior, 10)
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert!(!sim.state().players().get(C).unwrap().has_tech(ids.archery));
+    sim.execute(B, Command::EndTurn).unwrap();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.player().has_tech(ids.archery));
+    assert!(v.player().has_tech(ids.shipbuilding));
+    assert!(!v.iter_legal_step_moves(unit).any(|p| p == plot(11)));
+}

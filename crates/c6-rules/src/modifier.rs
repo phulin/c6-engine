@@ -595,6 +595,7 @@ impl CompiledModifiers {
 #[derive(Clone, Debug)]
 pub struct CompiledRules {
     pub rules: Ruleset,
+    pub barbarian_research: crate::barbarians::ResearchSharing,
     pub modifiers: CompiledModifiers,
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
     pub trainable_units: Vec<UnitKind>,
@@ -632,6 +633,7 @@ impl CompiledRules {
             .collect();
         Ok(Self {
             trainable_units,
+            barbarian_research: crate::barbarians::ResearchSharing::compile(&rules),
             rules,
             modifiers,
             embark_tech,

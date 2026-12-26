@@ -602,6 +602,8 @@ pub struct TechDef {
     pub cost: i32,
     pub prereqs: BitMask128,
     pub repeatable: bool,
+    #[serde(default)]
+    pub barbarian_free: bool,
     pub allows_embark: bool,
     #[serde(default)]
     pub boosts_embarked_movement: bool,
@@ -617,6 +619,8 @@ pub struct CivicDef {
     pub cost: i32,
     pub prereqs: BitMask128,
     pub repeatable: bool,
+    #[serde(default)]
+    pub barbarian_free: bool,
     pub grants_spy: bool,
     pub unlocks_flanking: bool,
     pub unlocks_formation: Option<MilitaryFormation>,

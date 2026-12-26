@@ -2,6 +2,7 @@
 //! and world objects (rivers, resources, barbarian camps, tribal villages).
 //! Uses ONLY `rng.map` during setup so gameplay RNG starts untouched.
 
+pub(crate) mod barbarians;
 mod landscape;
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};

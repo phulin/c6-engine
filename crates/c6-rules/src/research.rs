@@ -198,6 +198,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             era: n.era,
             cost: n.cost,
             prereqs: edges(TECHS, n),
+            barbarian_free: matches!(n.key, "sailing" | "bronze_working" | "shipbuilding"),
             allows_embark: n.key == "shipbuilding",
             boosts_embarked_movement: matches!(
                 n.key,
@@ -217,6 +218,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             era: n.era,
             cost: n.cost,
             prereqs: edges(CIVICS, n),
+            barbarian_free: false,
             grants_spy: matches!(
                 n.key,
                 "diplomatic_service" | "nationalism" | "ideology" | "cold_war"
