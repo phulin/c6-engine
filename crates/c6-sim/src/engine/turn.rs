@@ -32,6 +32,22 @@ impl Simulator {
     /// Delta-driven post-action settlement: sync spatial index, reconcile defeats & luxury
     /// amenities only when dirtied, refresh visibility for affected players, check victory.
     pub(super) fn settle_after_action(&mut self, events: &mut Vec<GameEvent>) {
+        if self.deltas.dirty().has(DirtyMask::SITE_REWARD) {
+            events.extend(
+                self.deltas
+                    .entries()
+                    .iter()
+                    .filter_map(|&delta| match delta {
+                        c6_state::Delta::CampCleared { player, plot } => {
+                            Some(GameEvent::CampCleared { player, plot })
+                        }
+                        c6_state::Delta::VillageClaimed { player, plot } => {
+                            Some(GameEvent::VillageClaimed { player, plot })
+                        }
+                        _ => None,
+                    }),
+            );
+        }
         // 1. Sync spatial index from command deltas.
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 

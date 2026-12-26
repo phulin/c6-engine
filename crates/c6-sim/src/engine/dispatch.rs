@@ -396,6 +396,11 @@ impl Simulator {
                     &mut events,
                 );
             }
+            Plan::CoastalRaid(plan) => plan.apply(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                &mut events,
+            ),
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 events.extend(economy::actions::apply_pillage(
@@ -567,6 +572,7 @@ impl Simulator {
                     p.gold -= cost;
                 }
                 crate::climate::coast::claim(&self.rules, &mut world, city, plot);
+                crate::world::activate_annexed_plot(&self.rules, &mut world, plot);
             }
             Plan::PurchaseGold { city, item, cost } => {
                 {

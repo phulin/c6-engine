@@ -187,6 +187,9 @@ pub enum Channel {
     GoldAdjacencySciencePercent,
     ScienceAdjacencyProductionPercent,
     Triggered,
+    RaidGold,
+    PlunderScience,
+    PlunderCulture,
 }
 }
 
@@ -292,6 +295,8 @@ pub enum RuleFlag {
     GoldenAgeQuests,
     ProtectReligiousTourism,
     ShareAllianceSight,
+    ConductCoastalRaid,
+    AdvancedCoastalRaid,
 }
 }
 

@@ -13,6 +13,57 @@ use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
 
+/// City founding, culture, plot purchases and trait-driven annexation
+/// activate improvements only after the new owning city is recorded.
+pub(crate) fn activate_annexed_plot(
+    rules: &CompiledRules,
+    world: &mut c6_state::WorldMut<'_>,
+    plot: PlotId,
+) {
+    activate_site(rules, world, plot, None);
+}
+
+/// Placement from a grant, forced relocation or raid has no movement report.
+/// Carry its rewards on the delta log for publication at action settlement.
+pub(crate) fn activate_site(
+    rules: &CompiledRules,
+    world: &mut c6_state::WorldMut<'_>,
+    plot: PlotId,
+    unit: Option<UnitId>,
+) -> bool {
+    let board = world.state().board();
+    let camp = board.has_camp(plot);
+    if !camp && !board.has_village(plot) {
+        return false;
+    }
+    let owner = if let Some(id) = unit {
+        let Some(u) = crate::movement::activating_unit(rules, world.state(), id) else {
+            return false;
+        };
+        u.owner
+    } else if let Some(owner) = board.owner(plot) {
+        owner
+    } else {
+        return false;
+    };
+    if camp {
+        if !barbarians::disperse(rules, world, owner, plot, unit) {
+            return false;
+        }
+        world.report_camp_cleared(owner, plot);
+    } else {
+        let claimed = match unit {
+            None => crate::movement::villages::annex(rules, world, plot, owner),
+            Some(id) => crate::movement::villages::enter(rules, world, plot, id),
+        };
+        if !claimed {
+            return false;
+        }
+        world.report_village_claimed(owner, plot);
+    }
+    true
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MapProfile {
     DuelPangaea,

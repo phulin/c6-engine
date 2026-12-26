@@ -196,6 +196,7 @@ fn evacuate_center(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId
             .min_by_key(|&plot| board.geometry().distance(center, plot));
         if let Some(plot) = dest {
             world.move_unit(uid, plot);
+            crate::world::activate_site(rules, world, plot, Some(uid));
             world.edit_unit(uid, |u| {
                 u.embarked = false;
                 u.fortified_turns = 0;

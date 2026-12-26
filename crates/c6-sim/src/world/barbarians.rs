@@ -52,14 +52,6 @@ pub(crate) fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor:
     }
 }
 
-pub(crate) fn annex_camp(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
-    if world.state().board().has_camp(plot)
-        && let Some(owner) = world.state().board().owner(plot)
-    {
-        disperse(rules, world, owner, plot, None);
-    }
-}
-
 pub(crate) fn enter_camp(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -77,7 +69,7 @@ pub(crate) fn enter_camp(
 
 /// XP2 UnitActivateImprovement has separate unit and annexation paths.
 /// Only a clearing unit earns the destruction moment and the inspiration.
-fn disperse(
+pub(super) fn disperse(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -103,7 +95,8 @@ fn disperse(
         p.gold += 100 * c6_rules::barbarians::dispersal_gold(human);
     }
     crate::traits::camp(rules, world, actor, plot, unit);
-    if unit.is_some() {
+    // OnImprovementDestroyedByUnit measures from the ship during a raid.
+    if let Some(plot) = unit.and_then(|id| world.state().units().get(id).map(|u| u.plot)) {
         ages::record_with_rules(rules, world, actor, ages::Moment::Camp { plot });
         if let Some(civic) = rules.camp_inspiration {
             boost_civic(rules, world, actor, civic);

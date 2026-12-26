@@ -766,6 +766,10 @@ impl<'a> PlayerView<'a> {
             .is_ok()
     }
 
+    pub fn iter_coastal_raid_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        economy::coastal_raid::targets(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
     pub fn can_pillage(&self, unit: UnitId) -> bool {
         economy::actions::prepare_pillage(self.rules, self.state, self.actor, unit).is_ok()
     }

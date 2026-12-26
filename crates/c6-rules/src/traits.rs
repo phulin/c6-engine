@@ -299,7 +299,23 @@ pub(crate) fn populate(
                 100,
             ),
         ],
-        Leader::Harald => vec![city(UnitProductionPercent, UnitClass(U::NavalMelee), 50)],
+        Leader::Harald => vec![
+            city(UnitProductionPercent, UnitClass(U::NavalMelee), 50),
+            ModifierDef::flag(
+                crate::RuleFlag::ConductCoastalRaid,
+                UnitClass(U::NavalMelee),
+            ),
+            effect(Player, PlunderScience, Improvement(ids.mine), Add(15)),
+            effect(
+                Player,
+                PlunderCulture,
+                Any([ids.quarry, ids.plantation, ids.pasture, ids.camp]
+                    .into_iter()
+                    .map(Improvement)
+                    .collect()),
+                Add(15),
+            ),
+        ],
         Leader::Tomyris => vec![combat(CombatVsWounded, 5)],
         Leader::Philip => vec![combat(DifferentReligion, 5)],
         Leader::Pericles => vec![effect(

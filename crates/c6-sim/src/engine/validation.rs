@@ -365,6 +365,16 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Occupation(*unit, action))
             }
+            Command::CoastalRaid { unit, plot } => economy::coastal_raid::prepare(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+                *plot,
+            )
+            .map(Plan::CoastalRaid)
+            .ok_or_else(|| CommandError::Rule("cannot raid this plot".into())),
             Command::Pillage { unit } => {
                 let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
                     .map_err(|m| CommandError::Rule(m.into()))?;

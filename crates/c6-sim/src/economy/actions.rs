@@ -137,6 +137,7 @@ pub struct PillagePlan {
     pub plunder: PlunderKind,
     /// Whole yields or hit points after game-progress scaling and policies.
     pub amount: i32,
+    pub additional: Option<(PlunderKind, i32)>,
 }
 
 /// Spies and military pillaging both select the most expensive operating
@@ -167,8 +168,8 @@ pub fn prepare_pillage(
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<PillagePlan, &'static str> {
-    use crate::modifiers::{self, EvalContext};
-    use c6_rules::{Channel, Domain, RuleFlag, TargetKind};
+    use crate::modifiers;
+    use c6_rules::{Domain, RuleFlag};
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
@@ -196,6 +197,20 @@ pub fn prepare_pillage(
         return Err("insufficient movement to pillage");
     }
 
+    prepare_plunder(rules, state, actor, unit_id, plot, cost)
+}
+
+pub(super) fn prepare_plunder(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+    plot: PlotId,
+    cost: MovementPoints,
+) -> Result<PillagePlan, &'static str> {
+    use crate::modifiers::{self, EvalContext};
+    use c6_rules::{Channel, TargetKind};
+    let b = state.board();
     // XP2 Pillage::CanStart tests an improvement first. An asset with
     // NO_PLUNDER can still be disabled.
     let (target, plunder, base) = if let Some(imp) = b.improvement(plot) {
@@ -219,10 +234,7 @@ pub fn prepare_pillage(
         (target, def.plunder, def.plunder_amount)
     };
     // Standard speed. Apply the policy after truncating the progress bonus.
-    let mut amount = i64::from(base);
-    if plunder != PlunderKind::Heal {
-        amount += amount * 9 * progress_percent(rules, state, actor) / 100;
-    }
+    let progress = progress_percent(rules, state, actor);
     let bonus = modifiers::sum_i32(
         rules,
         state,
@@ -230,14 +242,33 @@ pub fn prepare_pillage(
         Channel::PillageYieldPercent,
         &EvalContext::for_player(actor),
     );
-    amount = amount * (100 + i64::from(bonus.max(0))) / 100;
+    let scale = |kind, base: i32| {
+        let mut amount = i64::from(base);
+        if kind != PlunderKind::Heal {
+            amount += amount * 9 * progress / 100;
+        }
+        (amount * (100 + i64::from(bonus.max(0))) / 100) as i32
+    };
+    // Harald's XP2 improvement rewards are each escalated and rounded
+    // separately, using the improvement before the pillage flag is set.
+    let ctx = EvalContext::for_unit(actor, unit_id, plot);
+    let additional = [
+        (Channel::PlunderCulture, PlunderKind::Culture),
+        (Channel::PlunderScience, PlunderKind::Science),
+    ]
+    .into_iter()
+    .find_map(|(channel, kind)| {
+        let base = modifiers::sum_i32(rules, state, TargetKind::Player, channel, &ctx);
+        (base > 0).then(|| (kind, scale(kind, base)))
+    });
     Ok(PillagePlan {
         target,
         unit: unit_id,
         plot,
         cost,
         plunder,
-        amount: amount as i32,
+        amount: scale(plunder, i32::from(base)),
+        additional,
     })
 }
 
@@ -268,8 +299,22 @@ pub fn apply_pillage(
     {
         world.edit_tribe(id, |t| t.raid_score += 5);
     }
-    let gain = plan.amount * 100;
-    match plan.plunder {
+    let event = award(rules, world, actor, plan.plunder, plan.amount);
+    if let Some((kind, n)) = plan.additional {
+        return award(rules, world, actor, kind, n).or(event);
+    }
+    event
+}
+
+fn award(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    kind: PlunderKind,
+    n: i32,
+) -> Option<crate::GameEvent> {
+    let gain = n * 100;
+    match kind {
         PlunderKind::Gold => world.player_mut(actor)?.gold += i64::from(gain),
         PlunderKind::Faith => world.player_mut(actor)?.faith += i64::from(gain),
         PlunderKind::Science => {

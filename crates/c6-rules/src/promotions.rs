@@ -342,6 +342,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "volley" => vec![bonus(All(vec![CombatAttacking, land()]), 5)],
         "garrison" => vec![bonus(CombatOnDistrictOrCity, 10)],
         "depredation" | "superfortress" => vec![flag(AdvancedPillaging)],
+        "loot" => vec![flag(ConductCoastalRaid), stat(RaidGold, 50)],
         "camouflage" => vec![flag(Concealed)],
         "ranger" => vec![flag(IgnoreWoods)],
         "alpine" => vec![flag(IgnoreHills)],

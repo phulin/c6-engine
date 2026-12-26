@@ -146,6 +146,14 @@ pub enum Delta {
         player: PlayerId,
     },
     FullRebuild,
+    CampCleared {
+        player: PlayerId,
+        plot: PlotId,
+    },
+    VillageClaimed {
+        player: PlayerId,
+        plot: PlotId,
+    },
 }
 
 /// Bitflag summary of which derived subsystems were dirtied by a batch of deltas.
@@ -159,6 +167,7 @@ impl DirtyMask {
     pub const MODIFIERS: u32 = 1 << 2;
     pub const AMENITIES: u32 = 1 << 3;
     pub const BOOSTS: u32 = 1 << 4;
+    pub const SITE_REWARD: u32 = 1 << 5;
 
     #[inline]
     pub fn set(&mut self, bits: u32) {
@@ -198,6 +207,9 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
+            Delta::CampCleared { .. } | Delta::VillageClaimed { .. } => {
+                self.dirty.set(DirtyMask::SITE_REWARD)
+            }
             Delta::OrderChanged { .. }
             | Delta::CaptureDecisionChanged { .. }
             | Delta::MapSurveyed { .. }

@@ -55,6 +55,22 @@ pub enum Reward {
     Favor(i32),
 }
 
+impl Reward {
+    /// GoodyHutSubTypes.RequiresUnit. XP2 adds resources to Military
+    /// without requiring a unit, so the category survives annexation.
+    pub fn requires_unit(self) -> bool {
+        matches!(
+            self,
+            Self::BestUnit(_)
+                | Self::Experience(_)
+                | Self::Heal { .. }
+                | Self::Population { .. }
+                | Self::Unit(_)
+                | Self::Trader(_)
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub weight: u32,

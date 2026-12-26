@@ -793,34 +793,6 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::FreshWaterChanged);
     }
 
-    pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
-        if !self.state.board.camps.contains(plot.index()) {
-            self.state.board.camps.insert(plot.index());
-            self.state.camps.push(BarbarianCamp {
-                plot,
-                spawned_turn: turn,
-                tribe: None,
-            });
-            self.deltas.push(Delta::PlotChanged { plot });
-        }
-    }
-
-    pub fn place_village(&mut self, plot: PlotId) {
-        self.state.board.villages.insert(plot.index());
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn take_village(&mut self, plot: PlotId) -> bool {
-        if self.state.board.villages.remove(plot.index()) {
-            self.deltas.push(Delta::PlotChanged { plot });
-            true
-        } else {
-            false
-        }
-    }
-
-    // --- Trade routes ---
-
     // --- Religion & Great People ---
 
     pub fn claim_pantheon(&mut self, player: PlayerId, belief: BeliefId) {

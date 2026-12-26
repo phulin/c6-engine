@@ -240,6 +240,10 @@ pub enum Command {
         unit: UnitId,
         to: PlotId,
     },
+    CoastalRaid {
+        unit: UnitId,
+        plot: PlotId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -476,6 +480,7 @@ pub(super) enum Plan {
     Upgrade(economy::actions::UpgradePlan),
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
+    CoastalRaid(economy::coastal_raid::Plan),
     EstablishTradeRoute(c6_state::TradeRoute),
     LaunchInquisition(UnitId, u8),
     Evangelize(UnitId, BeliefId, c6_core::ReligionId),

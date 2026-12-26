@@ -120,7 +120,7 @@ pub(crate) fn settle_opening(
     if expand_border {
         if let Some(plot) = pick_border_expansion_plot(rules, world.state(), city_id) {
             crate::climate::coast::claim(rules, world, city_id, plot);
-            crate::world::barbarians::annex_camp(rules, world, plot);
+            crate::world::activate_annexed_plot(rules, world, plot);
             world.edit_city(city_id, |c| {
                 c.culture_border_count = c.culture_border_count.saturating_add(1);
             });

@@ -223,6 +223,14 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(121, "phoenicia_bireme", "Phoenicia Bireme", Sea, Naval, NavalMelee, Tech("sailing"), 65, 4, 2, 1, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "steam_power", "caravel", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique, protects_traders]);
     unit!(122, "suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(123, "sweden_carolean", "Sweden Carolean", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 3, 2, 3, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
+    for unit in &mut r.units {
+        if unit.class == UnitClass::NavalRaider {
+            unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::ConductCoastalRaid,crate::Predicate::Always));
+        }
+        if unit.key == "ottoman_barbary_corsair" {
+            unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::AdvancedCoastalRaid,crate::Predicate::Always));
+        }
+    }
     for (i, key) in upgrades.into_iter().enumerate() {
         if !key.is_empty() {
             r.units[i].upgrade_to = Some(r.units.iter().find(|u| u.key == key).expect("upgrade target").kind);

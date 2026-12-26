@@ -2,6 +2,7 @@
 //! growth, border expansion, production queues, purchasing, trade routes, upgrades, and pillaging.
 
 pub mod actions;
+pub mod coastal_raid;
 pub mod construction;
 pub(crate) mod district_cost;
 mod placement;

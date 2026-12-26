@@ -73,7 +73,7 @@ pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
             crate::economy::reassign_citizens(rules, w, old);
         }
         crate::climate::coast::claim(rules, w, city, p);
-        crate::world::barbarians::annex_camp(rules, w, p);
+        crate::world::activate_annexed_plot(rules, w, p);
     }
     crate::economy::reassign_citizens(rules, w, city);
 }

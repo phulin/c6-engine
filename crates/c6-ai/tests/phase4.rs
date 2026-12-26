@@ -851,6 +851,8 @@ mod policies;
 
 #[path = "phase4/camps.rs"]
 mod camps;
+#[path = "phase4/coastal_raids.rs"]
+mod coastal_raids;
 #[path = "phase4/raids.rs"]
 mod raids;
 

@@ -780,6 +780,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    crate::world::activate_site(rules, world, spawn_plot, Some(unit));
     if promotion && def.is_combat() && def.promotion_class != c6_rules::UnitClass::GiantDeathRobot {
         world.edit_unit(unit, |u| u.xp = u.xp_for_next_level());
     }

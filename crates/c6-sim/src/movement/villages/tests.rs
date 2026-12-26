@@ -51,7 +51,8 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
         rules: r,
         state: s,
         player: p,
-        unit: s.units().get(id).unwrap(),
+        unit: s.units().get(id),
+        plot: HUT,
         resource: strategic(r, s, p, table),
     };
     let mut result = [0; 7];
@@ -375,7 +376,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let u = *w.state().units().get(id).unwrap();
     let mut expected = w.state().rng().gameplay;
     expected.next_u64();
-    apply(r, &mut w, &u, None, Reward::Eurekas(2));
+    apply(r, &mut w, ACTOR, Some(&u), None, Reward::Eurekas(2));
     assert_eq!(s.rng().gameplay, expected);
     let p = s.players().get(ACTOR).unwrap();
     assert!(p.tech_boosts.contains(ids.archery.index()));
@@ -402,7 +403,14 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     p.strategic_stock[ids.horses.index()] = cap - 1;
     drop(p);
     assert_eq!(pick(w.state()), Some(ids.horses));
-    apply(r, &mut w, &u, Some(ids.horses), Reward::Strategic(20));
+    apply(
+        r,
+        &mut w,
+        ACTOR,
+        Some(&u),
+        Some(ids.horses),
+        Reward::Strategic(20),
+    );
     assert_eq!(
         w.state()
             .players()
@@ -412,10 +420,79 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
         cap + 19
     );
     assert_eq!(pick(w.state()), None);
-    apply(r, &mut w, &u, None, Reward::BestUnit(UnitClass::Recon));
+    apply(
+        r,
+        &mut w,
+        ACTOR,
+        Some(&u),
+        None,
+        Reward::BestUnit(UnitClass::Recon),
+    );
     let awarded = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_eq!(
         s.units().get(awarded).unwrap().kind,
         r.unit(ids.scout).upgrade_to.unwrap()
     );
+}
+
+#[test]
+fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
+    let (r, ids) = stock_rules();
+    let (original, id) = setup(ids.scout, &[61]);
+    let table = r.villages.as_ref().unwrap();
+    let p = original.players().get(ACTOR).unwrap();
+    let visit = Visit {
+        rules: r,
+        state: &original,
+        player: p,
+        unit: None,
+        plot: HUT,
+        resource: None,
+    };
+    let choices = visit.candidates(table);
+    assert_eq!(
+        choices.iter().map(|(cat, _, _)| *cat).collect::<Vec<_>>(),
+        [
+            Category::Culture,
+            Category::Gold,
+            Category::Military,
+            Category::Science,
+            Category::Diplomacy
+        ]
+    );
+    for (index, subweight, category) in [(2, 20, Category::Military), (4, 40, Category::Diplomacy)]
+    {
+        let mut s = original.clone();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.player_mut(ACTOR).unwrap().human_difficulty = Some(Difficulty::Prince);
+        w.claim_plot_for_city(p.capital, HUT);
+        let mut rng = (0..)
+            .map(Rng::from_seed)
+            .find(|rng| {
+                let mut roll = *rng;
+                roll.below(3500) / 700 == index
+            })
+            .unwrap();
+        *w.gameplay_rng() = rng;
+        rng.below(3500);
+        rng.below(subweight);
+        crate::world::activate_annexed_plot(r, &mut w, HUT);
+        crate::world::activate_annexed_plot(r, &mut w, HUT);
+        assert_eq!(*w.gameplay_rng(), rng);
+        assert!(!s.board().has_village(HUT));
+        let after = s.players().get(ACTOR).unwrap();
+        assert_eq!(after.village_history.count(category), 1);
+        assert_eq!(after.strategic_stock, p.strategic_stock);
+        assert_eq!(
+            after.envoys_available,
+            p.envoys_available
+                + if category == Category::Diplomacy {
+                    1
+                } else {
+                    0
+                }
+        );
+        assert_eq!(s.units().get(id).unwrap().xp, 0);
+    }
 }

@@ -35,7 +35,8 @@ struct Visit<'a> {
     rules: &'a CompiledRules,
     state: &'a GameState,
     player: &'a Player,
-    unit: &'a Unit,
+    unit: Option<&'a Unit>,
+    plot: PlotId,
     resource: Option<ResourceKind>,
 }
 
@@ -45,6 +46,13 @@ impl Visit<'_> {
         if c.weight == 0 || s.turn() < c.turn || (c.needs_city && p.cities.is_empty()) {
             return false;
         }
+        // XP2's plot branch checks RequiresUnit, turn, city and relic space.
+        // Contact and stockpile capacity are checked only in the unit branch.
+        let Some(u) = u else {
+            return !c.reward.requires_unit()
+                && (c.reward != Reward::Relic
+                    || works::relic_slot(r, s, p.id, self.plot).is_some());
+        };
         match c.reward {
             Reward::Relic => works::relic_slot(r, s, p.id, u.plot).is_some(),
             Reward::Experience(_) => r.unit(u.kind).earns_experience() && !u.can_promote(),
@@ -102,7 +110,27 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
     let Some(u) = super::activating_unit(r, s, mover) else {
         return false;
     };
-    let p = s.players().get(u.owner).unwrap();
+    activate(r, w, plot, u.owner, Some(*u))
+}
+
+pub(crate) fn annex(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plot: PlotId,
+    owner: PlayerId,
+) -> bool {
+    activate(r, w, plot, owner, None)
+}
+
+fn activate(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plot: PlotId,
+    owner: PlayerId,
+    unit: Option<Unit>,
+) -> bool {
+    let s = w.state();
+    let p = s.players().get(owner).unwrap();
     if p.kind != PlayerKind::Major {
         return false;
     }
@@ -114,12 +142,11 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
         rules: r,
         state: s,
         player: p,
-        unit: u,
+        unit: unit.as_ref(),
+        plot,
         resource,
     };
     let groups = visit.candidates(table);
-    let unit = *u;
-    let owner = unit.owner;
     let human = p.human_difficulty.is_some();
     if !groups.is_empty() {
         let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
@@ -129,7 +156,10 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
             .village_history
             .record(*category);
         ages::record_with_rules(r, w, owner, ages::Moment::Village);
-        if human && r.unit(unit.kind).promotion_class == UnitClass::Recon {
+        if let Some(unit) = unit
+            && human
+            && r.unit(unit.kind).promotion_class == UnitClass::Recon
+        {
             let bonus = modifiers::unit_bonus(r, w.state(), &unit, Channel::ExperiencePercent);
             experience(
                 w,
@@ -137,7 +167,7 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
                 (i32::from(table.recon_experience) * (100 + bonus).max(0) / 100) as u16,
             );
         }
-        apply(r, w, &unit, resource, reward);
+        apply(r, w, owner, unit.as_ref(), resource, reward);
     }
     w.take_village(plot)
 }
@@ -173,11 +203,12 @@ fn nearest(s: &GameState, unit: &Unit) -> CityId {
 fn apply(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    unit: &Unit,
+    owner: PlayerId,
+    unit: Option<&Unit>,
     resource: Option<ResourceKind>,
     reward: Reward,
 ) {
-    let owner = unit.owner;
+    let required_unit = || unit.expect("unit-only reward selected without unit");
     let s = w.state();
     let p = s.players().get(owner).unwrap();
     match reward {
@@ -188,14 +219,16 @@ fn apply(
         Reward::GovernorTitle => w.player_mut(owner).unwrap().governor_titles += 1,
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
-            w.player_mut(owner).unwrap().strategic_stock[resource.unwrap().index()] += i32::from(n);
+            if let Some(resource) = resource {
+                w.player_mut(owner).unwrap().strategic_stock[resource.index()] += i32::from(n);
+            }
         }
-        Reward::Experience(n) => experience(w, unit.id, n),
-        Reward::Heal { amount, .. } => {
-            w.edit_unit(unit.id, |u| u.hp = (u.hp + amount).min(Unit::MAX_HP))
-        }
+        Reward::Experience(n) => experience(w, required_unit().id, n),
+        Reward::Heal { amount, .. } => w.edit_unit(required_unit().id, |u| {
+            u.hp = (u.hp + amount).min(Unit::MAX_HP)
+        }),
         Reward::Population { inspiration } => {
-            let city = nearest(s, unit);
+            let city = nearest(s, required_unit());
             progression::religion::benefits::change(r, w, city, |c| c.population += 1);
             crate::economy::reassign_citizens(r, w, city);
             progression::boosts::empire_population(r, w, owner, inspiration);
@@ -213,11 +246,11 @@ fn apply(
                 })
                 .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
             if let Some(def) = best {
-                construction::grant_unit(r, w, None, nearest(s, unit), def.kind);
+                construction::grant_unit(r, w, None, nearest(s, required_unit()), def.kind);
             }
         }
         Reward::Trader(k) | Reward::Unit(k) => {
-            construction::grant_unit(r, w, None, nearest(s, unit), k)
+            construction::grant_unit(r, w, None, nearest(s, required_unit()), k)
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
         Reward::Technology => {

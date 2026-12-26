@@ -171,3 +171,36 @@ pub fn destinations<'a>(
                 })
         })
 }
+
+/// Retreat ignores movement, ability and origin but still checks placement.
+pub(crate) fn retreat(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit: &Unit,
+) -> Option<Transfer> {
+    let origin = Origin {
+        unit,
+        def: rules.unit(unit.kind),
+    };
+    let geometry = state.board().geometry();
+    state
+        .players()
+        .get(unit.owner)?
+        .cities
+        .iter()
+        .filter_map(|&id| state.cities().get(id))
+        .flat_map(|city| city.districts.iter())
+        .filter_map(|&id| {
+            origin
+                .check(
+                    rules,
+                    state,
+                    runtime,
+                    state.districts().get(id)?.plot,
+                    false,
+                )
+                .ok()
+        })
+        .min_by_key(|dest| geometry.distance(unit.plot, dest.to))
+}

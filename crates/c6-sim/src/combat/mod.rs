@@ -526,6 +526,14 @@ pub fn apply_unit_attack(
                 crate::movement::capture_civilian(world, plan.attacker, def_id);
                 world.move_unit(plan.attacker, plan.target_plot);
                 crate::visibility::scout_discoveries(rules, world, plan.attacker);
+                if crate::world::barbarians::enter_camp(
+                    rules,
+                    world,
+                    plan.target_plot,
+                    plan.attacker,
+                ) {
+                    world.report_camp_cleared(attacker_owner, plan.target_plot);
+                }
                 return CombatOutcome {
                     attacker_strength: nums.attacker_strength,
                     defender_strength: 0,
@@ -647,12 +655,14 @@ pub fn apply_unit_attack(
                         plan.target_plot,
                         plan.attacker,
                     );
-                    crate::world::barbarians::enter_camp(
+                    if crate::world::barbarians::enter_camp(
                         rules,
                         world,
                         plan.target_plot,
                         plan.attacker,
-                    );
+                    ) {
+                        world.report_camp_cleared(attacker_owner, plan.target_plot);
+                    }
                 }
             }
         }

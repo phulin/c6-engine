@@ -78,7 +78,6 @@ pub fn apply_found_city(
     let colonization =
         crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
     world.remove_unit(settler_id);
-    world.take_village(plot);
 
     let is_first_city = world
         .state()
@@ -166,10 +165,10 @@ pub fn apply_found_city(
 
     for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
         if world.state().board().city_owner(claimed) == Some(city_id) {
-            crate::world::barbarians::annex_camp(rules, world, claimed);
+            crate::world::activate_annexed_plot(rules, world, claimed);
         }
     }
-    crate::world::barbarians::annex_camp(rules, world, plot);
+    crate::world::activate_annexed_plot(rules, world, plot);
 
     // Install City Center district & Ancient Road under city.
     world.set_route(plot, c6_core::RouteTier::Ancient);

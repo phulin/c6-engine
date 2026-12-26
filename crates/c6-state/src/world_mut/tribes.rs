@@ -4,10 +4,48 @@ use c6_core::TribeId;
 use c6_rules::barbarians::TribeName;
 
 impl WorldMut<'_> {
+    pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
+        if !self.state.board.camps.contains(plot.index()) {
+            self.state.board.camps.insert(plot.index());
+            self.state.board.improvement_pillaged.remove(plot.index());
+            self.state.camps.push(BarbarianCamp {
+                plot,
+                spawned_turn: turn,
+                tribe: None,
+            });
+            self.deltas.push(Delta::PlotChanged { plot });
+        }
+    }
+
+    pub fn place_village(&mut self, plot: PlotId) {
+        self.state.board.villages.insert(plot.index());
+        self.state.board.improvement_pillaged.remove(plot.index());
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn take_village(&mut self, plot: PlotId) -> bool {
+        if self.state.board.villages.remove(plot.index()) {
+            self.state.board.improvement_pillaged.remove(plot.index());
+            self.deltas.push(Delta::PlotChanged { plot });
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn report_camp_cleared(&mut self, player: PlayerId, plot: PlotId) {
+        self.deltas.push(Delta::CampCleared { player, plot });
+    }
+
+    pub fn report_village_claimed(&mut self, player: PlayerId, plot: PlotId) {
+        self.deltas.push(Delta::VillageClaimed { player, plot });
+    }
+
     pub fn remove_camp(&mut self, rules: &c6_rules::CompiledRules, plot: PlotId) -> bool {
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }
+        self.state.board.improvement_pillaged.remove(plot.index());
         // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
         let occupant = self.state.units().iter().find_map(|(_, u)| {
             (u.plot == plot

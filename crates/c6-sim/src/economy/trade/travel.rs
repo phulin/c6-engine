@@ -87,7 +87,7 @@ pub(crate) fn annex(
         .min_by_key(|&(_, distance)| distance);
     if let Some((id, _)) = closest {
         crate::climate::coast::claim(rules, world, id, plot);
-        crate::world::barbarians::annex_camp(rules, world, plot);
+        crate::world::activate_annexed_plot(rules, world, plot);
     }
 }
 
