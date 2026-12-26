@@ -43,6 +43,24 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
         w.player_mut(A).unwrap().set_gold(6400);
+        // Price the bomber at an eligible base so the assertion isolates the discount.
+        let kind = r
+            .districts
+            .iter()
+            .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
+            .unwrap()
+            .kind;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            home,
+            c6_state::ProductionItem::District {
+                kind,
+                plot: plot(3),
+            },
+        );
         let resource = r.unit(i.bomber).prereq_resource.unwrap();
         w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 20;
         home
