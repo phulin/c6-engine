@@ -6,11 +6,11 @@ use c6_sim::{MapProfile, MatchConfig};
 #[test]
 fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
     for (profile, count, wonders, map_seed, floodplains) in [
-        // Removing the premature vegetation draws leaves seed 1 without
-        // a four-bank floodplain run. Seed 3 exercises floodplains and an oasis.
-        (MapProfile::DuelPangaea, 2, 2, 1, 0),
-        (MapProfile::DuelPangaea, 2, 2, 3, 11),
-        (MapProfile::StandardContinents, 6, 5, 1, 13),
+        // Cover both outcomes of the four-bank floodplain threshold.
+        (MapProfile::DuelPangaea, 2, 2, 1, 8),
+        (MapProfile::DuelPangaea, 2, 2, 2, 0),
+        (MapProfile::DuelPangaea, 2, 2, 3, 16),
+        (MapProfile::StandardContinents, 6, 5, 1, 20),
     ] {
         let config = MatchConfig {
             profile,
@@ -93,7 +93,7 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
                 .iter()
                 .map(|&p| b.continent(p))
                 .collect();
-            assert_eq!(continents, [1, 1, 1, 2, 2, 2]);
+            assert_eq!(continents, [2, 2, 2, 2, 1, 1]);
         }
     }
 }

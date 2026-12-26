@@ -18,9 +18,11 @@ pub use resources::{ResourceAbundance, can_place_resource};
 mod roster;
 mod setup;
 mod starts;
+mod terrain;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
 pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
 pub use starts::StartPosition;
+pub use terrain::{SeaLevel, Temperature, WorldAge};
 
 /// Generation-time choices independent of the map script and seat count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,6 +31,9 @@ pub struct MapOptions {
     /// Used by the Pangaea and Continents scripts, including grid overrides.
     pub starts: StartPosition,
     pub rainfall: Rainfall,
+    pub temperature: Temperature,
+    pub world_age: WorldAge,
+    pub sea_level: SeaLevel,
 }
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
@@ -148,13 +153,6 @@ pub fn generate_with_options(
 ) -> Result<GameState, CityStateSelectionError> {
     let (width, height, wrap_x) = cfg.profile.dimensions();
     let stock = cfg.profile.stock_selection();
-    // Current elevation fields have one or two centers, independent
-    // of the number of named continents in the map settings.
-    let continents = if matches!(stock, Some((_, MapScript::Continents))) {
-        2u8
-    } else {
-        1u8
-    };
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
     let mut state = GameState::new(
         cfg.seed,
@@ -174,113 +172,97 @@ pub fn generate_with_options(
     let w = width as i32;
     let h = height as i32;
 
-    // 1. Sculpt land elevation & terrain bands (latitude-based climate + continent blobs).
+    // 1. Generate the selected terrain script or retain the custom grid policy.
     let mut vegetation = Vec::new();
-    let mut bases = vec![Terrain::Ocean; plot_count];
-    let centers: Vec<(i32, i32)> = if continents == 1 {
-        vec![(w / 2, h / 2)]
+    let bases = if let Some((_, script)) = stock {
+        terrain::generate(&mut world, script, options)
     } else {
-        vec![(w / 4, h / 2), (3 * w / 4, h / 2)]
-    };
+        let mut bases = vec![Terrain::Ocean; plot_count];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) as usize;
+                let lat = ((y as f64 / (h - 1).max(1) as f64) - 0.5).abs() * 2.0; // 0 equator..1 poles
+                let dx = x - w / 2;
+                let dy = y - h / 2;
+                let best_dist = ((dx as f64 / (w as f64 * 0.36)).powi(2)
+                    + (dy as f64 / (h as f64 * 0.40)).powi(2))
+                .sqrt();
+                let noise = (world.map_rng().below(100) as f64 - 50.0) / 140.0;
+                let score = 1.0 - best_dist + noise;
+                let plot = PlotId::from_index(idx);
 
-    for y in 0..h {
-        for x in 0..w {
-            let idx = (y * w + x) as usize;
-            let lat = ((y as f64 / (h - 1).max(1) as f64) - 0.5).abs() * 2.0; // 0 equator..1 poles
-            let mut best_dist = 999.0f64;
-            let mut best_cont = 1u8;
-            for (ci, &(cx, cy)) in centers.iter().enumerate() {
-                let mut dx = (x - cx).abs();
-                if wrap_x {
-                    dx = dx.min(w - dx);
-                }
-                let dy = y - cy;
-                let rx = if continents == 1 {
-                    (w as f64) * 0.36
+                if y == 0 || y == h - 1 || score < 0.0 {
+                    world.set_terrain(plot, Terrain::Ocean, false);
+                } else if score < 0.14 {
+                    world.set_terrain(plot, Terrain::Coast, false);
+                    bases[idx] = Terrain::Coast;
                 } else {
-                    (w as f64) * 0.21
-                };
-                let ry = (h as f64) * 0.40;
-                let d = ((dx as f64 / rx).powi(2) + (dy as f64 / ry).powi(2)).sqrt();
-                if d < best_dist {
-                    best_dist = d;
-                    best_cont = (ci + 1) as u8;
-                }
-            }
-            let noise = (world.map_rng().below(100) as f64 - 50.0) / 140.0;
-            let score = 1.0 - best_dist + noise;
-            let plot = PlotId::from_index(idx);
-
-            if y == 0 || y == h - 1 || score < 0.0 {
-                world.set_terrain(plot, Terrain::Ocean, false);
-            } else if score < 0.14 {
-                world.set_terrain(plot, Terrain::Coast, false);
-                bases[idx] = Terrain::Coast;
-            } else {
-                world.set_continent(plot, best_cont);
-                let roll = world.map_rng().below(100);
-                let is_mountain = score > 0.78 && roll < 22;
-                let is_hills = !is_mountain && roll < 28;
-                let base = if lat > 0.85 {
-                    Terrain::Snow
-                } else if lat > 0.68 {
-                    Terrain::Tundra
-                } else if lat < 0.22 && roll % 5 == 0 {
-                    Terrain::Desert
-                } else if roll % 2 == 0 {
-                    Terrain::Grassland
-                } else {
-                    Terrain::Plains
-                };
-                bases[idx] = base;
-                let terrain = if is_mountain { Terrain::Mountain } else { base };
-                world.set_terrain(plot, terrain, is_hills);
-                // Unlisted custom maps retain their original sampling policy.
-                if stock.is_none() && terrain.is_passable_land() {
-                    let froll = world.map_rng().below(100);
-                    let feat = match terrain {
-                        Terrain::Grassland | Terrain::Plains => {
-                            if lat < 0.35 && froll < 18 {
-                                Feature::Rainforest
-                            } else if froll < 36 {
-                                Feature::Woods
-                            } else if terrain == Terrain::Grassland && !is_hills && froll < 42 {
-                                Feature::Marsh
-                            } else {
-                                Feature::None
-                            }
-                        }
-                        Terrain::Tundra if froll < 25 => Feature::Woods,
-                        Terrain::Desert if !is_hills && froll < 5 => Feature::Oasis,
-                        _ => Feature::None,
+                    world.set_continent(plot, 1);
+                    let roll = world.map_rng().below(100);
+                    let is_mountain = score > 0.78 && roll < 22;
+                    let is_hills = !is_mountain && roll < 28;
+                    let base = if lat > 0.85 {
+                        Terrain::Snow
+                    } else if lat > 0.68 {
+                        Terrain::Tundra
+                    } else if lat < 0.22 && roll % 5 == 0 {
+                        Terrain::Desert
+                    } else if roll % 2 == 0 {
+                        Terrain::Grassland
+                    } else {
+                        Terrain::Plains
                     };
-                    if feat != Feature::None {
-                        vegetation.push((plot, feat));
+                    bases[idx] = base;
+                    let terrain = if is_mountain { Terrain::Mountain } else { base };
+                    world.set_terrain(plot, terrain, is_hills);
+                    // Unlisted custom maps retain their original sampling policy.
+                    if terrain.is_passable_land() {
+                        let froll = world.map_rng().below(100);
+                        let feat = match terrain {
+                            Terrain::Grassland | Terrain::Plains => {
+                                if lat < 0.35 && froll < 18 {
+                                    Feature::Rainforest
+                                } else if froll < 36 {
+                                    Feature::Woods
+                                } else if terrain == Terrain::Grassland && !is_hills && froll < 42 {
+                                    Feature::Marsh
+                                } else {
+                                    Feature::None
+                                }
+                            }
+                            Terrain::Tundra if froll < 25 => Feature::Woods,
+                            Terrain::Desert if !is_hills && froll < 5 => Feature::Oasis,
+                            _ => Feature::None,
+                        };
+                        if feat != Feature::None {
+                            vegetation.push((plot, feat));
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Upgrade ocean plots adjacent to land into Coast.
-    let to_coast: Vec<PlotId> = (0..plot_count)
-        .map(PlotId::from_index)
-        .filter(|&p| {
-            world.state().board().terrain(p) == Terrain::Ocean
-                && world
-                    .state()
-                    .board()
-                    .geometry()
-                    .neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .any(|n| !world.state().board().terrain(n).is_water())
-        })
-        .collect();
-    for p in to_coast {
-        world.set_terrain(p, Terrain::Coast, false);
-    }
+        // Upgrade ocean plots adjacent to land into Coast.
+        let to_coast: Vec<PlotId> = (0..plot_count)
+            .map(PlotId::from_index)
+            .filter(|&p| {
+                world.state().board().terrain(p) == Terrain::Ocean
+                    && world
+                        .state()
+                        .board()
+                        .geometry()
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                        .any(|n| !world.state().board().terrain(n).is_water())
+            })
+            .collect();
+        for p in to_coast {
+            world.set_terrain(p, Terrain::Coast, false);
+        }
 
+        bases
+    };
     // Settlement warnings use the same regions even if camps are disabled.
     let preliminary = regions::preliminary(world.state().board());
     landscape::lakes(&mut world);
@@ -383,7 +365,7 @@ pub fn generate_with_options(
             &candidates,
             cfg.major_players as usize,
             total_settled,
-            continents,
+            1,
             &biases,
         )
     };
