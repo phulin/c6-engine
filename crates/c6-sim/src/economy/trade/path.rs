@@ -146,14 +146,22 @@ impl<'a> Search<'a> {
         } else {
             Domain::Land
         };
+        // Trade::Movement checks the stored route even when pillaged.
+        // Transportation efficiency separately excludes disabled tracks.
+        let route = b.route_tier(p);
         let surcharge = if center.is_some() || tunnel || domain == Domain::Both {
             0
-        } else if b.route(p) == RouteTier::Railroad {
+        } else if route == RouteTier::Railroad {
             10
-        } else if b.route(p) != RouteTier::None || t.is_water() {
+        } else if route != RouteTier::None || t.is_water() {
             50
         } else {
-            100 * (1 + u32::from(b.is_hills(p)) + b.feature(p).movement_surcharge())
+            100 * (1
+                + u32::from(b.is_hills(p))
+                + b.landmark(p).map_or_else(
+                    || b.feature(p).movement_surcharge(),
+                    |s| u32::from(s.surcharge),
+                ))
         };
         Some(Tile {
             domain,
@@ -250,6 +258,15 @@ impl<'a> Search<'a> {
                 let old = self.labels[n.index()].cost;
                 if prev.cost + 100 >= old {
                     continue;
+                }
+                // XP2 Trade::Movement checks danger on entry, and only when
+                // neither axis coincides with the target city.
+                if self.state.board().landmark(n).is_some_and(|s| s.danger > 0) {
+                    let to = g.coord(n);
+                    let target = g.coord(goal);
+                    if to.x != target.x && to.y != target.y {
+                        continue;
+                    }
                 }
                 let Some(dst) = self.tile(n) else { continue };
                 let hard = matches!(

@@ -475,3 +475,94 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
     }
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 1);
 }
+
+#[test]
+fn trade_uses_both_target_coordinates_for_danger_and_keeps_impassable_wonders_blocked() {
+    let (r, ids) = stock_rules();
+    for (name, row, x, expected) in [
+        ("Bermuda Triangle", 3, 4, true),
+        ("Bermuda Triangle", 4, 6, true),
+        ("Bermuda Triangle", 4, 4, false),
+        ("Galápagos Islands", 3, 4, false),
+        ("Hạ Long Bay", 4, 4, true),
+    ] {
+        let (sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let result = setup(w, 6);
+            w.player_mut(A)
+                .unwrap()
+                .techs
+                .insert(r.unit(ids.trader).early_embark.unwrap().index());
+            for i in 0..192 {
+                let p = PlotId::new(i);
+                if p != plot(2) && p != plot(6) {
+                    w.set_terrain(p, Terrain::Mountain, false);
+                }
+            }
+            for col in 3..=if row == 4 { 6 } else { 5 } {
+                w.set_terrain(PlotId::new(24 * row + col), Terrain::Coast, false);
+            }
+            let p = PlotId::new(24 * row + x);
+            let k = r
+                .natural_wonders
+                .iter()
+                .position(|d| d.name == name)
+                .unwrap();
+            if r.natural_wonders[k].site.danger > 0 {
+                w.set_terrain(p, Terrain::Ocean, false);
+            }
+            w.set_natural_wonder(p, c6_core::NaturalWonderKind::new(k as u16));
+            result
+        });
+        assert_eq!(
+            allowed(&sim, trader, dest),
+            expected,
+            "{name} x{x} row{row}"
+        );
+    }
+}
+
+#[test]
+fn passable_rough_wonder_terrain_affects_the_trade_itinerary_before_road_construction() {
+    let (r, _) = stock_rules();
+    for name in ["Pantanal", "Gobustan", "Chocolate Hills", "Ubsunur Hollow"] {
+        let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let result = setup(w, 6);
+            let k = r
+                .natural_wonders
+                .iter()
+                .position(|d| d.name == name)
+                .unwrap();
+            for x in 3..6 {
+                w.set_natural_wonder(plot(x), c6_core::NaturalWonderKind::new(k as u16));
+            }
+            result
+        });
+        send(&mut sim, trader, dest);
+        let path = &sim.state().trade_routes().iter().next().unwrap().1.path;
+        assert_eq!(path.len(), 6, "{name}: {path:?}");
+        assert!(
+            path.iter()
+                .all(|&p| sim.state().board().natural_wonder(p).is_none())
+        );
+    }
+}
+
+#[test]
+fn pillaged_rail_guides_pathfinding_but_does_not_add_transport_income() {
+    for pillaged in [false, true] {
+        let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let result = setup(w, 6);
+            for x in 3..=6 {
+                let p = PlotId::new(24 * 4 + x);
+                w.set_route(p, RouteTier::Railroad);
+                w.set_route_pillaged(p, pillaged);
+            }
+            result
+        });
+        send(&mut sim, trader, dest);
+        let first = PlotId::new(24 * 4 + 3);
+        assert_eq!(sim.state().units().get(trader).unwrap().plot, first);
+        assert_eq!(sim.state().board().is_route_pillaged(first), pillaged);
+        assert_eq!(income(&sim, origin).gold, if pillaged { 300 } else { 600 });
+    }
+}

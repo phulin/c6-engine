@@ -58,6 +58,7 @@ pub struct Landmark {
     pub adjacent_training: Option<crate::training::Training>,
     pub entry_training: Option<crate::training::Training>,
     pub teleport: bool,
+    pub danger: u8,
     pub international_gold: u8,
     pub adjacent_terrain: WonderTerrain,
     pub healing: u8,
@@ -110,6 +111,7 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
         adjacent_training: None,
         entry_training: None,
         teleport: false,
+        danger: 0,
         international_gold: 0,
         adjacent_terrain: WonderTerrain(0),
         healing: 0,
@@ -451,6 +453,7 @@ pub const SITES: [(&str, Landmark); 34] = [
             avoid_ice: true,
             excluded: WonderTerrain(C),
             teleport: true,
+            danger: 10,
             entry_training: Some(crate::training::Training::MysteriousCurrents),
             adjacent: Yields::whole(0, 0, 0, 5, 0, 0),
             ..site(31, Triangle, 1 << Terrain::Ocean as u8)
