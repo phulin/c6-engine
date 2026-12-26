@@ -63,7 +63,11 @@ pub(crate) fn plan(
         let (id, spawned) = match d {
             Delta::UnitSpawned { id, .. } => (id, true),
             Delta::UnitRemoved { id, .. } | Delta::UnitMoved { id, .. } => (id, false),
-            Delta::UnitChanged { .. }
+            // Changes that affect blockers or eye height also emit a
+            // SightGeometryChanged or SightOriginChanged delta.
+            Delta::PlotChanged { .. }
+            | Delta::DistrictChanged { .. }
+            | Delta::UnitChanged { .. }
             | Delta::OrderChanged { .. }
             | Delta::DiplomaticOpinionChanged { .. }
             | Delta::RaidCooldownChanged { .. }

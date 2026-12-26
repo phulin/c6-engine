@@ -98,7 +98,7 @@ impl Simulator {
                 self.deltas.pending_sight(),
             );
         let mut rescan = c6_core::BitMask64::EMPTY;
-        if !incremental {
+        if !incremental || !memory.is_empty() {
             use c6_state::Delta;
             let plots = &mut self.runtime.scratch.seen_changes;
             plots.clear();
@@ -127,6 +127,13 @@ impl Simulator {
                 rescan,
             );
         }
+        // A rebuild snapshots edited plots itself. Incremental publication
+        // touches only new sight, so also refresh plots that stayed visible.
+        let memory = if incremental {
+            memory
+        } else {
+            c6_core::BitMask64(memory.0 & !dirty_vis.0)
+        };
         if !memory.is_empty() {
             visibility::refresh_memory(
                 &self.rules,

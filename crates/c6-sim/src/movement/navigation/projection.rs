@@ -101,6 +101,14 @@ impl Navigation {
         self.sites.resize(len, Site::default());
         if let Some(batch) = &mut self.batch {
             let player = sparse?;
+            if published {
+                batch.plain.clear();
+            } else {
+                if batch.known.len() != len {
+                    batch.plain.clear();
+                }
+                batch.plain.resize(len, 0);
+            }
             if batch.known.len() != len {
                 self.tiles.fill(TileNav::unknown());
                 self.sites.fill(Site::default());
@@ -108,6 +116,9 @@ impl Navigation {
             } else {
                 batch.known.replace_diff(&player.discovered, |i| {
                     if !player.discovered.contains(i) {
+                        if !published {
+                            batch.plain[i] = 0;
+                        }
                         self.tiles[i] = TileNav::unknown();
                         self.sites[i] = Site::default();
                     }
@@ -125,8 +136,40 @@ impl Navigation {
             }
         }
         self.terrain_min = Mp::ONE.q8();
+        let mut plain = self
+            .batch
+            .as_mut()
+            .filter(|_| !published)
+            .map(|batch| &mut batch.plain);
         let all = 0..if sparse.is_some() { 0 } else { len };
         for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
+            if let (Some(keys), Some(player)) = (&mut plain, sparse) {
+                let m = player.remembered[i];
+                if m.district_kind.is_none()
+                    && m.improvement.is_none()
+                    && m.wonder.is_none()
+                    && !player.visible.contains(i)
+                {
+                    // No rule definitions or sight sources contribute here.
+                    let key = u64::from_le_bytes([
+                        m.navigation as u8,
+                        (m.navigation >> 8) as u8,
+                        m.terrain as u8,
+                        m.feature as u8,
+                        m.hills as u8,
+                        m.route as u8,
+                        m.owner_slot,
+                        1,
+                    ]);
+                    if keys[i] == key {
+                        self.terrain_min = self.terrain_min.min(self.tiles[i].minimum().q8());
+                        continue;
+                    }
+                    keys[i] = key;
+                } else {
+                    keys[i] = 0;
+                }
+            }
             let p = PlotId::from_index(i);
             let (tile, site) = project(r, s, view, observer, p);
             let old = self.tiles[i];

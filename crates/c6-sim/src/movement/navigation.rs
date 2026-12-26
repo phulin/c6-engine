@@ -56,11 +56,44 @@ pub(crate) struct Navigation {
     land_span: Vec<u32>,
 }
 
+/// All observed inputs used by minimum_entry and frontier seed occupancy.
+/// This key also works on arbitrary snapshots without a terrain journal.
+#[derive(Default)]
+pub(super) struct ReverseInputs {
+    tiles: Vec<TileNav>,
+    sites: Vec<Site>,
+    occupants: Vec<Occupants>,
+    war: BitMask64,
+    open: BitMask64,
+}
+
+impl ReverseInputs {
+    pub fn sync(&mut self, nav: &Navigation) -> bool {
+        if self.war == nav.war
+            && self.open == nav.open
+            && self.occupants == nav.occupants
+            && self.tiles == nav.tiles
+            && self.sites == nav.sites
+        {
+            return true;
+        }
+        self.tiles.clone_from(&nav.tiles);
+        self.sites.clone_from(&nav.sites);
+        self.occupants.clone_from(&nav.occupants);
+        self.war = nav.war;
+        self.open = nav.open;
+        false
+    }
+}
+
 /// Recycled tactical queries can come from different games, observers, rules
 /// or turns. Never use a turn number or player ID as a cache identity.
 #[derive(Clone, Default, Debug)]
 struct ObservedBatch {
     known: BitSet,
+    // Exact projection inputs for plain remembered plots in arbitrary
+    // snapshot batches. Simulator-backed queries use the journal instead.
+    plain: Vec<u64>,
     visible: Vec<c6_core::UnitId>,
     cursor: Option<journal::Cursor>,
     live: BitSet,
@@ -567,6 +600,36 @@ impl Navigation {
             && self.terrain_min > 0
             && self.sources.iter().all(|p| !self.sites[p.index()].tunnel))
         .then_some(self.terrain_min)
+    }
+
+    /// A discounted edge must enter a route or bridge tile. Until the first
+    /// such destination the unit pays at least one MP per step. Grant the
+    /// global best discount for every subsequent edge, even off the network.
+    pub(super) fn step_bound(
+        &self,
+        g: &HexGeometry,
+        origin: PlotId,
+        budget: u32,
+        minimum: u32,
+    ) -> u32 {
+        let ordinary = budget / Mp::ONE.q8();
+        if minimum >= Mp::ONE.q8() || budget < minimum {
+            return ordinary;
+        }
+        let mut before = ordinary + 1;
+        for (p, d) in g.in_radius(origin, ordinary + 1).skip(1) {
+            if d <= before && self.tile(p).minimum() < Mp::ONE {
+                before = d - 1;
+                if before == 0 {
+                    break;
+                }
+            }
+        }
+        if before > ordinary {
+            ordinary
+        } else {
+            before + (budget - before * Mp::ONE.q8()) / minimum
+        }
     }
 
     pub(super) fn has_portals(&self) -> bool {

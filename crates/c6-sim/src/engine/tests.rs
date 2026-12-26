@@ -350,3 +350,67 @@ fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
             .contains(a.index())
     );
 }
+
+#[test]
+fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
+    use c6_core::{DistrictId, RouteTier};
+    use c6_state::Delta;
+    let mut sim = Simulator::new_stock(MatchConfig::default()).with_runtime_verification(true);
+    let major = PlayerId::new(0);
+    let minor = PlayerId::new(2);
+    let id = sim.state.players().get(minor).unwrap().units[0];
+    let plot = sim.state.units().get(id).unwrap().plot;
+    let next = sim
+        .state
+        .board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .find(|p| p.is_some())
+        .unwrap();
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .add_envoys(major, minor, 3);
+    sim.publish_sight();
+    sim.deltas.clear();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.move_unit(id, next);
+    w.set_route(plot, RouteTier::Railroad);
+    sim.deltas.push(Delta::DistrictChanged {
+        id: DistrictId::NONE,
+        city: c6_core::CityId::NONE,
+        owner: minor,
+        plot,
+    });
+    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    let (mask, memory) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
+    for player in [major, minor] {
+        assert!(mask.contains(player.index()) && memory.contains(player.index()));
+    }
+    assert!(visibility::units::plan(
+        &sim.rules,
+        &sim.state,
+        &mut sim.runtime,
+        mask,
+        sim.deltas.pending_sight()
+    ));
+    sim.publish_sight();
+    for player in [major, minor] {
+        assert_eq!(
+            sim.state.players().get(player).unwrap().remembered[plot.index()].route,
+            RouteTier::Railroad
+        );
+    }
+    sim.deltas.clear();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.move_unit(id, plot);
+    w.set_feature(next, c6_rules::Feature::Woods);
+    sim.deltas.push(Delta::SightOriginChanged { plot });
+    assert!(!visibility::units::plan(
+        &sim.rules,
+        &sim.state,
+        &mut sim.runtime,
+        mask,
+        sim.deltas.pending_sight()
+    ));
+}

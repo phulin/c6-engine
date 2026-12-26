@@ -79,6 +79,8 @@ struct Field {
 pub(super) struct Frontiers {
     boundary: Boundary,
     synced: bool,
+    checked: bool,
+    inputs: super::navigation::ReverseInputs,
     fields: Vec<Field>,
     used: usize,
 }
@@ -109,13 +111,18 @@ impl Bound<'_> {
 
 impl Frontiers {
     pub fn clear(&mut self) {
-        self.used = 0;
+        self.checked = false;
         self.synced = false;
     }
 
     pub fn boundary(&mut self, g: &HexGeometry, seen: &BitSet) -> Option<&BitSet> {
         if !self.synced {
-            self.boundary.sync(g, seen);
+            if self.boundary.shape != (g.width(), g.height(), g.wrap_x())
+                || self.boundary.previous != *seen
+            {
+                self.used = 0;
+                self.boundary.sync(g, seen);
+            }
             self.synced = true;
         }
         (self.boundary.count != 0).then_some(&self.boundary.plots)
@@ -131,6 +138,12 @@ impl Frontiers {
         start: PlotId,
         cap: u32,
     ) -> Option<Bound<'_>> {
+        if !self.checked {
+            if !self.inputs.sync(nav) {
+                self.used = 0;
+            }
+            self.checked = true;
+        }
         let components = nav.labeled_components(profile);
         let component = components.get(start.index()).copied().filter(|&id| id != 0);
         let matches = |field: &Field| {
@@ -204,7 +217,9 @@ impl Frontiers {
             distance: &field.distance,
             next: &field.next,
             boundary: &self.boundary.plots,
-            floor: field.head,
+            // A warm field can already extend past this start. Clamp at
+            // its own distance so A* ties never depend on query history.
+            floor: field.distance[start.index()],
         })
     }
 }
@@ -276,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn reverse_bounds_and_dial_match_unbounded_dijkstra_including_waypoints() {
+    fn reverse_bounds_and_dial_match_dijkstra_arrival_cost_and_repeat_exactly() {
         let (rules, ids) = stock_rules();
         let actor = PlayerId::new(0);
         let mut counts = [0; 4];
@@ -375,13 +390,37 @@ mod tests {
                         let _ = q.route(unit, PlotId::new(0));
                     }
                     let actual = q.frontier(unit);
-                    assert_eq!(actual, expected, "seed {seed}, radius {n}, unit {unit:?}");
+                    let cost =
+                        |path: &[search::Arrival]| path.last().map(|a| (a.turn, a.remaining));
+                    assert_eq!(
+                        actual.map(cost),
+                        expected.map(cost),
+                        "seed {seed}, radius {n}, unit {unit:?}"
+                    );
+                    let cached = actual.map(<[_]>::to_vec);
+                    if let Some(end) = actual.and_then(|p| p.last()) {
+                        assert!(
+                            end.can_stop
+                                && borders_fog(
+                                    state.board().geometry(),
+                                    &state.players().get(actor).unwrap().discovered,
+                                    end.plot
+                                )
+                        );
+                    }
                     counts[match actual {
                         None => 0,
                         Some([]) => 1,
                         Some(path) if path.last().unwrap().turn == 0 => 2,
                         _ => 3,
                     }] += 1;
+                    let scratch = q.into_scratch(None);
+                    q = SpatialQueries::with_scratch(rules, &state, &rt, actor, scratch);
+                    assert_eq!(
+                        q.frontier(unit),
+                        cached.as_deref(),
+                        "unstable path at seed {seed}, radius {n}"
+                    );
                 }
             }
         }

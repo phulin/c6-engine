@@ -82,11 +82,6 @@ impl PathScratch {
 
     #[inline(always)]
     fn insert(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
-        if let Some(best) = q.tie_bound
-            && q.priority(at) > best
-        {
-            return;
-        }
         let slot = &mut self.heads[at.plot.index() * 2 + at.embarked as usize];
         let prior = if slot.0 == self.generation {
             slot.1
@@ -123,11 +118,7 @@ impl PathScratch {
                 id,
             );
         } else {
-            let key = if q.tie_bound.is_some() {
-                q.key(at, 0)
-            } else {
-                q.priority(at)
-            };
+            let key = q.priority(at);
             self.heap.push(key, id);
         }
     }
@@ -173,7 +164,6 @@ pub(super) enum Target<'a> {
 
 struct Query<'a> {
     field: Option<Bound<'a>>,
-    tie_bound: Option<u64>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
     profile: UnitMoveProfile,
@@ -428,10 +418,9 @@ pub(super) fn run<const SINGLE: bool>(
         }
         _ => None,
     };
-    let mut q = Query {
+    let q = Query {
         nav,
         field,
-        tie_bound: None,
         geom,
         profile,
         goal,
@@ -452,28 +441,21 @@ pub(super) fn run<const SINGLE: bool>(
         can_stop: true,
     };
     let capacity = maximum.max(remaining);
-    // The reverse field supplies a candidate, never the final route. Validate
-    // its edges with the normal rules (including waits and transit stacks).
-    // Any feasible cost bounds a single exact search in Dijkstra tie order.
+    // The validated path is optimal if it attains the relaxed lower bound.
+    // Packed priorities include a tie field, not part of the arrival cost.
     if let Some(field) = field
-        && let Some(end) = follow_field(&q, s, origin, capacity, field)
+        && let Some(id) = follow_field(&q, s, origin, capacity, field)
     {
-        q.tie_bound = Some(q.key(end, 0));
-        return walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
+        let end = s.labels[id as usize].at;
+        let shift = if q.pack_tie { 16 } else { 0 };
+        if q.key(end, 0) >> shift == q.priority(origin) >> shift {
+            s.path(id);
+            return true;
+        }
     }
-    if !walk::<SINGLE>(&q, s, origin, capacity, frontier, limit) {
-        return false;
-    }
-    if field.is_some()
-        && let Some(&end) = s.results.last()
-    {
-        // A* supplies the exact best cost. Replay only the labels that
-        // can tie it in original Dijkstra order. This preserves the final
-        // insertion-order tie, including intermediate waypoints.
-        q.tie_bound = Some(q.key(end, 0));
-        return walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
-    }
-    true
+    // A single A* pass breaks ties deterministically by known cost and
+    // insertion order. Tactical reach still uses its bounded Dial queue.
+    walk::<SINGLE>(&q, s, origin, capacity, frontier, limit)
 }
 
 fn follow_field(
@@ -482,7 +464,7 @@ fn follow_field(
     origin: Arrival,
     capacity: Mp,
     field: Bound<'_>,
-) -> Option<Arrival> {
+) -> Option<u32> {
     s.reset(q.geom.plot_count(), None, capacity);
     s.insert(q, origin, NONE);
     let mut id = 0;
@@ -490,7 +472,7 @@ fn follow_field(
         let label = s.labels[id as usize];
         let p = label.at.plot;
         let Some(dir) = field.successor(p) else {
-            return (label.at.can_stop && field.goal(p)).then_some(label.at);
+            return (label.at.can_stop && field.goal(p)).then_some(id);
         };
         let to = q.geom.neighbors_raw(p)[dir];
         let next = s.labels.len();
@@ -511,13 +493,7 @@ fn walk<const SINGLE: bool>(
     limit: usize,
 ) -> bool {
     let (nav, geom, bound, goal, start) = (q.nav, q.geom, q.bound, q.goal, origin.plot);
-    // The incumbent bounds every queued turn. Use the same LIFO ties as the
-    // heap for short searches and keep oversized Q8 budgets on the heap.
-    let queue_bound = bound.or_else(|| {
-        let turns = ((q.tie_bound? >> 32) as u32).checked_add(1)?;
-        (turns as u64 * (capacity.q8() as u64 + 1) <= 65536).then_some(turns)
-    });
-    s.reset(geom.plot_count(), queue_bound, capacity);
+    s.reset(geom.plot_count(), bound, capacity);
     s.insert(q, origin, NONE);
     let mut expanded = 0usize;
     while let Some(id) = s.pop() {

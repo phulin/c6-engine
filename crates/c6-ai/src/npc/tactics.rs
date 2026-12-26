@@ -405,7 +405,33 @@ impl NpcAiState {
                     }
                     continue;
                 }
-                let risk = danger.get_or_insert_with(|| q.take_movement_danger());
+                let risk = danger.get_or_insert_with(|| {
+                    q.take_movement_danger_for(|unit| {
+                        let def = v.rules().unit(unit.kind);
+                        if def.domain == Domain::Air
+                            || (!def.is_combat() && !def.flags.can_improve)
+                            || !self.activation.available(unit.id)
+                        {
+                            return false;
+                        }
+                        match targets
+                            .orders
+                            .get(unit.id.index())
+                            .and_then(|&i| self.operations.get(i))
+                        {
+                            Some(Scout {
+                                report: Some(_), ..
+                            }) => false,
+                            Some(DefendHome { home_plot, .. }) => {
+                                !def.is_combat() || *home_plot != unit.plot
+                            }
+                            None => {
+                                unit.hp < 40 || def.flags.can_improve || !targets.enemies.is_empty()
+                            }
+                            _ => true,
+                        }
+                    })
+                });
                 let safe = |p: PlotId| risk[p.index()] == 0;
                 let free = |p: &PlotId| !reserved.contains(p);
                 let mut goal = None;

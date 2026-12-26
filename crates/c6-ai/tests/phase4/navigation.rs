@@ -783,3 +783,48 @@ fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_trans
         }
     }
 }
+
+#[test]
+fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_routes() {
+    let (r, ids) = stock_rules();
+    for tier in [
+        RouteTier::Industrial,
+        RouteTier::Modern,
+        RouteTier::Railroad,
+    ] {
+        for (first, last) in [(19, 23), (2, 11), (6, 14), (2, 14)] {
+            let (sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
+                w.set_war(A, B, true);
+                let scout = spawn(w, A, ids.scout, 2);
+                spawn(w, B, ids.archer, 14);
+                // A stationary observer gives current sight of the threat.
+                spawn(w, A, ids.warrior, 15);
+                for x in first..=last {
+                    w.set_route(plot(x), tier);
+                }
+                for i in 0..192 {
+                    let p = PlotId::new(i);
+                    let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                    w.remember_plot(A, p, m);
+                }
+                scout
+            });
+            let view = PlayerView::from_simulator(&sim, A).unwrap();
+            let mut q = view.spatial_queries();
+            let risk = q.take_movement_danger_for(|u| u.id == scout);
+            let mut full = view.spatial_queries();
+            let oracle = full.next_turn_danger();
+            for p in std::iter::once(plot(2)).chain(q.reach(scout, 1).iter().map(|a| a.plot)) {
+                assert_eq!(
+                    risk[p.index()],
+                    oracle[p.index()],
+                    "{tier:?} {first}..={last} on {p:?}"
+                );
+            }
+            if first == 19 {
+                assert!(oracle[plot(15).index()] > 0);
+                assert_eq!(risk[plot(15).index()], 0);
+            }
+        }
+    }
+}

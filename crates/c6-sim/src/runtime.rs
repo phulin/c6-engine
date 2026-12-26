@@ -314,6 +314,8 @@ impl SimRuntime {
             }
         }
         let paths = crate::visibility::recipients(state, mask);
-        (paths, BitMask64(memory.0 & !paths.0))
+        // Incremental sight changes only snapshot newly visible plots.
+        // The same observer can also need a still-visible road or district.
+        (paths, memory)
     }
 }

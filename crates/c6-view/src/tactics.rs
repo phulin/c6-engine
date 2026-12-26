@@ -49,7 +49,7 @@ impl<'a> PlayerView<'a> {
 
     /// A batch of observed queries with independent reusable search storage.
     pub fn spatial_queries(&self) -> movement::SpatialQueries<'a> {
-        movement::SpatialQueries::new(self.rules, self.state, self.runtime, self.actor)
+        self.spatial_queries_with_scratch(Default::default())
     }
 
     pub fn spatial_queries_with_scratch(

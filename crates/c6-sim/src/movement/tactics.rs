@@ -358,18 +358,18 @@ impl<'a> SpatialQueries<'a> {
     /// weapons cover each discovered plot. Counts potential firing positions,
     /// independent of whether an attackable target occupies that plot.
     pub fn danger(&mut self) -> &[u16] {
-        self.coverage(false, false)
+        self.coverage(false, None)
     }
 
     /// Defensive planning must include enemies who exhausted their movement
     /// during the last activation. Project a fresh allowance on observed tiles.
     pub fn next_turn_danger(&mut self) -> &[u16] {
-        self.coverage(true, false)
+        self.coverage(true, None)
     }
 
     /// Transfer the map to a planner that continues to use this batch for routes.
     pub fn take_next_turn_danger(&mut self) -> Vec<u16> {
-        self.coverage(true, false);
+        self.coverage(true, None);
         std::mem::take(&mut self.scratch.danger)
     }
 
@@ -377,7 +377,12 @@ impl<'a> SpatialQueries<'a> {
     /// with movement left. Other cells are unspecified. Detaching the map
     /// keeps a restricted query from satisfying a later global request.
     pub fn take_movement_danger(&mut self) -> Vec<u16> {
-        self.coverage(true, true);
+        self.take_movement_danger_for(|_| true)
+    }
+
+    /// Limit the guarantee to moving units whose stops the planner will read.
+    pub fn take_movement_danger_for(&mut self, include: impl Fn(&Unit) -> bool) -> Vec<u16> {
+        self.coverage(true, Some(&include));
         std::mem::take(&mut self.scratch.danger)
     }
 
@@ -397,7 +402,7 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
-    fn coverage(&mut self, next: bool, local: bool) -> &[u16] {
+    fn coverage(&mut self, next: bool, local: Option<&dyn Fn(&Unit) -> bool>) -> &[u16] {
         if !self.scratch.danger.is_empty() && self.next_activation == next {
             return &self.scratch.danger;
         }
@@ -425,27 +430,39 @@ impl<'a> SpatialQueries<'a> {
             }
             self.scratch.threats.push((u.owner, id));
         }
-        let minimum = if local {
+        let minimum = if let Some(include) = local {
             self.observe();
-            self.scratch.nav.direct_minimum(self.actor)
+            let nav = &mut self.scratch.nav;
+            let cost = nav.direct_minimum(self.actor);
+            if let Some(cost) = cost {
+                self.scratch.interests.clear();
+                self.scratch
+                    .interests
+                    .extend(player.units.iter().filter_map(|&id| {
+                        let u = self.state.units().get(id)?;
+                        if u.movement.is_zero() || !include(u) {
+                            return None;
+                        }
+                        // The first step of a fresh activation can exhaust the pool.
+                        Some((
+                            u.plot,
+                            nav.step_bound(g, u.plot, u.movement.q8(), cost).max(1),
+                        ))
+                    }));
+            }
+            cost
         } else {
             None
         };
-        if let Some(minimum) = minimum {
-            self.scratch.interests.clear();
-            self.scratch
-                .interests
-                .extend(player.units.iter().filter_map(|&id| {
-                    let u = self.state.units().get(id)?;
-                    // A fresh pool can always buy its first ordinary step.
-                    (!u.movement.is_zero()).then(|| (u.plot, (u.movement.q8() / minimum).max(1)))
-                }));
-        }
-        let relevant = |interests: &[(PlotId, u32)], origin: PlotId, range: u32, movement: u32| {
+        let relevant = |scratch: &SpatialScratch, origin: PlotId, range: u32, movement: u32| {
             minimum.is_none_or(|cost| {
-                // A threat must have strictly positive MP after moving.
-                let radius = range.saturating_add(movement.saturating_sub(1) / cost);
-                interests
+                // A threat must retain positive movement after its last step.
+                let moves = scratch
+                    .nav
+                    .step_bound(g, origin, movement.saturating_sub(1), cost);
+                let radius = range.saturating_add(moves);
+                scratch
+                    .interests
                     .iter()
                     .any(|&(p, steps)| g.distance(origin, p) <= radius.saturating_add(steps))
             })
@@ -481,7 +498,7 @@ impl<'a> SpatialQueries<'a> {
             let can_move = self.rules.unit(u.kind).domain != Domain::Air
                 && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok();
             if !relevant(
-                &self.scratch.interests,
+                &self.scratch,
                 u.plot,
                 range,
                 if can_move { u.movement.q8() } else { 0 },
@@ -556,9 +573,7 @@ impl<'a> SpatialQueries<'a> {
                 else {
                     continue;
                 };
-                if !player.visible.contains(plot.index())
-                    || !relevant(&self.scratch.interests, plot, 2, 0)
-                {
+                if !player.visible.contains(plot.index()) || !relevant(&self.scratch, plot, 2, 0) {
                     continue;
                 }
                 source += 1;
