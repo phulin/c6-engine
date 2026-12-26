@@ -59,6 +59,7 @@ pub(super) fn valid(
         || (def.coastal && !b.is_coastal_land(plot))
         || (def.river && !b.has_any_river(plot))
         || (def.excludes_lakes && b.feature(plot) == Feature::Lake)
+        || (def.must_be_lake && b.feature(plot) != Feature::Lake)
         || (def.requires_adjacent_land && !neighbors().any(|n| !b.terrain(n).is_water()))
     {
         return Err("wonder site requirements not met");

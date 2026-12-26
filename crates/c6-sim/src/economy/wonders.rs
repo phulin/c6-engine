@@ -1,6 +1,6 @@
 //! Construction-only grants. Capturing an existing wonder never repeats them.
 use crate::progression;
-use c6_core::{CityId, PlayerId, WonderKind};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, WonderKind};
 use c6_rules::{CompiledRules, WonderReward::*};
 use c6_state::WorldMut;
 
@@ -9,6 +9,7 @@ pub(super) fn reward(
     world: &mut WorldMut<'_>,
     city: CityId,
     kind: WonderKind,
+    plot: PlotId,
 ) {
     let owner = world.state().cities().get(city).unwrap().owner;
     if let Some(class) = rules.wonder(kind).extra_person_charge {
@@ -69,6 +70,20 @@ pub(super) fn reward(
                 }
                 progression::boosts::empire_population(rules, world, owner, inspiration);
                 super::reconcile_luxury_amenities(rules, world);
+            }
+            AmenitiesFromLakes => {
+                // A permanent construction grant counts the wonder tile
+                // itself and each lake tile on the ring, regardless of owner.
+                let b = world.state().board();
+                let count = b
+                    .geometry()
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .chain([plot])
+                    .filter(|&p| b.feature(p) == c6_rules::Feature::Lake)
+                    .count() as u8;
+                world.edit_city(city, |c| c.wonder_amenities += count);
             }
             PromoteArmy => {
                 let units = world.state().players().get(owner).unwrap().units.clone();

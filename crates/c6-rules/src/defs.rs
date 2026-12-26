@@ -701,6 +701,7 @@ pub struct WonderDef {
     pub requires_religion: bool,
     pub requires_adjacent_land: bool,
     pub excludes_lakes: bool,
+    pub must_be_lake: bool,
     pub coastal: bool,
     pub river: bool,
     pub mountain: bool,

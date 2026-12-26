@@ -470,7 +470,7 @@ pub(super) fn finish_funded(
         ProductionItem::Wonder { kind, plot } => {
             super::wonder_construction::finish(rules, world, city_id, kind, plot);
             crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
-            super::wonders::reward(rules, world, city_id, kind);
+            super::wonders::reward(rules, world, city_id, kind, plot);
             reassign_citizens(rules, world, city_id);
             crate::progression::ages::record_with_rules(
                 rules,

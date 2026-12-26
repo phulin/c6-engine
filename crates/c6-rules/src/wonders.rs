@@ -12,6 +12,7 @@ pub enum WonderReward {
     GovernorTitles(u8),
     Envoys(u16),
     PromoteArmy,
+    AmenitiesFromLakes,
     PopulationAllCities {
         amount: u16,
         inspiration: c6_core::CivicKind,
@@ -78,6 +79,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "colossus" => vec![Units(ids.trader, 1)],
             "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
             "terracotta_army" => vec![PromoteArmy],
+            "huey_teocalli" => vec![AmenitiesFromLakes],
             "great_library" => vec![EurekasThrough(Era::Classical)],
             "potala_palace" => vec![VictoryPoints(1)],
             "big_ben" => vec![GoldPercent(50)],
@@ -132,6 +134,12 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                     Not(Box::new(Feature(F::Floodplains))),
                 ]),
                 Y::whole(2, 1, 2, 0, 0, 0),
+            )],
+            "huey_teocalli" => vec![effect(
+                Plot,
+                YieldFlat,
+                Feature(F::Lake),
+                AddYields(Y::whole(1, 1, 0, 0, 0, 0)),
             )],
             "jebel_barkal" => vec![
                 effect(

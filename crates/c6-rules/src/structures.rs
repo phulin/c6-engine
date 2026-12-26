@@ -315,7 +315,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                 bridge:$key == "golden_gate_bridge",
                 canal:$key == "panama_canal",
                 requires_religion: matches!($key, "mahabodhi_temple" | "hagia_sophia" | "meenakshi_temple"),
-                requires_adjacent_land: sea_wonder($key),
+                requires_adjacent_land: sea_wonder($key)||$key=="huey_teocalli",
+                must_be_lake:$key=="huey_teocalli",
                 excludes_lakes: sea_wonder($key),
                 yields:$yields,coastal:$coast,river:$river,mountain:$mountain,
                 adjacent_district:(!$district.is_empty()).then(||district_id($district)),
@@ -550,6 +551,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     wonder!("halicarnassus_mausoleum", "Mausoleum at Halicarnassus", Civic("defensive_tactics"), 400, 0, 0, Yields::ZERO, false, false, false, "harbor", "", "", &[]);
 
     wonder!("jebel_barkal", "Jebel Barkal", Tech("iron_working"), 400, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
+    wonder!("huey_teocalli", "Huey Teocalli", Tech("military_tactics"), 710, 0, 0, Yields::ZERO, false, false, false, "", "", "", &[]);
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
@@ -596,6 +598,7 @@ fn terrain_mask(key: &str) -> u16 {
                 | (1 << (Terrain::Snow as u8))
                 | (1 << (Terrain::Tundra as u8))
         }
+        "huey_teocalli" => 1 << Terrain::Coast as u8,
         k if sea_wonder(k) => 1 << (Terrain::Coast as u8),
         "oxford_university" | "terracotta_army" => {
             (1 << (Terrain::Grassland as u8)) | (1 << (Terrain::Plains as u8))

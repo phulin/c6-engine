@@ -301,6 +301,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
             supply += rules.wonder(kind).amenities;
         }
     }
+    supply += i32::from(city.wonder_amenities);
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             let def = &rules.buildings[bi];
