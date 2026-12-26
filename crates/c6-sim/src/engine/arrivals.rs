@@ -1,0 +1,220 @@
+//! Resolve feature grants before movement proceeds to the next stop.
+use super::Simulator;
+use c6_core::{EntityId, PlotId, UnitId};
+
+impl Simulator {
+    fn on_arrival(&mut self, id: UnitId, plot: PlotId) {
+        let Some(unit) = self.state.units().get(id) else {
+            return;
+        };
+        let def = self.rules.unit(unit.kind);
+        let b = self.state.board();
+        let current = self.state.unit_grants(id).training;
+        let mut next = current;
+        let site = b.landmark(plot);
+        if let Some(grant) = site.and_then(|s| s.entry_training)
+            && grant.accepts(def)
+        {
+            next.insert(grant);
+        }
+        let teleport = site.is_some_and(|s| s.teleport);
+        let earns_xp = def.earns_experience();
+        for n in b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if let Some(grant) = b.landmark(n).and_then(|s| s.adjacent_training)
+                && grant.accepts(def)
+            {
+                next.insert(grant);
+            }
+        }
+        if next != current {
+            use c6_rules::training::Training::Lysefjord;
+            let mut w = self.state.world_mut(&mut self.deltas);
+            w.edit_unit_grants(id, |g| g.training = next);
+            if earns_xp && next.has(Lysefjord) && !current.has(Lysefjord) {
+                w.edit_unit(id, |u| u.xp = u.xp.max(u.xp_for_next_level()));
+            }
+        }
+        if teleport {
+            let mut w = self.state.world_mut(&mut self.deltas);
+            crate::movement::placement::teleport(&self.rules, &mut w, id, plot);
+        }
+    }
+    pub(super) fn initial_arrivals(&mut self) {
+        for i in 0..self.state.units().slot_count() {
+            let id = UnitId::from_index(i);
+            if let Some(u) = self.state.units().get(id) {
+                self.on_arrival(id, u.plot);
+            }
+        }
+    }
+    /// Complete the gameplay effects of each arrival before the next
+    /// movement step. Transfers emit a fresh spawn, so ignore entries
+    /// belonging to a previous owner or an already removed unit.
+    pub(super) fn resolve_arrivals(&mut self) {
+        while let Some((id, owner, plot)) = self.deltas.next_arrival() {
+            if self.state.units().get(id).is_some_and(|u| u.owner == owner) {
+                self.on_arrival(id, plot);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_core::{NaturalWonderKind, PlayerId};
+    use c6_rules::{Terrain, natural::SITES, stock_rules, training::Training};
+    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+
+    const A: PlayerId = PlayerId::new(0);
+    const B: PlayerId = PlayerId::new(1);
+    const START: PlotId = PlotId::new(22);
+    const ENTRY: PlotId = PlotId::new(23);
+    const EXIT: PlotId = PlotId::new(87);
+
+    fn fixture() -> Simulator {
+        let (rules, ids) = stock_rules();
+        let mut state = GameState::new(
+            7,
+            7,
+            100,
+            Board::new(12, 8, false, Terrain::Grassland),
+            rules.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for actor in [A, B] {
+            let mut p = Player::new(
+                actor,
+                format!("{actor:?}"),
+                PlayerKind::Major,
+                96,
+                rules.techs.len(),
+                rules.civics.len(),
+                rules.units.len(),
+                rules.resources.len(),
+                ids.chiefdom,
+            );
+            p.techs.insert(rules.ocean_tech.unwrap().index());
+            w.add_player(p);
+        }
+        // A single legal Bermuda exit, adjacent to Lysefjord.
+        w.set_terrain(START, Terrain::Coast, false);
+        w.set_terrain(ENTRY, Terrain::Ocean, false);
+        w.set_terrain(EXIT, Terrain::Ocean, false);
+        let bermuda = SITES.iter().position(|(_, site)| site.teleport).unwrap();
+        let fjord = SITES
+            .iter()
+            .position(|(_, site)| site.adjacent_training == Some(Training::Lysefjord))
+            .unwrap();
+        w.set_natural_wonder(ENTRY, NaturalWonderKind::new(bermuda as u16));
+        w.set_natural_wonder(PlotId::new(88), NaturalWonderKind::new(fjord as u16));
+        Simulator::from_snapshot(state)
+    }
+
+    fn spawn(sim: &mut Simulator, p: PlotId) -> UnitId {
+        crate::world::spawn_unit(
+            &sim.rules,
+            &mut sim.state.world_mut(&mut sim.deltas),
+            A,
+            sim.stock_ids.galley,
+            p,
+            None,
+        )
+    }
+
+    #[test]
+    fn sight_publication_cannot_trigger_or_consume_arrivals() {
+        let mut sim = fixture();
+        let id = spawn(&mut sim, START);
+        sim.state.world_mut(&mut sim.deltas).move_unit(id, ENTRY);
+        let calls = sim.state.rng().gameplay.call_count();
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.publish_sight();
+        sim.publish_sight();
+        assert!(sim.deltas.pending_sight().is_empty());
+        assert_eq!(sim.state.units().get(id).unwrap().plot, ENTRY);
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls);
+        assert!(
+            !sim.state
+                .unit_grants(id)
+                .training
+                .has(Training::MysteriousCurrents)
+        );
+
+        sim.resolve_arrivals();
+        let ship = sim.state.units().get(id).unwrap();
+        assert_eq!(ship.plot, EXIT);
+        assert_eq!(ship.xp, ship.xp_for_next_level());
+        let training = sim.state.unit_grants(id).training;
+        assert!(training.has(Training::MysteriousCurrents));
+        assert!(training.has(Training::Lysefjord));
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
+        let n = sim.deltas.entries().len();
+        sim.resolve_arrivals();
+        assert_eq!(sim.deltas.entries().len(), n);
+        assert!(!sim.deltas.pending_sight().is_empty());
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.publish_sight();
+        sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
+    }
+
+    #[test]
+    fn transfers_ignore_previous_owner_waypoints_and_reapply_spawn_effects() {
+        let mut sim = fixture();
+        let id = spawn(&mut sim, EXIT);
+        let removed = spawn(&mut sim, ENTRY);
+        let calls = sim.state.rng().gameplay.call_count();
+        {
+            let mut w = sim.state.world_mut(&mut sim.deltas);
+            w.remove_unit(removed);
+            w.move_unit(id, START);
+            w.transfer_unit(id, B);
+        }
+        sim.resolve_arrivals();
+        assert_eq!(sim.state.units().get(id).unwrap().xp, 0);
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls);
+        sim.deltas.clear();
+        sim.state.world_mut(&mut sim.deltas).move_unit(id, EXIT);
+        sim.resolve_arrivals();
+        assert!(sim.state.units().get(id).unwrap().can_promote());
+        {
+            let mut w = sim.state.world_mut(&mut sim.deltas);
+            w.edit_unit(id, |u| u.xp = 0);
+            w.transfer_unit(id, A);
+        }
+        sim.resolve_arrivals();
+        assert!(sim.state.units().get(id).unwrap().can_promote());
+        assert!(sim.state.unit_grants(id).training.has(Training::Lysefjord));
+    }
+
+    #[test]
+    fn consumed_bermuda_spawn_never_retries_when_a_new_exit_appears() {
+        let mut sim = fixture();
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .set_terrain(EXIT, Terrain::Coast, false);
+        let id = spawn(&mut sim, ENTRY);
+        sim.resolve_arrivals();
+        let calls = sim.state.rng().gameplay.call_count();
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .set_terrain(EXIT, Terrain::Ocean, false);
+        // No sight publication took place between the two checks.
+        sim.resolve_arrivals();
+        assert_eq!(sim.state.units().get(id).unwrap().plot, ENTRY);
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls);
+        assert!(
+            sim.state
+                .unit_grants(id)
+                .training
+                .has(Training::MysteriousCurrents)
+        );
+    }
+}

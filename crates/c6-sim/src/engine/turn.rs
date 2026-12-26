@@ -12,7 +12,8 @@ impl Simulator {
     /// Initial visibility publication and first player's activation.
     pub(super) fn initialize_match(&mut self) {
         self.deltas.clear();
-        self.initial_training();
+        self.initial_arrivals();
+        self.resolve_arrivals();
         {
             let mut world = self.state.world_mut(&mut self.deltas);
             visibility::refresh_all(&self.rules, &mut world, &mut self.runtime);
@@ -94,7 +95,8 @@ impl Simulator {
             economy::reconcile_luxury_amenities(&self.rules, &mut world);
         }
 
-        // 4. Sync spatial index again if defeats removed units.
+        // 4. Resolve arrival effects and sync new moves and removals.
+        self.resolve_arrivals();
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
         self.publish_sight();
@@ -125,7 +127,6 @@ impl Simulator {
     }
 
     pub(super) fn publish_sight(&mut self) {
-        self.arrival_training();
         // 5. Refresh visibility only for players touched by deltas.
         let (dirty_vis, memory) =
             self.runtime
@@ -800,6 +801,7 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
             );
+            self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
         }

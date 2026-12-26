@@ -750,6 +750,7 @@ impl Simulator {
                 )
             })
         {
+            self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);

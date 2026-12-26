@@ -1,11 +1,11 @@
 //! Simulation host and public engine interface.
 
+mod arrivals;
 mod commands;
 mod dispatch;
 mod orders;
 #[cfg(test)]
 mod tests;
-mod training;
 mod turn;
 mod validation;
 

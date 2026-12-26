@@ -180,6 +180,7 @@ impl Simulator {
                     &self.runtime,
                     step,
                 );
+                self.resolve_arrivals();
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 // Reveal every crossed footprint, including transit-only
                 // friendly stacks. Never strand a formation on a stack.

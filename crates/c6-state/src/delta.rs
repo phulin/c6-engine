@@ -197,6 +197,7 @@ pub struct DeltaLog {
     entries: Vec<Delta>,
     spatial_cursor: usize,
     sight_cursor: usize,
+    arrival_cursor: usize,
     dirty: DirtyMask,
 }
 
@@ -317,6 +318,28 @@ impl DeltaLog {
         &self.entries[start..]
     }
 
+    /// Consume one spawn, ownership transfer or move in command order.
+    /// Advance before returning so the caller may append new arrivals
+    /// (such as a teleport) while handling this one. Independent of sight
+    /// publication and spatial-index synchronization.
+    #[inline]
+    pub fn next_arrival(&mut self) -> Option<(UnitId, PlayerId, PlotId)> {
+        while let Some(&delta) = self.entries.get(self.arrival_cursor) {
+            self.arrival_cursor += 1;
+            match delta {
+                Delta::UnitSpawned { id, owner, plot }
+                | Delta::UnitMoved {
+                    id,
+                    owner,
+                    to: plot,
+                    ..
+                } => return Some((id, owner, plot)),
+                _ => {}
+            }
+        }
+        None
+    }
+
     #[inline]
     pub fn pending_sight(&self) -> &[Delta] {
         &self.entries[self.sight_cursor..]
@@ -344,6 +367,7 @@ impl DeltaLog {
         self.entries.clear();
         self.spatial_cursor = 0;
         self.sight_cursor = 0;
+        self.arrival_cursor = 0;
         self.dirty.clear();
     }
 }
