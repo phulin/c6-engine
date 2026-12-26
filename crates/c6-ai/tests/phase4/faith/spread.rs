@@ -229,3 +229,42 @@ fn passive_majority_change_never_counts_as_a_foreign_conversion_for_war_or_promi
         assert_eq!(w.state().diplomacy().get(B, A).history.converted_on, None);
     });
 }
+
+#[test]
+fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
+    let pantheon = stock_rules().1.belief_fertility_rites;
+    for ((speed, price), local) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([1200, 1600, 2500, 3700, 7500])
+        .zip([2048, 1528, 1024, 682, 341])
+    {
+        let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            let home = found(w, A, 2);
+            let other = found(w, B, 8);
+            let faith = religion(w, B, other, None);
+            route(w, other, home);
+            spread(w, B);
+            assert_eq!(pressure(w, home, faith), local + 256);
+            w.player_mut(A).unwrap().set_faith(price - 1);
+        });
+        let cmd = Command::Religion(ReligionOrder::FoundPantheon { belief: pantheon });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.pantheon_cost(), price);
+        assert!(view.available_pantheons().is_empty());
+        assert!(sim.validate(A, &cmd).is_err());
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .set_faith(price);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .available_pantheons()
+                .contains(&pantheon)
+        );
+        sim.execute(A, cmd).unwrap();
+        assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
+    }
+}

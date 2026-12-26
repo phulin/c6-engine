@@ -865,10 +865,13 @@ impl<'a> PlayerView<'a> {
         })
     }
 
+    /// Minimum Faith in hundredths for founding a pantheon on this game speed.
+    pub fn pantheon_cost(&self) -> i64 {
+        progression::religion::pantheon_cost(self.state)
+    }
+
     pub fn available_pantheons(&self) -> Vec<BeliefId> {
-        if self.player.pantheon.is_some()
-            || self.player.faith < progression::religion::PANTHEON_FAITH_COST
-        {
+        if self.player.pantheon.is_some() || self.player.faith < self.pantheon_cost() {
             return Vec::new();
         }
         self.rules

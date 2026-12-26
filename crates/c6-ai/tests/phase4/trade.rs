@@ -588,3 +588,19 @@ fn pillaged_rail_guides_pathfinding_but_does_not_add_transport_income() {
         assert_eq!(income(&sim, origin).gold, if pillaged { 300 } else { 600 });
     }
 }
+
+#[test]
+fn speed_adjusts_route_base_and_era_extension_before_rounding_to_complete_circuits() {
+    for (speed, remaining) in c6_rules::GameSpeed::ALL
+        .into_iter()
+        .zip([19, 19, 39, 49, 99])
+    {
+        let (mut sim, (_, dest, trader)) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            w.set_world_era(c6_rules::Era::Medieval);
+            setup(w, 7)
+        });
+        send(&mut sim, trader, dest);
+        let route = sim.state().trade_routes().iter().next().unwrap().1;
+        assert_eq!(route.turns_remaining, remaining, "{speed:?}");
+    }
+}

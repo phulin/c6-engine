@@ -1,4 +1,4 @@
-//! Religion & Pantheons: Pantheon founding (25 Faith), Great Prophet religion
+//! Religion & Pantheons: Pantheon founding, Great Prophet religion
 //! founding, Missionary/Apostle spreading, passive pressure (radius 10), and
 //! Religious Victory evaluation.
 
@@ -23,7 +23,10 @@ use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
 
-pub const PANTHEON_FAITH_COST: i64 = 2500; // 25 Faith
+/// XP2 rounds the minimum to whole Faith before comparing or spending.
+pub fn pantheon_cost(state: &GameState) -> i64 {
+    i64::from(state.game_speed().adjust(25)) * 100
+}
 pub const PASSIVE_PRESSURE_RADIUS: u32 = 10;
 
 pub fn can_found_pantheon(
@@ -36,8 +39,8 @@ pub fn can_found_pantheon(
     if p.pantheon.is_some() {
         return Err("pantheon already founded");
     }
-    if p.faith < PANTHEON_FAITH_COST {
-        return Err("need at least 25 faith for a pantheon");
+    if p.faith < pantheon_cost(state) {
+        return Err("insufficient faith for a pantheon");
     }
     let def = rules.beliefs.get(belief.index()).ok_or("unknown belief")?;
     if def.kind != BeliefKind::Pantheon {
@@ -59,8 +62,9 @@ pub(crate) fn found_pantheon(
     actor: PlayerId,
     belief: BeliefId,
 ) {
+    let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
-        p.set_faith(p.faith.saturating_sub(PANTHEON_FAITH_COST));
+        p.set_faith(p.faith.saturating_sub(cost));
     }
     world.claim_pantheon(actor, belief);
     if let Some(b) = &rules.boosts {

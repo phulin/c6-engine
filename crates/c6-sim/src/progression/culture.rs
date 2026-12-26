@@ -297,13 +297,20 @@ fn rivals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = &Player> {
     })
 }
 
+// XP2 uses the same thresholds on every speed. Domestic citizens use
+// lifetime culture in hundredths. Visitors use whole tourism per starting
+// major, even after one of the other civilizations has been eliminated.
+fn visitors_for_tourism(s: &GameState, tourism: i64) -> i64 {
+    tourism / 200 / i64::from(s.starting_majors().max(1))
+}
+
 fn demand(s: &GameState, destination: &Player, source: PlayerId) -> i64 {
     let tourism = destination
         .cumulative_tourism
         .get(source.index())
         .copied()
         .unwrap_or_default();
-    tourism / 200 / i64::from(s.starting_majors().max(1))
+    visitors_for_tourism(s, tourism)
 }
 
 fn citizens(p: &Player) -> i64 {
@@ -436,7 +443,7 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
     if gain == 0 && whole == 0 && prev.visitors == 0 {
         return;
     }
-    let desired = whole / 200 / i64::from(s.starting_majors().max(1));
+    let desired = visitors_for_tourism(s, whole);
     let visitors = allocated(s, other, actor, desired);
     if (gain != 0 || visitors != prev.visitors)
         && let Some(mut p) = world.player_mut(actor)

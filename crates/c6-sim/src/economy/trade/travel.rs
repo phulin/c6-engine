@@ -5,13 +5,16 @@ use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
 use c6_rules::{CompiledRules, Era, Terrain};
 use c6_state::{StandingOrder, TradeRoute, WorldMut};
 
-fn minimum(era: Era) -> u32 {
-    match era {
-        Era::Ancient | Era::Classical => 20,
-        Era::Medieval | Era::Renaissance => 30,
-        Era::Industrial | Era::Modern | Era::Atomic => 40,
-        Era::Information | Era::Future => 50,
-    }
+fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
+    // XP2 adjusts the base and the era extension separately. On Quick,
+    // combining before rounding would add a turn in Medieval.
+    let extension = match era {
+        Era::Ancient | Era::Classical => 0,
+        Era::Medieval | Era::Renaissance => 10,
+        Era::Industrial | Era::Modern | Era::Atomic => 20,
+        Era::Information | Era::Future => 30,
+    };
+    (speed.adjust(20) + speed.adjust(extension)).max(1) as u32
 }
 
 pub(crate) fn connect_capital(
@@ -159,7 +162,7 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     let trader = r.trader_unit;
     let terrain = state.board().terrain(to);
     let actor = r.owner;
-    let earliest = minimum(state.world_era()) + 1;
+    let earliest = minimum(state.game_speed(), state.world_era()) + 1;
     let remaining = step.max(earliest).div_ceil(cycle) * cycle - step;
     world.move_unit(trader, to);
     world.edit_unit(trader, |u| {

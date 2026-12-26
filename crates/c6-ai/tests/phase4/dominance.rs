@@ -231,3 +231,27 @@ fn religious_tourism_checks_the_destination_majority_and_enlightenment_separatel
         .complete_wonder(cristo, city, plot(3));
     assert_eq!(gained(&mut s), 4 + 2);
 }
+
+#[test]
+fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
+    for speed in c6_rules::GameSpeed::ALL {
+        let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
+            w.set_met(A, B);
+            w.player_mut(B).unwrap().set_lifetime_culture(19_999);
+            w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 399;
+        });
+        let mut s = sim.snapshot();
+        settle(&mut s, A);
+        assert_eq!(visiting_tourists(&s, A), 0);
+        assert_eq!(domestic_tourists(&s, B), 1);
+        assert!(evaluate_culture_victory(&s).is_none());
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .cumulative_tourism_mut()[B.index()] += 1;
+        settle(&mut s, A);
+        assert_eq!(visiting_tourists(&s, A), 1);
+        assert_eq!(domestic_tourists(&s, B), 0);
+        assert_eq!(evaluate_culture_victory(&s).unwrap().winner, A);
+    }
+}

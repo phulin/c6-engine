@@ -27,7 +27,9 @@ fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityI
     let project = city
         .district_activity(rules)
         .map_or(0, |a| i32::from(a.religious_pressure_percent));
-    base * 256 * (100 + player + local + project) / 100
+    // Only local pressure scales with speed. Trade pressure is added separately.
+    s.game_speed()
+        .inverse_q8(base * 256 * (100 + player + local + project) / 100)
 }
 
 fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> bool {
