@@ -115,6 +115,11 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn wraps_x(&self) -> bool {
+        self.state.board().geometry().wrap_x()
+    }
+
+    #[inline]
     pub fn map_height(&self) -> u16 {
         self.state.board().geometry().height()
     }
@@ -605,6 +610,13 @@ impl<'a> PlayerView<'a> {
 
     pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
         self.iter_legal_attacks(unit).collect()
+    }
+
+    /// Current maximum weapon reach, including range modifiers.
+    pub fn attack_range(&self, unit: UnitId, mode: AttackMode) -> Option<u32> {
+        let u = self.state.units().get(unit)?;
+        (u.owner == self.actor && self.rules.unit(u.kind).supports_attack_mode(mode))
+            .then(|| combat::attack_range(self.rules, self.state, u, mode))
     }
 
     pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {

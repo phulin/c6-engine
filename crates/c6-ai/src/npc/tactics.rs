@@ -34,13 +34,72 @@ impl Activation {
     }
 }
 
+/// Only cache geometric exclusions. Recheck every in-range attack so HP,
+/// sight, flanking, support and promotion changes always use the live view.
+#[derive(Debug, Default)]
+pub(super) struct Targets {
+    shape: (u16, u16, bool),
+    plots: Vec<PlotId>,
+    nearest: Vec<u32>,
+}
+
+impl Targets {
+    fn refresh(&mut self, v: &PlayerView<'_>) {
+        let shape = (v.map_width(), v.map_height(), v.wraps_x());
+        let mut changed = self.shape != shape;
+        self.shape = shape;
+        let mut count = 0;
+        // Religious enemies can be targets even during peace.
+        for p in v.iter_visible_foreign_units().map(|u| u.plot).chain(
+            v.iter_visible_foreign_cities()
+                .filter(|c| v.is_at_war(c.owner))
+                .map(|c| c.plot),
+        ) {
+            if let Some(old) = self.plots.get_mut(count) {
+                changed |= *old != p;
+                *old = p;
+            } else {
+                self.plots.push(p);
+                changed = true;
+            }
+            count += 1;
+        }
+        if changed || count != self.plots.len() {
+            self.plots.truncate(count);
+            self.nearest.clear();
+            self.nearest.resize(v.plot_count(), u32::MAX);
+        }
+    }
+
+    fn in_range(&mut self, v: &PlayerView<'_>, u: &Unit) -> bool {
+        if self.plots.is_empty() || u.attacks_remaining == 0 {
+            return false;
+        }
+        let distance = &mut self.nearest[u.plot.index()];
+        if *distance == u32::MAX {
+            *distance = self
+                .plots
+                .iter()
+                .map(|&p| v.distance(u.plot, p))
+                .min()
+                .unwrap_or(u32::MAX);
+        }
+        *distance <= 1
+            || [AttackMode::Ranged, AttackMode::Bombard]
+                .into_iter()
+                .any(|mode| v.attack_range(u.id, mode).is_some_and(|r| r >= *distance))
+    }
+}
+
 impl NpcAiState {
     pub(super) fn tactics(
         &mut self,
         v: &PlayerView<'_>,
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
+        targets: &mut Targets,
     ) -> Command {
+        targets.refresh(v);
         let mut best = None;
         let mut priority = i32::MIN;
         for (id, u) in v.owned_units() {
@@ -76,6 +135,9 @@ impl NpcAiState {
             {
                 self.activation.done.push(id);
                 return Command::Pillage { unit: id };
+            }
+            if !targets.in_range(v, u) {
+                continue;
             }
             for attack in v.iter_legal_attacks(id) {
                 let f = attack.forecast;

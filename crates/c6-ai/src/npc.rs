@@ -47,6 +47,7 @@ pub struct NpcAiState {
 pub struct NpcDriver {
     state: NpcAiState,
     spatial: c6_sim::movement::SpatialScratch,
+    targets: tactics::Targets,
 }
 
 impl Clone for NpcDriver {
@@ -63,7 +64,7 @@ impl NpcDriver {
     pub fn from_state(state: NpcAiState) -> Self {
         Self {
             state,
-            spatial: Default::default(),
+            ..Default::default()
         }
     }
 
@@ -124,7 +125,8 @@ impl NpcDriver {
             }
         }
 
-        self.state.tactics(view, rng, &mut self.spatial)
+        self.state
+            .tactics(view, rng, &mut self.spatial, &mut self.targets)
     }
 }
 

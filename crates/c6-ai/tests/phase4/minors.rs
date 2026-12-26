@@ -471,3 +471,33 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
     c6_sim::diplomacy::apply_make_peace(&mut w, A, C);
     assert!(!w.state().cities().get(city).unwrap().occupied);
 }
+
+#[test]
+fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
+    let ids = stock_rules().1;
+    let mut ai = c6_ai::NpcDriver::new();
+    let (sim, guard) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        w.place_camp(plot(11), 1);
+        let guard = spawn(w, C, ids.archer, 11);
+        w.edit_unit(guard, |u| u.standing_order = StandingOrder::Fortify);
+        spawn(w, C, ids.warrior, 15);
+        guard
+    });
+    let _ = npc_order(&sim, &mut ai);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    spawn(&mut state.world_mut(&mut log), A, ids.warrior, 9);
+    let mut rt = SimRuntime::rebuild(&state);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut state.world_mut(&mut log), &mut rt);
+    let sim = Simulator::from_snapshot(state);
+    let mut fresh = c6_ai::NpcDriver::from_state(ai.state().clone());
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(cmd, npc_order(&sim, &mut fresh));
+    assert!(
+        matches!(cmd,Command::Attack{attacker,plot:target,..} if attacker==guard && target==plot(9)),
+        "{cmd:?}"
+    );
+}
