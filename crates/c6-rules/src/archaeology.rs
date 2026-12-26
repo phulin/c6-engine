@@ -28,6 +28,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             sea_resource,
             reveal_civic: Some(reveal),
             reveal_tech: None,
+            amenities: 0,
             co2_per_resource: 0,
             extraction: 0,
             harvest: None,

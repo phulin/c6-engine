@@ -11,6 +11,13 @@ pub enum Legacy {
     ArtifactTourism,
     SpaceProduction,
     FreePersonPoints,
+    Journalism,
+    DomesticDistrictGold,
+    StrategicTradeGold,
+    TradeTourism,
+    AdditionalTradeTourism,
+    IndustrialTourism,
+    CampusTourism,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +33,8 @@ pub enum Site {
     Near(Surrounding),
     SpaceProject,
     Artifacts,
+    VisibleLuxury,
+    Frontier,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +47,8 @@ pub enum Technology {
 pub enum Building {
     Library,
     University,
+    Market,
+    Bank,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +65,23 @@ pub enum Effect {
     ArtifactScience(i32),
     Production(i32),
     RevealOil,
+    Annex,
+    CopyResource,
+    Gold(i32),
+    GovernorTitle,
+    Envoys(u16),
+    Trader,
+    TradeCapacity,
+    IncomingGold,
+    BankSlots,
+    GrantLuxury(Luxury, u8),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Luxury {
+    Toys,
+    Cosmetics,
+    Jeans,
+    Perfume,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,8 +97,33 @@ impl super::Individual {
         use Legacy::*;
         use Site::*;
         use Surrounding::*;
+        let hub = District(D::CommercialHub);
         let campus = District(D::Campus);
         let (site, effects): (Site, &'static [Effect]) = match self.key {
+            "colaeus" => (VisibleLuxury, &[CopyResource, Faith(100)]),
+            "marcus_licinius_crassus" => (Frontier, &[Annex, Gold(60)]),
+            "zhang_qian" => (hub, &[IncomingGold, TradeCapacity]),
+            "marco_polo" => (hub, &[IncomingGold, Trader, TradeCapacity]),
+            "piero_de_bardi" => (hub, &[Gold(200), Envoys(1)]),
+            "irene_of_athens" => (hub, &[GovernorTitle]),
+            "giovanni_de_medici" => (
+                hub,
+                &[Grant(Building::Market), Grant(Building::Bank), BankSlots],
+            ),
+            "jakob_fugger" => (hub, &[Gold(200), Envoys(2)]),
+            "raja_todar_mal" => (hub, &[Envoys(1), Retire(DomesticDistrictGold)]),
+            "adam_smith" => (hub, &[GovernorTitle, Gold(500)]),
+            "john_spilsbury" => (hub, &[GrantLuxury(Luxury::Toys, 1)]),
+            "john_jacob_astor" => (hub, &[Gold(500), Envoys(2)]),
+            "mary_katherine_goddard" => (hub, &[Retire(Journalism)]),
+            "john_rockefeller" => (hub, &[Retire(StrategicTradeGold)]),
+            "sarah_breedlove" => (hub, &[Retire(TradeTourism)]),
+            "helena_rubinstein" => (hub, &[GrantLuxury(Luxury::Cosmetics, 2)]),
+            "melitta_bentz" => (hub, &[Retire(AdditionalTradeTourism), TradeCapacity]),
+            "levi_strauss" => (hub, &[GrantLuxury(Luxury::Jeans, 2)]),
+            "estee_lauder" => (hub, &[GrantLuxury(Luxury::Perfume, 2)]),
+            "masaru_ibuka" => (District(D::IndustrialZone), &[Retire(IndustrialTourism)]),
+            "jamsetji_tata" => (campus, &[Retire(CampusTourism)]),
             "aryabhata" => (campus, &[Eurekas(Classical, Medieval, 3)]),
             "euclid" => (
                 campus,
@@ -148,7 +201,64 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         predicate,
         op,
     };
+    let gold = |amount| c6_core::Yields {
+        gold: amount,
+        ..c6_core::Yields::ZERO
+    };
+    for d in &mut r.districts {
+        let legacy = match d.role {
+            D::Campus => CampusTourism,
+            D::IndustrialZone => IndustrialTourism,
+            _ => continue,
+        };
+        d.modifiers
+            .push(add(City, TourismFlat, Retired(legacy), Add(10)));
+    }
+    for channel in [TradeReceived, TradeToOrigin] {
+        for level in 1..=2 {
+            r.global_modifiers.push(add(
+                City,
+                channel,
+                All(vec![InternationalRoute, IncomingTradeBonus(level)]),
+                AddYields(gold(200)),
+            ));
+        }
+    }
     r.global_modifiers.extend([
+        add(Player, DiplomaticVisibility, Retired(Journalism), Add(1)),
+        add(
+            Player,
+            TradeTourismPercent,
+            Retired(TradeTourism),
+            AddPercent(25),
+        ),
+        add(
+            Player,
+            TradeTourismPercent,
+            Retired(AdditionalTradeTourism),
+            AddPercent(25),
+        ),
+        add(
+            City,
+            TradeSent,
+            All(vec![
+                Retired(DomesticDistrictGold),
+                Not(Box::new(InternationalRoute)),
+            ]),
+            PerSpecialtyDistrict(gold(50)),
+        ),
+        add(
+            City,
+            TradeSent,
+            Retired(StrategicTradeGold),
+            PerDestinationResource(crate::ResourceClass::Strategic, gold(200)),
+        ),
+        add(
+            Player,
+            FreeResource,
+            Retired(StrategicTradeGold),
+            ResourceGrant(ids.oil, 3),
+        ),
         add(
             City,
             SpaceProductionPercent,

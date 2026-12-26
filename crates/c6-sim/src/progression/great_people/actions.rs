@@ -4,7 +4,7 @@ use crate::{GameEvent, SimRuntime, economy, progression};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
     DistrictRole, Era, Feature, Terrain, WorkKind,
-    great_people::actions::{Action, Building, Effect, Site, Surrounding, Technology},
+    great_people::actions::{Action, Building, Effect, Luxury, Site, Surrounding, Technology},
 };
 use c6_state::ProductionItem;
 
@@ -55,6 +55,25 @@ pub fn prepare(
     let mut count = 0;
     match action.site {
         Site::Any => (),
+        Site::Frontier => {
+            if b.owner(plot).is_some()
+                || !b
+                    .geometry()
+                    .in_radius(plot, 1)
+                    .any(|(p, _)| b.owner(p) == Some(actor))
+            {
+                return None;
+            }
+        }
+        Site::VisibleLuxury => {
+            let resource = r.resource(b.resource(plot)?);
+            if (b.district(plot).is_some() && b.owner(plot) != Some(actor))
+                || resource.class != c6_rules::ResourceClass::Luxury
+                || !s.players().get(actor)?.sees_resource(resource)
+            {
+                return None;
+            }
+        }
         Site::Near(kind) => {
             count = b
                 .geometry()
@@ -172,6 +191,16 @@ impl Activation {
         use Effect::*;
         for &effect in self.action.effects {
             let p = w.state().players().get(actor).unwrap();
+            let plot = w.state().units().get(self.unit).unwrap().plot;
+            let city = || self.district.unwrap().1;
+            let replacement = |base| {
+                p.unique_buildings
+                    .iter_ones()
+                    .find_map(|i| {
+                        (r.buildings[i].replaces == Some(base)).then_some(r.buildings[i].kind)
+                    })
+                    .unwrap_or(base)
+            };
             match effect {
                 Eurekas(..) | AllEurekas(_) => {
                     let (lo, hi, n) = match effect {
@@ -222,18 +251,62 @@ impl Activation {
                     let base = match building {
                         Building::Library => ids.library,
                         Building::University => ids.university,
+                        Building::Market => ids.market,
+                        Building::Bank => ids.bank,
                     };
-                    let k = p
-                        .unique_buildings
-                        .iter_ones()
-                        .find_map(|i| {
-                            (r.buildings[i].replaces == Some(base)).then_some(r.buildings[i].kind)
-                        })
-                        .unwrap_or(base);
-                    let city = self.district.unwrap().1;
+                    let k = replacement(base);
+                    let city = city();
                     if !w.state().cities().get(city).unwrap().has_building(k) {
                         economy::complete_item(r, w, rt, city, ProductionItem::Building(k));
                     }
+                }
+                Annex => {
+                    let s = w.state();
+                    let closest = p.cities.iter().copied().min_by_key(|&id| {
+                        s.board()
+                            .geometry()
+                            .distance(plot, s.cities().get(id).unwrap().plot)
+                    });
+                    if let Some(id) = closest {
+                        w.claim_plot_for_city(id, plot);
+                        crate::world::activate_annexed_plot(r, w, plot);
+                    }
+                }
+                Gold(n) => w.player_mut(actor).unwrap().gold += i64::from(n) * 100,
+                GovernorTitle => {
+                    let mut p = w.player_mut(actor).unwrap();
+                    p.governor_titles = p.governor_titles.saturating_add(1);
+                }
+                Envoys(n) => {
+                    let mut p = w.player_mut(actor).unwrap();
+                    p.envoys_available = p.envoys_available.saturating_add(n);
+                }
+                TradeCapacity => {
+                    let mut p = w.player_mut(actor).unwrap();
+                    p.trade_capacity = p.trade_capacity.saturating_add(1);
+                }
+                IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
+                Trader => economy::construction::grant_unit(r, w, Some(rt), city(), ids.trader),
+                BankSlots => {
+                    let bank = replacement(ids.bank);
+                    w.edit_city(city(), |c| c.medici_bank = Some(bank));
+                }
+                GrantLuxury(..) | CopyResource => {
+                    let (k, n) = match effect {
+                        GrantLuxury(k, n) => (
+                            match k {
+                                Luxury::Perfume => ids.perfume,
+                                Luxury::Cosmetics => ids.cosmetics,
+                                Luxury::Jeans => ids.jeans,
+                                Luxury::Toys => ids.toys,
+                            },
+                            n,
+                        ),
+                        CopyResource => (w.state().board().resource(plot).unwrap(), 1),
+                        _ => unreachable!(),
+                    };
+                    w.player_mut(actor).unwrap().free_luxuries.push((k, n));
+                    economy::allocate_luxuries(r, w, actor);
                 }
                 Retire(legacy) => {
                     w.player_mut(actor)

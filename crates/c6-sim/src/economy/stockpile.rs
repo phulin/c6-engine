@@ -192,6 +192,17 @@ pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Pl
     let actor = player.id;
     let b = state.board();
     let mut gains = [0i32; 64];
+    for m in modifiers::matching_modifiers(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::FreeResource,
+        &EvalContext::for_player(actor),
+    ) {
+        if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
+            gains[res.index()] += n;
+        }
+    }
     for &cid in &player.cities {
         let Some(c) = state.cities().get(cid) else {
             continue;

@@ -122,6 +122,10 @@ pub(super) fn predicate_matches(
             .is_some_and(|(target, p)| {
                 target != ctx.player && p.tourism.dominant_over.contains(target.index())
             }),
+        Predicate::IncomingTradeBonus(level) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| c.incoming_trade_bonuses >= *level),
         Predicate::InternationalRoute => ctx
             .plot
             .and_then(|p| state.board().owner(p))

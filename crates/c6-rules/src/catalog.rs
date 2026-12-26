@@ -142,6 +142,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         oil,
         uranium,
         aluminum,
+        jeans,
+        toys,
+        cosmetics,
+        perfume,
     } = tiles::install(&mut r);
     crate::structures::install(&mut r);
     let city_center = r
@@ -239,6 +243,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         .kind;
     let shrine = r.buildings.iter().find(|d| d.key == "shrine").unwrap().kind;
     let temple = r.buildings.iter().find(|d| d.key == "temple").unwrap().kind;
+    let bank = r.buildings.iter().find(|d| d.key == "bank").unwrap().kind;
     let market = r.buildings.iter().find(|d| d.key == "market").unwrap().kind;
     let lighthouse = r
         .buildings
@@ -702,6 +707,7 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         shrine,
         temple,
         market,
+        bank,
         lighthouse,
         barracks,
         amphitheater,
@@ -734,6 +740,10 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         oil,
         uranium,
         aluminum,
+        jeans,
+        toys,
+        cosmetics,
+        perfume,
         wine,
         silk,
         diamonds,

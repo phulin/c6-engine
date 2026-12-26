@@ -252,6 +252,7 @@ pub struct Player {
     #[serde(default)]
     pub tourism: TourismProgress,
     pub gp_bonuses: BitMask64,
+    pub free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
     pub revealed_resources: BitMask64,
     /// Great Person points accrued per class (hundredths).
     #[serde(deserialize_with = "crate::works::points")]
@@ -357,6 +358,7 @@ impl Player {
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
             gp_bonuses: BitMask64::EMPTY,
+            free_luxuries: Vec::new(),
             revealed_resources: BitMask64::EMPTY,
             gp_points: [0; GreatPersonClass::COUNT],
             gp_earned: [0; GreatPersonClass::COUNT],
@@ -503,6 +505,8 @@ pub struct City {
     #[serde(default)]
     pub weariness_amenities: u16,
     pub luxury_amenities: i16,
+    pub incoming_trade_bonuses: u8,
+    pub medici_bank: Option<BuildingKind>,
     /// Players that have established trading posts here.
     #[serde(default)]
     pub trading_posts: BitMask64,

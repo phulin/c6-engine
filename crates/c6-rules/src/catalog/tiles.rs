@@ -26,6 +26,10 @@ pub(super) struct TileIds {
     pub oil: ResourceKind,
     pub uranium: ResourceKind,
     pub aluminum: ResourceKind,
+    pub jeans: ResourceKind,
+    pub toys: ResourceKind,
+    pub cosmetics: ResourceKind,
+    pub perfume: ResourceKind,
 }
 pub(super) fn install(r: &mut Ruleset) -> TileIds {
     let tech = |key: &str| {
@@ -322,6 +326,13 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             name: name.into(),
             class,
             reveal_tech: reveal,
+            amenities: if key == "perfume" {
+                6
+            } else if class == ResourceClass::Luxury {
+                4
+            } else {
+                0
+            },
             reveal_civic: None,
             improvement: imp,
             yields,
@@ -443,6 +454,38 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         Yields::whole(0, 0, 0, 1, 0, 0),
     );
 
+    let jeans = add_res(
+        "jeans",
+        "Jeans",
+        ResourceClass::Luxury,
+        None,
+        ImprovementKind::NONE,
+        Yields::ZERO,
+    );
+    let toys = add_res(
+        "toys",
+        "Toys",
+        ResourceClass::Luxury,
+        None,
+        ImprovementKind::NONE,
+        Yields::ZERO,
+    );
+    let cosmetics = add_res(
+        "cosmetics",
+        "Cosmetics",
+        ResourceClass::Luxury,
+        None,
+        ImprovementKind::NONE,
+        Yields::ZERO,
+    );
+    let perfume = add_res(
+        "perfume",
+        "Perfume",
+        ResourceClass::Luxury,
+        None,
+        ImprovementKind::NONE,
+        Yields::ZERO,
+    );
     TileIds {
         farm,
         mine,
@@ -470,5 +513,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         oil,
         uranium,
         aluminum,
+        jeans,
+        toys,
+        cosmetics,
+        perfume,
     }
 }

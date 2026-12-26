@@ -191,7 +191,7 @@ fn pick_border_expansion_plot(
     best.map(|(_, p)| p)
 }
 
-/// Reconcile luxury amenities for a player: each unique improved luxury gives +1 amenity to up to 4 cities.
+/// Reconcile luxury amenities for a player: each unique luxury covers the number of cities in its definition.
 pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     let player_ids: Vec<PlayerId> = world
         .state()
@@ -202,40 +202,75 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
         .collect();
 
     for pid in player_ids {
-        let mut unique_lux = c6_core::BitMask64::EMPTY;
-        let cities: Vec<CityId> = world
-            .state()
-            .players()
-            .get(pid)
-            .map(|p| p.cities.clone())
-            .unwrap_or_default();
-        if cities.is_empty() {
-            continue;
+        allocate_luxuries(rules, world, pid);
+    }
+}
+
+/// XP2 assigns the luxury with the highest amenity count first, ranking cities by
+/// net amenities between types. Additional copies of ordinary luxuries do
+/// not stack. The prior allocation is excluded from the initial ranking.
+pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+    let Some(player) = world.state().players().get(pid) else {
+        return;
+    };
+    let cities = &player.cities;
+    if cities.is_empty() {
+        return;
+    }
+    let mut unique_lux = c6_core::BitMask64::EMPTY;
+    for &(k, n) in &player.free_luxuries {
+        if n > 0 {
+            unique_lux.insert(k.index());
         }
-        let b = world.state().board();
-        for &cid in &cities {
-            let Some(c) = world.state().cities().get(cid) else {
-                continue;
-            };
-            for &p in &c.territory {
-                if let Some(res) = b.resource(p) {
-                    let rdef = rules.resource(res);
-                    if rdef.class == ResourceClass::Luxury
-                        && (p == c.plot
-                            || b.has_structure(p)
-                            || (b.improvement(p) == Some(rdef.improvement)
-                                && !b.is_improvement_pillaged(p)))
-                    {
-                        unique_lux.insert(res.index());
-                    }
+    }
+    let b = world.state().board();
+    for &cid in cities {
+        let Some(c) = world.state().cities().get(cid) else {
+            continue;
+        };
+        for &p in &c.territory {
+            if let Some(res) = b.resource(p) {
+                let rdef = rules.resource(res);
+                if rdef.class == ResourceClass::Luxury
+                    && (p == c.plot
+                        || b.has_structure(p)
+                        || (b.improvement(p) == Some(rdef.improvement)
+                            && !b.is_improvement_pillaged(p)))
+                {
+                    unique_lux.insert(res.index());
                 }
             }
         }
-        let lux_count = unique_lux.count() as i16;
-        // Distribute +1 per unique luxury to up to 4 cities (simple deterministic order).
-        for (idx, &cid) in cities.iter().enumerate() {
-            let bonus = if idx < 4 { lux_count } else { 0 };
-            world.edit_city(cid, |c| c.luxury_amenities = bonus);
+    }
+    let mut resources: Vec<_> = unique_lux
+        .iter_ones()
+        .map(|i| usize::from(rules.resources[i].amenities))
+        .collect();
+    resources.sort_unstable_by_key(|&n| std::cmp::Reverse(n));
+    let rank = resources.last().is_some_and(|&n| n < cities.len());
+    let mut recipients: Vec<_> = cities
+        .iter()
+        .filter_map(|&cid| {
+            let c = world.state().cities().get(cid)?;
+            let net = if rank {
+                city_net_amenities(rules, world.state(), cid) - i32::from(c.luxury_amenities)
+            } else {
+                0
+            };
+            Some((cid, net, 0i16, c.luxury_amenities))
+        })
+        .collect();
+    for n in resources {
+        if n < recipients.len() {
+            recipients.sort_by_key(|&(_, net, received, _)| net + i32::from(received));
+        }
+        for (_, _, received, _) in recipients.iter_mut().take(n) {
+            *received += 1;
+        }
+    }
+    for (cid, _, received, previous) in recipients {
+        if received != previous {
+            world.edit_city(cid, |c| c.luxury_amenities = received);
         }
     }
 }

@@ -451,3 +451,229 @@ fn newton_grants_and_improves_the_owners_unique_university() {
         r.building(ids.library).yields.science + madrasa.yields.science + 200
     );
 }
+
+fn hub(name: &str) -> (Simulator, CityId, UnitId) {
+    setup(name, Some(DistrictRole::CommercialHub), |_, _| {})
+}
+
+#[test]
+fn merchants_grant_gold_titles_envoys_and_trade_capacity() {
+    for (name, gold, titles, envoys, trade) in [
+        ("piero_de_bardi", 200, 0, 1, 0),
+        ("irene_of_athens", 0, 1, 0, 0),
+        ("jakob_fugger", 200, 0, 2, 0),
+        ("adam_smith", 500, 1, 0, 0),
+        ("john_jacob_astor", 500, 0, 2, 0),
+        ("zhang_qian", 0, 0, 0, 1),
+        ("marco_polo", 0, 0, 0, 1),
+        ("melitta_bentz", 0, 0, 0, 1),
+    ] {
+        let (mut sim, _, u) = hub(name);
+        let initial = sim.state().players().get(A).unwrap().clone();
+        activate(&mut sim, u);
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(
+            (
+                p.gold - initial.gold,
+                p.governor_titles - initial.governor_titles,
+                p.envoys_available - initial.envoys_available,
+                p.trade_capacity - initial.trade_capacity
+            ),
+            (gold * 100, titles, envoys, trade),
+            "{name}"
+        );
+        assert_eq!(
+            p.units
+                .iter()
+                .any(|&id| sim.state().units().get(id).unwrap().kind == stock_rules().1.trader),
+            name == "marco_polo"
+        );
+    }
+}
+
+#[test]
+fn merchant_luxuries_are_permanent_copies_and_each_kind_contributes_once() {
+    let (r, ids) = stock_rules();
+    for (name, k, n) in [
+        ("john_spilsbury", ids.toys, 1),
+        ("helena_rubinstein", ids.cosmetics, 2),
+        ("levi_strauss", ids.jeans, 2),
+        ("estee_lauder", ids.perfume, 2),
+    ] {
+        let (mut sim, city, u) = hub(name);
+        activate(&mut sim, u);
+        let sim = restore(&sim, A);
+        assert_eq!(
+            sim.state().players().get(A).unwrap().free_luxuries,
+            vec![(k, n)]
+        );
+        assert_eq!(sim.state().cities().get(city).unwrap().luxury_amenities, 1);
+        assert_eq!(
+            r.resource(k).amenities,
+            if k == ids.perfume { 6 } else { 4 }
+        );
+    }
+    let (mut sim, _, u) = setup("colaeus", None, |w, _| w.set_resource(plot(3), ids.wine));
+    let faith = sim.state().players().get(A).unwrap().faith;
+    activate(&mut sim, u);
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.free_luxuries, vec![(ids.wine, 1)]);
+    assert_eq!(p.faith, faith + 10000);
+    assert_eq!(sim.state().board().resource(plot(3)), Some(ids.wine));
+}
+
+#[test]
+fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
+    let (mut sim, city, u) = setup("marcus_licinius_crassus", None, |_, _| {});
+    let gold = sim.state().players().get(A).unwrap().gold;
+    let command = Command::ActivateGreatPerson { unit: u };
+    assert!(sim.validate(A, &command).is_err());
+    for x in 4..=6 {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.move_unit(u, plot(x));
+        w.edit_unit(u, |u| u.movement = MovementPoints::ONE);
+        sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.execute(A, command.clone()).unwrap();
+        assert_eq!(sim.state().board().city_owner(plot(x)), Some(city));
+        if x < 6 {
+            let m = sim.state().units().get(u).unwrap();
+            assert_eq!(m.charges, (6 - x) as u8);
+            assert!(m.movement.is_zero());
+        }
+    }
+    assert!(sim.state().units().get(u).is_none());
+    assert_eq!(sim.state().players().get(A).unwrap().gold, gold + 18000);
+}
+
+#[test]
+fn trade_merchants_change_the_correct_endpoints() {
+    let (r, ids) = stock_rules();
+    for name in [
+        "zhang_qian",
+        "marco_polo",
+        "john_rockefeller",
+        "raja_todar_mal",
+    ] {
+        let (mut sim, city, u) = setup(name, Some(DistrictRole::CommercialHub), |w, _| {
+            found(w, A, 8);
+            w.set_resource(plot(1), ids.iron);
+            w.set_resource(plot(14), ids.iron);
+            let reveal = r.resource(ids.iron).reveal_tech.unwrap();
+            for id in [A, B] {
+                w.player_mut(id).unwrap().techs.insert(reveal.index());
+            }
+        });
+        let other = sim.state().players().get(A).unwrap().cities[1];
+        let foreign = sim.state().players().get(B).unwrap().capital;
+        let yields = |s: &GameState| {
+            [(foreign, city), (other, city), (city, foreign)]
+                .map(|(a, b)| economy::trade::route_yields(r, s, a, b).gold)
+        };
+        let before = yields(sim.state());
+        activate(&mut sim, u);
+        let after = yields(sim.state());
+        let expected = match name {
+            "john_rockefeller" => [0, 200, 200],
+            "raja_todar_mal" => [0, 50, 0],
+            _ => [200, 0, 0],
+        };
+        for i in 0..3 {
+            assert_eq!(after[i] - before[i], expected[i], "{name} route {i}");
+        }
+        if name == "john_rockefeller" {
+            let mut state = sim.snapshot();
+            economy::collect_strategic_resources(r, &mut state.world_mut(&mut DeltaLog::new()), A);
+            assert_eq!(
+                state.players().get(A).unwrap().strategic_stock[ids.oil.index()],
+                3
+            );
+        }
+    }
+}
+
+#[test]
+fn tourism_and_journalism_retirements() {
+    let (r, _) = stock_rules();
+    for (key, role) in [
+        ("masaru_ibuka", DistrictRole::IndustrialZone),
+        ("jamsetji_tata", DistrictRole::Campus),
+    ] {
+        let (mut sim, _, unit) = setup(key, Some(role), |_, _| {});
+        let tourism =
+            |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+        let before = tourism(sim.state());
+        activate(&mut sim, unit);
+        assert_eq!(tourism(sim.state()) - before, 10);
+    }
+    for key in ["sarah_breedlove", "melitta_bentz", "mary_katherine_goddard"] {
+        let (mut sim, _, unit) = hub(key);
+        let (channel, amount) = if key == "mary_katherine_goddard" {
+            (Channel::DiplomaticVisibility, 1)
+        } else {
+            (Channel::TradeTourismPercent, 25)
+        };
+        let bonus = |s: &GameState| {
+            modifiers::sum_i32(
+                r,
+                s,
+                c6_rules::TargetKind::Player,
+                channel,
+                &modifiers::EvalContext::for_player(A),
+            )
+        };
+        let before = bonus(sim.state());
+        activate(&mut sim, unit);
+        assert_eq!(bonus(sim.state()) - before, amount);
+    }
+}
+
+#[test]
+fn medici_adds_two_wildcards_to_the_local_bank() {
+    let (r, ids) = stock_rules();
+    let (mut sim, city, unit) = hub("giovanni_de_medici");
+    activate(&mut sim, unit);
+    let sim = restore(&sim, A);
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.has_building(ids.market) && c.has_building(ids.bank));
+    assert_eq!(works::slots(r, c, ids.bank), 2);
+    let writer = choice(&sim, A, G::Writer).unwrap();
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .player_mut(A)
+        .unwrap()
+        .gp_points[G::Writer as usize] = writer.points_cost * 100;
+    let mut sim = Simulator::from_snapshot(state);
+    perform(&mut sim, A, Recruit(writer.person));
+    let mut state = sim.snapshot();
+    let creator = *state.players().get(A).unwrap().units.last().unwrap();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .move_unit(creator, plot(3));
+    let work = works::creation(r, &state, A, creator).unwrap();
+    assert_eq!(work.slot.building, ids.bank);
+    assert_eq!(work.kind, WorkKind::Writing);
+}
+
+#[test]
+fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
+    let (r, ids) = stock_rules();
+    let (sim, cities) = scenario(&[PlayerKind::Major; 2], |w| {
+        let cities = [1, 5, 9, 13, 17, 21].map(|x| found(w, A, x));
+        for (i, &city) in cities.iter().enumerate() {
+            w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
+        }
+        let mut p = w.player_mut(A).unwrap();
+        p.free_luxuries = vec![(ids.jeans, 2), (ids.perfume, 2)];
+        drop(p);
+        economy::reconcile_luxury_amenities(r, w);
+        economy::reconcile_luxury_amenities(r, w);
+        cities
+    });
+    assert_eq!(
+        cities.map(|cid| sim.state().cities().get(cid).unwrap().luxury_amenities),
+        [1, 1, 2, 2, 2, 2]
+    );
+}

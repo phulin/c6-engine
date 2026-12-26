@@ -624,6 +624,7 @@ pub struct ResourceDef {
     pub name: String,
     pub class: ResourceClass,
     pub reveal_tech: Option<TechKind>,
+    pub amenities: u8,
     #[serde(default)]
     pub reveal_civic: Option<CivicKind>,
     pub improvement: ImprovementKind,

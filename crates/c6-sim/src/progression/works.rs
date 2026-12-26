@@ -72,7 +72,14 @@ pub fn slots(rules: &CompiledRules, city: &City, building: BuildingKind) -> u8 {
         .buildings
         .get(building.index())
         .filter(|_| city.has_building(building))
-        .map_or(0, |b| b.work_slots)
+        .map_or(0, |b| {
+            b.work_slots
+                + if city.medici_bank == Some(building) {
+                    2
+                } else {
+                    0
+                }
+        })
 }
 
 fn art(work: &Work) -> Option<Artwork> {

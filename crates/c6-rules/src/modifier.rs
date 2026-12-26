@@ -393,6 +393,7 @@ pub enum Predicate {
     HomeContinent,
     FoundedCoastalHomeContinent,
     FoundedByAnotherPlayer,
+    IncomingTradeBonus(u8),
     InternationalRoute,
     DominantOverPlotOwner,
     AlliedRoute,
@@ -531,7 +532,10 @@ impl ModifierDef {
             GreatPersonPoints(..) => {
                 self.target == TargetKind::City && self.channel == GreatPersonFlat
             }
-            ResourceGrant(..) => self.target == TargetKind::City && self.channel == FreeResource,
+            ResourceGrant(..) => {
+                matches!(self.target, TargetKind::City | TargetKind::Player)
+                    && self.channel == FreeResource
+            }
             Grant(g) => {
                 self.channel == Triggered && self.target == Self::grant(g, Predicate::Always).target
             }
