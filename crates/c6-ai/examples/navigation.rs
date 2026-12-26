@@ -1,0 +1,124 @@
+//! Single-threaded, warm searches on a fixed 84x54 board. Run in release mode.
+use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
+use c6_rules::{Feature, Terrain, stock_rules};
+use c6_sim::{SimRuntime, movement};
+use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+use std::{hint::black_box, time::Instant};
+
+fn measure(label: &str, iterations: u32, mut query: impl FnMut(u32) -> usize) {
+    black_box(query(0));
+    let start = Instant::now();
+    let mut total = 0;
+    for i in 0..iterations {
+        total += black_box(query(i));
+    }
+    println!(
+        "{label:22} {:10.0} ns/query  checksum {total}",
+        start.elapsed().as_nanos() as f64 / iterations as f64
+    );
+}
+
+fn main() {
+    let (rules, ids) = stock_rules();
+    let mut state = GameState::new(
+        1,
+        1,
+        200,
+        Board::new(84, 54, false, Terrain::Grassland),
+        rules.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for i in 0..2 {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            i.to_string(),
+            PlayerKind::Major,
+            84 * 54,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    let plot = |x, y| PlotId::new(y * 84 + x);
+    for y in 0..54 {
+        for x in 0..84 {
+            let p = plot(x, y);
+            if x == 64 {
+                w.set_terrain(p, Terrain::Mountain, false);
+            } else if (x * 7 + y * 3) % 13 < 3 {
+                w.set_feature(p, Feature::Woods);
+            }
+        }
+    }
+    let mp = MovementPoints::from_whole(4);
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(1);
+    w.set_war(a, b, true);
+    let mut spawn = |owner, x, y| {
+        w.spawn_unit(Unit {
+            id: UnitId::NONE,
+            owner,
+            kind: ids.horseman,
+            plot: plot(x, y),
+            hp: 100,
+            movement: mp,
+            movement_start: mp,
+            has_moved: false,
+            attacks_remaining: 1,
+            charges: 0,
+            xp: 0,
+            level: 0,
+            promotions: Default::default(),
+            formation: Default::default(),
+            exit_cost: Default::default(),
+            escort: None,
+            fortified_turns: 0,
+            embarked: false,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+            religion: None,
+        })
+    };
+    let unit = spawn(a, 10, 27);
+    for x in (13..60).step_by(6) {
+        spawn(b, x, 26 + x % 5);
+    }
+    let mut rt = SimRuntime::rebuild(&state);
+    measure("reach", 10000, |_| {
+        movement::reachable_plots(rules, &state, &mut rt, unit).len()
+    });
+    for (label, x) in [("near", 17), ("far", 54), ("disconnected", 70)] {
+        measure(label, 200, |i| {
+            movement::find_path(
+                rules,
+                &state,
+                &mut rt,
+                unit,
+                plot(x, 20 + i % 15),
+                false,
+                10000,
+            )
+            .map_or(0, |p| p.len())
+        });
+    }
+    let mut w = state.world_mut(&mut log);
+    for x in 10..60 {
+        w.set_route(plot(x, 27), RouteTier::Railroad);
+    }
+    let mut rt = SimRuntime::rebuild(&state);
+    measure("rail", 200, |i| {
+        movement::find_path(
+            rules,
+            &state,
+            &mut rt,
+            unit,
+            plot(53, 24 + i % 7),
+            false,
+            10000,
+        )
+        .map_or(0, |p| p.len())
+    });
+}
