@@ -159,6 +159,18 @@ pub(super) enum StrengthRole {
     MissileDefense,
 }
 
+// Player effects enter the proposed combat exactly once per side.
+// They do not affect the underlying district or garrison rating.
+pub(super) fn player_strength(r: &CompiledRules, s: &GameState, owner: c6_core::PlayerId) -> i32 {
+    modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::Player,
+        Channel::CombatStrength,
+        &EvalContext::for_player(owner),
+    )
+}
+
 // A support comparison has no target plot in XP2. Positional support and
 // local city air defense only enter the subsequent damage calculation.
 pub(super) fn unit_strength_q8(
@@ -212,7 +224,8 @@ pub(super) fn unit_strength_q8(
         })
     };
 
-    let intelligence = intelligence
+    let player_bonus = intelligence
+        + player_strength(rules, state, unit.owner)
         + opp_owner.map_or(0, |id| {
             state
                 .congress()
@@ -233,7 +246,7 @@ pub(super) fn unit_strength_q8(
             });
         return 256
             * (theology::strength(rules, state, unit, defender_plot)
-                + intelligence
+                + player_bonus
                 + 10 * i32::from(alliance));
     }
 
@@ -265,7 +278,7 @@ pub(super) fn unit_strength_q8(
         return 0;
     }
 
-    let mut total = base + intelligence;
+    let mut total = base + player_bonus;
     if attacking && (def.military_ability_class() || def.domain == Domain::Air) {
         let per_luxury = modifiers::unit_bonus(rules, state, unit, Channel::OwnedLuxuryAttack);
         if per_luxury > 0

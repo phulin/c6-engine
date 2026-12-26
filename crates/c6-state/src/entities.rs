@@ -240,6 +240,10 @@ pub struct Player {
     /// None for computer-controlled seats, including default self-play.
     #[serde(default)]
     pub human_difficulty: Option<c6_rules::Difficulty>,
+    #[serde(default)]
+    pub(crate) computer_difficulty: Option<c6_rules::Difficulty>,
+    #[serde(default)]
+    pub founding_grants: c6_rules::FoundingGrants,
     pub alive: bool,
     pub capital: CityId,
     pub start_plot: Option<PlotId>,
@@ -397,6 +401,18 @@ impl ResourceKnowledge {
 }
 
 impl Player {
+    /// Standalone players have no handicap until configured.
+    pub fn difficulty(&self) -> Option<c6_rules::Difficulty> {
+        self.human_difficulty.or(self.computer_difficulty)
+    }
+    pub fn computer_difficulty(&self) -> Option<c6_rules::Difficulty> {
+        if self.human_difficulty.is_some() {
+            None
+        } else {
+            self.computer_difficulty
+        }
+    }
+
     pub fn resource_knowledge(&self) -> ResourceKnowledge {
         ResourceKnowledge {
             techs: self.techs,
@@ -422,6 +438,8 @@ impl Player {
             name,
             kind,
             human_difficulty: None,
+            computer_difficulty: Default::default(),
+            founding_grants: Default::default(),
             alive: true,
             capital: CityId::NONE,
             start_plot: None,

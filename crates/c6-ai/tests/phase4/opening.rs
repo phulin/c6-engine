@@ -1,0 +1,332 @@
+use super::*;
+use c6_rules::{Difficulty::*, FoundingGrants, Leader};
+use c6_sim::{MatchConfig, SeatDifficulty, StockSetup};
+
+#[test]
+fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_visibility() {
+    let cfg = MatchConfig::default();
+    let seats = [
+        SeatDifficulty {
+            human: true,
+            difficulty: None,
+        },
+        SeatDifficulty {
+            human: false,
+            difficulty: Some(King),
+        },
+        SeatDifficulty {
+            human: false,
+            difficulty: Some(Prince),
+        },
+    ];
+    let setup = StockSetup {
+        difficulty: Deity,
+        seats: &seats,
+        leaders: &[Leader::Montezuma, Leader::Montezuma],
+        ..Default::default()
+    };
+    let sim = Simulator::new_stock_with_setup(cfg, setup).unwrap();
+    let default = Simulator::new_stock_with_leaders(cfg, setup.leaders);
+    let s = sim.state();
+    assert_eq!(s.rng().map, default.state().rng().map);
+    let ids = sim.stock_ids();
+    let unique = sim
+        .rules()
+        .leader(Some(Leader::Montezuma))
+        .unwrap()
+        .unit(ids.warrior);
+    for (i, (difficulty, n)) in [(Deity, 2), (King, 3), (Prince, 3), (Deity, 6)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = PlayerId::new(i as u32);
+        let p = s.players().get(id).unwrap();
+        assert_eq!(
+            p.start_plot,
+            default.state().players().get(id).unwrap().start_plot
+        );
+        assert_eq!(p.human_difficulty, (i == 0).then_some(Deity));
+        assert_eq!(p.difficulty(), Some(difficulty));
+        assert_eq!(p.current_civic, Some(ids.c_code_of_laws));
+        assert_eq!(p.units.len(), n);
+        assert_eq!(
+            p.founding_grants,
+            FoundingGrants {
+                builders: u8::from(i == 1),
+                settlers: 0
+            }
+        );
+        for &uid in &p.units[1..] {
+            let u = s.units().get(uid).unwrap();
+            assert_eq!(u.kind, if i < 2 { unique } else { ids.warrior });
+            assert!(p.visible.contains(u.plot.index()));
+        }
+    }
+    let barbarian = s.players().get(PlayerId::new(4)).unwrap();
+    assert_eq!(barbarian.computer_difficulty(), Some(Deity));
+    assert_eq!(barbarian.gold, 0);
+    assert_eq!(barbarian.current_civic, None);
+    sim.runtime().verify_matches_rebuild(s).unwrap();
+}
+
+#[test]
+fn opening_deity_grants_one_per_type_per_founding_after_reload_without_population_or_payment() {
+    let (r, ids) = stock_rules();
+    let mut sim = Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        StockSetup {
+            difficulty: Deity,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true);
+    let p = sim.state().players().get(A).unwrap();
+    let initial = p.gold;
+    let settler = p.units[0];
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: "First".into(),
+        }),
+    )
+    .unwrap();
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    let mut state: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    let p = state.players().get(A).unwrap();
+    assert_eq!(
+        p.founding_grants,
+        FoundingGrants {
+            builders: 1,
+            settlers: 1
+        }
+    );
+    assert_eq!(p.difficulty(), Some(Deity));
+    assert_eq!(p.gold, initial);
+    let city = state.cities().get(p.capital).unwrap();
+    assert_eq!(city.population, 1);
+    let grants: Vec<_> = p
+        .units
+        .iter()
+        .filter_map(|&id| state.units().get(id))
+        .filter(|u| u.kind != ids.warrior)
+        .collect();
+    assert_eq!(grants.len(), 2);
+    assert_eq!((grants[0].kind, grants[1].kind), (ids.settler, ids.builder));
+    assert!(grants.iter().all(|u| u.plot == city.plot));
+    let mut settler = grants[0].id;
+    for (n, expected) in [(2, 2), (3, 2)] {
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let s = w.state();
+        let plot = s
+            .board()
+            .geometry()
+            .in_radius(s.players().get(A).unwrap().start_plot.unwrap(), 10)
+            .map(|(p, _)| p)
+            .find(|&p| {
+                s.board().is_passable_land(p)
+                    && s.board().owner(p).is_none()
+                    && s.cities()
+                        .iter()
+                        .all(|(_, c)| s.board().geometry().distance(p, c.plot) >= 4)
+                    && !s.units().iter().any(|(_, u)| u.plot == p)
+            })
+            .unwrap();
+        w.move_unit(settler, plot);
+        lifecycle::apply_found_city(r, ids, &mut w, A, settler, plot, n.to_string());
+        let p = w.state().players().get(A).unwrap();
+        assert_eq!(p.founding_grants, FoundingGrants::default());
+        let units: Vec<_> = p
+            .units
+            .iter()
+            .filter_map(|&id| w.state().units().get(id))
+            .collect();
+        assert_eq!(
+            units.iter().filter(|u| u.kind == ids.builder).count(),
+            expected
+        );
+        let replacement = units.iter().find(|u| u.kind == ids.settler);
+        assert_eq!(replacement.is_some(), n == 2);
+        if let Some(next) = replacement {
+            settler = next.id;
+        }
+    }
+}
+
+#[test]
+fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_origins() {
+    use c6_core::Yields;
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::{
+        combat::evaluate_unit_strength,
+        modifiers::{self, EvalContext},
+    };
+    let (r, ids) = stock_rules();
+    let (sim, (city, uid, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
+        let city = found(w, A, 2);
+        (
+            city,
+            spawn(w, A, ids.warrior, 4),
+            spawn(w, B, ids.warrior, 18),
+        )
+    });
+    let ctx = EvalContext::for_city(A, city);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    assert_eq!(w.state().players().get(A).unwrap().difficulty(), None);
+    let base = economy::city_yields(r, w.state(), city);
+    for (human, difficulty, levels, strength, xp) in [
+        (false, Warlord, 0, 0, 0),
+        (false, Prince, 1, 0, 10),
+        (false, King, 2, 1, 20),
+        (false, Emperor, 3, 2, 30),
+        (false, Immortal, 4, 3, 40),
+        (false, Deity, 5, 4, 50),
+        (true, Settler, 0, 3, 45),
+        (true, Chieftain, 0, 2, 30),
+        (true, Warlord, 0, 0, 0),
+        (true, Prince, 0, 0, 0),
+        (true, Deity, 0, 0, 0),
+    ] {
+        for id in [A, B] {
+            let mut p = w.player_mut(id).unwrap();
+            if human {
+                p.set_human_difficulty(Some(difficulty));
+            } else {
+                p.set_computer_difficulty(Some(difficulty));
+            }
+            assert_eq!(p.human_difficulty, human.then_some(difficulty));
+            assert_eq!(p.computer_difficulty(), (!human).then_some(difficulty));
+        }
+        let s = w.state();
+        let bonus = modifiers::sum_yields(r, s, TargetKind::City, Channel::LocalYieldPercent, &ctx);
+        assert_eq!(
+            bonus,
+            Yields {
+                food: 0,
+                production: 20 * levels,
+                gold: 20 * levels,
+                science: 8 * levels,
+                culture: 8 * levels,
+                faith: 8 * levels
+            }
+        );
+        let y = economy::city_yields(r, s, city);
+        assert_eq!(y.food, base.food);
+        assert_eq!(y.production, base.production * (100 + 20 * levels) / 100);
+        assert_eq!(y.gold, base.gold * (100 + 20 * levels) / 100);
+        assert_eq!(y.science, base.science * (100 + 8 * levels) / 100);
+        for (id, cs, xp) in [(uid, strength, xp), (minor, 0, 0)] {
+            let u = s.units().get(id).unwrap();
+            assert_eq!(
+                modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent),
+                xp
+            );
+            assert_eq!(
+                evaluate_unit_strength(
+                    r,
+                    s,
+                    sim.runtime(),
+                    id,
+                    true,
+                    AttackMode::Melee,
+                    None,
+                    u.plot,
+                    plot(5)
+                ),
+                20 + cs
+            );
+        }
+    }
+}
+
+#[test]
+fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
+    use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
+    let sim = Simulator::new_stock(MatchConfig::default());
+    for (_, p) in sim.state().players().iter() {
+        assert_eq!(p.computer_difficulty(), Some(Prince));
+    }
+    let (r, ids) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let capital = found(w, A, 2);
+        found(w, B, 18);
+        spawn(w, A, ids.warrior, 2);
+        w.edit_city(capital, |c| c.occupied = true);
+        capital
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for (difficulty, bonus) in [
+        (Settler, 7),
+        (Chieftain, 7),
+        (Warlord, 0),
+        (King, 0),
+        (Emperor, -3),
+        (Deity, -3),
+    ] {
+        w.player_mut(A)
+            .unwrap()
+            .set_human_difficulty(Some(difficulty));
+        assert_eq!(
+            loyalty_per_turn_q8(r, w.state(), sim.runtime(), city),
+            (28 + bonus) * 256
+        );
+        w.player_mut(A)
+            .unwrap()
+            .set_computer_difficulty(Some(difficulty));
+        assert_eq!(
+            loyalty_per_turn_q8(r, w.state(), sim.runtime(), city),
+            28 * 256
+        );
+    }
+}
+
+#[test]
+fn opening_district_combat_applies_each_participants_modifier_once() {
+    use c6_sim::combat::{self, strikes};
+    let (r, ids) = stock_rules();
+    let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, B, 6);
+        w.edit_city(city, |c| {
+            c.outer_hp = 100;
+            c.outer_max_hp = 100;
+        });
+        w.set_war(A, B, true);
+        (city, spawn(w, A, ids.warrior, 5))
+    });
+    let forecasts = |s: &GameState| {
+        let rt = sim.runtime();
+        let attack =
+            combat::prepare_unit_attack(r, s, rt, A, attacker, AttackMode::Melee, plot(6)).unwrap();
+        let strike = strikes::prepare(r, s, B, strikes::Site::City(city), attacker).unwrap();
+        (
+            combat::forecast_attack(r, s, rt, attack),
+            strikes::forecast(r, s, rt, strike),
+        )
+    };
+    let (a, b) = forecasts(sim.state());
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(A)
+        .unwrap()
+        .set_human_difficulty(Some(Chieftain));
+    w.player_mut(B)
+        .unwrap()
+        .set_computer_difficulty(Some(Deity));
+    let (c, d) = forecasts(w.state());
+    assert_eq!(
+        (c.attacker_strength, c.defender_strength),
+        (a.attacker_strength + 2, a.defender_strength + 4)
+    );
+    assert_eq!(
+        (d.attacker_strength, d.defender_strength),
+        (b.attacker_strength + 4, b.defender_strength + 2)
+    );
+}

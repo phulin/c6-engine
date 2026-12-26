@@ -27,7 +27,15 @@ pub(crate) fn grant_formation(
     kind: UnitKind,
     rank: c6_rules::MilitaryFormation,
 ) {
-    grant_at_origin(rules, world, runtime, city_id, kind, None, rank);
+    grant_at_origin(
+        rules,
+        world,
+        runtime,
+        city_id,
+        kind,
+        Deployment::Normal,
+        rank,
+    );
 }
 
 /// GrantFreeUnitInCity uses the player replacement and a freshly evaluated
@@ -59,7 +67,7 @@ pub(crate) fn grant_in_city(
         None,
         city_id,
         kind,
-        origin,
+        origin.map_or(Deployment::Normal, Deployment::Checked),
         c6_rules::MilitaryFormation::Single,
     )
     .is_none()
@@ -70,13 +78,21 @@ pub(crate) fn grant_in_city(
     true
 }
 
+#[derive(Clone, Copy)]
+enum Deployment {
+    Normal,
+    Checked(PlotId),
+    /// The district has already resolved its interfering unit.
+    Founding(PlotId),
+}
+
 fn grant_at_origin(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: Option<&SimRuntime>,
     city_id: CityId,
     kind: UnitKind,
-    origin: Option<PlotId>,
+    deployment: Deployment,
     rank: c6_rules::MilitaryFormation,
 ) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
@@ -132,7 +148,10 @@ fn grant_at_origin(
     } else {
         city_plot
     };
-    let origin = origin.or_else(|| def.tracks_religion().then_some(city_plot));
+    let origin = match deployment {
+        Deployment::Normal => def.tracks_religion().then_some(city_plot),
+        Deployment::Checked(p) | Deployment::Founding(p) => Some(p),
+    };
     let spawn_plot = origin.unwrap_or_else(|| {
         base.map_or_else(
             || {
@@ -208,7 +227,10 @@ fn grant_at_origin(
         acted_this_turn: false,
         religion: unit_religion,
     };
-    if origin.is_some() && !crate::movement::placement::legal_here(rules, world.state(), &recruit) {
+    if !matches!(deployment, Deployment::Founding(_))
+        && origin.is_some()
+        && !crate::movement::placement::legal_here(rules, world.state(), &recruit)
+    {
         let Some(free) =
             crate::movement::placement::alternate(rules, world.state(), &recruit, |_| false)
         else {
@@ -274,4 +296,56 @@ fn grant_at_origin(
         world.base_aircraft(unit, base);
     }
     Some(unit)
+}
+
+/// District completion picks an origin using the existing unit's placement,
+/// including its own plot. This is distinct from a queued civilian purchase.
+pub(crate) fn grant_founding(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    kind: UnitKind,
+) {
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let owner = c.owner;
+    let p = s.players().get(owner).unwrap();
+    let kind = r.leader(p.leader).map_or(kind, |l| l.unit(kind));
+    let def = r.unit(kind);
+    let at = s
+        .units()
+        .iter()
+        .find_map(|(_, unit)| {
+            let other = r.unit(unit.kind);
+            (unit.plot == c.plot
+                && other.layer_mask() == def.layer_mask()
+                && other.formation == def.formation)
+                .then_some(unit)
+        })
+        .and_then(|unit| {
+            let seen = &s.players().get(unit.owner)?.discovered;
+            crate::movement::placement::search(
+                r,
+                s,
+                unit,
+                1,
+                seen,
+                |plot| s.board().terrain(plot).is_water() == s.board().terrain(c.plot).is_water(),
+                |_| false,
+            )
+        })
+        .unwrap_or(c.plot);
+    if grant_at_origin(
+        r,
+        w,
+        None,
+        city,
+        kind,
+        Deployment::Founding(at),
+        c6_rules::MilitaryFormation::Single,
+    )
+    .is_some()
+    {
+        record_training(r, w, owner, kind);
+    }
 }

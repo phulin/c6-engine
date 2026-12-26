@@ -182,6 +182,15 @@ impl WorldMut<'_> {
 }
 
 impl PlayerEdit<'_> {
+    /// Switching controller always removes the previous controller's handicap.
+    pub fn set_human_difficulty(&mut self, difficulty: Option<c6_rules::Difficulty>) {
+        self.player.computer_difficulty = None;
+        self.player.human_difficulty = difficulty;
+    }
+    pub fn set_computer_difficulty(&mut self, difficulty: Option<c6_rules::Difficulty>) {
+        self.player.human_difficulty = None;
+        self.player.computer_difficulty = difficulty;
+    }
     /// Losing or restoring a major can change the suzerain, imports and
     /// resource visibility of every minor at once.
     pub fn set_alive(&mut self, alive: bool) {
@@ -359,7 +368,7 @@ player_fields! {
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         set_highest_melee_strength: highest_melee_strength: i16,
         set_highest_ranged_strength: highest_ranged_strength: i16,
-        set_human_difficulty: human_difficulty: Option<c6_rules::Difficulty>,
+        set_founding_grants: founding_grants: c6_rules::FoundingGrants,
         set_improvements_built: improvements_built: u16,
         set_influence_points: influence_points: i32,
         set_launched_inquisition: launched_inquisition: bool,

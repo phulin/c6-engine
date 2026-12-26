@@ -3,6 +3,11 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Predicate {
+    MajorHandicap {
+        human: bool,
+        min: crate::Difficulty,
+        max: crate::Difficulty,
+    },
     ReceivesCityStateBonus(crate::CityState),
     AtPeaceWithAllMajors,
     PlayerEraAtLeast(Era),
@@ -88,7 +93,10 @@ pub enum Predicate {
     FriendlyTerritory,
     SpreadsReligion,
     Formation(crate::MilitaryFormation),
-    CityLoyalty { min: i16, max: i16 },
+    CityLoyalty {
+        min: i16,
+        max: i16,
+    },
     AtWar,
     HasDistrict(DistrictKind),
     HasBuilding(BuildingKind),

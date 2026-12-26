@@ -376,3 +376,69 @@ fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
     run(&mut s, 1);
     assert_eq!(s.tribes()[0].needed, [1, 1, 0, 0]);
 }
+
+#[test]
+fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prince() {
+    use c6_rules::Difficulty::*;
+    let (r, ids) = stock_rules();
+    let mut s = setup();
+    run(&mut s, 1);
+    let owner = PlayerId::new(1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(owner)
+        .unwrap()
+        .set_computer_difficulty(Some(Emperor));
+    let target = PlotId::new(153);
+    let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, target, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, target, "City".into());
+    let mut sightings = super::raids::Sightings::default();
+    sightings.observe(w.state(), ID, target);
+    sightings.apply(&mut w, ID);
+    let s = w.state();
+    assert_eq!(s.raid_allowed_turn(owner), s.turn() + 3);
+    assert_eq!(s.tribes()[0].report.unwrap().difficulty, Prince);
+}
+
+#[test]
+fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
+    use c6_rules::Difficulty::*;
+    let (r, ids) = stock_rules();
+    let mut s = setup();
+    run(&mut s, 1);
+    let owner = PlayerId::new(1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(owner)
+        .unwrap()
+        .set_computer_difficulty(Some(Deity));
+    let plot = PlotId::new(153);
+    let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, plot, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, plot, "City".into());
+    w.edit_tribe(ID, |t| {
+        t.report = Some(c6_state::ScoutReport {
+            city,
+            plot,
+            owner,
+            difficulty: Prince,
+        })
+    });
+    super::raids::deliver(&mut w, ID);
+    let target = w.state().tribes()[0].delivered[0];
+    assert_eq!(target.difficulty, Deity);
+    w.edit_tribe(ID, |t| {
+        t.delivered.clear();
+        t.expedition = Some(c6_state::Expedition {
+            target,
+            assault: false,
+            members: vec![t.defender],
+            progress: Default::default(),
+        });
+    });
+    w.player_mut(owner)
+        .unwrap()
+        .set_human_difficulty(Some(Chieftain));
+    super::raids::return_raid(&mut w, ID);
+    assert_eq!(w.state().tribes()[0].raided[0].difficulty, Chieftain);
+}

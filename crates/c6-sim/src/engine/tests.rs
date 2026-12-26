@@ -59,7 +59,7 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
             .any(|e| matches!(e, GameEvent::CityFounded { .. }))
     );
 
-    // EndTurn must reject until obligations (tech, civic, production) are resolved!
+    // EndTurn must reject until obligations (tech, production) are resolved!
     assert!(matches!(
         sim.execute(p0, Command::EndTurn),
         Err(CommandError::PendingObligation(_))
@@ -71,13 +71,10 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
         Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
     )
     .unwrap();
-    sim.execute(
-        p0,
-        Command::Progression(ProgressionOrder::ChooseCivic {
-            civic: ids.c_code_of_laws,
-        }),
-    )
-    .unwrap();
+    assert_eq!(
+        sim.state().players().get(p0).unwrap().current_civic,
+        Some(ids.c_code_of_laws)
+    );
     sim.execute(
         p0,
         Command::City(CityOrder::SetProduction {

@@ -440,6 +440,11 @@ pub fn sum_i32(
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
+            ModifierOp::HandicapScale { base, origin, step } => {
+                if let Some(d) = state.players().get(ctx.player).and_then(|p| p.difficulty()) {
+                    total += base + step * (d as i32 - origin as i32);
+                }
+            }
             ModifierOp::ResourceDiversity(class, amount) => {
                 total += amount * improved_types(rules, state, ctx, Some(class)).count() as i32;
             }
@@ -581,6 +586,11 @@ impl<'a> YieldBatch<'a> {
         for m in matching_modifiers(rules, state, target, channel, ctx) {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
+                ModifierOp::HandicapYields { origin, step } => {
+                    if let Some(d) = state.players().get(ctx.player).and_then(|p| p.difficulty()) {
+                        total += step.scale_percent((d as i32 - origin as i32 - 1) * 100);
+                    }
+                }
                 ModifierOp::PerMajorTradingPartner(y) => {
                     if let Some(city) = ctx.city {
                         let mut partners = c6_core::BitMask64::default();

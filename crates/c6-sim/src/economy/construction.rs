@@ -396,6 +396,14 @@ pub(crate) fn create_building(
         crate::progression::credit_culture(rules, world, owner, cost * 10);
     }
     world.add_city_building(city, kind);
+    let bdef = rules.building(kind);
+    if bdef.outer_defense_hp > 0 {
+        world.edit_city(city, |c| {
+            let add = bdef.outer_defense_hp as i16;
+            c.outer_max_hp = c.outer_max_hp.saturating_add(add);
+            c.outer_hp = c.outer_hp.saturating_add(add);
+        });
+    }
 }
 
 pub(super) fn finish_funded(
@@ -464,13 +472,6 @@ pub(super) fn finish_funded(
                     p.insert_government_legacy(p.government);
                 }
             }
-            if bdef.outer_defense_hp > 0 {
-                world.edit_city(city_id, |c| {
-                    let add = bdef.outer_defense_hp as i16;
-                    c.outer_max_hp = c.outer_max_hp.saturating_add(add);
-                    c.outer_hp = c.outer_hp.saturating_add(add);
-                });
-            }
         }
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
@@ -536,7 +537,7 @@ pub(super) fn finish_funded(
 }
 
 mod grants;
-pub(crate) use grants::{grant_formation, grant_in_city, grant_unit};
+pub(crate) use grants::{grant_formation, grant_founding, grant_in_city, grant_unit};
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(

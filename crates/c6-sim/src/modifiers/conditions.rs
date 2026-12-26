@@ -12,6 +12,14 @@ pub(super) fn predicate_matches(
             .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
+        Predicate::MajorHandicap { human, min, max } => {
+            state.players().get(ctx.player).is_some_and(|p| {
+                p.kind == PlayerKind::Major
+                    && p.human_difficulty.is_some() == *human
+                    && p.difficulty()
+                        .is_some_and(|d| (*min as u8..=*max as u8).contains(&(d as u8)))
+            })
+        }
         Predicate::ReceivesCityStateBonus(kind) => state.has_city_state_bonus(ctx.player, *kind),
         Predicate::PlayerEraAtLeast(era) => state
             .players()

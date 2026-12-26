@@ -125,14 +125,34 @@ impl Simulator {
         teams: &[c6_core::TeamId],
         speed: GameSpeed,
     ) -> Result<Self, TeamMatchError> {
+        Self::new_stock_with_setup(
+            cfg,
+            crate::StockSetup {
+                leaders,
+                minors,
+                options,
+                teams: Some(teams),
+                speed,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Configure speed, team membership and each participant's handicap
+    /// before starting units or their visibility are published.
+    pub fn new_stock_with_setup(
+        cfg: MatchConfig,
+        setup: crate::StockSetup<'_>,
+    ) -> Result<Self, TeamMatchError> {
         let (rules, stock_ids) = stock_rules();
-        let mut state =
-            crate::world::generate_at_speed(rules, stock_ids, cfg, leaders, minors, options, speed)
-                .map_err(TeamMatchError::CityStates)?;
-        state
-            .world_mut(&mut DeltaLog::new())
-            .initialize_teams(teams)
-            .map_err(TeamMatchError::Teams)?;
+        let mut state = crate::world::generate_seats(rules, stock_ids, cfg, setup)
+            .map_err(TeamMatchError::CityStates)?;
+        if let Some(teams) = setup.teams {
+            state
+                .world_mut(&mut DeltaLog::new())
+                .initialize_teams(teams)
+                .map_err(TeamMatchError::Teams)?;
+        }
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
         Ok(sim)

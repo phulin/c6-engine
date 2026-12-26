@@ -22,7 +22,9 @@ impl Sightings {
         {
             return;
         }
-        let difficulty = player.human_difficulty.unwrap_or_default();
+        // The manager throttles sightings by the plot owner's handicap.
+        // The initial scouting trigger uses Prince for a computer opponent.
+        let difficulty = player.difficulty().unwrap_or_default();
         let first = self.targets.insert(owner.index());
         if (first || c6_rules::barbarians::raid_delay(difficulty) == 0)
             && player.kind == PlayerKind::Major
@@ -34,7 +36,7 @@ impl Sightings {
                 city: city.id,
                 plot: city.plot,
                 owner,
-                difficulty,
+                difficulty: player.human_difficulty.unwrap_or_default(),
             });
         }
     }
@@ -51,7 +53,7 @@ impl Sightings {
             let difficulty = s
                 .players()
                 .get(owner)
-                .and_then(|p| p.human_difficulty)
+                .and_then(|p| p.difficulty())
                 .unwrap_or_default();
             let allowed = s
                 .turn()
@@ -74,11 +76,21 @@ pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<
         .then_some(id)
 }
 
+// OnBehaviorTreeNotice refreshes the handicap for the next phase,
+// including computer-controlled targets that initially reported Prince.
+fn refresh_target(s: &GameState, mut report: ScoutReport) -> ScoutReport {
+    if let Some(d) = s.players().get(report.owner).and_then(|p| p.difficulty()) {
+        report.difficulty = d;
+    }
+    report
+}
+
 pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
     let s = w.state();
     let report = s.tribes()[id.index()]
         .report
-        .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner));
+        .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner))
+        .map(|r| refresh_target(s, r));
     w.edit_tribe(id, |t| {
         t.report = None;
         if let Some(report) = report {
@@ -271,9 +283,11 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
 }
 
 pub(crate) fn return_raid(w: &mut WorldMut<'_>, id: TribeId) {
-    w.edit_tribe(id, |t| {
-        if let Some(e) = t.expedition.take() {
-            t.raided.push(e.target);
-        }
-    });
+    if let Some(e) = &w.state().tribes()[id.index()].expedition {
+        let target = refresh_target(w.state(), e.target);
+        w.edit_tribe(id, |t| {
+            t.expedition = None;
+            t.raided.push(target);
+        });
+    }
 }

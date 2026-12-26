@@ -34,6 +34,7 @@ pub(super) fn tourism(r: &mut Ruleset) {
 }
 
 pub(super) fn install(r: &mut Ruleset) {
+    handicaps(r);
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::City,
         channel: Channel::Amenities,
@@ -182,4 +183,79 @@ pub(super) fn install(r: &mut Ruleset) {
             });
         }
     }
+}
+
+/// TRAIT_LEADER_MAJOR_CIV. LinearScaleFromDefaultHandicap measures
+/// from index 2 unless a second argument supplies another difficulty.
+/// The inverse low requirement excludes Warlord itself.
+fn handicaps(r: &mut Ruleset) {
+    use Difficulty::*;
+    use ModifierOp::*;
+    use Predicate::MajorHandicap;
+    use TargetKind::*;
+    let ai = MajorHandicap {
+        human: false,
+        min: Prince,
+        max: Deity,
+    };
+    let low = MajorHandicap {
+        human: true,
+        min: Settler,
+        max: Chieftain,
+    };
+    let high = MajorHandicap {
+        human: true,
+        min: Emperor,
+        max: Deity,
+    };
+    let mut add = |target, channel, predicate, op| {
+        r.global_modifiers.push(ModifierDef {
+            target,
+            channel,
+            predicate,
+            op,
+        });
+    };
+    add(
+        City,
+        Channel::LocalYieldPercent,
+        ai.clone(),
+        HandicapYields {
+            origin: Warlord,
+            step: Yields {
+                food: 0,
+                production: 20,
+                gold: 20,
+                science: 8,
+                culture: 8,
+                faith: 8,
+            },
+        },
+    );
+    for (condition, origin, base, combat, xp) in
+        [(ai, Warlord, -1, 1, 10), (low.clone(), Prince, 0, -1, -15)]
+    {
+        add(
+            Player,
+            Channel::CombatStrength,
+            condition.clone(),
+            HandicapScale {
+                base,
+                origin,
+                step: combat,
+            },
+        );
+        add(
+            Unit,
+            Channel::ExperiencePercent,
+            condition,
+            HandicapScale {
+                base: 0,
+                origin,
+                step: xp,
+            },
+        );
+    }
+    add(City, Channel::MartialLawLoyalty, low, Add(7));
+    add(City, Channel::MartialLawLoyalty, high, Add(-3));
 }

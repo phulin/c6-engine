@@ -13,7 +13,7 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    pub(super) fn resolve(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> Self {
+    pub(crate) fn resolve(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> Self {
         Self {
             owner: u.owner,
             plot: u.plot,
@@ -22,7 +22,7 @@ impl Source {
             through: through_features(r, s, u),
         }
     }
-    pub(super) fn visit(
+    pub(crate) fn visit(
         self,
         r: &CompiledRules,
         b: &Board,

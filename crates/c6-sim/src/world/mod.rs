@@ -11,6 +11,9 @@ mod hydrology;
 mod landscape;
 pub use features::Rainfall;
 mod natural;
+mod opening;
+pub(crate) use opening::founding;
+pub use opening::{SeatDifficulty, StockSetup};
 mod ranking;
 use ranking::rank;
 mod regions;
@@ -180,6 +183,33 @@ pub fn generate_at_speed(
     options: MapOptions,
     speed: c6_rules::GameSpeed,
 ) -> Result<GameState, CityStateSelectionError> {
+    generate_seats(
+        rules,
+        ids,
+        cfg,
+        StockSetup {
+            leaders,
+            minors,
+            options,
+            speed,
+            ..Default::default()
+        },
+    )
+}
+
+pub(crate) fn generate_seats(
+    rules: &CompiledRules,
+    ids: StockIds,
+    cfg: MatchConfig,
+    setup: StockSetup<'_>,
+) -> Result<GameState, CityStateSelectionError> {
+    let StockSetup {
+        leaders,
+        minors,
+        options,
+        speed,
+        ..
+    } = setup;
     let (width, height, wrap_x) = cfg.profile.dimensions();
     let stock = cfg.profile.stock_selection();
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
@@ -377,70 +407,19 @@ pub fn generate_at_speed(
             &biases,
         )
     };
-    // Major players start with 1 Settler + 1 Warrior on their start plot.
-    for i in 0..cfg.major_players as usize {
-        let pid = world.add_player(Player::new(
-            PlayerId::NONE,
-            format!("Player {}", i + 1),
-            PlayerKind::Major,
-            plot_count,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            ids.chiefdom,
-        ));
-        if let Some(def) = rules.leader(leaders.get(i).copied()) {
-            crate::traits::initialize(rules, &mut world, pid, def);
-        }
-        if let Some(start) = start_plots.get(i).copied().and_then(PlotId::into_option) {
-            world.player_mut(pid).unwrap().set_start_plot(Some(start));
-            let warrior = rules
-                .leader(leaders.get(i).copied())
-                .map_or(ids.warrior, |d| d.unit(ids.warrior));
-            for kind in [ids.settler, warrior] {
-                let id = spawn_unit(rules, &mut world, pid, kind, start, None);
-                if world.state().board().terrain(start).is_water() {
-                    world.edit_unit(id, |u| u.embarked = true);
-                    let mp = crate::movement::max_movement(rules, world.state(), id);
-                    world.edit_unit(id, |u| {
-                        u.movement = mp;
-                        u.movement_start = mp;
-                    });
-                }
-            }
-        }
-    }
-
-    // City-States start with 1 Settler + 1 Warrior.
-    for (i, identity) in roster.into_iter().enumerate() {
-        let mut minor = Player::new(
-            PlayerId::NONE,
-            identity.name().to_owned(),
-            PlayerKind::CityState,
-            plot_count,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            ids.chiefdom,
-        );
-        minor.city_state = Some(identity);
-        let pid = world.add_player(minor);
-        if let Some(start) = start_plots
-            .get(cfg.major_players as usize + i)
-            .copied()
-            .and_then(PlotId::into_option)
-        {
-            world.player_mut(pid).unwrap().set_start_plot(Some(start));
-            spawn_unit(rules, &mut world, pid, ids.settler, start, None);
-            spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
-        }
-    }
+    opening::participants(
+        rules,
+        ids,
+        &mut world,
+        setup,
+        cfg.major_players,
+        &roster,
+        &start_plots,
+    );
 
     // The first camp draw belongs to the first barbarian activation.
     if cfg.barbarians {
-        world.add_player(Player::new(
+        let barbarian = world.add_player(Player::new(
             PlayerId::NONE,
             "Barbarians".into(),
             PlayerKind::Barbarian,
@@ -451,6 +430,10 @@ pub fn generate_at_speed(
             rules.resources.len(),
             ids.chiefdom,
         ));
+        world
+            .player_mut(barbarian)
+            .unwrap()
+            .set_computer_difficulty(Some(setup.difficulty));
     }
 
     // Tribal Villages.

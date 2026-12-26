@@ -94,17 +94,8 @@ pub(crate) fn alternate(
 ) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
-    let origin = g.coord(u.plot);
     let owner = s.players().get(u.owner)?;
     let def = r.unit(u.kind);
-    let member = Member::resolve(r, s, u).ok()?;
-    let mut escort = Vec::new();
-    if u.escort.is_some() {
-        for other in s.escort_group(u.id).others(u.id) {
-            let unit = s.units().get(other)?;
-            escort.push((unit, Member::resolve(r, s, unit).ok()?));
-        }
-    }
     let mut area = BitSet::new(b.plot_count());
     let mut seed = u.plot;
     if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
@@ -138,13 +129,45 @@ pub(crate) fn alternate(
             }
         }
     }
+    // The XP2 no-range-limit search is capped at ten hexes.
+    search(
+        r,
+        s,
+        u,
+        10,
+        &owner.discovered,
+        |p| area.contains(p.index()),
+        |p| p == u.plot || reject(p),
+    )
+}
+
+/// FindAlternateLocation keeps the first tie in axial x-major order. During
+/// setup visibility is local to the units already placed for the current seat.
+pub(crate) fn search(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    range: i32,
+    seen: &BitSet,
+    preferred: impl Fn(PlotId) -> bool,
+    reject: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
+    let b = s.board();
+    let g = b.geometry();
+    let origin = g.coord(u.plot);
+    let member = Member::resolve(r, s, u).ok()?;
+    let mut escort = Vec::new();
+    if u.escort.is_some() {
+        for other in s.escort_group(u.id).others(u.id) {
+            let unit = s.units().get(other)?;
+            escort.push((unit, Member::resolve(r, s, unit).ok()?));
+        }
+    }
     let mut best = None;
     let mut score = u32::MAX;
-    // The XP2 no-range-limit search is capped at ten hexes. Equal scores
-    // keep the first location in axial x-major traversal order.
-    for dx in -10_i32..=10 {
-        for dy in -10_i32..=10 {
-            if (dx + dy).abs() > 10 || dx == 0 && dy == 0 {
+    for dx in -range..=range {
+        for dy in -range..=range {
+            if (dx + dy).abs() > range {
                 continue;
             }
             let y = i32::from(origin.y) + dy;
@@ -158,11 +181,10 @@ pub(crate) fn alternate(
             let Some(p) = g.plot_at(x as u16, y as u16) else {
                 continue;
             };
-            let rank = g.distance(p, u.plot) * if area.contains(p.index()) { 1 } else { 3 };
+            let rank = g.distance(p, u.plot) * if preferred(p) { 1 } else { 3 };
             if rank >= score
-                || p == u.plot
                 || reject(p)
-                || !owner.discovered.contains(p.index())
+                || !seen.contains(p.index())
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
             {
                 continue;

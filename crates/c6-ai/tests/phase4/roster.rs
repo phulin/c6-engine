@@ -131,11 +131,18 @@ fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
         assert_eq!(p.start_plot, random.players().get(id).unwrap().start_plot);
         if p.kind == PlayerKind::CityState {
             let start = p.start_plot.unwrap();
-            assert_eq!(p.units.len(), 2);
-            assert!(
-                p.units
-                    .iter()
-                    .all(|&id| explicit.units().get(id).unwrap().plot == start)
+            assert_eq!(p.units.len(), 3);
+            let ids = stock_rules().1;
+            let settler = explicit.units().get(p.units[0]).unwrap();
+            assert_eq!((settler.kind, settler.plot), (ids.settler, start));
+            for &id in &p.units[1..] {
+                let warrior = explicit.units().get(id).unwrap();
+                assert_eq!(warrior.kind, ids.warrior);
+                assert_eq!(explicit.board().geometry().distance(warrior.plot, start), 1);
+            }
+            assert_ne!(
+                explicit.units().get(p.units[1]).unwrap().plot,
+                explicit.units().get(p.units[2]).unwrap().plot
             );
         } else {
             assert_eq!(p.city_state, None);

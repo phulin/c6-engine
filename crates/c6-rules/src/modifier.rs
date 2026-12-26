@@ -438,7 +438,19 @@ pub enum ReligionMetric {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierOp {
-    PerEarnedGreatPerson { percent: Yields, cap: i32 },
+    HandicapScale {
+        base: i32,
+        origin: crate::Difficulty,
+        step: i32,
+    },
+    HandicapYields {
+        origin: crate::Difficulty,
+        step: Yields,
+    },
+    PerEarnedGreatPerson {
+        percent: Yields,
+        cap: i32,
+    },
     PerImprovedResourceType(Option<crate::ResourceClass>, Yields),
     PerHighestAllianceLevel(i32),
     PerTechCompletion(TechKind, i32),
@@ -518,6 +530,13 @@ impl ModifierDef {
                 | DistrictAdjacencyFlat
         );
         match self.op {
+            HandicapScale { .. } => matches!(
+                (self.target, self.channel),
+                (TargetKind::Player, CombatStrength) | (TargetKind::Unit, ExperiencePercent)
+            ),
+            HandicapYields { .. } => {
+                self.target == TargetKind::City && self.channel == LocalYieldPercent
+            }
             PerCoastalWonder(_) => self.target == TargetKind::City && self.channel == TourismFlat,
             PerHighestAllianceLevel(_) => {
                 self.target == TargetKind::City && self.channel == DistrictAdjacencyPercent

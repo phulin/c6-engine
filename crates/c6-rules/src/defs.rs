@@ -33,6 +33,40 @@ pub enum Difficulty {
     Deity,
 }
 
+/// Remaining Ancient MajorStartingUnits deferred until City Center creation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundingGrants {
+    pub builders: u8,
+    pub settlers: u8,
+}
+
+impl Difficulty {
+    /// Returns opening Warriors and deferred city-center grants. Extra
+    /// Warrior rows grow by one per difficulty step. Deferred rows add
+    /// floor(steps * 0.5) to their first unit from King and Emperor.
+    pub const fn ancient_major(self, human: bool) -> (u8, FoundingGrants) {
+        let steps = if human {
+            0
+        } else {
+            (self as u8).saturating_sub(Self::Prince as u8)
+        };
+        (
+            1 + steps,
+            FoundingGrants {
+                builders: steps.div_ceil(2),
+                settlers: steps / 2,
+            },
+        )
+    }
+    /// BonusMinorStartingUnits and StartingBuildings (Ancient).
+    pub const fn ancient_minor(self) -> (u8, bool) {
+        (
+            2 + (self as u8).saturating_sub(Self::King as u8),
+            self as u8 >= Self::Immortal as u8,
+        )
+    }
+}
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Age {

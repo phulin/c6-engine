@@ -212,7 +212,7 @@ pub(in crate::combat) fn simulate(
         CombatTarget::Location(_) => unreachable!(),
         CombatTarget::City(_) | CombatTarget::District(_) => {
             let site = district::defenses(rules, state, runtime, plan.target);
-            let b = site.strength;
+            let b = site.strength + 256 * strength::player_strength(rules, state, site.owner);
             let damage = damage_q8(a, b, roll(), site.max_hp, site.mitigation);
             let outer = damage_q8(a, b, roll(), site.max_hp, 0);
             let wall = if site.outer_hp <= 0 {

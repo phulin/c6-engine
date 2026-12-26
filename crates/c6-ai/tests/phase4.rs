@@ -1002,6 +1002,8 @@ mod great_people;
 mod history;
 #[path = "phase4/loyalty.rs"]
 mod loyalty;
+#[path = "phase4/opening.rs"]
+mod opening;
 #[path = "phase4/placement.rs"]
 mod placement;
 #[path = "phase4/player_writes.rs"]

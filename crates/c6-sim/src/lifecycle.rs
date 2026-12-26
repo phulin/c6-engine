@@ -213,6 +213,7 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    crate::world::founding(rules, ids, world, actor, city_id);
     if is_first_city {
         world.add_city_building(city_id, ids.palace);
     }
