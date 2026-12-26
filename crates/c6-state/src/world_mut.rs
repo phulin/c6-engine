@@ -746,6 +746,18 @@ impl<'a> WorldMut<'a> {
 
     // --- Diplomacy ---
 
+    pub fn add_levy(&mut self, levy: crate::diplomacy::Levy) {
+        self.deltas.push(Delta::DiplomacyChanged { a: levy.commander, b: levy.city_state });
+        self.state.diplomacy.levies.push(levy);
+    }
+
+    pub fn remove_levy(&mut self, index: usize) -> crate::diplomacy::Levy {
+        let levy = self.state.diplomacy.levies.remove(index);
+        self.deltas.push(Delta::DiplomacyChanged { a: levy.commander, b: levy.city_state });
+        levy
+    }
+
+
     pub fn edit_congress(&mut self, update: impl FnOnce(&mut crate::congress::Congress)) {
         update(&mut self.state.congress);
         self.deltas.push(Delta::CongressChanged);

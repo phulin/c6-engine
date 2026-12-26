@@ -1,6 +1,7 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
 pub mod loyalty;
+pub mod levy;
 pub mod deals;
 pub mod congress;
 

@@ -504,6 +504,14 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::MakePeace(*target))
             }
+            Command::Levy { city_state } => {
+                let cost = diplomacy::levy::cost(&self.rules, &self.state, actor, *city_state)
+                    .ok_or_else(|| CommandError::Rule("levy unavailable".into()))?;
+                if player.gold < cost {
+                    return Err(CommandError::Rule("insufficient gold".into()));
+                }
+                Ok(Plan::Levy(*city_state, cost))
+            }
             Command::SendEnvoy { city_state } => {
                 diplomacy::can_send_envoy(&self.state, actor, *city_state)
                     .map_err(|m| CommandError::Rule(m.into()))?;

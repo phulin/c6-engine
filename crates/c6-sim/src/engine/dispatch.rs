@@ -478,6 +478,10 @@ impl Simulator {
                     b: target,
                 });
             }
+            Plan::Levy(cs, cost) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::levy::apply(&self.rules, &mut world, actor, cs, cost);
+            }
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::apply_send_envoy(&mut world, actor, cs);

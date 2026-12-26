@@ -112,6 +112,11 @@ impl Simulator {
             events.push(GameEvent::PlayerEliminated { player: pid });
         }
 
+        if !self.state.diplomacy().levies().is_empty() {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            crate::diplomacy::levy::settle(&mut world);
+        }
+
         // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
         if self.deltas.dirty().has(DirtyMask::AMENITIES) {
             let mut world = self.state.world_mut(&mut self.deltas);

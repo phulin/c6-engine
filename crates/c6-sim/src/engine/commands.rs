@@ -173,6 +173,7 @@ pub enum Command {
     MakePeace {
         target: PlayerId,
     },
+    Levy { city_state: PlayerId },
     SendEnvoy {
         city_state: PlayerId,
     },
@@ -420,6 +421,7 @@ pub(super) enum Plan {
     Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId),
     MakePeace(PlayerId),
+    Levy(PlayerId, i64),
     SendEnvoy(PlayerId),
     EndTurn,
 }

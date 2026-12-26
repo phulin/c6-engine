@@ -22,6 +22,8 @@ pub struct Relation {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) levies: Vec<Levy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) deals: Vec<Deal>,
     stride: usize,
     cells: Vec<Relation>,
@@ -30,7 +32,23 @@ pub struct DiplomacyMatrix {
     open_borders_masks: Vec<BitMask64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levy {
+    pub city_state: PlayerId,
+    pub commander: PlayerId,
+    pub expires: u32,
+    pub units: Vec<c6_core::UnitId>,
+}
+
 impl DiplomacyMatrix {
+    pub fn levies(&self) -> &[Levy] {
+        &self.levies
+    }
+
+    pub fn is_levied(&self, unit: c6_core::UnitId) -> bool {
+        self.levies.iter().any(|levy| levy.units.contains(&unit))
+    }
+
     pub fn deals(&self) -> &[Deal] {
         &self.deals
     }
@@ -78,6 +96,7 @@ impl DiplomacyMatrix {
         );
         Self {
             deals: Vec::new(),
+            levies: Vec::new(),
             stride: player_count,
             cells: vec![Relation::default(); player_count * player_count],
             war_masks: vec![BitMask64::EMPTY; player_count],

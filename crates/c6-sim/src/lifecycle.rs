@@ -156,6 +156,9 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
                 .is_some_and(|u| rules.unit(u.kind).flags.can_found_city)
         });
         if !has_settler {
+            // Recall borrowed forces before destroying the defeated player's army.
+            crate::diplomacy::levy::recall_for(world, pid);
+            let p = world.state().players().get(pid).unwrap();
             // Remove all remaining units of the defeated player.
             let units = p.units.clone();
             for uid in units {

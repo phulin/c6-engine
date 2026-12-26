@@ -947,3 +947,6 @@ mod culture;
 
 #[path = "phase4/map.rs"]
 mod map;
+
+#[path = "phase4/minors.rs"]
+mod minors;

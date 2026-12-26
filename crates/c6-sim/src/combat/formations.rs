@@ -27,6 +27,9 @@ pub fn prepare(
     if a.owner != actor || b.owner != actor || a.kind != b.kind || primary == reinforcement {
         return Err("formation requires two owned units of the same type");
     }
+    if state.diplomacy().is_levied(primary) || state.diplomacy().is_levied(reinforcement) {
+        return Err("levied troops cannot merge");
+    }
     if a.embarked
         || b.embarked
         || a.movement.is_zero()

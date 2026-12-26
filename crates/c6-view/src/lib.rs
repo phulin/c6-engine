@@ -203,6 +203,11 @@ impl<'a> PlayerView<'a> {
         (turn > 0).then_some(turn)
     }
 
+    /// Price in hundredths of gold, available only to the current suzerain.
+    pub fn levy_cost(&self, city_state: PlayerId) -> Option<i64> {
+        diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)
+    }
+
     pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
         self.state.diplomacy().deals().iter().filter(|d| d.partner(self.actor).is_some())
     }
