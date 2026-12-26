@@ -123,6 +123,25 @@ impl<'a> PlayerView<'a> {
         self.state.turn()
     }
 
+    pub fn climate_phase(&self) -> u8 {
+        self.state.climate().phase
+    }
+
+    pub fn temperature_change(&self) -> f32 {
+        self.state.climate().temperature_change(self.rules)
+    }
+
+    pub fn world_co2(&self) -> i32 {
+        self.state.climate().total_co2(self.rules)
+    }
+
+    pub fn player_co2(&self) -> i32 {
+        self.state
+            .climate()
+            .account(self.actor)
+            .map_or(0, |a| a.co2(self.rules, false))
+    }
+
     #[inline]
     pub fn map_width(&self) -> u16 {
         self.state.board().geometry().width()

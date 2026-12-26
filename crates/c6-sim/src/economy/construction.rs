@@ -317,6 +317,9 @@ pub(super) fn check_item(
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
+            if def.prereq_civic.is_some_and(|c| !player.has_civic(c)) {
+                return Err("missing prerequisite civic");
+            }
             if let Some(t) = def.prereq_tech
                 && !player.has_tech(t)
             {
@@ -578,6 +581,9 @@ pub(super) fn finish_funded(
         }
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);
+            if let Some((amount, favor)) = pdef.recapture {
+                crate::climate::recapture(world, owner, amount, favor);
+            }
             if let Some(activity) = &pdef.activity {
                 super::production::award_points(rules, world, owner, activity);
             }

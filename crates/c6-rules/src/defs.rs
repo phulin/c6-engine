@@ -709,6 +709,9 @@ pub struct HarvestDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceDef {
+    /// PowerProvided × CO2perkWh, before unit and technology discounts.
+    #[serde(default)]
+    pub co2_per_resource: i32,
     pub extraction: i32,
     pub harvest: Option<HarvestDef>,
     pub kind: ResourceKind,
@@ -877,6 +880,11 @@ impl SpaceProject {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectDef {
+    #[serde(default)]
+    pub prereq_civic: Option<CivicKind>,
+    /// Sequestered carbon (before /1000) and diplomatic favor on completion.
+    #[serde(default)]
+    pub recapture: Option<(i32, i32)>,
     #[serde(default)]
     pub activity: Option<DistrictActivity>,
     /// MaxPlayerInstances = 1 includes work underway in another city.

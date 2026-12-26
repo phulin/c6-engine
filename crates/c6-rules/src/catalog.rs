@@ -85,6 +85,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let rocketry = tech("rocketry");
     let fission = tech("nuclear_fission");
     let fusion = tech("nuclear_fusion");
+    let power_cells = tech("advanced_power_cells");
+    let mitigation = civic("global_warming_mitigation");
     let c_code_of_laws = civic("code_of_laws");
     let c_craftsmanship = civic("craftsmanship");
     let c_foreign_trade = civic("foreign_trade");
@@ -292,6 +294,12 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     r.global_modifiers.extend([
         ModifierDef {
             target: TargetKind::Player,
+            channel: Channel::UnitCo2Reduction,
+            predicate: Predicate::HasTech(power_cells),
+            op: ModifierOp::AddPercent(50),
+        },
+        ModifierDef {
+            target: TargetKind::Player,
             channel: Channel::StrengthPerVisibilityLevel,
             predicate: Predicate::Always,
             op: ModifierOp::Add(3),
@@ -409,6 +417,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            prereq_civic: None,
+            recapture: None,
             activity: None,
             once_per_player: true,
             progress_target_percent: None,
@@ -480,6 +490,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
+                prereq_civic: None,
+                recapture: None,
                 activity: None,
                 once_per_player: matches!(weapon, WeaponProject::Unlock(_)),
                 progress_target_percent: None,
@@ -499,6 +511,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
+            prereq_civic: None,
+            recapture: None,
             activity: None,
             once_per_player: false,
             progress_target_percent: None,
@@ -536,6 +550,8 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
+            prereq_civic: None,
+            recapture: None,
             activity: None,
             once_per_player: false,
             kind: ProjectKind::new(r.projects.len() as u16),
@@ -552,6 +568,28 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         });
     }
     projects::district_activities(&mut r);
+    r.projects.push(ProjectDef {
+        kind: ProjectKind::new(r.projects.len() as u16),
+        key: "carbon_recapture".into(),
+        name: "Carbon Recapture".into(),
+        district: r
+            .districts
+            .iter()
+            .find(|d| d.key == "industrial_zone")
+            .unwrap()
+            .kind,
+        cost: 400,
+        prereq_civic: Some(mitigation),
+        recapture: Some((50_000, 30)),
+        activity: None,
+        once_per_player: false,
+        progress_target_percent: None,
+        citizen_pressure_q8: 0,
+        completion_loyalty: 0,
+        prereq_tech: None,
+        weapon: None,
+        space: None,
+    });
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");

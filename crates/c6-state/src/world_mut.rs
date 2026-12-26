@@ -648,7 +648,28 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
+    pub fn edit_climate(&mut self, update: impl FnOnce(&mut crate::climate::Climate)) {
+        update(&mut self.state.climate);
+        self.deltas.push(Delta::ClimateChanged);
+    }
+
     pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
+        if self.state.board.feature(plot) != feature
+            && let Some(owner) = self.state.board.owner(plot)
+            && self.state.players.iter().any(|(id, p)| {
+                p.alive
+                    && p.kind == crate::PlayerKind::Barbarian
+                    && id != owner
+                    && self.state.diplomacy.has_met(id, owner)
+            })
+        {
+            // XP2 dispatches FeatureRemoved for any feature change and
+            // records a separate forest placement on a woods change.
+            self.edit_climate(|c| {
+                c.removed_features += 1;
+                c.planted_woods += i32::from(feature == Feature::Woods);
+            });
+        }
         self.state.board.feature[plot.index()] = feature;
         self.deltas.push(Delta::SightGeometryChanged);
         self.deltas.push(Delta::PlotChanged { plot });

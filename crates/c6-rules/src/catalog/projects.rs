@@ -16,6 +16,8 @@ pub(super) fn district_activities(r: &mut Ruleset) {
             .expect("project prerequisite")
             .kind;
         r.projects.push(ProjectDef {
+            prereq_civic: None,
+            recapture: None,
             kind: ProjectKind::new(r.projects.len() as u16),
             key: key.into(),
             name: name.into(),

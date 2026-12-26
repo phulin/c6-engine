@@ -6,6 +6,7 @@
 
 pub mod air;
 pub mod board;
+pub mod climate;
 pub mod congress;
 pub mod delta;
 pub mod diplomacy;

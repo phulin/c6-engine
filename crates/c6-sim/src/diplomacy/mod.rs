@@ -202,10 +202,12 @@ pub fn settle_influence_with_rules(
         })
         .sum::<i32>();
     let allies = state.diplomacy().allies(actor).count() as i32;
+    let pollution = state.climate().favor_change(actor);
     let mut p = world.player_mut(actor).unwrap();
     p.diplomatic_favor = p
         .diplomatic_favor
-        .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra);
+        .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
+        .max(0);
     if disabled {
         return;
     }

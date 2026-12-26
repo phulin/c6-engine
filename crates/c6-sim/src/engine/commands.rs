@@ -275,6 +275,9 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    ClimatePhaseChanged {
+        phase: u8,
+    },
     ConcertPerformed {
         unit: UnitId,
         plot: PlotId,

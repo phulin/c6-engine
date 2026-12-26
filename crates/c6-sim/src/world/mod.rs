@@ -81,6 +81,13 @@ pub fn generate_with_leaders(
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
 
+    world.edit_climate(|c| {
+        c.map_size = match cfg.profile {
+            MapProfile::DuelPangaea => Some(c6_state::climate::MapSize::Duel),
+            MapProfile::StandardContinents => Some(c6_state::climate::MapSize::Standard),
+            MapProfile::Custom { .. } => None,
+        }
+    });
     let plot_count = world.state().board().plot_count();
     let w = width as i32;
     let h = height as i32;

@@ -1,5 +1,6 @@
 //! Unit upgrades (gold + strategic resource inside own territory) and tile/district pillaging.
 
+use crate::climate::{Usage, consume};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
 use c6_state::{GameState, Unit, WorldMut};
@@ -108,6 +109,9 @@ pub fn apply_upgrade(
         if new_def.domain != c6_rules::Domain::Air && new_def.ranged > p.highest_ranged_strength {
             p.highest_ranged_strength = new_def.ranged;
         }
+    }
+    if let Some((resource, amount)) = plan.resource {
+        consume(rules, world, actor, resource, amount, Usage::Unit);
     }
     world.edit_unit(plan.unit, |u| {
         u.kind = plan.next_kind;

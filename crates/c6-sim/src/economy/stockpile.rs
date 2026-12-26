@@ -2,6 +2,7 @@
 //! production credit. Derive those holds from the queue so cancelling,
 //! reordering and restoring a checkpoint cannot leave stale reservations.
 use super::construction::OrderCheck;
+use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
@@ -112,11 +113,21 @@ pub(super) fn spend(
     owner: PlayerId,
     item: ProductionItem,
 ) {
-    if let Some((resource, amount)) = cost(rules, item)
-        && let Some(mut player) = world.player_mut(owner)
-        && (player.kind == PlayerKind::Major || !matches!(item, ProductionItem::Unit(_)))
-    {
+    if let Some((resource, amount)) = cost(rules, item) {
+        let Some(mut player) = world.player_mut(owner) else {
+            return;
+        };
+        if player.kind != PlayerKind::Major && matches!(item, ProductionItem::Unit(_)) {
+            return;
+        }
         player.strategic_stock[resource.index()] -= amount;
+        drop(player);
+        let usage = if matches!(item, ProductionItem::Unit(_)) {
+            Usage::Unit
+        } else {
+            Usage::Project
+        };
+        consume(rules, world, owner, resource, amount, usage);
     }
 }
 

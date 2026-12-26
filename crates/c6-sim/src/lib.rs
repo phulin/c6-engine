@@ -3,6 +3,7 @@
 //! Organized into ~8 cohesive domains with zero AI imports and zero catch-all
 //! `query.rs` dumping ground.
 
+mod climate;
 pub mod combat;
 pub mod diplomacy;
 mod disasters;

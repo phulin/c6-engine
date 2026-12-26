@@ -132,6 +132,7 @@ pub enum Channel {
     DiplomaticFavor,
     DiplomaticVoteRefundPercent,
     UpgradeGoldDiscount,
+    UnitCo2Reduction,
     UpgradeResourceDiscount,
     WeaponMaintenanceDiscount,
     ExperiencePercent,
@@ -205,6 +206,7 @@ impl Channel {
             | BuildingYieldPercent
             | DiplomaticVoteRefundPercent
             | UpgradeGoldDiscount
+            | UnitCo2Reduction
             | UpgradeResourceDiscount
             | WeaponMaintenanceDiscount
             | WorkTourismPercent

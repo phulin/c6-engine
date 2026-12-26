@@ -274,6 +274,12 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ResourceKind {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
+            co2_per_resource: match key {
+                "coal" => 4 * 820,
+                "oil" => 4 * 490,
+                "uranium" => 16 * 48,
+                _ => 0,
+            },
             extraction: match key {
                 "oil" | "coal" | "uranium" => 3,
                 _ if class == ResourceClass::Strategic => 2,

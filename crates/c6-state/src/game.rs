@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 12;
+pub const SNAPSHOT_VERSION: u32 = 13;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -73,6 +73,7 @@ pub struct GameState {
     pub(crate) fired_silos: Vec<PlotId>,
     #[serde(default)]
     pub(crate) parks: Vec<crate::works::Park>,
+    pub(crate) climate: crate::climate::Climate,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
     pub(crate) cities: EntityStore<CityId, City>,
@@ -126,6 +127,7 @@ impl GameState {
             fallout: Vec::new(),
             fired_silos: Vec::new(),
             parks: Vec::new(),
+            climate: Default::default(),
             board,
             players: EntityStore::new(),
             cities: EntityStore::new(),

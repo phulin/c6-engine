@@ -58,6 +58,7 @@ pub enum Delta {
     WorksChanged {
         city: CityId,
     },
+    ClimateChanged,
     CongressChanged,
     SightChanged {
         owner: PlayerId,
@@ -263,7 +264,7 @@ impl DeltaLog {
                 self.dirty
                     .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
-            Delta::ArmyReportsChanged { .. } => {}
+            Delta::ClimateChanged | Delta::ArmyReportsChanged { .. } => {}
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
             Delta::WorksChanged { .. }
             | Delta::ArsenalChanged { .. }

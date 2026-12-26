@@ -1,5 +1,6 @@
 //! Pay military upkeep before dispatching regional power plants. A plant's
 //! leftover generation can supply other eligible cities during this activation.
+use crate::climate::{Usage, consume};
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
@@ -50,6 +51,7 @@ fn military_upkeep(
             }
             let paid = needed.min((*stock - held[i]).max(0));
             *stock -= paid;
+            demand[i] = paid;
             if paid < needed {
                 shortages.insert(i);
                 penalties[i] = reduction(needed - paid, needed);
@@ -57,6 +59,18 @@ fn military_upkeep(
             }
         }
         player.shortages = shortages;
+    }
+    for (i, paid) in demand.into_iter().enumerate() {
+        if paid > 0 {
+            consume(
+                rules,
+                world,
+                actor,
+                c6_core::ResourceKind::new(i as u16),
+                paid,
+                Usage::Unit,
+            );
+        }
     }
     if !needs_update {
         return;
@@ -153,15 +167,23 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             }
         }
         let left = held + remaining / plant.output_per_fuel as i32;
-        if left < available
-            && let Some(mut p) = world.player_mut(actor)
-        {
+        if left < available {
+            let mut p = world.player_mut(actor).unwrap();
             p.strategic_stock[plant.fuel.index()] = left;
             if let Some((_, n)) = p.power_fuel.iter_mut().find(|(r, _)| *r == plant.fuel) {
                 *n += available - left;
             } else {
                 p.power_fuel.push((plant.fuel, available - left));
             }
+            drop(p);
+            consume(
+                rules,
+                world,
+                actor,
+                plant.fuel,
+                available - left,
+                Usage::Power,
+            );
         }
     }
     for (city, _, demand, supplied, _) in loads {

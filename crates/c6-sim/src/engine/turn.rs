@@ -21,6 +21,11 @@ impl Simulator {
 
         let first = self.state.active_player();
         let mut events = Vec::new();
+        crate::climate::advance(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+            &mut events,
+        );
         self.begin_activation(first, &mut events);
     }
 
@@ -200,6 +205,11 @@ impl Simulator {
                 world.set_turn(new_turn);
                 diplomacy::deals::settle(&mut world, events);
             }
+            crate::climate::advance(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                events,
+            );
             self.settle_round_boundary(events);
             if self.state.phase() == Phase::Finished {
                 return;
@@ -366,6 +376,7 @@ impl Simulator {
                 }
                 diplomacy::levy::settle(&mut world);
                 diplomacy::weariness::settle(&mut world, actor);
+                crate::climate::reset_consumption(&mut world, actor);
                 economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::power::settle(&self.rules, &mut world, actor);
                 progression::space::advance(&self.rules, &mut world, actor, events);
