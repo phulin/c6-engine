@@ -255,8 +255,8 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
             if def.class != ResourceClass::Strategic || !player.sees_resource(def) {
                 continue;
             }
-            let improved =
-                b.improvement(plot) == Some(def.improvement) && !b.is_improvement_pillaged(plot);
+            let improved = b.improvement(plot) == Some(def.improvement_on(b.terrain(plot)))
+                && !b.is_improvement_pillaged(plot);
             let district = b
                 .district(plot)
                 .and_then(|id| state.districts().get(id))

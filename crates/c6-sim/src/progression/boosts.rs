@@ -54,7 +54,7 @@ pub(crate) fn resource_revealed(
         let map = s.board();
         if territory(s, actor).any(|plot| {
             map.resource(plot) == Some(resource)
-                && map.improvement(plot) == Some(def.improvement)
+                && map.improvement(plot) == Some(def.improvement_on(map.terrain(plot)))
                 && !map.is_improvement_pillaged(plot)
         }) {
             fire(r, w, actor, reward);

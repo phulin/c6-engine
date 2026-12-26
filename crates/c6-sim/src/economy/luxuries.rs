@@ -50,7 +50,8 @@ fn domestic(
                 .and_then(|d| s.districts().get(d))
                 .is_some_and(|d| d.completed && !d.pillaged);
             if district
-                || b.improvement(plot) == Some(def.improvement) && !b.is_improvement_pillaged(plot)
+                || b.improvement(plot) == Some(def.improvement_on(b.terrain(plot)))
+                    && !b.is_improvement_pillaged(plot)
             {
                 add(k, 1);
             }

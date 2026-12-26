@@ -110,9 +110,27 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             tunnel: key == "mountain_tunnel",
             silo: key == "missile_silo",
             mine: key == "mine",
-            requires_resource: matches!(key, "oil_well" | "camp"),
             quarry: key == "quarry",
             lumber_mill: key == "lumber_mill",
+            appeal: if matches!(
+                key,
+                "mine" | "quarry" | "airstrip" | "oil_well" | "offshore_oil_rig"
+            ) {
+                -1
+            } else {
+                0
+            },
+            bonus_yields: Vec::new(),
+            requires_resource: matches!(
+                key,
+                "oil_well"
+                    | "offshore_oil_rig"
+                    | "camp"
+                    | "plantation"
+                    | "pasture"
+                    | "quarry"
+                    | "fishing_boats"
+            ),
             kind,
             key: key.into(),
             name: name.into(),
@@ -344,6 +362,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
     );
     let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
     let steam = Some(tech("steam_power"));
+    add_imp(
+        "offshore_oil_rig",
+        "Offshore Oil Rig",
+        Some(tech("plastics")),
+        Yields::whole(0, 2, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        true,
+        water,
+    );
     let def = &mut r.improvements[outback_station.index()];
     def.prereq_civic = Some(civic("guilds"));
     def.civilization = Some(crate::Civilization::Australia);
@@ -409,6 +439,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ResourceKind {
         let kind = ResourceKind::new(r.resources.len() as u16);
         r.resources.push(ResourceDef {
+            water_improvement: None,
             sea_resource: matches!(
                 key,
                 "crabs" | "fish" | "pearls" | "whales" | "oil" | "amber" | "turtles"
@@ -425,12 +456,10 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
                 _ => 0,
             },
             harvest: match key {
-                "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
-                "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
+                "wheat" => Some(harvest(pottery, 20, 0, 0)),
+                "cattle" => Some(harvest(animal_husbandry, 20, 0, 0)),
                 "stone" => Some(harvest(masonry, 0, 20, 0)),
                 "fish" => Some(harvest(celestial_navigation, 20, 0, 0)),
-                "crabs" => Some(harvest(celestial_navigation, 0, 0, 40)),
-                "bananas" => Some(harvest(irrigation, 20, 0, 0)),
                 _ => None,
             },
             kind,
@@ -643,35 +672,6 @@ pub(super) fn production_resources(
     mining: TechKind,
     animal_husbandry: TechKind,
 ) -> [ResourceKind; 2] {
-    let mercantilism = r
-        .civics
-        .iter()
-        .find(|c| c.key == "mercantilism")
-        .unwrap()
-        .kind;
-    let synthetic = r
-        .techs
-        .iter()
-        .find(|t| t.key == "synthetic_materials")
-        .unwrap()
-        .kind;
-    for (predicate, yields) in [
-        (
-            Predicate::HasCivic(mercantilism),
-            Yields::whole(1, 1, 0, 0, 0, 0),
-        ),
-        (
-            Predicate::HasTech(synthetic),
-            Yields::whole(0, 0, 2, 0, 0, 0),
-        ),
-    ] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Plot,
-            channel: Channel::YieldFlat,
-            predicate: Predicate::All(vec![Predicate::Improvement(camp), predicate]),
-            op: ModifierOp::AddYields(yields),
-        });
-    }
     [
         (
             "copper",
@@ -697,6 +697,7 @@ pub(super) fn production_resources(
             key: key.into(),
             name: name.into(),
             class: ResourceClass::Bonus,
+            water_improvement: None,
             sea_resource: false,
             co2_per_resource: 0,
             extraction: 0,

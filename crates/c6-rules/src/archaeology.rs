@@ -26,6 +26,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             name: name.into(),
             class: ResourceClass::Artifact,
             sea_resource,
+            water_improvement: None,
             reveal_civic: Some(reveal),
             reveal_tech: None,
             amenities: 0,

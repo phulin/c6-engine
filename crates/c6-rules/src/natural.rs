@@ -85,6 +85,8 @@ pub struct Landmark {
     pub surcharge: u8,
     pub sight: u8,
     pub double_terrain: bool,
+    #[serde(default)]
+    pub no_resource: bool,
     pub yields: Yields,
     pub adjacent: Yields,
     pub eruption: Option<Source>,
@@ -139,6 +141,7 @@ const fn site(order: u8, shape: Footprint, valid: u32) -> Landmark {
         surcharge: 0,
         sight: 0,
         double_terrain: false,
+        no_resource: false,
         yields: Yields::ZERO,
         adjacent: Yields::ZERO,
         eruption: None,
@@ -281,6 +284,7 @@ pub const SITES: [(&str, Landmark); 34] = [
             sight: 2,
             excluded: WonderTerrain(M | D | S),
             double_terrain: true,
+            no_resource: true,
             ..site(9, EastPair, hills(G | P | T))
         },
     ),

@@ -719,7 +719,7 @@ pub(super) fn improvement_site(
     }
     let matching_resource = b.resource(plot).is_some_and(|k| {
         let resource = rules.resource(k);
-        player.sees_resource(resource) && resource.improvement == kind
+        player.sees_resource(resource) && resource.improvement_on(b.terrain(plot)) == kind
     });
     if idef.requires_resource && !matching_resource {
         return Err("missing resource");

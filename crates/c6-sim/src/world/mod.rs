@@ -9,6 +9,8 @@ mod coast;
 mod landscape;
 mod natural;
 mod regions;
+mod resources;
+pub use resources::can_place_resource;
 mod roster;
 mod setup;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};

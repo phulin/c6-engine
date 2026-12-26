@@ -509,6 +509,10 @@ pub struct ImprovementDef {
     pub adjacent_zoc: bool,
     pub tunnel: bool,
     pub requires_resource: bool,
+    #[serde(default)]
+    pub appeal: i8,
+    #[serde(default)]
+    pub bonus_yields: Vec<(crate::resources::YieldRequirement, Yields)>,
     pub mine: bool,
     #[serde(default)]
     pub quarry: bool,
@@ -541,6 +545,8 @@ pub struct HarvestDef {
 pub struct ResourceDef {
     #[serde(default)]
     pub sea_resource: bool,
+    #[serde(default)]
+    pub water_improvement: Option<ImprovementKind>,
     /// PowerProvided × CO2perkWh, before unit and technology discounts.
     #[serde(default)]
     pub co2_per_resource: i32,

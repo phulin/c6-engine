@@ -88,6 +88,17 @@ pub fn plot_yields(
         let def = rules.improvement(imp);
         y += def.yields;
         y += improvement_adjacency(state, plot, def);
+        if let Some(player) = owner.and_then(|id| state.players().get(id)) {
+            use c6_rules::resources::YieldRequirement::*;
+            for &(requirement, bonus) in &def.bonus_yields {
+                if match requirement {
+                    Tech(t) => player.has_tech(t),
+                    Civic(c) => player.has_civic(c),
+                } {
+                    y += bonus;
+                }
+            }
+        }
         if def.production_civic.is_some_and(|civic| {
             owner
                 .and_then(|o| state.players().get(o))

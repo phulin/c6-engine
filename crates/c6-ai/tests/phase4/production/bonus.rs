@@ -127,3 +127,162 @@ fn hidden_niter_cannot_reveal_itself_through_flatland_mine_eligibility() {
         assert_eq!(mine(w), Ok(plot(3)));
     });
 }
+
+fn resource(key: &str) -> c6_core::ResourceKind {
+    stock_rules()
+        .0
+        .resources
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+
+#[test]
+fn natural_catalog_uses_stock_order_while_preserving_existing_ids() {
+    let (r, ids) = stock_rules();
+    let mut counts = [0; 4];
+    assert_eq!(r.distribution.len(), 46);
+    let mut seen = std::collections::HashSet::new();
+    for d in &r.distribution {
+        let res = r.resource(d.kind);
+        assert!(seen.insert(d.kind));
+        counts[res.class as usize] += 1;
+        assert_eq!(
+            res.harvest.is_some(),
+            res.class == c6_rules::ResourceClass::Bonus
+        );
+        assert_eq!(res.sea_resource, d.sea_frequency > 0);
+    }
+    assert_eq!(counts, [11, 28, 7, 0]);
+    assert_eq!(r.distribution[2].kind, ids.copper);
+    assert_eq!(r.distribution[4].kind, ids.deer);
+    let lux: Vec<_> = r.congress_luxuries().collect();
+    assert_eq!(lux.len(), 28);
+    assert_eq!(lux[0], resource("citrus"));
+    assert_eq!(lux.last(), Some(&resource("honey")));
+    assert!(!lux.contains(&ids.jeans));
+    assert_eq!(
+        r.resource(resource("maize")).harvest.unwrap().tech,
+        ids.pottery
+    );
+}
+
+#[test]
+fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions() {
+    use c6_rules::Feature::*;
+    use c6_sim::world::can_place_resource;
+    let (r, ids) = stock_rules();
+    let distribution = |k| *r.distribution.iter().find(|d| d.kind == k).unwrap();
+    let p = plot(3);
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let can = |w: &WorldMut<'_>, k| can_place_resource(w.state(), p, distribution(k));
+        w.set_terrain(p, Terrain::Grassland, true);
+        assert!(can(w, ids.copper));
+        w.set_feature(p, Woods);
+        assert!(!can(w, ids.copper));
+        assert!(can(w, ids.deer));
+        w.set_feature(p, Floodplains);
+        assert!(!can(w, ids.wheat));
+        assert!(can(w, resource("rice")));
+        w.set_terrain(p, Terrain::Plains, false);
+        assert!(can(w, ids.wheat));
+        assert!(!can(w, resource("rice")));
+        w.set_terrain(p, Terrain::Coast, false);
+        w.set_feature(p, Lake);
+        assert!(can(w, ids.fish));
+        assert!(!can(w, resource("whales")));
+        w.set_feature(p, None);
+        assert!(can(w, resource("whales")));
+        assert!(can(w, resource("amber")));
+        for n in w.state().board().geometry().neighbors_raw(p) {
+            w.set_terrain(n, Terrain::Coast, false);
+        }
+        assert!(!can(w, resource("amber")));
+        w.set_feature(p, Reef);
+        assert!(can(w, resource("turtles")));
+        assert!(can(w, ids.fish));
+        assert!(!can(w, resource("crabs")));
+        w.player_mut(A).unwrap().start_plot = Some(p);
+        assert!(!can(w, ids.fish));
+        w.player_mut(A).unwrap().start_plot = Option::None;
+        w.set_resource(p, ids.fish);
+        assert!(!can(w, resource("turtles")));
+        w.set_resource(p, c6_core::ResourceKind::NONE);
+        w.set_natural_wonder(
+            plot(4),
+            c6_core::NaturalWonderKind::new(
+                r.natural_wonders
+                    .iter()
+                    .position(|n| n.name == "Torres del Paine")
+                    .unwrap() as u16,
+            ),
+        );
+        assert!(!can(w, ids.fish));
+    });
+}
+
+#[test]
+fn amber_and_oil_use_water_improvements_only_at_sea() {
+    let (r, ids) = stock_rules();
+    let amber = resource("amber");
+    let rig = r.resource(ids.oil).improvement_on(Terrain::Coast);
+    let owned = |s: &GameState| {
+        economy::luxuries::supply(r, s, s.players().get(A).unwrap(), amber)
+            .unwrap()
+            .domestic
+    };
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 17);
+        let p = plot(3);
+        w.set_resource(p, amber);
+        w.set_feature(p, c6_rules::Feature::Woods);
+        w.set_improvement(p, ids.mine);
+        assert_eq!(owned(w.state()), 1);
+        w.set_feature(p, c6_rules::Feature::None);
+        w.set_terrain(p, Terrain::Coast, false);
+        assert_eq!(owned(w.state()), 0);
+        w.set_improvement(p, ids.fishing_boats);
+        assert_eq!(owned(w.state()), 1);
+        w.set_improvement_pillaged(p, true);
+        assert_eq!(owned(w.state()), 0);
+        let q = plot(1);
+        w.set_terrain(q, Terrain::Coast, false);
+        w.set_resource(q, ids.oil);
+        let builder = spawn(w, A, ids.builder, 1);
+        w.edit_unit(builder, |u| u.embarked = true);
+        let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(r.resource(ids.oil).reveal_tech.unwrap().index());
+        assert!(can(w, ids.oil_well).is_err());
+        assert!(can(w, rig).is_err());
+        w.player_mut(A)
+            .unwrap()
+            .techs
+            .insert(r.improvement(rig).prereq_tech.unwrap().index());
+        assert_eq!(can(w, rig), Ok(q));
+        w.set_improvement(q, rig);
+        economy::collect_strategic_resources(r, w, A);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .strategic_amount(ids.oil),
+            3
+        );
+        w.set_improvement_pillaged(q, true);
+        economy::collect_strategic_resources(r, w, A);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .strategic_amount(ids.oil),
+            3
+        );
+    });
+}

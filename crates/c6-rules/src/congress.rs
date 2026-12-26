@@ -3,9 +3,10 @@ use crate::Ruleset;
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, ProjectKind, ResourceKind};
 impl Ruleset {
     pub fn congress_luxuries(&self) -> impl Iterator<Item = ResourceKind> + '_ {
-        ["diamonds", "silk", "wine"]
-            .into_iter()
-            .filter_map(|key| self.resources.iter().find(|d| d.key == key).map(|d| d.kind))
+        self.distribution
+            .iter()
+            .map(|d| d.kind)
+            .filter(|&k| self.resources[k.index()].class == crate::ResourceClass::Luxury)
     }
     pub fn congress_districts(&self) -> impl Iterator<Item = DistrictKind> + '_ {
         [

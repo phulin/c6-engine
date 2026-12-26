@@ -25,6 +25,8 @@ pub struct Ruleset {
     pub buildings: Vec<BuildingDef>,
     pub improvements: Vec<ImprovementDef>,
     pub resources: Vec<ResourceDef>,
+    #[serde(default)]
+    pub distribution: Vec<crate::resources::Distribution>,
     pub techs: Vec<TechDef>,
     pub civics: Vec<CivicDef>,
     pub policies: Vec<PolicyDef>,

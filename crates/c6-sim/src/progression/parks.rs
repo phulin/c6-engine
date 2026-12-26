@@ -18,7 +18,8 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     if b.terrain(plot) == Terrain::Mountain {
         return extra + 4;
     }
-    let mut total = extra + i32::from(b.has_any_river(plot));
+    let mut total =
+        extra + i32::from(b.has_any_river(plot)) - i32::from(b.is_improvement_pillaged(plot));
     for n in b
         .geometry()
         .neighbors_raw(plot)
@@ -37,13 +38,10 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
             Feature::Rainforest | Feature::Marsh | Feature::Floodplains => -1,
             _ => 0,
         };
-        if b.improvement(n).is_some_and(|k| {
-            let i = rules.improvement(k);
-            i.mine || i.air_slots > 0
-        }) || b.is_improvement_pillaged(n)
-        {
-            total -= 1;
+        if let Some(k) = b.improvement(n) {
+            total += i32::from(rules.improvement(k).appeal);
         }
+        total -= i32::from(b.is_improvement_pillaged(n));
         if let Some(d) = b
             .district(n)
             .and_then(|id| state.districts().get(id))
