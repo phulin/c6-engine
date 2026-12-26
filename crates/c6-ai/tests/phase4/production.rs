@@ -218,6 +218,8 @@ mod climate;
 mod coast;
 #[path = "production/disasters.rs"]
 mod disasters;
+#[path = "production/dispatch.rs"]
+mod dispatch;
 #[path = "production/projects.rs"]
 mod projects;
 #[path = "production/stockpile.rs"]

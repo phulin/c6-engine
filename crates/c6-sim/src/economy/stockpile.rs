@@ -190,8 +190,7 @@ pub fn collect_strategic_resources(
 
 pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
     let actor = player.id;
-    let b = state.board();
-    let mut gains = [0i32; 64];
+    let mut gains = extraction(rules, state, player);
     for m in modifiers::matching_modifiers(
         rules,
         state,
@@ -204,9 +203,6 @@ pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Pl
         }
     }
     for &cid in &player.cities {
-        let Some(c) = state.cities().get(cid) else {
-            continue;
-        };
         let ctx = EvalContext::for_city(actor, cid);
         for m in modifiers::matching_modifiers(
             rules,
@@ -219,6 +215,20 @@ pub(crate) fn accumulation(rules: &CompiledRules, state: &GameState, player: &Pl
                 gains[res.index()] += n;
             }
         }
+    }
+    gains
+}
+
+/// Only extracted resources enter XP2's per-turn accumulation counters.
+/// Direct grants contribute to stock without breaking dispatch ties.
+pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+    let actor = player.id;
+    let b = state.board();
+    let mut gains = [0i32; 64];
+    for &cid in &player.cities {
+        let Some(c) = state.cities().get(cid) else {
+            continue;
+        };
         for &plot in &c.territory {
             let Some(res) = b.resource(plot) else {
                 continue;
