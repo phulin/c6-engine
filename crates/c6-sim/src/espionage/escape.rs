@@ -194,6 +194,12 @@ pub(super) fn resolve(
             },
         )
     };
+    if matches!(
+        outcome,
+        Outcome::Captured | Outcome::SuccessCaptured | Outcome::Killed | Outcome::SuccessKilled
+    ) {
+        crate::diplomacy::statements::detected(world, station.owner, actor);
+    }
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);
     events.push(GameEvent::SpyMissionResolved {
         player: actor,

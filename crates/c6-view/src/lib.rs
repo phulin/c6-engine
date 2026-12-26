@@ -836,6 +836,42 @@ impl<'a> PlayerView<'a> {
     pub fn can_denounce(&self, target: PlayerId) -> bool {
         diplomacy::statements::can_denounce(self.state, self.actor, target)
     }
+    /// The observer's own record of incidents and answers from this partner.
+    pub fn promise_status(
+        &self,
+        other: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    ) -> Option<c6_state::diplomacy::PromiseStatus> {
+        self.has_met(other)
+            .then(|| self.state.diplomacy().promise(self.actor, other, kind))
+    }
+    /// Answers already given by the observer. Incursions recorded by the
+    /// other party remain private.
+    pub fn promise_made_to(
+        &self,
+        other: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    ) -> Option<c6_state::diplomacy::Promise> {
+        self.relation(other)?;
+        self.state
+            .diplomacy()
+            .promise(other, self.actor, kind)
+            .promise
+    }
+    pub fn can_request_promise(
+        &self,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    ) -> bool {
+        diplomacy::statements::can_request_kind(self.state, self.actor, target, kind)
+    }
+    pub fn can_answer_promise(
+        &self,
+        requester: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    ) -> bool {
+        diplomacy::statements::can_answer_kind(self.state, self.actor, requester, kind)
+    }
     pub fn can_request_conversion_promise(&self, target: PlayerId) -> bool {
         diplomacy::statements::can_request(self.state, self.actor, target)
     }

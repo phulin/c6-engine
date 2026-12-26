@@ -142,6 +142,14 @@ pub(crate) fn extract(
             a.shipwreck_firsts.push(actor);
         }
     });
+    if let Some(owner) = incursion {
+        crate::diplomacy::statements::incursion(
+            w,
+            owner,
+            actor,
+            c6_state::diplomacy::PromiseKind::Excavation,
+        );
+    }
     super::boost_tech(r, w, actor, def.combustion);
     super::ages::record_with_rules(
         r,

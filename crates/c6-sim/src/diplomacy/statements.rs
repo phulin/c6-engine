@@ -39,55 +39,73 @@ pub(crate) fn denounce(
     events.push(GameEvent::Denounced { actor, target });
 }
 
+use c6_state::diplomacy::{PromiseKind, PromiseStatus};
 const FAVOR: i32 = 30;
 pub fn can_request(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    can_request_kind(s, a, b, PromiseKind::Conversion)
+}
+pub fn can_answer(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    can_answer_kind(s, a, b, PromiseKind::Conversion)
+}
+
+pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
     if !partners(s, a, b) || s.players().get(a).unwrap().diplomatic_favor < FAVOR {
         return false;
     }
-    let h = s.diplomacy().get(a, b).history;
-    !h.conversion_request
-        && h.converted_on.is_some_and(|turn| {
-            s.turn().saturating_sub(turn) <= 50
-                && h.conversion_promise.is_none_or(|p| turn > p.turn)
+    let h = s.diplomacy().promise(a, b, kind);
+    !h.requested
+        && h.incursion.is_some_and(|turn| {
+            s.turn().saturating_sub(turn) <= 50 && h.promise.is_none_or(|p| turn > p.turn)
         })
 }
-
-pub fn can_answer(s: &GameState, actor: PlayerId, requester: PlayerId) -> bool {
-    partners(s, actor, requester)
-        && s.diplomacy()
-            .get(requester, actor)
-            .history
-            .conversion_request
+pub fn can_answer_kind(
+    s: &GameState,
+    actor: PlayerId,
+    requester: PlayerId,
+    kind: PromiseKind,
+) -> bool {
+    partners(s, actor, requester) && s.diplomacy().promise(requester, actor, kind).requested
 }
 
 pub(crate) fn request(
+    kind: PromiseKind,
     w: &mut WorldMut<'_>,
     requester: PlayerId,
     target: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    let mut h = w.state().diplomacy().get(requester, target).history;
-    h.conversion_request = true;
+    let mut h = w.state().diplomacy().promise(requester, target, kind);
+    h.requested = true;
     w.player_mut(requester).unwrap().diplomatic_favor -= FAVOR;
-    w.set_diplomatic_history(requester, target, h);
-    events.push(GameEvent::ConversionPromiseRequested { requester, target });
+    w.set_promise(requester, target, kind, h);
+    events.push(if kind == PromiseKind::Conversion {
+        GameEvent::ConversionPromiseRequested { requester, target }
+    } else {
+        GameEvent::PromiseRequested {
+            requester,
+            target,
+            kind,
+        }
+    });
 }
 
 pub(crate) fn answer(
+    kind: PromiseKind,
     w: &mut WorldMut<'_>,
     target: PlayerId,
     requester: PlayerId,
     accepted: bool,
     events: &mut Vec<GameEvent>,
 ) {
-    let mut h = w.state().diplomacy().get(requester, target).history;
-    h.conversion_request = false;
-    let prior = h.conversion_promise.filter(|p| !p.expired);
-    h.conversion_promise = Some(Promise {
+    let mut h = w.state().diplomacy().promise(requester, target, kind);
+    h.requested = false;
+    let prior = h.promise.filter(|p| !p.expired);
+    h.promise = Some(Promise {
         turn: w.state().turn(),
         accepted,
         broken: prior.is_some_and(|p| p.broken),
         reported: prior.is_some_and(|p| p.reported),
+        repeat_pending: prior.is_some_and(|p| p.repeat_pending),
         expired: false,
     });
     if !accepted {
@@ -96,11 +114,20 @@ pub(crate) fn answer(
     w.player_mut(if accepted { target } else { requester })
         .unwrap()
         .diplomatic_favor += FAVOR;
-    w.set_diplomatic_history(requester, target, h);
-    events.push(GameEvent::ConversionPromiseAnswered {
-        requester,
-        target,
-        accepted,
+    w.set_promise(requester, target, kind, h);
+    events.push(if kind == PromiseKind::Conversion {
+        GameEvent::ConversionPromiseAnswered {
+            requester,
+            target,
+            accepted,
+        }
+    } else {
+        GameEvent::PromiseAnswered {
+            requester,
+            target,
+            kind,
+            accepted,
+        }
     });
 }
 
@@ -129,14 +156,87 @@ pub(crate) fn active_spread(
     {
         return;
     }
-    let mut h = w.state().diplomacy().get(victim, actor).history;
+
+    let mut history = w.state().diplomacy().get(victim, actor).history;
+    history.converted_on = Some(w.state().turn());
+    w.set_diplomatic_history(victim, actor, history);
+    incursion(w, victim, actor, PromiseKind::Conversion);
+}
+
+/// AI primary regions accumulate at founding. They survive city transfers.
+/// Region zero represents water or an unassigned small island.
+pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::PlotId, capital: bool) {
+    let board = w.state().board();
+    let regions = board.camp_regions();
+    let Some(&region) = regions.get(plot.index()).filter(|&&r| r != 0) else {
+        return;
+    };
+    let mut additions = [0; 37];
+    let mut n = 0;
+    let existing = &w.state().players().get(actor).unwrap().primary_regions;
+    for p in board.geometry().neighborhood(plot, 3) {
+        let id = regions[p.index()];
+        if id != 0 && !existing.contains(&id) && !additions[..n].contains(&id) {
+            additions[n] = id;
+            n += 1;
+        }
+    }
+    if n != 0 {
+        w.player_mut(actor)
+            .unwrap()
+            .primary_regions
+            .extend_from_slice(&additions[..n]);
+    }
+    if capital {
+        return;
+    }
+    for i in 0..w.state().players().slot_count() {
+        let viewer = PlayerId::from_index(i);
+        let s = w.state();
+        if viewer == actor
+            || s.is_at_war(viewer, actor)
+            || s.diplomacy().get(viewer, actor).alliance
+        {
+            continue;
+        }
+        if s.players().get(viewer).is_some_and(|p| {
+            p.alive
+                && p.primary_regions.contains(&region)
+                && p.cities.iter().any(|&id| {
+                    s.cities()
+                        .get(id)
+                        .is_some_and(|c| s.board().geometry().distance(c.plot, plot) <= 8)
+                })
+        }) {
+            incursion(w, viewer, actor, PromiseKind::Settlement);
+        }
+    }
+}
+
+pub(crate) fn detected(w: &mut WorldMut<'_>, host: PlayerId, agent: PlayerId) {
+    if !w.state().is_at_war(host, agent) {
+        incursion(w, host, agent, PromiseKind::Espionage);
+    }
+}
+
+pub(crate) fn incursion(
+    w: &mut WorldMut<'_>,
+    victim: PlayerId,
+    actor: PlayerId,
+    kind: PromiseKind,
+) {
+    let mut h = w.state().diplomacy().promise(victim, actor, kind);
     let turn = w.state().turn();
-    h.converted_on = Some(turn);
-    if let Some(p) = &mut h.conversion_promise
+    h.incursion = Some(turn);
+    // Spy detection records a new incursion, but unlike a dig, settlement
+    // or active spread it does not call the promise violation handler.
+    if kind != PromiseKind::Espionage
+        && let Some(p) = &mut h.promise
         && !p.expired
         && turn > p.turn
     {
         let points = if !p.accepted {
+            p.repeat_pending = true;
             25
         } else if p.broken {
             50
@@ -146,32 +246,93 @@ pub(crate) fn active_spread(
         p.broken = true;
         w.add_grievances(actor, victim, points);
     }
-    w.set_diplomatic_history(victim, actor, h);
+    w.set_promise(victim, actor, kind, h);
+}
+
+fn process(
+    w: &mut WorldMut<'_>,
+    requester: PlayerId,
+    target: PlayerId,
+    kind: PromiseKind,
+    mut status: PromiseStatus,
+    events: &mut Vec<GameEvent>,
+) {
+    let Some(p) = &mut status.promise else {
+        return;
+    };
+    if p.expired {
+        return;
+    }
+    let turn = w.state().turn();
+    p.expired = turn.saturating_sub(p.turn) >= 30;
+    if p.accepted && p.broken && !p.reported {
+        p.reported = true;
+        let mut h = w.state().diplomacy().get(requester, target).history;
+        h.broken_promise_on = Some(turn);
+        w.set_diplomatic_history(requester, target, h);
+        events.push(if kind == PromiseKind::Conversion {
+            GameEvent::ConversionPromiseBroken { requester, target }
+        } else {
+            GameEvent::PromiseBroken {
+                requester,
+                target,
+                kind,
+            }
+        });
+    } else if p.repeat_pending {
+        p.repeat_pending = false;
+        events.push(GameEvent::PromiseRepeated {
+            requester,
+            target,
+            kind,
+        });
+    } else if !p.expired {
+        return;
+    } else if p.accepted && !p.broken {
+        events.push(GameEvent::PromiseKept {
+            requester,
+            target,
+            kind,
+        });
+    }
+    w.set_promise(requester, target, kind, status);
 }
 
 pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec<GameEvent>) {
     let turn = w.state().turn();
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
-        let original = w.state().diplomacy().get(requester, target).history;
-        let mut h = original;
+        let mut h = w.state().diplomacy().get(requester, target).history;
         if h.denounced_on
             .is_some_and(|start| turn.saturating_sub(start) > 30)
         {
             h.denounced_on = None;
-        }
-        if let Some(p) = &mut h.conversion_promise
-            && !p.expired
-        {
-            if p.accepted && p.broken && !p.reported {
-                p.reported = true;
-                h.broken_promise_on = Some(turn);
-                events.push(GameEvent::ConversionPromiseBroken { requester, target });
-            }
-            p.expired = turn.saturating_sub(p.turn) >= 30;
-        }
-        if original != h {
             w.set_diplomatic_history(requester, target, h);
+        }
+    }
+    // Purging the last incursion can remove a record. Work backwards so
+    // later rows are never visited twice.
+    for i in (0..w.state().diplomacy().warnings().len()).rev() {
+        let (owner, target, kind, mut status) = w.state().diplomacy().warnings()[i];
+        if owner != requester {
+            continue;
+        }
+        if status
+            .incursion
+            .is_some_and(|start| turn.saturating_sub(start) > 50)
+        {
+            status.incursion = None;
+            w.set_promise(owner, target, kind, status);
+        }
+        process(w, owner, target, kind, status, events);
+    }
+}
+
+pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {
+    for i in (0..w.state().diplomacy().warnings().len()).rev() {
+        let (owner, other, kind, _) = w.state().diplomacy().warnings()[i];
+        if other == target {
+            w.set_promise(owner, target, kind, PromiseStatus::default());
         }
     }
 }

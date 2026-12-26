@@ -261,9 +261,8 @@ pub fn generate_with_leaders(
         world.set_terrain(p, Terrain::Coast, false);
     }
 
-    let preliminary = cfg
-        .barbarians
-        .then(|| regions::preliminary(world.state().board()));
+    // Settlement warnings use the same regions even if camps are disabled.
+    let preliminary = regions::preliminary(world.state().board());
     landscape::lakes(&mut world);
 
     // 2. Trace short river segments from distinct land sources.
@@ -293,9 +292,7 @@ pub fn generate_with_leaders(
     }
     landscape::floodplains(&mut world, &river_edges);
     landscape::features(rules, &mut world, vegetation);
-    if let Some(cuts) = preliminary {
-        regions::assign(&mut world, cuts);
-    }
+    regions::assign(&mut world, preliminary);
     world.recompute_fresh_water();
 
     coast::mark_lowlands(&mut world);

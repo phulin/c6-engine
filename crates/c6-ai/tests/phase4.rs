@@ -807,6 +807,8 @@ mod conquest;
 mod deals;
 #[path = "phase4/pacts.rs"]
 mod pacts;
+#[path = "phase4/promises.rs"]
+mod promises;
 
 #[path = "phase4/congress.rs"]
 mod congress;

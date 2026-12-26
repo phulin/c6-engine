@@ -701,6 +701,7 @@ pub fn settle(
         }
         let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
         if detected {
+            crate::diplomacy::statements::detected(world, s.owner, actor);
             world.add_grievances(actor, s.owner, 25);
         }
         spy.station = (!detected).then_some(s);

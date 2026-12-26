@@ -59,9 +59,30 @@ pub struct DiplomaticHistory {
     pub denounced_on: Option<u32>,
     /// Last attributed incursion, kept for Holy War even after the warning window closes.
     pub converted_on: Option<u32>,
-    pub conversion_request: bool,
-    pub conversion_promise: Option<Promise>,
     pub broken_promise_on: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PromiseKind {
+    Conversion,
+    Settlement,
+    Excavation,
+    Espionage,
+}
+impl PromiseKind {
+    pub const ALL: [Self; 4] = [
+        Self::Conversion,
+        Self::Settlement,
+        Self::Excavation,
+        Self::Espionage,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromiseStatus {
+    pub incursion: Option<u32>,
+    pub requested: bool,
+    pub promise: Option<Promise>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +91,7 @@ pub struct Promise {
     pub accepted: bool,
     pub broken: bool,
     pub reported: bool,
+    pub repeat_pending: bool,
     /// Retain the last answer to exclude older incursions from later requests.
     pub expired: bool,
 }
@@ -101,6 +123,9 @@ pub struct Relation {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    /// Keep warning history sparse, separate from the hot relation matrix.
+    #[serde(default)]
+    warnings: Vec<(PlayerId, PlayerId, PromiseKind, PromiseStatus)>,
     #[serde(default)]
     pub(crate) levies: Vec<Levy>,
     #[serde(default)]
@@ -131,6 +156,44 @@ impl Relation {
 }
 
 impl DiplomacyMatrix {
+    pub fn promise(
+        &self,
+        requester: PlayerId,
+        target: PlayerId,
+        kind: PromiseKind,
+    ) -> PromiseStatus {
+        self.warnings
+            .iter()
+            .find(|&&(a, b, k, _)| (a, b, k) == (requester, target, kind))
+            .map(|row| row.3)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_promise(
+        &mut self,
+        requester: PlayerId,
+        target: PlayerId,
+        kind: PromiseKind,
+        status: PromiseStatus,
+    ) {
+        if let Some(i) = self
+            .warnings
+            .iter()
+            .position(|&(a, b, k, _)| (a, b, k) == (requester, target, kind))
+        {
+            if status == PromiseStatus::default() {
+                self.warnings.remove(i);
+            } else {
+                self.warnings[i].3 = status;
+            }
+        } else if status != PromiseStatus::default() {
+            self.warnings.push((requester, target, kind, status));
+        }
+    }
+    pub fn warnings(&self) -> &[(PlayerId, PlayerId, PromiseKind, PromiseStatus)] {
+        &self.warnings
+    }
+
     pub fn ally_at_level(
         &self,
         owner: PlayerId,
@@ -208,6 +271,7 @@ impl DiplomacyMatrix {
         );
         Self {
             deals: Vec::new(),
+            warnings: Vec::new(),
             levies: Vec::new(),
             stride: player_count,
             cells: vec![Relation::default(); player_count * player_count],

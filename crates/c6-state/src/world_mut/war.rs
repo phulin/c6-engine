@@ -2,6 +2,16 @@ use super::{Delta, PlayerId, WorldMut};
 use crate::diplomacy::WarCause;
 
 impl WorldMut<'_> {
+    pub fn set_promise(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        kind: crate::diplomacy::PromiseKind,
+        status: crate::diplomacy::PromiseStatus,
+    ) {
+        self.state.diplomacy.set_promise(a, b, kind, status);
+        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
+    }
     pub fn set_diplomatic_history(
         &mut self,
         a: PlayerId,

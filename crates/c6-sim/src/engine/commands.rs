@@ -268,6 +268,15 @@ pub enum Command {
     ChooseArtifactPlayer {
         player: PlayerId,
     },
+    RequestPromise {
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    },
+    AnswerPromise {
+        requester: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+        accept: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,6 +451,32 @@ pub enum GameEvent {
         requester: PlayerId,
         target: PlayerId,
     },
+    PromiseRequested {
+        requester: PlayerId,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    },
+    PromiseAnswered {
+        requester: PlayerId,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+        accepted: bool,
+    },
+    PromiseBroken {
+        requester: PlayerId,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    },
+    PromiseKept {
+        requester: PlayerId,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    },
+    PromiseRepeated {
+        requester: PlayerId,
+        target: PlayerId,
+        kind: c6_state::diplomacy::PromiseKind,
+    },
     WarDeclared {
         aggressor: PlayerId,
         target: PlayerId,
@@ -601,8 +636,8 @@ pub(super) enum Plan {
     Deal(crate::diplomacy::deals::Plan),
     DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
     Denounce(PlayerId),
-    RequestConversionPromise(PlayerId),
-    AnswerConversionPromise(PlayerId, bool),
+    RequestPromise(PlayerId, c6_state::diplomacy::PromiseKind),
+    AnswerPromise(PlayerId, c6_state::diplomacy::PromiseKind, bool),
     MakePeace(PlayerId),
     Levy(PlayerId, i64),
     SendEnvoy(PlayerId),

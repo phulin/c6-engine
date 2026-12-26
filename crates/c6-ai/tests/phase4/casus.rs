@@ -383,9 +383,8 @@ fn accepted_promise_allows_the_same_turn_and_expires_on_requesters_thirtieth_tur
     assert!(
         sim.state()
             .diplomacy()
-            .get(A, B)
-            .history
-            .conversion_promise
+            .promise(A, B, c6_state::diplomacy::PromiseKind::Conversion)
+            .promise
             .unwrap()
             .expired
     );

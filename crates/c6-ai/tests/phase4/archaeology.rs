@@ -405,3 +405,54 @@ fn annexed_village_uses_the_triggering_player_slot_for_its_era() {
         }]
     );
 }
+
+#[test]
+fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() {
+    use super::pacts::reload;
+    use c6_state::diplomacy::PromiseKind::{Excavation, Settlement};
+    let (sim, city) = setup();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(A, B);
+    w.set_met(A, C);
+    w.player_mut(B).unwrap().diplomatic_favor = 30;
+    w.player_mut(C).unwrap().diplomatic_favor = 30;
+    w.set_turn(10);
+    w.edit_archaeology(|a| a.sites.retain(|s| s.plot != plot(13)));
+    w.set_terrain(plot(13), Terrain::Grassland, false);
+    site(&mut w, 13, C, false);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, purchase(city)).unwrap();
+    let unit = sim.state().archaeology().assignments[0].unit;
+    sim = relocate(&sim, unit, 11);
+    sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
+    sim.execute(A, Command::ChooseArtifactPlayer { player: B })
+        .unwrap();
+    let mut sim = reload(&sim, B, 11);
+    sim.execute(
+        B,
+        Command::RequestPromise {
+            target: A,
+            kind: Excavation,
+        },
+    )
+    .unwrap();
+    let mut sim = reload(&sim, A, 11);
+    sim.execute(
+        A,
+        Command::AnswerPromise {
+            requester: B,
+            kind: Excavation,
+            accept: true,
+        },
+    )
+    .unwrap();
+    let mut sim = relocate(&reload(&sim, A, 12), unit, 13);
+    sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
+    let d = sim.state().diplomacy();
+    assert_eq!(d.get(A, B).grievances, 100);
+    assert!(d.promise(B, A, Excavation).promise.unwrap().broken);
+    assert_eq!(d.promise(B, A, Settlement).incursion, None);
+    assert_eq!(d.promise(C, A, Excavation).incursion, None);
+}

@@ -396,6 +396,14 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     )
     .with_runtime_verification(true);
     let report = caught.execute(A, escape(ids.commercial_hub)).unwrap();
+    assert_eq!(
+        caught
+            .state()
+            .diplomacy()
+            .promise(B, A, c6_state::diplomacy::PromiseKind::Espionage)
+            .incursion,
+        Some(16)
+    );
     assert!(report.events.iter().any(|e| matches!(
         e,
         GameEvent::SpyMissionResolved {
@@ -421,6 +429,13 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
         }
     )));
     let debt = sim.state().cities().get(city).unwrap().siphoned_gold;
+    assert!(
+        sim.state()
+            .diplomacy()
+            .promise(B, A, c6_state::diplomacy::PromiseKind::Espionage)
+            .incursion
+            .is_none()
+    );
     assert!(debt > 0);
     assert_eq!(
         sim.state().players().get(A).unwrap().gold,

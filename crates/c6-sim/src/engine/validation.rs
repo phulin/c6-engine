@@ -750,14 +750,33 @@ impl Simulator {
                     .then_some(Plan::Denounce(*target))
                     .ok_or_else(|| CommandError::Rule("cannot denounce".into()))
             }
+            Command::RequestPromise { target, kind } => {
+                diplomacy::statements::can_request_kind(&self.state, actor, *target, *kind)
+                    .then_some(Plan::RequestPromise(*target, *kind))
+                    .ok_or_else(|| CommandError::Rule("cannot request promise".into()))
+            }
+            Command::AnswerPromise {
+                requester,
+                kind,
+                accept,
+            } => diplomacy::statements::can_answer_kind(&self.state, actor, *requester, *kind)
+                .then_some(Plan::AnswerPromise(*requester, *kind, *accept))
+                .ok_or_else(|| CommandError::Rule("no promise request".into())),
             Command::RequestConversionPromise { target } => {
                 diplomacy::statements::can_request(&self.state, actor, *target)
-                    .then_some(Plan::RequestConversionPromise(*target))
+                    .then_some(Plan::RequestPromise(
+                        *target,
+                        c6_state::diplomacy::PromiseKind::Conversion,
+                    ))
                     .ok_or_else(|| CommandError::Rule("cannot request promise".into()))
             }
             Command::AnswerConversionPromise { requester, accept } => {
                 diplomacy::statements::can_answer(&self.state, actor, *requester)
-                    .then_some(Plan::AnswerConversionPromise(*requester, *accept))
+                    .then_some(Plan::AnswerPromise(
+                        *requester,
+                        c6_state::diplomacy::PromiseKind::Conversion,
+                        *accept,
+                    ))
                     .ok_or_else(|| CommandError::Rule("no conversion request".into()))
             }
             Command::MakePeace { target } => {

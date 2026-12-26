@@ -272,6 +272,9 @@ pub struct Player {
     pub barbarians_killed: u16,
     pub improvements_built: u16,
     pub cities: Vec<CityId>,
+    /// Regions that intersect the radius of a city founded by this player.
+    #[serde(default)]
+    pub primary_regions: Vec<u16>,
     pub units: Vec<UnitId>,
     pub discovered: BitSet,
     pub visible: BitSet,
@@ -370,6 +373,7 @@ impl Player {
             barbarians_killed: 0,
             improvements_built: 0,
             cities: Vec::new(),
+            primary_regions: Vec::new(),
             units: Vec::new(),
             discovered: BitSet::new(plot_count),
             visible: BitSet::new(plot_count),

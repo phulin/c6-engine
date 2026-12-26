@@ -710,13 +710,15 @@ impl Simulator {
                 target,
                 &mut events,
             ),
-            Plan::RequestConversionPromise(target) => diplomacy::statements::request(
+            Plan::RequestPromise(target, kind) => diplomacy::statements::request(
+                kind,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
                 target,
                 &mut events,
             ),
-            Plan::AnswerConversionPromise(requester, accept) => diplomacy::statements::answer(
+            Plan::AnswerPromise(requester, kind, accept) => diplomacy::statements::answer(
+                kind,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
                 requester,

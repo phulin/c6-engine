@@ -864,3 +864,97 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
         );
     }
 }
+
+#[test]
+fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_charge() {
+    use super::pacts::reload;
+    use c6_state::diplomacy::PromiseKind::Espionage;
+    let (mut sim, city) = training();
+    sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+    let (mut sim, _) = advance(sim.snapshot(), 8);
+    sim.execute(A, operate(Mission::SabotageProduction))
+        .unwrap();
+    for (roll, war, result) in [
+        (0..1, false, Outcome::Killed),
+        (20..35, false, Outcome::Captured),
+        (0..1, true, Outcome::Killed),
+    ] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        *w.gameplay_rng() = roll_seed(roll);
+        w.player_mut(B).unwrap().diplomatic_favor = 30;
+        if war {
+            w.set_war(A, B, true);
+        }
+        let (after, events) = advance(state, 16);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e,GameEvent::SpyMissionResolved{outcome,..} if *outcome==result))
+        );
+        assert_eq!(
+            after.state().diplomacy().promise(B, A, Espionage).incursion,
+            (!war).then_some(16)
+        );
+        if war {
+            continue;
+        }
+        let mut sim = reload(&after, B, 17);
+        sim.execute(
+            B,
+            Command::RequestPromise {
+                target: A,
+                kind: Espionage,
+            },
+        )
+        .unwrap();
+        let mut sim = reload(&sim, A, 17);
+        sim.execute(
+            A,
+            Command::AnswerPromise {
+                requester: B,
+                kind: Espionage,
+                accept: true,
+            },
+        )
+        .unwrap();
+        assert!(
+            sim.state()
+                .diplomacy()
+                .promise(B, A, Espionage)
+                .promise
+                .unwrap()
+                .accepted
+        );
+        assert_eq!(sim.state().diplomacy().get(A, B).grievances, 25);
+
+        if result == Outcome::Captured {
+            // Release and redeploy the same agent during the 30-turn window.
+            let mut sim = reload(&sim, B, 18);
+            sim.execute(B, Command::Espionage(Order::Release { owner: A, spy: 0 }))
+                .unwrap();
+            let mut sim = reload(&sim, A, 18);
+            sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
+                .unwrap();
+            let (mut sim, _) = advance(sim.snapshot(), 26);
+            sim.execute(A, operate(Mission::SabotageProduction))
+                .unwrap();
+            let mut state = sim.snapshot();
+            *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(0..1);
+            let (sim, _) = advance(state, 34);
+            let observer = PlayerView::from_simulator(&sim, B).unwrap();
+            let status = observer.promise_status(A, Espionage).unwrap();
+            assert_eq!(status.incursion, Some(34));
+            assert!(!status.promise.unwrap().broken);
+            assert_eq!(sim.state().diplomacy().get(A, B).grievances, 50);
+            assert_eq!(
+                PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .promise_made_to(B, Espionage),
+                status.promise
+            );
+        }
+    }
+}

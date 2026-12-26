@@ -205,6 +205,7 @@ pub fn apply_found_city(
     }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
+    crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
     city_id
 }
@@ -234,6 +235,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
         if p.alive && !survives(rules, world.state(), p) {
             // Recall borrowed forces before destroying the defeated player's army.
             crate::diplomacy::levy::recall_for(rules, world, pid);
+            crate::diplomacy::statements::destroyed(world, pid);
             let p = world.state().players().get(pid).unwrap();
             // Remove all remaining units of the defeated player.
             let units = p.units.clone();
