@@ -110,6 +110,8 @@ pub struct LeaderDef {
     pub leader: Leader,
     pub civilization: Civilization,
     pub avoids_floods: bool,
+    pub divine_wind: bool,
+    pub citizen_names: u8,
     pub bias: StartBias,
     pub unlocks: Vec<Unlock>,
     pub abilities: Vec<ModifierDef>,
@@ -473,6 +475,12 @@ impl Leader {
         let mut def = LeaderDef {
             leader: self,
             avoids_floods: civilization == Civilization::Egypt,
+            divine_wind: self == Self::Hojo,
+            citizen_names: if civilization == Civilization::France {
+                42
+            } else {
+                40
+            },
             civilization,
             bias,
             unlocks: unlocks.to_vec(),

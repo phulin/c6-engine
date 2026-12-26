@@ -9,6 +9,8 @@ pub struct Disasters {
     pub rivers: Vec<River>,
     pub volcanoes: Vec<Volcano>,
     pub history: Vec<Occurrence>,
+    pub storms: Vec<Storm>,
+    pub droughts: Vec<Drought>,
     pub(crate) fertility: Vec<(PlotId, Yields)>,
 }
 
@@ -33,17 +35,65 @@ pub struct Volcano {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Occurrence {
     pub turn: u32,
+    pub end_turn: u32,
+    pub current: PlotId,
+    pub direction: Option<c6_core::Direction>,
     pub source: Source,
     pub severity: Severity,
     pub plot: PlotId,
     pub river: Option<u32>,
     pub mitigated: bool,
-    pub fertility_added: u32,
+    /// XP2 counts successful structural damage applications, not unique plots.
+    pub tiles_damaged: u32,
+    pub fertility_added: i32,
     pub population_lost: u32,
     pub units_lost: u32,
 }
 
+impl Occurrence {
+    pub fn new(turn: u32, source: Source, severity: Severity, plot: PlotId) -> Self {
+        Self {
+            turn,
+            end_turn: turn,
+            current: plot,
+            direction: None,
+            source,
+            severity,
+            plot,
+            river: None,
+            mitigated: false,
+            tiles_damaged: 0,
+            fertility_added: 0,
+            population_lost: 0,
+            units_lost: 0,
+        }
+    }
+}
+
+/// Inactive weather retains its last location for subsequent spacing checks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Storm {
+    /// Citizen name collection index in the nearest major civilization.
+    pub name: Option<(c6_core::PlayerId, u8)>,
+    pub history: usize,
+    pub active: bool,
+    pub affected: Vec<PlotId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Drought {
+    pub history: usize,
+    pub active: bool,
+    pub plots: [PlotId; 7],
+}
+
 impl Disasters {
+    pub fn drought_at(&self, p: PlotId) -> bool {
+        self.droughts
+            .iter()
+            .any(|d| d.active && d.plots.contains(&p))
+    }
+
     pub fn fertility(&self, plot: PlotId) -> Yields {
         self.fertility
             .binary_search_by_key(&plot, |e| e.0)

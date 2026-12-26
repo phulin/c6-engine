@@ -42,7 +42,7 @@ fn discover(w: &mut WorldMut<'_>) {
     });
 }
 
-fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
+pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
     w.gameplay_rng()
         .draw_index(usize::from((limit as u16).max(1))) as u32
@@ -123,7 +123,7 @@ fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
     let mut result = Vec::new();
     for event in EVENTS {
         let mut add = |site, counts: [u32; 3]| {
-            let weight = event.weight(sites.intensity, counts[event.severity as usize] == 0, temp);
+            let weight = event.weight(sites.intensity, counts[event.severity.index()] == 0, temp);
             if weight > 0 {
                 result.push(Candidate {
                     event,
@@ -162,6 +162,7 @@ pub(crate) fn advance(
     if w.state().turn() < 2 {
         return;
     }
+    super::weather::resume(r, w, events);
     discover(w);
     let turns = match w.state().turn_limit() {
         0 => 500,
@@ -174,10 +175,9 @@ pub(crate) fn advance(
         return;
     }
     let choices = candidates(r, w.state());
-    if choices.is_empty() {
-        return;
-    }
-    let weight = choices.iter().map(|x| x.weight).sum::<u32>();
+    let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
+    let weight =
+        choices.iter().map(|x| x.weight).sum::<u32>() + weather.iter().map(|x| x.1).sum::<u32>();
     let mut ticket = roll(w, weight.max(turns.saturating_mul(10)));
     for choice in choices {
         if ticket < choice.weight {
@@ -186,6 +186,13 @@ pub(crate) fn advance(
             return;
         }
         ticket -= choice.weight;
+    }
+    for (event, weight) in weather {
+        if ticket < weight {
+            super::weather::start(r, w, event, events);
+            return;
+        }
+        ticket -= weight;
     }
     // All remaining weight belongs to the final no-event entry.
 }
@@ -235,17 +242,9 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
                 .collect(),
         )
     };
-    let mut record = Occurrence {
-        turn: s.turn(),
-        source: event.source,
-        severity: event.severity,
-        plot,
-        river,
-        mitigated: river.is_some() && protected(r, s, &targets),
-        fertility_added: 0,
-        population_lost: 0,
-        units_lost: 0,
-    };
+    let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);
+    record.river = river;
+    record.mitigated = river.is_some() && protected(r, s, &targets);
     w.edit_climate(|climate| {
         let d = &mut climate.disasters;
         let counts = if river.is_some() {
@@ -253,7 +252,7 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
         } else {
             &mut d.volcanoes[c.site].eruptions
         };
-        counts[event.severity as usize] += 1;
+        counts[event.severity.index()] += 1;
     });
     if !record.mitigated {
         if river.is_none() {
@@ -270,9 +269,9 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
         damage::resolve(r, w, event, &targets, &mut record);
     }
     record.fertility_added = if river.is_some() {
-        flood_yields(w, event, &targets, record.mitigated)
+        flood_yields(w, event, &targets, record.mitigated) as i32
     } else {
-        eruption_yields(w, event, &targets)
+        eruption_yields(w, event, &targets) as i32
     };
     let mut cities = Vec::new();
     for p in targets {
@@ -301,7 +300,7 @@ fn flood_yields(w: &mut WorldMut<'_>, event: Event, plots: &[PlotId], protected:
     let mut added = 0;
     for (terrain, rows) in [Terrain::Desert, Terrain::Grassland, Terrain::Plains]
         .into_iter()
-        .zip(FLOOD_YIELDS[event.severity as usize])
+        .zip(FLOOD_YIELDS[event.severity.index()])
     {
         for (chance, gain) in rows.into_iter().zip(GAINS) {
             if chance == 0 {

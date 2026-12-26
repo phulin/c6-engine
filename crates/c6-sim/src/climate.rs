@@ -165,16 +165,33 @@ pub(crate) fn advance(
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
-    let phase = world.state().climate().phase;
-    warming(rules, world, events);
-    let sea_level = world.state().climate().phase != phase;
-    crate::disasters::advance(rules, world, sea_level, events);
-    if sea_level {
-        coast::apply(rules, world, phase + 1);
+    warming(rules, world);
+    let turn = world.state().turn();
+    let c = world.state().climate();
+    let phase = c.phase;
+    // Sea level replaces the weighted draw, but only after ongoing storms
+    // have moved and applied their damage under the preceding climate phase.
+    let forced = turn >= 2 && phase < 7 && c.level(rules) >= i32::from(phase) + 2;
+    crate::disasters::advance(rules, world, forced, events);
+    if forced {
+        let phase = phase + 1;
+        coast::apply(rules, world, phase);
+        world.edit_climate(|c| {
+            c.phase = phase;
+            c.disasters
+                .history
+                .push(c6_state::disasters::Occurrence::new(
+                    turn,
+                    c6_rules::disasters::Source::SeaLevel,
+                    c6_rules::disasters::Severity::Phase(phase),
+                    PlotId::NONE,
+                ));
+        });
+        events.push(GameEvent::ClimatePhaseChanged { phase });
     }
 }
 
-fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     let state = world.state();
     let climate = state.climate();
     if climate.initial_removable.is_none() {
@@ -221,12 +238,6 @@ fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>, events: &mut Vec<Gam
         if let Some(first) = c.first_consumption {
             deforestation(c, turn - first, observed);
             forecast(c, rules, change);
-        }
-        // RandomEvents forces the first qualifying sea-level event, one
-        // per turn. Cooling cannot undo a phase that has already fired.
-        if turn >= 2 && c.phase < 7 && c.level(rules) >= i32::from(c.phase) + 2 {
-            c.phase += 1;
-            events.push(GameEvent::ClimatePhaseChanged { phase: c.phase });
         }
     });
 }

@@ -571,6 +571,8 @@ pub struct BuildingDef {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
     pub disaster_resistant: bool,
+    pub drought_vulnerable: bool,
+    pub prevents_drought: bool,
     pub seaside_resort: bool,
     pub engineer_only: bool,
     pub silo: bool,

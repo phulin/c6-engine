@@ -423,6 +423,12 @@ pub fn prepare_builder_action(
         if b.is_flooded(plot) {
             return Err("improvement flooded");
         }
+        if state.climate().disasters.drought_at(plot)
+            && b.improvement(plot)
+                .is_some_and(|k| rules.improvement(k).drought_vulnerable)
+        {
+            return Err("improvement blocked by drought");
+        }
         if b.improvement(plot).is_none() || !b.is_improvement_pillaged(plot) {
             return Err("nothing to repair");
         }

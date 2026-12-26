@@ -610,3 +610,62 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
         matches!(second,Command::MoveUnit{unit,to} if unit==scout && serde_json::to_value(to).unwrap()==plots[4])
     );
 }
+
+#[test]
+fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
+    let ids = stock_rules().1;
+    let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        w.player_mut(C).unwrap().techs.insert(ids.sailing.index());
+        let city = found(w, A, 3);
+        found(w, B, 21);
+        w.place_camp(plot(13), 1);
+        w.set_terrain(plot(10), Terrain::Coast, false);
+        let tribe = w
+            .start_tribe(
+                plot(13),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, ids.galley, 10);
+        w.edit_unit(scout, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| {
+            t.scout = scout;
+            t.boldness = 40;
+            let report = ScoutReport {
+                owner: A,
+                city,
+                plot: plot(3),
+                difficulty: Difficulty::Settler,
+            };
+            t.delivered.push(report);
+            t.report = Some(report);
+        });
+        (tribe, scout)
+    });
+    let mut ai = NpcDriver::new();
+    let muster = Command::MusterRaid {
+        tribe,
+        recruits: Vec::new(),
+    };
+    assert_eq!(choose(&sim, &mut ai), muster);
+    let mut state = ai.state().clone();
+    state.operations.clear();
+    let mut ai = NpcDriver::from_state(state);
+    assert_eq!(choose(&sim, &mut ai), muster);
+    let staffed = Command::MusterRaid {
+        tribe,
+        recruits: vec![scout],
+    };
+    assert!(sim.validate(C, &staffed).is_err());
+    let mut snapshot = sim.snapshot();
+    snapshot
+        .world_mut(&mut DeltaLog::new())
+        .edit_tribe(tribe, |t| t.report = None);
+    let mut sim = resume(snapshot);
+    assert_eq!(choose(&sim, &mut ai), staffed);
+    sim.execute(C, staffed).unwrap();
+}

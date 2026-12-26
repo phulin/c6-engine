@@ -178,8 +178,12 @@ impl NpcAiState {
 
     fn recruits(&self, v: &PlayerView<'_>, id: TribeId, force: AttackForce) -> (Vec<UnitId>, bool) {
         let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
+        // A scout carrying a report is reserved even if its local Scout
+        // operation has been replaced. Match the simulator's muster check.
+        let messenger = v.own_tribe(id).and_then(|t| t.report.map(|_| t.scout));
         for (uid, u) in v.owned_units() {
-            if u.tribe != Some(id)
+            if Some(uid) == messenger
+                || u.tribe != Some(id)
                 || u.hp <= 0
                 || !self.activation.available(uid)
                 || u.acted_this_turn

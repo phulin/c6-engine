@@ -887,6 +887,9 @@ pub fn can_build_improvement(
     if b.is_flooded(plot) || b.feature(plot) == c6_rules::Feature::Ice {
         return Err("flooded or frozen plot");
     }
+    if idef.drought_vulnerable && state.climate().disasters.drought_at(plot) {
+        return Err("improvement blocked by drought");
+    }
     if state.in_park(plot) {
         return Err("protected national park");
     }

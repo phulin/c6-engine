@@ -23,6 +23,7 @@ mod structures;
 mod traits;
 mod units;
 pub mod villages;
+pub mod weather;
 mod wonders;
 pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock};
 pub use wonders::WonderReward;

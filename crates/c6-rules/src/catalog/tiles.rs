@@ -71,6 +71,19 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
             seaside_resort: key == "beach_resort",
+            drought_vulnerable: matches!(
+                key,
+                "camp"
+                    | "farm"
+                    | "pasture"
+                    | "plantation"
+                    | "mound"
+                    | "terrace_farm"
+                    | "outback_station"
+                    | "mekewap"
+                    | "hacienda"
+            ),
+            prevents_drought: key == "stepwell",
             disaster_resistant: matches!(
                 key,
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"

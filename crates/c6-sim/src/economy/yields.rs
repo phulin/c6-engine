@@ -79,6 +79,9 @@ pub fn plot_yields(
         ctx.plot = Some(plot);
         y += modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
     }
+    if crate::disasters::drought_penalty(rules, state, plot) {
+        y.food = (y.food - 100).max(0);
+    }
     y
 }
 

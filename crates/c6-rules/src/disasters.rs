@@ -27,6 +27,12 @@ pub enum Source {
     Kilimanjaro,
     Vesuvius,
     Volcano,
+    Blizzard,
+    Dust,
+    Tornado,
+    Hurricane,
+    Drought,
+    SeaLevel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +40,17 @@ pub enum Severity {
     Minor,
     Major,
     Extreme,
+    Phase(u8),
+}
+impl Severity {
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Minor => 0,
+            Self::Major => 1,
+            Self::Extreme => 2,
+            Self::Phase(n) => n as usize,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

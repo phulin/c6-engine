@@ -128,6 +128,31 @@ impl<'a> PlayerView<'a> {
             .then(|| self.state.board().lowland(plot))
             .flatten()
     }
+    /// Storms currently centered on this visible plot.
+    pub fn storms_at(
+        &self,
+        plot: PlotId,
+    ) -> impl Iterator<
+        Item = (
+            c6_rules::disasters::Source,
+            c6_rules::disasters::Severity,
+            Option<c6_core::Direction>,
+        ),
+    > + '_ {
+        let weather = &self.state.climate().disasters;
+        weather.storms.iter().filter_map(move |storm| {
+            let event = &weather.history[storm.history];
+            (storm.active && event.current == plot && self.is_visible(plot)).then_some((
+                event.source,
+                event.severity,
+                event.direction,
+            ))
+        })
+    }
+    pub fn drought(&self, plot: PlotId) -> Option<bool> {
+        self.is_visible(plot)
+            .then(|| self.state.climate().disasters.drought_at(plot))
+    }
     pub fn fertility(&self, plot: PlotId) -> Option<c6_core::Yields> {
         self.is_visible(plot)
             .then(|| self.state.climate().disasters.fertility(plot))

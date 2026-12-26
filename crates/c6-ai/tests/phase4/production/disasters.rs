@@ -104,8 +104,8 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
         sim.state().climate().disasters.river(1).unwrap().floods,
         [1, 0, 0]
     );
-    // Removing the first-time boost leaves a 20+19+13 interval.
-    assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) == 52), None);
+    // The second draw has 20+19+13 points for floods and 31 for weather.
+    assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) == 83), None);
     assert_eq!(sim.state().climate().disasters.history.len(), 1);
 }
 
@@ -327,5 +327,11 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
     });
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) < 52), None);
     assert_eq!(sim.state().climate().phase, 1);
-    assert!(sim.state().climate().disasters.history.is_empty());
+    let history = &sim.state().climate().disasters.history;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].source, Source::SeaLevel);
+    assert_eq!(history[0].severity, Severity::Phase(1));
 }
+
+#[path = "weather.rs"]
+mod weather;

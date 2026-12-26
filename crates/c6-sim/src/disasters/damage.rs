@@ -16,6 +16,7 @@ enum Effect {
     Population,
     Civilians,
     Land,
+    Naval,
     Garrison,
     Walls,
 }
@@ -86,9 +87,19 @@ pub(super) fn resolve(
 
 fn second_ring(s: &GameState, center: PlotId) -> Vec<PlotId> {
     let b = s.board();
+    axial_radius_two(b, center)
+        .into_iter()
+        .filter(|&p| {
+            b.geometry().distance(center, p) == 2
+                && (b.is_passable_land(p) || b.is_navigable_water(p))
+        })
+        .collect()
+}
+
+pub(super) fn axial_radius_two(b: &c6_state::Board, center: PlotId) -> Vec<PlotId> {
     let g = b.geometry();
     let origin = g.coord(center);
-    let mut plots = Vec::with_capacity(12);
+    let mut plots = Vec::with_capacity(19);
     for dx in -2_i32..=2 {
         for dy in -2_i32..=2 {
             let y = i32::from(origin.y) + dy;
@@ -99,10 +110,7 @@ fn second_ring(s: &GameState, center: PlotId) -> Vec<PlotId> {
             if g.wrap_x() {
                 x = x.rem_euclid(i32::from(g.width()));
             }
-            if let Some(p) = g.plot_at(x as u16, y as u16)
-                && g.distance(center, p) == 2
-                && (b.is_passable_land(p) || b.is_navigable_water(p))
-            {
+            if let Some(p) = g.plot_at(x as u16, y as u16) {
                 plots.push(p);
             }
         }
@@ -118,8 +126,8 @@ fn apply(
     base: i16,
     record: &mut Occurrence,
 ) {
-    if matches!(kind, Land | Civilians) {
-        record.units_lost += units(r, w, p, kind == Civilians, base);
+    if matches!(kind, Land | Naval | Civilians) {
+        record.units_lost += units(r, w, p, kind, base, record.source);
         return;
     }
     let s = w.state();
@@ -144,8 +152,18 @@ fn apply(
         if let Some(k) = b.improvement(p) {
             if kind == Destroy && !r.improvement(k).disaster_resistant {
                 w.set_improvement(p, ImprovementKind::NONE);
+                // PlayerRandomDamageArray omits specific destruction (slot 3).
+                record.tiles_damaged += u32::from(record.source != Source::Drought);
             } else {
                 w.set_improvement_pillaged(p, true);
+                // Specific improvement pillage (slot 2) is counted twice.
+                if kind == Improvement {
+                    record.tiles_damaged += if record.source == Source::Drought {
+                        2
+                    } else {
+                        1
+                    };
+                }
             }
         }
         return;
@@ -161,9 +179,13 @@ fn apply(
                 && r.building(k).pillageable
             {
                 w.pillage_building(id, k);
+                record.tiles_damaged += 1;
             }
         }
-        District if b.wonder_site(p).is_none() && b.wonder(p).is_none() => {
+        District
+            if d.completed && !center && b.wonder_site(p).is_none() && b.wonder(p).is_none() =>
+        {
+            record.tiles_damaged += 1;
             super::pillage_district(r, w, district)
         }
         Garrison | Walls if d.completed => {
@@ -192,7 +214,20 @@ fn apply(
     }
 }
 
-fn units(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, civilians: bool, base: i16) -> u32 {
+fn units(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    p: PlotId,
+    effect: Effect,
+    base: i16,
+    source: Source,
+) -> u32 {
+    let civilians = effect == Civilians;
+    let domain = if effect == Naval {
+        Domain::Sea
+    } else {
+        Domain::Land
+    };
     let mut targets: Vec<_> = w
         .state()
         .units()
@@ -206,19 +241,40 @@ fn units(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, civilians: bool, ba
             let hit = if civilians {
                 civilian && !def.great_person
             } else {
-                !civilian && def.domain == Domain::Land
+                !civilian && def.domain == domain
             };
-            hit.then_some((id, u.hp))
+            hit.then_some((id, u.hp, u.owner))
         })
         .collect();
-    targets.sort_unstable_by_key(|&(id, _)| w.state().arrival_order(id));
+    targets.sort_unstable_by_key(|&(id, _, _)| w.state().arrival_order(id));
     let mut killed = 0;
-    for (id, hp) in targets {
-        let damage = if civilians {
+    for (id, hp, owner) in targets {
+        let mut damage = if civilians {
             hp
         } else {
             base + w.gameplay_rng().below(20) as i16
         };
+        if source == Source::Hurricane {
+            let s = w.state();
+            let divine = |id| {
+                s.players()
+                    .get(id)
+                    .and_then(|p| r.leader(p.leader))
+                    .is_some_and(|l| l.divine_wind)
+            };
+            if divine(owner) {
+                if civilians {
+                    continue;
+                }
+                damage = 0;
+            } else if !civilians
+                && let Some(host) = s.board().owner(p)
+                && s.is_at_war(owner, host)
+                && divine(host)
+            {
+                damage *= 2;
+            }
+        }
         if damage >= hp {
             w.remove_unit(id);
             killed += 1;
@@ -232,4 +288,57 @@ fn units(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, civilians: bool, ba
         }
     }
     killed
+}
+
+pub(super) fn weather(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    p: PlotId,
+    event: c6_rules::weather::Weather,
+    strength: u32,
+    record: &mut Occurrence,
+) {
+    for (row, kind) in [
+        Destroy,
+        Improvement,
+        District,
+        Building,
+        Population,
+        Civilians,
+        Land,
+        Naval,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if event.damage[row] == 0 {
+            continue;
+        }
+        let chance = if event.lowland_override(row) && w.state().board().lowland(p).is_some() {
+            100
+        } else {
+            event.damage[row] * strength / 100
+        };
+        if w.gameplay_rng().below(100) >= chance {
+            continue;
+        }
+        if event.source == Source::Drought
+            && !w
+                .state()
+                .board()
+                .improvement(p)
+                .is_some_and(|k| r.improvement(k).drought_vulnerable)
+        {
+            continue;
+        }
+        let base = if kind == Naval
+            && event.source == Source::Hurricane
+            && event.severity == Severity::Extreme
+        {
+            60
+        } else {
+            40
+        };
+        apply(r, w, p, kind, base, record);
+    }
 }
