@@ -260,7 +260,10 @@ pub fn thresholds(p: &Player) -> (u32, u32) {
 
 // Standard speed. Check readiness ten turns before each potential end turn.
 // Ages settle before Congress and before the first player's activation.
-pub(crate) fn begin_round(world: &mut WorldMut<'_>) -> Vec<(PlayerId, Age)> {
+pub(crate) fn begin_round(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+) -> Vec<(PlayerId, Age)> {
     const MIN_DURATION: u32 = 40;
     const MAX_DURATION: u32 = 60;
     const COUNTDOWN: u32 = 10;
@@ -281,7 +284,7 @@ pub(crate) fn begin_round(world: &mut WorldMut<'_>) -> Vec<(PlayerId, Age)> {
     let turn = state.turn();
     if let Some(end) = state.era_transition_turn() {
         return if turn >= end {
-            advance(world, next)
+            advance_with_rules(rules, world, next)
         } else {
             Vec::new()
         };
@@ -306,6 +309,14 @@ pub(crate) fn begin_round(world: &mut WorldMut<'_>) -> Vec<(PlayerId, Age)> {
 }
 
 pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
+    advance_with_rules(c6_rules::stock_rules().0, world, era)
+}
+
+fn advance_with_rules(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    era: Era,
+) -> Vec<(PlayerId, Age)> {
     if era <= world.state().world_era() {
         return Vec::new();
     }
@@ -350,5 +361,6 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
             p.dedication_choices = options.min(if age == Age::Heroic { 3 } else { 1 });
         });
     }
+    crate::diplomacy::quests::refresh(rules, world);
     ages
 }

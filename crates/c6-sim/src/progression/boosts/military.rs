@@ -16,6 +16,7 @@ pub(crate) fn unit_created(
     owner: PlayerId,
     kind: UnitKind,
 ) {
+    crate::diplomacy::quests::complete(r, w, owner, c6_state::quests::Quest::TrainUnit(kind));
     let Some(b) = &r.boosts else { return };
     let p = w.state().players().get(owner).unwrap();
     if p.kind == PlayerKind::Barbarian {

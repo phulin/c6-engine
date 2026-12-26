@@ -247,6 +247,9 @@ impl Simulator {
             let new_turn = self.state.turn() + 1;
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                if world.state().quests().needs_cleanup() {
+                    world.edit_quests(|log| log.cleanup());
+                }
                 let mut reopened = Vec::new();
                 for p in world.state().fallout_expiring(new_turn) {
                     if let Some(city) = world.state().board().city_owner(p)
@@ -469,7 +472,7 @@ impl Simulator {
     fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
         diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         let mut world = self.state.world_mut(&mut self.deltas);
-        for (player, age) in progression::ages::begin_round(&mut world) {
+        for (player, age) in progression::ages::begin_round(&self.rules, &mut world) {
             progression::expire_policies(&self.rules, &mut world, player);
             events.push(GameEvent::AgeStarted {
                 player,

@@ -146,6 +146,7 @@ pub fn boost_tech(
         p.era = p.era.max(def.era);
     }
     drop(p);
+    crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     if completed {
         crate::economy::district_cost::refresh_all(rules, world, actor);
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
@@ -207,6 +208,12 @@ pub fn boost_civic(
     }
     let completed = p.civics.contains(civic.index());
     drop(p);
+    crate::diplomacy::quests::complete(
+        rules,
+        world,
+        actor,
+        c6_state::quests::Quest::Inspiration(civic),
+    );
     if progress > before {
         culture::refresh_departures(world, actor);
     }

@@ -216,3 +216,46 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
     assert_eq!(view.city_state(minor), Some(Wolin));
     assert_eq!(view.city_state(B), None);
 }
+
+#[test]
+fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_parity() {
+    let (r, ids) = stock_rules();
+    let (mut sim, unit) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 14);
+            found(w, C, 21);
+            spawn(w, C, ids.warrior, 9);
+            spawn(w, A, ids.warrior, 6)
+        },
+    );
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!view.has_met(C));
+    assert_eq!(view.city_state_quest(C), None);
+    assert!(!view.is_discovered(plot(21)));
+    sim.execute(A, Command::MoveUnit { unit, to: plot(7) })
+        .unwrap();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let quest = view.city_state_quest(C).unwrap();
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .city_state_quest(C),
+        None
+    );
+    for p in sim.state().board().geometry().neighborhood(plot(21), 1) {
+        assert!(view.is_discovered(p));
+        assert!(!view.is_visible(p));
+    }
+    assert!(!view.is_discovered(plot(19)));
+    assert_eq!(sim.state().effective_envoys(A, C), 1);
+    sim.runtime().verify_navigation(r, sim.state()).unwrap();
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    let resumed = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
+    );
+    let cold = PlayerView::from_simulator(&resumed, A).unwrap();
+    assert_eq!(cold.city_state_quest(C), Some(quest));
+    assert_eq!(cold.legal_step_moves(unit), view.legal_step_moves(unit));
+}

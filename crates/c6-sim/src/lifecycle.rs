@@ -267,6 +267,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             if let Some(mut pm) = world.player_mut(pid) {
                 pm.alive = false;
             }
+            world.edit_quests(|q| q.cancel_for(pid));
             world.forget_army(pid);
             ownership::reset_occupation(world, pid, None);
             for other in world.state().diplomacy().war_mask(pid).iter_ones() {

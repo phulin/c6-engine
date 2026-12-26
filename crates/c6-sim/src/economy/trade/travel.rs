@@ -97,7 +97,22 @@ pub(crate) fn apply_establish_route(
     route: TradeRoute,
 ) {
     crate::traits::route_started(rules, world, route.owner, route.origin, route.destination);
+    let actor = route.owner;
+    let recipient = world
+        .state()
+        .cities()
+        .get(route.destination)
+        .map(|c| c.owner);
     let id = world.add_trade_route(route);
+    if let Some(minor) = recipient {
+        crate::diplomacy::quests::for_minor(
+            rules,
+            world,
+            actor,
+            minor,
+            c6_state::quests::Quest::SendTradeRoute,
+        );
+    }
     advance(rules, world, id);
 }
 

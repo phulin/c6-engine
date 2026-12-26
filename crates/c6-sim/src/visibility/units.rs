@@ -72,6 +72,7 @@ pub(crate) fn plan(
             | Delta::DiplomaticOpinionChanged { .. }
             | Delta::RaidCooldownChanged { .. }
             | Delta::TribeChanged { .. }
+            | Delta::QuestsChanged
             | Delta::ArmyReportsChanged { .. }
             | Delta::TreasuryChanged { .. }
             | Delta::GameplayRngAccessed

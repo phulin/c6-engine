@@ -35,6 +35,8 @@ pub enum DistrictCost {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    /// XP2 definition order for target selection.
+    pub collection_index: u8,
     pub entertainment_complex: bool,
     pub spy_travel_turns: Option<u8>,
     pub venue: Option<crate::Venue>,

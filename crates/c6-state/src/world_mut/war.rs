@@ -43,6 +43,14 @@ impl WorldMut<'_> {
         }
 
         for (sender, host) in [(a, b), (b, a)] {
+            if let Some(objective) = self.state.quest(sender, host) {
+                let assignment = crate::quests::Assignment {
+                    actor: sender,
+                    minor: host,
+                    objective,
+                };
+                self.edit_quests(|q| q.finish(assignment, false));
+            }
             if let Some(p) = self.state.players.get(sender) {
                 let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
                 if site.is_some()

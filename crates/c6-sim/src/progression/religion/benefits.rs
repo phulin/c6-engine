@@ -91,6 +91,15 @@ pub(crate) fn change(
     let actor = w.state().religions().get(religion)?.founder;
     let kind = w.state().players().get(owner)?.kind;
     if before != Some(religion) {
+        if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
+            crate::diplomacy::quests::for_minor(
+                rules,
+                w,
+                actor,
+                owner,
+                c6_state::quests::Quest::ConvertCapital(religion),
+            );
+        }
         if let Some(b) = &rules.boosts
             && w.state()
                 .cities()

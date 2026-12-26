@@ -328,9 +328,11 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
             (first, second, minor)
         },
     );
+    // The missionary made first contact before any conversion reward.
+    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
     sim.execute(A, Command::SpreadReligion { unit: first })
         .unwrap();
-    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
+    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 2);
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut log = DeltaLog::new();
@@ -352,7 +354,7 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, Command::SpreadReligion { unit: second })
         .unwrap();
-    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
+    assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 2);
 }
 
 #[test]

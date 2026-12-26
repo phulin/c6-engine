@@ -847,6 +847,11 @@ impl<'a> WorldMut<'a> {
         levy
     }
 
+    pub fn edit_quests(&mut self, update: impl FnOnce(&mut crate::quests::Quests)) {
+        update(&mut self.state.quests);
+        self.deltas.push(Delta::QuestsChanged);
+    }
+
     pub fn edit_congress(&mut self, update: impl FnOnce(&mut crate::congress::Congress)) {
         update(&mut self.state.congress);
         self.deltas.push(Delta::CongressChanged);

@@ -74,6 +74,16 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            collection_index: match key {
+                "city_center"=>1,"holy_site"=>2,"campus"=>3,"encampment"=>4,"harbor"=>5,
+                "aerodrome"=>6,"commercial_hub"=>7,"entertainment_complex"=>8,"theater_square"=>9,
+                "industrial_zone"=>10,"neighborhood"=>11,"aqueduct"=>12,"spaceport"=>13,
+                "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
+                "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
+                "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,
+                _=>unreachable!("unknown district"),
+            },
             entertainment_complex:key=="entertainment_complex",
             city_strength: match key {
                 "city_center"|"aqueduct"|"bath"|"dam"|"canal" => 0,

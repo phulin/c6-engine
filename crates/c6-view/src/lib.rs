@@ -491,6 +491,12 @@ impl<'a> PlayerView<'a> {
             .flatten()
     }
 
+    pub fn city_state_quest(&self, minor: PlayerId) -> Option<c6_state::quests::Quest> {
+        self.has_met(minor)
+            .then(|| self.state.quest(self.actor, minor))
+            .flatten()
+    }
+
     pub fn known_players(&self) -> Vec<(PlayerId, PlayerKind, bool)> {
         self.iter_known_players().collect()
     }

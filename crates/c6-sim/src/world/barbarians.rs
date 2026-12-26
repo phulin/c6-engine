@@ -97,6 +97,7 @@ pub(super) fn disperse(
     crate::traits::camp(rules, world, actor, plot, unit);
     // OnImprovementDestroyedByUnit measures from the ship during a raid.
     if let Some(plot) = unit.and_then(|id| world.state().units().get(id).map(|u| u.plot)) {
+        crate::diplomacy::quests::dispersed(rules, world, actor, plot);
         ages::record_with_rules(rules, world, actor, ages::Moment::Camp { plot });
         crate::progression::archaeology::remember(
             world,

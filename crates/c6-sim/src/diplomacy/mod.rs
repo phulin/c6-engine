@@ -12,6 +12,7 @@ pub mod deals;
 pub mod intelligence;
 pub mod levy;
 pub mod loyalty;
+pub(crate) mod quests;
 pub mod statements;
 pub mod weariness;
 
@@ -58,6 +59,18 @@ pub(crate) fn send_envoy(
     actor: PlayerId,
     city_state: PlayerId,
 ) {
+    if let Some(mut p) = world.player_mut(actor) {
+        p.envoys_available = p.envoys_available.saturating_sub(1);
+    }
+    give_free_envoy(rules, world, actor, city_state);
+}
+
+fn give_free_envoy(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    city_state: PlayerId,
+) {
     let s = world.state();
     let bonus = |channel| {
         crate::modifiers::sum_i32(
@@ -79,10 +92,8 @@ pub(crate) fn send_envoy(
     {
         sent += bonus(c6_rules::Channel::RivalEnvoyBonus);
     }
-    if let Some(mut p) = world.player_mut(actor) {
-        p.envoys_available = p.envoys_available.saturating_sub(1);
-    }
     world.add_envoys(actor, city_state, sent as u16);
+    crate::progression::religion::benefits::on_envoy(rules, world, actor, city_state);
 }
 
 /// Stock rules convenience entry point.

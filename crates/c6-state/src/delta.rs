@@ -156,6 +156,7 @@ pub enum Delta {
         plot: PlotId,
     },
     ArchaeologyChanged,
+    QuestsChanged,
 }
 
 /// Bitflag summary of which derived subsystems were dirtied by a batch of deltas.
@@ -283,7 +284,7 @@ impl DeltaLog {
                 self.dirty
                     .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
-            Delta::ClimateChanged | Delta::ArmyReportsChanged { .. } => {}
+            Delta::QuestsChanged | Delta::ClimateChanged | Delta::ArmyReportsChanged { .. } => {}
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
             Delta::CongressChanged => self
                 .dirty

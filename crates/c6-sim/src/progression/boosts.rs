@@ -27,6 +27,7 @@ pub(super) fn amount(cost: i32, percent: i32, extra: i32) -> i32 {
 }
 
 pub(super) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: TechKind) {
+    crate::diplomacy::quests::researched(r, w, actor, c6_state::quests::Quest::Eureka(k));
     let Some(b) = &r.boosts else { return };
     for &(tech, civic) in &b.technology {
         if tech == k {
@@ -62,6 +63,7 @@ pub(crate) fn resource_revealed(
 }
 
 pub(super) fn cultured(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, k: CivicKind) {
+    crate::diplomacy::quests::researched(r, w, actor, c6_state::quests::Quest::Inspiration(k));
     let Some(b) = &r.boosts else { return };
     for &(civic, tech) in &b.civic {
         if civic == k {
@@ -83,6 +85,7 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         return;
     }
     w.set_met(a, b);
+    crate::diplomacy::quests::met(r, w, a, b);
     let Some(def) = &r.boosts else { return };
     for (owner, other) in [(a, b), (b, a)] {
         let s = w.state();

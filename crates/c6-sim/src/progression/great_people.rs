@@ -575,6 +575,7 @@ fn grant(
     });
     super::boosts::unit_created(rules, world, actor, kind);
     pool::replace(rules, world, person, Some((actor, unit)));
+    crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);
     super::ages::record_with_rules(
         rules,

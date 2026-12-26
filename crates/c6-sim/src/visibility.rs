@@ -105,6 +105,43 @@ pub fn snapshot_plot_for_player(
     )
 }
 
+/// XP2 first contact changes visibility count by zero. Update only new
+/// discoveries, including recipients of this player's direct shared sight.
+pub(crate) fn reveal_capital(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    center: PlotId,
+) {
+    let mut targets = shares_with(rules, world.state(), actor);
+    targets.insert(actor.index());
+    for i in targets.iter_ones() {
+        let pid = PlayerId::from_index(i);
+        let mut discoveries = Discoveries::start(rules, world.state(), pid);
+        let mut changed = false;
+        world.update_player_sight(pid, |p, b, districts| {
+            for plot in b.geometry().neighborhood(center, 1) {
+                let i = plot.index();
+                if p.discovered.contains(i) {
+                    continue;
+                }
+                if let Some(found) = &mut discoveries {
+                    found.visit(p, b, i);
+                }
+                p.discovered.insert(i);
+                p.remembered[i] = snapshot(rules, b, districts, Some(p), plot);
+                changed = true;
+            }
+        });
+        if changed {
+            if let Some(found) = discoveries {
+                found.finish(rules, world, pid);
+            }
+            world.mark_map_surveyed(pid);
+        }
+    }
+}
+
 /// Orbit reveals the terrain once. It does not keep foreign units visible.
 pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut discoveries = Discoveries::start(rules, world.state(), actor);

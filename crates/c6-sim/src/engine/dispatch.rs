@@ -730,7 +730,6 @@ impl Simulator {
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::send_envoy(&self.rules, &mut world, actor, cs);
-                progression::religion::benefits::on_envoy(&self.rules, &mut world, actor, cs);
             }
             Plan::EndTurn => {
                 self.finish_activation(actor, &mut events);
