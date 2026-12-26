@@ -114,7 +114,11 @@ pub enum Delta {
         owner: PlayerId,
         plot: PlotId,
     },
-    /// Terrain, features or a district changed the height of a sight ray.
+    /// District elevation is sampled only at a sight source.
+    SightOriginChanged {
+        plot: PlotId,
+    },
+    /// Terrain or features changed the height of a sight ray.
     SightGeometryChanged,
     PlotChanged {
         plot: PlotId,
@@ -250,7 +254,8 @@ impl DeltaLog {
             Delta::DiplomacyChanged { .. } => {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
             }
-            Delta::SightGeometryChanged
+            Delta::SightOriginChanged { .. }
+            | Delta::SightGeometryChanged
             | Delta::SightChanged { .. }
             | Delta::PlayerResearchChanged { .. } => {
                 self.dirty

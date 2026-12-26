@@ -574,6 +574,18 @@ pub fn refresh_player_mask(
     runtime: &mut SimRuntime,
     player_mask: BitMask64,
 ) {
+    refresh_changed(rules, world, runtime, player_mask, player_mask);
+}
+
+/// Rebuild the affected footprints. Warm observers with unchanged reveal
+/// techs only need snapshots of new sight and edited, still-visible plots.
+pub(crate) fn refresh_changed(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &mut SimRuntime,
+    player_mask: BitMask64,
+    rescan: BitMask64,
+) {
     let state = world.state();
     let plots = state.board().plot_count();
     runtime.unit_sight.resize(state.units().slot_count(), None);
@@ -586,6 +598,7 @@ pub fn refresh_player_mask(
             continue;
         };
         let paths = &mut runtime.sight_paths[idx];
+        let all = paths.len() != plots || rescan.contains(idx);
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
@@ -605,14 +618,22 @@ pub fn refresh_player_mask(
             p.detection.clear();
             p.detection.union_with(detection);
             p.discovered.union_with(visible);
-            for i in visible.iter_ones() {
+            if all {
+                p.visible.clear();
+            }
+            for i in visible.difference(&p.visible) {
                 let plot = PlotId::from_index(i);
                 let memory = snapshot(rules, b, districts, Some(p), plot);
                 if p.remembered[i] != memory {
-                    if !p.visible.contains(i) {
-                        runtime.terrain.changed(pid, plot);
-                    }
+                    runtime.terrain.changed(pid, plot);
                     p.remembered[i] = memory;
+                }
+            }
+            if !all {
+                for &plot in &runtime.scratch.seen_changes {
+                    if visible.contains(plot.index()) && p.visible.contains(plot.index()) {
+                        p.remembered[plot.index()] = snapshot(rules, b, districts, Some(p), plot);
+                    }
                 }
             }
             p.visible.clear();

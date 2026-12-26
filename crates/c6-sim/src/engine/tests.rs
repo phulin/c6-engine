@@ -234,6 +234,19 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
             .unwrap(),
     );
     let memory = p.remembered[hidden.index()];
+    let mut district = DeltaLog::new();
+    district.push(c6_state::Delta::SightOriginChanged { plot: hidden });
+    assert!(
+        !sim.runtime
+            .dirty_visibility_mask(&sim.state, &district)
+            .contains(actor.index())
+    );
+    district.push(c6_state::Delta::SightOriginChanged { plot: seen });
+    assert!(
+        sim.runtime
+            .dirty_visibility_mask(&sim.state, &district)
+            .contains(actor.index())
+    );
     let before = sim.runtime.sight_paths.clone();
     let mut world = sim.state.world_mut(&mut sim.deltas);
     world.set_route(seen, RouteTier::Railroad);

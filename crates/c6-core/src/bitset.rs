@@ -287,6 +287,13 @@ impl BitSet {
         Self::indices(self.words.iter().zip(&other.words).map(|(&a, &b)| a & b))
     }
 
+    /// Members of this set absent from the other, without a temporary mask.
+    #[inline]
+    pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = usize> + 'a {
+        debug_assert_eq!(self.len, other.len);
+        Self::indices(self.words.iter().zip(&other.words).map(|(&a, &b)| a & !b))
+    }
+
     #[inline]
     fn indices(words: impl Iterator<Item = u64>) -> impl Iterator<Item = usize> {
         words.enumerate().flat_map(|(wi, w)| {

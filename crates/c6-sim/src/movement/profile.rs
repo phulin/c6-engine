@@ -3,7 +3,7 @@
 use super::{MoveError, StepCost, infrastructure};
 use crate::modifiers;
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
-use c6_rules::{Channel, CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
+use c6_rules::{CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
 use c6_state::{GameState, Unit};
 
 const WATER: u8 = 1;
@@ -361,17 +361,8 @@ impl UnitMoveProfile {
                 escort = Some(other);
             }
             let base = r.unit(member.kind).base_movement as u32;
-            let mut ctx = modifiers::EvalContext::for_unit(member.owner, id, member.plot);
-            for (territory, row) in allowances.iter_mut().enumerate() {
-                ctx.friendly_territory = Some(territory == 1);
-                ctx.enemy_territory = Some(territory == 2);
-                let bonus = modifiers::sum_i32(
-                    r,
-                    s,
-                    c6_rules::TargetKind::Unit,
-                    Channel::MovementAllowance,
-                    &ctx,
-                );
+            let bonuses = modifiers::movement_bonuses(r, s, member);
+            for (bonus, row) in bonuses.into_iter().zip(&mut allowances) {
                 for (allowance, whole) in row.iter_mut().zip([base, embarked_base]) {
                     *allowance = (*allowance).min(Mp::from_whole(whole).add_signed_whole(bonus));
                 }

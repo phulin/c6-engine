@@ -42,7 +42,7 @@ impl WorldMut<'_> {
         let city_id = district.city;
         let plot = district.plot;
         if district.completed {
-            self.deltas.push(Delta::SightGeometryChanged);
+            self.deltas.push(Delta::SightOriginChanged { plot });
         }
         let inserted = self.state.districts.insert(district);
         debug_assert_eq!(id, inserted);
@@ -86,7 +86,7 @@ impl WorldMut<'_> {
                 plot: d.plot,
             });
         }
-        self.deltas.push(Delta::SightGeometryChanged);
+        self.deltas.push(Delta::SightOriginChanged { plot: d.plot });
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
@@ -96,7 +96,7 @@ impl WorldMut<'_> {
             let height = (d.kind, d.completed);
             f(d);
             if height != (d.kind, d.completed) {
-                self.deltas.push(Delta::SightGeometryChanged);
+                self.deltas.push(Delta::SightOriginChanged { plot });
             }
             if d.pillaged {
                 for site in &mut self.state.board.wonder_sites {

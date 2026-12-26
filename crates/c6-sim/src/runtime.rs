@@ -246,6 +246,22 @@ impl SimRuntime {
                         }
                     }
                 }
+                Delta::SightOriginChanged { plot } => {
+                    // District height can change the eye of a unit, patrol or
+                    // spy, but never an intervening blocker. Every existing
+                    // source sees its origin. New sources carry their own delta.
+                    for (id, p) in state.players().iter() {
+                        if p.alive
+                            && (p.visible.contains(plot.index())
+                                || self
+                                    .sight_paths
+                                    .get(id.index())
+                                    .is_none_or(|row| row.len() != self.plot_count))
+                        {
+                            mask.insert(id.index());
+                        }
+                    }
+                }
                 Delta::FullRebuild | Delta::SightGeometryChanged => {
                     all = true;
                     break;

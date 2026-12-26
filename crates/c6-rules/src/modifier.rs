@@ -496,6 +496,28 @@ impl ModifierDef {
     }
 }
 
+/// Fast path for mixed buckets queried for almost every unit. The compact
+/// slice retains catalog order, including effects after the promotion block.
+#[derive(Clone, Debug, Default)]
+struct MixedBucket {
+    base: Vec<CompiledModifier>,
+    mask: c6_core::BitMask192,
+}
+
+impl MixedBucket {
+    fn compile(entries: &[CompiledModifier]) -> Self {
+        let mut out = Self::default();
+        for m in entries {
+            if let ModifierSource::Promotion(id) = m.source {
+                out.mask.insert(id.index());
+            } else {
+                out.base.push(m.clone());
+            }
+        }
+        out
+    }
+}
+
 /// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
@@ -506,10 +528,8 @@ pub struct CompiledModifiers {
     /// Fast rejection for channels sourced entirely by promotions. A mixed
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
-    // Preserve the ordering of global, player and unit sources even when
-    // the promotion block in the middle of a combat bucket can be skipped.
-    combat_base: Vec<CompiledModifier>,
-    combat_promotions: c6_core::BitMask192,
+    combat: MixedBucket,
+    movement: MixedBucket,
 }
 
 impl CompiledModifiers {
@@ -575,19 +595,12 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
-        let mut combat_promotions = c6_core::BitMask192::default();
-        let combat_base = buckets[Self::bucket_index(TargetKind::Combat, Channel::CombatStrength)]
-            .iter()
-            .filter(|m| {
-                if let ModifierSource::Promotion(id) = m.source {
-                    combat_promotions.insert(id.index());
-                    false
-                } else {
-                    true
-                }
-            })
-            .cloned()
-            .collect();
+        let combat = MixedBucket::compile(
+            &buckets[Self::bucket_index(TargetKind::Combat, Channel::CombatStrength)],
+        );
+        let movement = MixedBucket::compile(
+            &buckets[Self::bucket_index(TargetKind::Unit, Channel::MovementAllowance)],
+        );
         let promotion_sources = buckets
             .iter()
             .map(|bucket| {
@@ -633,8 +646,8 @@ impl CompiledModifiers {
             entries,
             offsets,
             promotion_sources,
-            combat_base,
-            combat_promotions,
+            combat,
+            movement,
         })
     }
 
@@ -708,11 +721,21 @@ impl CompiledModifiers {
     }
 
     #[inline]
-    pub fn combat_candidates(&self, learned: Option<&c6_core::BitMask192>) -> &[CompiledModifier] {
-        if learned.is_some_and(|mask| self.combat_promotions.intersects(mask)) {
-            self.slice(TargetKind::Combat, Channel::CombatStrength)
+    pub fn candidates(
+        &self,
+        target: TargetKind,
+        channel: Channel,
+        learned: Option<&c6_core::BitMask192>,
+    ) -> &[CompiledModifier] {
+        let bucket = match (target, channel) {
+            (TargetKind::Combat, Channel::CombatStrength) => &self.combat,
+            (TargetKind::Unit, Channel::MovementAllowance) => &self.movement,
+            _ => return self.slice(target, channel),
+        };
+        if learned.is_some_and(|mask| bucket.mask.intersects(mask)) {
+            self.slice(target, channel)
         } else {
-            &self.combat_base
+            &bucket.base
         }
     }
 

@@ -163,6 +163,57 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
     }
 }
 
+/// Evaluate all three navigation refill rows together. Source eligibility
+/// never depends on the hypothetical territory. Keep per-row evaluation
+/// for compound predicates that can observe one of the two overrides.
+pub(crate) fn movement_bonuses(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+) -> [i32; 3] {
+    fn depends_on_territory(pred: &Predicate) -> bool {
+        match pred {
+            Predicate::FriendlyTerritory | Predicate::EnemyTerritory => true,
+            Predicate::All(list) | Predicate::Any(list) => list.iter().any(depends_on_territory),
+            Predicate::Not(inner) => depends_on_territory(inner),
+            _ => false,
+        }
+    }
+    let target = TargetKind::Unit;
+    let channel = Channel::MovementAllowance;
+    let leader = state.players().get(u.owner).and_then(|p| p.leader);
+    let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
+    let mut total = [0i32; 3];
+    let shared = rules
+        .modifiers
+        .candidates(target, channel, Some(&u.promotions));
+    for m in shared
+        .iter()
+        .chain(rules.modifiers.traits(leader, target, channel))
+    {
+        let ModifierOp::Add(n) = m.def.op else {
+            continue;
+        };
+        if !source_is_active(state, &ctx, m.source) {
+            continue;
+        }
+        if depends_on_territory(&m.def.predicate) {
+            for (i, v) in total.iter_mut().enumerate() {
+                ctx.friendly_territory = Some(i == 1);
+                ctx.enemy_territory = Some(i == 2);
+                if predicate_matches(rules, state, &ctx, &m.def.predicate) {
+                    *v = v.saturating_add(n);
+                }
+            }
+        } else if predicate_matches(rules, state, &ctx, &m.def.predicate) {
+            for v in &mut total {
+                *v = v.saturating_add(n);
+            }
+        }
+    }
+    total
+}
+
 mod conditions;
 use conditions::predicate_matches;
 #[inline]
@@ -173,14 +224,13 @@ pub(crate) fn matching_modifiers<'r>(
     channel: Channel,
     ctx: &'r EvalContext,
 ) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
-    let entries = if target == TargetKind::Combat && channel == Channel::CombatStrength {
-        let unit = ctx.unit.and_then(|id| state.units().get(id));
-        rules
-            .modifiers
-            .combat_candidates(unit.map(|u| &u.promotions))
-    } else {
-        rules.modifiers.slice(target, channel)
-    };
+    let entries = rules.modifiers.candidates(
+        target,
+        channel,
+        ctx.unit
+            .and_then(|id| state.units().get(id))
+            .map(|u| &u.promotions),
+    );
     entries
         .iter()
         .chain(rules.modifiers.traits(
@@ -546,4 +596,66 @@ pub fn is_barbarian_player(state: &GameState, player: PlayerId) -> bool {
         .players()
         .get(player)
         .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_rows_match_full_source_scan_for_every_promotion() {
+        let (stock, _) = c6_rules::stock_rules();
+        let mut defs = stock.rules.clone();
+        defs.global_modifiers.push(c6_rules::ModifierDef {
+            target: TargetKind::Unit,
+            channel: Channel::MovementAllowance,
+            predicate: Predicate::All(vec![
+                Predicate::Not(Box::new(Predicate::EnemyTerritory)),
+                Predicate::Any(vec![
+                    Predicate::FriendlyTerritory,
+                    Predicate::EnemyTerritory,
+                ]),
+            ]),
+            op: ModifierOp::Add(3),
+        });
+        let rules = CompiledRules::new(defs);
+        let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
+        let owner = PlayerId::new(0);
+        let uid = state.players().get(owner).unwrap().units[0];
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.player_mut(owner).unwrap().active_policies =
+            rules.rules.policies.iter().map(|p| p.kind).collect();
+        for promotion in
+            std::iter::once(None).chain(rules.rules.promotions.iter().map(|p| Some(p.kind)))
+        {
+            w.edit_unit(uid, |u| {
+                u.promotions = Default::default();
+                if let Some(p) = promotion {
+                    u.promotions.insert(p.index());
+                }
+            });
+            let s = w.state();
+            let u = s.units().get(uid).unwrap();
+            let leader = s.players().get(owner).unwrap().leader;
+            let target = TargetKind::Unit;
+            let channel = Channel::MovementAllowance;
+            for (i, actual) in movement_bonuses(&rules, s, u).into_iter().enumerate() {
+                let mut ctx = EvalContext::for_unit(owner, uid, u.plot);
+                ctx.friendly_territory = Some(i == 1);
+                ctx.enemy_territory = Some(i == 2);
+                let expected = rules
+                    .modifiers
+                    .slice(target, channel)
+                    .iter()
+                    .chain(rules.modifiers.traits(leader, target, channel))
+                    .filter(|m| active(&rules, s, &ctx, m))
+                    .fold(0i32, |v, m| match m.def.op {
+                        ModifierOp::Add(n) => v.saturating_add(n),
+                        _ => unreachable!(),
+                    });
+                assert_eq!(actual, expected, "row {i}, {promotion:?}");
+            }
+        }
+    }
 }

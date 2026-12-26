@@ -577,7 +577,7 @@ impl<'a> WorldMut<'a> {
                 && self.state.board.district[d.plot.index()] == did
             {
                 self.state.board.district[d.plot.index()] = DistrictId::NONE;
-                self.deltas.push(Delta::SightGeometryChanged);
+                self.deltas.push(Delta::SightOriginChanged { plot: d.plot });
             }
         }
         self.detach_city(city_id, city.owner);

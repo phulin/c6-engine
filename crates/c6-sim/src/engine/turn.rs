@@ -89,15 +89,6 @@ impl Simulator {
             self.deltas.mark_sight_published();
             return;
         }
-        if !memory.is_empty() {
-            let plots = &mut self.runtime.scratch.seen_changes;
-            plots.clear();
-            plots.extend(self.deltas.pending_sight().iter().filter_map(|d| match d {
-                c6_state::Delta::PlotChanged { plot }
-                | c6_state::Delta::DistrictChanged { plot, .. } => Some(*plot),
-                _ => None,
-            }));
-        }
         let incremental = !dirty_vis.is_empty()
             && visibility::units::plan(
                 &self.rules,
@@ -106,11 +97,35 @@ impl Simulator {
                 dirty_vis,
                 self.deltas.pending_sight(),
             );
+        let mut rescan = c6_core::BitMask64::EMPTY;
+        if !incremental {
+            use c6_state::Delta;
+            let plots = &mut self.runtime.scratch.seen_changes;
+            plots.clear();
+            for &delta in self.deltas.pending_sight() {
+                match delta {
+                    Delta::PlotChanged { plot } | Delta::DistrictChanged { plot, .. } => {
+                        plots.push(plot)
+                    }
+                    Delta::FullRebuild => rescan = dirty_vis,
+                    Delta::PlayerResearchChanged { player } => {
+                        rescan.insert(player.index());
+                    }
+                    _ => {}
+                }
+            }
+        }
         let mut world = self.state.world_mut(&mut self.deltas);
         if incremental {
             visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
         } else if !dirty_vis.is_empty() {
-            visibility::refresh_player_mask(&self.rules, &mut world, &mut self.runtime, dirty_vis);
+            visibility::refresh_changed(
+                &self.rules,
+                &mut world,
+                &mut self.runtime,
+                dirty_vis,
+                rescan,
+            );
         }
         if !memory.is_empty() {
             visibility::refresh_memory(
