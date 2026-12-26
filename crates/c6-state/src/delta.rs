@@ -19,6 +19,9 @@ pub enum Delta {
     PlayerAdded {
         player: PlayerId,
     },
+    MapSurveyed {
+        player: PlayerId,
+    },
     FogUpdated {
         player: PlayerId,
     },
@@ -191,6 +194,7 @@ impl DeltaLog {
         match delta {
             Delta::OrderChanged { .. }
             | Delta::CaptureDecisionChanged { .. }
+            | Delta::MapSurveyed { .. }
             | Delta::FogUpdated { .. }
             | Delta::TurnChanged
             | Delta::PhaseChanged

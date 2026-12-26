@@ -39,6 +39,7 @@ pub struct SpatialQueries<'a> {
     last_path: Option<UnitId>,
     last_reach: Option<(UnitId, u32)>,
     next_activation: bool,
+    published: Option<&'a crate::Simulator>,
 }
 
 impl<'a> SpatialQueries<'a> {
@@ -70,6 +71,31 @@ impl<'a> SpatialQueries<'a> {
             last_path: None,
             last_reach: None,
             next_activation: false,
+            published: None,
+        }
+    }
+
+    pub fn from_simulator(
+        sim: &'a crate::Simulator,
+        actor: PlayerId,
+        scratch: SpatialScratch,
+    ) -> Self {
+        let mut batch = Self::with_scratch(sim.rules(), sim.state(), sim.runtime(), actor, scratch);
+        batch.published = Some(sim);
+        batch
+    }
+
+    fn observe(&mut self) {
+        if let Some(sim) = self.published.take() {
+            self.scratch
+                .nav
+                .observe(self.rules, self.state, self.runtime, self.actor);
+            if sim.verify_runtime {
+                self.scratch
+                    .nav
+                    .verify(self.rules, self.state)
+                    .expect("observed terrain drifted");
+            }
         }
     }
 
@@ -92,6 +118,7 @@ impl<'a> SpatialQueries<'a> {
         }
         self.last_reach = None;
         self.last_path = None;
+        self.observe();
         let view = NavView::Observed(self.actor);
         let ok = match turns {
             Some(1) => search::run::<true>(
@@ -143,6 +170,7 @@ impl<'a> SpatialQueries<'a> {
         if u.movement.is_zero() || gap == 0 {
             return !u.movement.is_zero();
         }
+        self.observe();
         let nav = &mut self.scratch.nav;
         if nav
             .prepare(
@@ -347,6 +375,7 @@ impl<'a> SpatialQueries<'a> {
     fn threat_origins(&mut self, u: &Unit) -> bool {
         self.last_reach = None;
         self.last_path = None;
+        self.observe();
         search::run::<true>(
             self.rules,
             self.state,

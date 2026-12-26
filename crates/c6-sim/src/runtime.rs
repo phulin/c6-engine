@@ -38,6 +38,7 @@ impl SearchScratch {
 #[derive(Clone, Debug)]
 pub struct SimRuntime {
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
+    pub(crate) terrain: crate::movement::navigation::TerrainJournal,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
@@ -58,6 +59,7 @@ impl SimRuntime {
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
             camp_map: None,
+            terrain: Default::default(),
             nav: Default::default(),
             plot_count,
             sight_paths: vec![Vec::new(); state.players().slot_count()],
@@ -121,6 +123,7 @@ impl SimRuntime {
     pub fn sync_spatial(&mut self, state: &GameState, deltas: &mut DeltaLog) {
         for &delta in deltas.take_unsynced_spatial() {
             self.nav.invalidate(&delta);
+            self.terrain.record(delta);
             match delta {
                 Delta::FullRebuild => {
                     *self = Self::rebuild(state);

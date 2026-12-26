@@ -1,12 +1,95 @@
 use super::*;
 
 impl Navigation {
+    /// Only simulator-backed batches can follow the journal. Arbitrary state,
+    /// rules and runtime triples always reconcile their entire observed map.
+    pub(in crate::movement) fn observe(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        rt: &crate::SimRuntime,
+        actor: PlayerId,
+    ) {
+        let view = NavView::Observed(actor);
+        if self.view == Some(view) {
+            return;
+        }
+        let Some(player) = s.players().get(actor) else {
+            return;
+        };
+        let batch = self.batch.as_mut().expect("tactical observation batch");
+        batch.visible.clear();
+        batch
+            .visible
+            .extend(rt.visible_units(&player.visible).filter(|&id| {
+                s.units()
+                    .get(id)
+                    .is_some_and(|u| crate::visibility::sees_unit(r, s, player, u))
+            }));
+        if rt
+            .terrain
+            .since(&mut batch.cursor, actor, &mut batch.changes)
+        {
+            // A tile can change between live and remembered representations
+            // without its terrain changing. Include both edges of visibility.
+            batch.live.replace_diff(&player.visible, |i| {
+                batch.changes.push(PlotId::from_index(i))
+            });
+            batch.known.replace_diff(&player.discovered, |i| {
+                batch.changes.push(PlotId::from_index(i))
+            });
+            let mut raised = false;
+            for &p in &batch.changes {
+                let i = p.index();
+                let (tile, site) = project(r, s, view, Some(player), p);
+                let old = self.tiles[i];
+                if old.land() != tile.land() {
+                    self.land.invalidate();
+                    self.land_span.clear();
+                }
+                if old.sea() != tile.sea() {
+                    self.sea.invalidate();
+                }
+                let source = |s: Site| s.tile || s.adjacent || s.tunnel;
+                if source(site) != source(self.sites[i]) {
+                    match self.sources.binary_search(&p) {
+                        Ok(j) => {
+                            self.sources.remove(j);
+                        }
+                        Err(j) => self.sources.insert(j, p),
+                    }
+                }
+                if old != tile {
+                    raised |=
+                        old.minimum().q8() == self.terrain_min && tile.minimum() > old.minimum();
+                    self.terrain_min = self.terrain_min.min(tile.minimum().q8());
+                }
+                self.tiles[i] = tile;
+                self.sites[i] = site;
+            }
+            if raised {
+                self.terrain_min = self
+                    .tiles
+                    .iter()
+                    .map(|t| t.minimum().q8())
+                    .min()
+                    .unwrap_or(Mp::ONE.q8());
+            }
+        } else {
+            batch.live.clone_from(&player.visible);
+            self.prepare_tiles(r, s, view, Some(player), true)
+                .expect("observed player");
+        }
+        self.view = Some(view);
+    }
+
     pub(super) fn prepare_tiles(
         &mut self,
         r: &CompiledRules,
         s: &GameState,
         view: NavView,
         observer: Option<&c6_state::Player>,
+        published: bool,
     ) -> Option<()> {
         let len = s.board().plot_count();
         self.sources.clear();
@@ -30,50 +113,22 @@ impl Navigation {
                     }
                 });
             }
-            batch.visible.clear();
-            batch.visible.extend(
-                s.units().iter().filter_map(|(id, u)| {
+            self.land.invalidate();
+            self.sea.invalidate();
+            self.land_span.clear();
+            if !published {
+                batch.cursor = None;
+                batch.visible.clear();
+                batch.visible.extend(s.units().iter().filter_map(|(id, u)| {
                     crate::visibility::sees_unit(r, s, player, u).then_some(id)
-                }),
-            );
+                }));
+            }
         }
         self.terrain_min = Mp::ONE.q8();
         let all = 0..if sparse.is_some() { 0 } else { len };
         for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
             let p = PlotId::from_index(i);
-            let (tile, site) = if let Some(player) = observer
-                && !player.visible.contains(i)
-            {
-                if !player.discovered.contains(i) {
-                    (
-                        match view {
-                            NavView::Explore(_, domain) => TileNav::unexplored(domain),
-                            _ => TileNav::unknown(),
-                        },
-                        Site::default(),
-                    )
-                } else {
-                    let m = player.remembered[i];
-                    let (tile, active) = remembered(r, &m);
-                    let imp = m
-                        .improvement
-                        .is_some()
-                        .then_some(m.improvement)
-                        .filter(|_| !m.improvement_pillaged)
-                        .map(|k| r.improvement(k));
-                    (
-                        tile,
-                        Site::new(
-                            m.owner(),
-                            imp,
-                            active,
-                            m.navigation & RememberedPlot::NO_GARRISON == 0,
-                        ),
-                    )
-                }
-            } else {
-                (TileNav::live(r, s, p), Site::live(r, s, p))
-            };
+            let (tile, site) = project(r, s, view, observer, p);
             let old = self.tiles[i];
             topology |= tile.land() != old.land() || tile.sea() != old.sea();
             self.terrain_min = self.terrain_min.min(tile.minimum().q8());
@@ -89,6 +144,49 @@ impl Navigation {
             self.sea.invalidate();
         }
         Some(())
+    }
+}
+
+fn project(
+    r: &CompiledRules,
+    s: &GameState,
+    view: NavView,
+    observer: Option<&c6_state::Player>,
+    p: PlotId,
+) -> (TileNav, Site) {
+    let i = p.index();
+    if let Some(player) = observer
+        && !player.visible.contains(i)
+    {
+        if !player.discovered.contains(i) {
+            (
+                match view {
+                    NavView::Explore(_, domain) => TileNav::unexplored(domain),
+                    _ => TileNav::unknown(),
+                },
+                Site::default(),
+            )
+        } else {
+            let m = player.remembered[i];
+            let (tile, active) = remembered(r, &m);
+            let imp = m
+                .improvement
+                .is_some()
+                .then_some(m.improvement)
+                .filter(|_| !m.improvement_pillaged)
+                .map(|k| r.improvement(k));
+            (
+                tile,
+                Site::new(
+                    m.owner(),
+                    imp,
+                    active,
+                    m.navigation & RememberedPlot::NO_GARRISON == 0,
+                ),
+            )
+        }
+    } else {
+        (TileNav::live(r, s, p), Site::live(r, s, p))
     }
 }
 

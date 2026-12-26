@@ -26,7 +26,7 @@ pub struct Simulator {
     state: GameState,
     runtime: SimRuntime,
     deltas: DeltaLog,
-    verify_runtime: bool,
+    pub(crate) verify_runtime: bool,
     reconciled: bool,
 }
 

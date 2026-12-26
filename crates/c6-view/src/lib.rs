@@ -18,6 +18,7 @@ use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, RememberedPl
 
 /// Read-only view of the world from a single player's fog-of-war perspective.
 pub struct PlayerView<'a> {
+    simulator: Option<&'a Simulator>,
     rules: &'a CompiledRules,
     stock_ids: StockIds,
     state: &'a GameState,
@@ -57,13 +58,15 @@ pub struct AttackOption {
 
 impl<'a> PlayerView<'a> {
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
-        Self::new(
+        let mut view = Self::new(
             sim.rules(),
             sim.stock_ids(),
             sim.state(),
             sim.runtime(),
             actor,
-        )
+        )?;
+        view.simulator = Some(sim);
+        Some(view)
     }
 
     pub fn new(
@@ -75,6 +78,7 @@ impl<'a> PlayerView<'a> {
     ) -> Option<Self> {
         let player = state.players().get(actor)?;
         Some(Self {
+            simulator: None,
             rules,
             stock_ids,
             state,

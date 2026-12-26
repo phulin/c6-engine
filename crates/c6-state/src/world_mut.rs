@@ -169,6 +169,10 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    pub fn mark_map_surveyed(&mut self, player: PlayerId) {
+        self.deltas.push(Delta::MapSurveyed { player });
+    }
+
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.discovered.insert(plot.index());
@@ -374,6 +378,7 @@ impl<'a> WorldMut<'a> {
         for p in territory {
             self.state.board.owner[p.index()] = owner;
             self.state.board.city_owner[p.index()] = id;
+            self.deltas.push(Delta::PlotChanged { plot: p });
         }
         if let Some(p) = self.state.players.get_mut(owner) {
             p.cities.push(id);

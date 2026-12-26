@@ -56,6 +56,9 @@ impl<'a> PlayerView<'a> {
         &self,
         scratch: movement::SpatialScratch,
     ) -> movement::SpatialQueries<'a> {
+        if let Some(sim) = self.simulator {
+            return movement::SpatialQueries::from_simulator(sim, self.actor, scratch);
+        }
         movement::SpatialQueries::with_scratch(
             self.rules,
             self.state,

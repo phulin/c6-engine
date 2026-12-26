@@ -111,6 +111,7 @@ pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, acto
             p.remembered[i] = snapshot(rules, board, districts, Some(p), PlotId::from_index(i));
         }
     });
+    world.mark_map_surveyed(actor);
 }
 
 #[inline]
@@ -626,8 +627,12 @@ pub(crate) fn refresh_move(
                     if paths[i].visible == 1 {
                         p.visible.insert(i);
                         p.discovered.insert(i);
-                        p.remembered[i] =
-                            snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
+                        let plot = PlotId::from_index(i);
+                        let memory = snapshot(rules, b, districts, Some(p), plot);
+                        if p.remembered[i] != memory {
+                            runtime.terrain.changed(p.id, plot);
+                            p.remembered[i] = memory;
+                        }
                     }
                 },
             );
@@ -709,12 +714,19 @@ pub fn refresh_player_mask(
             }
             p.detection.clear();
             p.detection.union_with(detection);
-            p.visible.clear();
-            p.visible.union_with(visible);
             p.discovered.union_with(visible);
             for i in visible.iter_ones() {
-                p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
+                let plot = PlotId::from_index(i);
+                let memory = snapshot(rules, b, districts, Some(p), plot);
+                if p.remembered[i] != memory {
+                    if !p.visible.contains(i) {
+                        runtime.terrain.changed(pid, plot);
+                    }
+                    p.remembered[i] = memory;
+                }
             }
+            p.visible.clear();
+            p.visible.union_with(visible);
         });
     }
     for i in player_mask.iter_ones() {

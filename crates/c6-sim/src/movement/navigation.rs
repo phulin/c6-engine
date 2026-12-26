@@ -62,6 +62,9 @@ pub(crate) struct Navigation {
 struct ObservedBatch {
     known: BitSet,
     visible: Vec<c6_core::UnitId>,
+    cursor: Option<journal::Cursor>,
+    live: BitSet,
+    changes: Vec<PlotId>,
 }
 
 /// Zero labels identify exactly the impassable tiles. Validate those bits
@@ -152,7 +155,24 @@ impl Navigation {
             || self.sea.current() != fresh.sea.current()
             || self.terrain_min != fresh.terrain_min
         {
-            return Err("terrain or connected components drifted".into());
+            for i in 0..self.tiles.len() {
+                if self.tiles[i] != fresh.tiles[i] || self.sites[i] != fresh.sites[i] {
+                    return Err(format!(
+                        "turn {} {view:?} #{i} {:?} {:?} vs {:?} {:?}",
+                        s.turn(),
+                        self.tiles[i],
+                        self.sites[i],
+                        fresh.tiles[i],
+                        fresh.sites[i]
+                    ));
+                }
+            }
+            return Err(format!(
+                "terrain or connected components drifted, minimum {} vs {}, sources match {}",
+                self.terrain_min,
+                fresh.terrain_min,
+                self.sources == fresh.sources
+            ));
         }
         if self.actor.is_some()
             && (self.occupants != fresh.occupants
@@ -207,9 +227,6 @@ impl Navigation {
         self.view = None;
         self.actor = None;
         self.batch.get_or_insert_with(ObservedBatch::default);
-        self.land.invalidate();
-        self.sea.invalidate();
-        self.land_span.clear();
     }
 
     pub(super) fn prepare(
@@ -224,7 +241,7 @@ impl Navigation {
             NavView::Observed(id) | NavView::Explore(id, _) => Some(s.players().get(id)?),
         };
         if self.view != Some(view) {
-            self.prepare_tiles(r, s, view, observer)?;
+            self.prepare_tiles(r, s, view, observer, false)?;
             self.view = Some(view);
             self.actor = None;
         }
@@ -637,6 +654,8 @@ impl Navigation {
     }
 }
 
+mod journal;
+pub(crate) use journal::TerrainJournal;
 mod projection;
 pub(super) use projection::observed_tile;
 
