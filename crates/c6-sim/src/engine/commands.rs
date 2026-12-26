@@ -34,6 +34,13 @@ pub enum Command {
         city: CityId,
         index: usize,
     },
+    Escort {
+        guard: UnitId,
+        charge: UnitId,
+    },
+    BreakEscort {
+        unit: UnitId,
+    },
     SwapUnits {
         first: UnitId,
         second: UnitId,
@@ -319,6 +326,7 @@ pub(super) enum Plan {
         from: usize,
         to: Option<usize>,
     },
+    Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
     BuilderAction(economy::actions::BuilderPlan),
     ResolveCapture(CityId, CaptureDisposition),

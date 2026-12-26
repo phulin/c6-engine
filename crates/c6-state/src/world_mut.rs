@@ -183,7 +183,45 @@ impl<'a> WorldMut<'a> {
         id
     }
 
+    pub fn break_escort(&mut self, id: UnitId) {
+        if let Some(partner) = self.state.units.get(id).and_then(|u| u.escort) {
+            self.edit_unit(id, |u| u.escort = None);
+            self.edit_unit(partner, |u| u.escort = None);
+        }
+    }
+
+    pub fn link_escort(&mut self, first: UnitId, second: UnitId) {
+        let a = self.state.units.get(first).unwrap();
+        let b = self.state.units.get(second).unwrap();
+        let remaining = a.movement.min(b.movement);
+        let start = a.movement_start.min(b.movement_start);
+        let exit = a.exit_cost.max(b.exit_cost);
+        let moved = a.has_moved || b.has_moved;
+        for (id, other) in [(first,second),(second,first)] {
+            self.edit_unit(id, |u| {
+                u.escort = Some(other);
+                u.movement = remaining;
+                u.movement_start = start;
+                u.has_moved = moved;
+                u.exit_cost = exit;
+                u.standing_order = crate::StandingOrder::None;
+            });
+        }
+    }
+
     pub fn move_unit(&mut self, id: UnitId, to: PlotId) {
+        self.break_escort(id);
+        self.move_one(id, to);
+    }
+
+    pub fn move_formation(&mut self, id: UnitId, to: PlotId) {
+        if let Some(partner) = self.state.units.get(id).and_then(|u|u.escort) {
+            self.move_one(partner,to);
+        }
+        self.move_one(id,to);
+    }
+
+    fn move_one(&mut self, id: UnitId, to: PlotId) {
         let (owner, from) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let from = u.plot;
@@ -230,6 +268,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
+        self.break_escort(id);
         let (old_owner, plot) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
@@ -258,6 +297,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
+        self.break_escort(id);
         let unit = self.state.units.remove(id)?;
         if !self.state.flights.is_empty() {
             self.state.flights.retain(|f|f.unit != id);

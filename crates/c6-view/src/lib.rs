@@ -391,6 +391,10 @@ impl<'a> PlayerView<'a> {
             .ok().map(|plan| plan.yields)
     }
 
+    pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
+        movement::can_escort(self.rules, self.state, self.actor, guard, charge)
+    }
+
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
         self.iter_legal_step_moves(unit).collect()
     }

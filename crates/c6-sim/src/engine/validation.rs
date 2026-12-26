@@ -32,6 +32,23 @@ impl Simulator {
             )));
         }
         match command {
+            Command::Escort { guard, charge } => {
+                if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {
+                    return Err(movement::MoveError::InvalidEscort.into());
+                }
+                Ok(Plan::Escort(*guard, Some(*charge)))
+            }
+            Command::BreakEscort { unit } => {
+                if !self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .is_some_and(|u| u.owner == actor && u.escort.is_some())
+                {
+                    return Err(movement::MoveError::InvalidEscort.into());
+                }
+                Ok(Plan::Escort(*unit, None))
+            }
             Command::MergeUnits {
                 primary,
                 reinforcement,

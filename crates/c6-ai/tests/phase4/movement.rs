@@ -47,3 +47,48 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
         MovementPoints::ONE
     );
 }
+
+#[test]
+fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 17);
+        let guard = spawn(w, A, ids.horseman, 5);
+        let charge = spawn(w, A, ids.builder, 5);
+        spawn(w, A, ids.settler, 6);
+        (guard, charge)
+    });
+    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    let before = sim.snapshot();
+    assert!(
+        sim.execute(
+            A,
+            Command::MoveUnit {
+                unit: guard,
+                to: plot(6)
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(sim.state(), &before);
+    sim.execute(
+        A,
+        Command::MoveUnit {
+            unit: charge,
+            to: plot(4),
+        },
+    )
+    .unwrap();
+    for id in [guard, charge] {
+        let u = sim.state().units().get(id).unwrap();
+        assert_eq!(u.plot, plot(4));
+        assert_eq!(u.movement, MovementPoints::ONE);
+    }
+    let mut restored = sim.snapshot();
+    restored.world_mut(&mut DeltaLog::new()).remove_unit(guard);
+    assert!(restored.units().get(charge).unwrap().escort.is_none());
+    sim.execute(A, Command::BreakEscort { unit: guard })
+        .unwrap();
+    assert!(sim.state().units().get(charge).unwrap().escort.is_none());
+}

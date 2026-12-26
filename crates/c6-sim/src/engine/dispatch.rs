@@ -46,6 +46,14 @@ impl Simulator {
                     p.dedication_choices -= 1;
                 });
             }
+            Plan::Escort(id, other) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(other) = other {
+                    world.link_escort(id, other);
+                } else {
+                    world.break_escort(id);
+                }
+            }
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {

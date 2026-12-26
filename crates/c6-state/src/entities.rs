@@ -402,6 +402,8 @@ pub struct Unit {
     /// Extra cost paid when leaving a domain transition tile this turn.
     #[serde(default, skip_serializing_if = "zero_movement")]
     pub exit_cost: MovementPoints,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escort: Option<UnitId>,
     pub has_moved: bool,
     pub attacks_remaining: u8,
     pub charges: u8,

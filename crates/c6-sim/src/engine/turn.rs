@@ -382,6 +382,7 @@ impl Simulator {
                             promotions: Default::default(),
                             formation: Default::default(),
                             exit_cost: Default::default(),
+                            escort: None,
                             fortified_turns: 0,
                             embarked: false,
                             standing_order: StandingOrder::None,
