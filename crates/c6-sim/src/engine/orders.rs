@@ -8,7 +8,7 @@ use c6_state::{StandingOrder, Unit, game::Waypoint};
 impl Simulator {
     fn prepare_segment(&self, unit: Unit, steps: &[Waypoint], segment: &mut Vec<StepPlan>) -> bool {
         segment.clear();
-        let Ok(mut cursor) = movement::formation_cursor(&self.rules, &self.state, unit) else {
+        let Ok(mut cursor) = movement::Cursor::new(&self.rules, &self.state, unit) else {
             return false;
         };
         for &waypoint in steps.iter().rev() {
@@ -18,6 +18,9 @@ impl Simulator {
                 return false;
             }
             let to = waypoint.plot;
+            if !waypoint.tunnel && cursor.select(&self.rules, &self.state, to).is_err() {
+                return false;
+            }
             let prepare = |pass| {
                 movement::prepare_from(&self.rules, &self.state, &self.runtime, &cursor, to, pass)
             };
@@ -26,7 +29,7 @@ impl Simulator {
                     &self.rules,
                     &self.state,
                     &self.runtime,
-                    &cursor,
+                    &cursor.current,
                     to,
                 )
             } else {
@@ -41,14 +44,10 @@ impl Simulator {
                     let Ok(plan) = prepare(true) else {
                         return false;
                     };
-                    if plan.triggers_zoc || plan.cost >= cursor.movement {
+                    if plan.triggers_zoc || plan.cost >= cursor.current.movement {
                         return false;
                     }
-                    cursor.movement = cursor.movement - plan.cost;
-                    cursor.plot = to;
-                    cursor.exit_cost = plan.exit_cost;
-                    cursor.embarked = plan.next_embarked;
-                    cursor.has_moved = true;
+                    cursor.transit(&self.rules, &self.state, plan);
                     segment.push(plan);
                 }
                 Err(_) => return false,
@@ -84,7 +83,7 @@ impl Simulator {
         if u.owner != actor {
             return;
         }
-        let domain = self.rules.unit(u.kind).domain;
+        let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
             let mut world = self.state.world_mut(&mut self.deltas);
@@ -126,7 +125,7 @@ impl Simulator {
                     );
                     self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
-                let view = NavView::Explore(actor, domain);
+                let view = NavView::Explore(actor, self.rules.unit(cursor.kind).domain);
                 let Some(path) = movement::route(
                     &self.rules,
                     &self.state,
@@ -162,8 +161,19 @@ impl Simulator {
             }
             retry = false;
             let mut interrupted = false;
+            let mut landed = false;
             for &step in &segment {
                 steps.pop();
+                landed |= step.parked;
+                if step.unit != unit {
+                    unit = step.unit;
+                    self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                        u.standing_order = StandingOrder::MoveTo {
+                            destination,
+                            allow_attack: false,
+                        }
+                    });
+                }
                 let outcome = movement::apply_step(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
@@ -193,6 +203,11 @@ impl Simulator {
                         plot: step.to,
                     });
                 }
+            }
+            // The naval route may have assumed water in unexplored territory.
+            // Replan from the actual landing with the remaining members.
+            if landed {
+                steps.clear();
             }
             if interrupted {
                 complete = true;

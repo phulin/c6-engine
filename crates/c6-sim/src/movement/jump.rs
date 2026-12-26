@@ -57,6 +57,7 @@ pub fn prepare_jump(
         return Err("defended jump destination");
     }
     Ok(StepPlan {
+        parked: false,
         unit: id,
         from: u.plot,
         to,

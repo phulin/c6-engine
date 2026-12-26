@@ -192,6 +192,7 @@ pub(crate) fn crossing_from(
         zoc |= is_in_enemy_zoc(rules, state, rt, id, to, false);
     }
     Ok(StepPlan {
+        parked: false,
         unit,
         from: u.plot,
         to,

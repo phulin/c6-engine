@@ -23,6 +23,8 @@ pub struct Arrival {
     pub embarked: bool,
     pub tunnel: bool,
     pub can_stop: bool,
+    /// Independent balance of the land members while a ship accompanies them.
+    pub land_remaining: Option<Mp>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -187,6 +189,7 @@ struct Query<'a> {
     geom: &'a HexGeometry,
     commanders: Vec<(usize, Option<PlotId>)>,
     profile: UnitMoveProfile,
+    landing: Option<Box<(UnitMoveProfile, [usize; super::profile::CAPACITY])>>,
     goal: Option<PlotId>,
     bound: Option<u32>,
     max_mp: u32,
@@ -202,19 +205,30 @@ impl Query<'_> {
         embarked || self.profile.naval_lead() && self.nav.embarked(p)
     }
     fn refill(&self, a: Arrival) -> Mp {
-        self.allowance(a.plot, self.water(a.plot, a.embarked))
+        self.allowance(
+            a.plot,
+            self.water(a.plot, a.embarked),
+            a.land_remaining.is_none(),
+        )
     }
-    fn allowance(&self, plot: PlotId, water: bool) -> Mp {
+    fn allowance(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
         let mut led = [false; super::profile::CAPACITY];
         for &(index, source) in &self.commanders {
             led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= 2);
+        }
+        if detached && let Some((land, i)) = self.landing.as_deref() {
+            let led = i.map(|k| led[k]);
+            return land.commanded(self.nav.territory(plot), water, led);
         }
         self.profile.commanded(self.nav.territory(plot), water, led)
     }
 
     #[inline]
     fn dominates(&self, a: Arrival, b: Arrival) -> bool {
-        if a.turn > b.turn {
+        if a.land_remaining.is_some() != b.land_remaining.is_some()
+            || a.land_remaining < b.land_remaining
+            || a.turn > b.turn
+        {
             return false;
         }
         if a.turn < b.turn && a.can_stop && self.refill(a) >= b.remaining {
@@ -280,13 +294,14 @@ impl Query<'_> {
         // Every arrival has a fixed surface on this tile. Skip backward
         // edges before decoding terrain if even a minimum step cannot improve
         // the existing exit-free arrival, now or after a refill.
-        if SINGLE && s.arrival(to).is_some_and(|a| a.exit_cost.is_zero()) {
+        if self.landing.is_none() && SINGLE && s.arrival(to).is_some_and(|a| a.exit_cost.is_zero())
+        {
             return;
         }
         let slot = s.heads[to.index() * 2
             + (self.profile.lead.domain == c6_rules::Domain::Land && self.nav.embarked(to))
                 as usize];
-        if slot.0 == s.generation {
+        if self.landing.is_none() && slot.0 == s.generation {
             let best = s.labels[slot.1 as usize].at;
             let cheapest = Mp::from_q8(self.min_edge);
             if best.turn <= a.turn
@@ -298,17 +313,49 @@ impl Query<'_> {
             }
         }
         let tunnel = dir == 6;
-        let can_stop = !self.nav.conflict(&self.profile, to);
+        let split = a.land_remaining.is_some() && self.nav.leaves_ship(to);
+        if tunnel && a.land_remaining.is_some()
+            || split && self.attack_reach && self.profile.naval_lead()
+        {
+            return;
+        }
+        let detached = a.land_remaining.is_none() || split;
+        let active = if detached {
+            self.landing.as_deref().map_or(&self.profile, |v| &v.0)
+        } else {
+            &self.profile
+        };
+        if split
+            && !a.can_stop
+            && self
+                .nav
+                .occupied(self.profile.formations & !active.formations, a.plot)
+        {
+            return;
+        }
+        let embarked = if split {
+            self.nav.embarked(a.plot)
+        } else {
+            a.embarked
+        };
+        let can_stop = !self.nav.conflict(active, to);
         if !can_stop && self.goal == Some(to) {
             return;
         }
-        let Some(step) = self.nav.step(&self.profile, a.plot, to, dir, a.embarked) else {
+        let Some(step) = self.nav.step(active, a.plot, to, dir, embarked) else {
             return;
         };
         let full = label.parent == NONE && self.fresh;
         let cost = step.cost + a.exit_cost;
-        let now = !a.remaining.is_zero() && (a.remaining >= cost || full && !tunnel);
-        let allowance = self.allowance(a.plot, self.water(to, step.next_embarked));
+        let available = if split {
+            a.land_remaining.unwrap()
+        } else {
+            a.remaining
+        };
+        let now = !a.remaining.is_zero()
+            && !available.is_zero()
+            && (available >= cost || full && !tunnel);
+        let allowance = self.allowance(a.plot, self.water(to, step.next_embarked), detached);
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -330,10 +377,24 @@ impl Query<'_> {
                 embarked: step.next_embarked,
                 tunnel,
                 can_stop,
+                land_remaining: if detached {
+                    None
+                } else {
+                    let land = if turn == a.turn {
+                        a.land_remaining.unwrap()
+                    } else {
+                        self.allowance(a.plot, self.water(a.plot, a.embarked), true)
+                    };
+                    Some(if step.triggers_zoc {
+                        Mp::ZERO
+                    } else {
+                        land - cost
+                    })
+                },
             }
         };
         if now {
-            let next = arrive(a.turn, a.remaining, cost);
+            let next = arrive(a.turn, available, cost);
             // A forced stop or a last-MP arrival cannot fire or continue.
             if SINGLE && self.attack_reach && next.remaining.is_zero() {
                 return;
@@ -345,7 +406,11 @@ impl Query<'_> {
         if SINGLE || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
             return;
         }
-        let refill = self.refill(a);
+        let refill = if split {
+            self.allowance(a.plot, embarked, true)
+        } else {
+            self.refill(a)
+        };
         if refill.is_zero() || tunnel && refill < step.cost {
             return;
         }
@@ -353,7 +418,8 @@ impl Query<'_> {
         // crossing to a slower domain would otherwise waste a larger refill.
         if now
             && can_stop
-            && refill - step.cost <= self.allowance(to, self.water(to, step.next_embarked))
+            && refill - step.cost
+                <= self.allowance(to, self.water(to, step.next_embarked), detached)
         {
             return;
         }
@@ -396,10 +462,13 @@ pub(super) fn run<const SINGLE: bool>(
     let Some(profile) = UnitMoveProfile::new(r, state, u) else {
         return false;
     };
+    let landing = profile.without_ships().map(Box::new);
+    let land_remaining = super::escorts::landing(r, state, u).map(|v| v.movement);
     if nav.prepare(r, state, u.owner, view).is_none() {
         return false;
     }
     if let Some(g) = goal
+        && landing.is_none()
         && g != start
         && (!nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g))
     {
@@ -425,8 +494,12 @@ pub(super) fn run<const SINGLE: bool>(
         .collect();
     let maximum = profile
         .maximum()
+        .max(landing.as_deref().map_or(Mp::ZERO, |v| v.0.maximum()))
         .add_signed_whole(i32::from(!commanders.is_empty()));
     let mut min_edge = nav.minimum(&profile, start);
+    if let Some((land, _)) = landing.as_deref() {
+        min_edge = min_edge.min(nav.minimum(land, start));
+    }
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
     }
@@ -437,7 +510,8 @@ pub(super) fn run<const SINGLE: bool>(
     };
     let field = match (fields, frontier) {
         (Some(fields), Some(seen))
-            if !nav.has_portals()
+            if landing.is_none()
+                && !nav.has_portals()
                 && !borders_fog(geom, seen, start)
                 && nav.passable(&profile, start) =>
         {
@@ -468,6 +542,7 @@ pub(super) fn run<const SINGLE: bool>(
         _ => None,
     };
     let q = Query {
+        landing,
         commanders,
         nav,
         field,
@@ -489,8 +564,11 @@ pub(super) fn run<const SINGLE: bool>(
         embarked: u.embarked,
         tunnel: false,
         can_stop: true,
+        land_remaining,
     };
-    let capacity = maximum.max(remaining);
+    let capacity = maximum
+        .max(remaining)
+        .max(land_remaining.unwrap_or(Mp::ZERO));
     if candidate.is_some() && (nav.has_portals() || q.min_edge == 0) {
         return false;
     }

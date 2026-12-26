@@ -4,7 +4,7 @@
 pub(crate) mod borders;
 mod escorts;
 pub use escorts::can_escort;
-pub(crate) use escorts::formation_cursor;
+pub(crate) use escorts::{Cursor, formation_cursor};
 mod frontier;
 mod jump;
 pub use jump::prepare_jump;
@@ -49,7 +49,7 @@ fn formation_allowance(
     } else {
         embarked
     };
-    formation_moves(rules, state, u, water)
+    formation_moves(rules, state, u, water, false)
 }
 
 fn naval_lead(r: &CompiledRules, u: &c6_state::Unit) -> bool {
@@ -65,6 +65,7 @@ fn formation_moves(
     s: &GameState,
     u: &c6_state::Unit,
     water: bool,
+    parked: bool,
 ) -> MovementPoints {
     let moves = |v: &c6_state::Unit| {
         allowance(
@@ -79,7 +80,11 @@ fn formation_moves(
         return moves(u);
     }
     let mut budget = escorts::Budget::new();
-    for id in s.escort_group(u.id).members() {
+    for id in s
+        .escort_group(u.id)
+        .members()
+        .filter(|id| !parked || r.unit(s.units().get(*id).unwrap().kind).domain != Domain::Sea)
+    {
         let v = s.units().get(id).unwrap();
         budget.add(moves(v), shares_mobility(r, s, v));
     }
@@ -173,18 +178,36 @@ pub fn is_in_enemy_zoc(
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
+    group_zoc(rules, state, runtime, unit_id, dest, next_embarked, false)
+}
+fn group_zoc(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit_id: UnitId,
+    dest: PlotId,
+    next_embarked: bool,
+    parked: bool,
+) -> bool {
     let Some(u) = state.units().get(unit_id) else {
         return false;
     };
     let def = rules.unit(u.kind);
     if def.flags.ignores_zoc
         || u.escort.is_some()
-            && state.escort_group(unit_id).others(unit_id).any(|id| {
-                rules
-                    .unit(state.units().get(id).unwrap().kind)
-                    .flags
-                    .ignores_zoc
-            })
+            && state
+                .escort_group(unit_id)
+                .others(unit_id)
+                .filter(|id| {
+                    !parked
+                        || rules.unit(state.units().get(*id).unwrap().kind).domain != Domain::Sea
+                })
+                .any(|id| {
+                    rules
+                        .unit(state.units().get(id).unwrap().kind)
+                        .flags
+                        .ignores_zoc
+                })
     {
         return false;
     }
@@ -207,6 +230,43 @@ pub fn evaluate_step(
     to: PlotId,
     embarked: bool,
     allow_pass_through_friendly: bool,
+) -> Result<StepCost, MoveError> {
+    let mut parked = false;
+    let mut lead = unit_id;
+    let mut water = embarked;
+    if to.index() < state.board().plot_count()
+        && let Some(u) = state.units().get(unit_id)
+        && let Some(land) = escorts::landing(rules, state, u)
+    {
+        let tile = profile::TileNav::live(rules, state, to);
+        if tile.land() && !tile.sea() {
+            parked = true;
+            lead = land.id;
+            water = !profile::TileNav::live(rules, state, from).land();
+        }
+    }
+    group_step(
+        rules,
+        state,
+        runtime,
+        lead,
+        from,
+        to,
+        water,
+        allow_pass_through_friendly,
+        parked,
+    )
+}
+fn group_step(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit_id: UnitId,
+    from: PlotId,
+    to: PlotId,
+    embarked: bool,
+    allow_pass_through_friendly: bool,
+    parked: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     use profile::{Edge, Member, Occupants, TileNav};
@@ -248,17 +308,28 @@ pub fn evaluate_step(
     };
     let mut step = member(unit)?;
     if unit.escort.is_some() {
-        for id in state.escort_group(unit_id).others(unit_id) {
+        for id in state.escort_group(unit_id).others(unit_id).filter(|id| {
+            !parked || rules.unit(state.units().get(*id).unwrap().kind).domain != Domain::Sea
+        }) {
             let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
             step.cost = step.cost.max(partner.cost);
         }
     }
-    step.triggers_zoc = is_in_enemy_zoc(rules, state, runtime, unit_id, to, step.next_embarked);
+    step.triggers_zoc = group_zoc(
+        rules,
+        state,
+        runtime,
+        unit_id,
+        to,
+        step.next_embarked,
+        parked,
+    );
     Ok(step)
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct StepPlan {
+    pub parked: bool,
     pub exit_cost: MovementPoints,
     pub unit: UnitId,
     pub from: PlotId,
@@ -277,6 +348,7 @@ fn transition_exit(
     to: PlotId,
     step: StepCost,
     available: MovementPoints,
+    parked: bool,
 ) -> MovementPoints {
     let (from_water, to_water) = if naval_lead(rules, unit) {
         (
@@ -287,7 +359,7 @@ fn transition_exit(
         (unit.embarked, step.next_embarked)
     };
     if to_water != from_water && !step.triggers_zoc && step.cost < available {
-        available - formation_moves(rules, state, unit, to_water)
+        available - formation_moves(rules, state, unit, to_water, parked)
     } else {
         MovementPoints::ZERO
     }
@@ -356,7 +428,8 @@ fn prepare_directed_step(
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let cursor = formation_cursor(rules, state, *unit)?;
+    let mut cursor = Cursor::new(rules, state, *unit)?;
+    cursor.select(rules, state, to)?;
     prepare_from(rules, state, runtime, &cursor, to, swapping)
 }
 
@@ -364,15 +437,35 @@ pub(crate) fn prepare_from(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,
-    unit: &c6_state::Unit,
+    cursor: &Cursor,
     to: PlotId,
     pass: bool,
 ) -> Result<StepPlan, MoveError> {
+    let unit = &cursor.current;
     let unit_id = unit.id;
     if unit.movement.is_zero() {
         return Err(MoveError::NoMovement);
     }
-    let mut step = evaluate_step(
+    if let Some(mooring) = cursor.mooring {
+        for id in state.escort_group(unit_id).others(unit_id) {
+            let boat = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
+            if rules.unit(boat.kind).domain == Domain::Sea
+                && has_friendly_formation_conflict(
+                    rules,
+                    state,
+                    runtime,
+                    unit.owner,
+                    rules.unit(boat.kind),
+                    mooring,
+                    Some(id),
+                )
+            {
+                return Err(MoveError::InvalidEscort);
+            }
+        }
+    }
+    let parked = cursor.mooring.is_some();
+    let mut step = group_step(
         rules,
         state,
         runtime,
@@ -381,9 +474,10 @@ pub(crate) fn prepare_from(
         to,
         unit.embarked,
         pass,
+        parked,
     )?;
     step.cost = step.cost + unit.exit_cost;
-    let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement);
+    let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement, parked);
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
         unit.movement_start
@@ -394,6 +488,7 @@ pub(crate) fn prepare_from(
         return Err(MoveError::InsufficientMovement);
     }
     Ok(StepPlan {
+        parked,
         exit_cost,
         unit: unit_id,
         from: unit.plot,
@@ -429,6 +524,19 @@ pub fn apply_step(
     runtime: &SimRuntime,
     plan: StepPlan,
 ) -> StepOutcome {
+    if plan.parked {
+        for ship in world.state().escort_group(plan.unit).others(plan.unit) {
+            if rules
+                .unit(world.state().units().get(ship).unwrap().kind)
+                .domain
+                != Domain::Sea
+            {
+                continue;
+            }
+            world.break_escort(ship);
+            world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
+        }
+    }
     let mover = world
         .state()
         .units()

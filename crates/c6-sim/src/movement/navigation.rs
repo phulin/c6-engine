@@ -452,6 +452,10 @@ impl Navigation {
             .owner
             .is_none_or(|id| self.open.contains(id.index()))
     }
+    pub(super) fn leaves_ship(&self, p: PlotId) -> bool {
+        let tile = self.tiles[p.index()];
+        tile.land() && !tile.sea()
+    }
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tiles[p.index()].land()
     }
@@ -581,6 +585,9 @@ impl Navigation {
         let start = components[from.index()];
         // A unit stranded by a pillaged canal may still leave that tile.
         start == 0 || start == components[to.index()]
+    }
+    pub(super) fn occupied(&self, mask: u8, p: PlotId) -> bool {
+        self.occupants[p.index()].conflict(mask)
     }
     pub(super) fn conflict(&self, profile: &UnitMoveProfile, p: PlotId) -> bool {
         self.occupants[p.index()].conflict(profile.formations)

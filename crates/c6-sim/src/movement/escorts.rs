@@ -99,3 +99,87 @@ pub(crate) fn formation_cursor(
     unit.movement_start = start.get();
     Ok(unit)
 }
+
+/// Prepare a detached land cursor without editing the live formation.
+pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<Unit> {
+    unit.escort?;
+    let mut ship = false;
+    let mut leader = None;
+    let mut remaining = Budget::new();
+    let mut start = Budget::new();
+    let mut exit = Mp::ZERO;
+    let mut moved = false;
+    for id in s.escort_group(unit.id).members() {
+        let m = s.units().get(id)?;
+        if r.unit(m.kind).domain == Domain::Sea {
+            ship = true;
+            continue;
+        }
+        if leader.is_none() || id == unit.id {
+            leader = Some(*m);
+        }
+        let shares = shares_mobility(r, s, m);
+        remaining.add(m.movement, shares);
+        start.add(m.movement_start, shares);
+        moved |= m.has_moved || m.movement != m.movement_start;
+        exit = exit.max(m.exit_cost);
+    }
+    let mut land = leader?;
+    land.movement = remaining.get();
+    land.movement_start = start.get();
+    land.has_moved = moved;
+    land.exit_cost = exit;
+    ship.then_some(land)
+}
+
+/// Advance both movement budgets while validating a waypoint sequence.
+/// A parked ship no longer participates in later transit edges.
+pub(crate) struct Cursor {
+    pub current: Unit,
+    landing: Option<Unit>,
+    pub mooring: Option<c6_core::PlotId>,
+}
+impl Cursor {
+    pub fn new(r: &CompiledRules, s: &GameState, unit: Unit) -> Result<Self, MoveError> {
+        Ok(Self {
+            current: formation_cursor(r, s, unit)?,
+            landing: landing(r, s, &unit),
+            mooring: None,
+        })
+    }
+    pub fn select(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        to: c6_core::PlotId,
+    ) -> Result<(), MoveError> {
+        if self.current.movement.is_zero() {
+            return Err(MoveError::NoMovement);
+        }
+        if to.index() >= s.board().plot_count() {
+            return Err(MoveError::NotAdjacent);
+        }
+        if let Some(land) = self.landing {
+            let tile = super::profile::TileNav::live(r, s, to);
+            if tile.land() && !tile.sea() {
+                self.current = land;
+                self.mooring = Some(land.plot);
+                self.landing = None;
+            }
+        }
+        Ok(())
+    }
+    pub fn transit(&mut self, r: &CompiledRules, s: &GameState, step: super::StepPlan) {
+        let advance = |u: &mut Unit, embarked: bool| {
+            u.movement = u.movement - step.cost;
+            u.plot = step.to;
+            u.exit_cost = step.exit_cost;
+            u.embarked = embarked;
+            u.has_moved = true;
+        };
+        advance(&mut self.current, step.next_embarked);
+        if let Some(land) = &mut self.landing {
+            advance(land, !super::profile::TileNav::live(r, s, step.to).land());
+        }
+    }
+}

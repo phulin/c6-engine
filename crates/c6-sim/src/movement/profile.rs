@@ -431,6 +431,37 @@ impl UnitMoveProfile {
             shares,
         })
     }
+    /// Compact the surviving land members and keep the original indices
+    /// for per-unit commander effects. A ship may also escort an admiral.
+    pub fn without_ships(&self) -> Option<(Self, [usize; CAPACITY])> {
+        self.escort[0]?;
+        let mut land = *self;
+        land.escort.fill(None);
+        land.zoc = true;
+        let mut indices = [0; CAPACITY];
+        let mut n = 0;
+        for (i, m) in std::iter::once(self.lead)
+            .chain(self.partners())
+            .enumerate()
+        {
+            if m.domain == Domain::Sea {
+                land.formations &= !m.stack;
+                continue;
+            }
+            if n == 0 {
+                land.lead = m;
+            } else {
+                land.escort[n - 1] = Some(m);
+            }
+            land.zoc &= !m.ignores_zoc;
+            indices[n] = i;
+            land.allowances[n] = self.allowances[i];
+            land.shares[n] = self.shares[i];
+            n += 1;
+        }
+        (n > 0 && land.formations != self.formations).then_some((land, indices))
+    }
+
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
         self.commanded(territory, water, [false; CAPACITY])
     }
