@@ -376,7 +376,7 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
         *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ids.silk, 1)];
         *w.player_mut(C).unwrap().free_luxuries_mut() = vec![(ids.wine, 1)];
         let payment = |k| Payment {
-            luxuries: vec![(k, 1)],
+            resources: vec![(k, 1)],
             ..Default::default()
         };
         w.set_met(A, C);

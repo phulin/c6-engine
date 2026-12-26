@@ -82,10 +82,10 @@ pub(crate) fn inventory_from(
             } else {
                 continue;
             };
-            for &(k, n) in &give.luxuries {
+            for &(k, n) in &give.resources {
                 supply[k.index()].exported += i32::from(n);
             }
-            for &(k, n) in &take.luxuries {
+            for &(k, n) in &take.resources {
                 supply[k.index()].imported += i32::from(n);
             }
         }

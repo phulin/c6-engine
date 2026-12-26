@@ -37,7 +37,7 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
         to: B,
         terms: Terms {
             give: Payment {
-                strategic: Some((ids.iron, 1)),
+                resources: vec![(ids.iron, 1)],
                 ..Default::default()
             },
             ..Default::default()

@@ -1,3 +1,5 @@
+#[path = "demands.rs"]
+mod demands;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy::deals::{self, Order::*};
@@ -42,7 +44,7 @@ fn agreements_recheck_balances_and_expire_after_thirty_payments() {
             ..Default::default()
         },
         request: Payment {
-            strategic: Some((iron, 15)),
+            resources: vec![(iron, 15)],
             ..Default::default()
         },
         ..Default::default()

@@ -304,11 +304,22 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
     let turn = w.state().turn();
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
-        let mut h = w.state().diplomacy().get(requester, target).history;
+        let previous = w.state().diplomacy().get(requester, target).history;
+        let mut h = previous;
+        // The blackboard ticks once on the recipient's activation.
+        if h.demands.value < 0 {
+            h.demands.turns_since_change += 1;
+            if h.demands.turns_since_change >= 5 {
+                h.demands.value += 1;
+                h.demands.turns_since_change = 0;
+            }
+        }
         if h.denounced_on
             .is_some_and(|start| turn.saturating_sub(start) > 30)
         {
             h.denounced_on = None;
+        }
+        if h != previous {
             w.set_diplomatic_history(requester, target, h);
         }
     }

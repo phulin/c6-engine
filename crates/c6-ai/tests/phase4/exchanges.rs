@@ -240,7 +240,7 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
             ..city_payment(city)
         },
         Payment {
-            luxuries: vec![(ids.wine, 1)],
+            resources: vec![(ids.wine, 1)],
             ..city_payment(city)
         },
     ] {

@@ -1,11 +1,9 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
 use super::{GameEvent, Simulator};
-use crate::modifiers::EvalContext;
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, UnitId};
-use c6_rules::{Channel, TargetKind};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
 impl Simulator {
@@ -526,79 +524,20 @@ impl Simulator {
                 economy::power::settle(&self.rules, &mut world, actor);
                 progression::space::advance(&self.rules, &mut world, actor, events);
             }
-            let mut batch = modifiers::YieldBatch::new(&self.rules, &self.state);
-            let mut total = batch.sum(
-                TargetKind::Player,
-                Channel::YieldFlat,
-                &EvalContext::for_player(actor),
-            );
-            let mut bldg_maint = 0i32;
-            let mut has_siphon = false;
-            let Some(player) = self.state.players().get(actor) else {
-                return;
-            };
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             cities.clear();
-            for &cid in &player.cities {
-                let opening = economy::opening_yields(&mut batch, cid);
-                cities.push((cid, opening));
-                total += opening.yields;
-                if let Some(c) = self.state.cities().get(cid) {
-                    has_siphon |= c.siphoned_gold > 0;
-                    for bi in c.buildings.iter_ones() {
-                        if !c.pillaged_buildings.contains(bi) {
-                            let building = &self.rules.buildings[bi];
-                            bldg_maint += if building.blocks_coastal_flooding {
-                                crate::climate::coast::multiplier(&self.state, c)
-                            } else {
-                                building.maintenance
-                            };
-                        }
-                    }
-                    for &did in &c.districts {
-                        if let Some(d) = self.state.districts().get(did)
-                            && d.completed
-                            && !d.pillaged
-                        {
-                            bldg_maint += self.rules.district(d.kind).maintenance;
-                        }
-                    }
-                }
-            }
-            let pct = batch.sum(
-                TargetKind::Player,
-                Channel::LocalYieldPercent,
-                &EvalContext::for_player(actor),
-            );
-            total.science = total.science * (100 + pct.science) / 100;
-            total.culture = total.culture * (100 + pct.culture) / 100;
-            diplomacy::alliances::add_yields(&self.rules, &self.state, actor, &mut total);
-            let unit_disc = modifiers::sum_i32(
+            let economy::treasury::OpeningBudget {
+                total,
+                unit_disc,
+                has_siphon,
+                maintenance,
+            } = economy::treasury::budget(
                 &self.rules,
+                self.stock_ids,
                 &self.state,
-                TargetKind::Player,
-                Channel::MaintenanceDiscount,
-                &EvalContext::for_player(actor),
+                actor,
+                |cid, opening| cities.push((cid, opening)),
             );
-            let unit_maint: i32 = player
-                .units
-                .iter()
-                .filter_map(|&uid| self.state.units().get(uid))
-                .map(|u| economy::treasury::upkeep(&self.rules, u, unit_disc))
-                .sum();
-            let agents = player.espionage.spies.iter().flatten().count() as i32;
-            let unit_maint = unit_maint
-                + agents * (self.rules.unit(self.stock_ids.spy).maintenance - unit_disc).max(0);
-
-            let weapon_discount = modifiers::sum_i32(
-                &self.rules,
-                &self.state,
-                TargetKind::Player,
-                Channel::WeaponMaintenanceDiscount,
-                &EvalContext::for_player(actor),
-            );
-            let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
-
             // 1. Science.
             let completed_tech = {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -622,8 +561,7 @@ impl Simulator {
                 let net_gold = (total.gold as i64)
                     + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
                     - losses
-                    - ((bldg_maint + unit_maint) as i64) * 100
-                    - i64::from(weapons);
+                    - maintenance;
                 economy::treasury::settle(
                     &self.rules,
                     &mut world,

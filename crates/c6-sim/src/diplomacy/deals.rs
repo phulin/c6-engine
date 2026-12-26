@@ -14,6 +14,7 @@ pub enum Order {
     Accept { from: PlayerId },
     Decline { from: PlayerId },
     Withdraw { to: PlayerId },
+    Demand { to: PlayerId, request: Payment },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +33,22 @@ pub(crate) struct Plan {
     index: Option<usize>,
 }
 
+/// Demand tribute is available in neutral, friendly, unfriendly and denounced
+/// relations. AiAllowed affects autonomous decisions only, not player commands.
+fn eligible(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
+    let rel = s.diplomacy().get(actor, target);
+    super::statements::partners(s, actor, target) && !rel.friendship && !rel.alliance
+}
+
+pub fn can_demand(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
+    eligible(s, actor, target)
+        && !s
+            .diplomacy()
+            .deals()
+            .iter()
+            .any(|d| !d.active && d.between(actor, target))
+}
+
 fn check_payment(
     rules: &CompiledRules,
     ids: StockIds,
@@ -40,10 +57,12 @@ fn check_payment(
     to: PlayerId,
     terms: &Terms,
     payment: &Payment,
-    check_balance: bool,
+    actor: PlayerId,
+    accepting: bool,
 ) -> Result<(), &'static str> {
     let payer = state.players().get(from).ok_or("unknown player")?;
     let payee = state.players().get(to).ok_or("unknown player")?;
+    let check_balance = accepting || actor == from;
     if payment.open_borders && !payer.has_civic(ids.c_early_empire) {
         return Err("border treaty requires Early Empire");
     }
@@ -53,50 +72,55 @@ fn check_payment(
     {
         return Err("insufficient gold or favor");
     }
-    if !payment.luxuries.is_empty() {
-        // Only validate a partner's private balance at acceptance. An offer
-        // cannot be used to inspect another player's unrevealed resources.
-        let mut inventory = check_balance.then(|| {
-            crate::economy::luxuries::inventory_from(rules, state, payer, |id| {
-                !super::assets::attached(terms, id)
-            })
-        });
-        for &(k, n) in &payment.luxuries {
-            if n == 0
-                || rules
-                    .resources
-                    .get(k.index())
-                    .is_none_or(|r| r.class != ResourceClass::Luxury)
-            {
-                return Err("invalid luxury shipment");
-            }
-            if let Some(stock) = inventory.as_mut() {
-                let item = &mut stock[k.index()];
-                if item.available() < i32::from(n) {
-                    return Err("insufficient domestic luxury copies");
-                }
-                // A second line for the same resource can only use copies
-                // that are still available after the first line.
-                item.exported += i32::from(n);
-            }
-        }
+    if check_balance
+        && payment.gold_per_turn > 0
+        && u32::from(payment.gold_per_turn)
+            > crate::economy::treasury::tradable_income(rules, ids, state, from)
+    {
+        return Err("insufficient recurring gold income");
     }
-    if let Some((kind, amount)) = payment.strategic {
-        if amount == 0
-            || !rules
-                .resources
-                .get(kind.index())
-                .is_some_and(|r| r.class == ResourceClass::Strategic)
-        {
-            return Err("invalid strategic shipment");
+
+    // A proposal cannot be used to probe the partner's private stocks or free
+    // capacity. Both sides are rechecked together before any item is moved.
+    let mut inventory = None;
+    let mut seen = c6_core::BitMask64::EMPTY;
+    for &(kind, n) in &payment.resources {
+        let class = rules
+            .resources
+            .get(kind.index())
+            .ok_or("unknown resource")?
+            .class;
+        if n == 0 || seen.contains(kind.index()) {
+            return Err("empty or duplicate resource shipment");
         }
-        if check_balance
-            && (crate::economy::stockpile::available(rules, state, payer, kind) < i32::from(amount)
-                || crate::economy::stockpile::available(rules, state, payee, kind)
-                    + i32::from(amount)
-                    > crate::economy::stockpile::capacity(rules, state, payee))
-        {
-            return Err("invalid stockpile balance");
+        seen.insert(kind.index());
+        let amount = i32::from(n);
+        match class {
+            ResourceClass::Luxury => {
+                if check_balance {
+                    let stock = inventory.get_or_insert_with(|| {
+                        crate::economy::luxuries::inventory_from(rules, state, payer, |id| {
+                            !super::assets::attached(terms, id)
+                        })
+                    });
+                    if stock[kind.index()].available() < amount {
+                        return Err("insufficient domestic luxury copies");
+                    }
+                }
+            }
+            ResourceClass::Strategic => {
+                use crate::economy::stockpile::{available, capacity};
+                if (check_balance
+                    && amount
+                        > available(rules, state, payer, kind).min(capacity(rules, state, payer)))
+                    || ((accepting || actor == to)
+                        && available(rules, state, payee, kind) + amount
+                            > capacity(rules, state, payee))
+                {
+                    return Err("invalid stockpile balance");
+                }
+            }
+            _ => return Err("resource cannot be traded"),
         }
     }
     Ok(())
@@ -110,23 +134,37 @@ pub(crate) fn prepare(
     order: Order,
 ) -> Result<Plan, &'static str> {
     let deals = state.diplomacy().deals();
+    let propose = |to, terms| {
+        if deals.iter().any(|d| !d.active && d.between(actor, to)) {
+            return Err("already negotiating");
+        }
+        Ok(Plan {
+            assets: Default::default(),
+            status: Status::Proposed,
+            index: None,
+            deal: Deal {
+                from: actor,
+                to,
+                terms,
+                active: false,
+                expires: state.turn() + 2,
+            },
+        })
+    };
     let mut plan = match order {
+        Order::Demand { to, request } => propose(
+            to,
+            Terms {
+                request,
+                demand: true,
+                ..Default::default()
+            },
+        )?,
         Order::Offer { to, terms } => {
-            if deals.iter().any(|d| !d.active && d.between(actor, to)) {
-                return Err("already negotiating");
+            if terms.demand {
+                return Err("use the demand order for tribute");
             }
-            Plan {
-                assets: Default::default(),
-                status: Status::Proposed,
-                index: None,
-                deal: Deal {
-                    from: actor,
-                    to,
-                    terms,
-                    active: false,
-                    expires: state.turn() + 2,
-                },
-            }
+            propose(to, terms)?
         }
         _ => {
             let (from, to, status) = match order {
@@ -179,6 +217,18 @@ pub(crate) fn prepare(
     if !rel.met || rel.at_war != terms.peace.is_some() || *terms == Terms::default() {
         return Err("empty deal or unavailable partner");
     }
+    if terms.demand
+        && (!eligible(state, from, to)
+            || terms.request == Payment::default()
+            || terms.request.favor > 0
+            || terms.request.open_borders
+            || terms.request.third_party_war.is_some())
+    {
+        return Err("unavailable tribute demand");
+    }
+    if terms.give.favor != 0 && terms.request.favor != 0 {
+        return Err("favor can only flow in one direction");
+    }
     if let Some(cities) = &terms.peace {
         if terms.friendship || terms.alliance.is_some() {
             return Err("peace cannot include friendship or alliance");
@@ -230,7 +280,17 @@ pub(crate) fn prepare(
             }
         }
     }
-    check_payment(rules, ids, state, from, to, terms, &terms.give, true)?;
+    check_payment(
+        rules,
+        ids,
+        state,
+        from,
+        to,
+        terms,
+        &terms.give,
+        actor,
+        plan.status == Status::Accepted,
+    )?;
     check_payment(
         rules,
         ids,
@@ -239,6 +299,7 @@ pub(crate) fn prepare(
         from,
         terms,
         &terms.request,
+        actor,
         plan.status == Status::Accepted,
     )?;
     super::agreements::validate(rules, ids, state, &plan.deal)?;
@@ -246,15 +307,29 @@ pub(crate) fn prepare(
     Ok(plan)
 }
 
-fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: &Payment) {
+fn transfer(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    from: PlayerId,
+    to: PlayerId,
+    payment: &mut Payment,
+) {
     for (id, sign) in [(from, -1i32), (to, 1)] {
         let mut p = world.player_mut(id).unwrap();
         *p.gold_mut() += i64::from(sign) * i64::from(payment.gold) * 100;
         *p.diplomatic_favor_mut() += sign * i32::from(payment.favor);
-        if let Some((kind, amount)) = payment.strategic {
-            p.strategic_stock_mut()[kind.index()] += sign * i32::from(amount);
-        }
     }
+    // Remove immediate items before a recurring agreement enters the ledger.
+    payment.gold = 0;
+    payment.favor = 0;
+    payment.resources.retain(|&(kind, n)| {
+        if rules.resource(kind).class == ResourceClass::Luxury {
+            return true;
+        }
+        world.player_mut(from).unwrap().strategic_stock_mut()[kind.index()] -= i32::from(n);
+        world.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += i32::from(n);
+        false
+    });
 }
 
 pub(crate) fn apply(
@@ -284,13 +359,19 @@ pub(crate) fn apply(
         d.active = true;
         d.expires = world.state().turn() + DURATION;
         super::agreements::apply(rules, ids, world, &mut d, events);
+        transfer(rules, world, d.from, d.to, &mut d.terms.give);
+        transfer(rules, world, d.to, d.from, &mut d.terms.request);
         let t = &d.terms;
-        transfer(world, d.from, d.to, &t.give);
-        transfer(world, d.to, d.from, &t.request);
+        if t.demand {
+            let mut h = world.state().diplomacy().get(to, from).history;
+            h.demands.value = h.demands.value.saturating_sub(5);
+            h.demands.turns_since_change = 0;
+            world.set_diplomatic_history(to, from, h);
+        }
         // Treaty dates are inclusive in XP2. Keep any payments separate so
         // renewal cannot extend their term or add a thirty-first payment.
-        let recurring = !t.give.luxuries.is_empty()
-            || !t.request.luxuries.is_empty()
+        let recurring = !t.give.resources.is_empty()
+            || !t.request.resources.is_empty()
             || t.give.open_borders
             || t.request.open_borders
             || t.give.gold_per_turn != t.request.gold_per_turn;

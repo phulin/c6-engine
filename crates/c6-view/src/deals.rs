@@ -35,6 +35,26 @@ impl<'a> PlayerView<'a> {
             .filter(|d| d.partner(self.actor).is_some())
     }
 
+    pub fn can_demand(&self, target: PlayerId) -> bool {
+        diplomacy::deals::can_demand(self.state, self.actor, target)
+    }
+    pub fn tradable_gold_per_turn(&self) -> u32 {
+        economy::treasury::tradable_income(self.rules, self.stock_ids, self.state, self.actor)
+    }
+    /// The participant's opinion of the observer after receiving tribute demands.
+    pub fn demand_opinion_of_me(
+        &self,
+        other: PlayerId,
+    ) -> Option<c6_state::diplomacy::DemandOpinion> {
+        self.has_met(other).then(|| {
+            self.state
+                .diplomacy()
+                .get(other, self.actor)
+                .history
+                .demands
+        })
+    }
+
     pub fn available_mission(
         &self,
         host: PlayerId,

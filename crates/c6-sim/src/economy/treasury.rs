@@ -1,7 +1,10 @@
 //! Resolve operating deficits before clamping the gold balance to zero.
-use crate::GameEvent;
+use crate::modifiers::EvalContext;
+use crate::{GameEvent, diplomacy, economy, modifiers};
 use c6_core::PlayerId;
 use c6_rules::CompiledRules;
+use c6_rules::{Channel, StockIds, TargetKind};
+use c6_state::GameState;
 use c6_state::{Unit, WorldMut};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
@@ -77,4 +80,121 @@ pub fn settle(
             unit: id,
         });
     }
+}
+
+pub(crate) struct OpeningBudget {
+    pub total: c6_core::Yields,
+    pub maintenance: i64,
+    pub unit_disc: i32,
+    pub has_siphon: bool,
+}
+
+/// Trade quotes and turn settlement share the same city, empire and upkeep inputs.
+/// Only the opening turn needs to retain individual city yields for later settlement.
+pub(crate) fn budget(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+    mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
+) -> OpeningBudget {
+    let player = state.players().get(actor).expect("live treasury");
+    let mut batch = modifiers::YieldBatch::new(rules, state);
+    let mut total = batch.sum(
+        TargetKind::Player,
+        Channel::YieldFlat,
+        &EvalContext::for_player(actor),
+    );
+    let mut bldg_maint = 0i32;
+    let mut has_siphon = false;
+    for &cid in &player.cities {
+        let opening = economy::opening_yields(&mut batch, cid);
+        record(cid, opening);
+        total += opening.yields;
+        if let Some(c) = state.cities().get(cid) {
+            has_siphon |= c.siphoned_gold > 0;
+            for bi in c.buildings.iter_ones() {
+                if !c.pillaged_buildings.contains(bi) {
+                    let building = &rules.buildings[bi];
+                    bldg_maint += if building.blocks_coastal_flooding {
+                        crate::climate::coast::multiplier(state, c)
+                    } else {
+                        building.maintenance
+                    };
+                }
+            }
+            for &did in &c.districts {
+                if let Some(d) = state.districts().get(did)
+                    && d.completed
+                    && !d.pillaged
+                {
+                    bldg_maint += rules.district(d.kind).maintenance;
+                }
+            }
+        }
+    }
+    let pct = batch.sum(
+        TargetKind::Player,
+        Channel::LocalYieldPercent,
+        &EvalContext::for_player(actor),
+    );
+    total.science = total.science * (100 + pct.science) / 100;
+    total.culture = total.culture * (100 + pct.culture) / 100;
+    diplomacy::alliances::add_yields(rules, state, actor, &mut total);
+    let unit_disc = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::MaintenanceDiscount,
+        &EvalContext::for_player(actor),
+    );
+    let unit_maint: i32 = player
+        .units
+        .iter()
+        .filter_map(|&uid| state.units().get(uid))
+        .map(|u| economy::treasury::upkeep(rules, u, unit_disc))
+        .sum();
+    let agents = player.espionage.spies.iter().flatten().count() as i32;
+    let unit_maint = unit_maint + agents * (rules.unit(ids.spy).maintenance - unit_disc).max(0);
+
+    let weapon_discount = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::Player,
+        Channel::WeaponMaintenanceDiscount,
+        &EvalContext::for_player(actor),
+    );
+    let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
+
+    OpeningBudget {
+        total,
+        unit_disc,
+        has_siphon,
+        maintenance: i64::from(bldg_maint + unit_maint) * 100 + i64::from(weapons),
+    }
+}
+
+/// Maximum whole gold a player can offer each turn. The stock treasury counts
+/// incoming recurring gold as yield and outgoing recurring gold as maintenance.
+pub fn tradable_income(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+) -> u32 {
+    if !state.players().get(actor).is_some_and(|p| p.alive) {
+        return 0;
+    }
+    let opening = budget(rules, ids, state, actor, |_, _| {});
+    let mut net = i64::from(opening.total.gold) - opening.maintenance
+        + diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
+    for d in state.diplomacy().deals().iter().filter(|d| d.active) {
+        let diff = i64::from(d.terms.give.gold_per_turn) - i64::from(d.terms.request.gold_per_turn);
+        if d.from == actor {
+            net -= 100 * diff;
+        } else if d.to == actor {
+            net += 100 * diff;
+        }
+    }
+    (net / 100).clamp(0, i64::from(u32::MAX)) as u32
 }

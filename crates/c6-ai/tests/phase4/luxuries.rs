@@ -30,7 +30,7 @@ fn setup<T>(add: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
 }
 fn offer(to: PlayerId, give: &[(ResourceKind, u16)], take: &[(ResourceKind, u16)]) -> Command {
     let payment = |v: &[(ResourceKind, u16)]| Payment {
-        luxuries: v.to_vec(),
+        resources: v.to_vec(),
         ..Default::default()
     };
     Command::Deal(Offer {

@@ -56,8 +56,18 @@ impl WarCause {
     }
 }
 
+/// The opinion of the player who ceded tribute toward the demanding player.
+/// XP2 accumulates this separately from grievances and resets the recovery clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DemandOpinion {
+    pub value: i32,
+    pub turns_since_change: u8,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomaticHistory {
+    #[serde(default)]
+    pub demands: DemandOpinion,
     pub tiles_culture_bombed: u32,
     pub denounced_on: Option<u32>,
     /// Last attributed incursion, kept for Holy War even after the warning window closes.
@@ -552,10 +562,9 @@ pub struct Payment {
     pub gold: u32,
     pub gold_per_turn: u16,
     pub favor: u16,
-    pub strategic: Option<(c6_core::ResourceKind, u16)>,
-    /// Resource and number of copies supplied for the 30-turn agreement.
+    /// Strategic stocks transfer once. Luxury copies last for the trade term.
     #[serde(default)]
-    pub luxuries: Vec<(c6_core::ResourceKind, u16)>,
+    pub resources: Vec<(c6_core::ResourceKind, u16)>,
     /// Indices in the receiving player's roster of spies.
     #[serde(default)]
     pub captives: Vec<u16>,
@@ -587,6 +596,9 @@ pub struct CityTerm {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
+    /// Recorded for both pending tribute and any resulting recurring payment.
+    #[serde(default)]
+    pub demand: bool,
     /// Both sides agree to declare together.
     #[serde(default)]
     pub joint_war: Option<WarAgreement>,
