@@ -279,12 +279,13 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
         w.edit_city(city, |c| {
-            c.religion_pressure = vec![(c6_core::ReligionId::new(id), 100)]
+            c.faiths.clear();
+            c.add_religion_pressure(c6_core::ReligionId::new(id), 100);
         });
         assert_eq!(raw(w.state()), baseline + change * 256);
     }
     w.edit_city(city, |c| {
-        c.religion_pressure.clear();
+        c.faiths.clear();
         c.population = 2;
         c.worked_plots.clear();
     });

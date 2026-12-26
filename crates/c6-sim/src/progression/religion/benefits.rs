@@ -28,7 +28,7 @@ pub(crate) fn on_founded(
             &EvalContext::for_player(owner),
         )
     {
-        w.edit_city(city, |c| c.add_religion_pressure(rel, 200));
+        w.edit_city(city, |c| c.found_religion(rel));
     }
 }
 
@@ -89,35 +89,37 @@ pub(crate) fn on_envoy(
     let city = w.state().players().get(minor).unwrap().capital;
     if w.state().cities().get(city).is_some() {
         w.edit_city(city, |c| c.add_religion_pressure(rel, pressure));
+        check_conversion(rules, w, city);
     }
 }
 
-pub(crate) fn check_conversion(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    let c = w.state().cities().get(city).unwrap();
+pub(crate) fn check_conversion(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+) -> Option<ReligionId> {
+    let c = w.state().cities().get(city)?;
     let minor = c.owner;
-    if !w
-        .state()
+    let religion = c.majority_religion()?;
+    if c.initiated(religion) {
+        return None;
+    }
+    w.edit_city(city, |c| {
+        c.initiate_majority();
+    });
+    if w.state()
         .players()
         .get(minor)
         .is_some_and(|p| p.kind == PlayerKind::CityState)
+        && let Some(actor) = w.state().religions().get(religion).map(|r| r.founder)
     {
-        return;
+        let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
+        if n > 0 {
+            w.add_envoys(actor, minor, n as u16);
+            crate::diplomacy::levy::settle(w);
+        }
     }
-    let Some(actor) = c
-        .majority_religion()
-        .and_then(|id| w.state().religions().get(id))
-        .map(|r| r.founder)
-    else {
-        return;
-    };
-    if w.state().diplomacy().get(actor, minor).conversion_rewarded {
-        return;
-    }
-    let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
-    if n > 0 {
-        w.reward_conversion(actor, minor, n as u16);
-        crate::diplomacy::levy::settle(w);
-    }
+    Some(religion)
 }
 
 pub fn building_cost(

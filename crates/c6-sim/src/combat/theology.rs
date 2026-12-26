@@ -84,17 +84,14 @@ pub(super) fn impact(
         if world.state().board().geometry().distance(center, city.plot) > 6 {
             continue;
         }
-        world.edit_city(id, |c| {
-            for (rel, n) in &mut c.religion_pressure {
-                if !protected && *rel == loss {
-                    *n = (*n - amount).max(0);
-                }
-            }
-            c.religion_pressure.retain(|&(_, n)| n > 0);
-            if let Some(gain) = gain {
-                c.add_religion_pressure(gain, amount);
-            }
-        });
-        crate::progression::religion::benefits::check_conversion(rules, world, id);
+        // Pressure loss can initiate a third religion before the victor's gain.
+        if !protected {
+            world.edit_city(id, |c| c.remove_pressure_q8(loss, amount * 256));
+            crate::progression::religion::benefits::check_conversion(rules, world, id);
+        }
+        if let Some(gain) = gain {
+            world.edit_city(id, |c| c.add_religion_pressure(gain, amount));
+            crate::progression::religion::benefits::check_conversion(rules, world, id);
+        }
     }
 }

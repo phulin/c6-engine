@@ -363,6 +363,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         });
         w.add_city_building(c0, ids.shrine);
         let trader = w.spawn_unit(mk(p0, ids.trader, s0, 0));
+        w.player_mut(p0).unwrap().pantheon = Some(ids.belief_god_of_craftsmen);
         let prophet = w.spawn_unit(mk(p0, ids.great_prophet, hs_plot, 1));
         w.set_met(p0, p1);
         w.update_player_sight(p0, |p, b, _| {

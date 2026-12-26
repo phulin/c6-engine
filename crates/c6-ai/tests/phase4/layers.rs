@@ -132,13 +132,7 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
 }
 
 fn pressure(s: &GameState, id: CityId, faith: ReligionId) -> i32 {
-    s.cities()
-        .get(id)
-        .unwrap()
-        .religion_pressure
-        .iter()
-        .find(|(r, _)| *r == faith)
-        .map_or(0, |(_, p)| *p)
+    s.cities().get(id).unwrap().pressure_q8(faith) / 256
 }
 
 #[test]
@@ -161,6 +155,8 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                         .id;
                     w.edit_religion(faith, |r| r.enhancer = Some(enhancer));
                 }
+                // Prevent a tied conversion at home ending the match before condemnation.
+                w.edit_city(home, |c| c.add_religion_pressure(own, 50));
                 for city in [home, near, far] {
                     w.edit_city(city, |c| c.add_religion_pressure(faith, 200));
                 }
@@ -176,7 +172,7 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
         assert!(v.can_condemn_heretic(unit));
         assert!(!v.can_plunder_trade_route(unit));
         let initial = pressure(sim.state(), near, faith);
-        assert_eq!(initial, 600); // Founding already contributed 400.
+        assert_eq!(initial, 400); // One citizen at founding contributed 200.
         sim.execute(A, Command::CondemnHeretic { unit }).unwrap();
         assert!(sim.state().units().get(victim).is_none());
         let u = sim.state().units().get(unit).unwrap();

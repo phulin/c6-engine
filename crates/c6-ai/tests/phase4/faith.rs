@@ -62,6 +62,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         w.add_city_building(home, ids.shrine);
         w.add_city_building(home, ids.temple);
         w.player_mut(A).unwrap().faith = 100_000;
+        w.player_mut(A).unwrap().pantheon = Some(ids.belief_god_of_craftsmen);
         (home, spawn(w, A, ids.great_prophet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);
@@ -190,12 +191,13 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
             .cities()
             .get(far)
             .unwrap()
-            .religion_pressure
-            .is_empty()
+            .faiths
+            .iter()
+            .all(|e| e.religion.is_none())
     );
     let c = state.cities().get(near).unwrap();
-    assert!(c.religion_pressure.contains(&(first, 250)));
-    assert!(c.religion_pressure.contains(&(second, 150)));
+    assert_eq!(c.pressure_q8(first), 250 * 256);
+    assert_eq!(c.pressure_q8(second), 0);
     assert_eq!(c.majority_religion(), Some(first));
 }
 
@@ -333,7 +335,18 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    w.edit_city(minor, |c| c.religion_pressure.clear());
+    // Lose the majority without erasing the religion's prior initiation.
+    w.edit_city(minor, |c| {
+        c.add_religion_pressure(c6_core::ReligionId::NONE, 200)
+    });
+    assert!(
+        w.state()
+            .cities()
+            .get(minor)
+            .unwrap()
+            .majority_religion()
+            .is_none()
+    );
     w.move_unit(first, plot(21));
     w.move_unit(second, plot(20));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -472,3 +485,5 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
         );
     }
 }
+#[path = "faith/pressure.rs"]
+mod pressure;

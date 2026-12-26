@@ -19,8 +19,6 @@ pub struct Relation {
     pub war_declared_turn: u32,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
-    #[serde(default)]
-    pub conversion_rewarded: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,11 +243,6 @@ impl DiplomacyMatrix {
         } else {
             self.open_borders_masks[host.index()].remove(visitor.index());
         }
-    }
-
-    pub(crate) fn mark_conversion(&mut self, actor: PlayerId, minor: PlayerId) {
-        let i = self.idx(actor, minor);
-        self.cells[i].conversion_rewarded = true;
     }
 
     pub(crate) fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {

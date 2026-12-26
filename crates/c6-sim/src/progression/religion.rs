@@ -105,11 +105,18 @@ pub fn can_found_religion(
     follower_belief: BeliefId,
 ) -> Result<CityId, &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
+    if p.pantheon.is_none() {
+        return Err("must found a pantheon first");
+    }
     if p.religion.is_some() {
         return Err("religion already founded");
     }
     let u = state.units().get(prophet_id).ok_or("unknown unit")?;
-    if u.owner != actor || !rules.unit(u.kind).flags.can_found_religion {
+    if u.owner != actor
+        || u.movement.is_zero()
+        || u.hp <= 0
+        || !rules.unit(u.kind).flags.can_found_religion
+    {
         return Err("unit cannot found religion");
     }
     if belief_claimed(state, founder_belief) || belief_claimed(state, follower_belief) {
@@ -126,7 +133,7 @@ pub fn can_found_religion(
     {
         return Err("invalid belief categories");
     }
-    // Must stand on an owned Holy Site or City Center with a Holy Site.
+    // A qualifying site elsewhere in the city does not authorize this plot.
     let city_id = state
         .board()
         .city_owner(u.plot)
@@ -135,24 +142,58 @@ pub fn can_found_religion(
     if city.owner != actor {
         return Err("must be in own city");
     }
-    let has_holy_site = city.districts.iter().any(|&did| {
-        state.districts().get(did).is_some_and(|d| {
-            d.completed
-                && !d.pillaged
-                && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
-        })
+    let district = state
+        .board()
+        .district(u.plot)
+        .and_then(|id| state.districts().get(id));
+    let site = district.is_some_and(|d| {
+        d.city == city_id
+            && d.completed
+            && !d.pillaged
+            && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
     });
-    if !has_holy_site
-        && !modifiers::has_flag(
-            rules,
-            state,
-            c6_rules::RuleFlag::ProphetSite,
-            &EvalContext::for_city(actor, city_id),
-        )
-    {
-        return Err("city requires a completed Holy Site");
+    let wonder = state.board().wonder(u.plot).is_some_and(|kind| {
+        let ctx = EvalContext::for_city(actor, city_id);
+        rules
+            .modifiers
+            .flags(p.leader, c6_rules::RuleFlag::ProphetSite)
+            .any(|m| {
+                m.source == c6_rules::ModifierSource::Wonder(kind)
+                    && modifiers::active(rules, state, &ctx, m)
+            })
+    });
+    if !site && !wonder {
+        return Err("prophet must stand on a completed intact founding site");
+    }
+    let def = rules.unit(u.kind);
+    if state.units().iter().any(|(id, other)| {
+        let od = rules.unit(other.kind);
+        id != prophet_id
+            && other.plot == u.plot
+            && !state.is_at_war(actor, other.owner)
+            && od.layer_mask() == def.layer_mask()
+            && (other.owner != actor || od.stack_bit() == def.stack_bit())
+            && state.flight(id).is_none()
+    }) {
+        return Err("founding site exceeds the unit limit");
     }
     Ok(city_id)
+}
+
+fn has_holy_site(rules: &CompiledRules, state: &GameState, city_id: CityId) -> bool {
+    let Some(city) = state.cities().get(city_id) else {
+        return false;
+    };
+    city.districts.iter().any(|&id| {
+        state.districts().get(id).is_some_and(|d| {
+            d.completed && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
+        })
+    }) || modifiers::has_flag(
+        rules,
+        state,
+        c6_rules::RuleFlag::ProphetSite,
+        &EvalContext::for_city(city.owner, city_id),
+    )
 }
 
 pub fn apply_found_religion(
@@ -185,7 +226,7 @@ pub(crate) fn found(
 ) -> ReligionId {
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     world.remove_unit(prophet_id);
-    world.insert_religion(Religion {
+    let id = world.insert_religion(Religion {
         id: ReligionId::NONE,
         founder: actor,
         holy_city,
@@ -193,7 +234,20 @@ pub(crate) fn found(
         follower_belief,
         worship: None,
         enhancer: None,
-    })
+    });
+    // Founding applies to every qualifying city owned by the founder.
+    for i in 0..world
+        .state()
+        .players()
+        .get(actor)
+        .map_or(0, |p| p.cities.len())
+    {
+        let city = world.state().players().get(actor).unwrap().cities[i];
+        if city != holy_city && has_holy_site(rules, world.state(), city) {
+            world.edit_city(city, |c| c.found_religion(id));
+        }
+    }
+    id
 }
 
 pub fn can_spread_religion(
@@ -304,51 +358,22 @@ pub fn apply_spread(
     let pressure = (2 * i32::from(def.religious_strength)
         - i32::from(c6_state::Unit::MAX_HP - unit.hp))
     .max(0);
-    let strength = pressure * (100 + extra.max(0)) / 100;
+    let strength = (i64::from(pressure) * 256 * i64::from(100 + extra.max(0)) / 100) as i32;
     let owner = unit.owner;
-    let previous = city.majority_religion();
+    let first = !city.initiated(religion);
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
     let remove = (i32::from(def.religion_evict_percent)
         + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
     .clamp(0, 100);
-    let first = world
-        .state()
-        .cities()
-        .get(city_id)
-        .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
-        if remove == 100 {
-            c.religion_pressure.retain(|(id, _)| *id == religion);
-        } else if remove > 0 {
-            for (id, n) in &mut c.religion_pressure {
-                if *id != religion {
-                    *n = (i64::from(*n) * i64::from(100 - remove) / 100) as i32;
-                }
-            }
-        }
-        c.add_religion_pressure(religion, strength);
+        c.remove_other_religions(religion, remove);
+        c.add_pressure_q8(religion, strength);
     });
-    if gold > 0
-        && previous != Some(religion)
-        && world
-            .state()
-            .cities()
-            .get(city_id)
-            .and_then(|c| c.majority_religion())
-            == Some(religion)
-    {
-        world.player_mut(owner).unwrap().gold += i64::from(gold) * 100;
-    }
-    benefits::check_conversion(rules, world, city_id);
-    if first
-        && world
-            .state()
-            .cities()
-            .get(city_id)
-            .and_then(|c| c.majority_religion())
-            == Some(religion)
-        && let Some(owner) = world.state().units().get(unit_id).map(|u| u.owner)
-    {
+    let converted = benefits::check_conversion(rules, world, city_id);
+    if first && converted == Some(religion) {
+        if gold > 0 {
+            world.player_mut(owner).unwrap().gold += i64::from(gold) * 100;
+        }
         super::ages::record_with_rules(rules, world, owner, super::ages::Moment::Conversion);
     }
     let mut remove = false;

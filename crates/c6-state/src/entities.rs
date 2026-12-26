@@ -436,8 +436,8 @@ pub struct City {
     /// Players that have established trading posts here.
     #[serde(default)]
     pub trading_posts: BitMask64,
-    /// Religious pressure per religion in this city (compact list, typically 0..=3 entries).
-    pub religion_pressure: Vec<(ReligionId, i32)>,
+    /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
+    pub faiths: Vec<crate::CityFaith>,
 }
 
 impl City {
@@ -451,55 +451,6 @@ impl City {
         self.identity.fraction_q8 = (value % 256) as u8;
     }
 
-    /// Estimate followers by the religion's share of accumulated pressure.
-    pub fn followers(&self, religion: ReligionId) -> u16 {
-        let total: i64 = self
-            .religion_pressure
-            .iter()
-            .map(|&(_, v)| i64::from(v))
-            .sum();
-        if total < 100 {
-            return 0;
-        }
-        let pressure = self
-            .religion_pressure
-            .iter()
-            .find(|&&(r, _)| r == religion)
-            .map_or(0, |&(_, v)| i64::from(v));
-        ((pressure * i64::from(self.population) + total / 2) / total) as u16
-    }
-
-    /// Returns the majority religion if one religion has strictly > 50% of total pressure (min 100).
-    pub fn majority_religion(&self) -> Option<ReligionId> {
-        let total: i64 = self
-            .religion_pressure
-            .iter()
-            .map(|&(_, v)| i64::from(v))
-            .sum();
-        if total < 100 {
-            return None;
-        }
-        self.religion_pressure
-            .iter()
-            .copied()
-            .find(|&(_, v)| i64::from(v) * 2 > total)
-            .map(|(r, _)| r)
-    }
-
-    pub fn add_religion_pressure(&mut self, religion: ReligionId, amount: i32) {
-        if amount <= 0 {
-            return;
-        }
-        if let Some(entry) = self
-            .religion_pressure
-            .iter_mut()
-            .find(|(r, _)| *r == religion)
-        {
-            entry.1 = entry.1.saturating_add(amount);
-        } else {
-            self.religion_pressure.push((religion, amount));
-        }
-    }
     #[inline]
     pub fn has_building(&self, kind: BuildingKind) -> bool {
         self.buildings.contains(kind.index())

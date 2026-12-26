@@ -208,19 +208,10 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
                 if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
                     w.edit_city(city, |c| {
                         if c.majority_religion() != Some(rel) && c.population > 0 {
-                            let pop = i32::from(c.population);
-                            let total: i32 = c.religion_pressure.iter().map(|v| v.1).sum();
-                            let current = c
-                                .religion_pressure
-                                .iter()
-                                .find(|v| v.0 == rel)
-                                .map_or(0, |v| v.1);
-                            c.add_religion_pressure(
-                                rel,
-                                total * ((pop + 1) / 2 * 2) / pop + 1 - current,
-                            );
+                            c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
                         }
                     });
+                    super::religion::benefits::check_conversion(r, w, city);
                 }
             }
         }

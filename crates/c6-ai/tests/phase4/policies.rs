@@ -362,7 +362,9 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
                 ids.belief_work_ethic,
             );
             w.edit_city(city, |c| {
-                c.religion_pressure = vec![(rel, 1000), (other, 400)]
+                c.faiths.clear();
+                c.add_religion_pressure(rel, 1000);
+                c.add_religion_pressure(other, 400);
             });
             if card {
                 slot(w, &["inquisition"]);
@@ -398,8 +400,8 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         sim.execute(A, Command::RemoveHeresy { inquisitor })
             .unwrap();
         let c = sim.state().cities().get(city).unwrap();
-        assert!(c.religion_pressure.contains(&(other, 100)));
-        assert!(c.religion_pressure.contains(&(rel, 1150)));
+        assert_eq!(c.pressure_q8(other), 100 * 256);
+        assert_eq!(c.pressure_q8(rel), 1150 * 256);
     }
 }
 

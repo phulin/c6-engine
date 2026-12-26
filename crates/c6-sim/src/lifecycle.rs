@@ -136,7 +136,7 @@ pub fn apply_found_city(
         weariness_amenities: 0,
         luxury_amenities: 0,
         trading_posts: Default::default(),
-        religion_pressure: Vec::new(),
+        faiths: Vec::new(),
     });
 
     for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {

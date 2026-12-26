@@ -370,6 +370,9 @@ impl<'a> WorldMut<'a> {
     pub fn insert_city(&mut self, mut city: City) -> CityId {
         let id = CityId::from_index(self.state.cities.slot_count());
         city.id = id;
+        if city.faiths.is_empty() {
+            city.population_pressure(0);
+        }
         let owner = city.owner;
         let plot = city.plot;
         let territory = city.territory.clone();
@@ -416,7 +419,11 @@ impl<'a> WorldMut<'a> {
         if let Some(c) = self.state.cities.get_mut(id) {
             let owner = c.owner;
             let plot = c.plot;
+            let previous = c.population;
             f(c);
+            if c.population != previous {
+                c.population_pressure(previous);
+            }
             debug_assert_eq!(
                 owner, c.owner,
                 "use WorldMut::transfer_city to change owner"
@@ -793,9 +800,7 @@ impl<'a> WorldMut<'a> {
         if let Some(p) = self.state.players.get_mut(founder) {
             p.religion = Some(id);
         }
-        if let Some(c) = self.state.cities.get_mut(holy) {
-            c.add_religion_pressure(id, 400);
-        }
+        self.edit_city(holy, |c| c.found_religion(id));
         id
     }
 
@@ -900,11 +905,6 @@ impl<'a> WorldMut<'a> {
             a: host,
             b: visitor,
         });
-    }
-
-    pub fn reward_conversion(&mut self, actor: PlayerId, minor: PlayerId, n: u16) {
-        self.add_envoys(actor, minor, n);
-        self.state.diplomacy.mark_conversion(actor, minor);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
