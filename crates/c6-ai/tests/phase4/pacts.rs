@@ -12,7 +12,7 @@ const F: PlayerId = PlayerId::new(5);
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
-fn agreement(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, kind: Option<Alliance>) {
+pub(super) fn agreement(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, kind: Option<Alliance>) {
     w.set_met(a, b);
     w.add_deal(Deal {
         from: a,

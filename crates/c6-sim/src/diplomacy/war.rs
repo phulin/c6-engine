@@ -137,8 +137,31 @@ pub(crate) fn declare_with_cause(
     {
         return;
     }
+    declare_agreed(rules, ids, w, a, b, cause, events);
+}
+
+/// Both joint and third-party war share declarations already justified
+/// by the terms. Recheck basic eligibility after automatic pact responses.
+pub(super) fn declare_agreed(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    cause: WarCause,
+    events: &mut Vec<GameEvent>,
+) {
+    if eligible(w.state(), a, b).is_err() {
+        return;
+    }
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
     begin(rules, w, a, b, cause, events);
+    if cause == WarCause::DefensivePact {
+        progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
+        align_minors(rules, w, events);
+        super::levy::settle_with_rules(rules, w);
+        return;
+    }
     if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
         let turn = w.state().turn();
         match cause {

@@ -154,3 +154,37 @@ impl PlayerView<'_> {
         })
     }
 }
+
+impl PlayerView<'_> {
+    /// Joint wars require both parties to be at peace with the target.
+    /// For third-party wars, `from` joins `to` in an existing conflict.
+    pub fn war_agreement_choices(
+        &self,
+        from: PlayerId,
+        to: PlayerId,
+        target: PlayerId,
+        kind: diplomacy::agreements::Kind,
+    ) -> impl Iterator<Item = c6_state::diplomacy::WarAgreement> + '_ {
+        use c6_state::diplomacy::{WarAgreement, WarCause};
+        WarCause::DECLARATIONS
+            .into_iter()
+            .chain([WarCause::DefensivePact])
+            .map(move |cause| WarAgreement { target, cause })
+            .filter(move |&agreement| {
+                [from, to].contains(&self.actor)
+                    && diplomacy::agreements::available(
+                        self.rules,
+                        self.stock_ids,
+                        self.state,
+                        from,
+                        to,
+                        kind,
+                        agreement,
+                    )
+            })
+    }
+
+    pub fn joint_war_target(&self, other: PlayerId) -> Option<PlayerId> {
+        self.state.diplomacy().joint_war_target(self.actor, other)
+    }
+}

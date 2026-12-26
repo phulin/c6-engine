@@ -1,5 +1,6 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
+pub mod agreements;
 pub mod alliances;
 pub(crate) mod casus;
 pub use casus::can_declare_war_with_cause;

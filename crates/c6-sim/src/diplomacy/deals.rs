@@ -204,7 +204,8 @@ pub(crate) fn prepare(
             return Err("alliance requires friendship");
         }
         if rel.alliance {
-            if terms.give != Payment::default()
+            if terms.joint_war.is_some()
+                || terms.give != Payment::default()
                 || terms.request != Payment::default()
                 || !deals.iter().any(|d| {
                     d.active
@@ -240,6 +241,7 @@ pub(crate) fn prepare(
         &terms.request,
         plan.status == Status::Accepted,
     )?;
+    super::agreements::validate(rules, ids, state, &plan.deal)?;
     plan.assets = super::assets::Plan::prepare(rules, state, &plan.deal)?;
     Ok(plan)
 }
@@ -277,13 +279,14 @@ pub(crate) fn apply(
         if let Some(items) = d.terms.peace.take() {
             super::conquest::settle(rules, world, from, to, &items, events);
         }
+        d.active = true;
+        d.expires = world.state().turn() + DURATION;
+        super::agreements::apply(rules, ids, world, &mut d, events);
         let t = &d.terms;
         transfer(world, d.from, d.to, &t.give);
         transfer(world, d.to, d.from, &t.request);
         // Treaty dates are inclusive in XP2. Keep any payments separate so
         // renewal cannot extend their term or add a thirty-first payment.
-        d.active = true;
-        d.expires = world.state().turn() + DURATION;
         let recurring = !t.give.luxuries.is_empty()
             || !t.request.luxuries.is_empty()
             || t.give.open_borders
@@ -352,10 +355,11 @@ pub(crate) fn settle_with_rules(
             ),
         ];
         let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
-        let alive = [d.from, d.to]
-            .into_iter()
-            .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
-        if alive && d.active {
+        let valid = super::agreements::valid_at_settlement(world.state(), d)
+            && [d.from, d.to]
+                .into_iter()
+                .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
+        if valid && d.active {
             let net =
                 i64::from(d.terms.give.gold_per_turn) - i64::from(d.terms.request.gold_per_turn);
             let (payer, recipient) = if net >= 0 {
@@ -370,10 +374,10 @@ pub(crate) fn settle_with_rules(
                 world.player_mut(recipient).unwrap().gold += payment;
             }
         }
-        if !alive || world.state().turn() > expires || (!treaty && world.state().turn() == expires)
+        if !valid || world.state().turn() > expires || (!treaty && world.state().turn() == expires)
         {
             world.remove_deal(i);
-            if alive {
+            if valid {
                 for (host, guest, was_granted) in access {
                     if was_granted {
                         crate::movement::borders::closed(rules, world, host, guest);

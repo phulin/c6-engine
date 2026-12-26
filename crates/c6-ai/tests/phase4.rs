@@ -986,3 +986,6 @@ mod collections;
 mod exchanges;
 #[path = "phase4/future.rs"]
 mod future;
+
+#[path = "phase4/war_agreements.rs"]
+mod war_agreements;

@@ -367,6 +367,13 @@ impl DiplomacyMatrix {
         self.met_masks[b.index()].insert(a.index());
     }
 
+    pub fn joint_war_target(&self, a: PlayerId, b: PlayerId) -> Option<PlayerId> {
+        self.deals
+            .iter()
+            .filter(|d| d.active && d.between(a, b))
+            .find_map(|d| d.terms.joint_war.map(|war| war.target))
+    }
+
     pub fn war_cause(&self, a: PlayerId, b: PlayerId) -> Option<WarCause> {
         self.get(a, b)
             .initiated_war
@@ -470,6 +477,13 @@ impl DiplomacyMatrix {
     }
 }
 
+/// A declaration negotiated with another major civilization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WarAgreement {
+    pub target: PlayerId,
+    pub cause: WarCause,
+}
+
 /// Amounts are in whole gold, favor points and stockpile units.
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Payment {
@@ -488,6 +502,9 @@ pub struct Payment {
     /// Occupied cities are handled separately through peace terms.
     #[serde(default)]
     pub cities: Vec<c6_core::CityId>,
+    /// The payer joins the recipient's existing war.
+    #[serde(default)]
+    pub third_party_war: Option<WarAgreement>,
     pub open_borders: bool,
 }
 
@@ -508,6 +525,9 @@ pub struct CityTerm {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
+    /// Both sides agree to declare together.
+    #[serde(default)]
+    pub joint_war: Option<WarAgreement>,
     #[serde(default)]
     pub peace: Option<Vec<CityTerm>>,
     pub give: Payment,

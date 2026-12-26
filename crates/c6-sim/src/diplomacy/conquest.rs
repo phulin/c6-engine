@@ -90,6 +90,19 @@ pub(crate) fn capture(
     if base == 0 {
         return;
     }
+    // The first live joint-war partner is exempt from a last major
+    // city occupation. Joining an existing war does not create this link.
+    let partner = if last && !minor && !raze {
+        s.players().iter().find_map(|(id, p)| {
+            (p.alive
+                && id != actor
+                && id != previous
+                && d.joint_war_target(actor, id) == Some(previous))
+            .then_some(id)
+        })
+    } else {
+        None
+    };
     let defensive = share(s, actor, previous) > 0;
     let mut ledger = Vec::new();
     for (observer, p) in s.players().iter() {
@@ -97,6 +110,7 @@ pub(crate) fn capture(
             || !p.alive
             || actor == observer
             || !d.has_met(observer, actor)
+            || Some(observer) == partner
             || (last && observer == previous)
         {
             continue;
