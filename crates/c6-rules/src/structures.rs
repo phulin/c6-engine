@@ -62,6 +62,10 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            city_strength: match key {
+                "city_center"|"aqueduct"|"bath"|"dam"|"canal" => 0,
+                _ => 2,
+            },
             spy_travel_turns: match role {
                 DistrictRole::Center => Some(4),
                 DistrictRole::CommercialHub => Some(3),

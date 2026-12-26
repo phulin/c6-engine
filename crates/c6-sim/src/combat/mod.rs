@@ -29,10 +29,14 @@ pub const COMBAT_POWER_SCALING: f64 = ((0.04_f32 * 256.0) as i32) as f64 / 256.0
 pub enum CombatTarget {
     Unit(UnitId),
     City(CityId),
+    District(c6_core::DistrictId),
+    Location(PlotId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CombatForecast {
+    /// Whether the attack disables an improvement, building or district.
+    pub pillaged: bool,
     pub attacker_strength: i32,
     pub defender_strength: i32,
     pub defender_damage: i32,
@@ -67,6 +71,7 @@ pub enum CombatError {
 }
 
 mod damage;
+mod district;
 pub(crate) mod efficiency;
 pub use damage::compute_damage;
 
@@ -342,12 +347,14 @@ fn simulate_numbers(
     );
 
     match plan.target {
+        CombatTarget::District(_) | CombatTarget::Location(_) => unreachable!("air-only target"),
         CombatTarget::Unit(def_id) => {
             let defender = state.units().get(def_id).unwrap();
             let def_def = rules.unit(defender.kind);
             if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological
             {
                 return CombatForecast {
+                    pillaged: false,
                     attacker_strength: atk_str,
                     defender_strength: 0,
                     defender_damage: defender.hp as i32,
@@ -378,6 +385,7 @@ fn simulate_numbers(
                 conquest::resolve_lethal(attacker.hp, defender.hp, &mut atk_dmg, &mut def_dmg);
             }
             CombatForecast {
+                pillaged: false,
                 attacker_strength: atk_str,
                 defender_strength: def_str,
                 defender_damage: def_dmg,
@@ -416,6 +424,7 @@ fn simulate_numbers(
                 garrison_dmg = i32::from(city.hp) - 1;
             }
             CombatForecast {
+                pillaged: false,
                 attacker_strength: atk_str,
                 defender_strength: def_str,
                 defender_damage: garrison_dmg,
@@ -663,15 +672,17 @@ pub fn apply_unit_attack(
                 }
             }
         }
-        CombatTarget::City(city_id) => {
-            let mut city_hp_after = 0i16;
-            world.edit_city(city_id, |c| {
-                if nums.wall_damage > 0 {
+        CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
+            let owner = world.state().board().owner(plan.target_plot).unwrap();
+            match plan.target {
+                CombatTarget::City(id) => world.edit_city(id, |c| {
                     c.outer_hp = c.outer_hp.saturating_sub(nums.wall_damage as i16).max(0);
-                }
-                c.hp = c.hp.saturating_sub(nums.defender_damage as i16).max(0);
-                city_hp_after = c.hp;
-            });
+                    c.hp = c.hp.saturating_sub(nums.defender_damage as i16).max(0);
+                }),
+                CombatTarget::District(id) => district::apply(world, id, &nums),
+                CombatTarget::Location(plot) if nums.pillaged => air::pillage(rules, world, plot),
+                _ => {}
+            }
             let mut atk_hp_after = 0i16;
             let xp = experience(world.state(), plan.attacker, 3);
             world.edit_unit(plan.attacker, |u| {
@@ -680,8 +691,7 @@ pub fn apply_unit_attack(
                 atk_hp_after = u.hp;
             });
             if atk_hp_after <= 0 {
-                let owner = support_owner
-                    .unwrap_or_else(|| world.state().cities().get(city_id).unwrap().owner);
+                let owner = support_owner.unwrap_or(owner);
                 crate::progression::ages::quests::kill(
                     rules,
                     world,
@@ -692,7 +702,11 @@ pub fn apply_unit_attack(
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }
-            if plan.mode == AttackMode::Melee && city_hp_after <= 0 && !attacker_killed {
+            if plan.mode == AttackMode::Melee
+                && !attacker_killed
+                && let CombatTarget::City(city_id) = plan.target
+                && world.state().cities().get(city_id).unwrap().hp <= 0
+            {
                 city_captured = conquest::take_city(rules, world, runtime, plan.attacker, city_id);
             }
         }

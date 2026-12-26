@@ -39,7 +39,7 @@ fn simulate(
     let support = air::choose_defense(rules, state, rt, source, target, None);
     let unit = match source {
         CombatTarget::Unit(id) => state.units().get(id),
-        CombatTarget::City(_) => None,
+        _ => None,
     };
     let (hp, min_hp) = unit.map_or((100, 50), |u| {
         (i32::from(u.hp), required_hp(rules, state, u))
@@ -64,6 +64,9 @@ fn simulate(
                     strength::StrengthRole::AgainstBattery,
                 );
                 (origin, attack)
+            }
+            CombatTarget::Location(_) | CombatTarget::District(_) => {
+                unreachable!("invalid weapon source")
             }
             CombatTarget::City(cid) => {
                 let city = state.cities().get(cid).unwrap();

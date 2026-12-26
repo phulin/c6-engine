@@ -2,6 +2,7 @@
 //! interceptor and AA support. A deployed flight occupies its patrol hex for
 //! these searches, even though the spatial index keeps it at its home base.
 use super::*;
+use crate::economy::actions::{self, PillageTarget};
 use crate::{
     SimRuntime,
     combat::{CombatTarget, strength},
@@ -24,7 +25,7 @@ fn patrols(state: &GameState, plot: PlotId) -> impl Iterator<Item = &Unit> {
         .filter_map(|f| state.units().get(f.unit))
 }
 
-pub(super) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
+pub(in crate::combat) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
     let d = rules.unit(u.kind);
     let base = if u.embarked
         && !d.flags.fights_embarked
@@ -53,32 +54,95 @@ pub(in crate::combat) fn target(
     attacker: &Unit,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    if let Some((id, city)) = state.city_at_plot(plot)
-        && state.is_at_war(attacker.owner, city.owner)
-    {
-        return Some(CombatTarget::City(id));
+    let board = state.board();
+    let enemy = board
+        .owner(plot)
+        .is_some_and(|owner| state.is_at_war(attacker.owner, owner));
+    let district = board
+        .district(plot)
+        .and_then(|id| state.districts().get(id));
+    if enemy {
+        if let Some((id, _)) = state.city_at_plot(plot) {
+            return Some(CombatTarget::City(id));
+        }
+        if let Some(d) = district
+            && d.completed
+            && !d.pillaged
+            && d.max_hp > 0
+            && rules.district(d.kind).defensible
+        {
+            return Some(CombatTarget::District(d.id));
+        }
     }
     let observer = state.players().get(attacker.owner)?;
     let plane = rules.unit(attacker.kind);
-    let on_plot = runtime
+    let bomber = plane.bombard > plane.ranged;
+    let occupants = runtime
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| {
-            (rules.unit(u.kind).domain != Domain::Air
-                || state.flight(u.id).is_none_or(|f| f.patrol.is_none()))
+            position(rules, state, u) == plot
                 && crate::visibility::sees_unit(rules, state, observer, u)
-        });
-    // AirAttackInto permits non-combat targets. Ties retain container order.
-    on_plot
-        .chain(patrols(state, plot))
-        .filter(|u| {
-            u.hp > 0
-                && rules.unit(u.kind).formation != FormationClass::Civilian
-                && state.is_at_war(attacker.owner, u.owner)
-                && (plane.bombard <= plane.ranged || rules.unit(u.kind).domain != Domain::Air)
         })
-        .min_by_key(|u| std::cmp::Reverse(combat_base(rules, state, u)))
-        .map(|u| CombatTarget::Unit(u.id))
+        .chain(patrols(state, plot))
+        .filter(|u| u.owner != attacker.owner && u.hp > 0 && rules.unit(u.kind).on_primary_layer());
+    // TestAirAttackInto tests the strongest visible occupant, including
+    // civilians. Execution then excludes aircraft from a bomber's targets.
+    let mut strongest = None;
+    let mut primary = None;
+    for u in occupants {
+        let value = combat_base(rules, state, u);
+        if strongest.is_none_or(|(v, _)| value > v) {
+            strongest = Some((value, u));
+        }
+        if state.is_at_war(attacker.owner, u.owner)
+            && (!bomber || rules.unit(u.kind).domain != Domain::Air)
+            && primary.is_none_or(|(v, _)| value > v)
+        {
+            primary = Some((value, u.id));
+        }
+    }
+    if let Some((_, best)) = strongest
+        && (!state.is_at_war(attacker.owner, best.owner)
+            || rules.unit(best.kind).formation == FormationClass::Civilian)
+    {
+        return None;
+    }
+    if let Some((_, id)) = primary {
+        return Some(CombatTarget::Unit(id));
+    }
+    if !enemy || !bomber || i32::from(attacker.hp) < required_hp(rules, state, attacker) {
+        return None;
+    }
+    let improved = board.improvement(plot).is_some()
+        && !board.is_improvement_pillaged(plot)
+        && (board.is_passable_land(plot) || board.is_navigable_water(plot));
+    let built = district.is_some_and(|d| d.completed) && board.wonder_site(plot).is_none();
+    (improved || built).then_some(CombatTarget::Location(plot))
+}
+
+pub(super) fn pillage_target(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+) -> Option<PillageTarget> {
+    if state.board().improvement(plot).is_some() {
+        return Some(PillageTarget::Improvement);
+    }
+    let id = state.board().district(plot)?;
+    let d = state.districts().get(id)?;
+    let c = state.cities().get(d.city)?;
+    if let Some(kind) = actions::pillageable_building(rules, c, d) {
+        return Some(PillageTarget::Building(d.city, kind));
+    }
+    (!d.pillaged && d.completed).then_some(PillageTarget::District(id))
+}
+
+// Air bombardment disables the asset without a ground pillager's plunder.
+pub(in crate::combat) fn pillage(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+    if let Some(target) = pillage_target(rules, w.state(), plot) {
+        actions::disable_target(w, plot, target);
+    }
 }
 
 pub(in crate::combat) fn choose_defense(
@@ -97,6 +161,9 @@ pub(in crate::combat) fn choose_defense(
                 position(rules, state, u),
                 rules.unit(u.kind).domain == Domain::Air,
             )
+        }
+        CombatTarget::Location(_) | CombatTarget::District(_) => {
+            unreachable!("invalid support source")
         }
         CombatTarget::City(id) => {
             let c = state.cities().get(id).unwrap();

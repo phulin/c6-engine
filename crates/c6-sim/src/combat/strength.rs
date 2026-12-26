@@ -143,6 +143,15 @@ pub(super) fn unit_strength_q8(
             (ou, ou.map(|u| u.owner), false)
         }
         Some(CombatTarget::City(cid)) => (None, state.cities().get(cid).map(|c| c.owner), true),
+        Some(CombatTarget::District(id)) => (
+            None,
+            state
+                .districts()
+                .get(id)
+                .and_then(|d| state.board().owner(d.plot)),
+            true,
+        ),
+        Some(CombatTarget::Location(plot)) => (None, state.board().owner(plot), false),
         None => (None, None, false),
     };
     let vs_air = opp_unit.is_some_and(|o| rules.unit(o.kind).domain == Domain::Air);

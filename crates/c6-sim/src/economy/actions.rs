@@ -272,17 +272,21 @@ pub(super) fn prepare_plunder(
     })
 }
 
+pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: PillageTarget) {
+    match target {
+        PillageTarget::Improvement => world.set_improvement_pillaged(plot, true),
+        PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
+        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
+    }
+}
+
 pub fn apply_pillage(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     plan: PillagePlan,
 ) -> Option<crate::GameEvent> {
-    match plan.target {
-        PillageTarget::Improvement => world.set_improvement_pillaged(plan.plot, true),
-        PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
-        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
-    }
+    disable_target(world, plan.plot, plan.target);
     world.edit_unit(plan.unit, |u| {
         u.movement = u.movement.spend(plan.cost);
         u.acted_this_turn = true;

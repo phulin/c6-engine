@@ -223,7 +223,10 @@ impl NpcAiState {
                     continue;
                 }
                 let melee = attack.mode == AttackMode::Melee;
-                let city = matches!(attack.target, CombatTarget::City(_));
+                let city = matches!(
+                    attack.target,
+                    CombatTarget::City(_) | CombatTarget::District(_)
+                );
                 let kill = (!city || melee) && f.defender_damage >= i32::from(attack.target_hp);
                 if !kill && melee && damage * 2 < f.attacker_damage {
                     continue;

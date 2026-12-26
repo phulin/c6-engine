@@ -53,6 +53,9 @@ impl Battle {
         let (d, is_unit) = match plan.target {
             CombatTarget::Unit(id) => (s.units().get(id)?.owner, true),
             CombatTarget::City(id) => (s.cities().get(id)?.owner, false),
+            CombatTarget::District(_) | CombatTarget::Location(_) => {
+                (s.board().owner(plan.target_plot)?, false)
+            }
         };
         Self::new(s, a, d, plan.target_plot, [true, is_unit], false)
     }

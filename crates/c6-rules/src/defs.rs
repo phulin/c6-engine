@@ -500,6 +500,8 @@ pub struct DistrictDef {
     pub specialty: bool,
     pub defensible: bool,
     #[serde(default)]
+    pub city_strength: i16,
+    #[serde(default)]
     pub free_embark: bool,
     pub coastal_only: bool,
     pub cost: i32,

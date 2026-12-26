@@ -2,11 +2,11 @@
 //! costs a weapon but causes no fallout.
 mod blast;
 mod delivery;
-use super::air;
+use super::air::{self, required_hp};
 use crate::{SimRuntime, diplomacy, modifiers};
 use c6_core::{PlayerId, PlotId, UnitId};
-use c6_rules::{AttackMode, CompiledRules, Device, Domain, RuleFlag};
-use c6_state::{GameState, Player, Unit, WorldMut};
+use c6_rules::{AttackMode, CompiledRules, Device, Domain};
+use c6_state::{GameState, Player, WorldMut};
 pub use delivery::{Forecast, forecast};
 use serde::{Deserialize, Serialize};
 
@@ -28,16 +28,6 @@ pub fn maintenance(p: &Player) -> i32 {
         .into_iter()
         .map(|d| i32::from(p.arsenal.weapons[d as usize]) * d.upkeep())
         .sum()
-}
-
-fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
-    if rules.unit(unit.kind).flags.advanced_pillaging
-        || modifiers::has_ability(rules, state, unit, RuleFlag::AdvancedPillaging)
-    {
-        1
-    } else {
-        50
-    }
 }
 
 pub fn validate(

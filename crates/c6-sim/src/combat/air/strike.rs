@@ -1,10 +1,7 @@
 use super::{defense::combat_base, *};
 use crate::{
     SimRuntime,
-    combat::{
-        AttackPlan, CombatForecast, CombatTarget, damage::damage_q8, evaluate_city_defense,
-        strength,
-    },
+    combat::{AttackPlan, CombatForecast, CombatTarget, damage::damage_q8, district, strength},
 };
 use c6_rules::AttackMode;
 use c6_state::PlayerKind;
@@ -181,9 +178,24 @@ pub(in crate::combat) fn simulate(
         plane,
         plan.target_plot,
         plan.defense,
-        false,
+        matches!(plan.target, CombatTarget::Location(_)),
         &mut roll,
     );
+    if let CombatTarget::Location(plot) = plan.target {
+        let remaining = i32::from(plane.hp) - incoming;
+        return (
+            CombatForecast {
+                pillaged: remaining >= required_hp(rules, state, plane)
+                    && defense::pillage_target(rules, state, plot).is_some(),
+                attacker_damage: incoming,
+                attacker_strength: i32::from(def.melee),
+                defender_strength: 0,
+                defender_damage: 0,
+                wall_damage: 0,
+            },
+            exchange,
+        );
+    }
     let strength = |id, attacking, method, target| {
         strength::unit_strength_q8(
             rules,
@@ -202,7 +214,7 @@ pub(in crate::combat) fn simulate(
     let hit = |a, b, r| damage_q8(a, b, r, 100, 0);
     let primary = match plan.target {
         CombatTarget::Unit(id) => state.units().get(id),
-        CombatTarget::City(_) => None,
+        _ => None,
     };
     let method = if primary.is_some_and(|u| rules.unit(u.kind).domain == Domain::Air) {
         AttackMode::Melee
@@ -248,17 +260,13 @@ pub(in crate::combat) fn simulate(
                 experience(rules, state, u, plane, atk, base, method, false, false);
             (b, damage, 0)
         }
-        CombatTarget::City(id) => {
-            let city = state.cities().get(id).unwrap();
-            let b = 256 * evaluate_city_defense(rules, state, runtime, id);
-            let mitigation = if city.outer_max_hp > 0 {
-                i32::from(city.outer_hp) * 256 / i32::from(city.outer_max_hp)
-            } else {
-                0
-            };
-            let damage = damage_q8(a, b, roll(), i32::from(city.max_hp), mitigation);
-            let outer = damage_q8(a, b, roll(), i32::from(city.max_hp), 0);
-            let wall = if city.outer_hp <= 0 {
+        CombatTarget::Location(_) => unreachable!(),
+        CombatTarget::City(_) | CombatTarget::District(_) => {
+            let site = district::defenses(rules, state, runtime, plan.target);
+            let b = site.strength;
+            let damage = damage_q8(a, b, roll(), site.max_hp, site.mitigation);
+            let outer = damage_q8(a, b, roll(), site.max_hp, 0);
+            let wall = if site.outer_hp <= 0 {
                 0
             } else if method == AttackMode::Ranged {
                 outer / 2
@@ -266,7 +274,7 @@ pub(in crate::combat) fn simulate(
                 outer
             };
             let modifier = modifiers::unit_bonus(rules, state, plane, Channel::ExperiencePercent);
-            if city.hp > 0 {
+            if site.hp > 0 {
                 let xp = if incoming >= i32::from(plane.hp) {
                     10
                 } else {
@@ -279,6 +287,7 @@ pub(in crate::combat) fn simulate(
     };
     (
         CombatForecast {
+            pillaged: false,
             attacker_strength: (a + 128) >> 8,
             defender_strength: (b + 128) >> 8,
             attacker_damage: incoming,

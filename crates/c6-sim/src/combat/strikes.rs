@@ -123,6 +123,7 @@ fn numbers(
         defender.plot,
     );
     CombatForecast {
+        pillaged: false,
         attacker_strength: atk,
         defender_strength: def,
         defender_damage: compute_damage(atk, def, roll, Unit::MAX_HP as i32),

@@ -191,6 +191,10 @@ impl<'a> PlayerView<'a> {
                             let target_hp = match plan.target {
                                 combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
                                 combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+                                combat::CombatTarget::District(id) => {
+                                    self.state.districts().get(id)?.hp
+                                }
+                                combat::CombatTarget::Location(_) => 0,
                             };
                             Some(AttackOption {
                                 target: plan.target,

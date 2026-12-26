@@ -181,6 +181,18 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
 
 mod defense;
 pub use defense::Defense;
-pub(super) use defense::{anti_air_strength, choose_defense, support_bonus, target};
+pub(super) use defense::{
+    anti_air_strength, choose_defense, combat_base, pillage, support_bonus, target,
+};
 mod strike;
 pub(super) use strike::{Exchange, simulate, support_exchange};
+
+pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
+    if rules.unit(unit.kind).flags.advanced_pillaging
+        || modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::AdvancedPillaging)
+    {
+        1
+    } else {
+        50
+    }
+}

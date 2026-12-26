@@ -26,6 +26,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     let (city, kind, complete) = (d.city, d.kind, d.completed);
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;
+    let capacity = c.outer_max_hp;
     let def = rules.district(kind);
     let here = |k| k == kind || def.replaces == Some(k);
     let center = def.role == DistrictRole::Center;
@@ -57,6 +58,9 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
             d.pillaged = true;
             d.hp = 0;
             d.outer_hp = 0;
+            if d.max_hp > 0 {
+                d.outer_max_hp = capacity;
+            }
         });
     } else {
         w.remove_district(id);
