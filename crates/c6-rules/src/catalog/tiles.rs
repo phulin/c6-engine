@@ -109,7 +109,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             ),
             air_slots: if key == "airstrip" { 3 } else { 0 },
             grant_fortification: if key == "fort" { 2 } else { 0 },
-            neutral_site: key == "fort",
+            neutral_site: matches!(key, "fort" | "airstrip" | "mountain_tunnel"),
             engineer_only: matches!(
                 key,
                 "fort" | "missile_silo" | "mountain_tunnel" | "airstrip"
@@ -289,7 +289,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         PlunderKind::None,
         false,
         false,
-        0,
+        terrain_mask(&[Terrain::Mountain]),
     );
     let missile_silo = add_imp(
         "missile_silo",

@@ -2,37 +2,7 @@
 //! transferring unclaimed, occupied airstrips to the occupying player.
 use super::*;
 
-use c6_rules::Feature;
 use c6_state::PlayerKind;
-
-pub(crate) fn validate_strip(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    p: PlotId,
-) -> Result<(), &'static str> {
-    let b = s.board();
-    if b.owner(p).is_some_and(|owner| owner != actor) {
-        return Err("airstrip requires own or neutral territory");
-    }
-    let owner = s.players().get(actor).unwrap();
-    if b.natural_wonder(p).is_some()
-        || b.resource(p).is_some_and(|k| {
-            let resource = r.resource(k);
-            resource.reveal_tech.is_none_or(|tech| owner.has_tech(tech))
-                && resource
-                    .reveal_civic
-                    .is_none_or(|civic| owner.has_civic(civic))
-        })
-    {
-        return Err("airstrip site obstructed");
-    }
-    match b.feature(p) {
-        Feature::VolcanicSoil => Ok(()),
-        Feature::None if !b.is_hills(p) => Ok(()),
-        _ => Err("unsuitable airstrip terrain"),
-    }
-}
 
 pub(super) fn occupied(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
     s.players()

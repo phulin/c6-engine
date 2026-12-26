@@ -34,6 +34,9 @@ pub enum CombatOrder {
         unit: UnitId,
         plot: PlotId,
     },
+    PillageRoute {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -41,6 +44,7 @@ pub(in crate::engine) enum Plan {
     Strike(combat::strikes::StrikePlan),
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
+    PillageRoute(economy::routes::PillageRoute),
     CoastalRaid(economy::coastal_raid::Plan),
 }
 
@@ -100,6 +104,11 @@ impl Simulator {
             )
             .map(Plan::CoastalRaid)
             .ok_or_else(|| CommandError::Rule("cannot raid this plot".into())),
+            CombatOrder::PillageRoute { unit } => {
+                economy::routes::pillage(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::PillageRoute)
+                    .map_err(|e| CommandError::Rule(e.into()))
+            }
             CombatOrder::Pillage { unit } => {
                 let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
                     .map_err(|m| CommandError::Rule(m.into()))?;
@@ -168,6 +177,7 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 events,
             ),
+            Plan::PillageRoute(plan) => plan.apply(&mut self.state.world_mut(&mut self.deltas)),
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 events.extend(economy::actions::apply_pillage(

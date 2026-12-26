@@ -8,6 +8,46 @@ use c6_core::{BitSet, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, Uni
 use c6_rules::{CompiledRules, Era, StockIds};
 use c6_state::{GameState, MomentKey, WorldMut};
 
+pub fn repair(r: &CompiledRules, s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
+    let builder = super::actions::available_builder(r, s, actor, unit)?;
+    s.board()
+        .is_route_pillaged(builder.plot)
+        .then_some(builder.plot)
+}
+
+pub struct PillageRoute {
+    unit: UnitId,
+    plot: PlotId,
+    cost: MovementPoints,
+}
+
+pub fn pillage(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> Result<PillageRoute, &'static str> {
+    let (plot, cost) = super::actions::pillage_cost(r, s, actor, unit)?;
+    let b = s.board();
+    if b.district(plot).is_some()
+        || s.city_at_plot(plot).is_some()
+        || b.route(plot) == RouteTier::None
+    {
+        return Err("no pillageable route");
+    }
+    Ok(PillageRoute { unit, plot, cost })
+}
+
+impl PillageRoute {
+    pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
+        world.set_route_pillaged(self.plot, true);
+        world.edit_unit(self.unit, |u| {
+            u.movement = u.movement.spend(self.cost);
+            u.acted_this_turn = true;
+        });
+    }
+}
+
 fn road(era: Era) -> RouteTier {
     match era {
         Era::Ancient => RouteTier::Ancient,
@@ -43,6 +83,30 @@ fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option
         4 => RouteTier::Modern,
         _ => base,
     })
+}
+
+// BuildImprovementAdjacent installs the best unit route for free.
+// No responsible player is attributed to this route change, so it
+// cannot fire a railroad connection moment.
+pub(super) fn tunnel(
+    r: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plot: PlotId,
+) {
+    let s = w.state();
+    let Some(player) = s.players().get(actor) else {
+        return;
+    };
+    let tier = if player.has_tech(ids.steam_power) {
+        RouteTier::Railroad
+    } else {
+        best_road(r, s, player.era, plot).unwrap_or(RouteTier::None)
+    };
+    if s.board().route_tier(plot) != tier {
+        w.set_route(plot, tier);
+    }
 }
 
 pub(crate) fn automatic(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {

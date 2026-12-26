@@ -658,12 +658,31 @@ pub fn can_build_improvement(
     } else {
         udef.flags.can_improve
     };
-    if !capable || unit.charges == 0 || unit.movement.is_zero() {
+    if !capable || idef.tunnel || unit.charges == 0 || unit.movement.is_zero() {
         return Err("unit cannot build improvement");
+    }
+    if !workable_origin(state, unit.plot) {
+        return Err("fallout prevents construction");
     }
     improvement_site(rules, state, actor, unit.plot, kind)
 }
-pub(super) fn improvement_site(
+
+// XP2 checks the unit plot even for adjacent construction. Working
+// fallout on a stock plot requires a valid owner.
+pub(crate) fn workable_origin(state: &GameState, plot: PlotId) -> bool {
+    state.fallout(plot) == 0 || state.board().owner(plot).is_some()
+}
+
+pub(super) fn friendly_territory(state: &GameState, actor: PlayerId, owner: PlayerId) -> bool {
+    actor == owner
+        || (state
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+            && state.suzerain(owner) == Some(actor))
+}
+
+pub(crate) fn improvement_site(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
@@ -705,23 +724,37 @@ pub(super) fn improvement_site(
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    if idef.air_slots > 0 {
-        crate::combat::air::validate_strip(rules, state, actor, plot)?;
-    } else if idef.neutral_site {
-        if b.owner(plot).is_some_and(|o| o != actor)
-            || !matches!(
-                b.feature(plot),
-                c6_rules::Feature::None | c6_rules::Feature::VolcanicSoil
-            )
-            || b.resource(plot)
-                .is_some_and(|k| player.sees_resource(rules.resource(k)))
-        {
-            return Err("requires clear own or neutral land");
-        }
-    } else if b.owner(plot) != Some(actor) {
-        return Err("plot must be inside own territory");
+    let valid_territory = if idef.neutral_site {
+        b.owner(plot).is_none_or(|owner| owner == actor)
+    } else {
+        b.owner(plot)
+            .is_some_and(|owner| friendly_territory(state, actor, owner))
+    };
+    if !valid_territory {
+        return Err("improvement cannot be built in this territory");
     }
-    if b.has_structure(plot) || b.improvement(plot).is_some() {
+    if idef.engineer_only {
+        if b.resource(plot)
+            .is_some_and(|k| player.sees_resource(rules.resource(k)))
+        {
+            return Err("resource obstructs construction");
+        }
+        // A valid feature is checked before the terrain row. Volcanic
+        // soil can host a silo or an airstrip even on a hill.
+        match b.feature(plot) {
+            c6_rules::Feature::VolcanicSoil if !idef.tunnel => (),
+            c6_rules::Feature::None if !(b.is_hills(plot) && (idef.silo || idef.air_slots > 0)) => {
+                ()
+            }
+            _ => return Err("unsuitable engineer site"),
+        }
+    }
+    if state.city_at_plot(plot).is_some()
+        || b.has_structure(plot)
+        || b.improvement(plot).is_some()
+        || b.has_camp(plot)
+        || b.has_village(plot)
+    {
         return Err("plot already has improvement or district");
     }
     if b.resource(plot)
@@ -782,6 +815,7 @@ pub(super) fn improvement_site(
 
 pub fn apply_build_improvement(
     rules: &CompiledRules,
+    ids: StockIds,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     plot: PlotId,
@@ -789,6 +823,11 @@ pub fn apply_build_improvement(
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.set_improvement_by(plot, kind, owner);
+    if rules.improvement(kind).tunnel
+        && let Some(actor) = owner
+    {
+        super::routes::tunnel(rules, ids, world, actor, plot);
+    }
     let turns = rules.improvement(kind).grant_fortification;
     if turns != 0 {
         let targets: Vec<_> = world

@@ -120,19 +120,9 @@ impl Simulator {
                     .ok_or_else(|| CommandError::Rule("cannot build route".into()))
             }
             UnitOrder::RepairRoute { unit } => {
-                let u = self
-                    .state
-                    .units()
-                    .get(*unit)
-                    .filter(|u| {
-                        u.owner == actor
-                            && u.charges > 0
-                            && !self.rules.unit(u.kind).great_person
-                            && !u.movement.is_zero()
-                            && self.state.board().is_route_pillaged(u.plot)
-                    })
-                    .ok_or_else(|| CommandError::Rule("cannot repair route".into()))?;
-                Ok(Plan::RepairRoute(*unit, u.plot))
+                economy::routes::repair(&self.rules, &self.state, actor, *unit)
+                    .map(|plot| Plan::RepairRoute(*unit, plot))
+                    .ok_or_else(|| CommandError::Rule("cannot repair route".into()))
             }
             UnitOrder::BuilderAction { builder, action } => {
                 economy::actions::prepare_builder_action(
@@ -322,6 +312,7 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::apply_build_improvement(
                     &self.rules,
+                    self.stock_ids,
                     &mut world,
                     builder,
                     plot,

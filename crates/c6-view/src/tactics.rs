@@ -48,6 +48,18 @@ impl<'a> PlayerView<'a> {
             .map(|plan| plan.tier)
     }
 
+    pub fn can_repair_route(&self, unit: UnitId) -> bool {
+        economy::routes::repair(self.rules, self.state, self.actor, unit).is_some()
+    }
+    pub fn can_pillage_route(&self, unit: UnitId) -> bool {
+        economy::routes::pillage(self.rules, self.state, self.actor, unit).is_ok()
+    }
+    pub fn can_build_tunnel(&self, engineer: UnitId, mountain: PlotId) -> bool {
+        movement::infrastructure::can_build_tunnel(
+            self.rules, self.state, self.actor, engineer, mountain,
+        )
+    }
+
     pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
         movement::infrastructure::crossing(
             self.rules,

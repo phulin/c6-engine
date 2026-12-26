@@ -39,15 +39,14 @@ impl WorldMut<'_> {
     ) {
         let i = plot.index();
         let b = &mut self.state.board;
-        if b.owner(plot).is_none() {
-            if let Some(old) = b.improvement_owner(plot) {
-                b.outside_improvements.retain(|&id| id != plot);
-                self.deltas.push(Delta::SightChanged { owner: old });
-            }
-            if let Some(owner) = builder.filter(|_| kind.is_some()) {
-                b.outside_improvements.push(plot);
-                self.deltas.push(Delta::SightChanged { owner });
-            }
+        let territory = b.owner(plot);
+        if let Some(old) = b.improvement_owner(plot).filter(|&p| Some(p) != territory) {
+            b.outside_improvements.retain(|&id| id != plot);
+            self.deltas.push(Delta::SightChanged { owner: old });
+        }
+        if let Some(owner) = builder.filter(|&p| kind.is_some() && Some(p) != territory) {
+            b.outside_improvements.push(plot);
+            self.deltas.push(Delta::SightChanged { owner });
         }
         self.state.board.improvement_owner[i] = if kind.is_some() {
             builder.unwrap_or(PlayerId::NONE)

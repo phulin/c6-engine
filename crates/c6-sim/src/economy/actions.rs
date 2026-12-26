@@ -222,6 +222,16 @@ pub fn prepare_pillage(
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<PillagePlan, &'static str> {
+    let (plot, cost) = pillage_cost(rules, state, actor, unit_id)?;
+    prepare_plunder(rules, state, actor, unit_id, plot, cost)
+}
+
+pub(super) fn pillage_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Result<(PlotId, MovementPoints), &'static str> {
     use crate::modifiers;
     use c6_rules::{Domain, RuleFlag};
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
@@ -251,7 +261,7 @@ pub fn prepare_pillage(
         return Err("insufficient movement to pillage");
     }
 
-    prepare_plunder(rules, state, actor, unit_id, plot, cost)
+    Ok((plot, cost))
 }
 
 pub(super) fn prepare_plunder(
@@ -411,6 +421,7 @@ pub enum BuilderAction {
     RemoveFeature,
     HarvestResource,
     RepairImprovement,
+    RemoveImprovement,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -435,6 +446,20 @@ pub(super) fn resource_harvest_allowed(
     )
 }
 
+pub(super) fn available_builder<'a>(
+    rules: &CompiledRules,
+    state: &'a GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> Option<&'a Unit> {
+    state.units().get(id).filter(|u| {
+        u.owner == actor
+            && u.charges > 0
+            && rules.unit(u.kind).build_charges
+            && !u.movement.is_zero()
+    })
+}
+
 pub fn prepare_builder_action(
     rules: &CompiledRules,
     state: &GameState,
@@ -442,10 +467,7 @@ pub fn prepare_builder_action(
     builder: UnitId,
     action: BuilderAction,
 ) -> Result<BuilderPlan, &'static str> {
-    let u = state.units().get(builder).ok_or("unknown builder")?;
-    if u.owner != actor || u.charges == 0 || u.movement.is_zero() {
-        return Err("builder unavailable");
-    }
+    let u = available_builder(rules, state, actor, builder).ok_or("builder unavailable")?;
     let b = state.board();
     let plot = u.plot;
     let mut plan = BuilderPlan {
@@ -456,16 +478,42 @@ pub fn prepare_builder_action(
         yields: c6_core::Yields::ZERO,
     };
     if action == BuilderAction::CleanFallout {
-        if !rules.unit(u.kind).build_charges {
-            return Err("requires build charges");
-        }
         if state.fallout(plot) == 0 {
             return Err("no fallout");
         }
         return Ok(plan);
     }
-    if !rules.unit(u.kind).flags.can_improve {
-        return Err("builder unavailable");
+    if matches!(
+        action,
+        BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
+    ) {
+        let kind = b.improvement(plot).ok_or("no improvement")?;
+        if b.is_flooded(plot) {
+            return Err("improvement flooded");
+        }
+        let friendly = b
+            .owner(plot)
+            .is_some_and(|owner| super::construction::friendly_territory(state, actor, owner));
+        if action == BuilderAction::RemoveImprovement {
+            if state.fallout(plot) > 0 || (!friendly && b.improvement_owner(plot) != Some(actor)) {
+                return Err("cannot remove improvement");
+            }
+        } else {
+            if !b.is_improvement_pillaged(plot) || (!friendly && b.owner(plot).is_some()) {
+                return Err("cannot repair improvement");
+            }
+            if state.climate().disasters.drought_at(plot)
+                && rules.improvement(kind).drought_vulnerable
+            {
+                return Err("improvement blocked by drought");
+            }
+        }
+        return Ok(plan);
+    }
+    if action == BuilderAction::HarvestResource
+        && rules.unit(u.kind).formation != c6_rules::FormationClass::Civilian
+    {
+        return Err("requires a civilian builder");
     }
     if state.in_park(plot) {
         return Err("protected national park");
@@ -473,26 +521,8 @@ pub fn prepare_builder_action(
     if plan.city.is_none() || b.owner(plot) != Some(actor) || b.has_structure(plot) {
         return Err("requires an owned plot without a district or wonder");
     }
-    if action == BuilderAction::RepairImprovement {
-        if b.is_flooded(plot) {
-            return Err("improvement flooded");
-        }
-        if state.climate().disasters.drought_at(plot)
-            && b.improvement(plot)
-                .is_some_and(|k| rules.improvement(k).drought_vulnerable)
-        {
-            return Err("improvement blocked by drought");
-        }
-        if b.improvement(plot).is_none() || !b.is_improvement_pillaged(plot) {
-            return Err("nothing to repair");
-        }
-        return Ok(plan);
-    }
     if b.improvement(plot).is_some() {
         return Err("remove improvement first");
-    }
-    if state.fallout(plot) > 0 {
-        return Err("fallout prevents harvesting");
     }
     if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
         return Err("resource harvest prohibited");
@@ -575,17 +605,37 @@ pub fn apply_builder_action(
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
             crate::progression::boosts::improvement(rules, world, plan.plot, false);
-            world.edit_unit(plan.builder, |u| {
-                u.movement = MovementPoints::ZERO;
-                u.acted_this_turn = true;
-            });
+        }
+        BuilderAction::RemoveImprovement => {
+            world.set_improvement(plan.plot, c6_core::ImprovementKind::NONE);
+            // Disabled aircraft bases are resolved at the owner’s next activation.
         }
         BuilderAction::RemoveFeature => world.set_feature(plan.plot, c6_rules::Feature::None),
         BuilderAction::HarvestResource => {
             world.set_resource(plan.plot, c6_core::ResourceKind::NONE)
         }
     }
-    if plan.action != BuilderAction::RepairImprovement {
+    let unit = world.state().units().get(plan.builder).unwrap();
+    if matches!(
+        plan.action,
+        BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
+    ) {
+        world.edit_unit(plan.builder, |u| {
+            u.movement = MovementPoints::ZERO;
+            u.acted_this_turn = true;
+        });
+        if !plan.city.is_none() {
+            super::reassign_citizens(rules, world, plan.city);
+        }
+        return None;
+    }
+    if unit.charges == 1 && rules.unit(unit.kind).is_combat() {
+        world.edit_unit(plan.builder, |u| {
+            u.charges = 0;
+            u.movement = MovementPoints::ZERO;
+            u.acted_this_turn = true;
+        });
+    } else {
         super::consume_builder_charge(world, plan.builder);
     }
     if let Some(mut p) = world.player_mut(actor) {

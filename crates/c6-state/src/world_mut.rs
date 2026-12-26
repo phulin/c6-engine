@@ -587,6 +587,9 @@ impl<'a> WorldMut<'a> {
             if b.improvement_owner(p) == Some(old_owner) {
                 b.improvement_owner[p.index()] = new_owner;
             } else if b.improvement(p).is_some() {
+                if let Some(owner) = b.improvement_owner(p) {
+                    self.deltas.push(Delta::SightChanged { owner });
+                }
                 b.clear_improvement(p);
             }
             self.deltas.push(Delta::PlotChanged { plot: p });
@@ -631,6 +634,14 @@ impl<'a> WorldMut<'a> {
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
+                if let Some(owner) = self
+                    .state
+                    .board
+                    .improvement_owner(p)
+                    .filter(|&p| p != city.owner)
+                {
+                    self.deltas.push(Delta::SightChanged { owner });
+                }
                 self.state.board.owner[p.index()] = PlayerId::NONE;
                 self.state.board.clear_improvement(p);
                 self.state.board.villages.remove(p.index());

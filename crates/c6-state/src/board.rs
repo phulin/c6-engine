@@ -88,7 +88,8 @@ pub struct Board {
     pub(crate) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::sparse")]
     pub(crate) improvement_owner: Vec<PlayerId>,
-    /// Build order determines the sequence of captures on neutral land.
+    /// Improvements outside their builder's borders grant independent
+    /// sight. Build order also determines captures on neutral land.
     #[serde(default)]
     pub(crate) outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,

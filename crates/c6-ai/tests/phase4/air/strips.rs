@@ -163,6 +163,39 @@ fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
 }
 
 #[test]
+fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
+    let ids = stock_rules().1;
+    let (mut sim, (builder, plane, city)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        open_turn(w, home);
+        let away = found(w, B, 16);
+        open_turn(w, away);
+        let mut second = w.player_mut(B).unwrap();
+        second.set_current_tech(Some(ids.rocketry));
+        second.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
+        let plane = station(w, A, 7);
+        (spawn(w, A, ids.builder, 7), plane, home)
+    });
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: c6_sim::BuilderAction::RemoveImprovement,
+        }),
+    )
+    .unwrap();
+    assert!(sim.state().board().outside_improvements().is_empty());
+    assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
+    assert_eq!(
+        sim.state().flight(plane).unwrap().base,
+        Base::Airstrip(plot(7))
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().flight(plane).unwrap().base, Base::Center(city));
+}
+
+#[test]
 fn pillaged_strip_uses_first_district_when_the_owner_activates() {
     let (mut sim, (unit, home)) = scenario(&[PlayerKind::Major; 2], |w| {
         let own = found(w, A, 2);

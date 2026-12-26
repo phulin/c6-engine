@@ -58,19 +58,15 @@ pub fn can_build_tunnel(
         && !u.movement.is_zero()
         && plot.index() < b.plot_count()
         && b.geometry().is_adjacent(u.plot, plot)
-        && b.owner(plot) == Some(actor)
-        && !state.in_park(plot)
-        && b.terrain(plot) == Terrain::Mountain
-        && b.natural_wonder(plot).is_none()
-        && b.improvement(plot).is_none()
-        && !b.has_structure(plot)
+        && !b.terrain(u.plot).is_water()
+        && crate::economy::construction::workable_origin(state, u.plot)
         && rules
             .improvements
             .iter()
             .find(|d| d.tunnel)
             .is_some_and(|d| {
-                d.prereq_tech
-                    .is_none_or(|tech| state.players().get(actor).is_some_and(|p| p.has_tech(tech)))
+                crate::economy::construction::improvement_site(rules, state, actor, plot, d.kind)
+                    .is_ok()
             })
 }
 
