@@ -193,24 +193,18 @@ impl<'a> PlayerView<'a> {
 
     /// All currently visible foreign units (strictly fog-redacted).
     pub fn visible_foreign_units(&self) -> Vec<VisibleUnit> {
-        let mut out = Vec::new();
-        for plot_idx in self.player.visible.iter_ones() {
-            let plot = PlotId::from_index(plot_idx);
-            for uid in self.runtime.units_at(plot) {
-                if let Some(u) = self.state.units().get(uid)
-                    && u.owner != self.actor
-                {
-                    out.push(VisibleUnit {
-                        id: uid,
-                        owner: u.owner,
-                        kind: u.kind,
-                        plot: u.plot,
-                        hp: u.hp,
-                    });
-                }
-            }
-        }
-        out
+        self.iter_visible_foreign_units().collect()
+    }
+
+    pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
+        self.player.visible.iter_ones()
+            .flat_map(|idx| self.runtime.units_at(PlotId::from_index(idx)))
+            .filter_map(|id| {
+                let u = self.state.units().get(id)?;
+                (u.owner != self.actor).then_some(VisibleUnit {
+                    id, owner: u.owner, kind: u.kind, plot: u.plot, hp: u.hp,
+                })
+            })
     }
 
     /// All currently visible foreign cities (strictly fog-redacted).
@@ -322,60 +316,29 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
-        let Some(c) = self.state.cities().get(city) else {
-            return Vec::new();
-        };
-        if c.owner != self.actor {
-            return Vec::new();
-        }
-        let mut items = Vec::new();
-        for &id in &c.districts {
-            let item = ProductionItem::RepairDistrict(id);
-            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
-                items.push(item);
-            }
-        }
-        for i in c.pillaged_buildings.iter_ones() {
-            let item = ProductionItem::RepairBuilding(self.rules.buildings[i].kind);
-            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
-                items.push(item);
-            }
-        }
-        for u in &self.rules.units {
-            let item = ProductionItem::Unit(u.kind);
-            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
-                items.push(item);
-            }
-        }
-        for b in &self.rules.buildings {
-            let item = ProductionItem::Building(b.kind);
-            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
-                items.push(item);
-            }
-        }
-        for d in &self.rules.districts {
-            if d.cost == 0 {
-                continue;
-            }
-            if let Some(&plot) = c.territory.iter().find(|&&p| {
-                economy::can_produce(
-                    self.rules,
-                    self.state,
-                    city,
-                    ProductionItem::District { kind: d.kind, plot: p },
-                )
-                .is_ok()
-            }) {
-                items.push(ProductionItem::District { kind: d.kind, plot });
-            }
-        }
-        for pr in &self.rules.projects {
-            let item = ProductionItem::Project(pr.kind);
-            if economy::can_produce(self.rules, self.state, city, item).is_ok() {
-                items.push(item);
-            }
-        }
-        items
+        self.iter_producible_items(city).collect()
+    }
+
+    /// One representative legal site per district, matching the Vec interface.
+    pub fn iter_producible_items(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+        use ProductionItem::*;
+        self.state.cities().get(city).filter(|c| c.owner == self.actor)
+            .into_iter().flat_map(move |c| {
+                let allowed = move |item: &ProductionItem| {
+                    economy::can_produce(self.rules, self.state, city, *item).is_ok()
+                };
+                let repairs = c.districts.iter().copied().map(RepairDistrict)
+                    .chain(c.pillaged_buildings.iter_ones()
+                        .map(|i| RepairBuilding(self.rules.buildings[i].kind)));
+                let districts = self.rules.districts.iter().filter(|d| d.cost > 0)
+                    .filter_map(move |d| c.territory.iter()
+                        .map(|&plot| District { kind: d.kind, plot }).find(allowed));
+                repairs.chain(self.rules.units.iter().map(|u| Unit(u.kind)))
+                    .chain(self.rules.buildings.iter().map(|b| Building(b.kind)))
+                    .filter(allowed)
+                    .chain(districts)
+                    .chain(self.rules.projects.iter().map(|p| Project(p.kind)).filter(allowed))
+            })
     }
 
     pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
@@ -389,71 +352,43 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {
-        let Some(u) = self.state.units().get(unit) else {
-            return Vec::new();
-        };
-        if u.owner != self.actor || u.movement.is_zero() {
-            return Vec::new();
-        }
-        self.state
-            .board()
-            .geometry()
-            .neighbors_raw(u.plot)
-            .into_iter()
+        self.iter_legal_step_moves(unit).collect()
+    }
+
+    pub fn iter_legal_step_moves(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        self.state.units().get(unit)
+            .filter(|u| u.owner == self.actor && !u.movement.is_zero()).into_iter()
+            .flat_map(|u| self.state.board().geometry().neighbors_raw(u.plot))
             .filter_map(PlotId::into_option)
-            .filter(|&to| {
-                movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to)
-                    .is_ok()
+            .filter(move |&to| {
+                movement::prepare_step(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
             })
-            .collect()
     }
 
     pub fn legal_attacks(&self, unit: UnitId) -> Vec<AttackOption> {
-        let Some(u) = self.state.units().get(unit) else {
-            return Vec::new();
-        };
-        if u.owner != self.actor || u.attacks_remaining == 0 || u.movement.is_zero() {
-            return Vec::new();
-        }
-        let def = self.rules.unit(u.kind);
-        let modes = [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard];
-        let mut out = Vec::new();
-        for mode in modes {
-            if !def.supports_attack_mode(mode) {
-                continue;
-            }
-            let range = if mode == AttackMode::Melee {
-                1
-            } else {
-                def.range as u32
-            };
-            self.state
-                .board()
-                .geometry()
-                .for_each_in_radius(u.plot, range, |plot, dist| {
-                    if dist == 0 {
-                        return;
-                    }
-                    if let Ok(plan) = combat::prepare_unit_attack(
-                        self.rules,
-                        self.state,
-                        self.runtime,
-                        self.actor,
-                        unit,
-                        mode,
-                        plot,
-                    ) {
-                        let forecast =
-                            combat::forecast_attack(self.rules, self.state, self.runtime, plan);
-                        out.push(AttackOption {
-                            mode,
-                            target_plot: plot,
-                            forecast,
-                        });
-                    }
-                });
-        }
-        out
+        self.iter_legal_attacks(unit).collect()
+    }
+
+    pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
+        self.state.units().get(unit)
+            .filter(|u| u.owner == self.actor && u.attacks_remaining > 0 && !u.movement.is_zero())
+            .into_iter().flat_map(move |u| {
+                let def = self.rules.unit(u.kind);
+                [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard].into_iter()
+                    .filter(move |&mode| def.supports_attack_mode(mode))
+                    .flat_map(move |mode| {
+                        let range = if mode == AttackMode::Melee { 1 } else { def.range as u32 };
+                        self.state.board().geometry().in_radius(u.plot, range).skip(1)
+                            .filter_map(move |(plot, _)| {
+                                let plan = combat::prepare_unit_attack(self.rules, self.state,
+                                    self.runtime, self.actor, unit, mode, plot).ok()?;
+                                Some(AttackOption {
+                                    mode, target_plot: plot,
+                                    forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
+                                })
+                            })
+                    })
+            })
     }
 
     pub fn legal_city_strikes(&self, city: CityId) -> Vec<UnitId> {

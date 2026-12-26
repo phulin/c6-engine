@@ -162,9 +162,8 @@ impl Policy for HeuristicPolicy {
                         name: format!("{} City {}", view.player().name, num),
                     };
                 }
-                let moves = view.legal_step_moves(uid);
                 self.acted_units.push(uid);
-                if let Some(&to) = moves.iter().max_by_key(|&&m| {
+                if let Some(to) = view.iter_legal_step_moves(uid).max_by_key(|&m| {
                     view.owned_cities()
                         .map(|(_, c)| view.distance(m, c.plot))
                         .min()
@@ -228,8 +227,8 @@ impl Policy for HeuristicPolicy {
             }
 
             // Attack best target if favorable or lethal.
-            let attacks = view.legal_attacks(uid);
-            if let Some(best) = attacks.into_iter().max_by_key(|a| {
+            let attacks = view.iter_legal_attacks(uid);
+            if let Some(best) = attacks.max_by_key(|a| {
                 let lethal = if a.forecast.defender_damage >= 80 { 250 } else { 0 };
                 lethal + a.forecast.defender_damage * 2 - a.forecast.attacker_damage
             }) {

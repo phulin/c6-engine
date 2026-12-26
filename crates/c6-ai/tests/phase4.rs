@@ -431,3 +431,41 @@ fn unfinished_district_reserves_one_plot_and_repairs_before_resuming() {
     assert!(d.completed && !d.pillaged);
     assert_eq!(w.state().cities().get(city).unwrap().districts.len(), 2);
 }
+
+#[test]
+fn lazy_actions_respect_ownership_and_visibility() {
+    let ids = stock_rules().1;
+    let (sim, (home, away, warrior, raider)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let away = found(w, B, 14);
+        let warrior = spawn(w, A, ids.warrior, 3);
+        let raider = spawn(w, B, ids.warrior, 4);
+        spawn(w, B, ids.warrior, 13);
+        w.set_war(A, B, true);
+        (home, away, warrior, raider)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(
+        view.iter_producible_items(home)
+            .any(|it| it == c6_state::ProductionItem::Unit(ids.scout))
+    );
+    assert!(view.iter_producible_items(away).next().is_none());
+    assert!(view.iter_legal_step_moves(raider).next().is_none());
+    assert!(view.iter_legal_attacks(raider).next().is_none());
+    assert_eq!(
+        view.iter_visible_foreign_units()
+            .map(|u| u.id)
+            .collect::<Vec<_>>(),
+        [raider]
+    );
+    assert_eq!(
+        view.iter_legal_attacks(warrior)
+            .map(|a| a.target_plot)
+            .collect::<Vec<_>>(),
+        [plot(4)]
+    );
+    for to in view.iter_legal_step_moves(warrior) {
+        sim.validate(A, &Command::MoveUnit { unit: warrior, to })
+            .unwrap();
+    }
+}

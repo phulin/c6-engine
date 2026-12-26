@@ -134,8 +134,8 @@ impl NpcDriver {
                 };
             }
             // Take best legal attack (prefer kills or favorable damage ratio).
-            let attacks = view.legal_attacks(uid);
-            if let Some(best) = attacks.into_iter().max_by_key(|a| {
+            let attacks = view.iter_legal_attacks(uid);
+            if let Some(best) = attacks.max_by_key(|a| {
                 let kill_bonus = if a.forecast.defender_damage >= 80 {
                     200
                 } else {

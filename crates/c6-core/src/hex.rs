@@ -189,53 +189,35 @@ impl HexGeometry {
         ((aq - bq).abs().max((ar - br).abs()).max((as_ - bs).abs())) as u32
     }
 
-    /// Visit all plots within `radius` (inclusive) of `center`, invoking `f(plot, dist)`.
-    pub fn for_each_in_radius(&self, center: PlotId, radius: u32, mut f: impl FnMut(PlotId, u32)) {
-        f(center, 0);
-        if radius == 0 {
-            return;
-        }
+    /// Center first, followed by row-major plots in the clipped/wrapped bounding box.
+    pub fn in_radius(&self, center: PlotId, radius: u32) -> impl Iterator<Item = (PlotId, u32)> + '_ {
         let c = self.coord(center);
-        let r = radius as i32;
-        let min_y = (c.y as i32 - r).max(0) as u16;
-        let max_y = (c.y as i32 + r).min(self.height as i32 - 1) as u16;
+        let r = radius.min(self.width as u32 + self.height as u32) as i32;
         let w = self.width as i32;
-
-        if !self.wrap_x || (2 * r + 1) >= w {
-            let min_x = if self.wrap_x {
-                0
-            } else {
-                (c.x as i32 - r).max(0) as u16
-            };
-            let max_x = if self.wrap_x {
-                self.width - 1
-            } else {
-                (c.x as i32 + r).min(w - 1) as u16
-            };
-            for y in min_y..=max_y {
-                for x in min_x..=max_x {
-                    let p = PlotId::from_index(y as usize * self.width as usize + x as usize);
-                    if p != center {
-                        let d = self.distance(center, p);
-                        if d <= radius {
-                            f(p, d);
-                        }
-                    }
-                }
-            }
+        let x = c.x as i32;
+        let y = c.y as i32;
+        let (left, right) = if !self.wrap_x {
+            ((x - r).max(0), (x + r).min(w - 1))
+        } else if 2 * r + 1 >= w {
+            (0, w - 1)
         } else {
-            for y in min_y..=max_y {
-                for dx in -r..=r {
-                    let x = (c.x as i32 + dx).rem_euclid(w) as u16;
-                    let p = PlotId::from_index(y as usize * self.width as usize + x as usize);
-                    if p != center {
-                        let d = self.distance(center, p);
-                        if d <= radius {
-                            f(p, d);
-                        }
-                    }
-                }
-            }
+            (x - r, x + r)
+        };
+        let rows = (y - r).max(0)..=(y + r).min(self.height as i32 - 1);
+        std::iter::once((center, 0)).chain(rows.flat_map(move |row| {
+            (left..=right).filter_map(move |col| {
+                let col = if col < 0 {col + w} else if col >= w {col - w} else {col};
+                let plot = PlotId::from_index(row as usize * self.width as usize + col as usize);
+                if plot == center {return None}
+                let dist = self.distance(center, plot);
+                (dist <= radius).then_some((plot, dist))
+            })
+        }))
+    }
+
+    pub fn for_each_in_radius(&self, center: PlotId, radius: u32, mut f: impl FnMut(PlotId, u32)) {
+        for (plot, dist) in self.in_radius(center, radius) {
+            f(plot, dist);
         }
     }
 }
