@@ -80,7 +80,7 @@ pub fn gold_purchase_cost_hundredths(
         }
         ProductionItem::Unit(_) | ProductionItem::Building(_) => {
             let owner = state.cities().get(city_id)?.owner;
-            if !stockpile::can_purchase(rules, state, state.players().get(owner)?, item) {
+            if !stockpile::can_purchase(rules, state, state.players().get(owner)?, city_id, item) {
                 return None;
             }
             let prod = production_cost_hundredths(rules, state, owner, item) as i64;
@@ -450,7 +450,7 @@ pub fn faith_purchase_cost_hundredths(
             return Err("monastery requires Warrior Monks and a Temple");
         }
     }
-    if !stockpile::can_purchase(rules, state, p, ProductionItem::Unit(unit_kind)) {
+    if !stockpile::can_purchase(rules, state, p, city_id, ProductionItem::Unit(unit_kind)) {
         return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
@@ -519,7 +519,7 @@ pub fn complete_item(
     let Some(player) = world.state().players().get(owner) else {
         return;
     };
-    if !stockpile::can_purchase(rules, world.state(), player, item) {
+    if !stockpile::can_purchase(rules, world.state(), player, city_id, item) {
         return;
     }
     if let ProductionItem::Project(k) = item
@@ -528,7 +528,7 @@ pub fn complete_item(
     {
         return;
     }
-    stockpile::spend(rules, world, owner, item);
+    stockpile::spend(rules, world, owner, city_id, item);
     finish_funded(rules, world, runtime, city_id, item);
 }
 

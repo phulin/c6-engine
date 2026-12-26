@@ -320,6 +320,15 @@ impl Simulator {
                 continue;
             }
             let def = self.rules.unit(u.kind);
+            // Strategic healing needs one unreserved copy even when the
+            // unit has no ongoing maintenance cost.
+            if let Some(resource) = def.prereq_resource
+                && let Some(player) = self.state.players().get(actor)
+                && matches!(player.kind, PlayerKind::Major | PlayerKind::FreeCities)
+                && economy::stockpile::available(&self.rules, &self.state, player, resource) < 1
+            {
+                continue;
+            }
             let owner_of_plot = self.state.board().owner(u.plot);
             if owner_of_plot != Some(actor)
                 && modifiers::has_flag(

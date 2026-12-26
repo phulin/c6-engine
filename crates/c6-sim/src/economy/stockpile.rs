@@ -4,15 +4,27 @@
 use super::construction::OrderCheck;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
-use c6_core::{PlayerId, ResourceKind};
+use c6_core::{CityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
 use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
 
-fn cost(rules: &CompiledRules, item: ProductionItem) -> Option<(ResourceKind, i32)> {
+fn cost(
+    rules: &CompiledRules,
+    player: &Player,
+    city: CityId,
+    item: ProductionItem,
+) -> Option<(ResourceKind, i32)> {
     match item {
         ProductionItem::Unit(k) => {
             let unit = rules.units.get(k.index())?;
-            Some((unit.prereq_resource?, i32::from(unit.resource_cost).max(1)))
+            let resource = unit.prereq_resource?;
+            let mut amount = i32::from(unit.resource_cost);
+            // BuildQueue::GetUnitResourceCost rounds the Q8 discount
+            // before subtracting it, then clamps the charge to one.
+            if player.has_established_promotion(city, c6_rules::GovernorPromotion::BlackMarketeer) {
+                amount -= (amount * (80 * 256 / 100) + 128) / 256;
+            }
+            Some((resource, amount.max(1)))
         }
         ProductionItem::Project(k) => {
             let project = rules.projects.get(k.index())?;
@@ -40,7 +52,7 @@ fn holds<'a>(
         {
             return None;
         }
-        cost(rules, order.item)
+        cost(rules, player, id, order.item)
     })
 }
 
@@ -76,7 +88,7 @@ pub(super) fn can_start(
     if check == OrderCheck::Continuing {
         return true;
     }
-    let Some((resource, amount)) = cost(rules, item) else {
+    let Some((resource, amount)) = cost(rules, player, city.id, item) else {
         return true;
     };
     // CanTrain exempts invested units. CanAdvance rechecks a project when
@@ -101,19 +113,25 @@ pub(super) fn can_purchase(
     rules: &CompiledRules,
     state: &GameState,
     player: &Player,
+    city: CityId,
     item: ProductionItem,
 ) -> bool {
     player.kind != PlayerKind::Major
-        || cost(rules, item).is_none_or(|(r, n)| available(rules, state, player, r) >= n)
+        || cost(rules, player, city, item)
+            .is_none_or(|(r, n)| available(rules, state, player, r) >= n)
 }
 
 pub(super) fn spend(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
+    city: CityId,
     item: ProductionItem,
 ) {
-    if let Some((resource, amount)) = cost(rules, item) {
+    let Some(player) = world.state().players().get(owner) else {
+        return;
+    };
+    if let Some((resource, amount)) = cost(rules, player, city, item) {
         let Some(mut player) = world.player_mut(owner) else {
             return;
         };

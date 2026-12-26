@@ -133,7 +133,7 @@ pub(super) fn invest(
     let remaining = (value(cost, 0) - progress).max(0);
     let completed = credit >= remaining;
     if progress == 0 && credit > 0 {
-        super::stockpile::spend(rules, w, city.owner, item);
+        super::stockpile::spend(rules, w, city.owner, id, item);
     }
     w.edit_city(id, |c| {
         if let Some((kind, amount)) = conversion {

@@ -155,6 +155,7 @@ pub enum Channel {
     UpgradeGoldDiscount,
     UnitCo2Reduction,
     UpgradeResourceDiscount,
+    LeviedUpgradeDiscount,
     WeaponMaintenanceDiscount,
     ExperiencePercent,
     ExtraTechBoosts,
@@ -253,6 +254,7 @@ impl Channel {
             | UpgradeGoldDiscount
             | UnitCo2Reduction
             | UpgradeResourceDiscount
+            | LeviedUpgradeDiscount
             | WeaponMaintenanceDiscount
             | WorkTourismPercent
             | TourismReduction

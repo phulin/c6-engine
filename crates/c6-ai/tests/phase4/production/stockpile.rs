@@ -404,3 +404,6 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
 }
+
+#[path = "strategic.rs"]
+mod strategic;

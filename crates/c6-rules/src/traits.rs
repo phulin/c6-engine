@@ -367,6 +367,7 @@ pub(crate) fn populate(
         )],
         Leader::GenghisKhan => vec![combat(cavalry, 3)],
         Leader::Matthias => vec![
+            player(LeviedUpgradeDiscount, 75),
             combat(Levied, 5),
             effect(Unit, MovementAllowance, Levied, Add(2)),
         ],
