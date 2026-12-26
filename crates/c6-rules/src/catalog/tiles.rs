@@ -1,0 +1,433 @@
+use super::*;
+pub(super) struct TileIds {
+    pub farm: ImprovementKind,
+    pub mine: ImprovementKind,
+    pub quarry: ImprovementKind,
+    pub pasture: ImprovementKind,
+    pub camp: ImprovementKind,
+    pub plantation: ImprovementKind,
+    pub fishing_boats: ImprovementKind,
+    pub lumber_mill: ImprovementKind,
+    pub fort: ImprovementKind,
+    pub oil_well: ImprovementKind,
+    pub mountain_tunnel: ImprovementKind,
+    pub missile_silo: ImprovementKind,
+    pub wheat: ResourceKind,
+    pub cattle: ResourceKind,
+    pub stone: ResourceKind,
+    pub iron: ResourceKind,
+    pub horses: ResourceKind,
+    pub niter: ResourceKind,
+    pub wine: ResourceKind,
+    pub silk: ResourceKind,
+    pub diamonds: ResourceKind,
+    pub fish: ResourceKind,
+    pub coal: ResourceKind,
+    pub oil: ResourceKind,
+    pub uranium: ResourceKind,
+    pub aluminum: ResourceKind,
+}
+pub(super) fn install(r: &mut Ruleset) -> TileIds {
+    let tech = |key: &str| {
+        r.techs
+            .iter()
+            .find(|t| t.key == key)
+            .expect("stock tech")
+            .kind
+    };
+    let pottery = tech("pottery");
+    let animal_husbandry = tech("animal_husbandry");
+    let mining = tech("mining");
+    let sailing = tech("sailing");
+    let irrigation = tech("irrigation");
+    let masonry = tech("masonry");
+    let bronze_working = tech("bronze_working");
+    let engineering = tech("engineering");
+    let construction = tech("construction");
+    let rocketry = tech("rocketry");
+    let celestial_navigation = tech("celestial_navigation");
+    // --- Improvements ---
+    let land = terrain_mask(&[
+        Terrain::Grassland,
+        Terrain::Plains,
+        Terrain::Desert,
+        Terrain::Tundra,
+        Terrain::Snow,
+    ]);
+    let fertile = terrain_mask(&[Terrain::Grassland, Terrain::Plains, Terrain::Desert]);
+    let water = terrain_mask(&[Terrain::Coast, Terrain::Ocean]);
+
+    let mut add_imp = |key: &str,
+                       name: &str,
+                       tech: Option<TechKind>,
+                       yields: Yields,
+                       housing_hundredths: i32,
+                       defense: i32,
+                       plunder: PlunderKind,
+                       hills: bool,
+                       water_only: bool,
+                       allowed: u8|
+     -> ImprovementKind {
+        let kind = ImprovementKind::new(r.improvements.len() as u16);
+        r.improvements.push(ImprovementDef {
+            engineer_only: matches!(key, "missile_silo" | "mountain_tunnel"),
+            tile_zoc: key == "fort",
+            adjacent_zoc: key == "fort",
+            tunnel: key == "mountain_tunnel",
+            silo: key == "missile_silo",
+            mine: key == "mine",
+            requires_resource: key == "oil_well",
+            kind,
+            key: key.into(),
+            name: name.into(),
+            prereq_tech: tech,
+            prereq_civic: None,
+            yields,
+            housing_hundredths,
+            defense_bonus: defense,
+            plunder,
+            requires_hills: hills,
+            water_only,
+            allowed_terrains: allowed,
+            modifiers: Vec::new(),
+        });
+        kind
+    };
+
+    let farm = add_imp(
+        "farm",
+        "Farm",
+        None,
+        Yields::whole(1, 0, 0, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Heal,
+        false,
+        false,
+        fertile,
+    );
+    let mine = add_imp(
+        "mine",
+        "Mine",
+        Some(mining),
+        Yields::whole(0, 1, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        true,
+        false,
+        land,
+    );
+    let quarry = add_imp(
+        "quarry",
+        "Quarry",
+        Some(mining),
+        Yields::whole(0, 1, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        land,
+    );
+    let pasture = add_imp(
+        "pasture",
+        "Pasture",
+        Some(animal_husbandry),
+        Yields::whole(0, 1, 0, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        land,
+    );
+    let camp = add_imp(
+        "camp",
+        "Camp",
+        Some(animal_husbandry),
+        Yields::whole(0, 0, 1, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
+    );
+    let plantation = add_imp(
+        "plantation",
+        "Plantation",
+        Some(irrigation),
+        Yields::whole(0, 0, 2, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        land,
+    );
+    let fishing_boats = add_imp(
+        "fishing_boats",
+        "Fishing Boats",
+        Some(sailing),
+        Yields::whole(1, 0, 0, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Heal,
+        false,
+        true,
+        water,
+    );
+    let lumber_mill = add_imp(
+        "lumber_mill",
+        "Lumber Mill",
+        Some(construction),
+        Yields::whole(0, 2, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
+    );
+    let fort = add_imp(
+        "fort",
+        "Fort",
+        Some(engineering),
+        Yields::ZERO,
+        0,
+        4,
+        PlunderKind::None,
+        false,
+        false,
+        land,
+    );
+
+    let oil_well = add_imp(
+        "oil_well",
+        "Oil Well",
+        Some(tech("refining")),
+        Yields::whole(0, 2, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
+    );
+    let mountain_tunnel = add_imp(
+        "mountain_tunnel",
+        "Mountain Tunnel",
+        Some(tech("chemistry")),
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::None,
+        false,
+        false,
+        0,
+    );
+    let missile_silo = add_imp(
+        "missile_silo",
+        "Missile Silo",
+        Some(rocketry),
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
+    );
+
+    let harvest = |tech, food, production, gold| HarvestDef {
+        tech,
+        yields: Yields::whole(food, production, gold, 0, 0, 0),
+    };
+    r.feature_removal = vec![
+        (Feature::Woods, harvest(mining, 0, 20, 0)),
+        (Feature::Rainforest, harvest(bronze_working, 10, 10, 0)),
+        (Feature::Marsh, harvest(irrigation, 20, 0, 0)),
+    ];
+
+    // --- Resources ---
+    let mut add_res = |key: &str,
+                       name: &str,
+                       class: ResourceClass,
+                       reveal: Option<TechKind>,
+                       imp: ImprovementKind,
+                       yields: Yields|
+     -> ResourceKind {
+        let kind = ResourceKind::new(r.resources.len() as u16);
+        r.resources.push(ResourceDef {
+            extraction: match key {
+                "oil" => 3,
+                "uranium" => 1,
+                _ if class == ResourceClass::Strategic => 2,
+                _ => 0,
+            },
+            harvest: match key {
+                "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
+                "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
+                "deer" => Some(harvest(animal_husbandry, 0, 20, 0)),
+                "stone" => Some(harvest(masonry, 0, 20, 0)),
+                "fish" => Some(harvest(celestial_navigation, 20, 0, 0)),
+                "crabs" => Some(harvest(celestial_navigation, 0, 0, 40)),
+                "copper" => Some(harvest(mining, 0, 0, 40)),
+                "bananas" => Some(harvest(irrigation, 20, 0, 0)),
+                _ => None,
+            },
+            kind,
+            key: key.into(),
+            name: name.into(),
+            class,
+            reveal_tech: reveal,
+            improvement: imp,
+            yields,
+        });
+        kind
+    };
+
+    let wheat = add_res(
+        "wheat",
+        "Wheat",
+        ResourceClass::Bonus,
+        None,
+        farm,
+        Yields::whole(1, 0, 0, 0, 0, 0),
+    );
+    let cattle = add_res(
+        "cattle",
+        "Cattle",
+        ResourceClass::Bonus,
+        None,
+        pasture,
+        Yields::whole(1, 0, 0, 0, 0, 0),
+    );
+    let stone = add_res(
+        "stone",
+        "Stone",
+        ResourceClass::Bonus,
+        None,
+        quarry,
+        Yields::whole(0, 1, 0, 0, 0, 0),
+    );
+    let iron = add_res(
+        "iron",
+        "Iron",
+        ResourceClass::Strategic,
+        Some(bronze_working),
+        mine,
+        Yields::whole(0, 0, 0, 1, 0, 0),
+    );
+    let horses = add_res(
+        "horses",
+        "Horses",
+        ResourceClass::Strategic,
+        Some(animal_husbandry),
+        pasture,
+        Yields::whole(1, 1, 0, 0, 0, 0),
+    );
+    let niter = add_res(
+        "niter",
+        "Niter",
+        ResourceClass::Strategic,
+        Some(tech("military_engineering")),
+        mine,
+        Yields::whole(1, 1, 0, 0, 0, 0),
+    );
+    let wine = add_res(
+        "wine",
+        "Wine",
+        ResourceClass::Luxury,
+        None,
+        plantation,
+        Yields::whole(1, 0, 1, 0, 0, 0),
+    );
+    let silk = add_res(
+        "silk",
+        "Silk",
+        ResourceClass::Luxury,
+        None,
+        plantation,
+        Yields::whole(0, 0, 0, 0, 1, 0),
+    );
+    let diamonds = add_res(
+        "diamonds",
+        "Diamonds",
+        ResourceClass::Luxury,
+        None,
+        mine,
+        Yields::whole(0, 0, 3, 0, 0, 0),
+    );
+    let fish = add_res(
+        "fish",
+        "Fish",
+        ResourceClass::Bonus,
+        None,
+        fishing_boats,
+        Yields::whole(1, 0, 0, 0, 0, 0),
+    );
+
+    let coal = add_res(
+        "coal",
+        "Coal",
+        ResourceClass::Strategic,
+        Some(tech("industrialization")),
+        mine,
+        Yields::whole(0, 2, 0, 0, 0, 0),
+    );
+    let oil = add_res(
+        "oil",
+        "Oil",
+        ResourceClass::Strategic,
+        Some(tech("refining")),
+        oil_well,
+        Yields::whole(0, 3, 0, 0, 0, 0),
+    );
+    let uranium = add_res(
+        "uranium",
+        "Uranium",
+        ResourceClass::Strategic,
+        Some(tech("combined_arms")),
+        mine,
+        Yields::whole(0, 2, 0, 0, 0, 0),
+    );
+    let aluminum = add_res(
+        "aluminum",
+        "Aluminum",
+        ResourceClass::Strategic,
+        Some(tech("radio")),
+        mine,
+        Yields::whole(0, 0, 0, 1, 0, 0),
+    );
+
+    TileIds {
+        farm,
+        mine,
+        quarry,
+        pasture,
+        camp,
+        plantation,
+        fishing_boats,
+        lumber_mill,
+        fort,
+        oil_well,
+        mountain_tunnel,
+        missile_silo,
+        wheat,
+        cattle,
+        stone,
+        iron,
+        horses,
+        niter,
+        wine,
+        silk,
+        diamonds,
+        fish,
+        coal,
+        oil,
+        uranium,
+        aluminum,
+    }
+}

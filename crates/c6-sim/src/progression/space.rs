@@ -6,7 +6,7 @@ use c6_rules::{Channel, CompiledRules, DistrictRole, SpaceProject, TargetKind};
 use c6_state::{GameState, Player, WorldMut};
 
 pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'static str> {
-    if p.space_stage != mission.required_stage() {
+    if p.space.space_stage != mission.required_stage() {
         return Err("space race project out of sequence");
     }
     if let SpaceProject::LagrangeLaser(resource) = mission
@@ -31,9 +31,9 @@ pub(crate) fn complete(
     }
     match mission {
         SpaceProject::LagrangeLaser(resource) => {
-            let p = world.player_mut(owner).unwrap();
+            let mut p = world.player_mut(owner).unwrap();
             p.strategic_stock[resource.index()] -= SpaceProject::LASER_ALUMINUM;
-            p.lagrange_lasers = p.lagrange_lasers.saturating_add(1);
+            p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
             return;
         }
         SpaceProject::TerrestrialLaser => {
@@ -67,8 +67,8 @@ pub(crate) fn complete(
         .state()
         .players()
         .iter()
-        .any(|(_, p)| p.space_stage >= stage);
-    world.player_mut(owner).unwrap().space_stage = stage;
+        .any(|(_, p)| p.space.space_stage >= stage);
+    world.player_mut(owner).unwrap().space.space_stage = stage;
     ages::record_with_rules(rules, world, owner, Moment::SpaceMilestone { world_first });
 }
 
@@ -78,10 +78,10 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
-    if p.space_stage < 4 || p.expedition_distance >= SpaceProject::DISTANCE {
+    if p.space.space_stage < 4 || p.space.expedition_distance >= SpaceProject::DISTANCE {
         return 0;
     }
-    let mut speed = 1u16.saturating_add(p.lagrange_lasers);
+    let mut speed = 1u16.saturating_add(p.space.lagrange_lasers);
     for &id in &p.cities {
         let Some(c) = state.cities().get(id) else {
             continue;
@@ -115,14 +115,15 @@ pub(crate) fn advance(
     if speed == 0 {
         return;
     }
-    let p = world.player_mut(actor).unwrap();
-    p.expedition_distance = p
+    let mut p = world.player_mut(actor).unwrap();
+    p.space.expedition_distance = p
+        .space
         .expedition_distance
         .saturating_add(speed)
         .min(SpaceProject::DISTANCE);
     events.push(GameEvent::ExpeditionAdvanced {
         player: actor,
-        distance: p.expedition_distance,
+        distance: p.space.expedition_distance,
         speed,
     });
 }

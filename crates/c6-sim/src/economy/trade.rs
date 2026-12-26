@@ -24,17 +24,24 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
-    let mut cap = p.trade_capacity as usize + crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,
-        c6_rules::Channel::TradeCapacity,&crate::modifiers::EvalContext::for_player(actor)).max(0) as usize;
+    let mut cap = p.trade_capacity as usize
+        + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::TradeCapacity,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .max(0) as usize;
     for &cid in &p.cities {
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
         // Verified GS rule: max +1 capacity per city from Market OR Lighthouse (not both).
-        let has_trade_bldg = c.buildings.iter_ones().any(|bi| {
-            !c.pillaged_buildings.contains(bi)
-                && rules.buildings[bi].grants_trade_route
-        });
+        let has_trade_bldg = c
+            .buildings
+            .iter_ones()
+            .any(|bi| !c.pillaged_buildings.contains(bi) && rules.buildings[bi].grants_trade_route);
         if has_trade_bldg {
             cap += 1;
         }
@@ -49,7 +56,8 @@ pub fn route_yields(
     origin: CityId,
     destination: CityId,
 ) -> Yields {
-    let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination)) else {
+    let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination))
+    else {
         return Yields::ZERO;
     };
     let domestic = orig.owner == dest.owner;
@@ -70,21 +78,32 @@ pub fn route_yields(
     total + route_modifiers(rules, state, orig, dest, c6_rules::Channel::TradeSent)
 }
 
-fn route_modifiers(rules: &CompiledRules, state: &GameState, city: &c6_state::City,
-    partner: &c6_state::City, channel: c6_rules::Channel) -> Yields {
+fn route_modifiers(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &c6_state::City,
+    partner: &c6_state::City,
+    channel: c6_rules::Channel,
+) -> Yields {
     let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
     ctx.plot = Some(partner.plot);
     crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
 }
 
 /// Sum all active trade route yields arriving at `city_id` (as origin).
-pub fn city_trade_route_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
+pub fn city_trade_route_yields(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+) -> Yields {
     let mut total = Yields::ZERO;
     for (_, r) in state.trade_routes().iter() {
         if r.origin == city_id {
             total += route_yields(rules, state, r.origin, r.destination);
         } else if r.destination == city_id
-            && let (Some(dest), Some(orig)) = (state.cities().get(city_id), state.cities().get(r.origin)) {
+            && let (Some(dest), Some(orig)) =
+                (state.cities().get(city_id), state.cities().get(r.origin))
+        {
             total += route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived);
         }
     }
@@ -124,7 +143,10 @@ pub fn can_establish_route(
     if origin == destination {
         return Err("cannot trade with the same city");
     }
-    let dest = state.cities().get(destination).ok_or("unknown destination city")?;
+    let dest = state
+        .cities()
+        .get(destination)
+        .ok_or("unknown destination city")?;
     if state.is_at_war(actor, dest.owner) {
         return Err("cannot trade with war enemy");
     }
@@ -146,16 +168,24 @@ pub fn apply_establish_route(
 ) -> TradeRouteId {
     let dest_plot = world.state().cities().get(destination).unwrap().plot;
     // Build Ancient/era roads along the route path!
-    if let Some(path) = movement::route(rules, world.state(), runtime, trader, dest_plot, movement::NavView::Actual, usize::MAX) {
+    if let Some(path) = movement::route(
+        rules,
+        world.state(),
+        runtime,
+        trader,
+        dest_plot,
+        movement::NavView::Actual,
+        usize::MAX,
+    ) {
         let road = match world.state().players().get(actor).map(|p| p.era) {
             Some(c6_rules::Era::Ancient) | None => RouteTier::Ancient,
-            Some(c6_rules::Era::Classical | c6_rules::Era::Medieval | c6_rules::Era::Renaissance) => {
-                RouteTier::Classical
-            }
+            Some(
+                c6_rules::Era::Classical | c6_rules::Era::Medieval | c6_rules::Era::Renaissance,
+            ) => RouteTier::Classical,
             Some(c6_rules::Era::Industrial) => RouteTier::Industrial,
             _ => RouteTier::Modern,
         };
-        for plot in path.iter().map(|a|a.plot) {
+        for plot in path.iter().map(|a| a.plot) {
             if !world.state().board().terrain(plot).is_water()
                 && world.state().board().route(plot) < road
             {
@@ -202,11 +232,7 @@ pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId)
         .trade_routes()
         .iter()
         .filter(|(_, r)| {
-            let dest_owner = world
-                .state()
-                .cities()
-                .get(r.destination)
-                .map(|c| c.owner);
+            let dest_owner = world.state().cities().get(r.destination).map(|c| c.owner);
             (r.owner == a && dest_owner == Some(b)) || (r.owner == b && dest_owner == Some(a))
         })
         .map(|(id, _)| id)

@@ -23,7 +23,7 @@ pub struct Strike {
 pub fn maintenance(p: &Player) -> i32 {
     [Device::Nuclear, Device::Thermonuclear]
         .into_iter()
-        .map(|d| i32::from(p.weapons[d as usize]) * d.upkeep())
+        .map(|d| i32::from(p.arsenal.weapons[d as usize]) * d.upkeep())
         .sum()
 }
 
@@ -35,7 +35,7 @@ pub fn validate(
     strike: Strike,
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
-    if p.weapons[strike.device as usize] == 0 {
+    if p.arsenal.weapons[strike.device as usize] == 0 {
         return Err("no device available");
     }
     let b = state.board();

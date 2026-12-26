@@ -91,7 +91,7 @@ pub fn settle_great_people(
         .get(actor)
         .is_some_and(|p| p.religion.is_some());
 
-    if let Some(pm) = world.player_mut(actor) {
+    if let Some(mut pm) = world.player_mut(actor) {
         for class_idx in 0..GreatPersonClass::COUNT {
             if gains[class_idx] == 0 {
                 continue;
@@ -121,7 +121,7 @@ pub fn settle_great_people(
             &crate::modifiers::EvalContext::for_player(actor),
         );
         if bonus != 0 {
-            let p = world.player_mut(actor).unwrap();
+            let mut p = world.player_mut(actor).unwrap();
             p.diplomatic_favor = p.diplomatic_favor.saturating_add(bonus);
         }
         let kind = match class {
@@ -137,7 +137,7 @@ pub fn settle_great_people(
                 continue;
             }
             Merchant => {
-                let p = world.player_mut(actor).unwrap();
+                let mut p = world.player_mut(actor).unwrap();
                 p.gold += 20_000;
                 p.trade_capacity = p.trade_capacity.saturating_add(1);
                 continue;

@@ -2,20 +2,25 @@
 //! Governments, Policy Slot loadouts, Religion, Culture/Tourism, and Great People.
 
 pub mod ages;
-pub mod space;
 pub mod boosts;
 pub mod culture;
 pub mod great_people;
-pub mod works;
 pub mod parks;
 pub mod religion;
+pub mod space;
+pub mod works;
 
 use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
 use c6_state::{GameState, WorldMut};
 
 #[inline]
-pub fn can_research_tech(rules: &CompiledRules, state: &GameState, actor: PlayerId, tech: TechKind) -> bool {
+pub fn can_research_tech(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    tech: TechKind,
+) -> bool {
     let Some(p) = state.players().get(actor) else {
         return false;
     };
@@ -25,7 +30,12 @@ pub fn can_research_tech(rules: &CompiledRules, state: &GameState, actor: Player
 }
 
 #[inline]
-pub fn can_research_civic(rules: &CompiledRules, state: &GameState, actor: PlayerId, civic: CivicKind) -> bool {
+pub fn can_research_civic(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    civic: CivicKind,
+) -> bool {
     let Some(p) = state.players().get(actor) else {
         return false;
     };
@@ -36,7 +46,11 @@ pub fn can_research_civic(rules: &CompiledRules, state: &GameState, actor: Playe
 
 /// Era-scaled tech/civic cost in hundredths (-20% earlier era, +20% later era).
 #[inline]
-pub fn scaled_research_cost(base_cost: i32, item_era: c6_rules::Era, world_era: c6_rules::Era) -> i32 {
+pub fn scaled_research_cost(
+    base_cost: i32,
+    item_era: c6_rules::Era,
+    world_era: c6_rules::Era,
+) -> i32 {
     let mult = if item_era < world_era {
         80
     } else if item_era > world_era {
@@ -48,20 +62,31 @@ pub fn scaled_research_cost(base_cost: i32, item_era: c6_rules::Era, world_era: 
 }
 
 /// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.
-pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> bool {
+pub fn boost_tech(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    tech: TechKind,
+) -> bool {
     let world_era = world.state().world_era();
     let def = rules.tech(tech);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let extra = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
-        c6_rules::Channel::EurekaPercent, &crate::modifiers::EvalContext::for_player(actor));
+    let extra = crate::modifiers::sum_i32(
+        rules,
+        world.state(),
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::EurekaPercent,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
     let boost = (cost * (rules.boost_percent + extra)) / 100;
-    let Some(p) = world.player_mut(actor) else {
+    let Some(mut p) = world.player_mut(actor) else {
         return false;
     };
     if p.has_tech(tech) || p.tech_boosts.contains(tech.index()) {
         return false;
     }
     p.tech_boosts.insert(tech.index());
+    let mut new_era = false;
     let slot = &mut p.tech_progress[tech.index()];
     *slot = (*slot + boost).min(cost);
     if *slot >= cost {
@@ -71,29 +96,43 @@ pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         }
         if def.era > p.era {
             p.era = def.era;
-            ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+            new_era = true;
         }
-        world.mark_research_changed(actor);
+    }
+    drop(p);
+    if new_era {
+        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     true
 }
 
 /// Grant a 40% Inspiration boost to `civic` if not yet boosted or completed.
-pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) -> bool {
+pub fn boost_civic(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    civic: CivicKind,
+) -> bool {
     let world_era = world.state().world_era();
     let def = rules.civic(civic);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
-    let extra = crate::modifiers::sum_i32(rules, world.state(), c6_rules::TargetKind::Player,
-        c6_rules::Channel::InspirationPercent, &crate::modifiers::EvalContext::for_player(actor));
+    let extra = crate::modifiers::sum_i32(
+        rules,
+        world.state(),
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::InspirationPercent,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
     let boost = (cost * (rules.boost_percent + extra)) / 100;
-    let Some(p) = world.player_mut(actor) else {
+    let Some(mut p) = world.player_mut(actor) else {
         return false;
     };
     if p.has_civic(civic) || p.civic_boosts.contains(civic.index()) {
         return false;
     }
     p.civic_boosts.insert(civic.index());
+    let mut new_era = false;
     let slot = &mut p.civic_progress[civic.index()];
     *slot = (*slot + boost).min(cost);
     if *slot >= cost {
@@ -107,9 +146,15 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
         p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
         if def.era > p.era {
             p.era = def.era;
-            ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+            new_era = true;
         }
-        world.mark_research_changed(actor);
+    }
+    let completed = p.civics.contains(civic.index());
+    drop(p);
+    if new_era {
+        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+    }
+    if completed {
         expire_policies(rules, world, actor);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
@@ -129,36 +174,36 @@ pub fn credit_science(
     let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_tech;
     let Some(tech) = current else {
-        if let Some(p) = world.player_mut(actor) {
+        if let Some(mut p) = world.player_mut(actor) {
             p.science_overflow = p.science_overflow.saturating_add(science_hundredths);
         }
         return None;
     };
     let def = rules.tech(tech);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let mut new_era = false;
     let mut completed = false;
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         let gain = science_hundredths + std::mem::take(&mut p.science_overflow);
         let prog = &mut p.tech_progress[tech.index()];
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
-            p.science_overflow = *prog - cost;
+            let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
+            p.science_overflow = overflow;
             p.techs.insert(tech.index());
             p.current_tech = None;
             if def.era > p.era {
                 p.era = def.era;
-                ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+                new_era = true;
             }
             completed = true;
         }
     }
-    if completed {
-        world.mark_research_changed(actor);
-        Some(tech)
-    } else {
-        None
+    if new_era {
+        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
     }
+    if completed { Some(tech) } else { None }
 }
 
 /// Credit turn culture to `actor`'s active civic. Returns `Some(completed_civic)`.
@@ -171,27 +216,29 @@ pub fn credit_culture(
     if culture_hundredths <= 0 {
         return None;
     }
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         p.lifetime_culture = p.lifetime_culture.saturating_add(culture_hundredths as i64);
     }
     let world_era = world.state().world_era();
     let current = world.state().players().get(actor)?.current_civic;
     let Some(civic) = current else {
-        if let Some(p) = world.player_mut(actor) {
+        if let Some(mut p) = world.player_mut(actor) {
             p.culture_overflow = p.culture_overflow.saturating_add(culture_hundredths);
         }
         return None;
     };
     let def = rules.civic(civic);
     let cost = scaled_research_cost(def.cost, def.era, world_era);
+    let mut new_era = false;
     let mut completed = false;
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         let gain = culture_hundredths + std::mem::take(&mut p.culture_overflow);
         let prog = &mut p.civic_progress[civic.index()];
         *prog = prog.saturating_add(gain);
         if *prog >= cost {
-            p.culture_overflow = *prog - cost;
+            let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
+            p.culture_overflow = overflow;
             p.civics.insert(civic.index());
             p.current_civic = None;
             p.policy_unlocked_this_turn = true;
@@ -200,13 +247,15 @@ pub fn credit_culture(
             p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
             if def.era > p.era {
                 p.era = def.era;
-                ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+                new_era = true;
             }
             completed = true;
         }
     }
+    if new_era {
+        ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
+    }
     if completed {
-        world.mark_research_changed(actor);
         expire_policies(rules, world, actor);
         Some(civic)
     } else {
@@ -215,23 +264,35 @@ pub fn credit_culture(
 }
 
 /// Unit, class and prerequisite validation for both the view and execution.
-pub fn can_promote(rules: &CompiledRules, unit: &c6_state::Unit, promotion: c6_core::PromotionKind) -> bool {
-    let Some(def) = rules.promotions.get(promotion.index()) else { return false };
-    !unit.movement.is_zero() && unit.can_promote() && !unit.has_promotion(promotion)
+pub fn can_promote(
+    rules: &CompiledRules,
+    unit: &c6_state::Unit,
+    promotion: c6_core::PromotionKind,
+) -> bool {
+    let Some(def) = rules.promotions.get(promotion.index()) else {
+        return false;
+    };
+    !unit.movement.is_zero()
+        && unit.can_promote()
+        && !unit.has_promotion(promotion)
         && rules.unit(unit.kind).promotion_class == def.unit_class
         && def.unit_class != c6_rules::UnitClass::GiantDeathRobot
         && (def.parents.is_empty() || def.parents.iter().any(|&k| unit.has_promotion(k)))
 }
 
 /// Slot-independent availability, shared by the view and command validation.
-pub fn policy_available(p: &c6_state::Player, era: c6_rules::Era, def: &c6_rules::PolicyDef) -> bool {
+pub fn policy_available(
+    p: &c6_state::Player,
+    era: c6_rules::Era,
+    def: &c6_rules::PolicyDef,
+) -> bool {
     use c6_rules::PolicyRestriction::*;
     def.prereq_civic.is_none_or(|c| p.has_civic(c))
         && def.obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && match def.restriction {
             None => true,
-            DarkAge(min, max) => p.age == c6_rules::Age::Dark && (min..=max).contains(&era),
+            DarkAge(min, max) => p.ages.age == c6_rules::Age::Dark && (min..=max).contains(&era),
             Government(gov) => p.government == gov,
             Legacy(gov) => p.government != gov && p.government_legacies.contains(gov.index()),
         }
@@ -239,14 +300,15 @@ pub fn policy_available(p: &c6_state::Player, era: c6_rules::Era, def: &c6_rules
 
 pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let era = world.state().world_era();
-    let Some(p) = world.player_mut(actor) else { return };
+    let Some(mut p) = world.player_mut(actor) else {
+        return;
+    };
     let mut cards = std::mem::take(&mut p.active_policies);
     let before = cards.len();
-    cards.retain(|k| policy_available(p, era, rules.policy(*k)));
+    cards.retain(|k| policy_available(&p, era, rules.policy(*k)));
     p.active_policies = cards;
     if p.active_policies.len() != before {
         p.policy_unlocked_this_turn = true;
-        world.mark_policies_changed(actor);
     }
 }
 
@@ -259,12 +321,28 @@ pub fn validate_policies(
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
     let gov = rules.government(p.government);
-    let bonus = |channel| crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,channel,
-        &crate::modifiers::EvalContext::for_player(actor)).clamp(0,255) as u8;
-    let military_slots = gov.military_slots.saturating_add(bonus(c6_rules::Channel::MilitarySlots));
-    let wildcard_slots = gov.wildcard_slots.saturating_add(bonus(c6_rules::Channel::WildcardSlots));
-    let economic_slots = gov.economic_slots.saturating_add(bonus(c6_rules::Channel::EconomicSlots));
-    let diplomatic_slots = gov.diplomatic_slots.saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
+    let bonus = |channel| {
+        crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            channel,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .clamp(0, 255) as u8
+    };
+    let military_slots = gov
+        .military_slots
+        .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
+    let wildcard_slots = gov
+        .wildcard_slots
+        .saturating_add(bonus(c6_rules::Channel::WildcardSlots));
+    let economic_slots = gov
+        .economic_slots
+        .saturating_add(bonus(c6_rules::Channel::EconomicSlots));
+    let diplomatic_slots = gov
+        .diplomatic_slots
+        .saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
     let mut mil = 0u8;
     let mut eco = 0u8;
     let mut dip = 0u8;
@@ -325,7 +403,10 @@ pub fn can_adopt_government(
     gov: GovernmentKind,
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
-    let def = rules.governments.get(gov.index()).ok_or("unknown government")?;
+    let def = rules
+        .governments
+        .get(gov.index())
+        .ok_or("unknown government")?;
     if let Some(c) = def.prereq_civic
         && !p.has_civic(c)
     {

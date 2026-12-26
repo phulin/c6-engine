@@ -2,6 +2,8 @@
 //! Exposes `StockIds` with exact typed indices for fast lookups in tests,
 //! map generation, and policies without ever comparing strings.
 
+mod global;
+mod tiles;
 use crate::defs::*;
 use crate::modifier::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
 use c6_core::{
@@ -195,90 +197,38 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
         name: "Gathering Storm Core".into(),
         boost_percent: 40,
         natural_wonders: [
-            ("Mount Kilimanjaro", true, Yields::whole(2,0,0,0,0,0)),
-            ("Matterhorn", false, Yields::whole(0,0,0,0,1,0)),
-            ("Mount Vesuvius", true, Yields::whole(0,1,0,0,0,0)),
-            ("Mount Everest", false, Yields::whole(0,0,0,0,0,1)),
-            ("Tsingy de Bemaraha", false, Yields::whole(0,0,0,1,1,0)),
-        ].into_iter().map(|(name,volcano,adjacent)|NaturalWonderDef { name:name.into(),volcano,adjacent }).collect(),
+            ("Mount Kilimanjaro", true, Yields::whole(2, 0, 0, 0, 0, 0)),
+            ("Matterhorn", false, Yields::whole(0, 0, 0, 0, 1, 0)),
+            ("Mount Vesuvius", true, Yields::whole(0, 1, 0, 0, 0, 0)),
+            ("Mount Everest", false, Yields::whole(0, 0, 0, 0, 0, 1)),
+            ("Tsingy de Bemaraha", false, Yields::whole(0, 0, 0, 1, 1, 0)),
+        ]
+        .into_iter()
+        .map(|(name, volcano, adjacent)| NaturalWonderDef {
+            name: name.into(),
+            volcano,
+            adjacent,
+        })
+        .collect(),
         ..Ruleset::default()
     };
 
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City, channel: Channel::Amenities,
-        predicate: Predicate::Always, op: ModifierOp::BankruptcyAmenities,
-    });
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City, channel: Channel::YieldFlat, predicate: Predicate::Always,
-        op: ModifierOp::GreatWorks,
-    });
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::City, channel: Channel::Amenities, predicate: Predicate::Always,
-        op: ModifierOp::ParkAmenities,
-    });
-    for (support, sign) in [(true,1), (false,-1)] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Combat, channel: Channel::CombatStrength,
-            predicate: Predicate::MilitaryAdvisory(support), op: ModifierOp::Add(5 * sign),
-        });
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Player, channel: Channel::GreatPersonPointsPercent,
-            predicate: Predicate::Patronage(support), op: ModifierOp::AddPercent(100 * sign),
-        });
-    }
-    for (alliance, outgoing, incoming) in [
-        (Alliance::Economic, Yields::whole(0,0,6,0,0,0), Yields::whole(0,0,3,0,0,0)),
-        (Alliance::Research, Yields::whole(0,0,0,2,0,0), Yields::whole(0,0,0,1,0,0)),
-        (Alliance::Cultural, Yields::whole(0,0,0,0,2,0), Yields::whole(0,0,0,0,1,0)),
-        (Alliance::Religious, Yields::whole(0,0,0,0,0,2), Yields::whole(0,0,0,0,0,1)),
-    ] {
-        for (channel, y) in [(Channel::TradeSent, outgoing), (Channel::TradeReceived, incoming)] {
-            r.global_modifiers.push(ModifierDef {
-                target: TargetKind::City, channel, predicate: Predicate::Alliance(alliance),
-                op: ModifierOp::AddYields(y),
-            });
-        }
-    }
-    r.global_modifiers.push(ModifierDef {
-        target: TargetKind::Combat, channel: Channel::CombatStrength,
-        predicate: Predicate::CommonMilitaryEnemy, op: ModifierOp::Add(5),
-    });
-    for (age, percent) in [(Age::Dark, -50), (Age::Golden, 50), (Age::Heroic, 50)] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Player, channel: Channel::CitizenPressurePercent,
-            predicate: Predicate::Age(age), op: ModifierOp::AddPercent(percent),
-        });
-    }
-    for (dedication, channel) in [(Dedication::FreeInquiry, Channel::EurekaPercent),
-        (Dedication::PenBrushAndVoice, Channel::InspirationPercent)] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Player, channel,
-            predicate: Predicate::GoldenDedication(dedication), op: ModifierOp::AddPercent(10),
-        });
-    }
-    for (dedication, unit) in [(Dedication::Monumentality, Predicate::Builder),
-        (Dedication::ExodusOfTheEvangelists, Predicate::SpreadsReligion)] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Unit, channel: Channel::MovementAllowance,
-            predicate: Predicate::All(vec![Predicate::GoldenDedication(dedication), unit]),
-            op: ModifierOp::Add(2),
-        });
-    }
-    // GS LoyaltyLevels. The highest band (76..=100) has no penalty.
-    for (min, max, yield_pct, growth_pct) in [(0, 25, -100, -100), (26, 50, -50, -75), (51, 75, -25, -25)] {
-        for (channel, percent) in [(Channel::YieldPercent, yield_pct), (Channel::GrowthPercent, growth_pct)] {
-            r.global_modifiers.push(ModifierDef {
-                target: TargetKind::City,
-                channel,
-                predicate: Predicate::CityLoyalty { min, max },
-                op: ModifierOp::AddPercent(percent),
-            });
-        }
-    }
-
+    global::install(&mut r);
     crate::research::install(&mut r);
-    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).expect("stock tech").kind;
-    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).expect("stock civic").kind;
+    let tech = |key: &str| {
+        r.techs
+            .iter()
+            .find(|t| t.key == key)
+            .expect("stock tech")
+            .kind
+    };
+    let civic = |key: &str| {
+        r.civics
+            .iter()
+            .find(|c| c.key == key)
+            .expect("stock civic")
+            .kind
+    };
     let pottery = tech("pottery");
     let animal_husbandry = tech("animal_husbandry");
     let mining = tech("mining");
@@ -304,7 +254,6 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let rocketry = tech("rocketry");
     let fission = tech("nuclear_fission");
     let fusion = tech("nuclear_fusion");
-    let celestial_navigation = tech("celestial_navigation");
     let c_code_of_laws = civic("code_of_laws");
     let c_craftsmanship = civic("craftsmanship");
     let c_foreign_trade = civic("foreign_trade");
@@ -317,175 +266,213 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let c_political_philosophy = civic("political_philosophy");
     let c_drama_and_poetry = civic("drama_and_poetry");
 
-    // --- Improvements ---
-    let land = terrain_mask(&[
-        Terrain::Grassland,
-        Terrain::Plains,
-        Terrain::Desert,
-        Terrain::Tundra,
-        Terrain::Snow,
-    ]);
-    let fertile = terrain_mask(&[Terrain::Grassland, Terrain::Plains, Terrain::Desert]);
-    let water = terrain_mask(&[Terrain::Coast, Terrain::Ocean]);
-
-    let mut add_imp = |key: &str,
-                       name: &str,
-                       tech: Option<TechKind>,
-                       yields: Yields,
-                       housing_hundredths: i32,
-                       defense: i32,
-                       plunder: PlunderKind,
-                       hills: bool,
-                       water_only: bool,
-                       allowed: u8|
-     -> ImprovementKind {
-        let kind = ImprovementKind::new(r.improvements.len() as u16);
-        r.improvements.push(ImprovementDef {
-            engineer_only: matches!(key,"missile_silo"|"mountain_tunnel"),
-            tile_zoc: key == "fort",
-            adjacent_zoc: key == "fort",
-            tunnel: key == "mountain_tunnel",
-            silo: key == "missile_silo",
-            mine: key == "mine",
-            requires_resource: key == "oil_well",
-            kind,
-            key: key.into(),
-            name: name.into(),
-            prereq_tech: tech,
-            prereq_civic: None,
-            yields,
-            housing_hundredths,
-            defense_bonus: defense,
-            plunder,
-            requires_hills: hills,
-            water_only,
-            allowed_terrains: allowed,
-            modifiers: Vec::new(),
-        });
-        kind
-    };
-
-    let farm = add_imp("farm", "Farm", None, Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, PlunderKind::Heal, false, false, fertile);
-    let mine = add_imp("mine", "Mine", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, true, false, land);
-    let quarry = add_imp("quarry", "Quarry", Some(mining), Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, PlunderKind::Faith, false, false, land);
-    let pasture = add_imp("pasture", "Pasture", Some(animal_husbandry), Yields::whole(0, 1, 0, 0, 0, 0), 50, 0, PlunderKind::Faith, false, false, land);
-    let camp = add_imp("camp", "Camp", Some(animal_husbandry), Yields::whole(0, 0, 1, 0, 0, 0), 50, 0, PlunderKind::Gold, false, false, land);
-    let plantation = add_imp("plantation", "Plantation", Some(irrigation), Yields::whole(0, 0, 2, 0, 0, 0), 50, 0, PlunderKind::Faith, false, false, land);
-    let fishing_boats = add_imp("fishing_boats", "Fishing Boats", Some(sailing), Yields::whole(1, 0, 0, 0, 0, 0), 50, 0, PlunderKind::Heal, false, true, water);
-    let lumber_mill = add_imp("lumber_mill", "Lumber Mill", Some(construction), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
-    let fort = add_imp("fort", "Fort", Some(engineering), Yields::ZERO, 0, 4, PlunderKind::None, false, false, land);
-
-    let oil_well = add_imp("oil_well", "Oil Well", Some(tech("refining")), Yields::whole(0, 2, 0, 0, 0, 0), 0, 0, PlunderKind::Gold, false, false, land);
-    let mountain_tunnel = add_imp("mountain_tunnel", "Mountain Tunnel", Some(tech("chemistry")), Yields::ZERO, 0, 0, PlunderKind::None, false, false, 0);
-    let missile_silo = add_imp("missile_silo", "Missile Silo", Some(rocketry), Yields::ZERO, 0, 0, PlunderKind::Gold, false, false, land);
-
-    let harvest = |tech, food, production, gold| HarvestDef {
-        tech, yields: Yields::whole(food, production, gold, 0, 0, 0),
-    };
-    r.feature_removal = vec![
-        (Feature::Woods, harvest(mining, 0, 20, 0)),
-        (Feature::Rainforest, harvest(bronze_working, 10, 10, 0)),
-        (Feature::Marsh, harvest(irrigation, 20, 0, 0)),
-    ];
-
-    // --- Resources ---
-    let mut add_res = |key: &str,
-                       name: &str,
-                       class: ResourceClass,
-                       reveal: Option<TechKind>,
-                       imp: ImprovementKind,
-                       yields: Yields|
-     -> ResourceKind {
-        let kind = ResourceKind::new(r.resources.len() as u16);
-        r.resources.push(ResourceDef {
-            extraction: match key {
-                "oil" => 3,
-                "uranium" => 1,
-                _ if class == ResourceClass::Strategic => 2,
-                _ => 0,
-            },
-            harvest: match key {
-                "wheat" | "rice" => Some(harvest(pottery, 20, 0, 0)),
-                "cattle" | "sheep" => Some(harvest(animal_husbandry, 20, 0, 0)),
-                "deer" => Some(harvest(animal_husbandry, 0, 20, 0)),
-                "stone" => Some(harvest(masonry, 0, 20, 0)),
-                "fish" => Some(harvest(celestial_navigation, 20, 0, 0)),
-                "crabs" => Some(harvest(celestial_navigation, 0, 0, 40)),
-                "copper" => Some(harvest(mining, 0, 0, 40)),
-                "bananas" => Some(harvest(irrigation, 20, 0, 0)),
-                _ => None,
-            },
-            kind,
-            key: key.into(),
-            name: name.into(),
-            class,
-            reveal_tech: reveal,
-            improvement: imp,
-            yields,
-        });
-        kind
-    };
-
-    let wheat = add_res("wheat", "Wheat", ResourceClass::Bonus, None, farm, Yields::whole(1, 0, 0, 0, 0, 0));
-    let cattle = add_res("cattle", "Cattle", ResourceClass::Bonus, None, pasture, Yields::whole(1, 0, 0, 0, 0, 0));
-    let stone = add_res("stone", "Stone", ResourceClass::Bonus, None, quarry, Yields::whole(0, 1, 0, 0, 0, 0));
-    let iron = add_res("iron", "Iron", ResourceClass::Strategic, Some(bronze_working), mine, Yields::whole(0, 0, 0, 1, 0, 0));
-    let horses = add_res("horses", "Horses", ResourceClass::Strategic, Some(animal_husbandry), pasture, Yields::whole(1, 1, 0, 0, 0, 0));
-    let niter = add_res("niter", "Niter", ResourceClass::Strategic, Some(tech("military_engineering")), mine, Yields::whole(1, 1, 0, 0, 0, 0));
-    let wine = add_res("wine", "Wine", ResourceClass::Luxury, None, plantation, Yields::whole(1, 0, 1, 0, 0, 0));
-    let silk = add_res("silk", "Silk", ResourceClass::Luxury, None, plantation, Yields::whole(0, 0, 0, 0, 1, 0));
-    let diamonds = add_res("diamonds", "Diamonds", ResourceClass::Luxury, None, mine, Yields::whole(0, 0, 3, 0, 0, 0));
-    let fish = add_res("fish", "Fish", ResourceClass::Bonus, None, fishing_boats, Yields::whole(1, 0, 0, 0, 0, 0));
-
-    let coal = add_res("coal", "Coal", ResourceClass::Strategic, Some(tech("industrialization")), mine, Yields::whole(0, 2, 0, 0, 0, 0));
-    let oil = add_res("oil", "Oil", ResourceClass::Strategic, Some(tech("refining")), oil_well, Yields::whole(0, 3, 0, 0, 0, 0));
-    let uranium = add_res("uranium", "Uranium", ResourceClass::Strategic, Some(tech("combined_arms")), mine, Yields::whole(0, 2, 0, 0, 0, 0));
-    let aluminum = add_res("aluminum", "Aluminum", ResourceClass::Strategic, Some(tech("radio")), mine, Yields::whole(0, 0, 0, 1, 0, 0));
-
+    let tiles::TileIds {
+        farm,
+        mine,
+        quarry,
+        pasture,
+        camp,
+        plantation,
+        fishing_boats,
+        lumber_mill,
+        fort,
+        oil_well,
+        mountain_tunnel,
+        missile_silo,
+        wheat,
+        cattle,
+        stone,
+        iron,
+        horses,
+        niter,
+        wine,
+        silk,
+        diamonds,
+        fish,
+        coal,
+        oil,
+        uranium,
+        aluminum,
+    } = tiles::install(&mut r);
     crate::structures::install(&mut r);
-    let city_center = r.districts.iter().find(|d| d.key == "city_center").unwrap().kind;
+    let city_center = r
+        .districts
+        .iter()
+        .find(|d| d.key == "city_center")
+        .unwrap()
+        .kind;
     let campus = r.districts.iter().find(|d| d.key == "campus").unwrap().kind;
-    let holy_site = r.districts.iter().find(|d| d.key == "holy_site").unwrap().kind;
-    let commercial_hub = r.districts.iter().find(|d| d.key == "commercial_hub").unwrap().kind;
+    let holy_site = r
+        .districts
+        .iter()
+        .find(|d| d.key == "holy_site")
+        .unwrap()
+        .kind;
+    let commercial_hub = r
+        .districts
+        .iter()
+        .find(|d| d.key == "commercial_hub")
+        .unwrap()
+        .kind;
     let harbor = r.districts.iter().find(|d| d.key == "harbor").unwrap().kind;
-    let encampment = r.districts.iter().find(|d| d.key == "encampment").unwrap().kind;
-    let theater_square = r.districts.iter().find(|d| d.key == "theater_square").unwrap().kind;
-    let industrial_zone = r.districts.iter().find(|d| d.key == "industrial_zone").unwrap().kind;
-    let entertainment_complex = r.districts.iter().find(|d| d.key == "entertainment_complex").unwrap().kind;
-    let spaceport = r.districts.iter().find(|d| d.key == "spaceport").unwrap().kind;
+    let encampment = r
+        .districts
+        .iter()
+        .find(|d| d.key == "encampment")
+        .unwrap()
+        .kind;
+    let theater_square = r
+        .districts
+        .iter()
+        .find(|d| d.key == "theater_square")
+        .unwrap()
+        .kind;
+    let industrial_zone = r
+        .districts
+        .iter()
+        .find(|d| d.key == "industrial_zone")
+        .unwrap()
+        .kind;
+    let entertainment_complex = r
+        .districts
+        .iter()
+        .find(|d| d.key == "entertainment_complex")
+        .unwrap()
+        .kind;
+    let spaceport = r
+        .districts
+        .iter()
+        .find(|d| d.key == "spaceport")
+        .unwrap()
+        .kind;
     let palace = r.buildings.iter().find(|d| d.key == "palace").unwrap().kind;
-    let monument = r.buildings.iter().find(|d| d.key == "monument").unwrap().kind;
-    let granary = r.buildings.iter().find(|d| d.key == "granary").unwrap().kind;
-    let water_mill = r.buildings.iter().find(|d| d.key == "water_mill").unwrap().kind;
-    let ancient_walls = r.buildings.iter().find(|d| d.key == "ancient_walls").unwrap().kind;
-    let medieval_walls = r.buildings.iter().find(|d| d.key == "medieval_walls").unwrap().kind;
-    let library = r.buildings.iter().find(|d| d.key == "library").unwrap().kind;
-    let university = r.buildings.iter().find(|d| d.key == "university").unwrap().kind;
+    let monument = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "monument")
+        .unwrap()
+        .kind;
+    let granary = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "granary")
+        .unwrap()
+        .kind;
+    let water_mill = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "water_mill")
+        .unwrap()
+        .kind;
+    let ancient_walls = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "ancient_walls")
+        .unwrap()
+        .kind;
+    let medieval_walls = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "medieval_walls")
+        .unwrap()
+        .kind;
+    let library = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "library")
+        .unwrap()
+        .kind;
+    let university = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "university")
+        .unwrap()
+        .kind;
     let shrine = r.buildings.iter().find(|d| d.key == "shrine").unwrap().kind;
     let temple = r.buildings.iter().find(|d| d.key == "temple").unwrap().kind;
     let market = r.buildings.iter().find(|d| d.key == "market").unwrap().kind;
-    let lighthouse = r.buildings.iter().find(|d| d.key == "lighthouse").unwrap().kind;
-    let barracks = r.buildings.iter().find(|d| d.key == "barracks").unwrap().kind;
-    let amphitheater = r.buildings.iter().find(|d| d.key == "amphitheater").unwrap().kind;
-    let workshop = r.buildings.iter().find(|d| d.key == "workshop").unwrap().kind;
+    let lighthouse = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "lighthouse")
+        .unwrap()
+        .kind;
+    let barracks = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "barracks")
+        .unwrap()
+        .kind;
+    let amphitheater = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "amphitheater")
+        .unwrap()
+        .kind;
+    let workshop = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "workshop")
+        .unwrap()
+        .kind;
     let arena = r.buildings.iter().find(|d| d.key == "arena").unwrap().kind;
-    let factory = r.buildings.iter().find(|d| d.key == "factory").unwrap().kind;
-    let coal_plant = r.buildings.iter().find(|d| d.key == "coal_power_plant").unwrap().kind;
-    let oil_plant = r.buildings.iter().find(|d| d.key == "oil_power_plant").unwrap().kind;
-    let nuclear_plant = r.buildings.iter().find(|d| d.key == "nuclear_power_plant").unwrap().kind;
-    let research_lab = r.buildings.iter().find(|d| d.key == "research_lab").unwrap().kind;
-    for (kind, fuel, output_per_fuel) in [(coal_plant, coal, 4), (oil_plant, oil, 4), (nuclear_plant, uranium, 16)] {
-        r.buildings[kind.index()].plant = Some(PowerPlant {fuel, output_per_fuel, range: 6});
+    let factory = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "factory")
+        .unwrap()
+        .kind;
+    let coal_plant = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "coal_power_plant")
+        .unwrap()
+        .kind;
+    let oil_plant = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "oil_power_plant")
+        .unwrap()
+        .kind;
+    let nuclear_plant = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "nuclear_power_plant")
+        .unwrap()
+        .kind;
+    let research_lab = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "research_lab")
+        .unwrap()
+        .kind;
+    for (kind, fuel, output_per_fuel) in [
+        (coal_plant, coal, 4),
+        (oil_plant, oil, 4),
+        (nuclear_plant, uranium, 16),
+    ] {
+        r.buildings[kind.index()].plant = Some(PowerPlant {
+            fuel,
+            output_per_fuel,
+            range: 6,
+        });
     }
-    for (rank, bonus) in [(MilitaryFormation::Corps, 10), (MilitaryFormation::Army, 17)] {
+    for (rank, bonus) in [
+        (MilitaryFormation::Corps, 10),
+        (MilitaryFormation::Army, 17),
+    ] {
         r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Combat, channel: Channel::CombatStrength,
-            predicate: Predicate::Formation(rank), op: ModifierOp::Add(bonus),
+            target: TargetKind::Combat,
+            channel: Channel::CombatStrength,
+            predicate: Predicate::Formation(rank),
+            op: ModifierOp::Add(bonus),
         });
     }
     r.global_modifiers.push(ModifierDef {
-        target: TargetKind::Combat, channel: Channel::CombatStrength,
-        predicate: Predicate::ResourceShortage, op: ModifierOp::Add(-5),
+        target: TargetKind::Combat,
+        channel: Channel::CombatStrength,
+        predicate: Predicate::ResourceShortage,
+        op: ModifierOp::Add(-5),
     });
     r.buildings[monument.index()].modifiers.push(ModifierDef {
         target: TargetKind::City,
@@ -495,7 +482,13 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     });
 
     crate::units::install(&mut r);
-    let unit = |key: &str| r.units.iter().find(|u| u.key == key).expect("stock unit").kind;
+    let unit = |key: &str| {
+        r.units
+            .iter()
+            .find(|u| u.key == key)
+            .expect("stock unit")
+            .kind
+    };
     let settler = unit("settler");
     let builder = unit("builder");
     let scout = unit("scout");
@@ -549,11 +542,18 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let conscription = policy("conscription");
     let oligarchic_legacy = policy("oligarchic_legacy");
 
-    let stonehenge = r.wonders.iter().find(|d| d.key == "stonehenge").unwrap().kind;
+    let stonehenge = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "stonehenge")
+        .unwrap()
+        .kind;
     let pyramids = r.wonders.iter().find(|d| d.key == "pyramids").unwrap().kind;
     let oracle = r.wonders.iter().find(|d| d.key == "oracle").unwrap().kind;
     r.wonders[pyramids.index()].modifiers.push(ModifierDef {
-        target: TargetKind::Player, channel: Channel::BuilderCharges, predicate: Predicate::Always,
+        target: TargetKind::Player,
+        channel: Channel::BuilderCharges,
+        predicate: Predicate::Always,
         op: ModifierOp::Add(1),
     });
 
@@ -565,23 +565,69 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
     let garrison = promotion("garrison");
 
     // Keep the original project IDs stable for queued orders in saved matches.
-    let project_tech = |key:&str| r.techs.iter().find(|t|t.key==key).unwrap().kind;
+    let project_tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
     let mut add_proj = |key: &str, name: &str, cost: i32, tech: &str, mission: SpaceProject| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
-            kind, key:key.into(), name:name.into(), district:spaceport, cost,
-            prereq_tech:Some(project_tech(tech)), space:Some(mission), weapon:None,
+            kind,
+            key: key.into(),
+            name: name.into(),
+            district: spaceport,
+            cost,
+            prereq_tech: Some(project_tech(tech)),
+            space: Some(mission),
+            weapon: None,
         });
         kind
     };
-    let earth_satellite = add_proj("earth_satellite", "Launch Earth Satellite", 900, "rocketry", SpaceProject::EarthSatellite);
-    let moon_landing = add_proj("moon_landing", "Launch Moon Landing", 1500, "satellites", SpaceProject::MoonLanding);
-    let mars_colony = add_proj("mars_colony", "Launch Mars Colony", 1800, "nanotechnology", SpaceProject::MarsColony);
-    let exoplanet = add_proj("exoplanet", "Launch Exoplanet Expedition", 2100, "smart_materials", SpaceProject::Expedition);
+    let earth_satellite = add_proj(
+        "earth_satellite",
+        "Launch Earth Satellite",
+        900,
+        "rocketry",
+        SpaceProject::EarthSatellite,
+    );
+    let moon_landing = add_proj(
+        "moon_landing",
+        "Launch Moon Landing",
+        1500,
+        "satellites",
+        SpaceProject::MoonLanding,
+    );
+    let mars_colony = add_proj(
+        "mars_colony",
+        "Launch Mars Colony",
+        1800,
+        "nanotechnology",
+        SpaceProject::MarsColony,
+    );
+    let exoplanet = add_proj(
+        "exoplanet",
+        "Launch Exoplanet Expedition",
+        2100,
+        "smart_materials",
+        SpaceProject::Expedition,
+    );
 
     for (device, tech_key, unlock, name, build, title, cost) in [
-        (Device::Nuclear, fission, "manhattan_project", "Manhattan Project", "build_nuclear_device", "Build Nuclear Device", 800),
-        (Device::Thermonuclear, fusion, "operation_ivy", "Operation Ivy", "build_thermonuclear_device", "Build Thermonuclear Device", 1000),
+        (
+            Device::Nuclear,
+            fission,
+            "manhattan_project",
+            "Manhattan Project",
+            "build_nuclear_device",
+            "Build Nuclear Device",
+            800,
+        ),
+        (
+            Device::Thermonuclear,
+            fusion,
+            "operation_ivy",
+            "Operation Ivy",
+            "build_thermonuclear_device",
+            "Build Thermonuclear Device",
+            1000,
+        ),
     ] {
         let prereq_tech = Some(tech_key);
         for (key, name, cost, weapon) in [
@@ -589,22 +635,41 @@ pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
             (build, title, cost, WeaponProject::Produce(device, uranium)),
         ] {
             r.projects.push(ProjectDef {
-                kind: ProjectKind::new(r.projects.len() as u16), key:key.into(), name:name.into(),
-                district:city_center, cost, prereq_tech, weapon:Some(weapon),
-                space:None,
+                kind: ProjectKind::new(r.projects.len() as u16),
+                key: key.into(),
+                name: name.into(),
+                district: city_center,
+                cost,
+                prereq_tech,
+                weapon: Some(weapon),
+                space: None,
             });
         }
     }
-    let mut station = |key:&str, name:&str, space| {
+    let mut station = |key: &str, name: &str, space| {
         let kind = ProjectKind::new(r.projects.len() as u16);
         r.projects.push(ProjectDef {
-            kind, key:key.into(), name:name.into(), district:spaceport, cost:600,
-            prereq_tech:Some(project_tech("offworld_mission")), space:Some(space), weapon:None,
+            kind,
+            key: key.into(),
+            name: name.into(),
+            district: spaceport,
+            cost: 600,
+            prereq_tech: Some(project_tech("offworld_mission")),
+            space: Some(space),
+            weapon: None,
         });
         kind
     };
-    let lagrange_laser = station("lagrange_laser", "Lagrange Laser Station", SpaceProject::LagrangeLaser(aluminum));
-    let terrestrial_laser = station("terrestrial_laser", "Terrestrial Laser Station", SpaceProject::TerrestrialLaser);
+    let lagrange_laser = station(
+        "lagrange_laser",
+        "Lagrange Laser Station",
+        SpaceProject::LagrangeLaser(aluminum),
+    );
+    let terrestrial_laser = station(
+        "terrestrial_laser",
+        "Terrestrial Laser Station",
+        SpaceProject::TerrestrialLaser,
+    );
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
     let belief_religious_settlements = belief("religious_settlements");
@@ -797,7 +862,17 @@ mod tests {
         let (rules, ids) = stock_rules();
         assert_eq!(rules.unit(ids.warrior).melee, 20);
         assert_eq!(rules.unit(ids.warrior).upgrade_to, Some(ids.swordsman));
-        assert!(!rules.modifiers.slice(TargetKind::Combat, Channel::CombatStrength).is_empty());
-        assert!(!rules.modifiers.slice(TargetKind::City, Channel::YieldFlat).is_empty());
+        assert!(
+            !rules
+                .modifiers
+                .slice(TargetKind::Combat, Channel::CombatStrength)
+                .is_empty()
+        );
+        assert!(
+            !rules
+                .modifiers
+                .slice(TargetKind::City, Channel::YieldFlat)
+                .is_empty()
+        );
     }
 }

@@ -302,7 +302,7 @@ pub fn collect_strategic_resources(
             }
         }
     }
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         for (i, &g) in gains.iter().enumerate() {
             if g > 0 {
                 p.strategic_stock[i] = (p.strategic_stock[i] + g).min(50);

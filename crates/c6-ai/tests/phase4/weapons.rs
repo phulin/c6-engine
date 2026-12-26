@@ -20,9 +20,10 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let home = found(w, A, 3);
             let city = found(w, B, 10);
             w.set_war(A, B, true);
-            let p = w.player_mut(A).unwrap();
+            let mut p = w.player_mut(A).unwrap();
             p.techs.insert(ids.rocketry.index());
             p.techs.insert(unlock.prereq_tech.unwrap().index());
+            drop(p);
             let rt = SimRuntime::rebuild(w.state());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
@@ -63,7 +64,7 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         sim.execute(A, order.clone()).unwrap();
         assert!(sim.execute(A, order).is_err());
         let state = sim.state();
-        assert_eq!(state.players().get(A).unwrap().weapons, [0, 0]);
+        assert_eq!(state.players().get(A).unwrap().arsenal.weapons, [0, 0]);
         assert!(state.units().get(inside).is_none());
         assert!(state.units().get(outside).is_some());
         assert_eq!(state.cities().get(city).unwrap().population, 5);

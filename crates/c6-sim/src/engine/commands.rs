@@ -126,7 +126,10 @@ pub enum Command {
         founder_belief: BeliefId,
         follower_belief: BeliefId,
     },
-    PurchaseBuildingFaith { city:CityId, building:c6_core::BuildingKind },
+    PurchaseBuildingFaith {
+        city: CityId,
+        building: c6_core::BuildingKind,
+    },
     PurchaseFaith {
         city: CityId,
         unit: UnitKind,
@@ -174,7 +177,9 @@ pub enum Command {
     MakePeace {
         target: PlayerId,
     },
-    Levy { city_state: PlayerId },
+    Levy {
+        city_state: PlayerId,
+    },
     SendEnvoy {
         city_state: PlayerId,
     },
@@ -389,7 +394,11 @@ pub(super) enum Plan {
         founder_belief: BeliefId,
         follower_belief: BeliefId,
     },
-    PurchaseBuildingFaith { city:CityId, building:c6_core::BuildingKind, cost:i64 },
+    PurchaseBuildingFaith {
+        city: CityId,
+        building: c6_core::BuildingKind,
+        cost: i64,
+    },
     PurchaseFaith {
         city: CityId,
         unit: UnitKind,

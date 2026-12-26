@@ -36,7 +36,7 @@ pub fn apply_assign_governor(
     governor: GovernorKind,
     city: CityId,
 ) {
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         if p.governor_assignments[governor as usize].is_none() {
             p.governor_titles = p.governor_titles.saturating_sub(1);
         }
@@ -80,21 +80,36 @@ pub fn loyalty_per_turn(
                 .players()
                 .get(other.owner)
                 .is_some_and(|p| p.capital == other_id);
-            let pct = crate::modifiers::sum_i32(rules, state, c6_rules::TargetKind::Player,
+            let pct = crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::Player,
                 c6_rules::Channel::CitizenPressurePercent,
-                &crate::modifiers::EvalContext::for_player(other.owner));
+                &crate::modifiers::EvalContext::for_player(other.owner),
+            );
             // Capital pressure is an additional full point, independent of age.
             let per_cit = 1.0 + pct as f64 / 100.0 + if is_cap { 1.0 } else { 0.0 };
             let p = (other.population as f64) * per_cit * ((10 - dist) as f64) / 10.0;
             if other.owner == owner {
                 own_pressure += p;
             } else if state.diplomacy().get(owner, other.owner).alliance_kind
-                != Some(c6_rules::Alliance::Cultural) {
+                != Some(c6_rules::Alliance::Cultural)
+            {
                 foreign_pressure += p;
                 if !other.works.is_empty() {
-                    let works = other.works.iter().filter(|w|other.has_operating_building(w.slot.building)).count();
-                    work_pressure += works as i32 * crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,
-                        c6_rules::Channel::ForeignWorkPressure,&crate::modifiers::EvalContext::for_player(other.owner));
+                    let works = other
+                        .works
+                        .iter()
+                        .filter(|w| other.has_operating_building(w.slot.building))
+                        .count();
+                    work_pressure += works as i32
+                        * crate::modifiers::sum_i32(
+                            rules,
+                            state,
+                            c6_rules::TargetKind::Player,
+                            c6_rules::Channel::ForeignWorkPressure,
+                            &crate::modifiers::EvalContext::for_player(other.owner),
+                        );
                 }
             }
         }
@@ -120,19 +135,28 @@ pub fn loyalty_per_turn(
         delta += 8;
     }
     delta += crate::modifiers::sum_i32(
-        rules, state, c6_rules::TargetKind::City, c6_rules::Channel::LoyaltyPerTurn,
+        rules,
+        state,
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::LoyaltyPerTurn,
         &crate::modifiers::EvalContext::for_city(owner, city_id),
     );
     // Garrisoned friendly combat unit: +2 loyalty.
     let garrisoned = runtime.units_at(city.plot).any(|uid| {
-        state
-            .units()
-            .get(uid)
-            .is_some_and(|u| u.owner == owner && rules.unit(u.kind).domain != c6_rules::Domain::Air && rules.unit(u.kind).is_combat())
+        state.units().get(uid).is_some_and(|u| {
+            u.owner == owner
+                && rules.unit(u.kind).domain != c6_rules::Domain::Air
+                && rules.unit(u.kind).is_combat()
+        })
     });
     if garrisoned {
-        delta += 2 + crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::City,c6_rules::Channel::GarrisonLoyalty,
-            &crate::modifiers::EvalContext::for_city(owner,city_id));
+        delta += 2 + crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::GarrisonLoyalty,
+            &crate::modifiers::EvalContext::for_city(owner, city_id),
+        );
     }
     // Amenities influence loyalty (+3/+6 happy/ecstatic, -3/-6 unhappy).
     let net_amen = economy::city_net_amenities(rules, state, city_id);
@@ -157,9 +181,17 @@ pub fn settle_city_loyalty(
     city_id: CityId,
 ) -> bool {
     let delta = loyalty_per_turn(rules, world.state(), runtime, city_id);
-    let Some(city)=world.state().cities().get(city_id) else{return false};
-    let floor=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::City,
-        c6_rules::Channel::LoyaltyFloor,&crate::modifiers::EvalContext::for_city(city.owner,city_id)).clamp(0,100) as i16;
+    let Some(city) = world.state().cities().get(city_id) else {
+        return false;
+    };
+    let floor = crate::modifiers::sum_i32(
+        rules,
+        world.state(),
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::LoyaltyFloor,
+        &crate::modifiers::EvalContext::for_city(city.owner, city_id),
+    )
+    .clamp(0, 100) as i16;
     let mut zeroed = false;
     world.edit_city(city_id, |c| {
         c.loyalty = (c.loyalty + delta).clamp(floor, 100);

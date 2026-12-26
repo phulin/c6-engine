@@ -20,14 +20,16 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
             demand[res.index()] += def.resource_upkeep as i32;
         }
     }
-    let player = world.player_mut(actor).unwrap();
-    player.shortages = BitMask64::EMPTY;
+    let mut player = world.player_mut(actor).unwrap();
+    let mut shortages = BitMask64::EMPTY;
     for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
         if *stock < needed {
-            player.shortages.insert(i);
+            shortages.insert(i);
         }
         *stock = (*stock - needed).max(0);
     }
+    player.shortages = shortages;
+    drop(player);
     let mut plants = Vec::new();
     let mut loads = Vec::new();
     for &city in &world.state().players().get(actor).unwrap().cities {

@@ -311,9 +311,10 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     let (mut sim, (city, chopper, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        let p = w.player_mut(A).unwrap();
+        let mut p = w.player_mut(A).unwrap();
         p.techs.insert(ids.mining.index());
         p.techs.insert(ids.pottery.index());
+        drop(p);
         w.set_feature(plot(1), c6_rules::Feature::Woods);
         w.set_resource(plot(3), ids.wheat);
         (
@@ -448,11 +449,18 @@ fn lazy_actions_respect_ownership_and_visibility() {
         (home, away, warrior, raider)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.iter_known_players().collect::<Vec<_>>(), [(B, PlayerKind::Major, true)]);
+    assert_eq!(
+        view.iter_known_players().collect::<Vec<_>>(),
+        [(B, PlayerKind::Major, true)]
+    );
     assert!(view.iter_visible_foreign_cities().next().is_none());
     assert_eq!(
         view.iter_obligations().collect::<Vec<_>>(),
-        [Obligation::ChooseTech, Obligation::ChooseCivic, Obligation::ChooseProduction(home)]
+        [
+            Obligation::ChooseTech,
+            Obligation::ChooseCivic,
+            Obligation::ChooseProduction(home)
+        ]
     );
     assert!(view.iter_available_techs().next().is_some());
     assert!(view.iter_available_civics().next().is_some());
@@ -527,9 +535,10 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
                 w.add_city_building(city, ids.factory);
             }
             w.add_city_building(home, plant);
-            let p = w.player_mut(A).unwrap();
+            let mut p = w.player_mut(A).unwrap();
             p.strategic_stock[ids.oil.index()] = 1;
             p.strategic_stock[fuel.index()] += 1;
+            drop(p);
             (home, near, far, spawn(w, A, ids.infantry, 2))
         });
         let mut state = sim.snapshot();
@@ -595,10 +604,11 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     );
     assert_eq!(pressure(w.state()), -7);
     assert!(ages::advance(&mut w, Era::Classical).is_empty());
-    w.edit_age(A, |p| p.era_score = ages::thresholds(p).1);
+    let threshold = ages::thresholds(w.state().players().get(A).unwrap()).1;
+    w.edit_age(A, |p| p.era_score = threshold);
     ages::advance(&mut w, Era::Medieval);
     let mut sim = Simulator::from_snapshot(state);
-    assert_eq!(sim.state().players().get(A).unwrap().age, Age::Heroic);
+    assert_eq!(sim.state().players().get(A).unwrap().ages.age, Age::Heroic);
     for dedication in [
         Dedication::FreeInquiry,
         Dedication::Monumentality,
@@ -659,7 +669,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         );
         w.add_city_building(city, building("stable"));
         w.set_terrain(plot(1), Terrain::Desert, false);
-        let p = w.player_mut(A).unwrap();
+        let mut p = w.player_mut(A).unwrap();
         for t in &rules.techs {
             p.techs.insert(t.kind.index());
         }
@@ -693,7 +703,12 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
 fn production_candidates_match_validation_including_unlocked_uniques() {
     use c6_state::ProductionItem::Unit;
     let (r, _) = stock_rules();
-    let unique = r.units.iter().find(|u| u.key == "sumerian_war_cart").unwrap().kind;
+    let unique = r
+        .units
+        .iter()
+        .find(|u| u.key == "sumerian_war_cart")
+        .unwrap()
+        .kind;
     for unlocked in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             if unlocked {
@@ -707,7 +722,12 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
         for def in &r.units {
             let item = Unit(def.kind);
             let legal = economy::can_produce(r, sim.state(), city, item).is_ok();
-            assert_eq!(candidates.iter().filter(|&&i| i == item).count(), usize::from(legal), "{}", def.key);
+            assert_eq!(
+                candidates.iter().filter(|&&i| i == item).count(),
+                usize::from(legal),
+                "{}",
+                def.key
+            );
         }
     }
 }
@@ -723,7 +743,14 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
     let shared = plot(11);
     let command = |unit, x| Command::MoveUnit { unit, to: plot(x) };
     sim.execute(A, command(first, 8)).unwrap();
-    assert!(sim.state().players().get(A).unwrap().visible.contains(shared.index()));
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .visible
+            .contains(shared.index())
+    );
     sim.execute(A, command(second, 9)).unwrap();
     let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut resumed] {
@@ -751,8 +778,8 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         found(w, A, 2);
         found(w, B, 20);
         w.set_world_era(Era::Classical);
-        let p = w.player_mut(A).unwrap();
-        p.age = Age::Dark;
+        let mut p = w.player_mut(A).unwrap();
+        p.ages.age = Age::Dark;
         p.government = gov("monarchy");
         p.influence_points = 14_500;
         p.civics.insert(ids.c_political_philosophy.index());
@@ -766,20 +793,38 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     assert!(!options.contains(&ids.oligarchic_legacy));
     assert!(!options.contains(&card("new_deal")));
     for def in &r.policies {
-        let cmd = Command::SetPolicies { policies: vec![def.kind] };
-        assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind), "{}", def.key);
+        let cmd = Command::SetPolicies {
+            policies: vec![def.kind],
+        };
+        assert_eq!(
+            sim.validate(A, &cmd).is_ok(),
+            options.contains(&def.kind),
+            "{}",
+            def.key
+        );
     }
     let mut state = sim.snapshot();
     let mut deltas = DeltaLog::new();
     let mut w = state.world_mut(&mut deltas);
     diplomacy::settle_influence_with_rules(r, &mut w, A);
     let p = w.state().players().get(A).unwrap();
-    assert_eq!((p.envoys_available, p.influence_points, p.diplomatic_favor), (2, 200, 2));
+    assert_eq!(
+        (p.envoys_available, p.influence_points, p.diplomatic_favor),
+        (2, 200, 2)
+    );
     progression::credit_culture(r, &mut w, A, 1_000_000);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(p.active_policies, [monasticism]);
-    assert!(!progression::policy_available(p, Era::Renaissance, r.policy(monasticism)));
-    assert!(!progression::policy_available(p, Era::Classical, r.policy(leader)));
+    assert!(!progression::policy_available(
+        p,
+        Era::Renaissance,
+        r.policy(monasticism)
+    ));
+    assert!(!progression::policy_available(
+        p,
+        Era::Classical,
+        r.policy(leader)
+    ));
 }
 
 #[test]
@@ -789,132 +834,42 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 20);
-        let p = w.player_mut(A).unwrap();
+        let mut p = w.player_mut(A).unwrap();
         p.civics.insert(ids.c_political_philosophy.index());
         p.government = ids.oligarchy;
-        let plaza = r.buildings.iter().find(|b| b.key == "gov_tall").unwrap().kind;
+        drop(p);
+        let plaza = r
+            .buildings
+            .iter()
+            .find(|b| b.key == "gov_tall")
+            .unwrap()
+            .kind;
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(r, w, &rt, home, ProductionItem::Building(plaza));
     });
-    let policy = Command::SetPolicies { policies: vec![ids.oligarchic_legacy] };
+    let policy = Command::SetPolicies {
+        policies: vec![ids.oligarchic_legacy],
+    };
     assert!(sim.validate(A, &policy).is_err());
-    sim.execute(A, Command::SetGovernment { government: ids.classical_republic }).unwrap();
+    sim.execute(
+        A,
+        Command::SetGovernment {
+            government: ids.classical_republic,
+        },
+    )
+    .unwrap();
     sim.execute(A, policy).unwrap();
-    assert!(sim.state().players().get(A).unwrap().has_policy(ids.oligarchic_legacy));
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .has_policy(ids.oligarchic_legacy)
+    );
 }
 
-#[test]
-fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
-    let (r, ids) = stock_rules();
-    let promo = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
-    let band = r.units.iter().find(|u| u.key == "rock_band").unwrap().kind;
-    let (mut sim, (warrior, rock)) = scenario(&[PlayerKind::Major; 2], |w| {
-        found(w, A, 2);
-        found(w, B, 19);
-        let warrior = spawn(w, A, ids.warrior, 5);
-        let rock = spawn(w, A, band, 6);
-        w.edit_unit(warrior, |u| {
-            u.promotions.insert(ids.battlecry.index());
-            u.level = 1;
-            u.xp = 45;
-        });
-        w.edit_unit(rock, |u| u.xp = 15);
-        (warrior, rock)
-    });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let options = view.legal_promotions(warrior);
-    assert!(options.contains(&promo("commando")));
-    assert!(!options.contains(&promo("amphibious")));
-    for def in &r.promotions {
-        let cmd = Command::PromoteUnit { unit: warrior, promotion: def.kind };
-        assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind));
-    }
-    let high = promo("surf_rock");
-    assert!(high.index() >= 128);
-    sim.execute(A, Command::PromoteUnit { unit: rock, promotion: high }).unwrap();
-    sim.execute(A, Command::PromoteUnit { unit: warrior, promotion: promo("commando") }).unwrap();
-    assert_eq!(c6_sim::movement::max_movement(r, sim.state(), warrior), MovementPoints::from_whole(3));
-    let loaded: GameState = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    assert!(loaded.units().get(rock).unwrap().has_promotion(high));
-    let legacy: c6_core::BitMask192 = serde_json::from_str("9223372036854775809").unwrap();
-    assert!(legacy.contains(0) && legacy.contains(63) && !legacy.contains(64));
-}
-
-#[test]
-fn formations_require_civics_and_preserve_promotions_and_strength() {
-    use c6_rules::MilitaryFormation;
-    let (r, ids) = stock_rules();
-    for (initial, next, bonus) in [
-        (MilitaryFormation::Single, MilitaryFormation::Corps, 10),
-        (MilitaryFormation::Corps, MilitaryFormation::Army, 17),
-    ] {
-        let (mut sim, (a,b)) = scenario(&[PlayerKind::Major; 2], |w| {
-            found(w,A,2);
-            found(w,B,20);
-            let a = spawn(w,A,ids.warrior,6);
-            let b = spawn(w,A,ids.warrior,7);
-            w.edit_unit(a,|u| { u.formation = initial; u.promotions.insert(ids.battlecry.index()); });
-            w.edit_unit(b,|u| { u.promotions.insert(ids.tortoise.index()); });
-            (a,b)
-        });
-        let cmd = Command::MergeUnits {primary:a,reinforcement:b};
-        let mut state = sim.snapshot();
-        assert!(sim.execute(A, cmd.clone()).is_err());
-        assert_eq!(sim.state(), &state);
-        let unlock = r.civics.iter().find(|c| c.unlocks_formation == Some(next)).unwrap().kind;
-        state.world_mut(&mut DeltaLog::new()).player_mut(A).unwrap().civics.insert(unlock.index());
-        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-        assert!(PlayerView::from_simulator(&sim,A).unwrap().can_merge_units(a,b));
-        sim.execute(A,cmd).unwrap();
-        let unit = sim.state().units().get(a).unwrap();
-        assert_eq!(unit.formation,next);
-        assert!(unit.has_promotion(ids.battlecry) && unit.has_promotion(ids.tortoise));
-        assert!(sim.state().units().get(b).is_none());
-        let strength = c6_sim::combat::evaluate_unit_strength(r,sim.state(),sim.runtime(),a,
-            true,AttackMode::Melee,None,plot(6),plot(7));
-        assert_eq!(strength,20+bonus);
-    }
-}
-
-#[test]
-fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
-    let (_,ids) = stock_rules();
-    for (troops, support, walls, bypass, full) in [
-        (ids.warrior,ids.battering_ram,100,false,true),
-        (ids.warrior,ids.battering_ram,200,false,false),
-        (ids.spearman,ids.siege_tower,200,true,false),
-        (ids.warrior,ids.siege_tower,300,false,false),
-        (ids.horseman,ids.siege_tower,100,false,false),
-    ] {
-        let (mut sim,(city,unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-            found(w,A,2);
-            let city = found(w,B,8);
-            w.edit_city(city, |c| { c.outer_hp = walls; c.outer_max_hp = walls; });
-            w.set_war(A,B,true);
-            spawn(w,A,support,7);
-            (city, spawn(w,A,troops,7))
-        });
-        let before = sim.state().cities().get(city).unwrap().hp;
-        let preview = PlayerView::from_simulator(&sim,A).unwrap().iter_legal_attacks(unit)
-            .find(|a|a.target_plot == plot(8)).unwrap().forecast;
-        assert_eq!(preview.wall_damage == 0,bypass);
-        assert_eq!(preview.defender_damage > 1,bypass);
-        let expected = |roll| {
-            let raw = c6_sim::combat::compute_damage(preview.attacker_strength,
-                preview.defender_strength, roll, before as i32);
-            if bypass { 0 } else if full { raw } else { (raw * 15 / 100).max(1) }
-        };
-        assert_eq!(preview.wall_damage, expected(c6_sim::combat::COMBAT_FORECAST_ROLL));
-        attack(&mut sim,unit,8);
-        let c = sim.state().cities().get(city).unwrap();
-        assert_eq!(c.outer_hp == walls,bypass);
-        assert_eq!(before-c.hp > 1,bypass);
-        let actual = (walls - c.outer_hp) as i32;
-        assert!((0..c6_sim::combat::COMBAT_MAX_EXTRA_DAMAGE as i32)
-            .any(|roll| expected(roll).min(walls as i32) == actual));
-    }
-}
-
+#[path = "phase4/combat.rs"]
+mod combat;
 #[path = "phase4/faith.rs"]
 mod faith;
 

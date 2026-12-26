@@ -1,24 +1,24 @@
 //! Immutable game rules, data-driven entity definitions, and the single unified
 //! declarative modifier IR compiled into O(1) lookup tables.
 
+mod beliefs;
 pub mod catalog;
 pub mod defs;
-pub mod modifier;
-mod research;
-mod units;
-mod structures;
 mod governance;
-mod promotions;
-mod beliefs;
 mod leaders;
+pub mod modifier;
+mod promotions;
+mod research;
+mod structures;
 mod traits;
+mod units;
 mod wonders;
-pub use wonders::WonderReward;
 pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock};
+pub use wonders::WonderReward;
 
 pub use catalog::{StockIds, stock_rules};
 pub use defs::*;
 pub use modifier::{
-    Channel, CompiledModifier, CompiledModifiers, CompiledRules, ModifierDef, ModifierOp,
-    Grant, ModifierHook, ModifierSource, Predicate, RuleFlag, TargetKind,
+    Channel, CompiledModifier, CompiledModifiers, CompiledRules, Grant, ModifierDef, ModifierHook,
+    ModifierOp, ModifierSource, Predicate, RuleFlag, TargetKind,
 };

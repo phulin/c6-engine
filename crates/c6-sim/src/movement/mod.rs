@@ -529,12 +529,12 @@ fn collect_plot_rewards(
             let roll = world.gameplay_rng().below(4);
             match roll {
                 0 => {
-                    if let Some(p) = world.player_mut(actor) {
+                    if let Some(mut p) = world.player_mut(actor) {
                         p.gold += 4000;
                     }
                 }
                 1 => {
-                    if let Some(p) = world.player_mut(actor) {
+                    if let Some(mut p) = world.player_mut(actor) {
                         p.faith += 2000;
                     }
                 }
@@ -545,7 +545,7 @@ fn collect_plot_rewards(
                     });
                 }
                 _ => {
-                    if let Some(p) = world.player_mut(actor) {
+                    if let Some(mut p) = world.player_mut(actor) {
                         p.gold += 7500;
                     }
                 }

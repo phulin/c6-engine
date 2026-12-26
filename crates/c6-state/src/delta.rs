@@ -7,11 +7,21 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
-    OrderChanged { unit: UnitId },
-    PlayerChanged { player: PlayerId },
-    CityChanged { city: CityId },
-    PlayerAdded { player: PlayerId },
-    FogUpdated { player: PlayerId },
+    OrderChanged {
+        unit: UnitId,
+    },
+    PlayerChanged {
+        player: PlayerId,
+    },
+    CityChanged {
+        city: CityId,
+    },
+    PlayerAdded {
+        player: PlayerId,
+    },
+    FogUpdated {
+        player: PlayerId,
+    },
     TurnChanged,
     PhaseChanged,
     EraChanged,
@@ -22,12 +32,22 @@ pub enum Delta {
     CampsChanged,
     GreatPersonThresholdChanged,
     FreshWaterChanged,
-    TreasuryChanged { player: PlayerId },
-    EspionageChanged { player: PlayerId },
-    ArsenalChanged { player: PlayerId },
-    WorksChanged {city: CityId},
+    TreasuryChanged {
+        player: PlayerId,
+    },
+    EspionageChanged {
+        player: PlayerId,
+    },
+    ArsenalChanged {
+        player: PlayerId,
+    },
+    WorksChanged {
+        city: CityId,
+    },
     CongressChanged,
-    SightChanged { owner: PlayerId },
+    SightChanged {
+        owner: PlayerId,
+    },
     UnitSpawned {
         id: UnitId,
         owner: PlayerId,
@@ -48,7 +68,9 @@ pub enum Delta {
         id: UnitId,
         owner: PlayerId,
     },
-    CaptureDecisionChanged { city: CityId },
+    CaptureDecisionChanged {
+        city: CityId,
+    },
     CityFounded {
         id: CityId,
         owner: PlayerId,
@@ -86,8 +108,12 @@ pub enum Delta {
         a: PlayerId,
         b: PlayerId,
     },
-    ReligionChanged { player: PlayerId },
-    AgeChanged { player: PlayerId },
+    ReligionChanged {
+        player: PlayerId,
+    },
+    AgeChanged {
+        player: PlayerId,
+    },
     PlayerResearchChanged {
         player: PlayerId,
     },
@@ -200,10 +226,17 @@ impl DeltaLog {
                 self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS);
             }
             Delta::SightChanged { .. } | Delta::PlayerResearchChanged { .. } => {
-                self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
+                self.dirty
+                    .set(DirtyMask::VISIBILITY | DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
-            Delta::WorksChanged { .. } | Delta::ArsenalChanged { .. } | Delta::TreasuryChanged { .. } | Delta::CongressChanged | Delta::ReligionChanged { .. } | Delta::AgeChanged { .. } | Delta::PlayerPoliciesChanged { .. } => {
+            Delta::WorksChanged { .. }
+            | Delta::ArsenalChanged { .. }
+            | Delta::TreasuryChanged { .. }
+            | Delta::CongressChanged
+            | Delta::ReligionChanged { .. }
+            | Delta::AgeChanged { .. }
+            | Delta::PlayerPoliciesChanged { .. } => {
                 self.dirty.set(DirtyMask::MODIFIERS | DirtyMask::BOOSTS);
             }
             Delta::FullRebuild => {

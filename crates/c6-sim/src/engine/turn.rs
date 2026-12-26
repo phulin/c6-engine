@@ -446,7 +446,7 @@ impl Simulator {
                     unit_disc,
                     events,
                 );
-                if let Some(p) = world.player_mut(actor) {
+                if let Some(mut p) = world.player_mut(actor) {
                     p.faith = p.faith.saturating_add(total.faith.max(0) as i64);
                 }
             }

@@ -48,7 +48,7 @@ pub struct GameState {
     pub(crate) fallout: Vec<(PlotId, u32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) fired_silos: Vec<PlotId>,
-    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) parks: Vec<crate::works::Park>,
     pub(crate) board: Board,
     pub(crate) players: EntityStore<PlayerId, Player>,
@@ -168,17 +168,26 @@ impl GameState {
 
     #[inline]
     pub fn fallout(&self, plot: PlotId) -> u32 {
-        self.fallout.iter().find(|(id,_)| *id==plot).map_or(0,|(_,until)| until.saturating_sub(self.turn))
+        self.fallout
+            .iter()
+            .find(|(id, _)| *id == plot)
+            .map_or(0, |(_, until)| until.saturating_sub(self.turn))
     }
 
-    pub fn has_fallout(&self) -> bool { !self.fallout.is_empty() }
+    pub fn has_fallout(&self) -> bool {
+        !self.fallout.is_empty()
+    }
 
-    pub fn silo_fired(&self, plot: PlotId) -> bool { self.fired_silos.contains(&plot) }
+    pub fn silo_fired(&self, plot: PlotId) -> bool {
+        self.fired_silos.contains(&plot)
+    }
 
-    pub fn parks(&self) -> &[crate::works::Park] { &self.parks }
+    pub fn parks(&self) -> &[crate::works::Park] {
+        &self.parks
+    }
 
     pub fn in_park(&self, plot: PlotId) -> bool {
-        self.parks.iter().any(|park|park.plots.contains(&plot))
+        self.parks.iter().any(|park| park.plots.contains(&plot))
     }
 
     pub fn board(&self) -> &Board {
@@ -201,7 +210,9 @@ impl GameState {
     }
 
     #[inline]
-    pub fn flights(&self) -> &[crate::air::Flight] { &self.flights }
+    pub fn flights(&self) -> &[crate::air::Flight] {
+        &self.flights
+    }
 
     pub fn flight(&self, unit: UnitId) -> Option<&crate::air::Flight> {
         self.flights.iter().find(|f| f.unit == unit)

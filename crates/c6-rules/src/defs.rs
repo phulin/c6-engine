@@ -44,12 +44,18 @@ pub enum Dedication {
 }
 
 impl Dedication {
-    pub const ALL: [Self; 4] = [Self::FreeInquiry, Self::PenBrushAndVoice,
-        Self::Monumentality, Self::ExodusOfTheEvangelists];
+    pub const ALL: [Self; 4] = [
+        Self::FreeInquiry,
+        Self::PenBrushAndVoice,
+        Self::Monumentality,
+        Self::ExodusOfTheEvangelists,
+    ];
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub enum Era {
     #[default]
     Ancient = 0,
@@ -74,7 +80,11 @@ pub enum MilitaryFormation {
 
 impl MilitaryFormation {
     pub const fn cost_percent(self) -> i32 {
-        match self { Self::Single => 100, Self::Corps => 150, Self::Army => 200 }
+        match self {
+            Self::Single => 100,
+            Self::Corps => 150,
+            Self::Army => 200,
+        }
     }
 }
 
@@ -322,8 +332,17 @@ pub enum GreatPersonClass {
 
 impl GreatPersonClass {
     pub const COUNT: usize = 9;
-    pub const ALL: [Self; Self::COUNT] = [Self::General, Self::Scientist, Self::Merchant,
-        Self::Prophet, Self::Writer, Self::Artist, Self::Musician, Self::Engineer, Self::Admiral];
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::General,
+        Self::Scientist,
+        Self::Merchant,
+        Self::Prophet,
+        Self::Writer,
+        Self::Artist,
+        Self::Musician,
+        Self::Engineer,
+        Self::Admiral,
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -438,8 +457,21 @@ impl UnitDef {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DistrictRole {
-    General, Center, Campus, HolySite, CommercialHub, Harbor, IndustrialZone, TheaterSquare, Encampment,
-    Aerodrome, Canal, Dam, Aqueduct, Government, Spaceport,
+    General,
+    Center,
+    Campus,
+    HolySite,
+    CommercialHub,
+    Harbor,
+    IndustrialZone,
+    TheaterSquare,
+    Encampment,
+    Aerodrome,
+    Canal,
+    Dam,
+    Aqueduct,
+    Government,
+    Spaceport,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -800,14 +832,27 @@ impl Ruleset {
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Device { Nuclear, Thermonuclear }
+pub enum Device {
+    Nuclear,
+    Thermonuclear,
+}
 
 impl Device {
-    pub const fn radius(self) -> u32 { self as u32 + 1 }
-    pub const fn duration(self) -> u32 { self.radius() * 10 }
-    pub const fn range(self) -> u32 { 12 + self as u32 * 3 }
-    pub const fn upkeep(self) -> i32 { 14 + self as i32 * 2 }
-    pub const fn cost(self) -> i32 { self.radius() as i32 * 10 }
+    pub const fn radius(self) -> u32 {
+        self as u32 + 1
+    }
+    pub const fn duration(self) -> u32 {
+        self.radius() * 10
+    }
+    pub const fn range(self) -> u32 {
+        12 + self as u32 * 3
+    }
+    pub const fn upkeep(self) -> i32 {
+        14 + self as i32 * 2
+    }
+    pub const fn cost(self) -> i32 {
+        self.radius() as i32 * 10
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -817,16 +862,22 @@ pub enum WeaponProject {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WorkKind { Writing, Art, Music, Relic, Artifact }
+pub enum WorkKind {
+    Writing,
+    Art,
+    Music,
+    Relic,
+    Artifact,
+}
 
 impl WorkKind {
-    pub fn yield_and_tourism(self) -> (Yields,i32) {
+    pub fn yield_and_tourism(self) -> (Yields, i32) {
         match self {
-            Self::Writing => (Yields::whole(0,0,0,0,2,0),2),
-            Self::Art => (Yields::whole(0,0,0,0,3,0),2),
-            Self::Music => (Yields::whole(0,0,0,0,4,0),4),
-            Self::Relic => (Yields::whole(0,0,0,0,0,4),8),
-            Self::Artifact => (Yields::whole(0,0,0,0,3,0),3),
+            Self::Writing => (Yields::whole(0, 0, 0, 0, 2, 0), 2),
+            Self::Art => (Yields::whole(0, 0, 0, 0, 3, 0), 2),
+            Self::Music => (Yields::whole(0, 0, 0, 0, 4, 0), 4),
+            Self::Relic => (Yields::whole(0, 0, 0, 0, 0, 4), 8),
+            Self::Artifact => (Yields::whole(0, 0, 0, 0, 3, 0), 3),
         }
     }
 }

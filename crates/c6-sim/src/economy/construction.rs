@@ -491,11 +491,11 @@ pub fn can_produce(
             if let Some(weapon) = def.weapon {
                 use c6_rules::WeaponProject::*;
                 match weapon {
-                    Unlock(d) if player.weapon_programs[d as usize] => {
+                    Unlock(d) if player.arsenal.weapon_programs[d as usize] => {
                         return Err("program already completed");
                     }
                     Produce(d, resource)
-                        if !player.weapon_programs[d as usize]
+                        if !player.arsenal.weapon_programs[d as usize]
                             || player.strategic_amount(resource) < d.cost() =>
                     {
                         return Err("missing program or uranium");
@@ -601,7 +601,7 @@ pub fn complete_item(
                 });
             }
             grant_unit(rules, world, runtime, city_id, kind);
-            if let Some(p) = world.player_mut(owner) {
+            if let Some(mut p) = world.player_mut(owner) {
                 if let Some(resource) = def.prereq_resource {
                     let stock = &mut p.strategic_stock[resource.index()];
                     *stock = (*stock - def.resource_cost as i32).max(0);
@@ -621,12 +621,12 @@ pub fn complete_item(
             let bdef = rules.building(kind);
             world.add_city_building(city_id, kind);
             if bdef.government_tier > 0
-                && let Some(p) = world.player_mut(owner)
+                && let Some(mut p) = world.player_mut(owner)
             {
                 p.governor_titles = p.governor_titles.saturating_add(1);
                 if rules.government(p.government).tier == bdef.government_tier {
-                    p.government_legacies.insert(p.government.index());
-                    world.mark_policies_changed(owner);
+                    let index = p.government.index();
+                    p.government_legacies.insert(index);
                 }
             }
             if bdef.outer_defense_hp > 0 {
@@ -667,12 +667,16 @@ pub fn complete_item(
         ProductionItem::Project(kind) => {
             let pdef = rules.project(kind);
             if let Some(project) = pdef.weapon {
+                if let c6_rules::WeaponProject::Produce(device, resource) = project
+                    && let Some(mut p) = world.player_mut(owner)
+                {
+                    p.strategic_stock[resource.index()] -= device.cost();
+                }
                 world.edit_arsenal(owner, |p| match project {
                     c6_rules::WeaponProject::Unlock(device) => {
                         p.weapon_programs[device as usize] = true
                     }
-                    c6_rules::WeaponProject::Produce(device, resource) => {
-                        p.strategic_stock[resource.index()] -= device.cost();
+                    c6_rules::WeaponProject::Produce(device, _) => {
                         p.weapons[device as usize] = p.weapons[device as usize].saturating_add(1);
                     }
                 });

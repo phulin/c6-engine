@@ -35,7 +35,8 @@ pub(crate) fn record_with_rules(
     if p.kind != PlayerKind::Major {
         return;
     }
-    let dedicated = |d: Dedication| !p.age.is_golden() && p.dedications.contains(d as usize);
+    let dedicated =
+        |d: Dedication| !p.ages.age.is_golden() && p.ages.dedications.contains(d as usize);
     let points = match moment {
         Moment::SpaceMilestone { world_first: true } => 5,
         Moment::SpaceMilestone { world_first: false } => 3,
@@ -67,12 +68,13 @@ pub(crate) fn record_with_rules(
 pub fn available(p: &Player) -> impl Iterator<Item = Dedication> + '_ {
     Dedication::ALL
         .into_iter()
-        .filter(move |&d| p.dedication_choices > 0 && !p.dedications.contains(d as usize))
+        .filter(move |&d| p.ages.dedication_choices > 0 && !p.ages.dedications.contains(d as usize))
 }
 
 pub fn thresholds(p: &Player) -> (u32, u32) {
-    let normal = (12 + p.cities.len() as i32 + p.age_threshold_adjustment as i32).max(1) as u32;
-    let normal = p.era_start_score.saturating_add(normal);
+    let normal =
+        (12 + p.cities.len() as i32 + p.ages.age_threshold_adjustment as i32).max(1) as u32;
+    let normal = p.ages.era_start_score.saturating_add(normal);
     (normal, normal.saturating_add(12))
 }
 
@@ -88,11 +90,11 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
         .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
         .map(|(id, p)| {
             let (normal, golden) = thresholds(p);
-            let age = if p.era_score < normal {
+            let age = if p.ages.era_score < normal {
                 Age::Dark
-            } else if p.era_score < golden {
+            } else if p.ages.era_score < golden {
                 Age::Normal
-            } else if p.age == Age::Dark {
+            } else if p.ages.age == Age::Dark {
                 Age::Heroic
             } else {
                 Age::Golden

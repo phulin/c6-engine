@@ -59,7 +59,10 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
         }
     }
     let percent = crate::modifiers::sum_i32(
-        rules, state, c6_rules::TargetKind::Player, c6_rules::Channel::TourismPercent,
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::TourismPercent,
         &crate::modifiers::EvalContext::for_player(actor),
     );
     tourism * (100 + percent).max(0) / 100
@@ -124,7 +127,7 @@ pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pl
         })
         .collect();
 
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         for (idx, gain) in targets {
             if idx < p.cumulative_tourism.len() {
                 p.cumulative_tourism[idx] = p.cumulative_tourism[idx].saturating_add(gain);

@@ -8,10 +8,13 @@ fn training() -> (Simulator, CityId) {
         let home = found(w, A, 2);
         let target = found(w, B, 16);
         w.set_met(A, B);
-        let p = w.player_mut(A).unwrap();
-        p.discovered.insert(plot(16).index());
+        let mut p = w.player_mut(A).unwrap();
         p.civics
             .insert(rules.unit(ids.spy).prereq_civic.unwrap().index());
+        drop(p);
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot(16).index());
+        });
         let spy = ProductionItem::Unit(ids.spy);
         let rt = SimRuntime::rebuild(w.state());
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());

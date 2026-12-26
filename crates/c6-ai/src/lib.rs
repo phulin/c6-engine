@@ -36,9 +36,11 @@ fn nearest_enemy(view: &PlayerView<'_>, from: PlotId) -> Option<PlotId> {
     view.iter_visible_foreign_units()
         .filter(|e| view.is_at_war(e.owner))
         .map(|e| e.plot)
-        .chain(view.iter_visible_foreign_cities()
-            .filter(|c| view.is_at_war(c.owner))
-            .map(|c| c.plot))
+        .chain(
+            view.iter_visible_foreign_cities()
+                .filter(|c| view.is_at_war(c.owner))
+                .map(|c| c.plot),
+        )
         .min_by_key(|&p| view.distance(from, p))
 }
 
@@ -107,7 +109,8 @@ impl MatchRunner {
         major_policies: Vec<Box<dyn Policy>>,
         verify_runtime: bool,
     ) -> Self {
-        let sim = Simulator::from_snapshot(snapshot.state).with_runtime_verification(verify_runtime);
+        let sim =
+            Simulator::from_snapshot(snapshot.state).with_runtime_verification(verify_runtime);
         let mut runner = Self::new(sim, major_policies);
         runner.npc_driver = NpcDriver::from_state(snapshot.npc_ai);
         runner.policy_rng = snapshot.policy_rng;
@@ -128,9 +131,7 @@ impl MatchRunner {
         let mut safety_per_turn = 0u32;
         let mut last_turn_actor = (self.sim.state().turn(), self.sim.state().active_player());
 
-        while self.sim.state().phase() != Phase::Finished
-            && self.sim.state().turn() <= max_turns
-        {
+        while self.sim.state().phase() != Phase::Finished && self.sim.state().turn() <= max_turns {
             let actor = self.sim.state().active_player();
             let turn = self.sim.state().turn();
             if (turn, actor) != last_turn_actor {
@@ -165,8 +166,7 @@ impl MatchRunner {
                         }
                     }
                     PlayerKind::CityState | PlayerKind::Barbarian | PlayerKind::FreeCities => {
-                        self.npc_driver
-                            .choose_command(&view, &mut self.policy_rng)
+                        self.npc_driver.choose_command(&view, &mut self.policy_rng)
                     }
                 }
             };
@@ -227,9 +227,8 @@ mod tests {
             turn_limit: 40,
         };
 
-        let mut r1 = stock_heuristic_runner(
-            Simulator::new_stock(cfg).with_runtime_verification(true),
-        );
+        let mut r1 =
+            stock_heuristic_runner(Simulator::new_stock(cfg).with_runtime_verification(true));
         let s1 = r1.run_until(40).unwrap();
         assert!(s1.commands_executed > 50);
 

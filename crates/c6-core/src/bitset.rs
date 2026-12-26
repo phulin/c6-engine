@@ -134,7 +134,10 @@ impl<'de> Deserialize<'de> for BitMask192 {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
-        enum Repr { Words([u64; 3]), Legacy(u64) }
+        enum Repr {
+            Words([u64; 3]),
+            Legacy(u64),
+        }
         if !d.is_human_readable() {
             return <[u64; 3]>::deserialize(d).map(Self);
         }
@@ -164,7 +167,9 @@ impl BitMask192 {
 
     #[inline]
     pub fn union_with(&mut self, other: &Self) {
-        for (word, mask) in self.0.iter_mut().zip(other.0) { *word |= mask; }
+        for (word, mask) in self.0.iter_mut().zip(other.0) {
+            *word |= mask;
+        }
     }
 
     #[inline]

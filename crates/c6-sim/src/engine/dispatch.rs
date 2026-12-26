@@ -315,7 +315,8 @@ impl Simulator {
                 follower_belief,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::found(&self.rules,
+                progression::religion::found(
+                    &self.rules,
                     &mut world,
                     actor,
                     prophet,
@@ -324,17 +325,21 @@ impl Simulator {
                     follower_belief,
                 );
             }
-            Plan::PurchaseBuildingFaith {city,building,cost}=>{
-                let item=ProductionItem::Building(building);
-                let mut world=self.state.world_mut(&mut self.deltas);
-                world.player_mut(actor).unwrap().faith-=cost;
-                economy::complete_item(&self.rules,&mut world,&self.runtime,city,item);
-                events.push(GameEvent::ProductionCompleted{city,item});
+            Plan::PurchaseBuildingFaith {
+                city,
+                building,
+                cost,
+            } => {
+                let item = ProductionItem::Building(building);
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.player_mut(actor).unwrap().faith -= cost;
+                economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
+                events.push(GameEvent::ProductionCompleted { city, item });
             }
             Plan::PurchaseFaith { city, unit, cost } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    if let Some(p) = world.player_mut(actor) {
+                    if let Some(mut p) = world.player_mut(actor) {
                         p.faith -= cost;
                     }
                     economy::complete_item(
@@ -382,7 +387,7 @@ impl Simulator {
             Plan::PurchaseGold { city, item, cost } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    if let Some(p) = world.player_mut(actor) {
+                    if let Some(mut p) = world.player_mut(actor) {
                         p.gold -= cost;
                     }
                     economy::complete_item(&self.rules, &mut world, &self.runtime, city, item);
@@ -396,32 +401,30 @@ impl Simulator {
             }
             Plan::ChooseTech(tech) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(p) = world.player_mut(actor) {
+                if let Some(mut p) = world.player_mut(actor) {
                     p.current_tech = Some(tech);
                 }
             }
             Plan::ChooseCivic(civic) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(p) = world.player_mut(actor) {
+                if let Some(mut p) = world.player_mut(actor) {
                     p.current_civic = Some(civic);
                 }
             }
             Plan::SetGovernment(gov) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(p) = world.player_mut(actor) {
+                if let Some(mut p) = world.player_mut(actor) {
                     p.government = gov;
                     p.policy_unlocked_this_turn = true;
                     p.active_policies.clear();
                 }
-                world.mark_policies_changed(actor);
             }
             Plan::SetPolicies(policies) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(p) = world.player_mut(actor) {
+                if let Some(mut p) = world.player_mut(actor) {
                     p.active_policies = policies;
                     p.policy_unlocked_this_turn = false;
                 }
-                world.mark_policies_changed(actor);
             }
             Plan::Launch(strike) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -443,7 +446,7 @@ impl Simulator {
             }
             Plan::CreatePark(unit, site) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::parks::apply(&self.rules,&mut world, actor, unit, site);
+                progression::parks::apply(&self.rules, &mut world, actor, unit, site);
             }
             Plan::GreatWork(order) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -484,7 +487,7 @@ impl Simulator {
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::apply_send_envoy(&mut world, actor, cs);
-                progression::religion::benefits::on_envoy(&self.rules,&mut world,actor,cs);
+                progression::religion::benefits::on_envoy(&self.rules, &mut world, actor, cs);
             }
             Plan::EndTurn => {
                 self.finish_activation(actor, &mut events);

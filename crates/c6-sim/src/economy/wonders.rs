@@ -21,19 +21,19 @@ pub(super) fn reward(
                 }
             }
             GoldPercent(pct) => {
-                let p = world.player_mut(owner).unwrap();
+                let mut p = world.player_mut(owner).unwrap();
                 p.gold = p.gold.saturating_add(p.gold.saturating_mul(pct) / 100);
             }
             VictoryPoints(n) => {
-                let p = world.player_mut(owner).unwrap();
+                let mut p = world.player_mut(owner).unwrap();
                 p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(n);
             }
             GovernorTitles(n) => {
-                let p = world.player_mut(owner).unwrap();
+                let mut p = world.player_mut(owner).unwrap();
                 p.governor_titles = p.governor_titles.saturating_add(n);
             }
             Envoys(n) => {
-                let p = world.player_mut(owner).unwrap();
+                let mut p = world.player_mut(owner).unwrap();
                 p.envoys_available = p.envoys_available.saturating_add(n);
             }
             PromoteArmy => {
@@ -76,14 +76,15 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
             return;
         }
         let c = choices[w.gameplay_rng().below(choices.len() as u32) as usize];
-        let p = w.player_mut(owner).unwrap();
+        let mut p = w.player_mut(owner).unwrap();
         let cost = progression::scaled_research_cost(c.cost, c.era, era)
             - p.civic_progress[c.kind.index()];
         let (old, overflow, lifetime) = (p.current_civic, p.culture_overflow, p.lifetime_culture);
         p.current_civic = Some(c.kind);
         p.culture_overflow = 0;
+        drop(p);
         progression::credit_culture(rules, w, owner, cost.max(1));
-        let p = w.player_mut(owner).unwrap();
+        let mut p = w.player_mut(owner).unwrap();
         p.current_civic = old.filter(|&k| k != c.kind);
         p.culture_overflow = overflow;
         p.lifetime_culture = lifetime;
@@ -99,14 +100,15 @@ fn grant_research(rules: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, 
             return;
         }
         let t = choices[w.gameplay_rng().below(choices.len() as u32) as usize];
-        let p = w.player_mut(owner).unwrap();
+        let mut p = w.player_mut(owner).unwrap();
         let cost =
             progression::scaled_research_cost(t.cost, t.era, era) - p.tech_progress[t.kind.index()];
         let (old, overflow) = (p.current_tech, p.science_overflow);
         p.current_tech = Some(t.kind);
         p.science_overflow = 0;
+        drop(p);
         progression::credit_science(rules, w, owner, cost.max(1));
-        let p = w.player_mut(owner).unwrap();
+        let mut p = w.player_mut(owner).unwrap();
         p.current_tech = old.filter(|&k| k != t.kind);
         p.science_overflow = overflow;
     }

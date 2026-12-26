@@ -12,7 +12,7 @@ pub fn initialize(
     owner: PlayerId,
     def: &c6_rules::LeaderDef,
 ) {
-    let p = w.player_mut(owner).unwrap();
+    let mut p = w.player_mut(owner).unwrap();
     p.leader = Some(def.leader);
     for &u in &def.unlocks {
         match u {
@@ -27,6 +27,7 @@ pub fn initialize(
             }
         }
     }
+    drop(p);
     apply(rules, w, EvalContext::for_player(owner), Event::Start);
 }
 
@@ -96,7 +97,6 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
         match (event, grant) {
             (Event::Start, Grant::StartTech(k)) => {
                 w.player_mut(owner).unwrap().techs.insert(k.index());
-                w.mark_research_changed(owner);
             }
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);

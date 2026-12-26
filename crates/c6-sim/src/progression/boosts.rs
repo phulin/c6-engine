@@ -47,7 +47,7 @@ pub fn on_barbarian_killed(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
-    let killed = if let Some(p) = world.player_mut(actor) {
+    let killed = if let Some(mut p) = world.player_mut(actor) {
         p.barbarians_killed = p.barbarians_killed.saturating_add(1);
         p.barbarians_killed
     } else {
@@ -65,7 +65,7 @@ pub fn on_improvement_built(
     actor: PlayerId,
     imp: c6_core::ImprovementKind,
 ) {
-    let count = if let Some(p) = world.player_mut(actor) {
+    let count = if let Some(mut p) = world.player_mut(actor) {
         p.improvements_built = p.improvements_built.saturating_add(1);
         p.improvements_built
     } else {

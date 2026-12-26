@@ -72,11 +72,12 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    let p = w.player_mut(A).unwrap();
+    let mut p = w.player_mut(A).unwrap();
     p.techs.insert(ids.iron_working.index());
     p.strategic_stock[ids.iron.index()] = 20;
     p.gold = 100000;
     let warrior = p.units[0];
+    drop(p);
     let state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     let sim = Simulator::from_snapshot(state);
     let items = PlayerView::from_simulator(&sim, A)
@@ -213,5 +214,38 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
             sim.state().players().get(A).unwrap().faith - before,
             if enabled { 5000 } else { 0 }
         );
+    }
+}
+
+#[test]
+fn scoped_player_edits_emit_specific_deltas_and_preserve_flat_snapshots() {
+    use c6_state::Delta;
+    let ids = stock_rules().1;
+    let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    {
+        let mut w = state.world_mut(&mut log);
+        let mut p = w.player_mut(A).unwrap();
+        p.techs.insert(72);
+        p.active_policies.push(ids.discipline);
+        p.ages.era_score = 25;
+        p.space.space_stage = 2;
+        p.arsenal.weapons[0] = 1;
+    }
+    for delta in [
+        Delta::PlayerResearchChanged { player: A },
+        Delta::PlayerPoliciesChanged { player: A },
+        Delta::AgeChanged { player: A },
+        Delta::ArsenalChanged { player: A },
+    ] {
+        assert!(log.entries().contains(&delta));
+    }
+    let player = state.players().get(A).unwrap();
+    let bytes = serde_json::to_vec(player).unwrap();
+    assert_eq!(serde_json::from_slice::<Player>(&bytes).unwrap(), *player);
+    let json = std::str::from_utf8(&bytes).unwrap();
+    for name in ["era_score", "space_stage", "weapons"] {
+        assert!(json.contains(&format!("\"{name}\":")));
     }
 }

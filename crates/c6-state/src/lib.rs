@@ -7,12 +7,12 @@
 pub mod air;
 pub mod board;
 pub mod congress;
-mod sparse;
 pub mod delta;
 pub mod diplomacy;
 pub mod entities;
 pub mod espionage;
 pub mod game;
+mod sparse;
 pub mod works;
 pub mod world_mut;
 
@@ -20,8 +20,9 @@ pub use board::{Board, RememberedPlot};
 pub use delta::{Delta, DeltaLog, DirtyMask};
 pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
-    BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind, ProductionItem,
-    ProductionOrder, Religion, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
+    AgeProgress, Arsenal, BarbarianCamp, CitizenFocus, City, District, Phase, Player, PlayerKind,
+    ProductionItem, ProductionOrder, Religion, SpaceProgress, StandingOrder, TradeRoute, Unit,
+    Victory, VictoryKind,
 };
 pub use game::{GameState, PendingCapture};
 pub use world_mut::WorldMut;

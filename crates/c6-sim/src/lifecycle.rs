@@ -134,7 +134,7 @@ pub fn apply_found_city(
         world.add_city_building(city_id, ids.palace);
     }
 
-    crate::progression::religion::benefits::on_founded(rules,world,actor,city_id);
+    crate::progression::religion::benefits::on_founded(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
     city_id
@@ -167,7 +167,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             for uid in units {
                 world.remove_unit(uid);
             }
-            if let Some(pm) = world.player_mut(pid) {
+            if let Some(mut pm) = world.player_mut(pid) {
                 pm.alive = false;
             }
             defeated.push(pid);
@@ -190,7 +190,11 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     let mut living_majors = c6_core::BitMask64::EMPTY;
     let mut capitals = 0;
     let mut sole_owner = None;
-    for (id, p) in state.players().iter().filter(|(_, p)| p.kind == PlayerKind::Major) {
+    for (id, p) in state
+        .players()
+        .iter()
+        .filter(|(_, p)| p.kind == PlayerKind::Major)
+    {
         if p.alive {
             living_majors.insert(id.index());
         }
@@ -212,16 +216,19 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     } else {
         sole_owner.filter(|id| capitals >= 2 && living_majors.contains(id.index()))
     } {
-        return Some(Victory { winner, kind: VictoryKind::Domination, turn });
+        return Some(Victory {
+            winner,
+            kind: VictoryKind::Domination,
+            turn,
+        });
     }
 
     // 3. The expedition must reach its destination.
     for major in majors() {
-        if state
-            .players()
-            .get(major)
-            .is_some_and(|p| p.space_stage >= 4 && p.expedition_distance >= c6_rules::SpaceProject::DISTANCE)
-        {
+        if state.players().get(major).is_some_and(|p| {
+            p.space.space_stage >= 4
+                && p.space.expedition_distance >= c6_rules::SpaceProject::DISTANCE
+        }) {
             return Some(Victory {
                 winner: major,
                 kind: VictoryKind::Science,
@@ -257,21 +264,18 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
 
     // 5. Score Victory at turn limit.
     if state.turn_limit() > 0 && turn >= state.turn_limit() {
-        let winner = majors()
-            .max_by_key(|&pid| {
-                let p = state.players().get(pid).unwrap();
-                let pop: u32 = p
-                    .cities
-                    .iter()
-                    .filter_map(|&cid| state.cities().get(cid))
-                    .map(|c| c.population as u32)
-                    .sum();
-                let score = (p.cities.len() as u32) * 5
-                    + pop * 2
-                    + p.techs.count() * 2
-                    + p.civics.count() * 2;
-                (score, std::cmp::Reverse(pid))
-            });
+        let winner = majors().max_by_key(|&pid| {
+            let p = state.players().get(pid).unwrap();
+            let pop: u32 = p
+                .cities
+                .iter()
+                .filter_map(|&cid| state.cities().get(cid))
+                .map(|c| c.population as u32)
+                .sum();
+            let score =
+                (p.cities.len() as u32) * 5 + pop * 2 + p.techs.count() * 2 + p.civics.count() * 2;
+            (score, std::cmp::Reverse(pid))
+        });
         if let Some(winner) = winner {
             return Some(Victory {
                 winner,

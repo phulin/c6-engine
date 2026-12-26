@@ -17,7 +17,7 @@ pub struct Relation {
     pub war_declared_turn: u32,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
-    #[serde(default, skip_serializing_if="std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conversion_rewarded: bool,
 }
 
@@ -245,9 +245,9 @@ impl DiplomacyMatrix {
         }
     }
 
-    pub(crate) fn mark_conversion(&mut self,actor:PlayerId,minor:PlayerId){
-        let i=self.idx(actor,minor);
-        self.cells[i].conversion_rewarded=true;
+    pub(crate) fn mark_conversion(&mut self, actor: PlayerId, minor: PlayerId) {
+        let i = self.idx(actor, minor);
+        self.cells[i].conversion_rewarded = true;
     }
 
     pub(crate) fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {

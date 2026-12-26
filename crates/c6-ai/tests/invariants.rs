@@ -137,7 +137,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             ids.chiefdom,
         ));
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
-        if let Some(p) = w.player_mut(p0) {
+        if let Some(mut p) = w.player_mut(p0) {
             p.faith = 3000;
             p.gold = 30_000;
             p.techs.insert(ids.iron_working.index());
@@ -190,7 +190,8 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+    let mut sim =
+        Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
     let cap0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
@@ -225,10 +226,17 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
     sim.execute(p0, Command::UpgradeUnit { unit: u_warrior })
         .unwrap();
-    assert_eq!(sim.state().units().get(u_warrior).unwrap().kind, ids.swordsman);
+    assert_eq!(
+        sim.state().units().get(u_warrior).unwrap().kind,
+        ids.swordsman
+    );
     assert_eq!(sim.state().players().get(p0).unwrap().gold, 19_000);
     assert_eq!(
-        sim.state().players().get(p0).unwrap().strategic_amount(ids.iron),
+        sim.state()
+            .players()
+            .get(p0)
+            .unwrap()
+            .strategic_amount(ids.iron),
         0
     );
 
@@ -283,7 +291,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             rules.resources.len(),
             ids.chiefdom,
         ));
-        if let Some(p) = w.player_mut(p0) {
+        if let Some(mut p) = w.player_mut(p0) {
             p.trade_capacity = 1;
             p.faith = 30_000;
         }
@@ -315,8 +323,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         };
         let set0 = w.spawn_unit(mk(p0, ids.settler, s0, 1));
         let set1 = w.spawn_unit(mk(p1, ids.settler, s1, 1));
-        let c0 = c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Madrid".into());
-        let c1 = c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Paris".into());
+        let c0 =
+            c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p0, set0, s0, "Madrid".into());
+        let c1 =
+            c6_sim::lifecycle::apply_found_city(rules, ids, &mut w, p1, set1, s1, "Paris".into());
 
         // Give Madrid a completed Holy Site.
         let hs_plot = w
@@ -344,7 +354,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
+    let mut sim =
+        Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
     let c0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Establish international trade route Madrid -> Paris, building Ancient Roads along path!
@@ -370,7 +381,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     )
     .unwrap();
     let rel_id = sim.state().players().get(p0).unwrap().religion.unwrap();
-    assert_eq!(sim.state().cities().get(c0).unwrap().majority_religion(), Some(rel_id));
+    assert_eq!(
+        sim.state().cities().get(c0).unwrap().majority_religion(),
+        Some(rel_id)
+    );
 
     // 3. Purchase Missionary with Faith (75 Faith = 7500), walk to Paris, Spread Religion -> Religious Victory!
     sim.execute(
@@ -392,12 +406,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         .find(|&uid| sim.state().units().get(uid).unwrap().kind == ids.missionary)
         .unwrap();
     // Move Missionary 3 steps along Ancient Road to adjacent to Paris (1 MP left) and Spread Religion!
-    let adjacent_to_paris = sim
-        .state()
-        .board()
-        .geometry()
-        .plot_at(5, 3)
-        .unwrap();
+    let adjacent_to_paris = sim.state().board().geometry().plot_at(5, 3).unwrap();
     sim.execute(
         p0,
         Command::MoveTo {
@@ -416,26 +425,35 @@ fn phase3_trade_routes_religion_and_religious_victory() {
 
 #[test]
 fn nonspatial_writes_are_logged_without_replaying_a_move() {
-    use c6_state::{Delta,DeltaLog};
-    let sim=Simulator::new_stock(MatchConfig::default());
-    let mut state=sim.snapshot();
-    let actor=state.active_player();
-    let unit=state.players().get(actor).unwrap().units[0];
-    let origin=state.units().get(unit).unwrap().plot;
-    let to=state.board().geometry().neighbors_raw(origin).into_iter().find(|p|p.is_some()).unwrap();
-    let mut runtime=c6_sim::SimRuntime::rebuild(&state);
-    let mut log=DeltaLog::new();
-    state.world_mut(&mut log).move_unit(unit,to);
-    runtime.sync_spatial(&state,&mut log);
-    let mut w=state.world_mut(&mut log);
-    w.player_mut(actor).unwrap().gold+=100;
+    use c6_state::{Delta, DeltaLog};
+    let sim = Simulator::new_stock(MatchConfig::default());
+    let mut state = sim.snapshot();
+    let actor = state.active_player();
+    let unit = state.players().get(actor).unwrap().units[0];
+    let origin = state.units().get(unit).unwrap().plot;
+    let to = state
+        .board()
+        .geometry()
+        .neighbors_raw(origin)
+        .into_iter()
+        .find(|p| p.is_some())
+        .unwrap();
+    let mut runtime = c6_sim::SimRuntime::rebuild(&state);
+    let mut log = DeltaLog::new();
+    state.world_mut(&mut log).move_unit(unit, to);
+    runtime.sync_spatial(&state, &mut log);
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(actor).unwrap().gold += 100;
     w.set_turn(10);
     w.gameplay_rng().below(10);
-    assert!(log.entries().contains(&Delta::PlayerChanged{player:actor}));
+    assert!(
+        log.entries()
+            .contains(&Delta::PlayerChanged { player: actor })
+    );
     assert!(log.entries().contains(&Delta::TurnChanged));
     assert!(log.entries().contains(&Delta::GameplayRngAccessed));
-    runtime.sync_spatial(&state,&mut log);
-    runtime.sync_spatial(&state,&mut log);
+    runtime.sync_spatial(&state, &mut log);
+    runtime.sync_spatial(&state, &mut log);
     assert!(log.take_unsynced_spatial().is_empty());
     runtime.verify_matches_rebuild(&state).unwrap();
 }

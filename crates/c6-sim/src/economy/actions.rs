@@ -32,7 +32,9 @@ pub fn prepare_upgrade(
     let old_def = rules.unit(unit.kind);
     let next_kind = old_def.upgrade_to.ok_or("unit has no upgrade")?;
     let player = state.players().get(actor).ok_or("unknown player")?;
-    let next_kind = rules.leader(player.leader).map_or(next_kind, |l| l.unit(next_kind));
+    let next_kind = rules
+        .leader(player.leader)
+        .map_or(next_kind, |l| l.unit(next_kind));
     let new_def = rules.unit(next_kind);
     if let Some(tech) = new_def.prereq_tech
         && !player.has_tech(tech)
@@ -40,7 +42,8 @@ pub fn prepare_upgrade(
         return Err("missing upgrade technology");
     }
     if new_def.prereq_civic.is_some_and(|c| !player.has_civic(c))
-        || (new_def.flags.unique && !player.unique_units.contains(next_kind.index())) {
+        || (new_def.flags.unique && !player.unique_units.contains(next_kind.index()))
+    {
         return Err("upgrade unavailable");
     }
     let diff = (new_def.cost - old_def.cost).max(0);
@@ -79,7 +82,7 @@ pub fn apply_upgrade(
     plan: UpgradePlan,
 ) {
     let new_def = rules.unit(plan.next_kind);
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         p.gold -= plan.gold_cost_hundredths;
         if let Some((rk, amt)) = plan.resource {
             p.strategic_stock[rk.index()] -= amt;
@@ -214,25 +217,25 @@ pub fn apply_pillage(
     match plan.plunder {
         PlunderKind::Gold => {
             let gain = scale(50);
-            if let Some(p) = world.player_mut(actor) {
+            if let Some(mut p) = world.player_mut(actor) {
                 p.gold += gain;
             }
         }
         PlunderKind::Faith => {
             let gain = scale(25);
-            if let Some(p) = world.player_mut(actor) {
+            if let Some(mut p) = world.player_mut(actor) {
                 p.faith += gain;
             }
         }
         PlunderKind::Science => {
             let gain = scale(25) as i32;
-            if let Some(p) = world.player_mut(actor) {
+            if let Some(mut p) = world.player_mut(actor) {
                 p.science_overflow += gain;
             }
         }
         PlunderKind::Culture => {
             let gain = scale(25) as i32;
-            if let Some(p) = world.player_mut(actor) {
+            if let Some(mut p) = world.player_mut(actor) {
                 p.culture_overflow += gain;
             }
         }
@@ -283,7 +286,9 @@ pub fn prepare_builder_action(
     }
     let b = state.board();
     let plot = u.plot;
-    if state.in_park(plot) && action != BuilderAction::CleanFallout {return Err("protected national park");}
+    if state.in_park(plot) && action != BuilderAction::CleanFallout {
+        return Err("protected national park");
+    }
     let city = b.city_owner(plot).ok_or("unowned plot")?;
     if b.owner(plot) != Some(actor) || b.district(plot).is_some() || b.wonder(plot).is_some() {
         return Err("requires an owned plot without a district or wonder");
@@ -296,7 +301,9 @@ pub fn prepare_builder_action(
         yields: c6_core::Yields::ZERO,
     };
     if action == BuilderAction::CleanFallout {
-        if state.fallout(plot)==0 {return Err("no fallout");}
+        if state.fallout(plot) == 0 {
+            return Err("no fallout");
+        }
         return Ok(plan);
     }
     if action == BuilderAction::RepairImprovement {
@@ -330,9 +337,14 @@ pub fn prepare_builder_action(
     plan.yields.food = scale(harvest.yields.food);
     plan.yields.production = scale(harvest.yields.production);
     plan.yields.gold = scale(harvest.yields.gold);
-    let pct=crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,c6_rules::Channel::HarvestFaith,
-        &crate::modifiers::EvalContext::for_player(actor));
-    plan.yields.faith=(plan.yields.food+plan.yields.production+plan.yields.gold)*pct/100;
+    let pct = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::HarvestFaith,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
+    plan.yields.faith = (plan.yields.food + plan.yields.production + plan.yields.gold) * pct / 100;
     Ok(plan)
 }
 
@@ -344,7 +356,7 @@ pub fn apply_builder_action(
     plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
     match plan.action {
-        BuilderAction::CleanFallout => world.set_fallout(plan.plot,0),
+        BuilderAction::CleanFallout => world.set_fallout(plan.plot, 0),
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
             world.edit_unit(plan.builder, |u| {
@@ -360,7 +372,7 @@ pub fn apply_builder_action(
     if plan.action != BuilderAction::RepairImprovement {
         super::consume_builder_charge(world, plan.builder);
     }
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         p.gold = p.gold.saturating_add(plan.yields.gold as i64);
         p.faith = p.faith.saturating_add(plan.yields.faith as i64);
     }

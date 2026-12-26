@@ -8,8 +8,8 @@ pub mod queue;
 pub mod settlement;
 pub mod trade;
 pub mod treasury;
-pub mod yields;
 mod wonders;
+pub mod yields;
 
 pub use construction::*;
 pub use settlement::*;

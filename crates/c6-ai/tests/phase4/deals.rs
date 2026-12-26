@@ -10,7 +10,7 @@ fn partners() -> (Simulator, (CityId, CityId)) {
         found(w, C, 18);
         w.set_met(A, B);
         for id in [A, B] {
-            let p = w.player_mut(id).unwrap();
+            let mut p = w.player_mut(id).unwrap();
             p.civics.insert(ids.c_early_empire.index());
             p.civics.insert(ids.c_civil_service.index());
         }

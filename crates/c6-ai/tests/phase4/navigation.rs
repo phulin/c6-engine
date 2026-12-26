@@ -71,8 +71,10 @@ fn observed_search_remembers_edges_and_does_not_see_hidden_units_or_changes() {
         let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(i));
         w.remember_plot(A, plot(i), m);
     }
-    w.player_mut(A).unwrap().visible.clear();
-    w.player_mut(A).unwrap().visible.insert(plot(3).index());
+    w.update_player_sight(A, |p, _, _| {
+        p.visible.clear();
+        p.visible.insert(plot(3).index());
+    });
     w.set_terrain(plot(6), Terrain::Mountain, false);
     spawn(&mut w, B, ids.warrior, 5);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();

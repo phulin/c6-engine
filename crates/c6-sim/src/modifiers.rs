@@ -215,7 +215,7 @@ fn predicate_matches(
             .combat
             .and_then(|f| f.opponent_owner)
             .and_then(|o| state.players().get(o))
-            .is_some_and(|p| p.age == *age),
+            .is_some_and(|p| p.ages.age == *age),
         Predicate::OpponentMinor => ctx
             .combat
             .and_then(|f| f.opponent_owner)
@@ -272,11 +272,11 @@ fn predicate_matches(
         Predicate::Age(age) => state
             .players()
             .get(ctx.player)
-            .is_some_and(|p| p.age == *age),
+            .is_some_and(|p| p.ages.age == *age),
         Predicate::GoldenDedication(d) => state
             .players()
             .get(ctx.player)
-            .is_some_and(|p| p.age.is_golden() && p.dedications.contains(*d as usize)),
+            .is_some_and(|p| p.ages.age.is_golden() && p.ages.dedications.contains(*d as usize)),
         Predicate::Builder | Predicate::Settler => ctx
             .target_unit_kind
             .or_else(|| {

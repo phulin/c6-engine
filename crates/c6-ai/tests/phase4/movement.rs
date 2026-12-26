@@ -104,14 +104,18 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
             w.claim_plot_for_city(home, plot(x));
         }
         w.set_improvement(plot(6), ids.mountain_tunnel);
-        let p = w.player_mut(A).unwrap();
+        let mut p = w.player_mut(A).unwrap();
         p.techs.insert(
             r.improvement(ids.mountain_tunnel)
                 .prereq_tech
                 .unwrap()
                 .index(),
         );
-        p.discovered.insert(plot(7).index());
+
+        drop(p);
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot(7).index());
+        });
         (
             spawn(w, A, ids.military_engineer, 2),
             spawn(w, A, ids.warrior, 2),

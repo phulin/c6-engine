@@ -174,7 +174,7 @@ pub(crate) fn prepare(
 
 fn transfer(world: &mut WorldMut<'_>, from: PlayerId, to: PlayerId, payment: Payment) {
     for (id, sign) in [(from, -1i32), (to, 1)] {
-        let p = world.player_mut(id).unwrap();
+        let mut p = world.player_mut(id).unwrap();
         p.gold += i64::from(sign) * i64::from(payment.gold) * 100;
         p.diplomatic_favor += sign * i32::from(payment.favor);
         if let Some((kind, amount)) = payment.strategic {

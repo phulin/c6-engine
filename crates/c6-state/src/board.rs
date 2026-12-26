@@ -29,7 +29,10 @@ impl RememberedPlot {
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
 
     pub fn edge_masks(self) -> (u8, u8) {
-        ((self.navigation & 63) as u8, ((self.navigation >> 6) & 63) as u8)
+        (
+            (self.navigation & 63) as u8,
+            ((self.navigation >> 6) & 63) as u8,
+        )
     }
 
     pub const NONE_OWNER: u8 = u8::MAX;
@@ -243,7 +246,7 @@ impl Board {
             .neighbors_raw(plot)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .any(|n| self.terrain(n) == Terrain::Coast && self.feature(n)!=Feature::Lake)
+            .any(|n| self.terrain(n) == Terrain::Coast && self.feature(n) != Feature::Lake)
     }
 
     #[inline]

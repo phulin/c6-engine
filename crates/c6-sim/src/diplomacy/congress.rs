@@ -92,7 +92,7 @@ fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             .iter()
             .filter(|(_, v)| v.choice.target.issue() == issue)
         {
-            let p = world.player_mut(id).unwrap();
+            let mut p = world.player_mut(id).unwrap();
             if v.choice == winner {
                 p.diplomatic_victory_points = p.diplomatic_victory_points.saturating_add(1);
             } else {
@@ -105,7 +105,7 @@ fn resolve(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             }
         }
         if let Target::Player(target) = winner.target {
-            let p = world.player_mut(target).unwrap();
+            let mut p = world.player_mut(target).unwrap();
             let points = p.diplomatic_victory_points;
             p.diplomatic_victory_points = if winner.support {
                 points.saturating_add(2)

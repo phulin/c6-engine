@@ -53,8 +53,8 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         economy::complete_item(r, &mut w, rt, city, item);
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let p = w.state().players().get(A).unwrap();
-        assert_eq!(p.space_stage, i as u8 + 1);
-        assert_eq!(p.era_score, 5 * (i + 1) as u32);
+        assert_eq!(p.space.space_stage, i as u8 + 1);
+        assert_eq!(p.ages.era_score, 5 * (i + 1) as u32);
         assert_eq!(p.discovered.count_ones(), 192);
         assert_eq!(p.visible, before);
         assert_eq!(p.remembered[plot(19).index()].terrain, Terrain::Tundra);
@@ -88,7 +88,7 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
     let ground = Project(ids.terrestrial_laser);
     let orbital = Project(ids.lagrange_laser);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
-    w.player_mut(A).unwrap().space_stage = 4;
+    w.player_mut(A).unwrap().space.space_stage = 4;
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
     w.player_mut(A).unwrap().strategic_stock[ids.aluminum.index()] = 50;
     economy::can_produce(r, w.state(), city, orbital).unwrap();
@@ -126,10 +126,10 @@ fn science_victory_at_destination_survives_a_checkpoint_and_caps_overshoot() {
             found(w, A, 2);
             spaceport(w, B, 10);
             found(w, C, 20);
-            let p = w.player_mut(B).unwrap();
-            p.space_stage = 4;
-            p.expedition_distance = 49;
-            p.lagrange_lasers = 2;
+            let mut p = w.player_mut(B).unwrap();
+            p.space.space_stage = 4;
+            p.space.expedition_distance = 49;
+            p.space.lagrange_lasers = 2;
         },
     );
     let saved = serde_json::to_vec(sim.state()).unwrap();

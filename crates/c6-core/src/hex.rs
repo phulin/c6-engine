@@ -136,7 +136,9 @@ impl HexGeometry {
     #[inline]
     pub fn plot_at(&self, x: u16, y: u16) -> Option<PlotId> {
         if x < self.width && y < self.height {
-            Some(PlotId::from_index(y as usize * self.width as usize + x as usize))
+            Some(PlotId::from_index(
+                y as usize * self.width as usize + x as usize,
+            ))
         } else {
             None
         }
@@ -210,7 +212,11 @@ impl HexGeometry {
     }
 
     /// Center first, followed by row-major plots in the clipped/wrapped bounding box.
-    pub fn in_radius(&self, center: PlotId, radius: u32) -> impl Iterator<Item = (PlotId, u32)> + '_ {
+    pub fn in_radius(
+        &self,
+        center: PlotId,
+        radius: u32,
+    ) -> impl Iterator<Item = (PlotId, u32)> + '_ {
         let c = self.coord(center);
         let r = radius.min(self.width as u32 + self.height as u32) as i32;
         let w = self.width as i32;
@@ -233,9 +239,17 @@ impl HexGeometry {
                 lo.max(0)..=hi.min(w - 1)
             };
             span.filter_map(move |col| {
-                let x = if col < 0 {col + w} else if col >= w {col - w} else {col};
+                let x = if col < 0 {
+                    col + w
+                } else if col >= w {
+                    col - w
+                } else {
+                    col
+                };
                 let plot = PlotId::from_index(row as usize * w as usize + x as usize);
-                if plot == center { return None; }
+                if plot == center {
+                    return None;
+                }
                 if whole_row {
                     let dist = self.distance(center, plot);
                     return (dist <= radius).then_some((plot, dist));
@@ -268,8 +282,11 @@ mod tests {
                         let mut actual: Vec<_> = g.in_radius(center, radius).collect();
                         assert_eq!(actual.first(), Some(&(center, 0)));
                         actual.sort_unstable();
-                        let expected: Vec<_> = (0..g.plot_count()).map(PlotId::from_index)
-                            .map(|p| (p, g.distance(center, p))).filter(|&(_, d)| d <= radius).collect();
+                        let expected: Vec<_> = (0..g.plot_count())
+                            .map(PlotId::from_index)
+                            .map(|p| (p, g.distance(center, p)))
+                            .filter(|&(_, d)| d <= radius)
+                            .collect();
                         assert_eq!(actual, expected);
                     }
                 }

@@ -209,8 +209,13 @@ mod tests {
         for (i, unit) in r.units.iter().enumerate() {
             assert_eq!(i, unit.kind.index());
             assert!(!r.units[..i].iter().any(|d| d.key == unit.key));
-            assert_eq!(r.trainable_units.contains(&unit.kind),
-                unit.cost > 0 && !unit.flags.unique && !unit.flags.untrainable && !unit.flags.faith_purchase);
+            assert_eq!(
+                r.trainable_units.contains(&unit.kind),
+                unit.cost > 0
+                    && !unit.flags.unique
+                    && !unit.flags.untrainable
+                    && !unit.flags.faith_purchase
+            );
             if unit.resource_upkeep > 0 || unit.resource_cost > 0 {
                 assert!(unit.prereq_resource.is_some());
             }

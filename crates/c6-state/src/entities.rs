@@ -94,6 +94,32 @@ pub enum StandingOrder {
     AutomateExploration,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgeProgress {
+    pub age: c6_rules::Age,
+    pub era_score: u32,
+    pub era_start_score: u32,
+    pub age_threshold_adjustment: i16,
+    pub dedications: BitMask64,
+    pub dedication_choices: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Arsenal {
+    pub weapon_programs: [bool; 2],
+    pub weapons: [u16; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpaceProgress {
+    pub space_stage: u8,
+    pub expedition_distance: u16,
+    pub lagrange_lasers: u16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: PlayerId,
@@ -106,27 +132,15 @@ pub struct Player {
     pub gold: i64,
     #[serde(default)]
     pub bankruptcy_amenities: u16,
-    #[serde(default)]
-    pub weapon_programs: [bool; 2],
-    #[serde(default)]
-    pub weapons: [u16; 2],
+    #[serde(flatten)]
+    pub arsenal: Arsenal,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spies: Vec<Option<crate::espionage::Spy>>,
     /// Faith balance in hundredths.
     pub faith: i64,
     pub era: Era,
-    #[serde(default)]
-    pub age: c6_rules::Age,
-    #[serde(default)]
-    pub era_score: u32,
-    #[serde(default)]
-    pub era_start_score: u32,
-    #[serde(default)]
-    pub age_threshold_adjustment: i16,
-    #[serde(default)]
-    pub dedications: BitMask64,
-    #[serde(default)]
-    pub dedication_choices: u8,
+    #[serde(flatten)]
+    pub ages: AgeProgress,
     pub government: GovernmentKind,
     #[serde(default)]
     pub government_legacies: BitMask64,
@@ -160,11 +174,8 @@ pub struct Player {
     pub highest_ranged_strength: i16,
     pub envoys_available: u16,
     pub influence_points: i32,
-    pub space_stage: u8,
-    #[serde(default)]
-    pub expedition_distance: u16,
-    #[serde(default)]
-    pub lagrange_lasers: u16,
+    #[serde(flatten)]
+    pub space: SpaceProgress,
     pub diplomatic_victory_points: u16,
     /// Pantheon belief claimed by this player (if any).
     pub pantheon: Option<BeliefId>,
@@ -215,17 +226,11 @@ impl Player {
             original_capital: CityId::NONE,
             gold: 0,
             bankruptcy_amenities: 0,
-            weapon_programs: [false;2],
-            weapons: [0;2],
+            arsenal: Arsenal::default(),
             spies: Vec::new(),
             faith: 0,
             era: Era::Ancient,
-            age: c6_rules::Age::Normal,
-            era_score: 0,
-            era_start_score: 0,
-            age_threshold_adjustment: 0,
-            dedications: BitMask64::EMPTY,
-            dedication_choices: 0,
+            ages: AgeProgress::default(),
             government: default_gov,
             government_legacies: BitMask64::EMPTY,
             diplomatic_favor: 0,
@@ -252,9 +257,7 @@ impl Player {
             highest_ranged_strength: 0,
             envoys_available: 0,
             influence_points: 0,
-            space_stage: 0,
-            expedition_distance: 0,
-            lagrange_lasers: 0,
+            space: SpaceProgress::default(),
             diplomatic_victory_points: 0,
             pantheon: None,
             religion: None,
@@ -303,7 +306,7 @@ impl Player {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
-    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub works: Vec<crate::works::Work>,
     pub id: CityId,
     pub owner: PlayerId,
@@ -351,15 +354,29 @@ pub struct City {
 impl City {
     /// Estimate followers by the religion's share of accumulated pressure.
     pub fn followers(&self, religion: ReligionId) -> u16 {
-        let total: i64 = self.religion_pressure.iter().map(|&(_,v)|i64::from(v)).sum();
-        if total < 100 {return 0;}
-        let pressure=self.religion_pressure.iter().find(|&&(r,_)|r==religion).map_or(0,|&(_,v)|i64::from(v));
-        ((pressure*i64::from(self.population)+total/2)/total) as u16
+        let total: i64 = self
+            .religion_pressure
+            .iter()
+            .map(|&(_, v)| i64::from(v))
+            .sum();
+        if total < 100 {
+            return 0;
+        }
+        let pressure = self
+            .religion_pressure
+            .iter()
+            .find(|&&(r, _)| r == religion)
+            .map_or(0, |&(_, v)| i64::from(v));
+        ((pressure * i64::from(self.population) + total / 2) / total) as u16
     }
 
     /// Returns the majority religion if one religion has strictly > 50% of total pressure (min 100).
     pub fn majority_religion(&self) -> Option<ReligionId> {
-        let total: i64 = self.religion_pressure.iter().map(|&(_, v)| i64::from(v)).sum();
+        let total: i64 = self
+            .religion_pressure
+            .iter()
+            .map(|&(_, v)| i64::from(v))
+            .sum();
         if total < 100 {
             return None;
         }
@@ -374,7 +391,11 @@ impl City {
         if amount <= 0 {
             return;
         }
-        if let Some(entry) = self.religion_pressure.iter_mut().find(|(r, _)| *r == religion) {
+        if let Some(entry) = self
+            .religion_pressure
+            .iter_mut()
+            .find(|(r, _)| *r == religion)
+        {
             entry.1 = entry.1.saturating_add(amount);
         } else {
             self.religion_pressure.push((religion, amount));
@@ -442,7 +463,9 @@ pub struct Unit {
     pub religion: Option<ReligionId>,
 }
 
-fn zero_movement(mp: &MovementPoints) -> bool {mp.is_zero()}
+fn zero_movement(mp: &MovementPoints) -> bool {
+    mp.is_zero()
+}
 
 impl Unit {
     pub const MAX_HP: i16 = 100;

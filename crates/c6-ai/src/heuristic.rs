@@ -33,15 +33,30 @@ impl Policy for HeuristicPolicy {
         for ob in view.iter_obligations() {
             match ob {
                 Obligation::Vote(issue) => {
-                    use c6_state::congress::{Issue,Resolution,Target,Vote};
+                    use c6_state::congress::{Issue, Resolution, Target, Vote};
                     let target = match issue {
                         Issue::MilitaryAdvisory => Target::Units(c6_rules::UnitClass::Melee),
-                        Issue::Patronage => Target::GreatPeople(c6_rules::GreatPersonClass::Scientist),
+                        Issue::Patronage => {
+                            Target::GreatPeople(c6_rules::GreatPersonClass::Scientist)
+                        }
                         Issue::DiplomaticVictory => Target::Player(view.actor()),
                     };
-                    let mut vote = Vote { choice: Resolution { target, support:true }, votes:1 };
+                    let mut vote = Vote {
+                        choice: Resolution {
+                            target,
+                            support: true,
+                        },
+                        votes: 1,
+                    };
                     if issue == Issue::DiplomaticVictory {
-                        while vote.votes < 12 && (Vote {votes:vote.votes+1,..vote}).cost() <= view.player().diplomatic_favor {
+                        while vote.votes < 12
+                            && (Vote {
+                                votes: vote.votes + 1,
+                                ..vote
+                            })
+                            .cost()
+                                <= view.player().diplomatic_favor
+                        {
                             vote.votes += 1;
                         }
                     }
@@ -49,12 +64,15 @@ impl Policy for HeuristicPolicy {
                 }
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
-                        return Command::ChooseDedication {dedication};
+                        return Command::ChooseDedication { dedication };
                     }
                 }
-                Obligation::ResolveCapture(city) => return Command::ResolveCapture {
-                    city, disposition: c6_sim::CaptureDisposition::Keep,
-                },
+                Obligation::ResolveCapture(city) => {
+                    return Command::ResolveCapture {
+                        city,
+                        disposition: c6_sim::CaptureDisposition::Keep,
+                    };
+                }
                 Obligation::ChooseTech => {
                     if let Some(tech) = view.iter_available_techs().next() {
                         return Command::ChooseTech { tech };
@@ -77,7 +95,9 @@ impl Policy for HeuristicPolicy {
             }
         }
 
-        if !view.player().spies.is_empty() && let Some(order) = crate::espionage::choose(view) {
+        if !view.player().spies.is_empty()
+            && let Some(order) = crate::espionage::choose(view)
+        {
             return order;
         }
 
@@ -173,11 +193,21 @@ impl Policy for HeuristicPolicy {
             }
             let def = view.rules().unit(u.kind);
 
-            if def.flags.can_create_park && let Some(north)=view.iter_park_sites(uid).next() {
-                return Command::CreatePark{naturalist:uid,north};
+            if def.flags.can_create_park
+                && let Some(north) = view.iter_park_sites(uid).next()
+            {
+                return Command::CreatePark {
+                    naturalist: uid,
+                    north,
+                };
             }
-            if def.creates_work.is_some() && let Some(slot)=view.iter_creation_slots(uid).next() {
-                return Command::GreatWork(c6_sim::progression::works::Order::Create{creator:uid,slot});
+            if def.creates_work.is_some()
+                && let Some(slot) = view.iter_creation_slots(uid).next()
+            {
+                return Command::GreatWork(c6_sim::progression::works::Order::Create {
+                    creator: uid,
+                    slot,
+                });
             }
 
             // Settler: found immediately if valid, otherwise walk outward to find a site.
@@ -257,12 +287,14 @@ impl Policy for HeuristicPolicy {
             // Attack best target if favorable or lethal.
             let attacks = view.iter_legal_attacks(uid);
             if let Some(best) = attacks.max_by_key(|a| {
-                let lethal = if a.forecast.defender_damage >= 80 { 250 } else { 0 };
+                let lethal = if a.forecast.defender_damage >= 80 {
+                    250
+                } else {
+                    0
+                };
                 lethal + a.forecast.defender_damage * 2 - a.forecast.attacker_damage
             }) {
-                if best.forecast.defender_damage >= best.forecast.attacker_damage
-                    || u.hp > 60
-                {
+                if best.forecast.defender_damage >= best.forecast.attacker_damage || u.hp > 60 {
                     self.acted_units.push(uid);
                     return Command::Attack {
                         attacker: uid,

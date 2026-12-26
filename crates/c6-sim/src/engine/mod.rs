@@ -1,8 +1,8 @@
 //! Simulation host and public engine interface.
 
 mod commands;
-mod orders;
 mod dispatch;
+mod orders;
 #[cfg(test)]
 mod tests;
 mod turn;
@@ -125,7 +125,7 @@ pub fn iter_obligations<'a>(
         .map(|c| Obligation::ResolveCapture(c.city));
     let major = player.filter(|p| capture.is_none() && p.alive && p.kind == PlayerKind::Major);
     let dedication = major
-        .filter(|p| p.dedication_choices > 0)
+        .filter(|p| p.ages.dedication_choices > 0)
         .map(|_| Obligation::ChooseDedication);
     let choices = major
         .filter(|p| !p.cities.is_empty())

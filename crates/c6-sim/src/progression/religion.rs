@@ -36,7 +36,7 @@ pub fn can_found_pantheon(
 }
 
 pub fn apply_found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: BeliefId) {
-    if let Some(p) = world.player_mut(actor) {
+    if let Some(mut p) = world.player_mut(actor) {
         p.faith = p.faith.saturating_sub(PANTHEON_FAITH_COST);
     }
     world.claim_pantheon(actor, belief);

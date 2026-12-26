@@ -13,9 +13,9 @@ pub mod modifiers;
 pub mod movement;
 pub mod progression;
 pub mod runtime;
+mod traits;
 pub mod visibility;
 pub mod world;
-mod traits;
 
 pub use economy::actions::BuilderAction;
 pub use engine::{Command, CommandError, CommandReport, GameEvent, Obligation, Simulator};

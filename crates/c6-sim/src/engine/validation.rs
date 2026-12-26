@@ -297,11 +297,23 @@ impl Simulator {
                     follower_belief: *follower_belief,
                 })
             }
-            Command::PurchaseBuildingFaith { city,building } => {
-                let cost=progression::religion::benefits::building_cost(&self.rules,&self.state,actor,*city,*building)
-                    .map_err(|m|CommandError::Rule(m.into()))?;
-                if player.faith<cost{return Err(CommandError::Rule("insufficient faith".into()));}
-                Ok(Plan::PurchaseBuildingFaith{city:*city,building:*building,cost})
+            Command::PurchaseBuildingFaith { city, building } => {
+                let cost = progression::religion::benefits::building_cost(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *city,
+                    *building,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                if player.faith < cost {
+                    return Err(CommandError::Rule("insufficient faith".into()));
+                }
+                Ok(Plan::PurchaseBuildingFaith {
+                    city: *city,
+                    building: *building,
+                    cost,
+                })
             }
             Command::PurchaseFaith { city, unit } => {
                 let c = self
