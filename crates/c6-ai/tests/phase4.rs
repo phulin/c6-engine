@@ -980,6 +980,8 @@ mod player_writes;
 mod production;
 #[path = "phase4/roster.rs"]
 mod roster;
+#[path = "phase4/teams.rs"]
+mod teams;
 #[path = "phase4/trade.rs"]
 mod trade;
 #[path = "phase4/transfers.rs"]

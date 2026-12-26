@@ -170,6 +170,7 @@ pub struct Player {
     #[serde(default)]
     pub village_history: VillageHistory,
     pub id: PlayerId,
+    pub team: c6_core::TeamId,
     pub name: String,
     pub kind: PlayerKind,
     /// None for computer-controlled seats, including default self-play.
@@ -338,6 +339,7 @@ impl Player {
     ) -> Self {
         Self {
             id,
+            team: c6_core::TeamId::NONE,
             name,
             kind,
             human_difficulty: None,

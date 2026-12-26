@@ -23,7 +23,7 @@ pub use economy::actions::BuilderAction;
 pub use engine::{
     CityOrder, CombatOrder, Command, CommandError, CommandReport, CultureOrder, DiplomacyOrder,
     GameEvent, MovementOrder, Obligation, ProgressionOrder, RaidOrder, ReligionOrder, Simulator,
-    UnitOrder,
+    TeamMatchError, UnitOrder,
 };
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;

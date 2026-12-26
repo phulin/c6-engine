@@ -460,39 +460,34 @@ pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
     settle_pressure(c6_rules::stock_rules().0, world, actor);
 }
 
-/// Religious Victory: a founded religion is the majority religion in strictly >50% of
-/// cities of EVERY living major civilization.
+/// Every opposing living major must follow a religion founded by the team.
+/// Different opponents may follow different team members’ religions.
 pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
     if state.religions().is_empty() {
         return None;
     }
-    let living_majors: Vec<PlayerId> = state
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && !p.cities.is_empty())
-        .map(|(id, _)| id)
-        .collect();
-    if living_majors.len() < 2 {
-        return None;
-    }
-    for (rid, rel) in state.religions().iter() {
-        if !state.players().get(rel.founder).is_some_and(|p| p.alive) {
+    let living = || {
+        state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+    };
+    for (owner, _) in living() {
+        if state.team_representative(owner) != Some(owner) {
             continue;
         }
-        let all_converted = living_majors.iter().all(|&pid| {
-            let p = state.players().get(pid).unwrap();
-            let following = p
-                .cities
-                .iter()
-                .filter(|&&cid| {
-                    state.cities().get(cid).and_then(|c| c.majority_religion()) == Some(rid)
-                })
-                .count();
-            following * 2 > p.cities.len()
-        });
-        if all_converted {
+        let mut rivals = living()
+            .filter(|(other, _)| !state.same_team(owner, *other))
+            .peekable();
+        if rivals.peek().is_some()
+            && rivals.all(|(_, p)| {
+                super::culture::majority_religion(state, p)
+                    .and_then(|id| state.religions().get(id))
+                    .is_some_and(|r| state.same_team(owner, r.founder))
+            })
+        {
             return Some(Victory {
-                winner: rel.founder,
+                winner: owner,
                 kind: VictoryKind::Religion,
                 turn: state.turn(),
             });

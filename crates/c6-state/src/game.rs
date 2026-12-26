@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 59;
+pub const SNAPSHOT_VERSION: u32 = 60;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -295,6 +295,29 @@ impl GameState {
     }
 
     #[inline]
+    pub fn team_of(&self, id: PlayerId) -> Option<c6_core::TeamId> {
+        let team = self.players().get(id)?.team;
+        team.is_some().then_some(team)
+    }
+
+    pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
+        self.team_of(a)
+            .is_some_and(|team| self.team_of(b) == Some(team))
+    }
+
+    /// XP2 reports a team victory. The scalar winner is the first
+    /// surviving member in seat order, including when a teammate qualified.
+    pub fn team_representative(&self, id: PlayerId) -> Option<PlayerId> {
+        let team = self.team_of(id)?;
+        self.players()
+            .iter()
+            .find_map(|(other, p)| (p.alive && p.team == team).then_some(other))
+    }
+
+    pub fn winning_team(&self) -> Option<c6_core::TeamId> {
+        self.team_of(self.victory()?.winner)
+    }
+
     pub fn victory(&self) -> Option<Victory> {
         self.victory
     }

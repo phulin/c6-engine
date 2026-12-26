@@ -4,6 +4,16 @@ use c6_core::PlayerId;
 use c6_sim::{diplomacy, economy};
 
 impl<'a> PlayerView<'a> {
+    pub fn team_of(&self, id: PlayerId) -> Option<c6_core::TeamId> {
+        if id == self.actor || self.has_met(id) {
+            self.state.team_of(id)
+        } else {
+            None
+        }
+    }
+    pub fn winning_team(&self) -> Option<c6_core::TeamId> {
+        self.state.winning_team()
+    }
     pub fn luxury_supply(
         &self,
         resource: c6_core::ResourceKind,

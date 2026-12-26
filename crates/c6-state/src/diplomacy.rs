@@ -151,6 +151,7 @@ pub struct Relation {
     pub envoys_sent: u16,
     pub max_envoys_sent: u16,
     pub shared_emergency: bool,
+    pub permanent_alliance: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +253,13 @@ impl DiplomacyMatrix {
         self.cells[i].history = history;
     }
 
+    pub(crate) fn permanent_alliance(&mut self, a: PlayerId, b: PlayerId) {
+        self.set_met(a, b);
+        for idx in [self.idx(a, b), self.idx(b, a)] {
+            self.cells[idx].permanent_alliance = true;
+            self.cells[idx].friendship = true;
+        }
+    }
     pub(crate) fn emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         for i in [self.idx(a, b), self.idx(b, a)] {
             self.cells[i].shared_emergency = open;
@@ -287,7 +295,7 @@ impl DiplomacyMatrix {
 
     pub(crate) fn refresh_agreements(&mut self, a: PlayerId, b: PlayerId) {
         let mut alliance = None;
-        let mut friendship = false;
+        let mut friendship = self.get(a, b).permanent_alliance;
         let mut ab = false;
         let mut ba = false;
         for deal in self.deals.iter().filter(|d| d.active && d.between(a, b)) {
@@ -382,7 +390,8 @@ impl DiplomacyMatrix {
         let hi = host.index();
         hi < self.stride
             && (self.open_borders_masks[hi].contains(visitor.index())
-                || self.get(host, visitor).shared_emergency)
+                || self.get(host, visitor).shared_emergency
+                || self.get(host, visitor).permanent_alliance)
     }
 
     #[inline]

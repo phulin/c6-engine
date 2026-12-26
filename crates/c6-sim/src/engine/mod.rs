@@ -21,6 +21,12 @@ use c6_rules::{CompiledRules, StockIds, stock_rules};
 use c6_state::{DeltaLog, GameState, PlayerKind};
 use std::sync::Arc;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamMatchError {
+    CityStates(crate::CityStateSelectionError),
+    Teams(c6_state::TeamSetupError),
+}
+
 /// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
 /// `GameState`, and non-serializable derived `SimRuntime`.
 pub struct Simulator {
@@ -67,6 +73,28 @@ impl Simulator {
         let (rules, stock_ids) = stock_rules();
         let state =
             crate::world::generate_with_options(rules, stock_ids, cfg, leaders, minors, options)?;
+        let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
+        sim.initialize_match();
+        Ok(sim)
+    }
+
+    /// Assign one explicit team ID per major, in seat order. The stock
+    /// setup phase pairs teammates after placing all starting positions.
+    pub fn new_stock_with_teams(
+        cfg: MatchConfig,
+        leaders: &[c6_rules::Leader],
+        minors: crate::CityStateSelection<'_>,
+        options: crate::MapOptions,
+        teams: &[c6_core::TeamId],
+    ) -> Result<Self, TeamMatchError> {
+        let (rules, stock_ids) = stock_rules();
+        let mut state =
+            crate::world::generate_with_options(rules, stock_ids, cfg, leaders, minors, options)
+                .map_err(TeamMatchError::CityStates)?;
+        state
+            .world_mut(&mut DeltaLog::new())
+            .initialize_teams(teams)
+            .map_err(TeamMatchError::Teams)?;
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
         Ok(sim)

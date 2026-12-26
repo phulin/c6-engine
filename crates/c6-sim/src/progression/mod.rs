@@ -181,6 +181,9 @@ pub fn boost_tech(
         crate::economy::district_cost::refresh_all(rules, world, actor);
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::traits::researched(rules, world, actor, tech);
+        teammate_boosts(world, actor, |world, other| {
+            boost_tech(rules, world, other, tech);
+        });
         boosts::researched(rules, world, actor, tech);
     }
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
@@ -250,6 +253,9 @@ pub fn boost_civic(
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
+        teammate_boosts(world, actor, |world, other| {
+            boost_civic(rules, world, other, civic);
+        });
         boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
@@ -325,6 +331,9 @@ pub fn credit_science(
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
+        teammate_boosts(world, actor, |world, other| {
+            boost_tech(rules, world, other, tech);
+        });
         boosts::researched(rules, world, actor, tech);
         Some(tech)
     } else {
@@ -380,6 +389,9 @@ pub fn credit_culture(
     if completed {
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
         archaeology::reveal(rules, world, actor, civic);
+        teammate_boosts(world, actor, |world, other| {
+            boost_civic(rules, world, other, civic);
+        });
         boosts::cultured(rules, world, actor, civic);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         expire_policies(rules, world, actor);
@@ -564,4 +576,22 @@ pub fn can_adopt_government(
         return Err("government civic not unlocked");
     }
     Ok(())
+}
+
+/// A teammate completing the item triggers the ordinary boost, including
+/// immediate completion, quest rewards and expiration of stale policies.
+fn teammate_boosts(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    mut boost: impl FnMut(&mut WorldMut<'_>, PlayerId),
+) {
+    for i in 0..w.state().players().slot_count() {
+        let id = PlayerId::new(i as u32);
+        if id != actor
+            && w.state().same_team(id, actor)
+            && w.state().players().get(id).is_some_and(|p| p.alive)
+        {
+            boost(w, id)
+        }
+    }
 }

@@ -12,6 +12,9 @@ pub(super) fn invited(
     plot: Option<PlotId>,
     victim: Option<PlayerId>,
 ) -> bool {
+    if !key.kind.aid() && s.same_team(id, key.target) {
+        return false;
+    }
     if key.kind.aid() || key.kind == Kind::Betrayal {
         return true;
     }

@@ -2,7 +2,7 @@
 //! Equal progress on a track disqualifies both players from leading it.
 use super::*;
 use crate::progression::culture;
-fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
+fn player_tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
     let p = s.players().get(id).unwrap();
     // All players have the same denominator for domination, points and
     // religious victory. Science weights the expedition four times as heavily
@@ -24,9 +24,12 @@ fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
     for (other, rival) in s
         .players()
         .iter()
-        .filter(|(other, _)| *other != id && major(s, *other))
+        .filter(|(other, _)| !s.same_team(id, *other) && major(s, *other))
     {
-        if p.religion.is_some() && culture::majority_religion(s, rival) == p.religion {
+        if culture::majority_religion(s, rival)
+            .and_then(|faith| s.religions().get(faith))
+            .is_some_and(|rel| s.same_team(rel.founder, id))
+        {
             religion += 1
         }
         let domestic = culture::domestic_tourists(s, other);
@@ -48,17 +51,30 @@ fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
             + f32::from(p.space.expedition_distance.min(50)) * 8.0,
     ]
 }
+fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
+    let mut best = [0f32; 5];
+    for (member, _) in s
+        .players()
+        .iter()
+        .filter(|(m, p)| p.alive && s.same_team(id, *m))
+    {
+        let each = player_tracks(s, member);
+        best[0] += each[0];
+        for i in 1..5 {
+            best[i] = best[i].max(each[i]);
+        }
+    }
+    best
+}
 pub(super) fn leads(r: &CompiledRules, s: &GameState, target: PlayerId) -> bool {
-    if crate::lifecycle::score_leader(r, s) == Some(target) {
+    if crate::lifecycle::score_leader(r, s).is_some_and(|leader| s.same_team(target, leader)) {
         return true;
     }
     let own = tracks(s, target);
     let mut leads = [true; 5];
-    for (other, _) in s
-        .players()
-        .iter()
-        .filter(|(id, _)| *id != target && major(s, *id))
-    {
+    for (other, _) in s.players().iter().filter(|(id, _)| {
+        !s.same_team(*id, target) && major(s, *id) && s.team_representative(*id) == Some(*id)
+    }) {
         let rival = tracks(s, other);
         for i in 0..5 {
             leads[i] &= own[i] > rival[i]

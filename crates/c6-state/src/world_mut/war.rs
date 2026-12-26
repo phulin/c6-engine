@@ -1,7 +1,52 @@
 use super::{Delta, PlayerId, WorldMut};
 use crate::diplomacy::WarCause;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamSetupError {
+    SeatCount,
+    MissingTeam,
+    AlreadyStarted,
+}
+
 impl WorldMut<'_> {
+    /// Set all major team assignments together, after generating starts
+    /// and before the first activation. No RNG stream participates.
+    pub fn initialize_teams(&mut self, teams: &[c6_core::TeamId]) -> Result<(), TeamSetupError> {
+        let ids: Vec<_> = self
+            .state
+            .players()
+            .iter()
+            .filter_map(|(id, p)| (p.kind == crate::PlayerKind::Major).then_some(id))
+            .collect();
+        if teams.len() != ids.len() {
+            return Err(TeamSetupError::SeatCount);
+        }
+        if teams.iter().any(|t| t.is_none()) {
+            return Err(TeamSetupError::MissingTeam);
+        }
+        if ids.iter().any(|&id| {
+            self.state.players().get(id).unwrap().score_turn.is_some()
+                || ids.iter().any(|&other| {
+                    self.state.diplomacy().get(id, other).permanent_alliance
+                        || self.state.is_at_war(id, other)
+                })
+        }) {
+            return Err(TeamSetupError::AlreadyStarted);
+        }
+        for (i, &id) in ids.iter().enumerate() {
+            self.state.players.get_mut(id).unwrap().team = teams[i];
+            self.deltas.push(Delta::PlayerChanged { player: id });
+            for (j, &other) in ids[..i].iter().enumerate() {
+                if teams[i] == teams[j] {
+                    self.state.diplomacy.permanent_alliance(id, other);
+                    self.deltas
+                        .push(Delta::DiplomacyChanged { a: id, b: other });
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn set_representation(
         &mut self,
         a: PlayerId,

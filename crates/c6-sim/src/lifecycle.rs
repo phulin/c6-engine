@@ -300,6 +300,9 @@ pub(crate) fn evaluate_victory_with_rules(
     let mut living_majors = c6_core::BitMask64::EMPTY;
     let mut capitals = 0;
     let mut sole_owner = None;
+    let mut first_team = None;
+    let mut split = false;
+    let mut unfounded = false;
     for (id, p) in state
         .players()
         .iter()
@@ -307,9 +310,14 @@ pub(crate) fn evaluate_victory_with_rules(
     {
         if p.alive {
             living_majors.insert(id.index());
+            split |= *first_team.get_or_insert(p.team) != p.team;
+            unfounded |= p.original_capital.is_none();
         }
         if p.original_capital.is_some() {
-            let owner = state.cities().get(p.original_capital).map(|c| c.owner);
+            let owner = state
+                .cities()
+                .get(p.original_capital)
+                .and_then(|c| state.team_of(c.owner));
             if capitals == 0 {
                 sole_owner = owner;
             } else if owner != sole_owner {
@@ -321,10 +329,10 @@ pub(crate) fn evaluate_victory_with_rules(
     let majors = || living_majors.iter_ones().map(PlayerId::from_index);
 
     // 2. Last major standing or sole owner of all original capitals.
-    if let Some(winner) = if living_majors.count() == 1 {
+    if let Some(winner) = if !split {
         majors().next()
     } else {
-        sole_owner.filter(|id| capitals >= 2 && living_majors.contains(id.index()))
+        majors().find(|&id| !unfounded && capitals >= 2 && state.team_of(id) == sole_owner)
     } {
         return Some(Victory {
             winner,
@@ -340,7 +348,7 @@ pub(crate) fn evaluate_victory_with_rules(
                 && p.space.expedition_distance >= c6_rules::SpaceProject::DISTANCE
         }) {
             return Some(Victory {
-                winner: major,
+                winner: state.team_representative(major)?,
                 kind: VictoryKind::Science,
                 turn,
             });
@@ -365,7 +373,7 @@ pub(crate) fn evaluate_victory_with_rules(
             .is_some_and(|p| p.diplomatic_victory_points >= 20)
         {
             return Some(Victory {
-                winner: major,
+                winner: state.team_representative(major)?,
                 kind: VictoryKind::Diplomacy,
                 turn,
             });
@@ -455,7 +463,17 @@ pub fn victory_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
 pub(crate) fn score_leader(r: &CompiledRules, s: &GameState) -> Option<PlayerId> {
     s.players()
         .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        .filter(|(id, p)| {
+            p.alive && p.kind == PlayerKind::Major && s.team_representative(*id) == Some(*id)
+        })
+        .max_by_key(|(_, leader)| {
+            let total: i64 = s
+                .players()
+                .iter()
+                .filter(|(_, p)| p.alive && p.team == leader.team)
+                .map(|(id, _)| i64::from(victory_score(r, s, id)))
+                .sum();
+            (total, std::cmp::Reverse(leader.team))
+        })
         .map(|(id, _)| id)
-        .max_by_key(|&id| (victory_score(r, s, id), std::cmp::Reverse(id)))
 }

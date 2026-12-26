@@ -29,6 +29,7 @@ use c6_core::{
     ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::{Era, Feature, Terrain};
+pub use war::TeamSetupError;
 
 /// The sight publisher can change fog and memory only.
 pub struct SightEdit<'a> {
@@ -149,6 +150,7 @@ impl<'a> WorldMut<'a> {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;
         if player.kind == crate::entities::PlayerKind::Major {
+            player.team = c6_core::TeamId::new(id.raw());
             self.state.starting_majors = self.state.starting_majors.saturating_add(1);
         }
         let inserted = self.state.players.insert(player);

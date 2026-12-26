@@ -37,4 +37,4 @@ pub use entities::{
     Victory, VictoryKind,
 };
 pub use game::{GameState, MomentKey, PendingCapture};
-pub use world_mut::WorldMut;
+pub use world_mut::{TeamSetupError, WorldMut};

@@ -338,6 +338,9 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         .map_or(BitMask64::EMPTY, |p| p.tourism.dominant_over);
     let mut mask = BitMask64::EMPTY;
     for other in rivals(s, actor) {
+        if s.same_team(actor, other.id) {
+            continue;
+        }
         let domestic = domestic_tourists(s, other.id);
         let i = other.id.index();
         if visitors > domestic || visitors == domestic && previous.contains(i) {
@@ -404,7 +407,7 @@ pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
 }
 
 /// Culture Victory: a living major player's Visiting Tourists strictly exceed every
-/// other living major player's Domestic Tourists (requires at least 1 visiting tourist).
+/// opposing living major player's Domestic Tourists (requires at least 1 visiting tourist).
 pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
     let majors = || {
         state
@@ -418,12 +421,12 @@ pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
             continue;
         }
         let max_rival_domestic = majors()
-            .filter(|(other, _)| *other != pid)
+            .filter(|(other, _)| !state.same_team(*other, pid))
             .map(|(other, _)| domestic_tourists(state, other))
             .max()?;
         if visiting > max_rival_domestic {
             return Some(Victory {
-                winner: pid,
+                winner: state.team_representative(pid)?,
                 kind: VictoryKind::Culture,
                 turn: state.turn(),
             });

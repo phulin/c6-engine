@@ -132,6 +132,7 @@ macro_rules! kind_id_u16 {
 entity_id_u32!(
     PlotId,
     PlayerId,
+    TeamId,
     CityId,
     DistrictId,
     UnitId,

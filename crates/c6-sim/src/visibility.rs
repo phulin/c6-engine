@@ -436,7 +436,8 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
 
 fn allied_sight(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     let rel = state.diplomacy().get(a, b);
-    rel.shared_emergency
+    rel.permanent_alliance
+        || rel.shared_emergency
         || rel.alliance
             && ((rel.alliance_kind == Some(c6_rules::Alliance::Military)
                 && rel.alliance_level() >= 2)
@@ -479,8 +480,14 @@ pub fn observed_units<'a>(
 
 fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> BitMask64 {
     let mut recipients = BitMask64::EMPTY;
-    for (ally, _) in state.diplomacy().allies(owner) {
-        if allied_sight(rules, state, owner, ally) {
+    // Permanent teams and hostile emergencies have no associated deal.
+    // Incremental sight must use the same direct recipients as a rebuild.
+    for (ally, p) in state.players().iter() {
+        if ally != owner
+            && p.alive
+            && p.kind == c6_state::PlayerKind::Major
+            && allied_sight(rules, state, owner, ally)
+        {
             recipients.insert(ally.index());
         }
     }
