@@ -6,6 +6,33 @@ impl<'a> PlayerView<'a> {
     pub fn projected_sight(&self, unit: UnitId, from: PlotId, visit: impl FnMut(PlotId)) {
         c6_sim::visibility::projected_sight(self.rules, self.state, self.actor, unit, from, visit)
     }
+
+    pub fn own_city_defense(&self, city: CityId) -> Option<(i32, i32)> {
+        if self.state.cities().get(city)?.owner != self.actor {
+            return None;
+        }
+        combat::city_defense_profile(self.rules, self.state, self.runtime, city)
+    }
+
+    pub fn denounced_either_way(&self, other: PlayerId) -> bool {
+        self.has_met(other)
+            && [(self.actor, other), (other, self.actor)]
+                .into_iter()
+                .any(|(a, b)| {
+                    self.state
+                        .diplomacy()
+                        .get(a, b)
+                        .history
+                        .denounced_on
+                        .is_some()
+                })
+    }
+
+    pub fn iter_visible_forces(&self) -> impl Iterator<Item = (VisibleUnit, PlayerKind)> + '_ {
+        self.iter_visible_foreign_units()
+            .filter_map(|u| Some((u, self.state.players().get(u.owner)?.kind)))
+    }
+
     /// Whether an owned district is cut off from garrison healing by enemy troops.
     pub fn is_besieged(&self, id: c6_core::DistrictId) -> Option<bool> {
         let d = self.state.districts().get(id)?;

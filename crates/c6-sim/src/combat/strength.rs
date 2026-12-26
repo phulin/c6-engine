@@ -492,10 +492,19 @@ pub fn evaluate_city_defense(
     runtime: &SimRuntime,
     city_id: CityId,
 ) -> i32 {
-    if state.cities().get(city_id).is_none() {
-        return 1;
-    }
-    (district::defenses(rules, state, runtime, CombatTarget::City(city_id)).strength + 128) >> 8
+    city_defense_profile(rules, state, runtime, city_id).map_or(1, |(defense, _)| defense)
+}
+
+/// Total defense and the base defense modifiers used in threat evaluation.
+pub fn city_defense_profile(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    city_id: CityId,
+) -> Option<(i32, i32)> {
+    state.cities().get(city_id)?;
+    let d = district::defenses(rules, state, runtime, CombatTarget::City(city_id));
+    Some(((d.strength + 128) >> 8, d.bonus))
 }
 
 /// District attack rating before battle-specific damage and bonuses.

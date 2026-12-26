@@ -655,6 +655,9 @@ pub fn apply_unit_attack(
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot).unwrap();
+            if !matches!(plan.target, CombatTarget::Location(_)) {
+                world.record_aggressor(plan.target_plot, attacker_owner);
+            }
             let xp = exchange.attacker_xp;
             if (nums.wall_damage > 0 || nums.defender_damage > 0)
                 && !matches!(plan.target, CombatTarget::Location(_))

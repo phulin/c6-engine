@@ -571,3 +571,6 @@ mod levies;
 
 #[path = "minors/attacks.rs"]
 mod attacks;
+
+#[path = "minors/homeland.rs"]
+mod homeland;

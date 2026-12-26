@@ -90,6 +90,15 @@ impl NpcAiState {
                         self.queue_path(v, q, u, to, reserved);
                     }
                 }
+                FreeCityAssault {
+                    owner,
+                    units,
+                    target_plot,
+                    ..
+                } if *owner == v.actor() => {
+                    let members = units.clone();
+                    self.plan_expedition(v, q, reserved, &members, RaidPhase::Siege, *target_plot);
+                }
                 RaidCity {
                     owner,
                     units,

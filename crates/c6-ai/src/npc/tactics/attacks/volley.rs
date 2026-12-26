@@ -46,7 +46,9 @@ pub(super) fn collect(
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
 ) {
-    if targets.enemies.is_empty() && !matches!(order, Some(RaidCity { .. })) {
+    if targets.enemies.is_empty()
+        && !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
+    {
         return;
     }
     let def = v.rules().unit(u.kind);
@@ -63,6 +65,7 @@ pub(super) fn collect(
         // Planner target list uses two maximum moves plus weapon range.
         let radius = 2 * (moves.q8() / 256) + range;
         let city = match order {
+            Some(FreeCityAssault { target_plot, .. }) => Some(*target_plot),
             Some(RaidCity {
                 target_plot, phase, ..
             }) if phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i))) => Some(*target_plot),
@@ -92,7 +95,8 @@ pub(super) fn collect(
                 continue;
             }
             for &origin in origins {
-                if matches!(order,Some(DefendHome{home_plot,..}) if v.distance(*home_plot,origin)>4)
+                if matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
+                    || matches!(order,Some(Garrison{..}) if origin!=u.plot)
                 {
                     continue;
                 }

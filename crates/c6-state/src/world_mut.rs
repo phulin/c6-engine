@@ -11,6 +11,7 @@ mod disasters;
 pub mod escorts;
 mod espionage;
 mod player;
+mod retaliation;
 mod structures;
 pub use player::PlayerEdit;
 mod orders;

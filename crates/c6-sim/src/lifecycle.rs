@@ -1,5 +1,6 @@
 //! Entity lifecycle transitions: city founding, player defeat, and victory evaluation.
 
+pub(crate) mod free_cities;
 pub mod ownership;
 mod structures;
 

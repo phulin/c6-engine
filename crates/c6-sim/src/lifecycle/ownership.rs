@@ -128,6 +128,7 @@ pub(crate) fn transfer(
     loyalty: i16,
 ) {
     crate::progression::ages::ownership::returned(rules, world, city, recipient);
+    super::free_cities::disband(world, city);
     world.edit_city(city, |c| c.identity = Default::default());
     transfer_with_identity(rules, world, city, recipient, loyalty);
 }
@@ -302,6 +303,9 @@ fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -
         )),
     };
 
+    if existing.is_none() {
+        crate::visibility::survey_world(rules, world, free);
+    }
     for i in 0..world.state().players().slot_count() {
         let other = PlayerId::new(i as u32);
         if other != free
@@ -318,7 +322,17 @@ fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -
 }
 
 fn change_allegiance(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId, to: PlayerId) {
+    super::free_cities::disband(world, city);
+    let roster = world
+        .state()
+        .players()
+        .get(to)
+        .is_some_and(|p| p.kind == PlayerKind::FreeCities)
+        .then(|| super::free_cities::inherit(rules, world.state(), city));
     transfer_with_identity(rules, world, city, to, 100);
+    if let Some(roster) = roster {
+        super::free_cities::establish(rules, world, city, roster);
+    }
     movement::borders::transferred(rules, world, city, true);
     economy::reassign_citizens(rules, world, city);
 }

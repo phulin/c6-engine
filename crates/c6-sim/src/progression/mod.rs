@@ -255,6 +255,7 @@ pub fn boost_tech(
         crate::economy::district_cost::refresh_all(rules, world, actor);
         gossip::research(world, actor, def.era, Gossip::Technology(tech));
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
+        share_tech(world, actor, tech, cost);
         crate::traits::researched(rules, world, actor, tech);
         teammate_boosts(world, actor, |world, other| {
             boost_tech(rules, world, other, tech);
@@ -327,6 +328,7 @@ pub fn boost_civic(
     if completed {
         gossip::research(world, actor, def.era, Gossip::Civic(civic));
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+        share_civic(world, actor, civic, cost);
         archaeology::reveal(rules, world, actor, civic);
         teammate_boosts(world, actor, |world, other| {
             boost_civic(rules, world, other, civic);
@@ -429,6 +431,7 @@ pub fn credit_science(
         advance_era(rules, world, actor, def.era);
         gossip::research(world, actor, def.era, Gossip::Technology(tech));
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
+        share_tech(world, actor, tech, cost);
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
         teammate_boosts(world, actor, |world, other| {
@@ -488,6 +491,7 @@ pub fn credit_culture(
     if completed {
         gossip::research(world, actor, def.era, Gossip::Civic(civic));
         ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+        share_civic(world, actor, civic, cost);
         archaeology::reveal(rules, world, actor, civic);
         teammate_boosts(world, actor, |world, other| {
             boost_civic(rules, world, other, civic);
@@ -713,6 +717,66 @@ pub fn can_adopt_government(
         return Err("government civic not unlocked");
     }
     Ok(())
+}
+
+fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i32) {
+    catch_up(
+        world,
+        actor,
+        |p| p.has_tech(tech),
+        |p| {
+            // The stock setter assigns directly, including a fractional last point.
+            p.tech_progress_mut()[tech.index()] = cost - 100;
+        },
+    );
+}
+
+fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost: i32) {
+    catch_up(
+        world,
+        actor,
+        |p| p.has_civic(civic),
+        |p| {
+            let slot = &mut p.civic_progress_mut()[civic.index()];
+            let delta = (cost - 100 - *slot).max(0);
+            *slot = cost - 100;
+            *p.lifetime_culture_mut() += i64::from(delta);
+        },
+    );
+}
+
+/// OnPlayerTechResearched / OnPlayerCivicCulturevated give minors a head
+/// start, without awarding the discovery or changing their research queue.
+fn catch_up(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    knows: impl Fn(&c6_state::Player) -> bool,
+    apply: impl Fn(&mut c6_state::world_mut::PlayerEdit<'_>),
+) {
+    use c6_state::PlayerKind::*;
+    let players = w.state().players();
+    if !players.get(actor).is_some_and(|p| p.kind == Major) {
+        return;
+    }
+    let mut living = 0usize;
+    let mut completed = 0;
+    for (_, p) in players.iter().filter(|(_, p)| p.alive && p.kind == Major) {
+        living += 1;
+        completed += usize::from(knows(p));
+    }
+    if completed < living.div_ceil(2).max(1) {
+        return;
+    }
+    for i in 0..players.slot_count() {
+        let id = PlayerId::new(i as u32);
+        if w.state()
+            .players()
+            .get(id)
+            .is_some_and(|p| matches!(p.kind, CityState | FreeCities) && !knows(p))
+        {
+            apply(&mut w.player_mut(id).unwrap());
+        }
+    }
 }
 
 /// A teammate completing the item triggers the ordinary boost, including

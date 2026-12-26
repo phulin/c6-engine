@@ -88,11 +88,7 @@ impl Targets {
         };
         self.orders.resize(last + 1, usize::MAX);
         for (index, op) in ops.iter().enumerate().rev() {
-            let members = match op {
-                Scout { unit, .. } => std::slice::from_ref(unit),
-                RaidCity { units, .. } | DefendHome { units, .. } => units.as_slice(),
-            };
-            for id in members {
+            for id in op.members() {
                 if let Some(slot) = self.orders.get_mut(id.index()) {
                     *slot = index;
                 }
@@ -270,11 +266,18 @@ impl NpcAiState {
                 .orders
                 .get(id.index())
                 .and_then(|&i| self.operations.get(i));
-            if matches!(order, Some(Scout { .. } | RaidCity { .. })) {
+            if matches!(
+                order,
+                Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. })
+            ) {
                 continue;
             }
             let home = match order {
-                Some(DefendHome { home_plot, .. }) => Some(*home_plot),
+                Some(
+                    DefendHome { home_plot, .. }
+                    | Garrison { home_plot, .. }
+                    | Relief { home_plot, .. },
+                ) => Some(*home_plot),
                 _ => None,
             };
             if def.is_combat() && home == Some(u.plot) {
@@ -284,7 +287,13 @@ impl NpcAiState {
                 .enemies
                 .iter()
                 .filter(|e| home.is_none_or(|h| v.distance(h, e.plot) <= 4))
-                .min_by_key(|e| (v.distance(home.unwrap_or(u.plot), e.plot), e.hp));
+                .min_by_key(|e| {
+                    (
+                        matches!(order,Some(Relief{threat,..}) if e.plot!=*threat),
+                        v.distance(home.unwrap_or(u.plot), e.plot),
+                        e.hp,
+                    )
+                });
             if def.is_combat()
                 && let Some(h) = home
             {
@@ -317,10 +326,12 @@ impl NpcAiState {
                         .get(unit.id.index())
                         .and_then(|&i| self.operations.get(i))
                     {
-                        Some(Scout { .. } | RaidCity { .. }) => false,
-                        Some(DefendHome { home_plot, .. }) => {
-                            !def.is_combat() || *home_plot != unit.plot
-                        }
+                        Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. }) => false,
+                        Some(
+                            DefendHome { home_plot, .. }
+                            | Garrison { home_plot, .. }
+                            | Relief { home_plot, .. },
+                        ) => !def.is_combat() || *home_plot != unit.plot,
                         None => {
                             unit.hp < 40 || def.flags.can_improve || !targets.enemies.is_empty()
                         }

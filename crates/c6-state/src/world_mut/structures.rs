@@ -61,6 +61,9 @@ impl WorldMut<'_> {
     pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
         let i = plot.index();
         if pillaged {
+            if !self.state.board.is_improvement_pillaged(plot) {
+                self.pillage_incident(plot);
+            }
             self.state.board.improvement_pillaged.insert(i);
         } else {
             self.state.board.improvement_pillaged.remove(i);
@@ -71,11 +74,13 @@ impl WorldMut<'_> {
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
+            let center = city.plot;
             city.pillaged_buildings.insert(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {
                 id: city_id,
                 owner: city.owner,
             });
+            self.pillage_incident(center);
         }
     }
 
@@ -169,12 +174,16 @@ impl WorldMut<'_> {
         if let Some(d) = self.state.districts.get_mut(id) {
             let city = d.city;
             let plot = d.plot;
+            let damaged = d.pillaged;
             let height = (d.kind, d.completed);
             f(d);
             if height != (d.kind, d.completed) {
                 self.deltas.push(Delta::SightOriginChanged { plot });
             }
             if d.pillaged {
+                if !damaged {
+                    self.pillage_incident(plot);
+                }
                 for site in &mut self.state.board.wonder_sites {
                     for link in &mut site.connections {
                         if *link == Some(id) {

@@ -607,7 +607,28 @@ impl Player {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct FreeCity {
+    /// Strongest eligible melee, ranged, light cavalry and builder at independence.
+    pub recruits: [Option<UnitKind>; 4],
+    pub walls: Vec<BuildingKind>,
+    pub turns_since_unit: u8,
+    pub roster: Vec<UnitId>,
+    pub retaliation: Option<Retaliation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Retaliation {
+    pub attacker: PlayerId,
+    pub city: CityId,
+    pub plot: PlotId,
+    /// None until the force is recruited. A spent operation cannot be raised again.
+    pub members: Option<Vec<UnitId>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct CityIdentity {
+    #[serde(default)]
+    pub independent: Option<Box<FreeCity>>,
     /// A city formerly held by a foreign power was gifted or returned.
     #[serde(default)]
     pub gifted_from: Option<PlayerId>,

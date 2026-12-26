@@ -1,0 +1,234 @@
+//! XP2 Free Cities retain the previous city's build options through one
+//! period of independence. Their reinforcement clock is per city.
+use crate::{combat, economy, movement, visibility};
+use c6_core::{CityId, PlayerId, UnitId};
+use c6_rules::{CompiledRules, barbarians::RecruitTag};
+use c6_state::{GameState, PlayerKind, ProductionItem, WorldMut, entities::FreeCity};
+use std::cmp::Reverse;
+
+pub(super) fn inherit(r: &CompiledRules, s: &GameState, id: CityId) -> FreeCity {
+    let mut f = FreeCity::default();
+    let city = s.cities().get(id).unwrap();
+    let p = s.players().get(city.owner).unwrap();
+    let leader = r.leader(p.leader);
+    // Evaluate the unit that the old owner could train. A replacement
+    // unlocks its standard counterpart for the independent city.
+    for d in &r.units {
+        if d.flags.unique {
+            continue;
+        }
+        let tag = |tag| d.recruit_tags.contains(tag);
+        let slot = if tag(RecruitTag::Melee) {
+            0
+        } else if tag(RecruitTag::Ranged) {
+            1
+        } else if tag(RecruitTag::LightCavalry) {
+            2
+        } else if d.flags.can_improve && !d.flags.major_civ_only {
+            3
+        } else {
+            continue;
+        };
+        let kind = leader.map_or(d.kind, |l| l.unit(d.kind));
+        if r.unit(kind).flags.major_civ_only
+            || economy::can_produce(r, s, id, ProductionItem::Unit(kind)).is_err()
+        {
+            continue;
+        }
+        if f.recruits[slot].is_none_or(|k| {
+            let old = r.unit(k);
+            (d.melee, Reverse(d.collection_index)) > (old.melee, Reverse(old.collection_index))
+        }) {
+            f.recruits[slot] = Some(d.kind);
+        }
+    }
+    for d in &r.buildings {
+        if d.outer_defense_hp > 0
+            && economy::can_produce(r, s, id, ProductionItem::Building(d.kind)).is_ok()
+        {
+            f.walls.push(d.kind);
+        }
+    }
+    f
+}
+
+pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, mut f: FreeCity) {
+    spawn(r, w, city, &mut f, 0, 2);
+    w.edit_city(city, |c| c.identity.independent = Some(Box::new(f)));
+}
+
+fn spawn(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    f: &mut FreeCity,
+    slot: usize,
+    count: usize,
+) {
+    let Some(kind) = f.recruits[slot] else { return };
+    let c = w.state().cities().get(city).unwrap();
+    let owner = c.owner;
+    let b = w.state().board();
+    let plots = b
+        .geometry()
+        .neighborhood(c.plot, 3)
+        .filter(|&p| {
+            b.is_passable_land(p)
+                && b.district(p).is_none()
+                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+        })
+        .take(count)
+        .collect::<Vec<_>>();
+    for plot in plots {
+        f.roster
+            .push(crate::world::spawn_unit(r, w, owner, kind, plot, None));
+    }
+}
+
+pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    let owner = c.owner;
+    if c.identity.independent.is_none() {
+        return;
+    }
+    let mut force = None;
+    w.edit_city(city, |c| force = c.identity.independent.take());
+    for id in force.unwrap().roster {
+        if w.state().units().get(id).is_some_and(|u| u.owner == owner) {
+            w.remove_unit(id);
+        }
+    }
+}
+
+fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: CityId) -> bool {
+    let c = s.cities().get(city).unwrap();
+    let b = s.board();
+    let g = b.geometry();
+    if !g
+        .neighborhood(c.plot, 3)
+        .any(|p| b.improvement(p).is_some() && b.is_improvement_pillaged(p))
+    {
+        return false;
+    }
+    // Targets::PrioritizeUnitsNearMyCities. Count only known combatants
+    // that threaten one of our cities, within five of the repair site.
+    let player = s.players().get(c.owner).unwrap();
+    !visibility::observed_units(r, s, rt, player).any(|(u, plot)| {
+        let d = r.unit(u.kind);
+        if g.distance(c.plot, plot) >= 6 || !d.is_combat() || !s.is_at_war(c.owner, u.owner) {
+            return false;
+        }
+        player
+            .cities
+            .iter()
+            .filter_map(|&id| s.cities().get(id))
+            .any(|city| {
+                let distance = g.distance(city.plot, plot);
+                if d.ranged > 0 || d.bombard > 0 {
+                    distance <= combat::attack_range(r, s, u, c6_rules::AttackMode::Ranged)
+                } else {
+                    distance * 256 < 2 * movement::max_movement(r, s, u.id).q8()
+                }
+            })
+    })
+}
+
+pub(crate) fn activate(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &crate::SimRuntime,
+    actor: PlayerId,
+) {
+    for id in w.state().players().get(actor).unwrap().cities.clone() {
+        let Some(mut f) = w
+            .state()
+            .cities()
+            .get(id)
+            .and_then(|c| c.identity.independent.clone())
+        else {
+            continue;
+        };
+        let s = w.state();
+        f.roster
+            .retain(|&uid| s.units().get(uid).is_some_and(|u| u.owner == actor));
+        if let Some(raid) = &mut f.retaliation {
+            if s.cities()
+                .get(raid.city)
+                .is_none_or(|c| c.owner != raid.attacker)
+            {
+                raid.members = Some(Vec::new());
+            } else if let Some(members) = &mut raid.members {
+                members.retain(|u| f.roster.contains(u));
+            }
+        }
+        // The native post-increment compares with 4 before resetting.
+        f.turns_since_unit = f.turns_since_unit.saturating_add(1);
+        if f.turns_since_unit > 4 {
+            let mut builder = false;
+            let mut idle = 0;
+            for &uid in &f.roster {
+                if f.retaliation
+                    .as_ref()
+                    .and_then(|raid| raid.members.as_ref())
+                    .is_some_and(|m| m.contains(&uid))
+                {
+                    continue;
+                }
+                if s.units().get(uid).unwrap().charges > 0 {
+                    builder = true;
+                } else {
+                    idle += 1;
+                }
+            }
+            if idle < 6 {
+                let slot = if !builder && needs_repair(r, s, rt, id) {
+                    3
+                } else {
+                    w.gameplay_rng().draw_index(3)
+                };
+                spawn(r, w, id, &mut f, slot, 1);
+                f.turns_since_unit = 0;
+            }
+        }
+        w.edit_city(id, |c| c.identity.independent = Some(f));
+    }
+}
+
+pub(crate) fn can_mobilize(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    home: CityId,
+    units: &[UnitId],
+) -> bool {
+    let Some(f) = s
+        .cities()
+        .get(home)
+        .filter(|c| c.owner == actor)
+        .and_then(|c| c.identity.independent.as_ref())
+    else {
+        return false;
+    };
+    let Some(raid) = &f.retaliation else {
+        return false;
+    };
+    let Some(p) = s.players().get(actor) else {
+        return false;
+    };
+    p.kind == PlayerKind::FreeCities
+        && raid.members.is_none()
+        && s.is_at_war(actor, raid.attacker)
+        && s.cities()
+            .get(raid.city)
+            .is_some_and(|c| c.owner == raid.attacker)
+        && (2..=6).contains(&units.len())
+        && units.iter().enumerate().all(|(i, &id)| {
+            f.roster.contains(&id)
+                && !units[..i].contains(&id)
+                && s.units()
+                    .get(id)
+                    .is_some_and(|u| u.owner == actor && r.unit(u.kind).is_combat())
+        })
+}

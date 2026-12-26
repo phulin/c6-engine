@@ -1,6 +1,6 @@
 use crate::engine::{CommandError, Simulator};
 use crate::movement;
-use c6_core::{PlayerId, UnitId};
+use c6_core::{CityId, PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +18,10 @@ pub enum RaidOrder {
         tribe: c6_core::TribeId,
         recruits: Vec<UnitId>,
     },
+    MobilizeFreeCity {
+        city: CityId,
+        units: Vec<UnitId>,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -25,6 +29,7 @@ pub(in crate::engine) enum Plan {
     AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
     ReturnRaid(c6_core::TribeId),
     MusterRaid(c6_core::TribeId, [u8; 4], Vec<UnitId>),
+    Mobilize(CityId, Vec<UnitId>),
 }
 
 impl Simulator {
@@ -34,6 +39,17 @@ impl Simulator {
         command: &RaidOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            RaidOrder::MobilizeFreeCity { city, units } => {
+                crate::lifecycle::free_cities::can_mobilize(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *city,
+                    units,
+                )
+                .then(|| Plan::Mobilize(*city, units.clone()))
+                .ok_or_else(|| CommandError::Rule("invalid Free City retaliation".into()))
+            }
             RaidOrder::DeliverScoutReport { scout } => {
                 crate::world::barbarians::raids::delivery(&self.state, actor, *scout)
                     .map(Plan::DeliverScoutReport)
@@ -84,6 +100,18 @@ impl Simulator {
 
     pub(in crate::engine) fn apply_raid(&mut self, plan: Plan) {
         match plan {
+            Plan::Mobilize(city, units) => {
+                self.state.world_mut(&mut self.deltas).edit_city(city, |c| {
+                    c.identity
+                        .independent
+                        .as_mut()
+                        .unwrap()
+                        .retaliation
+                        .as_mut()
+                        .unwrap()
+                        .members = Some(units);
+                })
+            }
             Plan::DeliverScoutReport(id) => crate::world::barbarians::raids::deliver(
                 &mut self.state.world_mut(&mut self.deltas),
                 id,

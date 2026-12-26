@@ -142,9 +142,14 @@ fn evaluate(
     let mut barbarian = false;
     let priority = if let CombatTarget::Unit(id) = attack.target {
         let t = v.visible_threat(id)?;
-        if let Some(RaidCity {
-            units, target_city, ..
-        }) = order
+        if let Some(
+            RaidCity {
+                units, target_city, ..
+            }
+            | FreeCityAssault {
+                units, target_city, ..
+            },
+        ) = order
         {
             let civilian = !v.rules().unit(t.unit.kind).is_combat();
             if !civilian
@@ -175,7 +180,7 @@ fn evaluate(
             }
             let counter = v.forecast_return(u.id, id)?;
             let loss = f.attacker_damage + counter.defender_damage;
-            let equal_required = !matches!(order,Some(RaidCity{units,..}) if units.len()>1);
+            let equal_required = !matches!(order,Some(RaidCity{units,..}|FreeCityAssault{units,..}) if units.len()>1);
             if equal_required && loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
                 return None;
             }
@@ -187,7 +192,10 @@ fn evaluate(
         }
         Priority::Siege
     };
-    if let Some(DefendHome { home_plot, .. }) = order {
+    if let Some(
+        DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
+    ) = order
+    {
         if f.attacker_damage >= i32::from(u.hp) {
             return None;
         }
@@ -230,8 +238,11 @@ fn eligible(
                 ..
             },
         ) => false,
-        Some(DefendHome { home_plot, .. }) => {
-            matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4
+        Some(
+            DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
+        ) => matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4,
+        Some(FreeCityAssault { target_plot, .. }) if matches!(target, CombatTarget::City(_)) => {
+            *target_plot == plot
         }
         Some(RaidCity {
             target_plot, phase, ..
@@ -304,10 +315,14 @@ impl NpcAiState {
             {
                 continue;
             }
-            if let Some(RaidCity {
-                target_city, phase, ..
-            }) = order
-                && phase.pillages()
+            let pillage = match order {
+                Some(RaidCity {
+                    target_city, phase, ..
+                }) if phase.pillages() => Some(target_city),
+                Some(FreeCityAssault { target_city, .. }) => Some(target_city),
+                _ => None,
+            };
+            if let Some(target_city) = pillage
                 && def.bombard == 0
                 && u.escort.is_none()
                 && v.visible_owning_city(u.plot) == Some(*target_city)
@@ -336,7 +351,8 @@ impl NpcAiState {
                 && !u.has_moved
                 && u.attacks_remaining > 0
                 && def.domain != Domain::Air
-                && !matches!(order,Some(DefendHome{home_plot,..}) if *home_plot==u.plot)
+                && !matches!(order, Some(Garrison { .. }))
+                && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
             {
                 volley::collect(v, targets, q, u, order, &mut shots, &mut tier);
             } else if targets.in_range(v, u) {

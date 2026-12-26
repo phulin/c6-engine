@@ -4,8 +4,10 @@
 //! with ONE shared tactical controller + typed `Operation` enum operating
 //! purely over `PlayerView` and standard `Command`s.
 
-use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 mod production;
+use c6_sim::{CityOrder, UnitOrder};
+mod homeland;
+pub use homeland::Sighting;
 mod raids;
 pub use raids::RaidPhase;
 mod tactics;
@@ -40,6 +42,37 @@ pub enum NpcOperation {
         home_plot: PlotId,
         units: Vec<UnitId>,
     },
+    Garrison {
+        owner: PlayerId,
+        home_plot: PlotId,
+        unit: UnitId,
+    },
+    Relief {
+        owner: PlayerId,
+        home_plot: PlotId,
+        threat: PlotId,
+        units: Vec<UnitId>,
+    },
+    FreeCityAssault {
+        owner: PlayerId,
+        home_city: CityId,
+        target_city: CityId,
+        target_plot: PlotId,
+        units: Vec<UnitId>,
+    },
+}
+
+impl NpcOperation {
+    fn members(&self) -> &[UnitId] {
+        use NpcOperation::*;
+        match self {
+            Scout { unit, .. } | Garrison { unit, .. } => std::slice::from_ref(unit),
+            RaidCity { units, .. }
+            | DefendHome { units, .. }
+            | Relief { units, .. }
+            | FreeCityAssault { units, .. } => units,
+        }
+    }
 }
 
 /// Serializable external AI state persisted alongside `GameState` in `MatchSnapshot`.
@@ -51,6 +84,8 @@ pub struct NpcAiState {
     /// Dense by player slot. A change of active player must not reset savings.
     #[serde(default)]
     pub savings: Vec<production::Savings>,
+    #[serde(default)]
+    pub observations: Vec<Sighting>,
 }
 
 #[derive(Debug, Default)]
@@ -86,12 +121,6 @@ impl NpcDriver {
 
     /// Unified tactical + homeland decision step for Barbarians, City-States, and Free Cities.
     pub fn choose_command(&mut self, view: &PlayerView<'_>, rng: &mut Rng) -> Command {
-        let key = (view.turn(), view.actor());
-        if self.state.activation.key != Some(key) {
-            self.state.activation.reset(key);
-            self.state.plan(view);
-        }
-
         if let Some(city) = view.pending_capture() {
             return Command::City(CityOrder::ResolveCapture {
                 city,
@@ -99,12 +128,6 @@ impl NpcDriver {
             });
         }
         let kind = view.player().kind;
-        if kind == PlayerKind::Barbarian
-            && let Some(command) = self.state.tribe_command(view)
-        {
-            return command;
-        }
-
         // 1. City-States: found initial city immediately if they have a Settler.
         if kind == PlayerKind::CityState {
             for (uid, u) in view.owned_units() {
@@ -116,23 +139,43 @@ impl NpcDriver {
                 }
             }
         }
+        let key = (view.turn(), view.actor());
+        if self.state.activation.key != Some(key) {
+            self.state.activation.reset(key);
+            self.state.plan(view);
+        }
+
+        if kind == PlayerKind::Barbarian
+            && let Some(command) = self.state.tribe_command(view)
+        {
+            return command;
+        }
+
         if matches!(kind, PlayerKind::CityState | PlayerKind::FreeCities) {
+            if let Some(order) = homeland::research(view, rng) {
+                return Command::Progression(order);
+            }
+            if kind == PlayerKind::FreeCities
+                && let Some(cmd) = homeland::mobilize(view, &self.state.operations)
+            {
+                return Command::Raid(cmd);
+            }
             if kind == PlayerKind::CityState {
-                if view.player().current_tech.is_none()
-                    && let Some(tech) = view.iter_available_techs().next()
-                {
-                    return Command::Progression(ProgressionOrder::ChooseTech { tech });
+                if let Some(command) = production::choose(view, &mut self.state.savings, rng) {
+                    return command;
                 }
-                if view.player().current_civic.is_none()
-                    && let Some(civic) = view.iter_available_civics().next()
-                {
-                    return Command::Progression(ProgressionOrder::ChooseCivic { civic });
+            } else {
+                for (city, c) in view.owned_cities() {
+                    if c.queue.is_empty()
+                        && let Some(item) = homeland::production(view, c)
+                    {
+                        return Command::City(CityOrder::SetProduction { city, item });
+                    }
                 }
             }
-            if let Some(command) = production::choose(view, &mut self.state.savings, rng) {
-                return command;
+            if let Some(cmd) = homeland::garrison_move(view, &self.state.operations) {
+                return Command::Movement(cmd);
             }
-            // Resolve city and district batteries before field actions.
             if let Some(strike) = tactics::defensive_strike(view) {
                 return strike;
             }
@@ -149,12 +192,9 @@ impl NpcDriver {
 
 impl NpcAiState {
     fn order(&self, unit: UnitId) -> Option<&NpcOperation> {
-        self.operations.iter().find(|op| match op {
-            NpcOperation::Scout { unit: id, .. } => *id == unit,
-            NpcOperation::RaidCity { units, .. } | NpcOperation::DefendHome { units, .. } => {
-                units.contains(&unit)
-            }
-        })
+        self.operations
+            .iter()
+            .find(|op| op.members().contains(&unit))
     }
 
     /// Update once per activation. A report survives fog, but requires a
@@ -197,26 +237,14 @@ impl NpcAiState {
                             .iter_visible_foreign_cities()
                             .any(|c| c.id == *target_city && view.is_at_war(c.owner)))
             }
-            DefendHome { owner, .. } => *owner != actor,
+            DefendHome { owner, .. }
+            | Garrison { owner, .. }
+            | Relief { owner, .. }
+            | FreeCityAssault { owner, .. } => *owner != actor,
             _ => true,
         });
         if view.player().kind != PlayerKind::Barbarian {
-            for (_, city) in view.owned_cities() {
-                let units = view
-                    .owned_units()
-                    .filter(|(_, u)| {
-                        view.owned_cities()
-                            .min_by_key(|(_, c)| view.distance(c.plot, u.plot))
-                            .is_some_and(|(_, c)| c.plot == city.plot)
-                    })
-                    .map(|(id, _)| id)
-                    .collect();
-                self.operations.push(DefendHome {
-                    owner: actor,
-                    home_plot: city.plot,
-                    units,
-                });
-            }
+            homeland::plan(view, &mut self.operations, &mut self.observations);
             return;
         }
         for (unit, u) in view.owned_units() {

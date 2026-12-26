@@ -771,6 +771,15 @@ impl Simulator {
                 }
             }
             self.runtime.scratch.opening = cities;
+            if player_kind == PlayerKind::FreeCities {
+                lifecycle::free_cities::activate(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    &self.runtime,
+                    actor,
+                );
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            }
         } else {
             crate::world::barbarians::activate(
                 &self.rules,
