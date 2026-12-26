@@ -193,7 +193,10 @@ pub(crate) fn record_with_rules(
                 | MomentKey::StrategicUnit(_)
                 | MomentKey::Formation { .. } => (1, 1),
                 MomentKey::CommanderVictory(_) => (2, 0),
-                MomentKey::ResourcePower | MomentKey::TourismBomb | MomentKey::FirstShip => (2, 1),
+                MomentKey::ResourcePower
+                | MomentKey::TourismBomb
+                | MomentKey::RailroadConnection
+                | MomentKey::FirstShip => (2, 1),
                 MomentKey::FirstAircraft => (3, 2),
                 MomentKey::UniqueUnit(_)
                 | MomentKey::UniqueBuilding(_)

@@ -46,12 +46,16 @@ pub enum UnitOrder {
     DistrictProduction {
         unit: UnitId,
     },
+    BuildRoute {
+        engineer: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     ActivateGreatPerson(crate::progression::great_people::actions::Activation),
     Merge(combat::formations::Merge),
     RepairRoute(UnitId, PlotId),
+    BuildRoute(economy::routes::BuildRoute),
     BuilderAction(economy::actions::BuilderPlan),
     DistrictProduction(economy::district_charge::Contribution),
     FoundCity {
@@ -110,6 +114,11 @@ impl Simulator {
             )
             .map(Plan::ActivateGreatPerson)
             .ok_or_else(|| CommandError::Rule("cannot activate Great Person".into())),
+            UnitOrder::BuildRoute { engineer } => {
+                economy::routes::prepare(&self.rules, self.stock_ids, &self.state, actor, *engineer)
+                    .map(Plan::BuildRoute)
+                    .ok_or_else(|| CommandError::Rule("cannot build route".into()))
+            }
             UnitOrder::RepairRoute { unit } => {
                 let u = self
                     .state
@@ -255,6 +264,12 @@ impl Simulator {
                     });
                 }
             }
+            Plan::BuildRoute(route) => route.apply(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            ),
             Plan::RepairRoute(unit, plot) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.set_route_pillaged(plot, false);

@@ -1,7 +1,7 @@
 //! A Trader advances once when dispatched and once per later activation.
 //! The era minimum is checked on returning home, even if the era changed en route.
 use super::path::Search;
-use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, TradeRouteId};
+use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
 use c6_rules::{CompiledRules, Era, Terrain};
 use c6_state::{StandingOrder, TradeRoute, WorldMut};
 
@@ -11,15 +11,6 @@ fn minimum(era: Era) -> u32 {
         Era::Medieval | Era::Renaissance => 30,
         Era::Industrial | Era::Modern | Era::Atomic => 40,
         Era::Information | Era::Future => 50,
-    }
-}
-
-fn road(era: Era) -> RouteTier {
-    match era {
-        Era::Ancient => RouteTier::Ancient,
-        Era::Classical | Era::Medieval | Era::Renaissance => RouteTier::Classical,
-        Era::Industrial => RouteTier::Industrial,
-        _ => RouteTier::Modern,
     }
 }
 
@@ -42,22 +33,16 @@ pub(crate) fn connect_capital(
     };
     let mut search = Search::new(rules, state, actor, city);
     if search.trace(p.capital, origin.plot, capital.plot).is_ok() {
-        let tier = road(p.era);
         for plot in search.path() {
-            place_road(world, plot, tier);
+            place_road(rules, world, actor, plot);
         }
     }
 }
 
-fn place_road(world: &mut WorldMut<'_>, plot: PlotId, tier: RouteTier) {
+fn place_road(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     let b = world.state().board();
-    let terrain = b.terrain(plot);
-    if !terrain.is_water()
-        && terrain != Terrain::Mountain
-        && !b.is_flooded(plot)
-        && b.route_tier(plot) < tier
-    {
-        world.set_route(plot, tier);
+    if b.terrain(plot) != Terrain::Mountain && !b.is_flooded(plot) {
+        crate::economy::routes::automatic(rules, world, actor, plot);
     }
 }
 
@@ -172,10 +157,6 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     }
     let trader = r.trader_unit;
     let terrain = state.board().terrain(to);
-    let tier = state
-        .players()
-        .get(r.owner)
-        .map_or(RouteTier::None, |p| road(p.era));
     let actor = r.owner;
     let earliest = minimum(state.world_era()) + 1;
     let remaining = step.max(earliest).div_ceil(cycle) * cycle - step;
@@ -188,7 +169,7 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
         u.embarked = terrain.is_water();
         u.standing_order = StandingOrder::None;
     });
-    place_road(world, to, tier);
+    place_road(rules, world, actor, to);
     if world.state().board().owner(to).is_none() {
         crate::traits::trader_moved(rules, world, actor, trader, to);
     }

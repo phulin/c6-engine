@@ -102,6 +102,7 @@ pub struct Climate {
     pub power_emissions: i32,
     pub project_emissions: i32,
     pub unit_emissions: i32,
+    pub route_emissions: i32,
     pub worst_change: i32,
     pub average_change: i32,
     pub initial_removable: Option<i32>,

@@ -18,6 +18,7 @@ pub mod power;
 mod production;
 pub mod queue;
 mod regional;
+pub mod routes;
 pub mod settlement;
 mod sites;
 pub mod stockpile;

@@ -187,8 +187,7 @@ pub fn apply_found_city(
     }
     crate::world::activate_annexed_plot(rules, world, plot);
 
-    // Install City Center district & Ancient Road under city.
-    world.set_route(plot, c6_core::RouteTier::Ancient);
+    crate::economy::routes::automatic(rules, world, actor, plot);
     world.insert_district(District {
         construction_cost: 0,
         suspended_progress: 0,

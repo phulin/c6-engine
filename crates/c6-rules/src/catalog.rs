@@ -77,6 +77,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let shipbuilding = tech("shipbuilding");
     let horseback_riding = tech("horseback_riding");
     let iron_working = tech("iron_working");
+    let steam_power = tech("steam_power");
     let currency = tech("currency");
     let engineering = tech("engineering");
     let mathematics = tech("mathematics");
@@ -863,6 +864,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         shipbuilding,
         horseback_riding,
         iron_working,
+        steam_power,
         currency,
         engineering,
         mathematics,

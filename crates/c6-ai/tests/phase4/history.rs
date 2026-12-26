@@ -201,3 +201,6 @@ fn emergency_members_and_targets_score_on_each_hostile_victory() {
         }
     });
 }
+
+#[path = "history/routes.rs"]
+mod routes;

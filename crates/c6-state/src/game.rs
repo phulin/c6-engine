@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 55;
+pub const SNAPSHOT_VERSION: u32 = 56;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -90,6 +90,7 @@ pub enum MomentKey {
     TourismBomb,
     CoastalFloodPrevented,
     RiverFloodPrevented,
+    RailroadConnection,
 }
 
 /// Arrival order is gameplay state. A civilian arriving after a support unit

@@ -208,6 +208,7 @@ pub enum Channel {
     OwnedLuxuryAttack,
     WorkYield,
     MilitaryToWildcard,
+    ImprovedRouteLevel,
 }
 }
 

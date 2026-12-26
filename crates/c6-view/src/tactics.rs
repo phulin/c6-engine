@@ -42,6 +42,12 @@ impl<'a> PlayerView<'a> {
         .map(|plan| plan.yields)
     }
 
+    /// Best currently buildable road or railroad on this engineer's plot.
+    pub fn buildable_route(&self, engineer: UnitId) -> Option<c6_core::RouteTier> {
+        economy::routes::prepare(self.rules, self.stock_ids, self.state, self.actor, engineer)
+            .map(|plan| plan.tier)
+    }
+
     pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
         movement::infrastructure::crossing(
             self.rules,

@@ -18,6 +18,23 @@ use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::{CompiledRules, PolicySlotKind};
 use c6_state::{GameState, WorldMut};
 
+fn advance_era(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    era: c6_rules::Era,
+) {
+    if world
+        .state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.era < era)
+    {
+        world.player_mut(actor).unwrap().set_era(era);
+        crate::economy::routes::upgrade(rules, world, actor, era);
+    }
+}
+
 /// Real unit creation includes replacements and Great People. Levy transfers
 /// use the boost trigger directly, without awarding creation moments.
 pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core::UnitId) {
@@ -157,7 +174,7 @@ pub fn boost_tech(
         if p.current_tech == Some(tech) {
             p.set_current_tech(None);
         }
-        p.set_era(p.era.max(def.era));
+        advance_era(rules, world, actor, def.era);
     }
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     if completed {
@@ -216,10 +233,11 @@ pub fn boost_civic(
         if p.current_civic == Some(civic) {
             p.set_current_civic(None);
         }
-
-        p.set_era(p.era.max(def.era));
     }
     let completed = p.civics.contains(civic.index());
+    if completed {
+        advance_era(rules, world, actor, def.era);
+    }
     crate::diplomacy::quests::complete(
         rules,
         world,
@@ -296,11 +314,11 @@ pub fn credit_science(
             record_tech(&mut p, def);
             p.set_district_discounts(None);
             p.set_current_tech(None);
-            p.set_era(p.era.max(def.era));
             completed = true;
         }
     }
     if completed {
+        advance_era(rules, world, actor, def.era);
         ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
         crate::economy::district_cost::refresh_all(rules, world, actor);
         crate::traits::researched(rules, world, actor, tech);
@@ -349,9 +367,11 @@ pub fn credit_culture(
             p.set_district_discounts(None);
             p.set_current_civic(None);
 
-            p.set_era(p.era.max(def.era));
             completed = true;
         }
+    }
+    if completed {
+        advance_era(rules, world, actor, def.era);
     }
     culture::refresh_departures(world, actor);
     if completed {

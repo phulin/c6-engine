@@ -16,6 +16,7 @@ pub(crate) enum Usage {
     Unit,
     Power,
     Project,
+    Route,
 }
 
 pub(crate) fn consume(
@@ -58,6 +59,7 @@ pub(crate) fn consume(
             Usage::Power => &mut climate.power_emissions,
             Usage::Project => &mut climate.project_emissions,
             Usage::Unit => &mut climate.unit_emissions,
+            Usage::Route => &mut climate.route_emissions,
         };
         *emissions += weighted * rate / 256;
         let fuels = &mut climate.account_mut(owner).fuels;
