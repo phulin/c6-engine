@@ -10,7 +10,9 @@ mod landscape;
 mod natural;
 mod regions;
 mod roster;
+mod setup;
 pub use roster::{CityStatePool, CityStateSelection, CityStateSelectionError};
+pub use setup::{MapProfile, MapScript, MapSettings, MapSize};
 
 use c6_core::{Direction, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
@@ -68,17 +70,6 @@ pub(crate) fn activate_site(
     true
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MapProfile {
-    DuelPangaea,
-    StandardContinents,
-    Custom {
-        width: u16,
-        height: u16,
-        wrap_x: bool,
-    },
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct MatchConfig {
     pub seed: u64,
@@ -127,16 +118,15 @@ pub fn generate_with_roster(
     leaders: &[c6_rules::Leader],
     minors: CityStateSelection<'_>,
 ) -> Result<GameState, CityStateSelectionError> {
-    let (width, height, wrap_x, continents) = match cfg.profile {
-        MapProfile::DuelPangaea => (44, 26, true, 1u8),
-        MapProfile::StandardContinents => (84, 54, true, 2u8),
-        MapProfile::Custom {
-            width,
-            height,
-            wrap_x,
-        } => (width, height, wrap_x, 1u8),
+    let (width, height, wrap_x) = cfg.profile.dimensions();
+    let stock = cfg.profile.stock_selection();
+    // Current elevation fields have one or two centers, independent
+    // of the number of named continents in the map settings.
+    let continents = if matches!(stock, Some((_, MapScript::Continents))) {
+        2u8
+    } else {
+        1u8
     };
-
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
     let mut state = GameState::new(
         cfg.seed,
@@ -150,11 +140,7 @@ pub fn generate_with_roster(
     let roster = minors.resolve(cfg.city_states as usize, world.gameplay_rng())?;
 
     world.edit_climate(|c| {
-        c.map_size = match cfg.profile {
-            MapProfile::DuelPangaea => Some(c6_state::climate::MapSize::Duel),
-            MapProfile::StandardContinents => Some(c6_state::climate::MapSize::Standard),
-            MapProfile::Custom { .. } => None,
-        }
+        c.map_size = stock.map(|(size, _)| size);
     });
     let plot_count = world.state().board().plot_count();
     let w = width as i32;

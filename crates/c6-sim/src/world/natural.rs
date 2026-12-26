@@ -20,7 +20,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
                 1
             }
         },
-        |size| 2 + size as usize,
+        |size| usize::from(super::MapSettings::stock(size).natural_wonders),
     );
     let ice: Vec<_> = (0..n)
         .map(PlotId::from_index)

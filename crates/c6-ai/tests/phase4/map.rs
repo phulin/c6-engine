@@ -125,3 +125,107 @@ fn native_map_stream_starts_at_the_configured_low_word_and_survives_both_save_fo
         assert_eq!(copy.rng().policy, state.rng().policy);
     }
 }
+
+#[test]
+fn stock_map_sizes_and_scripts_select_gameplay_rows_and_lobby_defaults_independently() {
+    use c6_sim::{MapScript::*, MapSettings, MapSize::*};
+    for (size, width, height, majors, minors, wonders, plates, continents) in [
+        (Duel, 44, 26, 2, 3, 2, 3, 1),
+        (Tiny, 60, 38, 4, 6, 3, 3, 2),
+        (Small, 74, 46, 6, 9, 4, 4, 3),
+        (Standard, 84, 54, 8, 12, 5, 4, 4),
+        (Large, 96, 60, 10, 15, 6, 5, 5),
+        (Huge, 106, 66, 12, 18, 7, 5, 6),
+    ] {
+        let row = MapSettings::stock(size);
+        assert_eq!(
+            (row.natural_wonders, row.plate_value, row.continents),
+            (wonders, plates, continents)
+        );
+        for script in [Pangaea, Continents] {
+            let config = MatchConfig::stock(size, script);
+            assert_eq!(config.profile.stock_selection(), Some((size, script)));
+            assert_eq!(config.profile.dimensions(), (width, height, true));
+            assert_eq!((config.major_players, config.city_states), (majors, minors));
+            let sim = Simulator::new_stock(config);
+            let state = sim.state();
+            assert_eq!(state.climate().map_size, Some(size));
+            assert_eq!(
+                state.board().plot_count(),
+                usize::from(width) * usize::from(height)
+            );
+            for (kind, count) in [(PlayerKind::Major, majors), (PlayerKind::CityState, minors)] {
+                let starts: Vec<_> = state
+                    .players()
+                    .iter()
+                    .filter(|(_, p)| p.kind == kind)
+                    .map(|(_, p)| p.start_plot)
+                    .collect();
+                assert_eq!(
+                    starts.len(),
+                    usize::from(count),
+                    "{size:?} {script:?} {kind:?}"
+                );
+                assert!(
+                    starts.iter().all(Option::is_some),
+                    "{size:?} {script:?} {kind:?}"
+                );
+            }
+        }
+    }
+    let standard = MatchConfig::for_profile(MapProfile::StandardContinents);
+    assert_eq!((standard.major_players, standard.city_states), (8, 12));
+}
+
+#[test]
+fn overriding_dimensions_preserves_the_selected_size_and_explicit_seats() {
+    use c6_sim::{MapScript, MapSize};
+    let cfg = MatchConfig::stock(MapSize::Duel, MapScript::Continents);
+    let profile = cfg.profile.with_dimensions(60, 38, false);
+    let sim = Simulator::new_stock(MatchConfig {
+        profile,
+        major_players: 3,
+        city_states: 1,
+        ..cfg
+    });
+    let b = sim.state().board();
+    assert_eq!(
+        (
+            b.geometry().width(),
+            b.geometry().height(),
+            b.geometry().wrap_x()
+        ),
+        (60, 38, false)
+    );
+    assert_eq!(sim.state().climate().map_size, Some(MapSize::Duel));
+    assert_eq!(
+        sim.state()
+            .players()
+            .iter()
+            .filter(|(_, p)| p.start_plot.is_some())
+            .count(),
+        4
+    );
+    let mut kinds = Vec::new();
+    for p in (0..b.plot_count()).map(PlotId::from_index) {
+        if let Some(k) = b.natural_wonder(p)
+            && !kinds.contains(&k)
+        {
+            kinds.push(k);
+        }
+    }
+    assert_eq!(kinds.len(), 2);
+    let custom = MatchConfig::for_profile(MapProfile::Custom {
+        width: 60,
+        height: 38,
+        wrap_x: false,
+    });
+    assert_eq!(custom.profile.stock_selection(), None);
+    assert_eq!((custom.major_players, custom.city_states), (8, 12));
+    assert_eq!(MatchConfig::default().city_states, 2);
+    let fallback = MatchConfig::for_profile(MapProfile::unlisted(true));
+    assert_eq!(fallback.profile.dimensions(), (64, 32, true));
+    let sim = Simulator::new_stock(fallback);
+    assert_eq!(sim.state().climate().map_size, None);
+    assert_eq!(sim.state().board().plot_count(), 64 * 32);
+}

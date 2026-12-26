@@ -24,5 +24,6 @@ pub use engine::{Command, CommandError, CommandReport, GameEvent, Obligation, Si
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{
-    CityStatePool, CityStateSelection, CityStateSelectionError, MapProfile, MatchConfig,
+    CityStatePool, CityStateSelection, CityStateSelectionError, MapProfile, MapScript, MapSettings,
+    MapSize, MatchConfig,
 };
