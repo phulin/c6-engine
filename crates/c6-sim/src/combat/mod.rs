@@ -5,6 +5,7 @@
 //! `evaluate_unit_strength`, `evaluate_city_defense`, and `compute_damage` functions.
 
 pub mod air;
+mod conquest;
 pub mod formations;
 pub mod strikes;
 mod theology;
@@ -677,18 +678,8 @@ fn simulate_numbers(
             } else {
                 0
             };
-            // Mutually lethal melee tie-break: less overkill survives at 1 HP (ties favor attacker).
-            if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological)
-                && def_dmg >= defender.hp as i32
-                && atk_dmg >= attacker.hp as i32
-            {
-                let def_overkill = def_dmg - defender.hp as i32;
-                let atk_overkill = atk_dmg - attacker.hp as i32;
-                if def_overkill < atk_overkill {
-                    def_dmg = (defender.hp as i32 - 1).max(0);
-                } else {
-                    atk_dmg = (attacker.hp as i32 - 1).max(0);
-                }
+            if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
+                conquest::resolve_lethal(attacker.hp, defender.hp, &mut atk_dmg, &mut def_dmg);
             }
             CombatForecast {
                 attacker_strength: atk_str,
@@ -702,7 +693,7 @@ fn simulate_numbers(
             let city = state.cities().get(city_id).unwrap();
             let def_str = evaluate_city_defense(rules, state, runtime, city_id);
             let raw_garrison = compute_damage(atk_str, def_str, atk_roll, city.max_hp as i32);
-            let (garrison_dmg, wall_dmg) = formations::siege_damage(
+            let (mut garrison_dmg, wall_dmg) = formations::siege_damage(
                 rules,
                 state,
                 runtime,
@@ -711,11 +702,23 @@ fn simulate_numbers(
                 plan.mode,
                 raw_garrison,
             );
-            let atk_dmg = if plan.mode == AttackMode::Melee {
+            let mut atk_dmg = if plan.mode == AttackMode::Melee {
                 compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
             } else {
                 0
             };
+            if plan.mode == AttackMode::Melee {
+                conquest::resolve_lethal(attacker.hp, city.hp, &mut atk_dmg, &mut garrison_dmg);
+            }
+            if garrison_dmg >= i32::from(city.hp)
+                && state
+                    .players()
+                    .get(attacker.owner)
+                    .is_some_and(|p| p.kind != c6_state::PlayerKind::Major)
+                && !crate::lifecycle::ownership::can_raze(state, city, attacker.owner)
+            {
+                garrison_dmg = i32::from(city.hp) - 1;
+            }
             CombatForecast {
                 attacker_strength: atk_str,
                 defender_strength: def_str,
@@ -904,36 +907,7 @@ pub fn apply_unit_attack(
                 attacker_killed = true;
             }
             if plan.mode == AttackMode::Melee && city_hp_after <= 0 && !attacker_killed {
-                // Capture the city! Transfer ownership, reset HP to half, pop -1 (min 1).
-                let city_plot = world.state().cities().get(city_id).unwrap().plot;
-                let previous_owner = world.state().cities().get(city_id).unwrap().owner;
-                crate::lifecycle::ownership::transfer(rules, world, city_id, attacker_owner, 50);
-                world.set_pending_capture(Some(c6_state::PendingCapture {
-                    city: city_id,
-                    previous_owner,
-                }));
-                world.edit_city(city_id, |c| {
-                    c.hp = (c.max_hp / 2).max(50);
-                    c.outer_hp = 0;
-                    c.population = c.population.saturating_sub(1).max(1);
-                });
-                crate::economy::reassign_citizens(rules, world, city_id);
-                // Remove any remaining defeated enemy units inside the captured city.
-                let enemy_garrison: Vec<UnitId> = runtime
-                    .units_at(city_plot)
-                    .filter(|&uid| {
-                        world
-                            .state()
-                            .units()
-                            .get(uid)
-                            .is_some_and(|u| u.owner != attacker_owner)
-                    })
-                    .collect();
-                for gid in enemy_garrison {
-                    world.remove_unit(gid);
-                }
-                world.move_unit(plan.attacker, city_plot);
-                city_captured = Some(city_id);
+                city_captured = conquest::take_city(rules, world, runtime, plan.attacker, city_id);
             }
         }
     }

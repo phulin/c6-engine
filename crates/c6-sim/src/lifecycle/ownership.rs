@@ -12,6 +12,47 @@ pub enum CaptureDisposition {
     Liberate,
 }
 
+// Older saves only tracked the immediate predecessor in PendingCapture.
+fn predecessor(s: &GameState, city: &c6_state::City) -> PlayerId {
+    city.owner_before_occupation
+        .or_else(|| {
+            s.pending_capture()
+                .filter(|p| p.city == city.id)
+                .map(|p| p.previous_owner)
+        })
+        .unwrap_or(city.owner)
+}
+
+/// Standard XP2 Rules::Players::CanRaze. During damage resolution the
+/// alliances belong to the defending owner. After conquest they belong to
+/// the new owner. The occupation predecessor can differ from the founder.
+pub(crate) fn can_raze(s: &GameState, city: &c6_state::City, conqueror: PlayerId) -> bool {
+    let previous = predecessor(s, city);
+    let original = city.original_owner;
+    let allied = |id| s.diplomacy().get(city.owner, id).alliance;
+    original != conqueror
+        && previous != conqueror
+        && !(city.is_original_capital
+            && s.players()
+                .get(original)
+                .is_some_and(|p| p.kind == PlayerKind::Major))
+        && !allied(original)
+        && !allied(previous)
+}
+
+pub(crate) fn reset_occupation(w: &mut WorldMut<'_>, former: PlayerId, occupier: Option<PlayerId>) {
+    for i in 0..w.state().cities().slot_count() {
+        let id = CityId::new(i as u32);
+        if let Some(c) = w.state().cities().get(id)
+            && c.occupied
+            && c.owner_before_occupation == Some(former)
+            && occupier.is_none_or(|p| p == c.owner)
+        {
+            w.edit_city(id, |c| c.occupied = false);
+        }
+    }
+}
+
 pub fn validate_disposition(
     state: &GameState,
     actor: PlayerId,
@@ -30,9 +71,7 @@ pub fn validate_disposition(
     match choice {
         CaptureDisposition::Keep => Ok(()),
         CaptureDisposition::Raze => {
-            if c.original_owner == actor
-                || (c.is_original_capital && founder.kind == PlayerKind::Major)
-            {
+            if !can_raze(state, c, actor) {
                 return Err("protected city");
             }
             Ok(())
@@ -162,9 +201,22 @@ pub(crate) fn resolve(
     city: CityId,
     choice: CaptureDisposition,
 ) {
-    world.set_pending_capture(None);
     match choice {
-        CaptureDisposition::Keep => {}
+        CaptureDisposition::Keep => {
+            let s = world.state();
+            if let Some(c) = s.cities().get(city) {
+                let previous = predecessor(s, c);
+                let occupied = s
+                    .players()
+                    .get(previous)
+                    .is_some_and(|p| p.alive && p.kind != PlayerKind::FreeCities)
+                    && s.is_at_war(c.owner, previous);
+                world.edit_city(city, |c| {
+                    c.owner_before_occupation = Some(previous);
+                    c.occupied = occupied;
+                });
+            }
+        }
         CaptureDisposition::Raze => {
             world.remove_city(city);
         }
@@ -177,6 +229,7 @@ pub(crate) fn resolve(
             economy::reassign_citizens(rules, world, city);
         }
     }
+    world.set_pending_capture(None);
 }
 
 pub(crate) fn rebel(

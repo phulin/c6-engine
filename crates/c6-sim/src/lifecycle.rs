@@ -84,6 +84,8 @@ pub fn apply_found_city(
         id: CityId::NONE,
         owner: actor,
         original_owner: actor,
+        owner_before_occupation: None,
+        occupied: false,
         is_original_capital: is_first_city,
         name,
         plot,
@@ -176,6 +178,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             if let Some(mut pm) = world.player_mut(pid) {
                 pm.alive = false;
             }
+            ownership::reset_occupation(world, pid, None);
             defeated.push(pid);
         }
     }

@@ -321,6 +321,11 @@ pub struct City {
     pub id: CityId,
     pub owner: PlayerId,
     pub original_owner: PlayerId,
+    /// A chain of wartime captures preserves the last owner before occupation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_before_occupation: Option<PlayerId>,
+    #[serde(default)]
+    pub occupied: bool,
     pub is_original_capital: bool,
     pub name: String,
     pub plot: PlotId,

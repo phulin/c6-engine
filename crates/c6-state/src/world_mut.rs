@@ -478,6 +478,10 @@ impl<'a> WorldMut<'a> {
         let (old_owner, plot, territory) = {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
+            if old != new_owner {
+                city.owner_before_occupation = None;
+                city.occupied = false;
+            }
             city.owner = new_owner;
             (old, city.plot, city.territory.clone())
         };

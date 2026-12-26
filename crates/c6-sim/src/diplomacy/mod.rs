@@ -67,6 +67,8 @@ pub fn can_make_peace(
 
 pub fn apply_make_peace(world: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     world.set_war(actor, target, false);
+    crate::lifecycle::ownership::reset_occupation(world, actor, Some(target));
+    crate::lifecycle::ownership::reset_occupation(world, target, Some(actor));
 }
 
 pub fn can_send_envoy(

@@ -189,6 +189,15 @@ impl Simulator {
                     attacker_killed: outcome.attacker_killed,
                     city_captured: outcome.city_captured,
                 });
+                if let combat::CombatTarget::City(city) = atk_plan.target
+                    && self.state.cities().get(city).is_none()
+                {
+                    events.push(GameEvent::CaptureResolved {
+                        city,
+                        disposition: crate::CaptureDisposition::Raze,
+                        owner: None,
+                    });
+                }
             }
             Plan::Strike(plan) => {
                 let target_plot = self.state.units().get(plan.target).unwrap().plot;

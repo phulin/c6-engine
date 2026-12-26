@@ -333,3 +333,141 @@ fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieva
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
     }
 }
+
+#[test]
+fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
+    let ids = stock_rules().1;
+    for kind in [
+        PlayerKind::Barbarian,
+        PlayerKind::CityState,
+        PlayerKind::FreeCities,
+    ] {
+        for (unit, mode) in [
+            (ids.warrior, AttackMode::Melee),
+            (ids.archer, AttackMode::Ranged),
+        ] {
+            let (mut sim, (city, u)) =
+                scenario(&[kind, PlayerKind::Major, PlayerKind::Major], |w| {
+                    if kind != PlayerKind::Barbarian {
+                        found(w, A, 2);
+                    }
+                    let city = found(w, B, 8);
+                    found(w, C, 17);
+                    w.set_war(A, B, true);
+                    w.edit_city(city, |c| c.hp = 2);
+                    (city, spawn(w, A, unit, 7))
+                });
+            let v = PlayerView::from_simulator(&sim, A).unwrap();
+            let attack = v
+                .iter_legal_attacks(u)
+                .find(|a| a.mode == mode && a.target_plot == plot(8))
+                .unwrap();
+            assert_eq!(attack.forecast.defender_damage, 1);
+            sim.execute(
+                A,
+                Command::Attack {
+                    attacker: u,
+                    plot: plot(8),
+                    mode,
+                },
+            )
+            .unwrap();
+            let c = sim.state().cities().get(city).unwrap();
+            assert_eq!((c.owner, c.hp), (B, 1));
+            assert_eq!(sim.state().units().get(u).unwrap().plot, plot(7));
+            assert!(sim.state().pending_capture().is_none());
+        }
+    }
+}
+
+#[test]
+fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
+    let ids = stock_rules().1;
+    for kind in [
+        PlayerKind::Barbarian,
+        PlayerKind::CityState,
+        PlayerKind::FreeCities,
+    ] {
+        for sea in [false, true] {
+            let (mut sim, (city, u)) =
+                scenario(&[kind, PlayerKind::Major, PlayerKind::Major], |w| {
+                    if kind != PlayerKind::Barbarian {
+                        found(w, A, 2);
+                    }
+                    found(w, B, 14);
+                    found(w, C, 21);
+                    let city = found(w, B, 8);
+                    w.set_war(A, B, true);
+                    w.edit_city(city, |c| c.hp = 1);
+                    if sea {
+                        w.set_terrain(plot(7), Terrain::Coast, false);
+                    }
+                    (
+                        city,
+                        spawn(w, A, if sea { ids.galley } else { ids.warrior }, 7),
+                    )
+                });
+            let report = sim
+                .execute(
+                    A,
+                    Command::Attack {
+                        attacker: u,
+                        plot: plot(8),
+                        mode: AttackMode::Melee,
+                    },
+                )
+                .unwrap();
+            assert!(sim.state().cities().get(city).is_none());
+            assert!(sim.state().board().owner(plot(8)).is_none());
+            assert!(sim.state().board().district(plot(8)).is_none());
+            assert!(sim.state().pending_capture().is_none());
+            assert_eq!(
+                sim.state().units().get(u).unwrap().plot,
+                plot(if sea { 7 } else { 8 })
+            );
+            assert!(report.events.contains(&GameEvent::CaptureResolved {
+                city,
+                disposition: Choice::Raze,
+                owner: None
+            }));
+        }
+    }
+}
+
+#[test]
+fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation() {
+    let (mut sim, (city, u)) = scenario(&[PlayerKind::Major; 3], |w| {
+        found(w, A, 2);
+        found(w, B, 14);
+        let city = found(w, C, 8);
+        found(w, C, 21);
+        w.transfer_city(city, B);
+        w.edit_city(city, |c| {
+            c.is_original_capital = false;
+            c.hp = 1;
+            c.occupied = true;
+            c.owner_before_occupation = Some(C);
+        });
+        w.set_war(A, B, true);
+        w.set_war(A, C, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, u, 8);
+    sim.execute(
+        A,
+        Command::ResolveCapture {
+            city,
+            disposition: Choice::Keep,
+        },
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    c6_sim::diplomacy::apply_make_peace(&mut w, A, B);
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.occupied);
+    assert_eq!(c.owner_before_occupation, Some(C));
+    c6_sim::diplomacy::apply_make_peace(&mut w, A, C);
+    assert!(!w.state().cities().get(city).unwrap().occupied);
+}
