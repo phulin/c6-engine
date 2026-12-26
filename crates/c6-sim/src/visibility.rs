@@ -172,7 +172,8 @@ fn unit_sight(
     sight: u32,
     elevated: bool,
     through: bool,
-    visit: impl FnMut(usize, bool),
+    source: &c6_rules::UnitDef,
+    mut visit: impl FnMut(usize, bool),
 ) {
     visit_levels(
         board,
@@ -187,7 +188,18 @@ fn unit_sight(
                 through,
             )
         },
-        visit,
+        |i, near| {
+            // XP2 Unit::Sight::Manager uses the source's native domain and
+            // the target tile's terrain. Ring zero and one reveal all types.
+            let detected = near
+                || source.flags.detects_concealed
+                    && match source.domain {
+                        c6_rules::Domain::Land => !board.terrain(PlotId::from_index(i)).is_water(),
+                        c6_rules::Domain::Sea => board.terrain(PlotId::from_index(i)).is_water(),
+                        c6_rules::Domain::Air => false,
+                    };
+            visit(i, detected);
+        },
     )
 }
 
@@ -364,14 +376,14 @@ fn add_sources(
 ) {
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
-            let detector = rules.unit(u.kind).flags.detects_concealed;
             unit_sight(
                 state.board(),
                 u.plot,
                 sight_range(rules, state, u),
                 elevated(rules, state.board(), state.districts(), u.plot),
                 through_features(rules, state, u),
-                |i, near| add(i, near || detector),
+                rules.unit(u.kind),
+                &mut add,
             );
         }
     }
@@ -514,7 +526,7 @@ pub(crate) fn refresh_move(
     let Some(u) = world.state().units().get(unit) else {
         return false;
     };
-    let detector = rules.unit(u.kind).flags.detects_concealed;
+    let source = rules.unit(u.kind);
     let through = through_features(rules, world.state(), u);
     let sight = sight_range(rules, world.state(), u);
     world.update_player_sight(pid, |p, b, districts| {
@@ -525,8 +537,9 @@ pub(crate) fn refresh_move(
             sight,
             elevated(rules, b, districts, to),
             through,
-            |i, near| {
-                if near || detector {
+            source,
+            |i, detected| {
+                if detected {
                     paths[i].detected += 1;
                     if paths[i].detected == 1 {
                         p.detection.insert(i);
@@ -546,8 +559,9 @@ pub(crate) fn refresh_move(
             sight,
             elevated(rules, b, districts, from),
             through,
-            |i, near| {
-                if near || detector {
+            source,
+            |i, detected| {
+                if detected {
                     paths[i].detected -= 1;
                     if paths[i].detected == 0 {
                         p.detection.remove(i);

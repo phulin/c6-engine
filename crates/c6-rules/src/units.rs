@@ -25,7 +25,7 @@ pub(crate) fn install(r: &mut Ruleset) {
          [$($flag:ident),*]) => {{
             let flags = UnitFlags {
                 concealed: matches!(UnitClass::$class,UnitClass::NavalRaider),
-                detects_concealed: matches!(UnitClass::$class,UnitClass::NavalRaider) || $key=="destroyer",
+                detects_concealed: matches!(UnitClass::$class, UnitClass::NavalRaider) || matches!($key, "scout" | "destroyer"),
                 $($flag: true,)* ..UnitFlags::default()
             };
             let (era, prereq_tech, prereq_civic) = match $unlock {

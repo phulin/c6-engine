@@ -338,3 +338,74 @@ fn sentry_ignores_woods_and_rainforest_but_not_hills() {
         }
     }
 }
+
+#[test]
+fn long_range_detection_is_limited_to_the_detectors_domain() {
+    let (r, ids) = stock_rules();
+    let camo = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "camouflage")
+        .unwrap()
+        .kind;
+    for sea_source in [false, true] {
+        for sea_target in [false, true] {
+            let (mut sim, (detector, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
+                found(w, A, 1);
+                found(w, B, 19);
+                if sea_source {
+                    for x in 4..=5 {
+                        w.set_terrain(plot(x), Terrain::Coast, false);
+                    }
+                }
+                if sea_target {
+                    w.set_terrain(plot(6), Terrain::Coast, false);
+                }
+                let detector = spawn(
+                    w,
+                    A,
+                    if sea_source {
+                        naval("destroyer")
+                    } else {
+                        ids.scout
+                    },
+                    4,
+                );
+                let hidden = if sea_target {
+                    spawn(w, B, naval("submarine"), 6)
+                } else {
+                    let id = spawn(w, B, ids.scout, 6);
+                    w.edit_unit(id, |u| {
+                        u.promotions.insert(camo.index());
+                    });
+                    id
+                };
+                (detector, hidden)
+            });
+            let detected = |sim: &Simulator| {
+                let view = PlayerView::from_simulator(sim, A).unwrap();
+                assert!(view.is_visible(plot(6)));
+                view.iter_visible_foreign_units().any(|u| u.id == hidden)
+            };
+            assert_eq!(detected(&sim), sea_source == sea_target);
+            sim.execute(
+                A,
+                Command::MoveUnit {
+                    unit: detector,
+                    to: plot(5),
+                },
+            )
+            .unwrap();
+            assert!(detected(&sim));
+            sim.execute(
+                A,
+                Command::MoveUnit {
+                    unit: detector,
+                    to: plot(4),
+                },
+            )
+            .unwrap();
+            assert_eq!(detected(&sim), sea_source == sea_target);
+        }
+    }
+}
