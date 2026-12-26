@@ -553,6 +553,7 @@ impl<'a> WorldMut<'a> {
                 city.identity.fraction_q8 = 0;
                 city.identity.rebelled_from = None;
                 city.occupied = false;
+                city.occupation_grievances.clear();
             }
             city.owner = new_owner;
             (old, city.plot, city.territory.clone())
@@ -882,10 +883,12 @@ impl<'a> WorldMut<'a> {
 
     pub fn add_deal(&mut self, deal: crate::diplomacy::Deal) {
         let (a, b) = (deal.from, deal.to);
+        let active = deal.active;
+        let alliance = deal.terms.alliance.is_some();
         self.state.diplomacy.deals.push(deal);
-        if deal.active {
+        if active {
             self.state.diplomacy.refresh_agreements(a, b);
-            if deal.terms.alliance.is_some() {
+            if alliance {
                 self.expel_allied_spies(a, b);
             }
         }

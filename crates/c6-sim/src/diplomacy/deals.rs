@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub const DURATION: u32 = 30;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
     Offer { to: PlayerId, terms: Terms },
     Accept { from: PlayerId },
@@ -104,13 +104,14 @@ pub(crate) fn prepare(
                 Order::Withdraw { to } => (actor, to, Status::Withdrawn),
                 _ => unreachable!(),
             };
-            let (i, &deal) = deals
+            let (i, deal) = deals
                 .iter()
                 .enumerate()
                 .find(|(_, d)| {
                     !d.active && d.from == from && d.to == to && d.expires > state.turn()
                 })
                 .ok_or("no matching proposal")?;
+            let deal = deal.clone();
             if status != Status::Accepted {
                 return Ok(Plan {
                     status,
@@ -126,7 +127,10 @@ pub(crate) fn prepare(
         }
     };
     let Deal {
-        from, to, terms, ..
+        from,
+        to,
+        ref terms,
+        ..
     } = plan.deal;
     if from == to
         || [from, to].iter().any(|&id| {
@@ -139,8 +143,14 @@ pub(crate) fn prepare(
         return Err("deals require two living major players");
     }
     let rel = state.diplomacy().get(from, to);
-    if !rel.met || rel.at_war || terms == Terms::default() {
+    if !rel.met || rel.at_war != terms.peace.is_some() || *terms == Terms::default() {
         return Err("empty deal or unavailable partner");
+    }
+    if let Some(cities) = &terms.peace {
+        if terms.friendship || terms.alliance.is_some() {
+            return Err("peace cannot include friendship or alliance");
+        }
+        super::conquest::validate_terms(state, from, to, cities)?;
     }
     if terms.friendship
         && (rel.history.denounced_on.is_some()
@@ -215,22 +225,30 @@ pub(crate) fn apply(
     ids: StockIds,
     world: &mut WorldMut<'_>,
     plan: Plan,
-) -> GameEvent {
+    events: &mut Vec<GameEvent>,
+) {
     let mut d = plan.deal;
+    let (from, to) = (d.from, d.to);
     if let Some(index) = plan.index {
         world.remove_deal(index);
     }
     if plan.status == Status::Proposed {
         world.add_deal(d);
-    }
-    if plan.status == Status::Accepted {
-        let t = d.terms;
+    } else if plan.status == Status::Accepted {
+        if let Some(items) = d.terms.peace.take() {
+            super::war::peace(world, from, to, events);
+            super::conquest::settle(rules, world, from, to, &items, events);
+        }
+        let t = &d.terms;
         transfer(world, d.from, d.to, t.give);
         transfer(world, d.to, d.from, t.request);
         // Treaty dates are inclusive in XP2. Keep any payments separate so
         // renewal cannot extend their term or add a thirty-first payment.
         d.active = true;
         d.expires = world.state().turn() + DURATION;
+        let recurring = t.give.open_borders
+            || t.request.open_borders
+            || t.give.gold_per_turn != t.request.gold_per_turn;
         if t.alliance.is_some() || t.friendship {
             if t.alliance.is_some()
                 && let Some(i) = world.state().diplomacy().deals().iter().position(|old| {
@@ -253,18 +271,15 @@ pub(crate) fn apply(
             d.terms.friendship = false;
             d.terms.alliance = None;
         }
-        if t.give.open_borders
-            || t.request.open_borders
-            || t.give.gold_per_turn != t.request.gold_per_turn
-        {
+        if recurring {
             world.add_deal(d);
         }
     }
-    GameEvent::DealChanged {
-        from: d.from,
-        to: d.to,
+    events.push(GameEvent::DealChanged {
+        from,
+        to,
         status: plan.status,
-    }
+    });
 }
 
 // Pay at round end, including the final round. Net opposite payments and cap at
@@ -282,7 +297,9 @@ pub(crate) fn settle_with_rules(
 ) {
     super::alliances::advance(rules, ids, world);
     for i in (0..world.state().diplomacy().deals().len()).rev() {
-        let d = world.state().diplomacy().deals()[i];
+        let d = &world.state().diplomacy().deals()[i];
+        let (from, to, expires) = (d.from, d.to, d.expires);
+        let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
         let alive = [d.from, d.to]
             .into_iter()
             .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
@@ -301,15 +318,12 @@ pub(crate) fn settle_with_rules(
                 world.player_mut(recipient).unwrap().gold += payment;
             }
         }
-        let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
-        if !alive
-            || world.state().turn() > d.expires
-            || (!treaty && world.state().turn() == d.expires)
+        if !alive || world.state().turn() > expires || (!treaty && world.state().turn() == expires)
         {
             world.remove_deal(i);
             events.push(GameEvent::DealChanged {
-                from: d.from,
-                to: d.to,
+                from,
+                to,
                 status: Status::Expired,
             });
         }

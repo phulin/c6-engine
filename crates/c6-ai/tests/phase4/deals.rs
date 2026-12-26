@@ -112,7 +112,7 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
             A,
             Command::Deal(Offer {
                 to: B,
-                terms: alliance
+                terms: alliance.clone()
             })
         )
         .is_err()

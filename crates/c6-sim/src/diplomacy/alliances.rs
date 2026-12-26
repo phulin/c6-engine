@@ -72,7 +72,8 @@ pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>
     // counts from the latest declaration and starts only after round 30.
     for i in 0..w.state().diplomacy().deals().len() {
         let s = w.state();
-        let deal = s.diplomacy().deals()[i];
+        let deal = &s.diplomacy().deals()[i];
+        let expires = deal.expires;
         let Some(kind) = deal.terms.alliance.filter(|_| deal.active) else {
             continue;
         };
@@ -94,7 +95,7 @@ pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>
         if kind == Alliance::Research
             && level >= 2
             && w.state().turn() > DURATION
-            && w.state().turn() == deal.expires
+            && w.state().turn() == expires
         {
             for (id, other) in [(a, b), (b, a)] {
                 if let Some(tech) = crate::espionage::best_boost(rules, w.state(), id, other) {

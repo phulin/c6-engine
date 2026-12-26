@@ -1,5 +1,8 @@
 //! City ownership changes shared by combat, liberation and loyalty rebellions.
-use crate::{diplomacy::loyalty::Rebellion, economy, movement};
+use crate::{
+    diplomacy::{conquest, loyalty::Rebellion},
+    economy, movement,
+};
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain, StockIds};
 use c6_state::{GameState, Player, PlayerKind, StandingOrder, WorldMut};
@@ -11,6 +14,8 @@ pub enum CaptureDisposition {
     Raze,
     Liberate,
     Reject,
+    /// Liberate to the pre-occupation owner when different from the founder.
+    LiberatePrevious,
 }
 
 // Older saves only tracked the immediate predecessor in PendingCapture.
@@ -49,6 +54,9 @@ pub(crate) fn reset_occupation(w: &mut WorldMut<'_>, former: PlayerId, occupier:
             && c.owner_before_occupation == Some(former)
             && occupier.is_none_or(|p| p == c.owner)
         {
+            if occupier.is_none() {
+                conquest::cede(w, id);
+            }
             w.edit_city(id, |c| c.occupied = false);
         }
     }
@@ -80,10 +88,6 @@ pub fn validate_disposition(
             _ => Err("cannot resolve cultural accession this way"),
         };
     }
-    let founder = state
-        .players()
-        .get(c.original_owner)
-        .ok_or("unknown founder")?;
     match choice {
         CaptureDisposition::Reject => Err("only a cultural accession can be rejected"),
         CaptureDisposition::Keep => Ok(()),
@@ -93,13 +97,22 @@ pub fn validate_disposition(
             }
             Ok(())
         }
-        CaptureDisposition::Liberate => {
-            if c.original_owner == actor
-                || c.original_owner == pending.previous_owner
-                || !matches!(founder.kind, PlayerKind::Major | PlayerKind::CityState)
-                || state.is_at_war(actor, c.original_owner)
+        CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {
+            let recipient = if choice == CaptureDisposition::Liberate {
+                c.original_owner
+            } else {
+                predecessor(state, c)
+            };
+            if recipient == actor
+                || recipient == pending.previous_owner
+                || (choice == CaptureDisposition::LiberatePrevious && recipient == c.original_owner)
+                || !state
+                    .players()
+                    .get(recipient)
+                    .is_some_and(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
+                || state.is_at_war(actor, recipient)
             {
-                return Err("cannot liberate to founder");
+                return Err("cannot liberate to this player");
             }
             Ok(())
         }
@@ -150,7 +163,7 @@ fn transfer_with_identity(
 
 // Displace the former garrison to the nearest legal tile, breaking ties by plot ID.
 // Read authoritative positions since prior expulsions may not yet be spatially synced.
-fn evacuate_center(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+pub(crate) fn evacuate_center(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
     let c = world.state().cities().get(city).unwrap();
     let center = c.plot;
     let displaced: Vec<_> = world
@@ -238,11 +251,10 @@ pub(crate) fn resolve(
             let s = world.state();
             if let Some(c) = s.cities().get(city) {
                 let previous = predecessor(s, c);
-                let occupied = s
-                    .players()
-                    .get(previous)
-                    .is_some_and(|p| p.alive && p.kind != PlayerKind::FreeCities)
-                    && s.is_at_war(c.owner, previous);
+                let occupied = s.players().get(previous).is_some_and(|p| {
+                    super::survives(rules, s, p) && p.kind != PlayerKind::FreeCities
+                }) && s.is_at_war(c.owner, previous);
+                conquest::capture(rules, world, city, previous, false);
                 world.edit_city(city, |c| {
                     c.owner_before_occupation = Some(previous);
                     c.occupied = occupied;
@@ -250,14 +262,24 @@ pub(crate) fn resolve(
             }
         }
         CaptureDisposition::Raze => {
+            let previous = predecessor(world.state(), world.state().cities().get(city).unwrap());
+            conquest::capture(rules, world, city, previous, true);
             world.remove_city(city);
         }
-        CaptureDisposition::Liberate => {
+        CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {
             let c = world.state().cities().get(city).unwrap();
-            let (actor, founder) = (c.owner, c.original_owner);
-            transfer(rules, world, city, founder, 100);
-            world.edit_city(city, |c| c.identity.liberator = Some(actor));
-            world.set_met(actor, founder);
+            let recipient = if choice == CaptureDisposition::Liberate {
+                c.original_owner
+            } else {
+                predecessor(world.state(), c)
+            };
+            transfer(rules, world, city, recipient, 100);
+            world.edit_city(city, |c| {
+                c.identity.liberator = Some(actor);
+                c.owner_before_occupation = Some(recipient);
+            });
+            world.set_met(actor, recipient);
+            conquest::liberate(world, city, actor);
             evacuate_center(rules, world, city);
             economy::reassign_citizens(rules, world, city);
         }

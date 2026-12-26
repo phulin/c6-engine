@@ -198,6 +198,8 @@ pub struct Player {
     #[serde(default)]
     pub government_legacies: BitMask64,
     #[serde(default)]
+    pub revived_players: BitMask64,
+    #[serde(default)]
     pub territorial_war_turn: Option<u32>,
     #[serde(default)]
     pub liberation_war_turn: Option<u32>,
@@ -315,6 +317,7 @@ impl Player {
             },
             government: default_gov,
             government_legacies: BitMask64::EMPTY,
+            revived_players: BitMask64::EMPTY,
             territorial_war_turn: None,
             liberation_war_turn: None,
             diplomatic_favor: 0,
@@ -420,6 +423,9 @@ pub struct City {
     pub owner_before_occupation: Option<PlayerId>,
     #[serde(default)]
     pub occupied: bool,
+    /// Original occupation charge per affected major, before later decay.
+    #[serde(default)]
+    pub occupation_grievances: Vec<(PlayerId, i32)>,
     pub is_original_capital: bool,
     pub name: String,
     pub plot: PlotId,

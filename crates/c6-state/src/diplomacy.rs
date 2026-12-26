@@ -181,7 +181,7 @@ impl DiplomacyMatrix {
         let mut ab = false;
         let mut ba = false;
         for deal in self.deals.iter().filter(|d| d.active && d.between(a, b)) {
-            let t = deal.terms;
+            let t = &deal.terms;
             alliance = alliance.or(t.alliance);
             friendship |= t.friendship;
             let (first, second) = if deal.from == a {
@@ -351,6 +351,8 @@ impl DiplomacyMatrix {
             self.open_borders_masks[a.index()].remove(b.index());
             self.open_borders_masks[b.index()].remove(a.index());
         } else {
+            self.deals
+                .retain(|deal| !deal.between(a, b) || deal.terms.peace.is_none());
             let until = if treaty_turns == 0 {
                 0
             } else {
@@ -413,15 +415,32 @@ pub struct Payment {
     pub open_borders: bool,
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A peace deal settles every occupation between the two parties.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CitySettlement {
+    Cede,
+    Return,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityTerm {
+    pub city: c6_core::CityId,
+    /// The owner when the terms were proposed. A recapture invalidates the proposal.
+    pub occupier: PlayerId,
+    pub settlement: CitySettlement,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
+    #[serde(default)]
+    pub peace: Option<Vec<CityTerm>>,
     pub give: Payment,
     pub request: Payment,
     pub friendship: bool,
     pub alliance: Option<c6_rules::Alliance>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deal {
     pub from: PlayerId,
     pub to: PlayerId,

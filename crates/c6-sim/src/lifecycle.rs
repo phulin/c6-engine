@@ -127,6 +127,7 @@ pub fn apply_found_city(
         original_owner: actor,
         owner_before_occupation: None,
         occupied: false,
+        occupation_grievances: Vec::new(),
         is_original_capital: is_first_city,
         name,
         plot,
@@ -206,6 +207,20 @@ pub fn apply_found_city(
     city_id
 }
 
+/// Capture decisions temporarily defer actual elimination, but XP2 charges
+/// the last-city penalty based on whether the prior owner survives the loss.
+pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> bool {
+    p.alive
+        && (p.kind == PlayerKind::Barbarian
+            || !p.cities.is_empty()
+            || p.units.iter().any(|&id| {
+                state
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| rules.unit(u.kind).flags.can_found_city)
+            }))
+}
+
 /// Eliminate any player with 0 cities and 0 settlers (except Barbarians with live camps/units).
 pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec<PlayerId> {
     let mut defeated = Vec::new();
@@ -214,17 +229,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
         let Some(p) = world.state().players().get(pid) else {
             continue;
         };
-        if !p.alive || p.kind == PlayerKind::Barbarian || !p.cities.is_empty() {
-            continue;
-        }
-        let has_settler = p.units.iter().any(|&uid| {
-            world
-                .state()
-                .units()
-                .get(uid)
-                .is_some_and(|u| rules.unit(u.kind).flags.can_found_city)
-        });
-        if !has_settler {
+        if p.alive && !survives(rules, world.state(), p) {
             // Recall borrowed forces before destroying the defeated player's army.
             crate::diplomacy::levy::recall_for(world, pid);
             let p = world.state().players().get(pid).unwrap();
@@ -238,6 +243,9 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             }
             world.forget_army(pid);
             ownership::reset_occupation(world, pid, None);
+            for other in world.state().diplomacy().war_mask(pid).iter_ones() {
+                world.end_war(pid, PlayerId::from_index(other), false);
+            }
             defeated.push(pid);
         }
     }

@@ -699,11 +699,15 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Vote(*vote))
             }
-            Command::Deal(order) => {
-                diplomacy::deals::prepare(&self.rules, self.stock_ids, &self.state, actor, *order)
-                    .map(Plan::Deal)
-                    .map_err(|m| CommandError::Rule(m.into()))
-            }
+            Command::Deal(order) => diplomacy::deals::prepare(
+                &self.rules,
+                self.stock_ids,
+                &self.state,
+                actor,
+                order.clone(),
+            )
+            .map(Plan::Deal)
+            .map_err(|m| CommandError::Rule(m.into())),
             Command::DeclareWar { target } | Command::DeclareWarWithCause { target, .. } => {
                 let requested = if let Command::DeclareWarWithCause { cause, .. } = command {
                     Some(*cause)

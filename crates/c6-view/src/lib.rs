@@ -402,6 +402,12 @@ impl<'a> PlayerView<'a> {
         diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)
     }
 
+    /// Negotiated peace starts with cession of every occupied city. Either
+    /// side may propose returning specific cities instead.
+    pub fn peace_terms(&self, other: PlayerId) -> Option<c6_state::diplomacy::Terms> {
+        diplomacy::conquest::peace_terms(self.state, self.actor, other)
+    }
+
     pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
         self.state
             .diplomacy()
@@ -529,7 +535,7 @@ impl<'a> PlayerView<'a> {
         city: CityId,
     ) -> impl Iterator<Item = c6_sim::CaptureDisposition> + '_ {
         use c6_sim::CaptureDisposition::*;
-        [Keep, Raze, Liberate, Reject]
+        [Keep, Raze, Liberate, LiberatePrevious, Reject]
             .into_iter()
             .filter(move |&choice| {
                 lifecycle::ownership::validate_disposition(self.state, self.actor, city, choice)

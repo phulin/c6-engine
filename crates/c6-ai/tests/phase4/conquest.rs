@@ -1,0 +1,408 @@
+use super::pacts::reload;
+use super::*;
+use c6_rules::Era;
+use c6_sim::diplomacy::deals::Order::{Accept, Offer};
+use c6_state::diplomacy::{CitySettlement, Deal, Terms, WarCause};
+const MAJOR: PlayerKind = PlayerKind::Major;
+const MINOR: PlayerKind = PlayerKind::CityState;
+
+fn resolve(sim: &mut Simulator, city: CityId, disposition: Choice) {
+    sim.execute(A, Command::ResolveCapture { city, disposition })
+        .unwrap();
+}
+fn pending(
+    cause: WarCause,
+    setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId),
+) -> (Simulator, CityId) {
+    let (mut sim, (target, unit)) = scenario(&[MAJOR; 3], |w| {
+        let home = found(w, A, 2);
+        found(w, B, 14);
+        found(w, C, 20);
+        let target = found(w, B, 8);
+        w.edit_city(target, |c| c.hp = 1);
+        w.set_turn(1);
+        w.begin_war(A, B, cause);
+        w.set_met(A, C);
+        w.set_met(B, C);
+        w.add_deal(Deal {
+            from: B,
+            to: C,
+            active: true,
+            expires: 31,
+            terms: Terms {
+                friendship: true,
+                ..Default::default()
+            },
+        });
+        setup(w, home, target);
+        (target, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    (sim, target)
+}
+fn points(sim: &Simulator, observer: PlayerId) -> i32 {
+    sim.state().diplomacy().get(A, observer).grievances
+}
+fn terms(sim: &Simulator) -> Terms {
+    PlayerView::from_simulator(sim, A)
+        .unwrap()
+        .peace_terms(B)
+        .unwrap()
+}
+fn agree(mut sim: Simulator, terms: Terms) -> Simulator {
+    sim.execute(A, Command::Deal(Offer { to: B, terms }))
+        .unwrap();
+    let mut sim = reload(&sim, B, 12);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    sim
+}
+
+#[test]
+fn cause_changes_keep_and_raze_and_only_keep_records_the_original_shares() {
+    use WarCause::*;
+    for (cause, keep, raze) in [
+        (Formal, 50, 150),
+        (Surprise, 75, 225),
+        (Holy, 25, 25),
+        (Colonial, 25, 150),
+        (Territorial, 37, 75),
+        (GoldenAge, 12, 150),
+        (Ideological, 25, 75),
+        (Retribution, 25, 100),
+        (Reconquest, 50, 150),
+        (Liberation, 50, 150),
+        (Protectorate, 50, 150),
+        (DefensivePact, 50, 150),
+    ] {
+        let (mut sim, city) = pending(cause, |_, _, _| {});
+        assert_eq!(points(&sim, B), 0);
+        let mut branch = reload(&sim, A, 1);
+        resolve(&mut branch, city, Choice::Raze);
+        assert!(branch.state().cities().get(city).is_none());
+        assert_eq!(
+            (points(&branch, B), points(&branch, C)),
+            (raze, raze / 4),
+            "{cause:?}"
+        );
+        resolve(&mut sim, city, Choice::Keep);
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.occupied);
+        assert_eq!(
+            c.occupation_grievances,
+            [(B, keep), (C, keep / 4)],
+            "{cause:?}"
+        );
+        assert_eq!((points(&sim, B), points(&sim, C)), (keep, keep / 4));
+    }
+}
+
+#[test]
+fn size_discount_rounds_down_before_defensive_and_friend_shares() {
+    let (mut sim, city) = pending(WarCause::Surprise, |w, home, _| {
+        w.edit_city(home, |c| c.population = 13);
+        w.add_grievances(B, A, 40);
+    });
+    resolve(&mut sim, city, Choice::Keep);
+    // Four cities average 4. 75 - floor(75 * 3/4) = 19.
+    assert_eq!((points(&sim, B), points(&sim, C)), (19, 1));
+}
+
+#[test]
+fn standalone_peace_resets_occupation_while_negotiated_cession_replays_observer_charges() {
+    let (mut sim, city) = pending(WarCause::Territorial, |_, _, _| {});
+    resolve(&mut sim, city, Choice::Keep);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .peace_terms(B)
+            .is_none()
+    );
+    let mut sim = reload(&sim, A, 11);
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).remove_deal(0);
+    let offer = terms(&sim);
+    assert_eq!(
+        offer.peace.as_ref().unwrap()[0].settlement,
+        CitySettlement::Cede
+    );
+    let settled = agree(
+        Simulator::from_snapshot(state).with_runtime_verification(true),
+        offer.clone(),
+    );
+    assert_eq!((points(&settled, B), points(&settled, C)), (74, 18));
+    assert!(!settled.state().is_at_war(A, B));
+    assert!(!settled.state().cities().get(city).unwrap().occupied);
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: offer,
+        }),
+    )
+    .unwrap();
+    sim.execute(A, Command::MakePeace { target: B }).unwrap();
+    assert!(!sim.state().cities().get(city).unwrap().occupied);
+    assert!(
+        !sim.state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .any(|d| d.between(A, B))
+    );
+    assert_eq!((points(&sim, B), points(&sim, C)), (37, 9));
+}
+
+#[test]
+fn return_transfers_city_and_refunds_only_outstanding_grievances() {
+    let (mut sim, city) = pending(WarCause::Formal, |w, _, _| {
+        w.add_grievances(A, B, 5);
+        w.add_grievances(C, A, 10);
+    });
+    resolve(&mut sim, city, Choice::Keep);
+    let sim = reload(&sim, A, 11);
+    let mut t = terms(&sim);
+    t.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
+    let settled = agree(sim, t);
+    let c = settled.state().cities().get(city).unwrap();
+    assert_eq!(c.owner, B);
+    assert_eq!(settled.state().board().owner(plot(8)), Some(B));
+    assert!(!c.occupied && c.occupation_grievances.is_empty());
+    assert_eq!(c.loyalty, 50);
+    assert_eq!((points(&settled, B), points(&settled, C)), (5, 10));
+    assert!(
+        !settled
+            .state()
+            .units()
+            .iter()
+            .any(|(_, u)| u.plot == plot(8) && u.owner == A)
+    );
+}
+
+#[test]
+fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutation() {
+    let (mut sim, (keep, give)) = scenario(&[MAJOR; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let keep = found(w, A, 8);
+        let give = found(w, B, 14);
+        w.begin_war(A, B, WarCause::Formal);
+        for (city, owner, prior) in [(keep, A, B), (give, B, A)] {
+            w.edit_city(city, |c| {
+                c.occupied = true;
+                c.owner_before_occupation = Some(prior);
+                c.occupation_grievances = vec![(prior, 50)];
+            });
+            w.add_grievances(owner, prior, 50);
+        }
+        w.player_mut(A).unwrap().gold = 5000;
+        w.set_turn(11);
+        (keep, give)
+    });
+    let mut proposal = terms(&sim);
+    proposal.give.gold = 10;
+    let items = proposal.peace.as_mut().unwrap();
+    assert_eq!(items.len(), 2);
+    items
+        .iter_mut()
+        .find(|t| t.city == give)
+        .unwrap()
+        .settlement = CitySettlement::Return;
+    for invalid in 0..5 {
+        let mut bad = proposal.clone();
+        let cities = bad.peace.as_mut().unwrap();
+        match invalid {
+            0 => {
+                cities.pop();
+            }
+            1 => cities[1] = cities[0],
+            2 => cities[1].city = CityId::NONE,
+            3 => cities[0].occupier = C,
+            _ => bad.friendship = true,
+        }
+        let before = sim.snapshot();
+        assert!(
+            sim.execute(A, Command::Deal(Offer { to: B, terms: bad }))
+                .is_err()
+        );
+        assert_eq!(sim.state(), &before);
+    }
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: proposal,
+        }),
+    )
+    .unwrap();
+    let mut state = reload(&sim, B, 12).snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_city(give, |c| c.occupied = false);
+    let mut stale = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let before = stale.snapshot();
+    assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
+    assert_eq!(stale.state(), &before);
+    let mut good = reload(&sim, B, 12);
+    let events = good
+        .execute(B, Command::Deal(Accept { from: A }))
+        .unwrap()
+        .events;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::CitySettled { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(good.state().players().get(A).unwrap().gold, 4000);
+    assert_eq!(points(&good, B), 100);
+    for city in [keep, give] {
+        let city = good.state().cities().get(city).unwrap();
+        assert_eq!(city.owner, A);
+        assert!(!city.occupied);
+    }
+}
+
+#[test]
+fn taking_the_final_major_city_charges_met_observers_and_cedes_earlier_occupations() {
+    let (mut sim, (city, prior, unit)) = scenario(&[MAJOR; 3], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 8);
+        found(w, C, 21);
+        let prior = found(w, A, 14);
+        w.edit_city(city, |c| c.hp = 1);
+        w.edit_city(prior, |c| {
+            c.owner_before_occupation = Some(B);
+            c.occupied = true;
+            c.occupation_grievances = vec![(C, 17)];
+        });
+        w.set_met(A, C);
+        w.begin_war(A, B, WarCause::Holy);
+        w.begin_war(C, B, WarCause::Formal);
+        (city, prior, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    resolve(&mut sim, city, Choice::Keep);
+    assert!(!sim.state().players().get(B).unwrap().alive);
+    assert!(!sim.state().is_at_war(B, A));
+    assert_eq!(points(&sim, C), 90 + 17);
+    for id in [city, prior] {
+        assert!(!sim.state().cities().get(id).unwrap().occupied);
+    }
+}
+
+#[test]
+fn a_final_city_state_conquest_or_raze_charges_met_observers() {
+    let (mut sim, (city, u)) = scenario(&[MAJOR, MINOR, MAJOR], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 8);
+        found(w, C, 21);
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_met(A, C);
+        w.set_met(B, C);
+        w.set_war(A, B, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, u, 8);
+    let mut branch = reload(&sim, A, 1);
+    resolve(&mut branch, city, Choice::Raze);
+    assert_eq!(points(&branch, C), 100);
+    resolve(&mut sim, city, Choice::Keep);
+    assert_eq!(points(&sim, C), 50);
+    assert!(!sim.state().cities().get(city).unwrap().occupied);
+}
+
+fn revival(kind: PlayerKind, era: Era, already: bool) -> (Simulator, CityId) {
+    let (mut sim, (city, u)) = scenario(&[MAJOR, MAJOR, kind], |w| {
+        found(w, A, 2);
+        found(w, B, 14);
+        let city = found(w, C, 8);
+        w.transfer_city(city, B);
+        w.player_mut(C).unwrap().alive = false;
+        if already {
+            w.player_mut(A).unwrap().revived_players.insert(C.index());
+        }
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_world_era(era);
+        w.set_met(A, C);
+        w.set_met(B, C);
+        w.set_war(A, B, true);
+        w.add_grievances(A, B, 40);
+        w.add_grievances(A, C, 10);
+        if kind == MINOR {
+            w.add_envoys(B, C, 8);
+        }
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, u, 8);
+    resolve(&mut sim, city, Choice::Liberate);
+    (reload(&sim, A, 2), city)
+}
+
+#[test]
+fn restored_major_gets_its_capital_and_the_first_revival_bonus_is_not_repeatable() {
+    for already in [true, false] {
+        let (sim, city) = revival(MAJOR, Era::Ancient, already);
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(p.diplomatic_favor, if already { 100 } else { 300 });
+        assert!(p.revived_players.contains(C.index()));
+        assert_eq!(sim.state().players().get(C).unwrap().capital, city);
+        assert_eq!((points(&sim, B), points(&sim, C)), (8, 0));
+    }
+}
+
+#[test]
+fn restored_city_state_replaces_old_envoys_using_world_era() {
+    for (era, count) in [
+        (Era::Ancient, 2),
+        (Era::Medieval, 3),
+        (Era::Industrial, 6),
+        (Era::Future, 9),
+    ] {
+        let (sim, city) = revival(MINOR, era, false);
+        let s = sim.state();
+        assert_eq!(s.players().get(A).unwrap().diplomatic_favor, 100);
+        assert_eq!(s.players().get(C).unwrap().capital, city);
+        assert_eq!(s.diplomacy().get(B, C).envoys_sent, 0);
+        assert_eq!(s.diplomacy().get(A, C).envoys_sent, count);
+        assert_eq!(s.suzerain(C), (count >= 3).then_some(A));
+    }
+}
+
+#[test]
+fn a_chain_of_captures_offers_distinct_founder_and_preoccupation_liberations() {
+    let d = PlayerId::new(3);
+    let (mut sim, (city, u)) = scenario(&[MAJOR; 4], |w| {
+        found(w, A, 2);
+        found(w, B, 14);
+        found(w, C, 18);
+        found(w, d, 22);
+        let city = found(w, C, 8);
+        w.transfer_city(city, B);
+        w.edit_city(city, |c| {
+            c.hp = 1;
+            c.owner_before_occupation = Some(d);
+            c.occupied = true;
+        });
+        w.set_war(A, B, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, u, 8);
+    let choices = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .legal_dispositions(city)
+        .collect::<Vec<_>>();
+    for (choice, to) in [(Choice::Liberate, C), (Choice::LiberatePrevious, d)] {
+        assert!(choices.contains(&choice));
+        let mut branch = reload(&sim, A, 1);
+        resolve(&mut branch, city, choice);
+        let restored = branch.state().cities().get(city).unwrap();
+        assert_eq!(restored.owner, to);
+        assert_eq!(restored.owner_before_occupation, Some(to));
+        assert_eq!(restored.identity.liberator, Some(A));
+        assert_eq!(
+            branch.state().players().get(A).unwrap().diplomatic_favor,
+            100
+        );
+    }
+}

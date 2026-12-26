@@ -626,7 +626,7 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
                     expires: 46,
                     active: false,
                 };
-                w.add_deal(deal);
+                w.add_deal(deal.clone());
                 assert!(
                     w.state().players().get(A).unwrap().espionage.spies[0]
                         .unwrap()

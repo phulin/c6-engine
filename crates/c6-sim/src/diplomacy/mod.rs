@@ -4,6 +4,7 @@ pub mod alliances;
 pub(crate) mod casus;
 pub use casus::can_declare_war_with_cause;
 pub mod congress;
+pub mod conquest;
 pub mod deals;
 pub mod intelligence;
 pub mod levy;

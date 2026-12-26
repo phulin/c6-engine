@@ -674,12 +674,7 @@ impl Simulator {
             }
             Plan::Deal(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                events.push(diplomacy::deals::apply(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    plan,
-                ));
+                diplomacy::deals::apply(&self.rules, self.stock_ids, &mut world, plan, &mut events);
             }
             Plan::Denounce(target) => diplomacy::statements::denounce(
                 &mut self.state.world_mut(&mut self.deltas),

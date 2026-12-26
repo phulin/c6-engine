@@ -436,6 +436,10 @@ pub enum GameEvent {
         aggressor: PlayerId,
         target: PlayerId,
     },
+    CitySettled {
+        term: c6_state::diplomacy::CityTerm,
+        former_owner: PlayerId,
+    },
     PeaceMade {
         a: PlayerId,
         b: PlayerId,
