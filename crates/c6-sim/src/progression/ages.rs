@@ -19,6 +19,15 @@ pub enum Moment {
 }
 
 pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
+    record_with_rules(c6_rules::stock_rules().0, world, actor, moment);
+}
+
+pub(crate) fn record_with_rules(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    moment: Moment,
+) {
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
@@ -36,6 +45,19 @@ pub fn record(world: &mut WorldMut<'_>, actor: PlayerId, moment: Moment) {
         Moment::Conversion if dedicated(Dedication::ExodusOfTheEvangelists) => 2,
         _ => return,
     };
+    let bonus = if points >= 2 {
+        crate::modifiers::sum_i32(
+            rules,
+            world.state(),
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::MomentScore,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .max(0) as u32
+    } else {
+        0
+    };
+    let points = points + bonus;
     world.edit_age(actor, |p| p.era_score = p.era_score.saturating_add(points));
 }
 

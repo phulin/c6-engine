@@ -56,11 +56,28 @@ pub fn settle_great_people(
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
-                let bonus=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::Player,
-                    c6_rules::Channel::GreatPersonPointsFlat,&ctx);
-                gains[class as usize] += (1+bonus)*(100 + pct).max(0);
+                let bonus = crate::modifiers::sum_i32(
+                    rules,
+                    world.state(),
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::GreatPersonPointsFlat,
+                    &ctx,
+                );
+                gains[class as usize] += (1 + bonus) * (100 + pct).max(0);
             }
         }
+    }
+    for class in GreatPersonClass::ALL {
+        let mut ctx = crate::modifiers::EvalContext::for_player(actor);
+        ctx.great_person = Some(class);
+        gains[class as usize] += 100
+            * crate::modifiers::sum_i32(
+                rules,
+                world.state(),
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::GreatPersonFlat,
+                &ctx,
+            );
     }
     if gains.iter().all(|&g| g == 0) {
         return;
@@ -94,13 +111,18 @@ pub fn settle_great_people(
     for class_idx in recruited {
         use GreatPersonClass::*;
         let class = GreatPersonClass::ALL[class_idx];
-        super::ages::record(world, actor, super::ages::Moment::GreatPerson);
+        super::ages::record_with_rules(rules, world, actor, super::ages::Moment::GreatPerson);
         world.bump_gp_threshold(class, 4000);
-        let bonus=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::Player,c6_rules::Channel::GpFavor,
-            &crate::modifiers::EvalContext::for_player(actor));
-        if bonus!=0 {
-            let p=world.player_mut(actor).unwrap();
-            p.diplomatic_favor=p.diplomatic_favor.saturating_add(bonus);
+        let bonus = crate::modifiers::sum_i32(
+            rules,
+            world.state(),
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::GpFavor,
+            &crate::modifiers::EvalContext::for_player(actor),
+        );
+        if bonus != 0 {
+            let p = world.player_mut(actor).unwrap();
+            p.diplomatic_favor = p.diplomatic_favor.saturating_add(bonus);
         }
         let kind = match class {
             General => ids.great_general,

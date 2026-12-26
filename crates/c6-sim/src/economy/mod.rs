@@ -9,6 +9,7 @@ pub mod settlement;
 pub mod trade;
 pub mod treasury;
 pub mod yields;
+mod wonders;
 
 pub use construction::*;
 pub use settlement::*;

@@ -621,6 +621,8 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    #[serde(default)]
+    pub rewards: Vec<crate::WonderReward>,
     /// Low byte for flat terrain, high byte for hills.
     pub terrain_mask: u16,
     pub feature_mask: u16,

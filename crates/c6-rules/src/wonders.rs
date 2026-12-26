@@ -1,0 +1,197 @@
+//! One-time construction rewards and recurring, ownership-dependent effects.
+use crate::{Domain, Era, ModifierDef, Ruleset, StockIds};
+use c6_core::{UnitKind, Yields as Y};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WonderReward {
+    Units(UnitKind, u8),
+    GoldPercent(i64),
+    VictoryPoints(u16),
+    GovernorTitles(u8),
+    Envoys(u16),
+    PromoteArmy,
+    EurekasThrough(Era),
+    FreeResearch { civic: bool, count: u8 },
+}
+
+pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
+    use crate::{
+        Channel::*, DistrictRole as D, Feature as F, GreatPersonClass as G, ModifierOp::*,
+        Predicate::*, TargetKind::*, Terrain as T,
+    };
+    use WonderReward::*;
+    let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
+    let effect = |target, channel, predicate, op| ModifierDef {
+        target,
+        channel,
+        predicate,
+        op,
+    };
+    let player = |channel, v| effect(Player, channel, Always, Add(v));
+    let gp = |class, v| effect(Player, GreatPersonFlat, GpClass(class), Add(v));
+    let pct = |predicate, production, science, culture, faith| {
+        effect(
+            City,
+            LocalYieldPercent,
+            predicate,
+            AddYields(Y {
+                production,
+                science,
+                culture,
+                faith,
+                ..Y::ZERO
+            }),
+        )
+    };
+    let route = || player(TradeCapacity, 1);
+    for w in &mut r.wonders {
+        let here = || InWonderCity(w.kind);
+        let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
+        w.rewards = match w.key.as_str() {
+            "stonehenge" => vec![Units(ids.great_prophet, 1)],
+            "pyramids" => vec![Units(ids.builder, 1)],
+            "colossus" => vec![Units(ids.trader, 1)],
+            "mahabodhi_temple" => vec![Units(ids.apostle, 2), VictoryPoints(2)],
+            "terracotta_army" => vec![PromoteArmy],
+            "great_library" => vec![EurekasThrough(Era::Classical)],
+            "potala_palace" => vec![VictoryPoints(1)],
+            "big_ben" => vec![GoldPercent(50)],
+            "bolshoi_theatre" => vec![FreeResearch {
+                civic: true,
+                count: 2,
+            }],
+            "oxford_university" => vec![FreeResearch {
+                civic: false,
+                count: 2,
+            }],
+            "kilwa_kisiwani" => vec![Envoys(3)],
+            "kotoku_in" => vec![Units(unit("warrior_monk"), 4)],
+            "casa_de_contratacion" => vec![GovernorTitles(3)],
+            "statue_liberty" => vec![VictoryPoints(4)],
+            "meenakshi_temple" => vec![Units(unit("guru"), 2)],
+            _ => vec![],
+        };
+        let mods = match w.key.as_str() {
+            "stonehenge" => vec![effect(City, ProphetSite, here(), Add(1))],
+            "oracle" => vec![effect(Player, GreatPersonPointsFlat, here(), Add(2))],
+            "hanging_gardens" => vec![effect(City, GrowthPercent, Always, Add(15))],
+            "great_lighthouse" => vec![
+                effect(Unit, MovementAllowance, UnitDomain(Domain::Sea), Add(1)),
+                gp(G::Admiral, 1),
+            ],
+            "colossus" => vec![route(), gp(G::Admiral, 1)],
+            "petra" => vec![plot(
+                All(vec![
+                    Terrain(T::Desert),
+                    Not(Box::new(Feature(F::Floodplains))),
+                ]),
+                Y::whole(2, 1, 2, 0, 0, 0),
+            )],
+            "colosseum" => {
+                w.amenities = 0;
+                w.yields = Y::ZERO;
+                let near = || NearWonder(w.kind, 6);
+                vec![
+                    effect(City, Amenities, near(), Add(2)),
+                    effect(City, LoyaltyPerTurn, near(), Add(2)),
+                    effect(
+                        City,
+                        YieldFlat,
+                        near(),
+                        AddYields(Y::whole(0, 0, 0, 0, 2, 0)),
+                    ),
+                ]
+            }
+            "great_library" => vec![gp(G::Scientist, 1), gp(G::Writer, 1)],
+            "terracotta_army" => vec![gp(G::General, 2)],
+            "hagia_sophia" => vec![effect(
+                Player,
+                SpreadCharges,
+                Any(vec![UnitType(ids.missionary), UnitType(ids.apostle)]),
+                Add(1),
+            )],
+            "alhambra" => vec![player(MilitarySlots, 1), gp(G::General, 2)],
+            "chichen_itza" => vec![plot(Feature(F::Rainforest), Y::whole(0, 1, 0, 0, 2, 0))],
+            "venetian_arsenal" => vec![
+                effect(City, DoubleNavalTraining, Always, Add(1)),
+                gp(G::Engineer, 2),
+            ],
+            "great_zimbabwe" => vec![route(), gp(G::Merchant, 2)],
+            "forbidden_city" => vec![player(WildcardSlots, 1)],
+            "potala_palace" => vec![player(DiplomaticSlots, 1)],
+            "ruhr_valley" => vec![
+                pct(here(), 20, 0, 0, 0),
+                plot(
+                    Any(vec![Improvement(ids.mine), Improvement(ids.quarry)]),
+                    Y::whole(0, 1, 0, 0, 0, 0),
+                ),
+            ],
+            "bolshoi_theatre" => vec![gp(G::Writer, 2), gp(G::Musician, 2)],
+            "oxford_university" => vec![gp(G::Scientist, 3), pct(here(), 0, 20, 0, 0)],
+            "big_ben" => vec![player(EconomicSlots, 1), gp(G::Merchant, 3)],
+            "hermitage" => vec![gp(G::Artist, 3)],
+            "eiffel_tower" => vec![effect(Plot, Appeal, Always, Add(2))],
+            "broadway" => vec![
+                gp(G::Writer, 3),
+                gp(G::Musician, 3),
+                pct(here(), 0, 0, 20, 0),
+            ],
+            "estadio_do_maracana" => {
+                w.amenities = 0;
+                w.yields = Y::ZERO;
+                vec![
+                    effect(City, Amenities, Always, Add(2)),
+                    effect(
+                        City,
+                        YieldFlat,
+                        Always,
+                        AddYields(Y::whole(0, 0, 0, 0, 6, 0)),
+                    ),
+                ]
+            }
+            "sydney_opera_house" => vec![gp(G::Musician, 3)],
+            "kotoku_in" => vec![pct(here(), 0, 0, 0, 20)],
+            "casa_de_contratacion" => vec![gp(G::Merchant, 3)],
+            "st_basils_cathedral" => vec![plot(Terrain(T::Tundra), Y::whole(1, 1, 0, 0, 1, 0))],
+            "taj_mahal" => vec![player(MomentScore, 1)],
+            "statue_liberty" => vec![effect(City, LoyaltyFloor, NearWonder(w.kind, 6), Add(100))],
+            "amundsen_scott_research_station" => {
+                vec![gp(G::Scientist, 5), pct(Always, 10, 20, 0, 0)]
+            }
+            "machu_picchu" => vec![
+                effect(
+                    City,
+                    DistrictAdjacencyFlat,
+                    DistrictRole(D::CommercialHub),
+                    PerAdjacentTerrain(T::Mountain, Y::whole(0, 0, 1, 0, 0, 0)),
+                ),
+                effect(
+                    City,
+                    DistrictAdjacencyFlat,
+                    DistrictRole(D::IndustrialZone),
+                    PerAdjacentTerrain(T::Mountain, Y::whole(0, 1, 0, 0, 0, 0)),
+                ),
+                effect(
+                    City,
+                    DistrictAdjacencyFlat,
+                    DistrictRole(D::TheaterSquare),
+                    PerAdjacentTerrain(T::Mountain, Y::whole(0, 0, 0, 0, 1, 0)),
+                ),
+            ],
+            "university_sankore" => vec![
+                gp(G::Scientist, 2),
+                effect(
+                    City,
+                    TradeReceived,
+                    here(),
+                    AddYields(Y::whole(0, 0, 0, 2, 0, 0)),
+                ),
+            ],
+            "orszaghaz" => vec![player(FavorPerSuzerainty, 1)],
+            "golden_gate_bridge" => vec![effect(Plot, Appeal, here(), Add(4))],
+            _ => vec![],
+        };
+        w.modifiers.extend(mods);
+    }
+}

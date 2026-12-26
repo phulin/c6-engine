@@ -953,3 +953,6 @@ mod minors;
 
 #[path = "phase4/leaders.rs"]
 mod leaders;
+
+#[path = "phase4/wonders.rs"]
+mod wonders;

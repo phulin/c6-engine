@@ -335,6 +335,13 @@ fn apply_production(
     });
     if let Some(item) = finished {
         complete_item(rules, world, runtime, city_id, item);
+        if let ProductionItem::Unit(kind)=item && rules.unit(kind).domain==c6_rules::Domain::Sea
+            && let Some(city)=world.state().cities().get(city_id)
+            && modifiers::sum_i32(rules,world.state(),TargetKind::City,Channel::DoubleNavalTraining,
+                &EvalContext::for_city(city.owner,city_id))>0 {
+            let updated=SimRuntime::rebuild(world.state());
+            super::construction::grant_unit(rules,world,&updated,city_id,kind);
+        }
     }
     finished
 }

@@ -142,7 +142,15 @@ pub fn can_found_religion(
                 && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
         })
     });
-    if !has_holy_site {
+    if !has_holy_site
+        && modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::ProphetSite,
+            &EvalContext::for_city(actor, city_id),
+        ) == 0
+    {
         return Err("city requires a completed Holy Site");
     }
     Ok(city_id)
@@ -156,7 +164,27 @@ pub fn apply_found_religion(
     founder_belief: BeliefId,
     follower_belief: BeliefId,
 ) -> ReligionId {
-    super::ages::record(world, actor, super::ages::Moment::Religion);
+    found(
+        c6_rules::stock_rules().0,
+        world,
+        actor,
+        prophet_id,
+        holy_city,
+        founder_belief,
+        follower_belief,
+    )
+}
+
+pub(crate) fn found(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    prophet_id: UnitId,
+    holy_city: CityId,
+    founder_belief: BeliefId,
+    follower_belief: BeliefId,
+) -> ReligionId {
+    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     world.remove_unit(prophet_id);
     world.insert_religion(Religion {
         id: ReligionId::NONE,
@@ -228,7 +256,7 @@ pub fn apply_spread(
     world.edit_city(city_id, |c| {
         c.add_religion_pressure(religion, strength);
     });
-    benefits::check_conversion(rules,world,city_id);
+    benefits::check_conversion(rules, world, city_id);
     if first
         && world
             .state()
@@ -238,7 +266,7 @@ pub fn apply_spread(
             == Some(religion)
         && let Some(owner) = world.state().units().get(unit_id).map(|u| u.owner)
     {
-        super::ages::record(world, owner, super::ages::Moment::Conversion);
+        super::ages::record_with_rules(rules, world, owner, super::ages::Moment::Conversion);
     }
     let mut remove = false;
     world.edit_unit(unit_id, |u| {
@@ -328,7 +356,7 @@ pub fn settle_pressure(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
     }
     for (cid, rel, amount) in deltas {
         world.edit_city(cid, |c| c.add_religion_pressure(rel, amount));
-        benefits::check_conversion(rules,world,cid);
+        benefits::check_conversion(rules, world, cid);
     }
 }
 

@@ -12,6 +12,8 @@ mod promotions;
 mod beliefs;
 mod leaders;
 mod traits;
+mod wonders;
+pub use wonders::WonderReward;
 pub use leaders::{Civilization, Leader, LeaderDef, StartBias, Unlock, Grant};
 
 pub use catalog::{StockIds, stock_rules};

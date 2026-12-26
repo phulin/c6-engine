@@ -420,7 +420,7 @@ pub fn can_produce(
                 || def
                     .requires
                     .iter()
-                    .any(|&building| !city.has_operating_building(building))
+                    .any(|&building| !has_building(building))
             {
                 return Err("wonder site requirements not met");
             }
@@ -616,7 +616,8 @@ pub fn complete_item(
                 crate::progression::religion::benefits::holy_site(rules,world,city_id,plot);
             }
             if rules.district(kind).specialty {
-                crate::progression::ages::record(
+                crate::progression::ages::record_with_rules(
+                    rules,
                     world,
                     owner,
                     crate::progression::ages::Moment::SpecialtyDistrict,
@@ -626,8 +627,10 @@ pub fn complete_item(
         ProductionItem::Wonder { kind, plot } => {
             world.set_improvement(plot, ImprovementKind::NONE);
             world.complete_wonder(kind, city_id, plot);
+            super::wonders::reward(rules, world, city_id, kind);
             reassign_citizens(rules, world, city_id);
-            crate::progression::ages::record(
+            crate::progression::ages::record_with_rules(
+                rules,
                 world,
                 owner,
                 crate::progression::ages::Moment::Wonder,

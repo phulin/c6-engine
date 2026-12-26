@@ -157,9 +157,12 @@ pub fn settle_city_loyalty(
     city_id: CityId,
 ) -> bool {
     let delta = loyalty_per_turn(rules, world.state(), runtime, city_id);
+    let Some(city)=world.state().cities().get(city_id) else{return false};
+    let floor=crate::modifiers::sum_i32(rules,world.state(),c6_rules::TargetKind::City,
+        c6_rules::Channel::LoyaltyFloor,&crate::modifiers::EvalContext::for_city(city.owner,city_id)).clamp(0,100) as i16;
     let mut zeroed = false;
     world.edit_city(city_id, |c| {
-        c.loyalty = (c.loyalty + delta).clamp(0, 100);
+        c.loyalty = (c.loyalty + delta).clamp(floor, 100);
         zeroed = c.loyalty == 0;
     });
     zeroed

@@ -49,6 +49,17 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
             };
         }
     }
+    if let Some(owner) = b.owner(plot) {
+        let mut ctx = crate::modifiers::EvalContext::for_player(owner);
+        ctx.plot = Some(plot);
+        total += crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Plot,
+            c6_rules::Channel::Appeal,
+            &ctx,
+        );
+    }
     total
 }
 
@@ -99,10 +110,16 @@ pub fn prepare(
     Some(Park { city, plots })
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, park: Park) {
+pub(crate) fn apply(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    unit: UnitId,
+    park: Park,
+) {
     world.create_park(park);
     crate::economy::consume_builder_charge(world, unit);
-    super::ages::record(world, actor, super::ages::Moment::Park);
+    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Park);
 }
 
 pub fn amenities(state: &GameState, city: CityId) -> i32 {

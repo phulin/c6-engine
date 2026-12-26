@@ -116,6 +116,7 @@ pub(crate) fn install(r: &mut Ruleset) {
          $resource:literal,$imp:literal,$requires:expr) => {{
             let (prereq_tech,prereq_civic,era) = unlock($req);
             r.wonders.push(WonderDef {
+                rewards:Vec::new(),
                 kind:WonderKind::new(r.wonders.len() as u16),key:$key.into(),name:$name.into(),
                 era,prereq_tech,prereq_civic,cost:$cost,amenities:$amenities,housing:$housing,
                 terrain_mask:terrain_mask($key),feature_mask:feature_mask($key),

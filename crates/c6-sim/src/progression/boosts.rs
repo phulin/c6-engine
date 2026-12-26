@@ -25,7 +25,7 @@ pub(crate) fn reward_camp(
     unit: c6_core::UnitId,
 ) {
     world.player_mut(actor).unwrap().gold += 4000;
-    super::ages::record(world, actor, super::ages::Moment::Camp);
+    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Camp);
     super::religion::benefits::on_camp(rules, world, actor, unit);
     if let Some(civic) = rules.camp_inspiration {
         boost_civic(rules, world, actor, civic);

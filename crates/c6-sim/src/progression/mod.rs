@@ -70,11 +70,11 @@ pub fn boost_tech(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         }
         if def.era > p.era {
             p.era = def.era;
-            ages::record(world, actor, ages::Moment::NewEra);
+            ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
         }
         world.mark_research_changed(actor);
     }
-    ages::record(world, actor, ages::Moment::Eureka);
+    ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     true
 }
 
@@ -106,12 +106,12 @@ pub fn boost_civic(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Playe
         p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
         if def.era > p.era {
             p.era = def.era;
-            ages::record(world, actor, ages::Moment::NewEra);
+            ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
         }
         world.mark_research_changed(actor);
         expire_policies(rules, world, actor);
     }
-    ages::record(world, actor, ages::Moment::Inspiration);
+    ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
     true
 }
 
@@ -147,7 +147,7 @@ pub fn credit_science(
             p.current_tech = None;
             if def.era > p.era {
                 p.era = def.era;
-                ages::record(world, actor, ages::Moment::NewEra);
+                ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
             }
             completed = true;
         }
@@ -199,7 +199,7 @@ pub fn credit_culture(
             p.governor_titles = p.governor_titles.saturating_add(def.governor_titles);
             if def.era > p.era {
                 p.era = def.era;
-                ages::record(world, actor, ages::Moment::NewEra);
+                ages::record_with_rules(rules, world, actor, ages::Moment::NewEra);
             }
             completed = true;
         }
@@ -262,6 +262,8 @@ pub fn validate_policies(
         &crate::modifiers::EvalContext::for_player(actor)).clamp(0,255) as u8;
     let military_slots = gov.military_slots.saturating_add(bonus(c6_rules::Channel::MilitarySlots));
     let wildcard_slots = gov.wildcard_slots.saturating_add(bonus(c6_rules::Channel::WildcardSlots));
+    let economic_slots = gov.economic_slots.saturating_add(bonus(c6_rules::Channel::EconomicSlots));
+    let diplomatic_slots = gov.diplomatic_slots.saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
     let mut mil = 0u8;
     let mut eco = 0u8;
     let mut dip = 0u8;
@@ -286,7 +288,7 @@ pub fn validate_policies(
                 }
             }
             PolicySlotKind::Economic => {
-                if eco < gov.economic_slots {
+                if eco < economic_slots {
                     eco += 1;
                 } else if wild < wildcard_slots {
                     wild += 1;
@@ -295,7 +297,7 @@ pub fn validate_policies(
                 }
             }
             PolicySlotKind::Diplomatic => {
-                if dip < gov.diplomatic_slots {
+                if dip < diplomatic_slots {
                     dip += 1;
                 } else if wild < wildcard_slots {
                     wild += 1;

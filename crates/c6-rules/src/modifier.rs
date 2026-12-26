@@ -109,10 +109,19 @@ pub enum Channel {
     EnvoyPressure,
     ConversionEnvoys,
     RelicPercent,
+    EconomicSlots,
+    DiplomaticSlots,
+    Appeal,
+    ProphetSite,
+    DoubleNavalTraining,
+    FavorPerSuzerainty,
+    MomentScore,
+    GreatPersonFlat,
+    LoyaltyFloor,
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::RelicPercent as usize + 1;
+    pub const COUNT: usize = Self::LoyaltyFloor as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -157,6 +166,9 @@ pub enum Predicate {
     CommonMilitaryEnemy,
     HomeContinent,
     InternationalRoute,
+    InWonderCity(WonderKind),
+    NearWonder(WonderKind, u32),
+    Not(Box<Predicate>),
     AppealAtLeast(i32),
     NearHolySite(u32),
     ReligiousUnit,

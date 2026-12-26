@@ -314,7 +314,7 @@ impl Simulator {
                 follower_belief,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::apply_found_religion(
+                progression::religion::found(&self.rules,
                     &mut world,
                     actor,
                     prophet,
@@ -442,7 +442,7 @@ impl Simulator {
             }
             Plan::CreatePark(unit, site) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::parks::apply(&mut world, actor, unit, site);
+                progression::parks::apply(&self.rules,&mut world, actor, unit, site);
             }
             Plan::GreatWork(order) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

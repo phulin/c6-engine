@@ -99,9 +99,11 @@ pub fn settle_influence_with_rules(rules: &c6_rules::CompiledRules, world: &mut 
         c6_rules::Channel::InfluencePerTurn, &crate::modifiers::EvalContext::for_player(actor));
     let suzerainties = state.players().iter().filter(|(id, other)|
         other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)).count();
+    let favor=1+crate::modifiers::sum_i32(rules,state,c6_rules::TargetKind::Player,c6_rules::Channel::FavorPerSuzerainty,
+        &crate::modifiers::EvalContext::for_player(actor));
     let allies = state.diplomacy().allies(actor).count() as i32;
     let p = world.player_mut(actor).unwrap();
-    p.diplomatic_favor = p.diplomatic_favor.saturating_add(gov.favor + suzerainties as i32 + allies);
+    p.diplomatic_favor = p.diplomatic_favor.saturating_add(gov.favor + favor * suzerainties as i32 + allies);
     p.influence_points += (gov.influence as i32 + bonus) * 100;
     let threshold = gov.influence_threshold as i32 * 100;
     while threshold > 0 && p.influence_points >= threshold {

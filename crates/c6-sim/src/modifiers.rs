@@ -148,6 +148,22 @@ fn predicate_matches(
 ) -> bool {
     match pred {
         Predicate::Always => true,
+        Predicate::InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
+            ctx.city
+                .or_else(|| ctx.plot.and_then(|p| state.board().city_owner(p)))
+                == Some(city)
+        }),
+        Predicate::NearWonder(k, range) => state
+            .wonder_city(*k)
+            .and_then(|city| state.cities().get(city))
+            .zip(ctx.city.and_then(|id| state.cities().get(id)))
+            .is_some_and(|(host, c)| {
+                host.territory.iter().any(|&p| {
+                    state.board().wonder(p) == Some(*k)
+                        && state.board().geometry().distance(p, c.plot) <= *range
+                })
+            }),
+        Predicate::Not(p) => !predicate_matches(rules, state, ctx, p),
         Predicate::AppealAtLeast(n) => ctx
             .plot
             .is_some_and(|p| crate::progression::parks::appeal(rules, state, p) >= *n),
