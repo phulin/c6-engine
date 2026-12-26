@@ -60,25 +60,30 @@ pub(crate) struct Navigation {
 /// This key also works on arbitrary snapshots without a terrain journal.
 #[derive(Default)]
 pub(super) struct ReverseInputs {
-    tiles: Vec<TileNav>,
-    sites: Vec<Site>,
+    actor: Option<PlayerId>,
     occupants: Vec<Occupants>,
     war: BitMask64,
     open: BitMask64,
 }
 
 impl ReverseInputs {
-    pub fn sync(&mut self, nav: &Navigation) -> bool {
-        if self.war == nav.war
+    pub fn sync(&mut self, nav: &mut Navigation) -> bool {
+        // Each SpatialScratch owns exactly one observation batch and one
+        // reverse search. Consume changes since the previous reverse search,
+        // even across intervening batches that did not query a frontier.
+        let changed = nav
+            .batch
+            .as_mut()
+            .is_none_or(|b| std::mem::take(&mut b.terrain_changed));
+        if !changed
+            && self.actor == nav.actor
+            && self.war == nav.war
             && self.open == nav.open
             && self.occupants == nav.occupants
-            && self.tiles == nav.tiles
-            && self.sites == nav.sites
         {
             return true;
         }
-        self.tiles.clone_from(&nav.tiles);
-        self.sites.clone_from(&nav.sites);
+        self.actor = nav.actor;
         self.occupants.clone_from(&nav.occupants);
         self.war = nav.war;
         self.open = nav.open;
@@ -91,6 +96,7 @@ impl ReverseInputs {
 #[derive(Clone, Default, Debug)]
 struct ObservedBatch {
     known: BitSet,
+    terrain_changed: bool,
     // Exact projection inputs for plain remembered plots in arbitrary
     // snapshot batches. Simulator-backed queries use the journal instead.
     plain: Vec<u64>,
@@ -688,7 +694,7 @@ impl Navigation {
     }
 
     #[inline(always)]
-    pub(super) fn step(
+    pub(super) fn step<const SOLO: bool>(
         &self,
         profile: &UnitMoveProfile,
         from: PlotId,
@@ -700,7 +706,7 @@ impl Navigation {
         let mut step = if dir == 6 {
             if embarked
                 || profile.lead.domain != Domain::Land
-                || profile.partners().any(|m| m.domain != Domain::Land)
+                || !SOLO && profile.partners().any(|m| m.domain != Domain::Land)
                 || std::iter::once(profile.lead)
                     .chain(profile.partners())
                     .any(|m| m.tunnel_blocked(self.guarded(i), self.sites[i].owner))
@@ -713,6 +719,11 @@ impl Navigation {
                 next_embarked: false,
                 triggers_zoc: false,
             }
+        } else if SOLO {
+            profile
+                .lead
+                .step(self.edge(from, to, dir), embarked, true)
+                .ok()?
         } else {
             profile.step(self.edge(from, to, dir), embarked)?
         };
@@ -813,6 +824,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn frontier_invalidates_across_remembered_landmark_and_actor_changes() {
+        use crate::{MatchConfig, Simulator};
+        let rules = c6_rules::stock_rules().0;
+        let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+        let a = PlayerId::new(0);
+        let mut log = c6_state::DeltaLog::new();
+        let mut nav = Navigation::default();
+        let mut inputs = ReverseInputs::default();
+        let plot = PlotId::new(12);
+        let mut m = crate::visibility::snapshot_plot_for_player(rules, &state, a, plot);
+        m.terrain = c6_rules::Terrain::Grassland;
+        m.feature = c6_rules::Feature::None;
+        m.district_kind = c6_core::DistrictKind::NONE;
+        m.improvement = c6_core::ImprovementKind::NONE;
+        m.wonder = c6_core::WonderKind::NONE;
+        let index = c6_rules::natural::SITES
+            .iter()
+            .position(|(_, s)| s.impassable)
+            .unwrap();
+        let wonder = c6_core::NaturalWonderKind::new(index as u16);
+        let none = c6_core::NaturalWonderKind::NONE;
+        for (kind, unchanged) in [
+            (none, false),
+            (none, true),
+            (wonder, false),
+            (wonder, true),
+            (none, false),
+        ] {
+            let mut w = state.world_mut(&mut log);
+            w.set_natural_wonder(plot, kind);
+            w.remember_plot(a, plot, m);
+            w.update_player_sight(a, |p, _, _| {
+                p.visible.remove(plot.index());
+            });
+            nav.clear_observations();
+            nav.prepare(rules, &state, a, NavView::Observed(a)).unwrap();
+            assert_eq!(nav.tile(plot).blocked(), kind == wonder);
+            assert_eq!(inputs.sync(&mut nav), unchanged);
+            nav.verify(rules, &state).unwrap();
+        }
+        nav.prepare(rules, &state, PlayerId::new(1), NavView::Observed(a))
+            .unwrap();
+        assert!(!inputs.sync(&mut nav));
     }
 
     #[test]

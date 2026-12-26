@@ -1,0 +1,114 @@
+use super::*;
+use crate::{MapProfile, MatchConfig, Simulator};
+use c6_core::{EntityId, PlayerId, RouteTier};
+use c6_state::DeltaLog;
+
+/// The specialized loop must emit identical parent chains, ties and stopping
+/// balances, even for labels that never appear in the returned path.
+#[test]
+fn solo_and_group_loops_agree_on_every_label() {
+    let (r, ids) = c6_rules::stock_rules();
+    let actor = PlayerId::new(0);
+    for seed in 1..=12 {
+        let mut state = Simulator::new_stock(MatchConfig {
+            map_seed: seed,
+            profile: MapProfile::Custom {
+                width: 24,
+                height: 16,
+                wrap_x: seed % 2 == 0,
+            },
+            ..Default::default()
+        })
+        .snapshot();
+        let id = state.players().get(actor).unwrap().units[1];
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.player_mut(actor)
+            .unwrap()
+            .techs
+            .insert(r.embark_tech.unwrap().index());
+        if seed % 3 == 0 {
+            for i in 0..w.state().board().plot_count() {
+                w.set_route(PlotId::from_index(i), RouteTier::Railroad);
+            }
+        }
+        w.edit_unit(id, |u| {
+            u.kind = if seed % 4 == 0 {
+                ids.horseman
+            } else {
+                ids.scout
+            }
+        });
+        let u = state.units().get(id).unwrap();
+        let profile = UnitMoveProfile::new(r, &state, u).unwrap();
+        let mut nav = Navigation::default();
+        nav.prepare(r, &state, actor, NavView::Actual).unwrap();
+        let geom = state.board().geometry();
+        for (bound, goal) in [
+            (Some(1), None),
+            (Some(4), None),
+            (None, Some(PlotId::new(211))),
+        ] {
+            for mp in [0, 29, 512, 768, 70_000] {
+                let remaining = Mp::from_q8(mp);
+                let q = Query {
+                    nav: &nav,
+                    geom,
+                    commanders: vec![],
+                    profile,
+                    landing: None,
+                    goal,
+                    bound,
+                    field: None,
+                    max_mp: profile.maximum().q8(),
+                    min_edge: nav.minimum(&profile, u.plot).min(mp),
+                    fresh: mp == profile.maximum().q8(),
+                    pack_tie: mp <= u16::MAX as u32,
+                    attack_reach: false,
+                };
+                let origin = Arrival {
+                    plot: u.plot,
+                    turn: 0,
+                    remaining,
+                    exit_cost: Mp::from_q8(if mp == 512 { 32 } else { 0 }),
+                    embarked: u.embarked,
+                    tunnel: false,
+                    can_stop: true,
+                    land_remaining: None,
+                };
+                let capacity = remaining.max(profile.maximum());
+                let mut solo = PathScratch::default();
+                let mut general = PathScratch::default();
+                macro_rules! compare {
+                    ($single:literal) => {
+                        assert_eq!(
+                            walk::<$single, true>(
+                                &q,
+                                &mut solo,
+                                origin,
+                                capacity,
+                                None,
+                                usize::MAX
+                            ),
+                            walk::<$single, false>(
+                                &q,
+                                &mut general,
+                                origin,
+                                capacity,
+                                None,
+                                usize::MAX
+                            )
+                        )
+                    };
+                }
+                if bound == Some(1) {
+                    compare!(true)
+                } else {
+                    compare!(false)
+                }
+                assert_eq!(solo.results, general.results);
+                assert_eq!(solo.labels, general.labels);
+            }
+        }
+    }
+}

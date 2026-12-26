@@ -27,7 +27,7 @@ pub struct Arrival {
     pub land_remaining: Option<Mp>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Label {
     at: Arrival,
     parent: u32,
@@ -100,7 +100,7 @@ impl PathScratch {
     }
 
     #[inline(always)]
-    fn insert(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
+    fn insert<const SOLO: bool>(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
         let slot = &mut self.heads[at.plot.index() * 2 + at.embarked as usize];
         let prior = if slot.0 == self.generation {
             slot.1
@@ -114,10 +114,10 @@ impl PathScratch {
         while cur != NONE {
             let old = &mut self.labels[cur as usize];
             if !old.stale {
-                if q.dominates(old.at, at) {
+                if q.dominates::<SOLO>(old.at, at) {
                     return;
                 }
-                if q.dominates(at, old.at) {
+                if q.dominates::<SOLO>(at, old.at) {
                     old.stale = true;
                 }
             }
@@ -201,17 +201,21 @@ struct Query<'a> {
 
 impl Query<'_> {
     #[inline]
-    fn water(&self, p: PlotId, embarked: bool) -> bool {
-        embarked || self.profile.naval_lead() && self.nav.embarked(p)
+    fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {
+        embarked || !SOLO && self.profile.naval_lead() && self.nav.embarked(p)
     }
-    fn refill(&self, a: Arrival) -> Mp {
-        self.allowance(
+    fn refill<const SOLO: bool>(&self, a: Arrival) -> Mp {
+        self.allowance::<SOLO>(
             a.plot,
-            self.water(a.plot, a.embarked),
+            self.water::<SOLO>(a.plot, a.embarked),
             a.land_remaining.is_none(),
         )
     }
-    fn allowance(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
+    #[inline]
+    fn allowance<const SOLO: bool>(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
+        if SOLO {
+            return self.profile.lead_allowance(self.nav.territory(plot), water);
+        }
         let mut led = [false; super::profile::CAPACITY];
         for &(index, source) in &self.commanders {
             led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= 2);
@@ -224,14 +228,15 @@ impl Query<'_> {
     }
 
     #[inline]
-    fn dominates(&self, a: Arrival, b: Arrival) -> bool {
-        if a.land_remaining.is_some() != b.land_remaining.is_some()
-            || a.land_remaining < b.land_remaining
+    fn dominates<const SOLO: bool>(&self, a: Arrival, b: Arrival) -> bool {
+        if !SOLO
+            && (a.land_remaining.is_some() != b.land_remaining.is_some()
+                || a.land_remaining < b.land_remaining)
             || a.turn > b.turn
         {
             return false;
         }
-        if a.turn < b.turn && a.can_stop && self.refill(a) >= b.remaining {
+        if a.turn < b.turn && a.can_stop && self.refill::<SOLO>(a) >= b.remaining {
             return true;
         }
         a.remaining >= b.remaining && a.exit_cost <= b.exit_cost
@@ -279,7 +284,7 @@ impl Query<'_> {
     }
 
     #[inline(always)]
-    fn expand<const SINGLE: bool>(
+    fn expand<const SINGLE: bool, const SOLO: bool>(
         &self,
         s: &mut PathScratch,
         id: u32,
@@ -294,33 +299,37 @@ impl Query<'_> {
         // Every arrival has a fixed surface on this tile. Skip backward
         // edges before decoding terrain if even a minimum step cannot improve
         // the existing exit-free arrival, now or after a refill.
-        if self.landing.is_none() && SINGLE && s.arrival(to).is_some_and(|a| a.exit_cost.is_zero())
+        if (SOLO || self.landing.is_none())
+            && SINGLE
+            && s.arrival(to).is_some_and(|a| a.exit_cost.is_zero())
         {
             return;
         }
         let slot = s.heads[to.index() * 2
             + (self.profile.lead.domain == c6_rules::Domain::Land && self.nav.embarked(to))
                 as usize];
-        if self.landing.is_none() && slot.0 == s.generation {
+        if (SOLO || self.landing.is_none()) && slot.0 == s.generation {
             let best = s.labels[slot.1 as usize].at;
             let cheapest = Mp::from_q8(self.min_edge);
             if best.turn <= a.turn
                 && best.exit_cost.is_zero()
                 && best.remaining >= a.remaining - cheapest
-                && (SINGLE || best.can_stop && self.refill(best) >= self.refill(a) - cheapest)
+                && (SINGLE
+                    || best.can_stop
+                        && self.refill::<SOLO>(best) >= self.refill::<SOLO>(a) - cheapest)
             {
                 return;
             }
         }
         let tunnel = dir == 6;
-        let split = a.land_remaining.is_some() && self.nav.leaves_ship(to);
-        if tunnel && a.land_remaining.is_some()
+        let split = !SOLO && a.land_remaining.is_some() && self.nav.leaves_ship(to);
+        if !SOLO && tunnel && a.land_remaining.is_some()
             || split && self.attack_reach && self.profile.naval_lead()
         {
             return;
         }
-        let detached = a.land_remaining.is_none() || split;
-        let active = if detached {
+        let detached = SOLO || a.land_remaining.is_none() || split;
+        let active = if !SOLO && detached {
             self.landing.as_deref().map_or(&self.profile, |v| &v.0)
         } else {
             &self.profile
@@ -342,7 +351,7 @@ impl Query<'_> {
         if !can_stop && self.goal == Some(to) {
             return;
         }
-        let Some(step) = self.nav.step(active, a.plot, to, dir, embarked) else {
+        let Some(step) = self.nav.step::<SOLO>(active, a.plot, to, dir, embarked) else {
             return;
         };
         let full = label.parent == NONE && self.fresh;
@@ -355,7 +364,6 @@ impl Query<'_> {
         let now = !a.remaining.is_zero()
             && !available.is_zero()
             && (available >= cost || full && !tunnel);
-        let allowance = self.allowance(a.plot, self.water(to, step.next_embarked), detached);
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -363,9 +371,14 @@ impl Query<'_> {
                 mp - cost
             };
             let exit_cost = if !remaining.is_zero()
-                && self.water(a.plot, a.embarked) != self.water(to, step.next_embarked)
+                && self.water::<SOLO>(a.plot, a.embarked)
+                    != self.water::<SOLO>(to, step.next_embarked)
             {
-                mp - allowance
+                mp - self.allowance::<SOLO>(
+                    a.plot,
+                    self.water::<SOLO>(to, step.next_embarked),
+                    detached,
+                )
             } else {
                 Mp::ZERO
             };
@@ -383,7 +396,7 @@ impl Query<'_> {
                     let land = if turn == a.turn {
                         a.land_remaining.unwrap()
                     } else {
-                        self.allowance(a.plot, self.water(a.plot, a.embarked), true)
+                        self.allowance::<SOLO>(a.plot, self.water::<SOLO>(a.plot, a.embarked), true)
                     };
                     Some(if step.triggers_zoc {
                         Mp::ZERO
@@ -400,16 +413,16 @@ impl Query<'_> {
                 return;
             }
             if can_stop || next.remaining > next.exit_cost {
-                s.insert(self, next, id);
+                s.insert::<SOLO>(self, next, id);
             }
         }
         if SINGLE || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
             return;
         }
         let refill = if split {
-            self.allowance(a.plot, embarked, true)
+            self.allowance::<SOLO>(a.plot, embarked, true)
         } else {
-            self.refill(a)
+            self.refill::<SOLO>(a)
         };
         if refill.is_zero() || tunnel && refill < step.cost {
             return;
@@ -419,13 +432,13 @@ impl Query<'_> {
         if now
             && can_stop
             && refill - step.cost
-                <= self.allowance(to, self.water(to, step.next_embarked), detached)
+                <= self.allowance::<SOLO>(to, self.water::<SOLO>(to, step.next_embarked), detached)
         {
             return;
         }
         let next = arrive(a.turn + 1, refill, step.cost);
         if can_stop || next.remaining > next.exit_cost {
-            s.insert(self, next, id);
+            s.insert::<SOLO>(self, next, id);
         }
     }
 }
@@ -589,7 +602,13 @@ pub(super) fn run<const SINGLE: bool>(
     }
     // A single A* pass breaks ties deterministically by known cost and
     // insertion order. Tactical reach still uses its bounded Dial queue.
-    let found = walk::<SINGLE>(&q, s, origin, capacity, frontier, limit);
+    // Choose once, outside the search loop. An unescorted unit without a
+    // commander has no split balance and its terrain allowances are final.
+    let found = if q.profile.escort[0].is_none() && q.commanders.is_empty() {
+        walk::<SINGLE, true>(&q, s, origin, capacity, frontier, limit)
+    } else {
+        walk::<SINGLE, false>(&q, s, origin, capacity, frontier, limit)
+    };
     if !found && goal.is_some() && limit == usize::MAX {
         s.exhausted = Some(u.id);
     }
@@ -604,7 +623,7 @@ fn follow_candidate(
     hint: Option<&[PlotId]>,
 ) -> Option<u32> {
     s.reset(q.geom.plot_count(), None, capacity);
-    s.insert(q, origin, NONE);
+    s.insert::<false>(q, origin, NONE);
     let mut id = 0;
     let mut steps = hint.unwrap_or_default().iter();
     loop {
@@ -627,7 +646,7 @@ fn follow_candidate(
         };
         let to = neighbors[dir];
         let next = s.labels.len();
-        q.expand::<false>(s, id, label, to, dir);
+        q.expand::<false, false>(s, id, label, to, dir);
         if next == s.labels.len() {
             return None;
         }
@@ -635,7 +654,7 @@ fn follow_candidate(
     }
 }
 
-fn walk<const SINGLE: bool>(
+fn walk<const SINGLE: bool, const SOLO: bool>(
     q: &Query<'_>,
     s: &mut PathScratch,
     origin: Arrival,
@@ -645,7 +664,7 @@ fn walk<const SINGLE: bool>(
 ) -> bool {
     let (nav, geom, bound, goal, start) = (q.nav, q.geom, q.bound, q.goal, origin.plot);
     s.reset(geom.plot_count(), bound, capacity);
-    s.insert(q, origin, NONE);
+    s.insert::<SOLO>(q, origin, NONE);
     let mut expanded = 0usize;
     while let Some(id) = s.pop() {
         let label = s.labels[id as usize];
@@ -689,7 +708,7 @@ fn walk<const SINGLE: bool>(
             .chain(nav.portals(a.plot).iter().map(|&to| (6, to)))
         {
             if to.is_some() && to != start {
-                q.expand::<SINGLE>(s, id, label, to, dir);
+                q.expand::<SINGLE, SOLO>(s, id, label, to, dir);
             }
         }
     }
@@ -878,3 +897,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod equivalence;

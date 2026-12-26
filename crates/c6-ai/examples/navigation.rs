@@ -90,6 +90,7 @@ fn main() {
         spawn(b, x, 26 + x % 5);
     }
     scouts(state.clone(), a);
+    escort(state.clone(), unit);
     let mut rt = SimRuntime::rebuild(&state);
     measure("reach", 10000, |_| {
         movement::reachable_plots(rules, &state, &mut rt, unit).len()
@@ -177,4 +178,35 @@ fn scouts(mut state: GameState, actor: PlayerId) {
             sum
         });
     }
+}
+
+/// Compare solo and linked searches against the same terrain and opponents.
+/// The builder limits this formation to two movement points per turn.
+fn escort(mut state: GameState, unit: UnitId) {
+    let (rules, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut builder = *w.state().units().get(unit).unwrap();
+    builder.id = UnitId::NONE;
+    builder.kind = ids.builder;
+    builder.movement = MovementPoints::from_whole(2);
+    builder.movement_start = builder.movement;
+    let other = w.spawn_unit(builder);
+    w.link_escort(unit, other);
+    let mut rt = SimRuntime::rebuild(&state);
+    measure("escort / reach", 2000, |_| {
+        movement::reachable_plots(rules, &state, &mut rt, unit).len()
+    });
+    measure("escort / far", 200, |i| {
+        movement::find_path(
+            rules,
+            &state,
+            &mut rt,
+            unit,
+            PlotId::new((20 + i % 15) * 84 + 54),
+            false,
+            10000,
+        )
+        .map_or(0, |p| p.len())
+    });
 }

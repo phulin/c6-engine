@@ -43,6 +43,7 @@ impl Navigation {
                 let i = p.index();
                 let (tile, site) = project(r, s, view, Some(player), p);
                 let old = self.tiles[i];
+                batch.terrain_changed |= old != tile || site != self.sites[i];
                 if old.land() != tile.land() {
                     self.land.invalidate();
                     self.land_span.clear();
@@ -94,6 +95,7 @@ impl Navigation {
         let len = s.board().plot_count();
         self.sources.clear();
         let mut topology = self.tiles.len() != len;
+        let mut changed = topology;
         let sparse = observer.filter(|_| {
             matches!(view, NavView::Observed(_)) && (self.tiles.is_empty() || self.batch.is_some())
         });
@@ -110,6 +112,7 @@ impl Navigation {
                 batch.plain.resize(len, 0);
             }
             if batch.known.len() != len {
+                changed = true;
                 self.tiles.fill(TileNav::unknown());
                 self.sites.fill(Site::default());
                 batch.known = player.discovered.clone();
@@ -119,6 +122,7 @@ impl Navigation {
                         if !published {
                             batch.plain[i] = 0;
                         }
+                        changed = true;
                         self.tiles[i] = TileNav::unknown();
                         self.sites[i] = Site::default();
                     }
@@ -149,6 +153,7 @@ impl Navigation {
                     && m.improvement.is_none()
                     && m.wonder.is_none()
                     && !player.visible.contains(i)
+                    && s.board().natural_wonder(PlotId::from_index(i)).is_none()
                 {
                     // No rule definitions or sight sources contribute here.
                     let key = u64::from_le_bytes([
@@ -173,6 +178,7 @@ impl Navigation {
             let p = PlotId::from_index(i);
             let (tile, site) = project(r, s, view, observer, p);
             let old = self.tiles[i];
+            changed |= old != tile || site != self.sites[i];
             topology |= tile.land() != old.land() || tile.sea() != old.sea();
             self.terrain_min = self.terrain_min.min(tile.minimum().q8());
             self.tiles[i] = tile;
@@ -180,6 +186,9 @@ impl Navigation {
             if site.tile || site.adjacent || site.tunnel {
                 self.sources.push(p);
             }
+        }
+        if let Some(batch) = &mut self.batch {
+            batch.terrain_changed |= changed;
         }
         if topology {
             self.land.invalidate();

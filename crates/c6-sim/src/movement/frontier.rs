@@ -133,7 +133,7 @@ impl Frontiers {
     pub fn distances(
         &mut self,
         g: &HexGeometry,
-        nav: &Navigation,
+        nav: &mut Navigation,
         profile: &UnitMoveProfile,
         start: PlotId,
         cap: u32,

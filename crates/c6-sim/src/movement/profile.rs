@@ -321,6 +321,7 @@ impl Member {
     pub fn embarked_at(&self, tile: TileNav) -> bool {
         self.domain == Domain::Land && !tile.land()
     }
+    #[inline(always)]
     pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
         let next_embarked = self.entry(edge, embarked, pass)?;
         let Edge { from, to, dir, .. } = edge;
@@ -464,6 +465,10 @@ impl UnitMoveProfile {
         (n > 0 && land.formations != self.formations).then_some((land, indices))
     }
 
+    #[inline]
+    pub fn lead_allowance(&self, territory: usize, water: bool) -> Mp {
+        self.allowances[0][territory][water as usize]
+    }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
         self.commanded(territory, water, [false; CAPACITY])
     }
@@ -487,7 +492,7 @@ impl UnitMoveProfile {
     pub fn partners(&self) -> impl Iterator<Item = Member> {
         self.escort.iter().copied().map_while(|x| x)
     }
-    pub fn maximum(self) -> Mp {
+    pub fn maximum(&self) -> Mp {
         let land = self
             .allowance(0, false)
             .max(self.allowance(1, false).max(self.allowance(2, false)));
