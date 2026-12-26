@@ -123,7 +123,7 @@ pub fn features(
         }
     }
     super::natural::place(rules, world, bases);
-    world.map_rng().shuffle(&mut mountains);
+    world.map_rng().shuffle_table(&mut mountains);
     let mut volcanoes = 0;
     for p in mountains {
         if volcanoes >= n / 450 {

@@ -39,6 +39,16 @@ impl StockRng {
         self.below(len as u32) as usize
     }
 
+    /// Lua MapUtilities.GetShuffledCopyOfTable removes its chosen item and
+    /// preserves the order of everything left in the pool. Rotating each
+    /// selected prefix has this effect without copying the whole table.
+    pub fn shuffle_table<T>(&mut self, values: &mut [T]) {
+        for start in 0..values.len() {
+            let offset = self.draw_index(values.len() - start);
+            values[start..=start + offset].rotate_right(1);
+        }
+    }
+
     /// XP2 ShuffleArray visits the remaining suffix from left to right,
     /// including the final singleton.
     pub fn shuffle<T>(&mut self, values: &mut [T]) {
@@ -68,6 +78,29 @@ mod tests {
             assert_eq!(draws, expected);
             assert_eq!((rng.seed(), rng.call_count()), (last, 9));
         }
+    }
+
+    #[test]
+    fn map_setup_uses_the_configured_seed_and_stable_table_removal() {
+        let mut streams = crate::RngStreams::new(42, 42);
+        let mut other = crate::RngStreams::new(123, (1 << 32) + 42);
+        let mut a = [0, 1, 2, 3, 4, 5, 6, 7];
+        let mut b = a;
+        streams.map.shuffle_table(&mut a);
+        assert_eq!(a, [6, 5, 4, 7, 2, 1, 3, 0]);
+        assert_eq!(
+            (streams.map.seed(), streams.map.call_count()),
+            (3884214914, 8)
+        );
+        other.map.shuffle_table(&mut b);
+        assert_eq!(a, b);
+        assert_eq!(streams.gameplay, StockRng::from_seed(42));
+        let mut c = [0, 1, 2, 3, 4, 5, 6, 7];
+        streams.gameplay.shuffle(&mut c);
+        assert_ne!(c, a);
+        assert_eq!(streams.map, streams.gameplay);
+        streams.map.shuffle_table::<usize>(&mut []);
+        assert_eq!(streams.map, streams.gameplay);
     }
 
     #[test]

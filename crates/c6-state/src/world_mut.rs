@@ -53,7 +53,7 @@ impl<'a> WorldMut<'a> {
     }
 
     #[inline]
-    pub fn map_rng(&mut self) -> &mut Rng {
+    pub fn map_rng(&mut self) -> &mut c6_core::StockRng {
         self.deltas.push(Delta::MapRngAccessed);
         &mut self.state.rng.map
     }

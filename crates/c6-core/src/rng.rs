@@ -89,7 +89,7 @@ impl Rng {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RngStreams {
     pub gameplay: StockRng,
-    pub map: Rng,
+    pub map: StockRng,
     pub policy: Rng,
 }
 
@@ -97,7 +97,7 @@ impl RngStreams {
     pub fn new(gameplay_seed: u64, map_seed: u64) -> Self {
         Self {
             gameplay: StockRng::from_seed(gameplay_seed),
-            map: Rng::from_seed(map_seed ^ 0x5555_6666_7777_8888),
+            map: StockRng::from_seed(map_seed),
             policy: Rng::from_seed(gameplay_seed ^ 0x9999_aaaa_bbbb_cccc),
         }
     }
