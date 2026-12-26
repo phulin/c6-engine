@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::CombatOrder;
 use c6_sim::combat::strikes::Site;
 use c6_state::ProductionItem;
 
@@ -31,17 +32,20 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
     assert_eq!(v.legal_city_strikes(city), [near]);
     assert!(v.forecast_strike(Site::City(city), far).is_none());
     assert!(v.forecast_strike(Site::District(district), far).is_some());
-    let shot = Command::DistrictStrike {
+    let shot = Command::Combat(CombatOrder::DistrictStrike {
         district,
         target: far,
-    };
+    });
     sim.execute(A, shot.clone()).unwrap();
     assert!(sim.state().units().get(far).unwrap().hp < 100);
     let mut state = sim.snapshot();
     assert!(sim.execute(A, shot.clone()).is_err());
     assert_eq!(sim.state(), &state);
-    sim.execute(A, Command::CityStrike { city, target: near })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Combat(CombatOrder::CityStrike { city, target: near }),
+    )
+    .unwrap();
     let mut log = DeltaLog::new();
     let mut world = state.world_mut(&mut log);
     world.set_turn(2);

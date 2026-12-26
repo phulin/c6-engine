@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Device, WeaponProject};
+use c6_sim::CityOrder;
 use c6_sim::diplomacy::deals::Order::Offer;
 use c6_state::diplomacy::{Payment, Terms};
 
@@ -46,21 +47,27 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
     assert_eq!(balance(&sim, ids.iron), (20, 0));
     let before = sim.snapshot();
     for cmd in [
-        Command::SetProduction { city: other, item },
-        Command::PurchaseGold { city, item },
+        Command::City(CityOrder::SetProduction { city: other, item }),
+        Command::City(CityOrder::PurchaseGold { city, item }),
         offer.clone(),
     ] {
         assert!(sim.execute(A, cmd).is_err());
         assert_eq!(sim.state(), &before);
     }
     assert!(economy::actions::prepare_upgrade(r, sim.state(), A, warrior).is_err());
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     assert_eq!(balance(&sim, ids.iron), (20, 20));
     economy::actions::prepare_upgrade(r, sim.state(), A, warrior).unwrap();
     sim.execute(A, offer).unwrap();
-    sim.execute(A, Command::PurchaseGold { city: other, item })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchaseGold { city: other, item }),
+    )
+    .unwrap();
     assert_eq!(balance(&sim, ids.iron), (0, 0));
 }
 
@@ -70,20 +77,23 @@ fn pending_training_neither_holds_iron_nor_steals_it_on_promotion() {
     let (mut sim, (city, other, _)) = iron(20);
     let item = Train(ids.swordsman);
     set(&mut sim, city, Building(ids.monument));
-    sim.execute(A, Command::QueueProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
     sim.execute(
         A,
-        Command::QueueProduction {
+        Command::City(CityOrder::QueueProduction {
             city,
             item: Train(ids.builder),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(balance(&sim, ids.iron), (20, 20));
     set(&mut sim, other, item);
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     assert_eq!(
         sim.state().cities().get(city).unwrap().queue[0].item,
         Train(ids.builder)
@@ -108,7 +118,7 @@ fn first_credit_pays_once_even_when_suspended_saved_and_resumed() {
         assert_eq!(work(&sim, city), (1, 0));
         if amount == 20 {
             assert!(
-                sim.execute(A, Command::PurchaseGold { city, item })
+                sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
                     .is_err()
             );
         }
@@ -224,7 +234,7 @@ fn only_one_city_can_launch_the_satellite_but_ground_stations_can_run_in_paralle
     let item = Project(ids.earth_satellite);
     set(&mut sim, a, item);
     assert!(
-        sim.execute(A, Command::SetProduction { city: b, item })
+        sim.execute(A, Command::City(CityOrder::SetProduction { city: b, item }))
             .is_err()
     );
     set(&mut sim, a, Building(ids.monument));
@@ -248,15 +258,15 @@ fn laser_uses_aluminum_on_start_and_rechecks_only_after_interruption() {
     set(&mut interrupted, city, Project(ids.terrestrial_laser));
     assert!(
         interrupted
-            .execute(A, Command::SetProduction { city, item })
+            .execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .is_err()
     );
     sim.execute(
         A,
-        Command::QueueProduction {
+        Command::City(CityOrder::QueueProduction {
             city,
             item: Train(ids.builder),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(

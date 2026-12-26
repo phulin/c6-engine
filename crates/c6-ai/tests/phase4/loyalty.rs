@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::{loyalty_per_turn_q8, settle_city_loyalty};
 
 fn delta(sim: &Simulator, id: CityId) -> i32 {
@@ -143,10 +144,10 @@ fn one_tick_breaks_a_tie_and_rejecting_preserves_other_influence() {
     branch
         .execute(
             C,
-            Command::ResolveCapture {
+            Command::City(CityOrder::ResolveCapture {
                 city,
                 disposition: Choice::Reject,
-            },
+            }),
         )
         .unwrap();
     let c = branch.state().cities().get(city).unwrap();
@@ -187,10 +188,10 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         assert_eq!(sim.state().pending_capture().unwrap().city, city);
         sim.execute(
             C,
-            Command::ResolveCapture {
+            Command::City(CityOrder::ResolveCapture {
                 city,
                 disposition: Choice::Keep,
-            },
+            }),
         )
         .unwrap();
         let c = sim.state().cities().get(city).unwrap();

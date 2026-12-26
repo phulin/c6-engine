@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Channel, DistrictRole, Feature, WorkKind};
+use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 use c6_sim::{
     modifiers,
     progression::{great_people, works},
@@ -69,11 +70,11 @@ pub(super) fn activate(sim: &mut Simulator, unit: UnitId) {
             .unwrap()
             .can_activate_great_person(unit)
     );
-    sim.execute(A, Command::ActivateGreatPerson { unit })
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert!(sim.state().units().get(unit).is_none());
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit })
+        sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .is_err()
     );
 }
@@ -239,7 +240,7 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
             "{case}"
         );
         assert!(
-            sim.execute(A, Command::ActivateGreatPerson { unit })
+            sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
                 .is_err()
         );
         assert!(sim.state().units().get(unit).is_some());
@@ -319,7 +320,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
     let (r, _) = stock_rules();
     let (sim, _, unit) = setup("mary_leakey", Some(DistrictRole::TheaterSquare), |_, _| {});
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit })
+        sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .is_err()
     );
     let (mut sim, city, unit) = setup(
@@ -376,7 +377,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
         w.player_mut(A).unwrap().techs.insert(ids.rocketry.index());
     });
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit })
+        sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .is_err()
     );
     let mut state = sim.snapshot();
@@ -423,14 +424,14 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
             activate(&mut sim, unit);
         }
         for command in [
-            Command::ChooseTech { tech: ids.mining },
-            Command::ChooseCivic {
+            Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+            Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: ids.c_code_of_laws,
-            },
-            Command::SetProduction {
+            }),
+            Command::City(CityOrder::SetProduction {
                 city,
                 item: ProductionItem::Unit(ids.warrior),
-            },
+            }),
             Command::EndTurn,
         ] {
             sim.execute(A, command).unwrap();
@@ -546,7 +547,7 @@ fn merchant_luxuries_are_permanent_copies_and_each_kind_contributes_once() {
 fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
     let (mut sim, city, u) = setup("marcus_licinius_crassus", None, |_, _| {});
     let gold = sim.state().players().get(A).unwrap().gold;
-    let command = Command::ActivateGreatPerson { unit: u };
+    let command = Command::Unit(UnitOrder::ActivateGreatPerson { unit: u });
     assert!(sim.validate(A, &command).is_err());
     for x in 4..=6 {
         let mut state = sim.snapshot();

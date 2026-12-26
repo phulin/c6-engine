@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::BeliefId;
+use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 use c6_state::ProductionItem;
 
 fn belief(key: &str) -> BeliefId {
@@ -27,7 +28,11 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
             w.player_mut(A).unwrap().faith = 5000;
             city
         });
-        sim.execute(A, Command::FoundPantheon { belief }).unwrap();
+        sim.execute(
+            A,
+            Command::Religion(ReligionOrder::FoundPantheon { belief }),
+        )
+        .unwrap();
         assert_eq!(sim.state().cities().get(home).unwrap().population, 3);
         assert_eq!(
             sim.state()
@@ -37,7 +42,13 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
                 .count(),
             1
         );
-        assert!(sim.execute(A, Command::FoundPantheon { belief }).is_err());
+        assert!(
+            sim.execute(
+                A,
+                Command::Religion(ReligionOrder::FoundPantheon { belief })
+            )
+            .is_err()
+        );
     }
 }
 
@@ -68,11 +79,11 @@ fn evangelization_controls_worship_and_faith_purchases() {
     let before = economy::city_yields(r, sim.state(), home);
     sim.execute(
         A,
-        Command::FoundReligion {
+        Command::Religion(ReligionOrder::FoundReligion {
             prophet,
             founder_belief: ids.belief_tithe,
             follower_belief: ids.belief_work_ethic,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 3);
@@ -83,10 +94,10 @@ fn evangelization_controls_worship_and_faith_purchases() {
     for key in ["mosque", "holy_order"] {
         sim.execute(
             A,
-            Command::PurchaseFaith {
+            Command::City(CityOrder::PurchaseFaith {
                 city: home,
                 unit: ids.apostle,
-            },
+            }),
         )
         .unwrap();
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -100,10 +111,10 @@ fn evangelization_controls_worship_and_faith_purchases() {
         assert_eq!(available.contains(&belief("cathedral")), key == "mosque");
         sim.execute(
             A,
-            Command::EvangelizeBelief {
+            Command::Religion(ReligionOrder::EvangelizeBelief {
                 apostle,
                 belief: belief(key),
-            },
+            }),
         )
         .unwrap();
         assert!(sim.state().units().get(apostle).is_none());
@@ -175,11 +186,11 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
     assert!(attacks[0].forecast.attacker_damage > 0);
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker,
             mode: AttackMode::Theological,
             plot: plot(8),
-        },
+        }),
     )
     .unwrap();
     let state = sim.state();
@@ -253,10 +264,10 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
             .faith_building_cost(city, ids.library),
         None
     );
-    let order = Command::PurchaseBuildingFaith {
+    let order = Command::City(CityOrder::PurchaseBuildingFaith {
         city,
         building: ids.library,
-    };
+    });
     sim.execute(A, order.clone()).unwrap();
     assert!(sim.execute(A, order).is_err());
     assert_eq!(sim.state().players().get(A).unwrap().faith, 100_000 - cost);
@@ -286,12 +297,12 @@ fn initiation_rites_apply_on_direct_and_queued_camp_entry() {
         sim.execute(
             A,
             if queued {
-                Command::MoveTo {
+                Command::Movement(MovementOrder::MoveTo {
                     unit,
                     destination: plot(6),
-                }
+                })
             } else {
-                Command::MoveUnit { unit, to: plot(6) }
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(6) })
             },
         )
         .unwrap();
@@ -330,8 +341,11 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     );
     // The missionary made first contact before any conversion reward.
     assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
-    sim.execute(A, Command::SpreadReligion { unit: first })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: first }),
+    )
+    .unwrap();
     assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 2);
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
@@ -352,8 +366,11 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     w.move_unit(first, plot(21));
     w.move_unit(second, plot(20));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(A, Command::SpreadReligion { unit: second })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: second }),
+    )
+    .unwrap();
     assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 2);
 }
 
@@ -408,11 +425,11 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     branch
         .execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker,
                 mode: AttackMode::Theological,
                 plot: plot(8),
-            },
+            }),
         )
         .unwrap();
     let city = branch.state().cities().get(capital).unwrap();
@@ -424,11 +441,11 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     assert_eq!((y.faith, t), (1200, 32));
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker,
             mode: AttackMode::Theological,
             plot: plot(8),
-        },
+        }),
     )
     .unwrap();
     let city = sim.state().cities().get(capital).unwrap();

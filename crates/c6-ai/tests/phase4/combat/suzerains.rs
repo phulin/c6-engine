@@ -1,6 +1,7 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{CityState, Leader};
+use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
 use c6_state::ProductionItem::{Building, Unit as Train};
 
@@ -68,10 +69,10 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     }
     sim.execute(
         A,
-        Command::PurchaseGold {
+        Command::City(CityOrder::PurchaseGold {
             city,
             item: Train(i.warrior),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().gold, 400);
@@ -134,10 +135,10 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
         if key != "granary" {
             assert_eq!(view.gold_purchase_cost(city, Building(kind)), None);
         }
-        let cmd = Command::PurchaseBuildingFaith {
+        let cmd = Command::City(CityOrder::PurchaseBuildingFaith {
             city,
             building: kind,
-        };
+        });
         sim.execute(A, cmd.clone()).unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
         assert!(sim.state().cities().get(city).unwrap().has_building(kind));
@@ -179,8 +180,11 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         let mut game = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&game, A).unwrap();
         assert_eq!(view.faith_building_cost(city, b), Some(price));
-        game.execute(A, Command::PurchaseBuildingFaith { city, building: b })
-            .unwrap();
+        game.execute(
+            A,
+            Command::City(CityOrder::PurchaseBuildingFaith { city, building: b }),
+        )
+        .unwrap();
         assert_eq!(game.state().players().get(A).unwrap().faith, 20_000 - price);
     }
     let mut state = sim.snapshot();

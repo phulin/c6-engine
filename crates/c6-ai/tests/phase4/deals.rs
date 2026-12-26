@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy::deals::{self, Order::*};
 use c6_state::diplomacy::{Payment, Terms};
 
@@ -152,7 +153,13 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
             .unwrap()
             .is_visible(plot(3))
     );
-    assert!(sim.execute(A, Command::DeclareWar { target: B }).is_err());
+    assert!(
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
+        )
+        .is_err()
+    );
     assert_eq!(
         economy::trade::route_yields(sim.rules(), sim.state(), origin, dest).science,
         base.science + 200

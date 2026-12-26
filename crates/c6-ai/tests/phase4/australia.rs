@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::Yields;
 use c6_rules::{Feature, Leader};
+use c6_sim::{CityOrder, UnitOrder};
 use c6_state::ProductionItem;
 
 fn unit(key: &str) -> UnitKind {
@@ -106,10 +107,10 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
         });
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(
@@ -166,10 +167,10 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
     });
     sim.execute(
         A,
-        Command::ImproveTile {
+        Command::Unit(UnitOrder::ImproveTile {
             builder,
             improvement: k,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(economy::city_housing(r, sim.state(), city), before + 1);
@@ -283,7 +284,8 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             .unwrap()
             .forecast;
         assert_eq!(forecast.attacker_strength, expected);
-        sim.execute(A, Command::UpgradeUnit { unit: line }).unwrap();
+        sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: line }))
+            .unwrap();
         assert!(
             sim.state()
                 .units()
@@ -322,10 +324,10 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
     attack(&mut sim, unit, 8);
     sim.execute(
         A,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city,
             disposition: Choice::Liberate,
-        },
+        }),
     )
     .unwrap();
     check(sim.state(), 2);

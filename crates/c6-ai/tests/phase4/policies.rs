@@ -2,6 +2,7 @@
 //! ObsoletePolicies pairs. Exercise both the view and the command validator.
 use super::*;
 use c6_rules::{PolicyRestriction, PolicySlotKind};
+use c6_sim::{CityOrder, CultureOrder, ProgressionOrder, ReligionOrder, UnitOrder};
 
 #[test]
 fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
@@ -52,9 +53,9 @@ fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
             assert_eq!(
                 sim.validate(
                     A,
-                    &Command::SetPolicies {
+                    &Command::Progression(ProgressionOrder::SetPolicies {
                         policies: vec![def.kind]
-                    }
+                    })
                 )
                 .is_ok(),
                 !removed,
@@ -90,9 +91,9 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
                 .kind;
             p.civics.insert(inspiration.prereq_civic.unwrap().index());
         });
-        let cmd = Command::SetPolicies {
+        let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![inspiration.kind],
-        };
+        });
         assert_eq!(sim.validate(A, &cmd).is_ok(), allowed);
     }
 }
@@ -119,9 +120,11 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
             w.player_mut(A).unwrap().gold = cost;
             city
         });
-        let buy = |x| Command::PurchasePlot {
-            city,
-            plot: plot(x),
+        let buy = |x| {
+            Command::City(CityOrder::PurchasePlot {
+                city,
+                plot: plot(x),
+            })
         };
         assert_eq!(
             PlayerView::from_simulator(&sim, A)
@@ -134,10 +137,10 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
         assert!(
             sim.validate(
                 A,
-                &Command::PurchasePlot {
+                &Command::City(CityOrder::PurchasePlot {
                     city,
                     plot: PlotId::NONE
-                }
+                })
             )
             .is_err()
         );
@@ -280,14 +283,14 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
         slot(w, &["civil_prestige", "communications_office"]);
         city
     });
-    let promote = |promotion| Command::PromoteGovernor { promotion };
+    let promote = |promotion| Command::Progression(ProgressionOrder::PromoteGovernor { promotion });
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
     sim.execute(
         A,
-        Command::AssignGovernor {
+        Command::Progression(ProgressionOrder::AssignGovernor {
             governor: Victor,
             city,
-        },
+        }),
     )
     .unwrap();
     let rt = SimRuntime::rebuild(sim.state());
@@ -377,10 +380,13 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             });
             (city, apostle, rel, other)
         });
-        let buy = Command::PurchaseFaith { city, unit: kind };
+        let buy = Command::City(CityOrder::PurchaseFaith { city, unit: kind });
         assert!(sim.validate(A, &buy).is_err());
-        sim.execute(A, Command::LaunchInquisition { apostle })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state()
                 .units()
@@ -397,8 +403,11 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             .find(|(_, u)| u.kind == kind)
             .unwrap()
             .0;
-        sim.execute(A, Command::RemoveHeresy { inquisitor })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Religion(ReligionOrder::RemoveHeresy { inquisitor }),
+        )
+        .unwrap();
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.pressure_q8(other), 100 * 256);
         assert_eq!(c.pressure_q8(rel), 1150 * 256);
@@ -519,9 +528,11 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
     let all = v.legal_promotions(units[1]);
     assert_eq!(limited.len(), 3);
     assert_eq!(all.len(), 12);
-    let promote = |promotion| Command::PromoteUnit {
-        unit: units[0],
-        promotion,
+    let promote = |promotion| {
+        Command::Unit(UnitOrder::PromoteUnit {
+            unit: units[0],
+            promotion,
+        })
     };
     assert!(
         sim.validate(
@@ -596,14 +607,14 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             economy::faith_purchase_cost_hundredths(r, sim.state(), home, band.kind),
             Ok(60000)
         );
-        let play = Command::PerformConcert { unit };
+        let play = Command::Culture(CultureOrder::PerformConcert { unit });
         assert!(sim.validate(A, &play).is_err());
         sim.execute(
             A,
-            Command::NameBand {
+            Command::Culture(CultureOrder::NameBand {
                 unit,
                 name: "The Dial Queues".into(),
-            },
+            }),
         )
         .unwrap();
         let quote = PlayerView::from_simulator(&sim, A)

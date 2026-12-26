@@ -2,6 +2,7 @@
 
 use super::{Command, CommandError, GameEvent, Simulator};
 use crate::world::{MapProfile, MatchConfig};
+use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
@@ -45,10 +46,10 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     let report = sim
         .execute(
             p0,
-            Command::FoundCity {
+            Command::Unit(UnitOrder::FoundCity {
                 settler,
                 name: "Rome".into(),
-            },
+            }),
         )
         .unwrap();
     assert!(
@@ -65,21 +66,24 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     ));
 
     let city = sim.state().players().get(p0).unwrap().cities[0];
-    sim.execute(p0, Command::ChooseTech { tech: ids.mining })
-        .unwrap();
     sim.execute(
         p0,
-        Command::ChooseCivic {
-            civic: ids.c_code_of_laws,
-        },
+        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
     )
     .unwrap();
     sim.execute(
         p0,
-        Command::SetProduction {
+        Command::Progression(ProgressionOrder::ChooseCivic {
+            civic: ids.c_code_of_laws,
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        p0,
+        Command::City(CityOrder::SetProduction {
             city,
             item: ProductionItem::Unit(ids.warrior),
-        },
+        }),
     )
     .unwrap();
 
@@ -196,11 +200,11 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     let report = sim
         .execute(
             p0,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: u0,
                 mode: AttackMode::Melee,
                 plot: p_def,
-            },
+            }),
         )
         .unwrap();
     assert!(

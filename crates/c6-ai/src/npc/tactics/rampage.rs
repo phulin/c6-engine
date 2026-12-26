@@ -2,6 +2,7 @@
 //! Survivors pursue the player that dispersed their camp, even at lethal odds.
 use super::*;
 use c6_sim::movement::Arrival;
+use c6_sim::{CombatOrder, MovementOrder};
 
 fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
     let tribe = v.own_tribe(u.tribe?)?;
@@ -34,9 +35,11 @@ fn act_on_tile(
     }
     match v.visible_occupation_target(target)? {
         Action::Plunder if v.can_plunder_trade_route(unit) => {
-            Some(Command::PlunderTradeRoute { unit })
+            Some(Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
         }
-        Action::Condemn if v.can_condemn_heretic(unit) => Some(Command::CondemnHeretic { unit }),
+        Action::Condemn if v.can_condemn_heretic(unit) => {
+            Some(Command::Combat(CombatOrder::CondemnHeretic { unit }))
+        }
         _ => None,
     }
 }
@@ -60,11 +63,11 @@ impl Activation {
             && objective(v, targets, owner, plot) == Some(Objective::Attack)
             && v.can_attack(attacker, mode, plot)
         {
-            return Some(Command::Attack {
+            return Some(Command::Combat(CombatOrder::Attack {
                 attacker,
                 mode,
                 plot,
-            });
+            }));
         }
         let mut queries = None;
         let mut command = None;
@@ -85,11 +88,11 @@ impl Activation {
                 continue;
             };
             if goal == Objective::Attack && v.can_attack(id, mode, plot) {
-                command = Some(Command::Attack {
+                command = Some(Command::Combat(CombatOrder::Attack {
                     attacker: id,
                     mode,
                     plot,
-                });
+                }));
             } else if goal == Objective::Attack {
                 command = advance(&mut self.routes, v, q, u, mode, range, plot);
                 if command.is_some() {
@@ -264,11 +267,11 @@ fn movement(v: &PlayerView<'_>, u: &Unit, path: &[Arrival]) -> Option<Command> {
     let to = path[last].plot;
     let unit = u.id;
     if last == 0 && v.can_step(unit, to) {
-        return Some(Command::MoveUnit { unit, to });
+        return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
     }
-    Some(Command::MoveVia {
+    Some(Command::Movement(MovementOrder::MoveVia {
         unit,
         via: path[..last].iter().map(|a| a.plot).collect(),
         destination: to,
-    })
+    }))
 }

@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::Feature;
+use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
 use c6_state::ProductionOrder;
 
 fn permit(w: &mut WorldMut<'_>) {
@@ -70,10 +71,10 @@ fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory(
         assert_eq!(
             sim.execute(
                 A,
-                Command::ImproveTile {
+                Command::Unit(UnitOrder::ImproveTile {
                     builder: unit,
                     improvement: ids.airstrip
-                }
+                })
             )
             .is_ok(),
             valid
@@ -197,10 +198,10 @@ fn annexing_an_airstrip_moves_foreign_aircraft_and_transfers_builder_sight() {
     );
     sim.execute(
         A,
-        Command::PurchasePlot {
+        Command::City(CityOrder::PurchasePlot {
             city,
             plot: plot(4),
-        },
+        }),
     )
     .unwrap();
     let s = sim.state();
@@ -254,7 +255,11 @@ fn expulsion_checks_the_patrol_location_and_carrier_recall_preserves_movement() 
             w.patrol(plane, Some(plot(8)));
             (plane, base)
         });
-        sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+        )
+        .unwrap();
         let s = sim.state();
         let f = s.flight(plane).unwrap();
         assert_eq!((f.base, f.patrol), (base, None));

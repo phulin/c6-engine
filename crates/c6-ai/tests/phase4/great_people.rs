@@ -9,6 +9,7 @@ use c6_sim::progression::great_people::{
     Order::{self, *},
     settle_great_people,
 };
+use c6_sim::{CityOrder, ProgressionOrder};
 use c6_state::{ProductionItem, climate::MapSize};
 
 fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
@@ -407,14 +408,14 @@ fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
     let ids = sim.stock_ids();
     let city = sim.state().players().get(B).unwrap().capital;
     for command in [
-        Command::ChooseTech { tech: ids.mining },
-        Command::ChooseCivic {
+        Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        Command::Progression(ProgressionOrder::ChooseCivic {
             civic: ids.c_code_of_laws,
-        },
-        Command::SetProduction {
+        }),
+        Command::City(CityOrder::SetProduction {
             city,
             item: ProductionItem::Unit(ids.warrior),
-        },
+        }),
         Command::EndTurn,
     ] {
         sim.execute(B, command).unwrap();

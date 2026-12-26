@@ -43,6 +43,20 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 - [Gameplay and map draws](crates/c6-core/src/stock_rng.rs) use separate 32-bit seeds and XP2 16-bit bounds. Each roll advances once, including zero and singleton bounds. Saves retain each stream’s current seed and draw count. Native shuffles swap within the remaining suffix. Lua table shuffles remove each selection while preserving the remaining order. Policy choices use a separate stream.
 - The in-memory board and remembered plots stay dense. JSON streams nonempty entries for sparse columns, stores terrain as numeric codes and rebuilds hex neighbors on load. The reader accepts the earlier dense arrays and named terrain.
 
+## Command API
+
+The command API and standalone JSON and bincode formats have changed. Wrap each former struct variant in its domain order. For example, a caller that used `Command::MoveUnit { unit, to }` now writes
+
+```rust
+use c6_sim::{Command, MovementOrder};
+
+let command = Command::Movement(MovementOrder::MoveUnit { unit, to });
+sim.validate(actor, &command)?;
+let report = sim.execute(actor, command)?;
+```
+
+The [order modules](crates/c6-sim/src/engine/domains) pair each domain’s variants with validation and execution. Existing tuple variants and `Command::EndTurn` retain their Rust constructors. Regenerate old command logs before replay, including binary logs that use enum indices. Game and match snapshots keep their existing serialization.
+
 ## Navigation
 
 The `navigation` example times single-threaded queries after warming the runtime on a fixed 84×54 board. It reports nanoseconds per query and sums the sizes of the returned paths or reachable sets. It includes the cost of collecting the compatibility APIs into vectors. First-query preparation and map construction are outside the measurements.

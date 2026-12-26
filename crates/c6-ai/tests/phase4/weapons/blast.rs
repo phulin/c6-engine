@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::RouteTier;
+use c6_sim::UnitOrder;
 use c6_state::{
     District, ProductionOrder,
     diplomacy::{Deal, Terms},
@@ -194,9 +195,11 @@ fn contamination_clearing_spends_build_charges_on_foreign_centers_and_unowned_la
             w.edit_unit(builder, |u| u.charges = 1);
             (builder, engineer, legion, missionary)
         });
-    let clean = |builder| Command::BuilderAction {
-        builder,
-        action: c6_sim::BuilderAction::CleanFallout,
+    let clean = |builder| {
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: c6_sim::BuilderAction::CleanFallout,
+        })
     };
     assert!(sim.execute(A, clean(missionary)).is_err());
     for unit in [builder, engineer, legion] {

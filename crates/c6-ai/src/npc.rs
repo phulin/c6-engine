@@ -4,6 +4,7 @@
 //! with ONE shared tactical controller + typed `Operation` enum operating
 //! purely over `PlayerView` and standard `Command`s.
 
+use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 mod raids;
 pub use raids::RaidPhase;
 mod tactics;
@@ -87,10 +88,10 @@ impl NpcDriver {
         }
 
         if let Some(city) = view.pending_capture() {
-            return Command::ResolveCapture {
+            return Command::City(CityOrder::ResolveCapture {
                 city,
                 disposition: c6_sim::CaptureDisposition::Keep,
-            };
+            });
         }
         let kind = view.player().kind;
         if kind == PlayerKind::Barbarian
@@ -103,10 +104,10 @@ impl NpcDriver {
         if kind == PlayerKind::CityState {
             for (uid, u) in view.owned_units() {
                 if view.rules().unit(u.kind).flags.can_found_city && view.can_found_city(uid) {
-                    return Command::FoundCity {
+                    return Command::Unit(UnitOrder::FoundCity {
                         settler: uid,
                         name: view.player().name.clone(),
-                    };
+                    });
                 }
             }
         }
@@ -115,19 +116,19 @@ impl NpcDriver {
                 if view.player().current_tech.is_none()
                     && let Some(tech) = view.iter_available_techs().next()
                 {
-                    return Command::ChooseTech { tech };
+                    return Command::Progression(ProgressionOrder::ChooseTech { tech });
                 }
                 if view.player().current_civic.is_none()
                     && let Some(civic) = view.iter_available_civics().next()
                 {
-                    return Command::ChooseCivic { civic };
+                    return Command::Progression(ProgressionOrder::ChooseCivic { civic });
                 }
             }
             for (city, c) in view.owned_cities() {
                 if c.queue.is_empty()
                     && let Some(item) = home_production(view, city)
                 {
-                    return Command::SetProduction { city, item };
+                    return Command::City(CityOrder::SetProduction { city, item });
                 }
             }
             // Fire walled city ranged strikes at any enemy in range.

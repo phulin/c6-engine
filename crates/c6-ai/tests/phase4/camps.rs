@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::MovementOrder;
 
 #[test]
 fn unit_dispersal_scales_only_for_human_major_players() {
@@ -21,8 +22,11 @@ fn unit_dispersal_scales_only_for_human_major_players() {
             w.place_camp(plot(7), 1);
             spawn(w, A, stock_rules().1.warrior, 6)
         });
-        sim.execute(A, Command::MoveUnit { unit, to: plot(7) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state().players().get(A).unwrap().gold,
             gold * 100,
@@ -81,8 +85,11 @@ fn trader_and_religious_class_pass_through_without_activating_sites() {
                 }
                 spawn(w, A, kind, 6)
             });
-            sim.execute(A, Command::MoveUnit { unit, to: plot(7) })
-                .unwrap();
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
+            )
+            .unwrap();
             let board = sim.state().board();
             assert_eq!(
                 board.has_camp(plot(7)) || board.has_village(plot(7)),
@@ -103,7 +110,13 @@ fn a_legacy_trader_escort_can_still_clear_a_camp_through_its_guard() {
         (spawn(w, A, ids.warrior, 6), spawn(w, A, ids.trader, 6))
     });
     // EnterFormation excludes Traders. Older snapshots could already contain this pair.
-    assert!(sim.execute(A, Command::Escort { guard, charge }).is_err());
+    assert!(
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::Escort { guard, charge })
+        )
+        .is_err()
+    );
     let mut state = sim.snapshot();
     state
         .world_mut(&mut DeltaLog::new())
@@ -111,10 +124,10 @@ fn a_legacy_trader_escort_can_still_clear_a_camp_through_its_guard() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: charge,
             to: plot(7),
-        },
+        }),
     )
     .unwrap();
     let state = sim.state();

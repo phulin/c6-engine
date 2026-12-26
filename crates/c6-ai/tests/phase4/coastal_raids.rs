@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Leader, villages::Category};
+use c6_sim::{CityOrder, CombatOrder, UnitOrder};
 
 fn kind(key: &str) -> UnitKind {
     stock_rules()
@@ -30,10 +31,10 @@ fn loot(w: &mut WorldMut<'_>, unit: UnitId) {
 }
 
 fn raid(unit: UnitId, x: u32) -> Command {
-    Command::CoastalRaid {
+    Command::Combat(CombatOrder::CoastalRaid {
         unit,
         plot: plot(x),
-    }
+    })
 }
 
 fn visits(sim: &Simulator) -> u32 {
@@ -59,10 +60,10 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
     let report = sim
         .execute(
             A,
-            Command::FoundCity {
+            Command::Unit(UnitOrder::FoundCity {
                 settler,
                 name: "Port".into(),
-            },
+            }),
         )
         .unwrap();
     assert_eq!(visits(&sim), 2);
@@ -78,10 +79,10 @@ fn founding_and_purchasing_activate_plots_once_without_an_entering_unit() {
         plot: plot(1)
     }));
     let city = sim.state().city_at_plot(plot(2)).unwrap().0;
-    let purchase = Command::PurchasePlot {
+    let purchase = Command::City(CityOrder::PurchasePlot {
         city,
         plot: plot(4),
-    };
+    });
     let buying = sim.execute(A, purchase.clone()).unwrap();
     assert_eq!(visits(&sim), 3);
     assert!(buying.events.contains(&GameEvent::VillageClaimed {
@@ -368,11 +369,11 @@ fn melee_advance_and_civilian_capture_both_report_camp_dispersal() {
         let report = sim
             .execute(
                 A,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker,
                     plot: plot(9),
                     mode: AttackMode::Melee,
-                },
+                }),
             )
             .unwrap();
         assert_eq!(
@@ -469,10 +470,10 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
     });
     sim.execute(
         A,
-        Command::PurchasePlot {
+        Command::City(CityOrder::PurchasePlot {
             city,
             plot: plot(4),
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();

@@ -2,13 +2,17 @@ use super::pacts::reload;
 use super::*;
 use c6_rules::Era;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
+use c6_sim::{CityOrder, DiplomacyOrder};
 use c6_state::diplomacy::{CitySettlement, Deal, Terms, WarCause};
 const MAJOR: PlayerKind = PlayerKind::Major;
 const MINOR: PlayerKind = PlayerKind::CityState;
 
 fn resolve(sim: &mut Simulator, city: CityId, disposition: Choice) {
-    sim.execute(A, Command::ResolveCapture { city, disposition })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::ResolveCapture { city, disposition }),
+    )
+    .unwrap();
 }
 fn pending(
     cause: WarCause,
@@ -140,7 +144,11 @@ fn standalone_peace_resets_occupation_while_negotiated_cession_replays_observer_
         }),
     )
     .unwrap();
-    sim.execute(A, Command::MakePeace { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
+    )
+    .unwrap();
     assert!(!sim.state().cities().get(city).unwrap().occupied);
     assert!(
         !sim.state()

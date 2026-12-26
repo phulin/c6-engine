@@ -1,4 +1,5 @@
 use super::*;
+use crate::{CombatOrder, MovementOrder};
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, WorkKind, stock_rules};
@@ -122,7 +123,10 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     rng.below(55);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let report = sim
-        .execute(ACTOR, Command::MoveUnit { unit: id, to: HUT })
+        .execute(
+            ACTOR,
+            Command::Movement(MovementOrder::MoveUnit { unit: id, to: HUT }),
+        )
         .unwrap();
     assert_eq!(
         report
@@ -335,11 +339,11 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
         let report = sim
             .execute(
                 ACTOR,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker: id,
                     mode: c6_rules::AttackMode::Melee,
                     plot: HUT,
-                },
+                }),
             )
             .unwrap();
         assert_eq!(

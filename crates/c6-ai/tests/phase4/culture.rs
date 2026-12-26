@@ -5,6 +5,7 @@ use c6_sim::progression::{
     great_people::settle_great_people,
     works::{self, Order},
 };
+use c6_sim::{CultureOrder, UnitOrder};
 use c6_state::works::Slot;
 
 #[test]
@@ -100,7 +101,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         )
     });
     let base = player_tourism_per_turn(r, sim.state(), A);
-    let order = Command::CreatePark { naturalist, north };
+    let order = Command::Culture(CultureOrder::CreatePark { naturalist, north });
     let mut invalid = sim.snapshot();
     invalid
         .world_mut(&mut DeltaLog::new())
@@ -125,10 +126,10 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     assert!(
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: ids.farm
-            }
+            })
         )
         .is_err()
     );
@@ -153,10 +154,10 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
     });
     sim.execute(
         A,
-        Command::CreatePark {
+        Command::Culture(CultureOrder::CreatePark {
             naturalist: a,
             north: plot(6),
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();
@@ -169,10 +170,10 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::CreatePark {
+        Command::Culture(CultureOrder::CreatePark {
             naturalist: b,
             north: plot(15),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 7);

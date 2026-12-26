@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{CompetitionKind as Kind, GreatPersonClass as Class, Leader};
+use c6_sim::CityOrder;
 use c6_state::{
     ProductionItem,
     congress::{Entrant, Stage},
@@ -170,7 +171,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     let item = ProductionItem::Project(project.kind);
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
     let (mut sim, _) = step(&sim, 31);
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -432,7 +433,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         .find(|p| p.competition == Some((Kind::SpaceStation, 30)))
         .unwrap();
     let item = ProductionItem::Project(project.kind);
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();

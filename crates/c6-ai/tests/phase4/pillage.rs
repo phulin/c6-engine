@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::PlunderKind;
+use c6_sim::CombatOrder;
 use c6_sim::economy::actions::prepare_pillage;
 
 #[test]
@@ -43,7 +44,7 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.can_pillage(id), remainder.is_some(), "{kind:?}, {q8}");
-        let action = Command::Pillage { unit: id };
+        let action = Command::Combat(CombatOrder::Pillage { unit: id });
         let result = sim.execute(A, action.clone());
         assert_eq!(result.is_ok(), remainder.is_some());
         if let Some(left) = remainder {
@@ -80,7 +81,8 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
             assert_eq!((plan.plunder, plan.amount), (plunder, expected));
             let p = sim.state().players().get(A).unwrap();
             let (gold, faith) = (p.gold, p.faith);
-            sim.execute(A, Command::Pillage { unit: id }).unwrap();
+            sim.execute(A, Command::Combat(CombatOrder::Pillage { unit: id }))
+                .unwrap();
             let p = sim.state().players().get(A).unwrap();
             assert!(sim.state().board().is_improvement_pillaged(plot(7)));
             assert_eq!(
@@ -166,7 +168,8 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
     });
     let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
     assert_eq!(plan.amount, 37);
-    sim.execute(A, Command::Pillage { unit }).unwrap();
+    sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
+        .unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.pillaged_buildings.contains(ids.university.index()));
     assert!(!c.pillaged_buildings.contains(ids.library.index()));

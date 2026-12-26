@@ -1,6 +1,7 @@
 //! Seeded shared trees, discovery and repeated completion effects.
 use super::*;
 use c6_rules::{Channel, Era, TargetKind};
+use c6_sim::ProgressionOrder;
 use c6_sim::{
     modifiers::{self, EvalContext},
     progression,
@@ -99,7 +100,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
         .unwrap();
     s.world_mut(&mut DeltaLog::new()).set_research(tree);
     let tech = r.techs[node.index as usize].kind;
-    let cmd = Command::ChooseTech { tech };
+    let cmd = Command::Progression(ProgressionOrder::ChooseTech { tech });
     let mut sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.technology_node(tech).is_none());
@@ -181,7 +182,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         })
         .unwrap();
     let civic = r.civics[node.index as usize].kind;
-    let cmd = Command::ChooseCivic { civic };
+    let cmd = Command::Progression(ProgressionOrder::ChooseCivic { civic });
     s.world_mut(&mut DeltaLog::new()).set_research(tree);
     let mut sim = Simulator::from_snapshot(s);
     assert!(

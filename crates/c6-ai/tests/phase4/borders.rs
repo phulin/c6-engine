@@ -1,5 +1,6 @@
 use super::pacts::reload;
 use super::*;
+use c6_sim::{CombatOrder, DiplomacyOrder, MovementOrder, ProgressionOrder};
 use c6_sim::{diplomacy, progression};
 use c6_state::diplomacy::{Deal, Payment, Terms};
 const MAJOR: PlayerKind = PlayerKind::Major;
@@ -19,8 +20,11 @@ fn route(sim: &Simulator, unit: UnitId, x: u32, expected: bool) {
     let dest = plot(x);
     assert_eq!(view.can_step(unit, dest), expected);
     assert_eq!(
-        sim.validate(A, &Command::MoveUnit { unit, to: dest })
-            .is_ok(),
+        sim.validate(
+            A,
+            &Command::Movement(MovementOrder::MoveUnit { unit, to: dest })
+        )
+        .is_ok(),
         expected
     );
     let mut q = view.spatial_queries();
@@ -53,10 +57,10 @@ fn early_empire_closes_a_previously_open_border_for_step_search_and_execution() 
             assert_eq!(
                 sim.execute(
                     A,
-                    Command::MoveUnit {
+                    Command::Movement(MovementOrder::MoveUnit {
                         unit: id,
                         to: plot(11)
-                    }
+                    })
                 )
                 .is_ok(),
                 allowed
@@ -130,9 +134,9 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
         sim.execute(
             A,
             if peace {
-                Command::MakePeace { target: B }
+                Command::Diplomacy(DiplomacyOrder::MakePeace { target: B })
             } else {
-                Command::DeclareWar { target: B }
+                Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
             },
         )
         .unwrap();
@@ -227,11 +231,11 @@ fn open_territory_does_not_authorize_a_garrison_in_a_foreign_capital() {
         assert!(
             sim.validate(
                 A,
-                &Command::Attack {
+                &Command::Combat(CombatOrder::Attack {
                     attacker: id,
                     plot: plot(12),
                     mode: AttackMode::Melee
-                }
+                })
             )
             .is_err()
         );
@@ -255,22 +259,32 @@ fn losing_suzerainty_expels_visitors_before_returning_the_levy() {
         (spawn(w, A, ids.warrior, 10), spawn(w, B, ids.warrior, 13))
     });
     route(&sim, guest, 11, false);
-    sim.execute(A, Command::SendEnvoy { city_state: B })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: B }),
+    )
+    .unwrap();
     assert!(sim.state().diplomacy().has_open_borders(B, A));
     route(&sim, guest, 11, true);
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: guest,
             to: plot(11),
-        },
+        }),
     )
     .unwrap();
-    sim.execute(A, Command::Levy { city_state: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Levy { city_state: B }),
+    )
+    .unwrap();
     sim = reload(&sim, C, 2);
-    sim.execute(C, Command::SendEnvoy { city_state: B })
-        .unwrap();
+    sim.execute(
+        C,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: B }),
+    )
+    .unwrap();
     assert!(!sim.state().diplomacy().has_open_borders(B, A));
     assert!(!foreign(sim.state(), guest, B));
     assert!(!foreign(sim.state(), levy, B));
@@ -326,19 +340,25 @@ fn gunboat_diplomacy_and_music_censorship_change_entry_and_force_an_immediate_mo
         }
         sim.execute(
             A,
-            Command::SetPolicies {
+            Command::Progression(ProgressionOrder::SetPolicies {
                 policies: vec![card.kind],
-            },
+            }),
         )
         .unwrap();
         if ban {
             assert!(!foreign(sim.state(), unit, A));
         } else {
             route(&sim, unit, 11, true);
-            sim.execute(A, Command::MoveUnit { unit, to: plot(11) })
-                .unwrap();
-            sim.execute(A, Command::SetPolicies { policies: vec![] })
-                .unwrap();
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) }),
+            )
+            .unwrap();
+            sim.execute(
+                A,
+                Command::Progression(ProgressionOrder::SetPolicies { policies: vec![] }),
+            )
+            .unwrap();
             assert!(!foreign(sim.state(), unit, B));
         }
     }

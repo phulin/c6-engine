@@ -1,0 +1,187 @@
+use crate::engine::{CommandError, Simulator};
+use crate::{economy, progression};
+use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, UnitId};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReligionOrder {
+    LaunchInquisition {
+        apostle: UnitId,
+    },
+    RemoveHeresy {
+        inquisitor: UnitId,
+    },
+    EvangelizeBelief {
+        apostle: UnitId,
+        belief: BeliefId,
+    },
+    FoundPantheon {
+        belief: BeliefId,
+    },
+    FoundReligion {
+        prophet: UnitId,
+        /// The second founding choice can be Founder, Worship or Enhancer.
+        /// Preserve the original command field name for recorded games.
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    SpreadReligion {
+        unit: UnitId,
+    },
+}
+
+pub(in crate::engine) enum Plan {
+    LaunchInquisition(UnitId, u8),
+    Evangelize(UnitId, BeliefId, c6_core::ReligionId),
+    FoundPantheon(BeliefId),
+    FoundReligion {
+        prophet: UnitId,
+        holy_city: CityId,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
+    SpreadReligion {
+        unit: UnitId,
+        city: CityId,
+        religion: c6_core::ReligionId,
+    },
+}
+
+impl Simulator {
+    pub(in crate::engine) fn prepare_religion(
+        &self,
+        actor: PlayerId,
+        command: &ReligionOrder,
+    ) -> Result<Plan, CommandError> {
+        match command {
+            ReligionOrder::LaunchInquisition { apostle } => {
+                progression::religion::inquisition_cost(&self.rules, &self.state, actor, *apostle)
+                    .map(|n| Plan::LaunchInquisition(*apostle, n))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            ReligionOrder::RemoveHeresy { inquisitor } => {
+                let (city, religion) = progression::religion::spread_target(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *inquisitor,
+                    true,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SpreadReligion {
+                    unit: *inquisitor,
+                    city,
+                    religion,
+                })
+            }
+            ReligionOrder::EvangelizeBelief { apostle, belief } => {
+                progression::religion::can_evangelize(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *apostle,
+                    *belief,
+                )
+                .map(|r| Plan::Evangelize(*apostle, *belief, r))
+                .map_err(|m| CommandError::Rule(m.into()))
+            }
+            ReligionOrder::FoundPantheon { belief } => {
+                progression::religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundPantheon(*belief))
+            }
+            ReligionOrder::FoundReligion {
+                prophet,
+                founder_belief,
+                follower_belief,
+            } => {
+                let holy_city = progression::religion::can_found_religion(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *prophet,
+                    *founder_belief,
+                    *follower_belief,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundReligion {
+                    prophet: *prophet,
+                    holy_city,
+                    founder_belief: *founder_belief,
+                    follower_belief: *follower_belief,
+                })
+            }
+            ReligionOrder::SpreadReligion { unit } => {
+                let (city, religion) = progression::religion::can_spread_religion(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *unit,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::SpreadReligion {
+                    unit: *unit,
+                    city,
+                    religion,
+                })
+            }
+        }
+    }
+
+    pub(in crate::engine) fn apply_religion(&mut self, actor: PlayerId, plan: Plan) {
+        match plan {
+            Plan::LaunchInquisition(apostle, cost) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.launched_inquisition = true;
+                }
+                if cost == 0 {
+                    world.remove_unit(apostle);
+                } else {
+                    world.edit_unit(apostle, |u| {
+                        u.charges -= cost;
+                        u.movement = MovementPoints::ZERO;
+                        u.acted_this_turn = true;
+                    });
+                }
+            }
+            Plan::Evangelize(apostle, belief, rel) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::evangelize(&self.rules, &mut world, rel, apostle, belief);
+            }
+            Plan::FoundPantheon(belief) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::found_pantheon(&self.rules, &mut world, actor, belief);
+                if let Some(kind) = self.rules.belief(belief).free_unit {
+                    let city = world.state().players().get(actor).unwrap().capital;
+                    economy::grant_unit(&self.rules, &mut world, Some(&self.runtime), city, kind);
+                }
+            }
+            Plan::FoundReligion {
+                prophet,
+                holy_city,
+                founder_belief,
+                follower_belief,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::found(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    prophet,
+                    holy_city,
+                    founder_belief,
+                    follower_belief,
+                );
+            }
+            Plan::SpreadReligion {
+                unit,
+                city,
+                religion,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                progression::religion::apply_spread(&self.rules, &mut world, unit, city, religion);
+            }
+        }
+    }
+}

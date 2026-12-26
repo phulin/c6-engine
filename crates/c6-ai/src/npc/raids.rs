@@ -3,6 +3,7 @@
 use super::{NpcAiState, NpcOperation::*};
 use c6_core::{TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
+use c6_sim::RaidOrder;
 use c6_sim::{Command, movement::SpatialQueries};
 use c6_state::{Expedition, ExpeditionProgress, ScoutReport, Tribe};
 use c6_view::PlayerView;
@@ -68,7 +69,7 @@ impl NpcAiState {
                     self.activation.replan();
                 }
                 if live.is_some() && v.distance(u.plot, t.camp) <= 1 {
-                    return Some(Command::DeliverScoutReport { scout: u.id });
+                    return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout: u.id }));
                 }
             }
             if let Some(e) = &t.expedition {
@@ -83,7 +84,7 @@ impl NpcAiState {
                         self.operations.remove(i);
                     }
                     self.activation.replan();
-                    return Some(Command::ReturnRaid { tribe: id });
+                    return Some(Command::Raid(RaidOrder::ReturnRaid { tribe: id }));
                 }
                 if let Some(i) = current {
                     if let RaidCity { phase: old, .. } = &mut self.operations[i]
@@ -96,7 +97,7 @@ impl NpcAiState {
                     self.assign(v, e.target, &e.members, phase);
                 }
                 if v.expedition_at_objective(id) {
-                    return Some(Command::AdvanceExpedition { tribe: id });
+                    return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
                 }
                 continue;
             }
@@ -123,10 +124,10 @@ impl NpcAiState {
                     },
                 );
             }
-            return Some(Command::MusterRaid {
+            return Some(Command::Raid(RaidOrder::MusterRaid {
                 tribe: id,
                 recruits,
-            });
+            }));
         }
         None
     }
@@ -170,7 +171,7 @@ impl NpcAiState {
                 && let Some(tribe) = units.iter().find_map(|&uid| v.own_unit(uid)?.tribe)
                 && q.expedition_advance(tribe).is_some()
             {
-                return Some(Command::AdvanceExpedition { tribe });
+                return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe }));
             }
         }
         None

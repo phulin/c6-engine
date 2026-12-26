@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::CombatOrder;
 use c6_state::diplomacy::{Deal, Terms};
 use combat::{AttackPlan, CombatTarget};
 fn kind_for(key: &str) -> UnitKind {
@@ -29,11 +30,11 @@ fn preview(sim: &Simulator, plan: AttackPlan) -> combat::CombatForecast {
 fn execute(sim: &mut Simulator, plan: AttackPlan) {
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: plan.attacker,
             mode: plan.mode,
             plot: plan.target_plot,
-        },
+        }),
     )
     .unwrap();
 }
@@ -280,11 +281,11 @@ fn a_fighter_can_strike_from_patrol_and_remain_deployed() {
     );
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: plane,
             plot: plot(9),
             mode: AttackMode::Ranged,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().flight(plane).unwrap().patrol, Some(plot(7)));

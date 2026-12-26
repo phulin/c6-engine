@@ -1,16 +1,17 @@
 use super::*;
 use c6_rules::{Dedication, Era};
 use c6_sim::progression::{self, works};
+use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
 use c6_state::{
     ProductionItem,
     archaeology::{Record, Source},
 };
 
 fn purchase(city: CityId) -> Command {
-    Command::PurchaseGold {
+    Command::City(CityOrder::PurchaseGold {
         city,
         item: ProductionItem::Unit(stock_rules().0.archaeology.unwrap().archaeologist),
-    }
+    })
 }
 fn site(w: &mut WorldMut<'_>, x: u32, actor: PlayerId, water: bool) {
     let d = stock_rules().0.archaeology.unwrap();
@@ -91,9 +92,15 @@ fn purchase_dig_resume_choose_and_theme() {
         Some(city)
     );
     assert!(sim.execute(A, purchase(city)).is_err());
-    assert!(sim.execute(A, Command::ExtractArtifact { unit }).is_err());
-    sim.execute(A, Command::MoveUnit { unit, to: plot(3) })
-        .unwrap();
+    assert!(
+        sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+            .is_err()
+    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(3) }),
+    )
+    .unwrap();
     let score = sim.state().players().get(A).unwrap().ages.era_score;
     for (i, (x, player)) in [(3, A), (11, B), (10, C)].into_iter().enumerate() {
         if i > 0 {
@@ -104,7 +111,8 @@ fn purchase_dig_resume_choose_and_theme() {
                 .unwrap()
                 .can_extract_artifact(unit)
         );
-        sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
+        sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+            .unwrap();
         assert!(sim.state().board().resource(plot(x)).is_none());
         assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
         assert!(
@@ -141,14 +149,17 @@ fn purchase_dig_resume_choose_and_theme() {
         assert!(
             sim.execute(
                 A,
-                Command::ChooseArtifactPlayer {
+                Command::Culture(CultureOrder::ChooseArtifactPlayer {
                     player: PlayerId::NONE
-                }
+                })
             )
             .is_err()
         );
-        sim.execute(A, Command::ChooseArtifactPlayer { player })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
+        )
+        .unwrap();
         let city = sim.state().cities().get(city).unwrap();
         let artifact = city.works[i].artifact.unwrap();
         assert_eq!(artifact.origin, player);
@@ -209,7 +220,10 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
     sim = relocate(&sim, unit, 13);
-    assert!(sim.execute(A, Command::ExtractArtifact { unit }).is_err());
+    assert!(
+        sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+            .is_err()
+    );
     let mut state = sim.state().clone();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -217,7 +231,8 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     w.set_war(A, B, true);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let score = sim.state().players().get(A).unwrap().ages.era_score;
-    sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
+    sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+        .unwrap();
     assert_eq!(
         sim.state().players().get(A).unwrap().ages.era_score,
         score + 4
@@ -298,8 +313,11 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
         )
     });
     for (unit, x) in [(soldier, 6), (other, 10)] {
-        sim.execute(A, Command::MoveUnit { unit, to: plot(x) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) }),
+        )
+        .unwrap();
     }
     attack(&mut sim, ship, 14);
     let mut state = sim.state().clone();
@@ -426,30 +444,35 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
     sim = relocate(&sim, unit, 11);
-    sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
-    sim.execute(A, Command::ChooseArtifactPlayer { player: B })
+    sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
         .unwrap();
+    sim.execute(
+        A,
+        Command::Culture(CultureOrder::ChooseArtifactPlayer { player: B }),
+    )
+    .unwrap();
     let mut sim = reload(&sim, B, 11);
     sim.execute(
         B,
-        Command::RequestPromise {
+        Command::Diplomacy(DiplomacyOrder::RequestPromise {
             target: A,
             kind: Excavation,
-        },
+        }),
     )
     .unwrap();
     let mut sim = reload(&sim, A, 11);
     sim.execute(
         A,
-        Command::AnswerPromise {
+        Command::Diplomacy(DiplomacyOrder::AnswerPromise {
             requester: B,
             kind: Excavation,
             accept: true,
-        },
+        }),
     )
     .unwrap();
     let mut sim = relocate(&reload(&sim, A, 12), unit, 13);
-    sim.execute(A, Command::ExtractArtifact { unit }).unwrap();
+    sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+        .unwrap();
     let d = sim.state().diplomacy();
     assert_eq!(d.get(A, B).grievances, 100);
     assert!(d.promise(B, A, Excavation).promise.unwrap().broken);

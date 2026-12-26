@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{DistrictKind, ReligionId, WonderKind};
 use c6_rules::Feature;
+use c6_sim::CityOrder;
 use c6_sim::movement::infrastructure;
 use c6_state::ProductionItem::{self, District, Wonder};
 
@@ -47,8 +48,11 @@ fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 }
 fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     let actor = sim.state().active_player();
-    sim.execute(actor, Command::SetProduction { city, item })
-        .unwrap();
+    sim.execute(
+        actor,
+        Command::City(CityOrder::SetProduction { city, item }),
+    )
+    .unwrap();
 }
 fn credit(sim: &Simulator, city: CityId, gain: i32) -> GameState {
     let mut state = sim.snapshot();
@@ -84,27 +88,27 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     });
     let item = site(k, 3);
     set(&mut sim, city, ProductionItem::Unit(ids.scout));
-    sim.execute(A, Command::QueueProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
     assert!(sim.state().board().district(plot(3)).is_none());
     assert_eq!(sim.state().board().feature(plot(3)), Feature::Woods);
     assert!(
         sim.validate(
             A,
-            &Command::QueueProduction {
+            &Command::City(CityOrder::QueueProduction {
                 city,
                 item: site(k, 1)
-            }
+            })
         )
         .is_err()
     );
     sim.execute(
         A,
-        Command::MoveProduction {
+        Command::City(CityOrder::MoveProduction {
             city,
             from: 1,
             to: 0,
-        },
+        }),
     )
     .unwrap();
     let s = sim.state();
@@ -148,8 +152,11 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     );
     let mut sim =
         Simulator::from_snapshot(credit(&sim, city, 1234)).with_runtime_verification(true);
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     let binary = bincode::serialize(sim.state()).unwrap();
     let restored: GameState = bincode::deserialize(&binary).unwrap();
     assert_eq!(&restored, sim.state());
@@ -191,8 +198,11 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         if suspended {
             set(&mut sim, city, scout);
         } else {
-            sim.execute(A, Command::QueueProduction { city, item: scout })
-                .unwrap();
+            sim.execute(
+                A,
+                Command::City(CityOrder::QueueProduction { city, item: scout }),
+            )
+            .unwrap();
         }
         let mut s = sim.snapshot();
         s.world_mut(&mut DeltaLog::new()).set_active_player(B);
@@ -504,10 +514,10 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
     set(&mut sim, home, ProductionItem::Unit(stock_rules().1.scout));
     sim.execute(
         A,
-        Command::QueueProduction {
+        Command::City(CityOrder::QueueProduction {
             city: home,
             item: site(k, 3),
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();

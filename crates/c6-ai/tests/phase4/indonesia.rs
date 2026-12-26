@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{DistrictKind, Yields};
 use c6_rules::{Channel, Feature, Leader, TargetKind};
+use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 use c6_sim::{
     combat,
     modifiers::{EvalContext, sum_yields},
@@ -139,10 +140,10 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     let original = tourism(sim.state());
     sim.execute(
         A,
-        Command::ImproveTile {
+        Command::Unit(UnitOrder::ImproveTile {
             builder,
             improvement: ids.kampung,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(tile(sim.state()) - base, Yields::whole(1, 1, 0, 0, 0, 0));
@@ -214,10 +215,10 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
     );
     sim.execute(
         A,
-        Command::PurchaseFaith {
+        Command::City(CityOrder::PurchaseFaith {
             city: home,
             unit: jong,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
@@ -263,10 +264,10 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         }
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: apostle,
                 to: plot(x),
-            },
+            }),
         )
         .unwrap();
         let u = sim.state().units().get(apostle).unwrap();
@@ -312,7 +313,11 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
             .unwrap()
             .can_escort(guard, charge)
     );
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort { guard, charge }),
+    )
+    .unwrap();
     assert_eq!(strength(&sim), base + 5);
     let mut rt = SimRuntime::rebuild(sim.state());
     for id in [guard, charge] {
@@ -340,10 +345,10 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
             .unwrap()[0];
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: id,
                 to: plot(x),
-            },
+            }),
         )
         .unwrap();
         for member in [guard, charge] {
@@ -365,8 +370,11 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
     let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert!(sim.state().units().get(charge).unwrap().movement.is_zero());
-    sim.execute(A, Command::BreakEscort { unit: charge })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::BreakEscort { unit: charge }),
+    )
+    .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.can_step(charge, plot(7)));
     assert!(view.can_step(guard, plot(7)));
@@ -388,7 +396,11 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
             .insert(ids.shipbuilding.index());
         (spawn(w, A, ids.galley, 3), spawn(w, A, ids.warrior, 3))
     });
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort { guard, charge }),
+    )
+    .unwrap();
     let mut rt = SimRuntime::rebuild(sim.state());
     for id in [guard, charge] {
         let path = route(r, sim.state(), &mut rt, id, plot(7), NavView::Actual, 1000).unwrap();
@@ -399,25 +411,28 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
     }
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: charge,
             to: plot(4),
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: guard,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.can_step(guard, plot(6)));
     assert!(!view.can_step(charge, plot(6)));
-    sim.execute(A, Command::BreakEscort { unit: guard })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::BreakEscort { unit: guard }),
+    )
+    .unwrap();
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()

@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{CityState, CityState::*, CityStateCategory};
+use c6_sim::MovementOrder;
 use c6_sim::{CityStatePool, CityStateSelection, CityStateSelectionError as Error, MatchConfig};
 
 fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Error> {
@@ -234,8 +235,11 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     assert!(!view.has_met(C));
     assert_eq!(view.city_state_quest(C), None);
     assert!(!view.is_discovered(plot(21)));
-    sim.execute(A, Command::MoveUnit { unit, to: plot(7) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
+    )
+    .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let quest = view.city_state_quest(C).unwrap();
     assert_eq!(

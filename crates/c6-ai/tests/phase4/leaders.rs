@@ -1,6 +1,7 @@
 use super::*;
 use c6_rules::{Leader, Unlock};
 use c6_sim::MatchConfig;
+use c6_sim::{MovementOrder, UnitOrder};
 
 fn open(leader: Leader) -> (Simulator, CityId) {
     let mut sim = Simulator::new_stock_with_leaders(MatchConfig::default(), &[leader])
@@ -8,10 +9,10 @@ fn open(leader: Leader) -> (Simulator, CityId) {
     let settler = sim.state().players().get(A).unwrap().units[0];
     sim.execute(
         A,
-        Command::FoundCity {
+        Command::Unit(UnitOrder::FoundCity {
             settler,
             name: "Capital".into(),
-        },
+        }),
     )
     .unwrap();
     let city = sim.state().players().get(A).unwrap().capital;
@@ -204,8 +205,11 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
             unit
         });
         let before = sim.state().players().get(A).unwrap().faith;
-        sim.execute(A, Command::MoveUnit { unit, to: plot(8) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state().units().get(unit).unwrap().hp,
             if enabled { 100 } else { 17 }

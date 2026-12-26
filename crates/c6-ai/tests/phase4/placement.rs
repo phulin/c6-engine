@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{Direction, DistrictKind};
 use c6_rules::{Feature, Leader};
+use c6_sim::{CityOrder, CombatOrder};
 use c6_state::ProductionItem;
 
 #[test]
@@ -18,7 +19,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
         kind: ids.campus,
         plot: plot(3),
     };
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let district = sim.state().board().district(plot(3)).unwrap();
     assert!(!sim.state().districts().get(district).unwrap().completed);
@@ -32,26 +33,32 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     );
     sim.execute(
         A,
-        Command::QueueProduction {
+        Command::City(CityOrder::QueueProduction {
             city,
             item: Unit(ids.scout),
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::MoveProduction {
+        Command::City(CityOrder::MoveProduction {
             city,
             from: 1,
             to: 0,
-        },
+        }),
     )
     .unwrap();
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     assert!(
-        sim.validate(A, &Command::CancelProduction { city, index: 1 })
-            .is_err()
+        sim.validate(
+            A,
+            &Command::City(CityOrder::CancelProduction { city, index: 1 })
+        )
+        .is_err()
     );
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -63,7 +70,10 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
             .unwrap()
             .can_pillage(raider)
     );
-    assert!(sim.execute(B, Command::Pillage { unit: raider }).is_err());
+    assert!(
+        sim.execute(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
+            .is_err()
+    );
     assert_eq!(sim.state(), &before);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
@@ -73,7 +83,8 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
         Some(item)
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(B, Command::Pillage { unit: raider }).unwrap();
+    sim.execute(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
+        .unwrap();
     assert!(sim.state().districts().get(district).unwrap().pillaged);
     assert_eq!(sim.state().players().get(B).unwrap().science_overflow, 2500);
     let mut state = sim.snapshot();
@@ -90,10 +101,10 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city,
             item: RepairDistrict(district),
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();
@@ -276,10 +287,10 @@ fn rival_dam_can_race_but_own_reservation_claims_the_river() {
     });
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city: one,
             item: site(kind, 3),
-        },
+        }),
     )
     .unwrap();
     let mut s = sim.snapshot();
@@ -316,10 +327,10 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
     });
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city,
             item: site(ids.campus, 3),
-        },
+        }),
     )
     .unwrap();
     let board = sim.state().board();
@@ -345,10 +356,10 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     });
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city: one,
             item: site(ids.campus, 3),
-        },
+        }),
     )
     .unwrap();
     let mut s = sim.snapshot();

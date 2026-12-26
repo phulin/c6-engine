@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Channel::*, GovernorKind as G, GovernorPromotion as P, TargetKind, WorkKind};
+use c6_sim::{DiplomacyOrder, ProgressionOrder};
 use c6_sim::{
     modifiers::{self, EvalContext},
     progression,
@@ -365,19 +366,19 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
         assert!(
             sim.execute(
                 A,
-                Command::AssignGovernor {
+                Command::Progression(ProgressionOrder::AssignGovernor {
                     governor: G::Victor,
                     city
-                }
+                })
             )
             .is_err()
         );
         let assigned = sim.execute(
             A,
-            Command::AssignGovernor {
+            Command::Progression(ProgressionOrder::AssignGovernor {
                 governor: G::Amani,
                 city,
-            },
+            }),
         );
         if !revealed {
             assert!(assigned.is_err());
@@ -429,9 +430,9 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
     assert!(!sight(&sim, A) && sight(&sim, B));
     sim.execute(
         A,
-        Command::PromoteGovernor {
+        Command::Progression(ProgressionOrder::PromoteGovernor {
             promotion: P::Puppeteer,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(
@@ -441,14 +442,18 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         Some(6)
     );
     assert!(sight(&sim, A) && !sight(&sim, B));
-    sim.execute(A, Command::Levy { city_state: C }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
+    )
+    .unwrap();
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
     sim.execute(
         A,
-        Command::AssignGovernor {
+        Command::Progression(ProgressionOrder::AssignGovernor {
             governor: G::Amani,
             city: home,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, C);

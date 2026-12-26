@@ -1,25 +1,26 @@
 use super::pacts::reload;
 use super::*;
+use c6_sim::{DiplomacyOrder, UnitOrder};
 use c6_state::diplomacy::{
     PromiseKind::{self, *},
     WarCause,
 };
 
 fn settle(unit: UnitId) -> Command {
-    Command::FoundCity {
+    Command::Unit(UnitOrder::FoundCity {
         settler: unit,
         name: "Outpost".into(),
-    }
+    })
 }
 fn ask(target: PlayerId, kind: PromiseKind) -> Command {
-    Command::RequestPromise { target, kind }
+    Command::Diplomacy(DiplomacyOrder::RequestPromise { target, kind })
 }
 fn answer(requester: PlayerId, kind: PromiseKind, accept: bool) -> Command {
-    Command::AnswerPromise {
+    Command::Diplomacy(DiplomacyOrder::AnswerPromise {
         requester,
         kind,
         accept,
-    }
+    })
 }
 fn may_ask(sim: &Simulator, actor: PlayerId, target: PlayerId, kind: PromiseKind) -> bool {
     PlayerView::from_simulator(sim, actor)
@@ -181,7 +182,11 @@ fn settlement_refusal_and_repeated_breach_apply_different_grievances_and_retribu
             sim.state().diplomacy().get(A, B).history.broken_promise_on,
             accept.then_some(13)
         );
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         assert_eq!(
             PlayerView::from_simulator(&reload(&sim, A, 18), A)
                 .unwrap()

@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::Yields;
 use c6_sim::BuilderAction::HarvestResource;
+use c6_sim::UnitOrder;
 use economy::actions::prepare_builder_action;
 
 #[test]
@@ -47,10 +48,10 @@ fn production_bonuses_unlock_improvement_and_harvest() {
         });
         sim.execute(
             A,
-            Command::BuilderAction {
+            Command::Unit(UnitOrder::BuilderAction {
                 builder,
                 action: HarvestResource,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(sim.state().board().resource(plot(3)), None);
@@ -76,10 +77,10 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     });
     sim.execute(
         A,
-        Command::ImproveTile {
+        Command::Unit(UnitOrder::ImproveTile {
             builder,
             improvement: ids.camp,
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();

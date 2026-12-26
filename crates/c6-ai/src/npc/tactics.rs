@@ -1,5 +1,6 @@
 //! One observed movement batch per activation. Re-evaluate attacks against
 //! the live view between orders, including after a unit changes position.
+use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod rampage;
 mod routes;
 use super::{NpcAiState, NpcOperation::*};
@@ -169,10 +170,10 @@ impl NpcAiState {
                 && let Some(&improvement) = v.legal_improvements(id).first()
             {
                 self.activation.done.push(id);
-                return Command::ImproveTile {
+                return Command::Unit(UnitOrder::ImproveTile {
                     builder: id,
                     improvement,
-                };
+                });
             }
             let order = targets
                 .orders
@@ -183,10 +184,10 @@ impl NpcAiState {
             }
             if let Some(promotion) = v.iter_legal_promotions(id).next() {
                 self.activation.done.push(id);
-                return Command::PromoteUnit {
+                return Command::Unit(UnitOrder::PromoteUnit {
                     unit: id,
                     promotion,
-                };
+                });
             }
             if let Some(RaidCity {
                 target_city, phase, ..
@@ -198,7 +199,7 @@ impl NpcAiState {
                 && v.can_pillage(id)
             {
                 self.activation.done.push(id);
-                return Command::Pillage { unit: id };
+                return Command::Combat(CombatOrder::Pillage { unit: id });
             }
             if !targets.in_range(v, u) {
                 continue;
@@ -251,11 +252,11 @@ impl NpcAiState {
                     - f.attacker_damage;
                 if score > priority {
                     priority = score;
-                    best = Some(Command::Attack {
+                    best = Some(Command::Combat(CombatOrder::Attack {
                         attacker: id,
                         mode: attack.mode,
                         plot: attack.target_plot,
-                    });
+                    }));
                 }
             }
         }
@@ -284,22 +285,22 @@ impl NpcAiState {
                 continue;
             }
             if let Some((_, via)) = route {
-                return Command::MoveVia {
+                return Command::Movement(MovementOrder::MoveVia {
                     unit,
                     via,
                     destination: to,
-                };
+                });
             }
             if v.distance(from, to) == 1 {
                 if v.can_step(unit, to) {
-                    return Command::MoveUnit { unit, to };
+                    return Command::Movement(MovementOrder::MoveUnit { unit, to });
                 }
             } else {
                 // Legacy snapshots did not store the transit path.
-                return Command::MoveTo {
+                return Command::Movement(MovementOrder::MoveTo {
                     unit,
                     destination: to,
-                };
+                });
             }
         }
         for (unit, u) in v.owned_units() {
@@ -310,7 +311,7 @@ impl NpcAiState {
                 && v.rules().unit(u.kind).is_combat()
             {
                 self.activation.done.push(unit);
-                return Command::FortifyUnit { unit };
+                return Command::Movement(MovementOrder::FortifyUnit { unit });
             }
         }
         Command::EndTurn

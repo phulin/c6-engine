@@ -1,6 +1,7 @@
 use super::pacts::reload;
 use super::*;
 use c6_rules::{Age, Channel, Dedication, Era, Leader};
+use c6_sim::{DiplomacyOrder, ReligionOrder};
 use c6_state::diplomacy::{Deal, Terms, WarCause, WarCause::*};
 
 const MAJOR: PlayerKind = PlayerKind::Major;
@@ -10,7 +11,7 @@ fn view(sim: &Simulator) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, A).unwrap()
 }
 fn war(cause: WarCause) -> Command {
-    Command::DeclareWarWithCause { target: B, cause }
+    Command::Diplomacy(DiplomacyOrder::DeclareWarWithCause { target: B, cause })
 }
 fn pair(setup: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     scenario(&[MAJOR, MAJOR, MINOR], |w| {
@@ -38,16 +39,29 @@ fn generic_war_uses_formal_after_five_turns_and_immediately_for_recipient() {
     for cause in [DefensivePact, Suzerain(B), Formal, GoldenAge] {
         assert!(sim.execute(A, war(cause)).is_err());
     }
-    sim.execute(A, Command::Denounce { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+    )
+    .unwrap();
     assert_eq!(sim.state().diplomacy().get(A, B).grievances, 25);
     assert!(!view(&sim).can_denounce(B));
     let mut early = reload(&sim, A, 14);
     assert!(early.execute(A, war(Formal)).is_err());
-    early.execute(A, Command::DeclareWar { target: B }).unwrap();
+    early
+        .execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+        )
+        .unwrap();
     assert_eq!(early.state().diplomacy().war_cause(A, B), Some(Surprise));
     for (a, b, turn) in [(A, B, 15), (B, A, 10)] {
         let mut due = reload(&sim, a, turn);
-        due.execute(a, Command::DeclareWar { target: b }).unwrap();
+        due.execute(
+            a,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: b }),
+        )
+        .unwrap();
         let d = due.state().diplomacy();
         assert_eq!(d.war_cause(A, B), Some(Formal));
         assert_eq!(d.get(a, b).grievances, if a == A { 125 } else { 100 });
@@ -66,8 +80,18 @@ fn canada_bans_surprise_in_both_directions_including_minor_targets() {
         });
         assert!(!view(&sim).can_declare_war(B));
         assert_eq!(view(&sim).can_declare_war(C), owner != A);
-        assert!(sim.execute(A, Command::DeclareWar { target: B }).is_err());
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        assert!(
+            sim.execute(
+                A,
+                Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
+            )
+            .is_err()
+        );
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         assert_eq!(
             view(&reload(&sim, A, 15))
                 .war_choices(B)
@@ -93,7 +117,11 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
             }
         });
         assert!(sim.execute(A, war(GoldenAge)).is_err());
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         assert_eq!(view(&sim).can_declare_war_with_cause(B, GoldenAge), allowed);
         assert_eq!(sim.execute(A, war(GoldenAge)).is_ok(), allowed);
         if allowed {
@@ -129,7 +157,11 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
             }
             p.civics.insert(ids.c_military_training.index());
         });
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         let mut sim = reload(&sim, A, 15);
         assert_eq!(sim.execute(A, war(Territorial)).is_ok(), allowed);
         if allowed {
@@ -168,7 +200,11 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
             p.civics.insert(ids.c_nationalism.index());
             p.civics.insert(ids.c_ideology.index());
         });
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         let sim = reload(&sim, A, 15);
         assert_eq!(view(&sim).can_declare_war_with_cause(B, Colonial), colonial);
         assert_eq!(
@@ -192,7 +228,11 @@ fn protectorate_needs_actual_suzerainty_and_an_active_attack() {
                 w.begin_war(B, C, Surprise);
             }
         });
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         let allowed = envoys == 3 && war_on_minor;
         assert_eq!(
             view(&sim).can_declare_war_with_cause(B, Protectorate),
@@ -230,7 +270,11 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
             p.civics.insert(stock_rules().1.c_defensive_tactics.index());
         });
         assert!(!view(&sim).can_denounce(C));
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         let mut sim = reload(&sim, A, 10);
         assert_eq!(
             view(&sim).can_declare_war_with_cause(B, Reconquest),
@@ -283,8 +327,11 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         })
     });
     assert!(!view(&sim).can_request_conversion_promise(B));
-    sim.execute(B, Command::SpreadReligion { unit: units[0] })
-        .unwrap();
+    sim.execute(
+        B,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: units[0] }),
+    )
+    .unwrap();
     (reload(&sim, A, 11), units)
 }
 
@@ -295,7 +342,11 @@ fn attributed_conversion_triggers_holy_war_and_incursion_expires_separately() {
     assert!(view(&reload(&sim, A, 60)).can_request_conversion_promise(B));
     assert!(!view(&reload(&sim, A, 61)).can_request_conversion_promise(B));
     sim = reload(&sim, A, 61);
-    sim.execute(A, Command::Denounce { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+    )
+    .unwrap();
     sim = reload(&sim, A, 66);
     sim.execute(A, war(Holy)).unwrap();
     assert_eq!(sim.state().diplomacy().get(A, B).grievances, 75);
@@ -303,8 +354,11 @@ fn attributed_conversion_triggers_holy_war_and_incursion_expires_separately() {
 
 fn answer(accept: bool) -> (Simulator, [UnitId; 3]) {
     let (mut sim, units) = incursion();
-    sim.execute(A, Command::RequestConversionPromise { target: B })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::RequestConversionPromise { target: B }),
+    )
+    .unwrap();
     assert!(!view(&sim).can_request_conversion_promise(B));
     assert_eq!(sim.state().players().get(A).unwrap().diplomatic_favor, 0);
     sim = reload(&sim, B, 11);
@@ -315,10 +369,10 @@ fn answer(accept: bool) -> (Simulator, [UnitId; 3]) {
     );
     sim.execute(
         B,
-        Command::AnswerConversionPromise {
+        Command::Diplomacy(DiplomacyOrder::AnswerConversionPromise {
             requester: A,
             accept,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(
@@ -341,8 +395,11 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
     for accept in [true, false] {
         let (sim, units) = answer(accept);
         let mut sim = reload(&sim, B, 12);
-        sim.execute(B, Command::SpreadReligion { unit: units[1] })
-            .unwrap();
+        sim.execute(
+            B,
+            Command::Religion(ReligionOrder::SpreadReligion { unit: units[1] }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state().diplomacy().get(B, A).grievances,
             if accept { 100 } else { 50 }
@@ -351,8 +408,11 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
             sim.state().diplomacy().get(A, B).history.broken_promise_on,
             None
         );
-        sim.execute(B, Command::SpreadReligion { unit: units[2] })
-            .unwrap();
+        sim.execute(
+            B,
+            Command::Religion(ReligionOrder::SpreadReligion { unit: units[2] }),
+        )
+        .unwrap();
         assert_eq!(
             sim.state().diplomacy().get(B, A).grievances,
             if accept { 150 } else { 75 }
@@ -362,7 +422,11 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
             sim.state().diplomacy().get(A, B).history.broken_promise_on,
             accept.then_some(13)
         );
-        sim.execute(A, Command::Denounce { target: B }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+        )
+        .unwrap();
         assert_eq!(
             view(&reload(&sim, A, 42)).can_declare_war_with_cause(B, Retribution),
             accept
@@ -376,8 +440,11 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
 #[test]
 fn accepted_promise_allows_the_same_turn_and_expires_on_requesters_thirtieth_turn() {
     let (mut sim, units) = answer(true);
-    sim.execute(B, Command::SpreadReligion { unit: units[1] })
-        .unwrap();
+    sim.execute(
+        B,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: units[1] }),
+    )
+    .unwrap();
     assert_eq!(sim.state().diplomacy().get(B, A).grievances, 0);
     sim = activate(&sim, 41);
     assert!(
@@ -389,7 +456,10 @@ fn accepted_promise_allows_the_same_turn_and_expires_on_requesters_thirtieth_tur
             .expired
     );
     sim = reload(&sim, B, 41);
-    sim.execute(B, Command::SpreadReligion { unit: units[2] })
-        .unwrap();
+    sim.execute(
+        B,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: units[2] }),
+    )
+    .unwrap();
     assert_eq!(sim.state().diplomacy().get(B, A).grievances, 0);
 }

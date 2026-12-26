@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Channel, training::Training};
+use c6_sim::MovementOrder;
 use c6_sim::modifiers::unit_bonus;
 
 #[test]
@@ -35,10 +36,10 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
         let start = sim.state().units().get(u).unwrap().movement;
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: u,
                 to: plot(5),
-            },
+            }),
         )
         .unwrap();
         let s = sim.state();
@@ -69,10 +70,10 @@ fn land_training_and_healing_survive_departure_and_ignore_civilians() {
         for x in [5, 6] {
             sim.execute(
                 A,
-                Command::MoveUnit {
+                Command::Movement(MovementOrder::MoveUnit {
                     unit: u,
                     to: plot(x),
-                },
+                }),
             )
             .unwrap();
         }
@@ -100,10 +101,10 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
     });
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: u,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     assert!(sim.state().units().get(u).unwrap().can_promote());
@@ -113,10 +114,10 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
     for x in [6, 5] {
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: u,
                 to: plot(x),
-            },
+            }),
         )
         .unwrap();
     }
@@ -171,10 +172,10 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
     let calls = sim.state().rng().gameplay.call_count();
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: ram,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     let s = sim.state();

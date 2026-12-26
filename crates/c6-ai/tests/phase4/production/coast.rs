@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::RouteTier;
 use c6_rules::Feature;
+use c6_sim::UnitOrder;
 use c6_state::{
     ProductionOrder,
     climate::{Consumption, Fuel, Lowland, MapSize},
@@ -86,15 +87,15 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
     assert!(
         sim.validate(
             A,
-            &Command::BuilderAction {
+            &Command::Unit(UnitOrder::BuilderAction {
                 builder,
                 action: c6_sim::BuilderAction::RepairImprovement
-            }
+            })
         )
         .is_err()
     );
     let before = sim.state().units().get(builder).unwrap().charges;
-    sim.execute(A, Command::RepairRoute { unit: builder })
+    sim.execute(A, Command::Unit(UnitOrder::RepairRoute { unit: builder }))
         .unwrap();
     assert_eq!(sim.state().board().route(plot(3)), RouteTier::Railroad);
     assert_eq!(sim.state().units().get(builder).unwrap().charges, before);

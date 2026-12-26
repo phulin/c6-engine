@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::UnitOrder;
 use c6_state::{
     air::Base,
     diplomacy::{Deal, Terms},
@@ -6,7 +7,9 @@ use c6_state::{
 };
 
 fn upgrade(sim: &mut Simulator, unit: UnitId) -> UnitId {
-    let report = sim.execute(A, Command::UpgradeUnit { unit }).unwrap();
+    let report = sim
+        .execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+        .unwrap();
     let new = report
         .events
         .iter()

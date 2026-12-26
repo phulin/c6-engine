@@ -1,5 +1,6 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
+use c6_sim::{CityOrder, MovementOrder, UnitOrder};
 use c6_state::{
     ProductionItem, ProductionOrder,
     congress::{Target, UnitCost, WorkObject},
@@ -91,7 +92,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
     let before = sim.snapshot();
     for cmd in [
         Command::EndTurn,
-        Command::FortifyUnit { unit },
+        Command::Movement(MovementOrder::FortifyUnit { unit }),
         vote(Player(C), true, 1),
         vote(Player(B), true, 1),
     ] {
@@ -258,10 +259,10 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let mut s = enact(&s, &[(District(ids.city_center), true)]);
     s.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city,
             item: monument,
-        },
+        }),
     )
     .unwrap();
     let mut state = s.snapshot();
@@ -334,10 +335,10 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
         w.set_feature(plot(3), c6_rules::Feature::Woods);
         spawn(w, A, ids.builder, 3)
     });
-    let command = Command::BuilderAction {
+    let command = Command::Unit(UnitOrder::BuilderAction {
         builder,
         action: BuilderAction::RemoveFeature,
-    };
+    });
     let choice = Feature(c6_rules::Feature::Woods);
     let blocked = enact(&sim, &[(choice, true)]);
     assert!(blocked.validate(A, &command).is_err());
@@ -546,10 +547,10 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         let mut s = enact(&sim, &[(Project(chosen), side)]);
         s.execute(
             A,
-            Command::SetProduction {
+            Command::City(CityOrder::SetProduction {
                 city,
                 item: ProductionItem::Project(ids.earth_satellite),
-            },
+            }),
         )
         .unwrap();
         let mut state = s.snapshot();

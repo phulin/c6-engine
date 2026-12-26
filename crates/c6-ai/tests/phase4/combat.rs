@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::UnitOrder;
 #[test]
 fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
     let (r, ids) = stock_rules();
@@ -22,28 +23,28 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
     assert!(options.contains(&promo("commando")));
     assert!(!options.contains(&promo("amphibious")));
     for def in &r.promotions {
-        let cmd = Command::PromoteUnit {
+        let cmd = Command::Unit(UnitOrder::PromoteUnit {
             unit: warrior,
             promotion: def.kind,
-        };
+        });
         assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind));
     }
     let high = promo("surf_rock");
     assert!(high.index() >= 128);
     sim.execute(
         A,
-        Command::PromoteUnit {
+        Command::Unit(UnitOrder::PromoteUnit {
             unit: rock,
             promotion: high,
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::PromoteUnit {
+        Command::Unit(UnitOrder::PromoteUnit {
             unit: warrior,
             promotion: promo("commando"),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(
@@ -79,10 +80,10 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             });
             (a, b)
         });
-        let cmd = Command::MergeUnits {
+        let cmd = Command::Unit(UnitOrder::MergeUnits {
             primary: a,
             reinforcement: b,
-        };
+        });
         let mut state = sim.snapshot();
         assert!(sim.execute(A, cmd.clone()).is_err());
         assert_eq!(sim.state(), &state);

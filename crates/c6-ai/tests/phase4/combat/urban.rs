@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::CityOrder;
 use c6_state::ProductionItem::{self, Building, Project};
 
 fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
@@ -186,7 +187,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         (city, fort)
     });
     let item = repair();
-    let set = Command::SetProduction { city, item };
+    let set = Command::City(CityOrder::SetProduction { city, item });
     assert!(sim.validate(A, &set).is_err());
     let mut state = sim.snapshot();
     state.world_mut(&mut DeltaLog::new()).set_turn(7);

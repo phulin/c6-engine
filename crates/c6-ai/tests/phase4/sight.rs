@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::MovementOrder;
 use c6_sim::movement::{NavView, route};
 
 fn naval(key: &str) -> UnitKind {
@@ -85,18 +86,18 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
     assert!(sees(&sim));
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: ship,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: ship,
             to: plot(4),
-        },
+        }),
     )
     .unwrap();
     assert!(sees(&sim));
@@ -153,10 +154,10 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
     assert!(v.iter_visible_foreign_units().next().is_none());
     sim.execute(
         A,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit,
             destination: plot(8),
-        },
+        }),
     )
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
@@ -397,19 +398,19 @@ fn long_range_detection_is_limited_to_the_detectors_domain() {
             assert_eq!(detected(&sim), sea_source == sea_target);
             sim.execute(
                 A,
-                Command::MoveUnit {
+                Command::Movement(MovementOrder::MoveUnit {
                     unit: detector,
                     to: plot(5),
-                },
+                }),
             )
             .unwrap();
             assert!(detected(&sim));
             sim.execute(
                 A,
-                Command::MoveUnit {
+                Command::Movement(MovementOrder::MoveUnit {
                     unit: detector,
                     to: plot(4),
-                },
+                }),
             )
             .unwrap();
             assert_eq!(detected(&sim), sea_source == sea_target);

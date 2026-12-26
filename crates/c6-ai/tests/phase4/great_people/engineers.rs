@@ -1,6 +1,7 @@
 use super::actions::{activate, setup};
 use super::*;
 use c6_rules::{Channel, DistrictRole::*, GovernorKind, GovernorPromotion};
+use c6_sim::{CityOrder, UnitOrder};
 use c6_sim::{modifiers, progression::parks};
 
 #[test]
@@ -57,7 +58,7 @@ fn local_housing_amenities_and_appeal_affect_actual_outputs() {
             ]
         };
         let [h, a, p] = output(sim.state());
-        sim.execute(A, Command::ActivateGreatPerson { unit })
+        sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .unwrap();
         assert_eq!(
             output(restore(&sim, A).state()),
@@ -73,7 +74,7 @@ fn local_housing_amenities_and_appeal_affect_actual_outputs() {
 fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     let (_, ids) = stock_rules();
     let (mut sim, city, unit) = setup("james_of_st_george", Some(Center), |_, _| {});
-    sim.execute(A, Command::ActivateGreatPerson { unit })
+    sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(ids.ancient_walls) && c.has_building(ids.medieval_walls));
@@ -83,7 +84,7 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     assert!(
         Simulator::from_snapshot(state)
-            .validate(A, &Command::ActivateGreatPerson { unit })
+            .validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .is_err()
     );
 }
@@ -113,21 +114,21 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
             kind: k,
             plot: plot(3),
         };
-        let command = Command::ActivateGreatPerson { unit };
+        let command = Command::Unit(UnitOrder::ActivateGreatPerson { unit });
         assert!(sim.validate(A, &command).is_err());
-        sim.execute(A, Command::SetProduction { city, item })
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         assert!(sim.validate(A, &command).is_ok());
         sim.execute(
             A,
-            Command::SetProduction {
+            Command::City(CityOrder::SetProduction {
                 city,
                 item: ProductionItem::Unit(ids.warrior),
-            },
+            }),
         )
         .unwrap();
         assert!(sim.validate(A, &command).is_err());
-        sim.execute(A, Command::SetProduction { city, item })
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         sim.execute(A, command).unwrap();
         assert_eq!(sim.state().units().get(unit).unwrap().charges, 1);
@@ -175,15 +176,15 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         w.player_mut(A).unwrap().techs.insert(ids.rocketry.index());
     });
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit })
+        sim.validate(A, &Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .is_err()
     );
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city,
             item: ProductionItem::Project(ids.earth_satellite),
-        },
+        }),
     )
     .unwrap();
     activate(&mut sim, unit);

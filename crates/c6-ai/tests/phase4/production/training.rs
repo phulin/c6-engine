@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{MilitaryFormation, training::Training};
+use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
 fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_own_hill() {
@@ -39,10 +40,10 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
         let base = strength(&sim);
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: u,
                 to: plot(6),
-            },
+            }),
         )
         .unwrap();
         let step = movement::evaluate_step(
@@ -63,10 +64,10 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
         );
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: u,
                 to: plot(7),
-            },
+            }),
         )
         .unwrap();
         let saved = serde_json::to_vec(sim.state()).unwrap();
@@ -117,10 +118,10 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     });
     sim.execute(
         A,
-        Command::MergeUnits {
+        Command::Unit(UnitOrder::MergeUnits {
             primary,
             reinforcement,
-        },
+        }),
     )
     .unwrap();
     let grants = sim.state().unit_grants(primary);
@@ -134,7 +135,7 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
         u.acted_this_turn = false;
     });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.execute(A, Command::UpgradeUnit { unit: primary })
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: primary }))
         .unwrap();
     assert_eq!(sim.state().unit_grants(primary), Default::default());
     let primary = *sim.state().players().get(A).unwrap().units.last().unwrap();

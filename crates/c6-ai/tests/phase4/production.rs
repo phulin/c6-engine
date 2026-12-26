@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::CityOrder;
 use c6_state::ProductionItem::{self, Building, District, Project, Unit as Train};
 
 fn setup(configure: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
@@ -10,7 +11,7 @@ fn setup(configure: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityI
     })
 }
 fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
@@ -62,8 +63,11 @@ fn switches_preserve_unit_building_and_project_work_independently() {
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, 500 + i as i32 * 125), None);
     }
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     assert_eq!(sim.state().cities().get(city).unwrap().suspended.len(), 3);
     for (i, item) in items.into_iter().enumerate() {
         set(&mut sim, city, item);
@@ -82,22 +86,25 @@ fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() 
     set(&mut sim, city, item);
     credit(&mut sim, city, 1500);
     for _ in 0..2 {
-        sim.execute(A, Command::QueueProduction { city, item })
+        sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
             .unwrap();
     }
     sim.execute(
         A,
-        Command::MoveProduction {
+        Command::City(CityOrder::MoveProduction {
             city,
             from: 0,
             to: 2,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(work(&sim, city), (1500, 0));
     assert_eq!(sim.state().cities().get(city).unwrap().queue[2].progress, 0);
-    sim.execute(A, Command::CancelProduction { city, index: 0 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
     assert_eq!(work(&sim, city), (1500, 0));
     assert_eq!(credit(&mut sim, city, 2500), Some(item));
     assert_eq!(work(&sim, city), (0, 0));
@@ -110,7 +117,7 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
     let (mut sim, city) = setup(|_, _| {});
     let item = Train(ids.builder);
     set(&mut sim, city, item);
-    sim.execute(A, Command::QueueProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
     let first = r.unit(ids.builder).cost * 100;
     let extra = r.unit(ids.builder).cost_progression * 100;

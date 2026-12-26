@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
 
 #[test]
@@ -33,10 +34,12 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                     [spawn(w, A, ids.apostle, 2), spawn(w, A, ids.apostle, 1)],
                 )
             });
-            let choose = |other| Command::FoundReligion {
-                prophet,
-                founder_belief: other,
-                follower_belief: ids.belief_work_ethic,
+            let choose = |other| {
+                Command::Religion(ReligionOrder::FoundReligion {
+                    prophet,
+                    founder_belief: other,
+                    follower_belief: ids.belief_work_ethic,
+                })
             };
             for bad in [
                 ids.belief_god_of_craftsmen,
@@ -76,10 +79,10 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                 );
                 sim.execute(
                     A,
-                    Command::EvangelizeBelief {
+                    Command::Religion(ReligionOrder::EvangelizeBelief {
                         apostle,
                         belief: choices[index],
-                    },
+                    }),
                 )
                 .unwrap();
                 assert!(sim.state().units().get(apostle).is_none());
@@ -136,10 +139,10 @@ fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_fai
     let scripture = belief("scripture");
     sim.execute(
         A,
-        Command::EvangelizeBelief {
+        Command::Religion(ReligionOrder::EvangelizeBelief {
             apostle,
             belief: scripture,
-        },
+        }),
     )
     .unwrap();
     let enhancer = |id: ReligionId| sim.state().religions().get(id).unwrap().enhancer;

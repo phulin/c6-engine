@@ -5,6 +5,7 @@ use c6_rules::{
     Era::*,
 };
 use c6_sim::progression::{self, ages};
+use c6_sim::{CityOrder, CombatOrder, ProgressionOrder};
 use c6_state::ProductionItem;
 
 fn dedicate(w: &mut WorldMut<'_>, age: Age, choices: &[Dedication]) {
@@ -79,13 +80,16 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         );
         for dedication in Dedication::ALL {
             assert_eq!(
-                sim.validate(A, &Command::ChooseDedication { dedication })
-                    .is_ok(),
+                sim.validate(
+                    A,
+                    &Command::Progression(ProgressionOrder::ChooseDedication { dedication })
+                )
+                .is_ok(),
                 expected.contains(&dedication)
             );
         }
         for &dedication in &expected[..3] {
-            let cmd = Command::ChooseDedication { dedication };
+            let cmd = Command::Progression(ProgressionOrder::ChooseDedication { dedication });
             sim.execute(A, cmd.clone()).unwrap();
             assert!(sim.validate(A, &cmd).is_err());
         }
@@ -178,10 +182,10 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     );
     sim.execute(
         A,
-        Command::PurchaseFaith {
+        Command::City(CityOrder::PurchaseFaith {
             city,
             unit: ids.builder,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().faith, 23000);
@@ -281,8 +285,11 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             ages::advance(w, era);
         });
         for dedication in [SkyAndStars, AutomatonWarfare, BodyguardOfLies] {
-            sim.execute(A, Command::ChooseDedication { dedication })
-                .unwrap();
+            sim.execute(
+                A,
+                Command::Progression(ProgressionOrder::ChooseDedication { dedication }),
+            )
+            .unwrap();
         }
         let p = sim.state().players().get(A).unwrap();
         let info = ["satellites", "nuclear_fusion", "nanotechnology"];
@@ -429,11 +436,11 @@ fn combat_quests_count_formation_and_attacking_robot() {
         });
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: unit,
                 plot: plot(6),
                 mode: AttackMode::Ranged,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
@@ -568,11 +575,11 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
         });
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: plane,
                 mode: AttackMode::Bombard,
                 plot: plot(6),
-            },
+            }),
         )
         .unwrap();
         sim.state().units().get(plane).unwrap().xp

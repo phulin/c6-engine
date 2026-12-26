@@ -1,6 +1,7 @@
 use super::*;
 use c6_rules::{Channel, Leader, TargetKind};
 use c6_sim::modifiers::{EvalContext, sum_yields};
+use c6_sim::{CityOrder, CombatOrder, MovementOrder, ReligionOrder};
 use c6_state::ProductionItem::{self, Building, District, Wonder};
 
 fn khmer(w: &mut WorldMut<'_>) {
@@ -61,10 +62,10 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
     );
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: siege,
             to: plot(8),
-        },
+        }),
     )
     .unwrap();
     assert!(c6_sim::movement::is_in_enemy_zoc(
@@ -77,11 +78,11 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
     ));
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: siege,
             mode: AttackMode::Bombard,
             plot: plot(10),
-        },
+        }),
     )
     .unwrap();
     assert!(sim.state().units().get(enemy).is_none_or(|u| u.hp < 100));
@@ -274,19 +275,19 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     }
     sim.execute(
         A,
-        Command::FoundReligion {
+        Command::Religion(ReligionOrder::FoundReligion {
             prophet,
             founder_belief: ids.belief_tithe,
             follower_belief: ids.belief_work_ethic,
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::PurchaseFaith {
+        Command::City(CityOrder::PurchaseFaith {
             city,
             unit: ids.apostle,
-        },
+        }),
     )
     .unwrap();
     let martyr = r
@@ -334,8 +335,11 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         w.edit_city(other, |c| c.population = 3);
         (home, other, foreign)
     });
-    sim.execute(A, Command::SetProduction { city: home, item })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetProduction { city: home, item }),
+    )
+    .unwrap();
     let housing = |s: &GameState, id| economy::city_housing(r, s, id);
     let pop = |s: &GameState, id| s.cities().get(id).unwrap().population;
     let mut state = sim.snapshot();

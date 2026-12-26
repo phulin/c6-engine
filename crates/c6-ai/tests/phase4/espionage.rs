@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::DiplomacyOrder;
 use c6_sim::espionage::{self, Order, Outcome};
 use c6_state::{ProductionItem, espionage::Mission};
 
@@ -905,20 +906,20 @@ fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_
         let mut sim = reload(&after, B, 17);
         sim.execute(
             B,
-            Command::RequestPromise {
+            Command::Diplomacy(DiplomacyOrder::RequestPromise {
                 target: A,
                 kind: Espionage,
-            },
+            }),
         )
         .unwrap();
         let mut sim = reload(&sim, A, 17);
         sim.execute(
             A,
-            Command::AnswerPromise {
+            Command::Diplomacy(DiplomacyOrder::AnswerPromise {
                 requester: B,
                 kind: Espionage,
                 accept: true,
-            },
+            }),
         )
         .unwrap();
         assert!(

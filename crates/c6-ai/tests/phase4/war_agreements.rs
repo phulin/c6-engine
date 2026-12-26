@@ -7,6 +7,7 @@ use c6_sim::diplomacy::{
     agreements::Kind::{self, *},
     deals::Order::{Accept, Offer},
 };
+use c6_sim::{CityOrder, DiplomacyOrder, MovementOrder};
 use c6_state::diplomacy::{
     Payment, Terms, WarAgreement,
     WarCause::{self, *},
@@ -225,7 +226,11 @@ fn an_intervening_declaration_invalidates_consent_without_transferring_money() {
     t.give.gold = 30;
     s.execute(A, offer(t)).unwrap();
     let mut s = reload(&s, B, 10);
-    s.execute(B, Command::DeclareWar { target: C }).unwrap();
+    s.execute(
+        B,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: C }),
+    )
+    .unwrap();
     let before = s.snapshot();
     assert!(s.execute(B, accept()).is_err());
     assert_eq!(s.state(), &before);
@@ -251,7 +256,12 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
             .is_none()
     );
     let mut early = reload(&s, A, 20);
-    early.execute(A, Command::MakePeace { target: C }).unwrap();
+    early
+        .execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
+        )
+        .unwrap();
     let early = boundary(&early, 21);
     assert_eq!(view(&early, A).joint_war_target(B), None);
     assert!(early.state().is_at_war(B, C));
@@ -302,16 +312,19 @@ fn only_a_joint_partner_is_exempt_from_last_city_grievances() {
         s.execute(B, accept()).unwrap();
         let mut s = reload(&s, A, 10);
         // Enter enemy territory after the declaration's border expulsion.
-        s.execute(A, Command::MoveUnit { unit, to: plot(9) })
-            .unwrap();
+        s.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) }),
+        )
+        .unwrap();
         let mut s = boundary(&s, 11);
         attack(&mut s, unit, 10);
         s.execute(
             A,
-            Command::ResolveCapture {
+            Command::City(CityOrder::ResolveCapture {
                 city,
                 disposition: Choice::Keep,
-            },
+            }),
         )
         .unwrap();
         assert!(!s.state().players().get(C).unwrap().alive);

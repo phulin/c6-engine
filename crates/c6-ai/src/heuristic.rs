@@ -3,6 +3,10 @@
 use crate::Policy;
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::PolicySlotKind;
+use c6_sim::{
+    CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
+    ReligionOrder, UnitOrder,
+};
 use c6_sim::{Command, Obligation};
 use c6_state::{PlayerKind, ProductionItem};
 use c6_view::PlayerView;
@@ -34,7 +38,7 @@ impl Policy for HeuristicPolicy {
             match ob {
                 Obligation::ChooseArtifactPlayer(_) => {
                     if let Some(player) = view.artifact_player_choices().next() {
-                        return Command::ChooseArtifactPlayer { player };
+                        return Command::Culture(CultureOrder::ChooseArtifactPlayer { player });
                     }
                 }
                 Obligation::EscapeSpy(spy) => {
@@ -99,23 +103,25 @@ impl Policy for HeuristicPolicy {
                 }
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
-                        return Command::ChooseDedication { dedication };
+                        return Command::Progression(ProgressionOrder::ChooseDedication {
+                            dedication,
+                        });
                     }
                 }
                 Obligation::ResolveCapture(city) => {
-                    return Command::ResolveCapture {
+                    return Command::City(CityOrder::ResolveCapture {
                         city,
                         disposition: c6_sim::CaptureDisposition::Keep,
-                    };
+                    });
                 }
                 Obligation::ChooseTech => {
                     if let Some(tech) = view.iter_available_techs().next() {
-                        return Command::ChooseTech { tech };
+                        return Command::Progression(ProgressionOrder::ChooseTech { tech });
                     }
                 }
                 Obligation::ChooseCivic => {
                     if let Some(civic) = view.iter_available_civics().next() {
-                        return Command::ChooseCivic { civic };
+                        return Command::Progression(ProgressionOrder::ChooseCivic { civic });
                     }
                 }
                 Obligation::ChooseProduction(city) => {
@@ -124,7 +130,7 @@ impl Policy for HeuristicPolicy {
                     let unit_count = view.player().units.len();
                     let pick = pick_production(&options, ids, city_count, unit_count, rng);
                     if let Some(item) = pick {
-                        return Command::SetProduction { city, item };
+                        return Command::City(CityOrder::SetProduction { city, item });
                     }
                 }
             }
@@ -158,14 +164,16 @@ impl Policy for HeuristicPolicy {
                 }
                 self.policies_set_turn = view.turn();
                 if !chosen.is_empty() && chosen != view.player().active_policies {
-                    return Command::SetPolicies { policies: chosen };
+                    return Command::Progression(ProgressionOrder::SetPolicies {
+                        policies: chosen,
+                    });
                 }
             }
         }
 
         // 3. Claim a Pantheon as soon as Faith >= 25.
         if let Some(&belief) = view.available_pantheons().first() {
-            return Command::FoundPantheon { belief };
+            return Command::Religion(ReligionOrder::FoundPantheon { belief });
         }
 
         // 3b. Assign available Governor title to capital/frontier city.
@@ -176,10 +184,10 @@ impl Policy for HeuristicPolicy {
                 if view.player().governor_assignments[gov as usize].is_none()
                     && view.can_assign_governor(gov, cid)
                 {
-                    return Command::AssignGovernor {
+                    return Command::Progression(ProgressionOrder::AssignGovernor {
                         governor: gov,
                         city: cid,
-                    };
+                    });
                 }
             }
         }
@@ -188,7 +196,7 @@ impl Policy for HeuristicPolicy {
         if view.player().envoys_available > 0 {
             for (pid, pkind, at_war) in view.iter_known_players() {
                 if pkind == PlayerKind::CityState && !at_war && view.can_send_envoy(pid) {
-                    return Command::SendEnvoy { city_state: pid };
+                    return Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: pid });
                 }
             }
         }
@@ -201,7 +209,7 @@ impl Policy for HeuristicPolicy {
                     .gold_purchase_cost(cid, item)
                     .is_some_and(|c| view.player().gold >= c)
                 {
-                    return Command::PurchaseGold { city: cid, item };
+                    return Command::City(CityOrder::PurchaseGold { city: cid, item });
                 }
             }
         }
@@ -215,7 +223,7 @@ impl Policy for HeuristicPolicy {
         if view.player().units.len() >= 5 {
             for (pid, pkind, at_war) in view.iter_known_players() {
                 if pkind == PlayerKind::Major && !at_war && view.can_declare_war(pid) {
-                    return Command::DeclareWar { target: pid };
+                    return Command::Diplomacy(DiplomacyOrder::DeclareWar { target: pid });
                 }
             }
         }
@@ -231,10 +239,10 @@ impl Policy for HeuristicPolicy {
             if def.flags.can_create_park
                 && let Some(north) = view.iter_park_sites(uid).next()
             {
-                return Command::CreatePark {
+                return Command::Culture(CultureOrder::CreatePark {
                     naturalist: uid,
                     north,
-                };
+                });
             }
             if let Some(slot) = view.iter_creation_slots(uid).next() {
                 return Command::GreatWork(c6_sim::progression::works::Order::Create {
@@ -247,10 +255,10 @@ impl Policy for HeuristicPolicy {
             if def.flags.can_found_city {
                 if view.can_found_city(uid) {
                     let num = view.player().cities.len() + 1;
-                    return Command::FoundCity {
+                    return Command::Unit(UnitOrder::FoundCity {
                         settler: uid,
                         name: format!("{} City {}", view.player().name, num),
-                    };
+                    });
                 }
                 self.acted_units.push(uid);
                 if let Some(to) = view.iter_legal_step_moves(uid).max_by_key(|&m| {
@@ -259,7 +267,7 @@ impl Policy for HeuristicPolicy {
                         .min()
                         .unwrap_or(0)
                 }) {
-                    return Command::MoveUnit { unit: uid, to };
+                    return Command::Movement(MovementOrder::MoveUnit { unit: uid, to });
                 }
                 continue;
             }
@@ -268,17 +276,17 @@ impl Policy for HeuristicPolicy {
             if def.flags.can_improve {
                 if let Some(&imp) = view.legal_improvements(uid).first() {
                     self.acted_units.push(uid);
-                    return Command::ImproveTile {
+                    return Command::Unit(UnitOrder::ImproveTile {
                         builder: uid,
                         improvement: imp,
-                    };
+                    });
                 }
                 let mut steps = [PlotId::NONE; 6];
                 let moves = crate::legal_steps(view, uid, &mut steps);
                 self.acted_units.push(uid);
                 if !moves.is_empty() {
                     let to = moves[rng.below(moves.len() as u32) as usize];
-                    return Command::MoveUnit { unit: uid, to };
+                    return Command::Movement(MovementOrder::MoveUnit { unit: uid, to });
                 }
                 continue;
             }
@@ -287,10 +295,10 @@ impl Policy for HeuristicPolicy {
             if def.flags.is_trader {
                 if let Some(&dest) = view.legal_trade_destinations(uid).first() {
                     self.acted_units.push(uid);
-                    return Command::EstablishTradeRoute {
+                    return Command::Unit(UnitOrder::EstablishTradeRoute {
                         trader: uid,
                         destination: dest,
-                    };
+                    });
                 }
                 self.acted_units.push(uid);
                 continue;
@@ -299,22 +307,22 @@ impl Policy for HeuristicPolicy {
             // Upgrade eligible units in friendly territory.
             if view.can_upgrade_unit(uid) {
                 self.acted_units.push(uid);
-                return Command::UpgradeUnit { unit: uid };
+                return Command::Unit(UnitOrder::UpgradeUnit { unit: uid });
             }
 
             // Pillage enemy improvements before moving/attacking.
             if view.can_pillage(uid) {
                 self.acted_units.push(uid);
-                return Command::Pillage { unit: uid };
+                return Command::Combat(CombatOrder::Pillage { unit: uid });
             }
 
             // Promote ready combat units.
             if let Some(promo) = view.iter_legal_promotions(uid).next() {
                 self.acted_units.push(uid);
-                return Command::PromoteUnit {
+                return Command::Unit(UnitOrder::PromoteUnit {
                     unit: uid,
                     promotion: promo,
-                };
+                });
             }
 
             // Attack best target if favorable or lethal.
@@ -329,18 +337,18 @@ impl Policy for HeuristicPolicy {
             }) {
                 if best.forecast.defender_damage >= best.forecast.attacker_damage || u.hp > 60 {
                     self.acted_units.push(uid);
-                    return Command::Attack {
+                    return Command::Combat(CombatOrder::Attack {
                         attacker: uid,
                         mode: best.mode,
                         plot: best.target_plot,
-                    };
+                    });
                 }
             }
 
             // Heal if badly wounded.
             if u.hp < 40 && def.is_combat() {
                 self.acted_units.push(uid);
-                return Command::FortifyUnit { unit: uid };
+                return Command::Movement(MovementOrder::FortifyUnit { unit: uid });
             }
 
             // Move toward visible village, barbarian camp, war enemy, or unexplored frontier.
@@ -374,7 +382,7 @@ impl Policy for HeuristicPolicy {
 
             self.acted_units.push(uid);
             if let Some(to) = target {
-                return Command::MoveUnit { unit: uid, to };
+                return Command::Movement(MovementOrder::MoveUnit { unit: uid, to });
             }
         }
 

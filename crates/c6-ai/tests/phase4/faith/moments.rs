@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::ReligionId;
 use c6_rules::{Age, Dedication, Era};
+use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
 use c6_state::Religion;
 
@@ -60,10 +61,10 @@ fn first_living_pantheon_uses_start_era_and_complete_beliefs_use_world_order() {
     });
     sim.execute(
         B,
-        Command::EvangelizeBelief {
+        Command::Religion(ReligionOrder::EvangelizeBelief {
             apostle,
             belief: belief("cathedral"),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(B).unwrap().ages.era_score, 4);

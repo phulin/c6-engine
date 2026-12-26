@@ -4,6 +4,7 @@
 //! Strictly downstream of `c6-sim` and `c6-view`: `c6-sim` has zero knowledge of
 //! this crate, and every AI decision flows through standard `Command`s.
 
+use c6_sim::CombatOrder;
 mod espionage;
 pub mod heuristic;
 pub mod npc;
@@ -20,11 +21,17 @@ pub use npc::{NpcAiState, NpcDriver};
 fn defensive_strike(view: &PlayerView<'_>) -> Option<Command> {
     for (id, city) in view.owned_cities().filter(|(_, c)| c.outer_max_hp > 0) {
         if let Some(target) = view.iter_legal_city_strikes(id).next() {
-            return Some(Command::CityStrike { city: id, target });
+            return Some(Command::Combat(CombatOrder::CityStrike {
+                city: id,
+                target,
+            }));
         }
         for &district in &city.districts {
             if let Some(target) = view.iter_legal_district_strikes(district).next() {
-                return Some(Command::DistrictStrike { district, target });
+                return Some(Command::Combat(CombatOrder::DistrictStrike {
+                    district,
+                    target,
+                }));
             }
         }
     }

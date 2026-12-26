@@ -1,6 +1,7 @@
 use super::*;
 use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, maintenance};
+use c6_sim::{DiplomacyOrder, UnitOrder};
 use c6_state::ProductionItem;
 
 #[test]
@@ -59,10 +60,10 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         assert_eq!(sim.state(), &before);
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder: engineer,
                 improvement: ids.missile_silo,
-            },
+            }),
         )
         .unwrap();
         sim.execute(A, order.clone()).unwrap();
@@ -135,7 +136,11 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
         w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Laurier);
         strike
     });
-    sim.execute(A, Command::Denounce { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
+    )
+    .unwrap();
     let mut sim = super::pacts::reload(&sim, A, 15);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.can_declare_war_with_cause(B, WarCause::Formal));
@@ -152,7 +157,11 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
         .is_err()
     );
     assert!(sim.execute(A, Command::Launch(strike)).is_err());
-    sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
     launch(&mut sim, strike, false);
     assert_eq!(
         sim.state().diplomacy().war_cause(A, B),

@@ -1,6 +1,7 @@
 use super::{collections::venue, pacts::reload, *};
 use c6_core::BuildingKind;
 use c6_rules::{WorkKind, great_people::individuals, works::WorkId};
+use c6_sim::CityOrder;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_state::{
     diplomacy::{Payment, Terms},
@@ -406,17 +407,17 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
     reject(
         &mut sim,
         B,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city: first,
             disposition: Choice::Raze,
-        },
+        }),
     );
     sim.execute(
         B,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city: first,
             disposition: Choice::Keep,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().pending_capture().unwrap().city, second);
@@ -426,10 +427,10 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
     let mut sim = reload(&sim, B, 1);
     sim.execute(
         B,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city: second,
             disposition: Choice::Liberate,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().cities().get(second).unwrap().owner, C);
@@ -501,10 +502,10 @@ fn a_requested_city_decision_waits_for_the_recipients_activation() {
     assert_eq!(sim.state().pending_capture().unwrap().city, id);
     sim.execute(
         A,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city: id,
             disposition: Choice::Keep,
-        },
+        }),
     )
     .unwrap();
     assert!(sim.state().pending_capture().is_none());

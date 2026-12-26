@@ -1,7 +1,8 @@
 use super::*;
+use c6_sim::{MovementOrder, UnitOrder};
 
 fn transfer(unit: UnitId, x: u32) -> Command {
-    Command::TransferToCity { unit, to: plot(x) }
+    Command::Movement(MovementOrder::TransferToCity { unit, to: plot(x) })
 }
 
 fn targets(sim: &Simulator, unit: UnitId) -> Vec<PlotId> {
@@ -82,10 +83,10 @@ fn foreign_origin_only_allows_traders_and_an_active_route_cannot_be_redirected()
     });
     sim.execute(
         A,
-        Command::EstablishTradeRoute {
+        Command::Unit(UnitOrder::EstablishTradeRoute {
             trader: unit,
             destination: dest,
-        },
+        }),
     )
     .unwrap();
     let before = sim.snapshot();
@@ -118,10 +119,10 @@ fn transfer_breaks_escort_and_checks_domain_and_civilian_occupancy() {
     assert!(
         sim.execute(
             A,
-            Command::TransferToCity {
+            Command::Movement(MovementOrder::TransferToCity {
                 unit: person,
                 to: PlotId::NONE
-            }
+            })
         )
         .is_err()
     );

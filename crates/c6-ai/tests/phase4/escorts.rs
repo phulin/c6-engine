@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 
 fn link(sim: &mut Simulator, guard: UnitId, charge: UnitId) {
     assert!(
@@ -6,7 +7,11 @@ fn link(sim: &mut Simulator, guard: UnitId, charge: UnitId) {
             .unwrap()
             .can_escort(guard, charge)
     );
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort { guard, charge }),
+    )
+    .unwrap();
 }
 fn assert_group(sim: &Simulator, members: &[UnitId]) {
     let view = PlayerView::from_simulator(sim, A).unwrap();
@@ -49,7 +54,13 @@ fn setup() -> (Simulator, [UnitId; 4]) {
 fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually() {
     let (mut sim, [ram, soldier, builder, ship]) = setup();
     for (guard, charge) in [(ram, builder), (builder, ram), (soldier, soldier)] {
-        assert!(sim.execute(A, Command::Escort { guard, charge }).is_err());
+        assert!(
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::Escort { guard, charge })
+            )
+            .is_err()
+        );
     }
     link(&mut sim, ship, builder);
     link(&mut sim, ram, ship);
@@ -65,7 +76,11 @@ fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually()
         let step = view.spatial_queries().route(id, to).unwrap()[0];
         assert_eq!(step.remaining, MovementPoints::from_whole(4 - i as u32));
         assert_eq!(step.embarked, id != ship);
-        sim.execute(A, Command::MoveUnit { unit: id, to }).unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit: id, to }),
+        )
+        .unwrap();
         assert_eq!(sim.runtime().units_at(to).collect::<Vec<_>>(), members);
         assert_group(&sim, &members);
     }
@@ -74,8 +89,11 @@ fn four_classes_move_in_join_order_on_one_shared_budget_and_split_individually()
         (builder, &members[2..]),
         (ram, &members[3..]),
     ] {
-        sim.execute(A, Command::BreakEscort { unit: removed })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::BreakEscort { unit: removed }),
+        )
+        .unwrap();
         assert_group(&sim, &[removed]);
         assert_group(&sim, rest);
     }
@@ -118,10 +136,10 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::PromoteUnit {
+        Command::Unit(UnitOrder::PromoteUnit {
             unit: soldier,
             promotion: ids.battlecry,
-        },
+        }),
     )
     .unwrap();
     assert_group(&sim, &[ship, soldier, ram, builder]);
@@ -136,7 +154,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         p.strategic_stock[ids.iron.index()] = 20;
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.execute(A, Command::UpgradeUnit { unit: soldier })
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
         .unwrap();
     assert_group(&sim, &[ship, ram, builder]);
     assert!(sim.state().units().get(soldier).is_none());
@@ -163,10 +181,10 @@ fn cavalry_protects_its_entire_group_from_zone_of_control() {
     }
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: worker,
             to: plot(6),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(
@@ -221,10 +239,10 @@ fn ordinary_shore_leaves_ship_behind_and_changes_the_captain_of_a_saved_order() 
     }
     sim.execute(
         A,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit: ship,
             destination: plot(6),
-        },
+        }),
     )
     .unwrap();
     assert_group(&sim, &[ship]);
@@ -273,10 +291,10 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
             assert!(
                 game.execute(
                     A,
-                    Command::MoveUnit {
+                    Command::Movement(MovementOrder::MoveUnit {
                         unit: id,
                         to: plot(4)
-                    }
+                    })
                 )
                 .is_err()
             );
@@ -328,10 +346,10 @@ fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
     }
     game.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: admiral,
             to: plot(4),
-        },
+        }),
     )
     .unwrap();
     for id in [ship, admiral] {
@@ -380,10 +398,10 @@ fn movement_places_the_guard_first_and_rebuilds_a_captive_without_grants() {
         }
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: charge,
                 to: plot(8),
-            },
+            }),
         )
         .unwrap();
         assert_group(&sim, &[charge, guard]);
@@ -505,11 +523,11 @@ fn remaining_attacks_preserve_independent_pools_until_the_last_shot() {
     for last in [false, true] {
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: guard,
                 plot: plot(9),
                 mode: AttackMode::Ranged,
-            },
+            }),
         )
         .unwrap();
         assert_group(&sim, &[charge, guard]);
@@ -550,10 +568,10 @@ fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() 
         });
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: guard,
                 to: plot(8),
-            },
+            }),
         )
         .unwrap();
         let s = sim.state();

@@ -1,5 +1,6 @@
 use super::*;
 use c6_sim::movement::{NavView, prepare_step, reachable_plots, route};
+use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
 fn embarkation_charges_excess_on_exit_including_after_restore() {
@@ -24,8 +25,11 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
     let mut rt = SimRuntime::rebuild(sim.state());
     let reach = reachable_plots(r, sim.state(), &mut rt, unit);
     assert!(reach.contains(&(plot(5), MovementPoints::ZERO)));
-    sim.execute(A, Command::MoveUnit { unit, to: plot(4) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(4) }),
+    )
+    .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.movement.q8(), 769);
     assert_eq!(u.exit_cost.q8(), 513);
@@ -38,8 +42,11 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
             .q8(),
         769
     );
-    sim.execute(A, Command::MoveUnit { unit, to: plot(5) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) }),
+    )
+    .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert!(u.movement.is_zero() && u.exit_cost.is_zero());
     assert_eq!(
@@ -59,25 +66,29 @@ fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
         spawn(w, A, ids.settler, 6);
         (guard, charge)
     });
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort { guard, charge }),
+    )
+    .unwrap();
     let before = sim.snapshot();
     assert!(
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: guard,
                 to: plot(6)
-            }
+            })
         )
         .is_err()
     );
     assert_eq!(sim.state(), &before);
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: charge,
             to: plot(4),
-        },
+        }),
     )
     .unwrap();
     for id in [guard, charge] {
@@ -92,8 +103,11 @@ fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
     let mut restored = sim.snapshot();
     restored.world_mut(&mut DeltaLog::new()).remove_unit(guard);
     assert!(restored.units().get(charge).unwrap().escort.is_none());
-    sim.execute(A, Command::BreakEscort { unit: guard })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::BreakEscort { unit: guard }),
+    )
+    .unwrap();
     assert!(sim.state().units().get(charge).unwrap().escort.is_none());
 }
 
@@ -125,14 +139,14 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
             spawn(w, A, ids.warrior, 2),
         )
     });
-    let order = Command::CrossTunnel { unit, to: plot(7) };
+    let order = Command::Movement(MovementOrder::CrossTunnel { unit, to: plot(7) });
     assert!(sim.execute(A, order.clone()).is_err());
     sim.execute(
         A,
-        Command::BuildTunnel {
+        Command::Unit(UnitOrder::BuildTunnel {
             engineer,
             mountain: plot(3),
-        },
+        }),
     )
     .unwrap();
     assert!(
@@ -390,8 +404,11 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
         w.set_river(plot(4), c6_core::Direction::East);
         spawn(w, A, ids.horseman, 4)
     });
-    sim.execute(A, Command::MoveUnit { unit, to: plot(5) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) }),
+    )
+    .unwrap();
     assert_eq!(
         sim.state().units().get(unit).unwrap().movement,
         MovementPoints::ONE

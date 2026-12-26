@@ -4,6 +4,7 @@ use c6_rules::{
     great_people::individuals,
     works::{Artwork::*, Object},
 };
+use c6_sim::MovementOrder;
 use c6_sim::progression::works::{self, Order};
 use c6_state::{
     great_people::Past,
@@ -127,18 +128,18 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     );
     s.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: artist,
             to: plot(4),
-        },
+        }),
     )
     .unwrap();
     s.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: artist,
             to: plot(3),
-        },
+        }),
     )
     .unwrap();
     let invalid = Slot {

@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::RouteTier;
+use c6_sim::{DiplomacyOrder, MovementOrder, UnitOrder};
 use c6_state::{ProductionItem, ProductionOrder};
 
 pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) {
@@ -32,10 +33,10 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
 pub(super) fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
     sim.execute(
         A,
-        Command::EstablishTradeRoute {
+        Command::Unit(UnitOrder::EstablishTradeRoute {
             trader,
             destination,
-        },
+        }),
     )
     .unwrap();
 }
@@ -49,10 +50,10 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
     assert!(
         sim.execute(
             A,
-            Command::MoveTo {
+            Command::Movement(MovementOrder::MoveTo {
                 unit: trader,
                 destination: plot(4)
-            }
+            })
         )
         .is_err()
     );
@@ -91,7 +92,11 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
 fn war_recalls_the_trader_without_establishing_posts() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 8));
     send(&mut sim, trader, dest);
-    sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
     assert_eq!(sim.state().units().get(trader).unwrap().plot, plot(2));
     assert!(sim.state().trade_routes().is_empty());
     for city in [start, dest] {
@@ -311,7 +316,11 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     });
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, start).gold, 400);
-    sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
     assert!(
         sim.state()
             .cities()
@@ -425,7 +434,11 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
             i == 4
         );
         if i == 0 {
-            sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+            sim.execute(
+                A,
+                Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+            )
+            .unwrap();
         }
     }
 }

@@ -1,0 +1,346 @@
+use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::{combat, economy, lifecycle, modifiers, movement, progression};
+use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, PromotionKind, UnitId};
+use c6_state::Unit;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnitOrder {
+    MergeUnits {
+        primary: UnitId,
+        reinforcement: UnitId,
+    },
+    RepairRoute {
+        unit: UnitId,
+    },
+    BuilderAction {
+        builder: UnitId,
+        action: crate::BuilderAction,
+    },
+    BuildTunnel {
+        engineer: UnitId,
+        mountain: PlotId,
+    },
+    FoundCity {
+        settler: UnitId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        improvement: ImprovementKind,
+    },
+    PromoteUnit {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    UpgradeUnit {
+        unit: UnitId,
+    },
+    EstablishTradeRoute {
+        trader: UnitId,
+        destination: CityId,
+    },
+    ActivateGreatPerson {
+        unit: UnitId,
+    },
+}
+
+pub(in crate::engine) enum Plan {
+    ActivateGreatPerson(crate::progression::great_people::actions::Activation),
+    Merge(combat::formations::Merge),
+    RepairRoute(UnitId, PlotId),
+    BuilderAction(economy::actions::BuilderPlan),
+    FoundCity {
+        settler: UnitId,
+        plot: PlotId,
+        name: String,
+    },
+    ImproveTile {
+        builder: UnitId,
+        plot: PlotId,
+        improvement: ImprovementKind,
+    },
+    Promote {
+        unit: UnitId,
+        promotion: PromotionKind,
+    },
+    Upgrade(economy::actions::UpgradePlan),
+    EstablishTradeRoute(c6_state::TradeRoute),
+}
+
+impl Simulator {
+    pub(in crate::engine) fn prepare_unit(
+        &self,
+        actor: PlayerId,
+        command: &UnitOrder,
+    ) -> Result<Plan, CommandError> {
+        match command {
+            UnitOrder::MergeUnits {
+                primary,
+                reinforcement,
+            } => combat::formations::prepare(
+                &self.rules,
+                &self.state,
+                actor,
+                *primary,
+                *reinforcement,
+            )
+            .map(Plan::Merge)
+            .map_err(|e| CommandError::Rule(e.into())),
+            UnitOrder::ActivateGreatPerson { unit } => progression::great_people::actions::prepare(
+                self.stock_ids,
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                *unit,
+            )
+            .map(Plan::ActivateGreatPerson)
+            .ok_or_else(|| CommandError::Rule("cannot activate Great Person".into())),
+            UnitOrder::RepairRoute { unit } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .filter(|u| {
+                        u.owner == actor
+                            && u.charges > 0
+                            && !self.rules.unit(u.kind).great_person
+                            && !u.movement.is_zero()
+                            && self.state.board().is_route_pillaged(u.plot)
+                    })
+                    .ok_or_else(|| CommandError::Rule("cannot repair route".into()))?;
+                Ok(Plan::RepairRoute(*unit, u.plot))
+            }
+            UnitOrder::BuilderAction { builder, action } => {
+                economy::actions::prepare_builder_action(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *builder,
+                    *action,
+                )
+                .map(Plan::BuilderAction)
+                .map_err(|m| CommandError::Rule(m.into()))
+            }
+            UnitOrder::BuildTunnel { engineer, mountain } => {
+                if !movement::infrastructure::can_build_tunnel(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *engineer,
+                    *mountain,
+                ) {
+                    return Err(CommandError::Rule("invalid tunnel site or engineer".into()));
+                }
+                Ok(Plan::ImproveTile {
+                    builder: *engineer,
+                    plot: *mountain,
+                    improvement: self.stock_ids.mountain_tunnel,
+                })
+            }
+            UnitOrder::FoundCity { settler, name } => {
+                let plot = lifecycle::can_found_city(&self.rules, &self.state, actor, *settler)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::FoundCity {
+                    settler: *settler,
+                    plot,
+                    name: name.clone(),
+                })
+            }
+            UnitOrder::ImproveTile {
+                builder,
+                improvement,
+            } => {
+                let plot = economy::can_build_improvement(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *builder,
+                    *improvement,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::ImproveTile {
+                    builder: *builder,
+                    plot,
+                    improvement: *improvement,
+                })
+            }
+            UnitOrder::PromoteUnit { unit, promotion } => {
+                let u = self
+                    .state
+                    .units()
+                    .get(*unit)
+                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
+                if u.owner != actor || !progression::can_promote(&self.rules, u, *promotion) {
+                    return Err(CommandError::Rule("promotion unavailable".into()));
+                }
+                Ok(Plan::Promote {
+                    unit: *unit,
+                    promotion: *promotion,
+                })
+            }
+            UnitOrder::UpgradeUnit { unit } => {
+                let up = economy::actions::prepare_upgrade(&self.rules, &self.state, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Upgrade(up))
+            }
+            UnitOrder::EstablishTradeRoute {
+                trader,
+                destination,
+            } => {
+                let route = economy::trade::prepare_route(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *trader,
+                    *destination,
+                )
+                .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::EstablishTradeRoute(route))
+            }
+        }
+    }
+
+    pub(in crate::engine) fn apply_unit(
+        &mut self,
+        actor: PlayerId,
+        plan: Plan,
+        events: &mut Vec<GameEvent>,
+    ) {
+        match plan {
+            Plan::Merge(merge) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                combat::formations::apply(&mut world, merge);
+                progression::boosts::formations(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    Some(merge.formation),
+                );
+                events.push(GameEvent::UnitsMerged {
+                    primary: merge.primary,
+                    reinforcement: merge.reinforcement,
+                    formation: merge.formation,
+                });
+            }
+            Plan::ActivateGreatPerson(plan) => plan.apply(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                &self.runtime,
+                actor,
+                events,
+            ),
+            Plan::RepairRoute(unit, plot) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.set_route_pillaged(plot, false);
+                world.edit_unit(unit, |u| {
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
+            }
+            Plan::BuilderAction(plan) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let city = plan.city;
+                if let Some(item) = economy::actions::apply_builder_action(
+                    &self.rules,
+                    &mut world,
+                    &self.runtime,
+                    actor,
+                    plan,
+                ) {
+                    events.push(GameEvent::ProductionCompleted { city, item });
+                }
+            }
+            Plan::FoundCity {
+                settler,
+                plot,
+                name,
+            } => {
+                let city_id = {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    lifecycle::apply_found_city(
+                        &self.rules,
+                        self.stock_ids,
+                        &mut world,
+                        actor,
+                        settler,
+                        plot,
+                        name,
+                    )
+                };
+                events.push(GameEvent::CityFounded {
+                    city: city_id,
+                    owner: actor,
+                    plot,
+                });
+            }
+            Plan::ImproveTile {
+                builder,
+                plot,
+                improvement,
+            } => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                economy::apply_build_improvement(
+                    &self.rules,
+                    &mut world,
+                    builder,
+                    plot,
+                    improvement,
+                );
+                progression::constructed_improvement(&self.rules, &mut world, plot);
+            }
+            Plan::Promote { unit, promotion } => {
+                let charges = |state: &c6_state::GameState| {
+                    modifiers::unit_bonus(
+                        &self.rules,
+                        state,
+                        state.units().get(unit).unwrap(),
+                        c6_rules::Channel::SpreadCharges,
+                    )
+                };
+                let old = charges(&self.state);
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.edit_unit(unit, |u| {
+                    u.promotion_choices = None;
+                    u.promotions.insert(promotion.index());
+                    u.level = u.level.saturating_add(1);
+                    u.hp = (u.hp + 50).min(Unit::MAX_HP);
+                    u.movement = MovementPoints::ZERO;
+                    u.acted_this_turn = true;
+                });
+                if matches!(
+                    self.rules.promotion(promotion).unit_class,
+                    c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle
+                ) {
+                    progression::choices::selected(&mut world, actor, promotion);
+                }
+                let extra = charges(world.state()) - old;
+                if extra > 0 {
+                    world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));
+                }
+            }
+            Plan::Upgrade(up) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let replacement =
+                    economy::actions::apply_upgrade(&self.rules, &mut world, actor, up);
+                events.push(GameEvent::UnitUpgraded {
+                    previous: up.unit,
+                    replacement,
+                });
+            }
+            Plan::EstablishTradeRoute(route) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let actor = route.owner;
+                economy::trade::apply_establish_route(&self.rules, &mut world, route);
+                progression::boosts::on_route_started(
+                    &self.rules,
+                    self.stock_ids,
+                    &mut world,
+                    actor,
+                );
+            }
+        }
+    }
+}

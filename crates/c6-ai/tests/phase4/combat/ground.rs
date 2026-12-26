@@ -2,6 +2,7 @@ use super::*;
 use c6_core::DistrictId;
 use c6_rules::{GovernorKind, GovernorPromotion};
 use c6_sim::combat::{CombatTarget, compute_damage};
+use c6_sim::{CityOrder, CombatOrder, MovementOrder};
 use c6_state::{District, ProductionItem, ProductionOrder};
 
 pub(super) fn fort(w: &mut WorldMut<'_>, city: CityId) -> DistrictId {
@@ -48,11 +49,11 @@ fn melee_breaks_a_fort_after_ranged_depletion_and_captures_its_occupants() {
         assert!(!v.legal_step_moves(soldier).contains(&plot(6)));
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: unit,
                 mode,
                 plot: plot(6),
-            },
+            }),
         )
         .unwrap();
         let s = sim.state();
@@ -113,11 +114,11 @@ fn undefended_fort_blocks_steps_but_accepts_naval_ranged_attacks() {
             rng.below(12);
             sim.execute(
                 A,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker: boat,
                     mode: AttackMode::Ranged,
                     plot: plot(6),
-                },
+                }),
             )
             .unwrap();
             assert_eq!(sim.state().rng().gameplay, rng);
@@ -379,19 +380,19 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
     });
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: catapult,
             mode: AttackMode::Bombard,
             plot: plot(13),
-        },
+        }),
     )
     .unwrap();
     sim.execute(
         A,
-        Command::DistrictStrike {
+        Command::Combat(CombatOrder::DistrictStrike {
             district: site,
             target: enemy,
-        },
+        }),
     )
     .unwrap();
     let records = &sim.state().archaeology().moments;
@@ -459,18 +460,21 @@ fn siege_can_move_and_fire_if_the_firing_tile_grants_extra_movement_or_crew_is_e
             can_fire,
             "from {origin}, logistics={logistics}, expert={expert}"
         );
-        sim.execute(A, Command::MoveUnit { unit, to: firing })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: firing }),
+        )
+        .unwrap();
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.can_attack(unit, AttackMode::Bombard, plot(6)), can_fire);
         assert_eq!(
             sim.execute(
                 A,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker: unit,
                     mode: AttackMode::Bombard,
                     plot: plot(6)
-                }
+                })
             )
             .is_ok(),
             can_fire
@@ -497,10 +501,10 @@ fn original_capitals_decide_domination_even_while_the_rival_survives() {
         branch
             .execute(
                 A,
-                Command::ResolveCapture {
+                Command::City(CityOrder::ResolveCapture {
                     city: capital,
                     disposition: Choice::Keep,
-                },
+                }),
             )
             .unwrap();
         let s = branch.state();

@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_sim::ReligionOrder;
 use c6_sim::progression::religion;
 
 #[test]
@@ -114,11 +115,11 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
         });
     sim.execute(
         A,
-        Command::FoundReligion {
+        Command::Religion(ReligionOrder::FoundReligion {
             prophet,
             founder_belief: ids.belief_tithe,
             follower_belief: ids.belief_work_ethic,
-        },
+        }),
     )
     .unwrap();
     let faith = sim.state().players().get(A).unwrap().religion.unwrap();

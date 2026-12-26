@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Dedication, Era::*, GovernorKind, GovernorPromotion};
+use c6_sim::ProgressionOrder;
 use c6_sim::progression::{
     self,
     ages::{self, Moment, Recruitment},
@@ -88,10 +89,16 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
             let first = choices.next().unwrap().kind;
             let second = choices.next().unwrap().kind;
             for government in [first, ids.chiefdom, second] {
-                sim.execute(id, Command::SetGovernment { government })
-                    .unwrap();
-                sim.execute(id, Command::SetPolicies { policies: vec![] })
-                    .unwrap();
+                sim.execute(
+                    id,
+                    Command::Progression(ProgressionOrder::SetGovernment { government }),
+                )
+                .unwrap();
+                sim.execute(
+                    id,
+                    Command::Progression(ProgressionOrder::SetPolicies { policies: vec![] }),
+                )
+                .unwrap();
                 assert_eq!(
                     score(sim.state(), id),
                     u32::from(tier) * if id == A { 3 } else { 2 }
@@ -117,14 +124,20 @@ fn appointment_and_promotion_moments_are_personal_and_only_the_first_full_tree_s
     });
     for governor in GovernorKind::ALL {
         assert_eq!(score(sim.state(), A), 0);
-        sim.execute(A, Command::AssignGovernor { governor, city })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Progression(ProgressionOrder::AssignGovernor { governor, city }),
+        )
+        .unwrap();
     }
     assert_eq!(score(sim.state(), A), 1);
     for g in [GovernorKind::Victor, GovernorKind::Magnus] {
         for &promotion in GovernorPromotion::ALL.iter().filter(|p| p.governor() == g) {
-            sim.execute(A, Command::PromoteGovernor { promotion })
-                .unwrap();
+            sim.execute(
+                A,
+                Command::Progression(ProgressionOrder::PromoteGovernor { promotion }),
+            )
+            .unwrap();
         }
         assert_eq!(score(sim.state(), A), 2);
     }

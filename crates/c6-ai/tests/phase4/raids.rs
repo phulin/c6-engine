@@ -1,3 +1,4 @@
+use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
 #[path = "raids/rampage.rs"]
 mod rampage;
 use super::*;
@@ -51,10 +52,10 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
         });
         sim.execute(
             C,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: scout,
                 to: plot(6),
-            },
+            }),
         )
         .unwrap();
         let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -64,10 +65,10 @@ fn spotting_an_improvement_starts_a_shared_cooldown_without_revealing_the_center
         assert_eq!(sim.state().raid_allowed_turn(A), sim.state().turn() + delay);
         sim.execute(
             C,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: other,
                 to: plot(13),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(sim.state().tribes()[1].report.is_some(), delay == 0);
@@ -100,10 +101,10 @@ fn sight_needs_a_visibility_transition_and_an_owned_site() {
         assert!(sim.state().tribes()[0].report.is_none());
         sim.execute(
             C,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: scout,
                 to: plot(6),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(
@@ -132,10 +133,10 @@ fn reporting_scout_keeps_first_city_while_spotting_another_player() {
     });
     sim.execute(
         C,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: scout,
             to: plot(8),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().tribes()[0].report.unwrap().city, city);
@@ -176,7 +177,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
         });
         (t, units)
     });
-    let request = |recruits| Command::MusterRaid { tribe: t, recruits };
+    let request = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe: t, recruits });
     assert!(sim.validate(C, &request(vec![])).is_err());
     let mut state = sim.snapshot();
     state
@@ -289,19 +290,22 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     let cmd = choose(&sim, &mut driver);
     assert_eq!(
         cmd,
-        Command::MusterRaid {
+        Command::Raid(RaidOrder::MusterRaid {
             tribe: id,
             recruits: members.to_vec()
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().tribes()[0].raid_score, 0);
     let arrival = choose(&sim, &mut driver);
-    assert_eq!(arrival, Command::AdvanceExpedition { tribe: id });
+    assert_eq!(
+        arrival,
+        Command::Raid(RaidOrder::AdvanceExpedition { tribe: id })
+    );
     sim.execute(C, arrival).unwrap();
     for (i, unit) in members[..2].iter().enumerate() {
         let cmd = choose(&sim, &mut driver);
-        assert_eq!(cmd, Command::Pillage { unit: *unit });
+        assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit: *unit }));
         sim.execute(C, cmd).unwrap();
         assert_eq!(sim.state().tribes()[0].raid_score, 5 * (i as i32 + 1));
         driver = NpcDriver::from_state(
@@ -317,7 +321,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
             ..
         }
     )));
-    let return_order = Command::ReturnRaid { tribe: id };
+    let return_order = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -349,10 +353,10 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     let cmd = choose(&sim, &mut driver);
     assert_eq!(
         cmd,
-        Command::MusterRaid {
+        Command::Raid(RaidOrder::MusterRaid {
             tribe: id,
             recruits: members.to_vec()
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
     let t = &sim.state().tribes()[0];
@@ -384,10 +388,10 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
     });
     sim.execute(
         C,
-        Command::MusterRaid {
+        Command::Raid(RaidOrder::MusterRaid {
             tribe: id,
             recruits: vec![u],
-        },
+        }),
     )
     .unwrap();
     let mut s = sim.snapshot();
@@ -421,14 +425,14 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
         });
         (id, u)
     });
-    let arrival = Command::AdvanceExpedition { tribe: id };
-    let recall = Command::ReturnRaid { tribe: id };
+    let arrival = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
+    let recall = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
     sim.execute(
         C,
-        Command::MusterRaid {
+        Command::Raid(RaidOrder::MusterRaid {
             tribe: id,
             recruits: vec![u],
-        },
+        }),
     )
     .unwrap();
     let before = sim.snapshot();
@@ -522,13 +526,13 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
         });
         (id, units)
     });
-    let advance = Command::AdvanceExpedition { tribe: id };
+    let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
     sim.execute(
         C,
-        Command::MusterRaid {
+        Command::Raid(RaidOrder::MusterRaid {
             tribe: id,
             recruits: units.to_vec(),
-        },
+        }),
     )
     .unwrap();
     assert!(sim.validate(C, &advance).is_err());
@@ -560,7 +564,10 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
     w.set_turn(22);
     sim = resume(s);
     assert!(sim.validate(C, &advance).is_err());
-    assert!(sim.validate(C, &Command::ReturnRaid { tribe: id }).is_err());
+    assert!(
+        sim.validate(C, &Command::Raid(RaidOrder::ReturnRaid { tribe: id }))
+            .is_err()
+    );
 }
 
 #[test]
@@ -583,7 +590,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let first = ai.choose_command(&view, &mut rng);
     assert!(
-        matches!(first,Command::MoveUnit{unit,..} if unit==scout),
+        matches!(first,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout),
         "{first:?}"
     );
     let json = serde_json::to_value(ai.state()).unwrap();
@@ -607,7 +614,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     let second = ai.choose_command(&view, &mut rng);
     assert_eq!(second, restored.choose_command(&view, &mut copy));
     assert!(
-        matches!(second,Command::MoveUnit{unit,to} if unit==scout && serde_json::to_value(to).unwrap()==plots[4])
+        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,to}) if unit==scout && serde_json::to_value(to).unwrap()==plots[4])
     );
 }
 
@@ -647,19 +654,19 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         (tribe, scout)
     });
     let mut ai = NpcDriver::new();
-    let muster = Command::MusterRaid {
+    let muster = Command::Raid(RaidOrder::MusterRaid {
         tribe,
         recruits: Vec::new(),
-    };
+    });
     assert_eq!(choose(&sim, &mut ai), muster);
     let mut state = ai.state().clone();
     state.operations.clear();
     let mut ai = NpcDriver::from_state(state);
     assert_eq!(choose(&sim, &mut ai), muster);
-    let staffed = Command::MusterRaid {
+    let staffed = Command::Raid(RaidOrder::MusterRaid {
         tribe,
         recruits: vec![scout],
-    };
+    });
     assert!(sim.validate(C, &staffed).is_err());
     let mut snapshot = sim.snapshot();
     snapshot

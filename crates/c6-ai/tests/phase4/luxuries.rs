@@ -3,6 +3,7 @@ use super::*;
 use c6_core::ResourceKind;
 use c6_sim::diplomacy::deals::Order::{Accept, Offer};
 use c6_sim::economy::luxuries::Supply;
+use c6_sim::{CombatOrder, DiplomacyOrder};
 use c6_state::diplomacy::{Payment, Terms};
 const D: PlayerId = PlayerId::new(3);
 
@@ -153,7 +154,8 @@ fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expirat
     assert_eq!(lux(&sim, A), 1);
     sim.execute(A, offer(B, &[(ids.diamonds, 1)], &[])).unwrap();
     let mut sim = reload(&accept(&sim, B), C, 2);
-    sim.execute(C, Command::Pillage { unit: raider }).unwrap();
+    sim.execute(C, Command::Combat(CombatOrder::Pillage { unit: raider }))
+        .unwrap();
     assert_eq!(
         supply(&sim, A, ids.diamonds),
         Supply {
@@ -165,7 +167,11 @@ fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expirat
     assert_eq!(supply(&sim, A, ids.diamonds).available(), 0);
     assert_eq!((lux(&sim, A), lux(&sim, B)), (0, 1));
     let mut war = reload(&sim, A, 3);
-    war.execute(A, Command::DeclareWar { target: B }).unwrap();
+    war.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
     for end in [war, boundary(&sim, 31)] {
         assert_eq!(supply(&end, A, ids.diamonds), Supply::default());
         assert_eq!((lux(&end, A), lux(&end, B)), (0, 0));
@@ -186,18 +192,27 @@ fn city_state_gifts_follow_the_patron_and_cannot_be_sold_or_stacked() {
         w.player_mut(B).unwrap().free_luxuries = vec![(ids.diamonds, 1)];
     });
     assert_eq!(supply(&sim, A, ids.diamonds).imported, 0);
-    sim.execute(A, Command::SendEnvoy { city_state: D })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
+    )
+    .unwrap();
     assert_eq!(supply(&sim, A, ids.diamonds).imported, 2);
     assert_eq!((lux(&sim, A), lux(&sim, D)), (1, 1));
     assert!(sim.execute(A, offer(C, &[(ids.diamonds, 1)], &[])).is_err());
     let mut sim = reload(&sim, B, 2);
-    sim.execute(B, Command::SendEnvoy { city_state: D })
-        .unwrap();
+    sim.execute(
+        B,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
+    )
+    .unwrap();
     assert_eq!(lux(&sim, A), 0);
     assert_eq!(supply(&sim, B, ids.diamonds).imported, 0);
-    sim.execute(B, Command::SendEnvoy { city_state: D })
-        .unwrap();
+    sim.execute(
+        B,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
+    )
+    .unwrap();
     assert_eq!(supply(&sim, B, ids.diamonds).imported, 2);
     assert_eq!(supply(&sim, B, ids.diamonds).available(), 1);
     assert_eq!(lux(&sim, B), 1);

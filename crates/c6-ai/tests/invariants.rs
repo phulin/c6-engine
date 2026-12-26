@@ -3,6 +3,10 @@
 
 use c6_ai::{HeuristicPolicy, MatchRunner, MatchSnapshot, Policy};
 use c6_core::PlayerId;
+use c6_sim::{
+    CityOrder, CombatOrder, DiplomacyOrder, MovementOrder, ProgressionOrder, ReligionOrder,
+    UnitOrder,
+};
 use c6_sim::{Command, MapProfile, MatchConfig, Simulator};
 use c6_view::PlayerView;
 
@@ -116,7 +120,13 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
     assert_eq!(sim.state(), &before);
 
     // Invalid declare war before meeting must be rejected with zero mutation.
-    assert!(sim.execute(p0, Command::DeclareWar { target: p1 }).is_err());
+    assert!(
+        sim.execute(
+            p0,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: p1 })
+        )
+        .is_err()
+    );
     assert_eq!(sim.state(), &before);
 
     // Fog of war: Player 0 must not see foreign units on non-visible plots.
@@ -230,9 +240,9 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
     sim.execute(
         p0,
-        Command::FoundPantheon {
+        Command::Religion(ReligionOrder::FoundPantheon {
             belief: ids.belief_fertility_rites,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(p0).unwrap().faith, 500);
@@ -244,10 +254,10 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     // 2. Governor assignment consumes title and boosts loyalty.
     sim.execute(
         p0,
-        Command::AssignGovernor {
+        Command::Progression(ProgressionOrder::AssignGovernor {
             governor: GovernorKind::Magnus,
             city: cap0,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().players().get(p0).unwrap().governor_titles, 0);
@@ -258,7 +268,10 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 
     // 3. Upgrade Warrior (cost 40) -> Swordsman (cost 90): gold = 10 + 2*50 = 110g (11000 hundredths), 20 iron.
     let report = sim
-        .execute(p0, Command::UpgradeUnit { unit: u_warrior })
+        .execute(
+            p0,
+            Command::Unit(UnitOrder::UpgradeUnit { unit: u_warrior }),
+        )
         .unwrap();
     assert!(sim.state().units().get(u_warrior).is_none());
     let replacement = report
@@ -288,8 +301,11 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 
     // 4. Pillage enemy Mine awards gold and marks improvement pillaged.
     let gold_before = sim.state().players().get(p0).unwrap().gold;
-    sim.execute(p0, Command::Pillage { unit: u_pillager })
-        .unwrap();
+    sim.execute(
+        p0,
+        Command::Combat(CombatOrder::Pillage { unit: u_pillager }),
+    )
+    .unwrap();
     assert!(sim.state().players().get(p0).unwrap().gold > gold_before);
     let mine_plot = sim.state().units().get(u_pillager).unwrap().plot;
     assert!(sim.state().board().is_improvement_pillaged(mine_plot));
@@ -425,10 +441,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     // 1. Establish international trade route Madrid -> Paris. The Trader takes its first step immediately.
     sim.execute(
         p0,
-        Command::EstablishTradeRoute {
+        Command::Unit(UnitOrder::EstablishTradeRoute {
             trader,
             destination: city1,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().trade_routes().len(), 1);
@@ -437,11 +453,11 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     // 2. Found Religion with Great Prophet at Holy Site -> Madrid becomes Holy City!
     sim.execute(
         p0,
-        Command::FoundReligion {
+        Command::Religion(ReligionOrder::FoundReligion {
             prophet,
             founder_belief: ids.belief_tithe,
             follower_belief: ids.belief_choral_music,
-        },
+        }),
     )
     .unwrap();
     let rel_id = sim.state().players().get(p0).unwrap().religion.unwrap();
@@ -453,10 +469,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     // 3. Purchase Missionary with Faith (150 Faith = 15000), walk to Paris, Spread Religion -> Religious Victory!
     sim.execute(
         p0,
-        Command::PurchaseFaith {
+        Command::City(CityOrder::PurchaseFaith {
             city: c0,
             unit: ids.missionary,
-        },
+        }),
     )
     .unwrap();
     let miss_id = sim
@@ -473,14 +489,17 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     let adjacent_to_paris = sim.state().board().geometry().plot_at(5, 3).unwrap();
     sim.execute(
         p0,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit: miss_id,
             destination: adjacent_to_paris,
-        },
+        }),
     )
     .unwrap();
-    sim.execute(p0, Command::SpreadReligion { unit: miss_id })
-        .unwrap();
+    sim.execute(
+        p0,
+        Command::Religion(ReligionOrder::SpreadReligion { unit: miss_id }),
+    )
+    .unwrap();
     assert_eq!(
         sim.state().victory().map(|v| v.kind),
         Some(VictoryKind::Religion)

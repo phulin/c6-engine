@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::Alliance;
+use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy;
 use c6_state::{
     TradeRoute,
@@ -36,7 +37,7 @@ pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 fn wars(sim: &mut Simulator, target: PlayerId) -> Vec<(PlayerId, PlayerId)> {
-    sim.execute(A, Command::DeclareWar { target })
+    sim.execute(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
         .unwrap()
         .events
         .into_iter()
@@ -96,12 +97,31 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
         );
     }
     let mut early = reload(&sim, A, 10);
-    assert!(early.execute(A, Command::MakePeace { target: C }).is_err());
+    assert!(
+        early
+            .execute(
+                A,
+                Command::Diplomacy(DiplomacyOrder::MakePeace { target: C })
+            )
+            .is_err()
+    );
     let mut ready = reload(&sim, A, 11);
-    ready.execute(A, Command::MakePeace { target: B }).unwrap();
+    ready
+        .execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
+        )
+        .unwrap();
     assert!(ready.state().is_at_war(A, C));
     assert!(!ready.state().is_at_war(A, B));
-    assert!(ready.execute(A, Command::DeclareWar { target: B }).is_err());
+    assert!(
+        ready
+            .execute(
+                A,
+                Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B })
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -199,9 +219,18 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
     assert_eq!(d.get(A, D).envoys_sent, 2);
     assert_eq!(d.get(A, D).grievances, 0);
     let mut sim = reload(&sim, A, 11);
-    assert!(sim.execute(A, Command::MakePeace { target: D }).is_err());
+    assert!(
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: D })
+        )
+        .is_err()
+    );
     let events = sim
-        .execute(A, Command::MakePeace { target: B })
+        .execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
+        )
         .unwrap()
         .events;
     assert_eq!(
@@ -236,8 +265,11 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(sim.state().is_at_war(A, D));
     let mut sim = reload(&sim, C, 2);
     for minor in [D, F] {
-        sim.execute(C, Command::SendEnvoy { city_state: minor })
-            .unwrap();
+        sim.execute(
+            C,
+            Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: minor }),
+        )
+        .unwrap();
         assert_eq!(sim.state().suzerain(minor), None);
     }
     let d = sim.state().diplomacy();
@@ -245,8 +277,11 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
     assert!(!d.at_war(A, D));
     assert!(d.at_war(A, F));
     assert!(diplomacy::can_declare_war(sim.state(), A, D).is_ok());
-    sim.execute(C, Command::SendEnvoy { city_state: D })
-        .unwrap();
+    sim.execute(
+        C,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: D }),
+    )
+    .unwrap();
     assert_eq!(sim.state().suzerain(D), Some(C));
     assert_eq!(
         sim.state().diplomacy().war_cause(D, E),

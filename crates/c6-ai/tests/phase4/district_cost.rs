@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::DistrictKind;
+use c6_sim::CityOrder;
 use c6_sim::progression;
 use c6_state::ProductionItem::{self, District, RepairBuilding, RepairDistrict};
 
@@ -93,10 +94,10 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city: third,
             item: holy,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(cost(sim.state(), holy), 4000);
@@ -124,10 +125,10 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     let campus = site(ids.campus, 8);
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city: two,
             item: campus,
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();
@@ -157,7 +158,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
         city
     });
     let item = site(ids.campus, 3);
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -170,25 +171,28 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
-        Command::SetProduction {
+        Command::City(CityOrder::SetProduction {
             city,
             item: ProductionItem::Unit(ids.scout),
-        },
+        }),
     )
     .unwrap();
-    sim.execute(A, Command::QueueProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
         .unwrap();
     assert_eq!(
         sim.state().cities().get(city).unwrap().queue[1].progress,
         1267
     );
-    sim.execute(A, Command::CancelProduction { city, index: 1 })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 1 }),
+    )
+    .unwrap();
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     research(&mut s.world_mut(&mut log), ids.mining);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let active = sim
         .state()

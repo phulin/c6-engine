@@ -1,8 +1,12 @@
 use super::*;
+use c6_sim::{CombatOrder, MovementOrder};
 
 fn clear(sim: &mut Simulator, unit: UnitId) -> Simulator {
-    sim.execute(A, Command::MoveUnit { unit, to: plot(10) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) }),
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     let t = &state.tribes()[0];
     assert!(!t.alive);
@@ -27,11 +31,11 @@ fn a_scout_attacks_the_disperser_even_at_lethal_odds() {
     let cmd = choose(&sim, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: scout,
             mode: AttackMode::Melee,
             plot: plot(10)
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().units().get(scout).is_none());
@@ -57,10 +61,10 @@ fn a_former_guard_advances_and_resumes_fire_across_a_save() {
     let cmd = choose(&sim, &mut ai);
     assert_eq!(
         cmd,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: archer,
             to: plot(12)
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
     let mut restored = NpcDriver::from_state(
@@ -70,11 +74,11 @@ fn a_former_guard_advances_and_resumes_fire_across_a_save() {
     assert_eq!(shot, choose(&sim, &mut ai));
     assert_eq!(
         shot,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: archer,
             mode: AttackMode::Ranged,
             plot: plot(10)
-        }
+        })
     );
     sim.execute(C, shot).unwrap();
 }
@@ -92,10 +96,10 @@ fn an_undefended_civilian_is_captured_by_movement() {
     let cmd = choose(&sim, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: scout,
             to: plot(10)
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().units().get(unit).is_none());
@@ -140,11 +144,11 @@ fn equal_distance_uses_plot_order_even_when_a_later_target_is_an_easier_kill() {
     let cmd = choose(&sim, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: scout,
             mode: AttackMode::Melee,
             plot: plot(10)
-        }
+        })
     );
     sim.execute(C, cmd).unwrap();
 }
@@ -164,10 +168,10 @@ fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
         let movement = choose(&sim, &mut ai);
         assert_eq!(
             movement,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: scout,
                 to: plot(11)
-            }
+            })
         );
         sim.execute(C, movement).unwrap();
         let cmd = choose(&sim, &mut ai);
@@ -181,11 +185,11 @@ fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
         }
         assert_eq!(
             cmd,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker: scout,
                 mode: AttackMode::Melee,
                 plot: plot(10)
-            }
+            })
         );
         sim.execute(C, cmd).unwrap();
     }
@@ -221,10 +225,10 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
         let first = choose(&sim, &mut ai);
         assert_eq!(
             first,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: scout,
                 to: plot(12)
-            }
+            })
         );
         sim.execute(C, first).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().owner, A);
@@ -235,9 +239,9 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
         assert_eq!(
             second,
             if kind == ids.trader {
-                Command::PlunderTradeRoute { unit: scout }
+                Command::Combat(CombatOrder::PlunderTradeRoute { unit: scout })
             } else {
-                Command::CondemnHeretic { unit: scout }
+                Command::Combat(CombatOrder::CondemnHeretic { unit: scout })
             }
         );
         sim.execute(C, second).unwrap();

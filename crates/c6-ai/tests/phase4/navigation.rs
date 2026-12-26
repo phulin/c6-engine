@@ -2,6 +2,7 @@ use super::*;
 use MovementPoints as Mp;
 use c6_core::{Direction, EntityId, RouteTier};
 use c6_rules::Feature;
+use c6_sim::MovementOrder;
 use c6_sim::movement::{self, NavView, route, tactical_reach};
 
 fn corridor(w: &mut WorldMut<'_>) {
@@ -270,10 +271,10 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
     });
     sim.execute(
         A,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit,
             destination: plot(7),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(5));
@@ -338,10 +339,10 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     assert!(route(r, &state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
     sim.execute(
         A,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit,
             destination: plot(7),
-        },
+        }),
     )
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
@@ -443,10 +444,10 @@ fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
         });
         sim.execute(
             A,
-            Command::MoveTo {
+            Command::Movement(MovementOrder::MoveTo {
                 unit,
                 destination: plot(15),
-            },
+            }),
         )
         .unwrap();
         let u = sim.state().units().get(unit).unwrap();
@@ -480,10 +481,10 @@ fn move_to_stops_at_new_enemy_and_clears_the_route() {
         // stationary ally before this order does not.
         sim.execute(
             A,
-            Command::MoveTo {
+            Command::Movement(MovementOrder::MoveTo {
                 unit,
                 destination: plot(10),
-            },
+            }),
         )
         .unwrap();
         let u = sim.state().units().get(unit).unwrap();
@@ -517,11 +518,17 @@ fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
         });
         spawn(w, A, ids.scout, 3)
     });
-    sim.execute(A, Command::MoveUnit { unit, to: plot(4) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(4) }),
+    )
+    .unwrap();
     assert!(!sim.state().diplomacy().has_met(A, B));
-    sim.execute(A, Command::MoveUnit { unit, to: plot(5) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) }),
+    )
+    .unwrap();
     assert!(
         !PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -588,10 +595,10 @@ fn escort_transit_is_atomic_when_only_the_lead_can_pay_the_second_edge() {
         });
         sim.execute(
             A,
-            Command::MoveTo {
+            Command::Movement(MovementOrder::MoveTo {
                 unit: guard,
                 destination: plot(5),
-            },
+            }),
         )
         .unwrap();
         for id in [guard, charge] {
@@ -617,10 +624,10 @@ fn already_visible_enemy_does_not_interrupt_a_new_order() {
     });
     sim.execute(
         A,
-        Command::MoveTo {
+        Command::Movement(MovementOrder::MoveTo {
             unit,
             destination: plot(7),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(7));
@@ -647,10 +654,12 @@ fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
             }
             (spawn(w, A, ids.warrior, 3), via)
         });
-        let order = |p| Command::MoveVia {
-            unit,
-            via: vec![p],
-            destination: plot(4),
+        let order = |p| {
+            Command::Movement(MovementOrder::MoveVia {
+                unit,
+                via: vec![p],
+                destination: plot(4),
+            })
         };
         assert!(sim.validate(A, &order(PlotId::NONE)).is_err());
         assert!(sim.validate(B, &order(via)).is_err());

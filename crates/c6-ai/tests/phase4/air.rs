@@ -3,6 +3,7 @@ use c6_sim::combat::{
     self,
     air::{Order, available_base},
 };
+use c6_sim::{CombatOrder, MovementOrder};
 use c6_state::{ProductionItem, air::Base};
 
 fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
@@ -34,10 +35,10 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     assert!(
         sim.execute(
             A,
-            Command::MoveTo {
+            Command::Movement(MovementOrder::MoveTo {
                 unit: plane,
                 destination: plot(5)
-            }
+            })
         )
         .is_err()
     );
@@ -53,10 +54,10 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     assert!(sim.state().units().get(plane).unwrap().movement.is_zero());
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: carrier,
             to: plot(6),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().units().get(plane).unwrap().plot, plot(6));
@@ -91,11 +92,11 @@ fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
     assert!(preview.defender_damage > 0);
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: plane,
             mode,
             plot: plot(6),
-        },
+        }),
     )
     .unwrap();
     assert!(sim.state().units().get(plane).is_none());
@@ -160,11 +161,11 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
         if i == 0 {
             sim.execute(
                 B,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker,
                     mode,
                     plot: plot(7),
-                },
+                }),
             )
             .unwrap();
         }

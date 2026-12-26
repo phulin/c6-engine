@@ -1,6 +1,7 @@
 use super::actions::{activate, setup};
 use super::*;
 use c6_rules::{Channel, DistrictRole as Role, MilitaryFormation as Rank, TargetKind, WorkKind};
+use c6_sim::{CityOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_sim::{
     combat,
     diplomacy::loyalty,
@@ -91,8 +92,11 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
     });
     assert_eq!(sim.state().units().get(g).unwrap().charges, 1);
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit: g })
-            .is_err()
+        sim.validate(
+            A,
+            &Command::Unit(UnitOrder::ActivateGreatPerson { unit: g })
+        )
+        .is_err()
     );
     let troops = sim.state().players().get(A).unwrap().units[..5].to_vec();
     let before: Vec<_> = troops
@@ -151,8 +155,11 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
             );
         });
         assert!(
-            sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
-                .is_err()
+            sim.validate(
+                A,
+                &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+            )
+            .is_err()
         );
         let mut s = sim.snapshot();
         let id = spawn(&mut s.world_mut(&mut DeltaLog::new()), A, k, 3);
@@ -162,7 +169,10 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
             .edit_unit(id, |u| u.xp = u.xp_for_next_level());
         assert!(
             Simulator::from_snapshot(locked)
-                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .validate(
+                    A,
+                    &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+                )
                 .is_err()
         );
         sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -199,7 +209,10 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
             .edit_unit(id, |u| u.formation = Rank::Corps);
         assert!(
             Simulator::from_snapshot(s)
-                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .validate(
+                    A,
+                    &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+                )
                 .is_err()
         );
         activate(&mut sim, gp);
@@ -232,7 +245,10 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         spawn(&mut s.world_mut(&mut DeltaLog::new()), B, k, 3);
         assert!(
             Simulator::from_snapshot(s)
-                .validate(A, &Command::ActivateGreatPerson { unit: gp })
+                .validate(
+                    A,
+                    &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+                )
                 .is_err()
         );
         activate(&mut sim, gp);
@@ -261,8 +277,11 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let (r, ids) = stock_rules();
     let (sim, _, gp) = recruit("boudica", |_, _| {});
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
-            .is_err()
+        sim.validate(
+            A,
+            &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+        )
+        .is_err()
     );
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -361,8 +380,11 @@ fn joan_requires_a_relic_venue_and_nzinga_awards_an_envoy() {
     let ids = stock_rules().1;
     let (sim, _, gp) = recruit("joan_of_arc", |w, c| w.remove_city_building(c, ids.palace));
     assert!(
-        sim.validate(A, &Command::ActivateGreatPerson { unit: gp })
-            .is_err()
+        sim.validate(
+            A,
+            &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+        )
+        .is_err()
     );
     let (mut sim, c, gp) = recruit("joan_of_arc", |_, _| {});
     activate(&mut sim, gp);
@@ -408,7 +430,10 @@ fn magellan_requires_water_and_copies_the_visible_luxury() {
     land.world_mut(&mut DeltaLog::new()).move_unit(gp, plot(2));
     assert!(
         Simulator::from_snapshot(land)
-            .validate(A, &Command::ActivateGreatPerson { unit: gp })
+            .validate(
+                A,
+                &Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp })
+            )
             .is_err()
     );
     let before = sim.state().players().get(A).unwrap().gold;
@@ -594,7 +619,11 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     });
     let troops = sim.state().players().get(A).unwrap().units[..2].to_vec();
     let (guard, charge) = (troops[0], troops[1]);
-    sim.execute(A, Command::Escort { guard, charge }).unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort { guard, charge }),
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     for id in [guard, charge] {
         state
@@ -626,14 +655,14 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     for actor in [A, B] {
         let city = sim.state().players().get(actor).unwrap().capital;
         for command in [
-            Command::ChooseTech { tech: ids.mining },
-            Command::ChooseCivic {
+            Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+            Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: ids.c_code_of_laws,
-            },
-            Command::SetProduction {
+            }),
+            Command::City(CityOrder::SetProduction {
                 city,
                 item: ProductionItem::Unit(ids.warrior),
-            },
+            }),
             Command::EndTurn,
         ] {
             sim.execute(actor, command).unwrap();
@@ -641,10 +670,10 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     }
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: charge,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(

@@ -1,286 +1,35 @@
-//! Public command and event types with the internal validated execution plan.
-
+//! Public actions, reports and internal plans.
+use super::{
+    CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
+    RaidOrder, ReligionOrder, UnitOrder,
+};
+use crate::CaptureDisposition;
 use crate::combat::CombatError;
 use crate::movement::MoveError;
-use crate::{CaptureDisposition, combat, economy, movement};
-use c6_core::{
-    BeliefId, CityId, CivicKind, GovernmentKind, ImprovementKind, PlayerId, PlotId, PolicyKind,
-    PromotionKind, TechKind, UnitId, UnitKind,
-};
-use c6_rules::{AttackMode, GovernorKind};
-use c6_state::{CitizenFocus, ProductionItem, ProductionOrder};
+use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
+use c6_state::ProductionItem;
 use serde::{Deserialize, Serialize};
 
-/// Unified command surface — no arbitrary split between `Command` and `SystemCommand`.
+/// Player and NPC actions share the same validation and execution path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
-    DeliverScoutReport {
-        scout: UnitId,
-    },
-    AdvanceExpedition {
-        tribe: c6_core::TribeId,
-    },
-    ReturnRaid {
-        tribe: c6_core::TribeId,
-    },
-    MusterRaid {
-        tribe: c6_core::TribeId,
-        recruits: Vec<UnitId>,
-    },
-    CreatePark {
-        naturalist: UnitId,
-        north: PlotId,
-    },
-    MergeUnits {
-        primary: UnitId,
-        reinforcement: UnitId,
-    },
+    Movement(MovementOrder),
+    Combat(CombatOrder),
+    Unit(UnitOrder),
+    City(CityOrder),
+    Progression(ProgressionOrder),
+    Religion(ReligionOrder),
+    Culture(CultureOrder),
+    Diplomacy(DiplomacyOrder),
+    Raid(RaidOrder),
     GreatPerson(crate::progression::great_people::Order),
-    ChooseDedication {
-        dedication: c6_rules::Dedication,
-    },
-    QueueProduction {
-        city: CityId,
-        item: ProductionItem,
-    },
-    MoveProduction {
-        city: CityId,
-        from: usize,
-        to: usize,
-    },
-    CancelProduction {
-        city: CityId,
-        index: usize,
-    },
-    Escort {
-        guard: UnitId,
-        charge: UnitId,
-    },
-    BreakEscort {
-        unit: UnitId,
-    },
-    SwapUnits {
-        first: UnitId,
-        second: UnitId,
-    },
-    RepairRoute {
-        unit: UnitId,
-    },
-    BuilderAction {
-        builder: UnitId,
-        action: crate::BuilderAction,
-    },
-    ResolveCapture {
-        city: CityId,
-        disposition: CaptureDisposition,
-    },
-    BuildTunnel {
-        engineer: UnitId,
-        mountain: PlotId,
-    },
-    CrossTunnel {
-        unit: UnitId,
-        to: PlotId,
-    },
-    MoveUnit {
-        unit: UnitId,
-        to: PlotId,
-    },
-    MoveTo {
-        unit: UnitId,
-        destination: PlotId,
-    },
-    /// A MoveTo with an optional precomputed leg. Every edge is validated
-    /// against live state before crossing a friendly stack or tunnel.
-    MoveVia {
-        unit: UnitId,
-        via: Vec<PlotId>,
-        destination: PlotId,
-    },
-    Attack {
-        attacker: UnitId,
-        mode: AttackMode,
-        plot: PlotId,
-    },
-    DistrictStrike {
-        district: c6_core::DistrictId,
-        target: UnitId,
-    },
-    CityStrike {
-        city: CityId,
-        target: UnitId,
-    },
-    FoundCity {
-        settler: UnitId,
-        name: String,
-    },
-    ImproveTile {
-        builder: UnitId,
-        improvement: ImprovementKind,
-    },
-    FortifyUnit {
-        unit: UnitId,
-    },
-    SkipUnit {
-        unit: UnitId,
-    },
-    NameBand {
-        unit: UnitId,
-        name: String,
-    },
-    PerformConcert {
-        unit: UnitId,
-    },
-    PromoteUnit {
-        unit: UnitId,
-        promotion: PromotionKind,
-    },
-    UpgradeUnit {
-        unit: UnitId,
-    },
-    CondemnHeretic {
-        unit: UnitId,
-    },
-    PlunderTradeRoute {
-        unit: UnitId,
-    },
-    Pillage {
-        unit: UnitId,
-    },
-    EstablishTradeRoute {
-        trader: UnitId,
-        destination: CityId,
-    },
-    LaunchInquisition {
-        apostle: UnitId,
-    },
-    RemoveHeresy {
-        inquisitor: UnitId,
-    },
-    EvangelizeBelief {
-        apostle: UnitId,
-        belief: BeliefId,
-    },
-    FoundPantheon {
-        belief: BeliefId,
-    },
-    FoundReligion {
-        prophet: UnitId,
-        /// The second founding choice can be Founder, Worship or Enhancer.
-        /// Preserve the original command field name for recorded games.
-        founder_belief: BeliefId,
-        follower_belief: BeliefId,
-    },
-    PurchaseBuildingFaith {
-        city: CityId,
-        building: c6_core::BuildingKind,
-    },
-    PurchaseFaith {
-        city: CityId,
-        unit: UnitKind,
-    },
-    SpreadReligion {
-        unit: UnitId,
-    },
-    PromoteGovernor {
-        promotion: c6_rules::GovernorPromotion,
-    },
-    AssignGovernor {
-        governor: GovernorKind,
-        city: CityId,
-    },
-    SetProduction {
-        city: CityId,
-        item: ProductionItem,
-    },
-    PurchasePlot {
-        city: CityId,
-        plot: PlotId,
-    },
-    PurchaseGold {
-        city: CityId,
-        item: ProductionItem,
-    },
-    SetCitizenFocus {
-        city: CityId,
-        focus: CitizenFocus,
-    },
-    ChooseTech {
-        tech: TechKind,
-    },
-    ChooseCivic {
-        civic: CivicKind,
-    },
-    SetGovernment {
-        government: GovernmentKind,
-    },
-    SetPolicies {
-        policies: Vec<PolicyKind>,
-    },
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Order),
     Espionage(crate::espionage::Order),
     GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
-    DeclareWar {
-        target: PlayerId,
-    },
-    MakePeace {
-        target: PlayerId,
-    },
-    Levy {
-        city_state: PlayerId,
-    },
-    SendEnvoy {
-        city_state: PlayerId,
-    },
     EndTurn,
-    ActivateGreatPerson {
-        unit: UnitId,
-    },
-    /// Transfer an eligible unit between cities or to a naval district.
-    TransferToCity {
-        unit: UnitId,
-        to: PlotId,
-    },
-    CoastalRaid {
-        unit: UnitId,
-        plot: PlotId,
-    },
-    Denounce {
-        target: PlayerId,
-    },
-    DeclareWarWithCause {
-        target: PlayerId,
-        cause: c6_state::diplomacy::WarCause,
-    },
-    RequestConversionPromise {
-        target: PlayerId,
-    },
-    AnswerConversionPromise {
-        requester: PlayerId,
-        accept: bool,
-    },
-    ExtractArtifact {
-        unit: UnitId,
-    },
-    ChooseArtifactPlayer {
-        player: PlayerId,
-    },
-    RequestPromise {
-        target: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
-    },
-    AnswerPromise {
-        requester: PlayerId,
-        kind: c6_state::diplomacy::PromiseKind,
-        accept: bool,
-    },
-    Jump {
-        unit: UnitId,
-        to: PlotId,
-    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -535,126 +284,21 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
-    ActivateGreatPerson(crate::progression::great_people::actions::Activation),
-    DeliverScoutReport(c6_core::TribeId),
-    AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
-    ReturnRaid(c6_core::TribeId),
-    MusterRaid(c6_core::TribeId, [u8; 4], Vec<UnitId>),
-    CreatePark(UnitId, c6_state::works::Park),
+    Movement(super::domains::movement::Plan),
+    Combat(super::domains::combat::Plan),
+    Unit(super::domains::unit::Plan),
+    City(super::domains::city::Plan),
+    Progression(super::domains::progression::Plan),
+    Religion(super::domains::religion::Plan),
+    Culture(super::domains::culture::Plan),
+    Diplomacy(super::domains::diplomacy::Plan),
+    Raid(super::domains::raid::Plan),
     Launch(crate::combat::weapons::Strike),
     Air(crate::combat::air::Plan),
-    Jump(crate::movement::StepPlan),
-    Merge(combat::formations::Merge),
     GreatPerson(crate::progression::great_people::Order),
-    ChooseDedication(c6_rules::Dedication),
-    EditQueue {
-        city: CityId,
-        from: usize,
-        to: Option<usize>,
-    },
-    Escort(UnitId, Option<UnitId>),
-    Swap([movement::StepPlan; 2]),
-    RepairRoute(UnitId, PlotId),
-    BuilderAction(economy::actions::BuilderPlan),
-    ResolveCapture(CityId, CaptureDisposition),
-    Move(movement::StepPlan),
-    Transfer(movement::transfer::Transfer),
-    MoveTo {
-        unit: UnitId,
-        destination: PlotId,
-        steps: Vec<c6_state::game::Waypoint>,
-    },
-    Attack(combat::AttackPlan),
-    Strike(combat::strikes::StrikePlan),
-    FoundCity {
-        settler: UnitId,
-        plot: PlotId,
-        name: String,
-    },
-    ImproveTile {
-        builder: UnitId,
-        plot: PlotId,
-        improvement: ImprovementKind,
-    },
-    Fortify(UnitId),
-    Skip(UnitId),
-    NameBand(UnitId, String),
-    PerformConcert(crate::progression::concerts::Concert),
-    Promote {
-        unit: UnitId,
-        promotion: PromotionKind,
-    },
-    Upgrade(economy::actions::UpgradePlan),
-    Occupation(UnitId, combat::occupation::Action),
-    Pillage(economy::actions::PillagePlan),
-    CoastalRaid(economy::coastal_raid::Plan),
-    ExtractArtifact(UnitId, c6_state::archaeology::Record),
-    ChooseArtifactPlayer(PlayerId),
-    EstablishTradeRoute(c6_state::TradeRoute),
-    LaunchInquisition(UnitId, u8),
-    Evangelize(UnitId, BeliefId, c6_core::ReligionId),
-    FoundPantheon(BeliefId),
-    FoundReligion {
-        prophet: UnitId,
-        holy_city: CityId,
-        founder_belief: BeliefId,
-        follower_belief: BeliefId,
-    },
-    PurchaseBuildingFaith {
-        city: CityId,
-        building: c6_core::BuildingKind,
-        cost: i64,
-    },
-    PurchaseFaith {
-        city: CityId,
-        unit: UnitKind,
-        cost: i64,
-    },
-    SpreadReligion {
-        unit: UnitId,
-        city: CityId,
-        religion: c6_core::ReligionId,
-    },
-    PromoteGovernor {
-        promotion: c6_rules::GovernorPromotion,
-    },
-    AssignGovernor {
-        governor: GovernorKind,
-        city: CityId,
-    },
-    SetProduction {
-        city: CityId,
-        order: ProductionOrder,
-        append: bool,
-    },
-    PurchasePlot {
-        city: CityId,
-        plot: PlotId,
-        cost: i64,
-    },
-    PurchaseGold {
-        city: CityId,
-        item: ProductionItem,
-        cost: i64,
-    },
-    SetCitizenFocus {
-        city: CityId,
-        focus: CitizenFocus,
-    },
-    ChooseTech(TechKind),
-    ChooseCivic(CivicKind),
-    SetGovernment(GovernmentKind),
-    SetPolicies(Vec<PolicyKind>),
     Espionage(crate::espionage::Order),
     GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
-    DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
-    Denounce(PlayerId),
-    RequestPromise(PlayerId, c6_state::diplomacy::PromiseKind),
-    AnswerPromise(PlayerId, c6_state::diplomacy::PromiseKind, bool),
-    MakePeace(PlayerId),
-    Levy(PlayerId, i64),
-    SendEnvoy(PlayerId),
     EndTurn,
 }

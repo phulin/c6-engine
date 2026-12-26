@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
 
 #[test]
 fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purchase() {
@@ -21,17 +22,20 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
         }
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert!(
-            sim.execute(A, Command::SetProduction { city: other, item })
-                .is_err()
+            sim.execute(
+                A,
+                Command::City(CityOrder::SetProduction { city: other, item })
+            )
+            .is_err()
         );
         assert!(economy::actions::prepare_upgrade(r, sim.state(), A, warrior).is_err());
         if !established {
             assert!(
-                sim.execute(A, Command::SetProduction { city, item })
+                sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
                     .is_err()
             );
             assert!(
-                sim.execute(A, Command::PurchaseGold { city, item })
+                sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
                     .is_err()
             );
             continue;
@@ -41,10 +45,13 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
         let mut training = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
         credit(&mut training, city, 1);
         assert_eq!(balance(&training, ids.iron), (0, 0));
-        sim.execute(A, Command::CancelProduction { city, index: 0 })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::CancelProduction { city, index: 0 }),
+        )
+        .unwrap();
         assert_eq!(balance(&sim, ids.iron), (4, 4));
-        sim.execute(A, Command::PurchaseGold { city, item })
+        sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
             .unwrap();
         assert_eq!(balance(&sim, ids.iron), (0, 0));
     }
@@ -106,7 +113,11 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 (unit, own, line)
             },
         );
-        sim.execute(A, Command::Levy { city_state: C }).unwrap();
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
+        )
+        .unwrap();
         // Levy exhausts movement on the acquisition turn.
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();
@@ -128,7 +139,8 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
             local.resource,
             Some((ids.iron, if iron == 5 { 20 } else { 10 }))
         );
-        sim.execute(A, Command::UpgradeUnit { unit }).unwrap();
+        sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+            .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().gold, before - gold);
         assert_eq!(balance(&sim, ids.iron), (20 - iron, 20 - iron));
         assert!(!sim.state().diplomacy().is_levied(unit));

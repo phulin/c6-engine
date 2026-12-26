@@ -4,6 +4,7 @@ use c6_sim::{
     CaptureDisposition as Choice, Command, CommandError, GameEvent, Obligation, SimRuntime,
     Simulator, economy, lifecycle,
 };
+use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
 use c6_view::PlayerView;
 
@@ -91,11 +92,11 @@ fn scenario<T>(
 fn attack(sim: &mut Simulator, unit: UnitId, x: u32) {
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: unit,
             plot: plot(x),
             mode: AttackMode::Melee,
-        },
+        }),
     )
     .unwrap();
 }
@@ -131,17 +132,20 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
     );
     for disposition in [Choice::Raze, Choice::Liberate] {
         assert!(
-            sim.execute(A, Command::ResolveCapture { city, disposition })
-                .is_err()
+            sim.execute(
+                A,
+                Command::City(CityOrder::ResolveCapture { city, disposition })
+            )
+            .is_err()
         );
     }
     assert_eq!(sim.state(), &saved);
     sim.execute(
         A,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city,
             disposition: Choice::Keep,
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().victory().unwrap().winner, A);
@@ -167,10 +171,10 @@ fn raze_and_liberation_branch_from_one_capture() {
     let mut branch = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     sim.execute(
         A,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city,
             disposition: Choice::Liberate,
-        },
+        }),
     )
     .unwrap();
     let restored = sim.state().players().get(C).unwrap();
@@ -182,10 +186,10 @@ fn raze_and_liberation_branch_from_one_capture() {
     branch
         .execute(
             A,
-            Command::ResolveCapture {
+            Command::City(CityOrder::ResolveCapture {
                 city,
                 disposition: Choice::Raze,
-            },
+            }),
         )
         .unwrap();
     assert!(branch.state().cities().get(city).is_none());
@@ -288,8 +292,11 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
             .unwrap()
             .can_swap_units(first, second)
     );
-    sim.execute(A, Command::SwapUnits { first, second })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::SwapUnits { first, second }),
+    )
+    .unwrap();
     let units = sim.state().units();
     assert_eq!(units.get(first).unwrap().movement, MovementPoints::ZERO);
     assert_eq!(units.get(second).unwrap().movement, MovementPoints::ONE);
@@ -298,10 +305,10 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     assert!(
         sim.execute(
             A,
-            Command::SwapUnits {
+            Command::Movement(MovementOrder::SwapUnits {
                 first: second,
                 second: first
-            }
+            })
         )
         .is_err()
     );
@@ -329,9 +336,9 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         )
     });
     let item = ProductionItem::Unit(ids.scout);
-    sim.execute(A, Command::SetProduction { city, item })
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
-    let command = |builder, action| Command::BuilderAction { builder, action };
+    let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
     assert!(sim.execute(A, command(chopper, HarvestResource)).is_err());
     assert_eq!(&saved, sim.state());
@@ -414,8 +421,11 @@ fn lazy_actions_respect_ownership_and_visibility() {
         [plot(4)]
     );
     for to in view.iter_legal_step_moves(warrior) {
-        sim.validate(A, &Command::MoveUnit { unit: warrior, to })
-            .unwrap();
+        sim.validate(
+            A,
+            &Command::Movement(MovementOrder::MoveUnit { unit: warrior, to }),
+        )
+        .unwrap();
     }
 }
 
@@ -554,6 +564,8 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     );
 }
 
+#[path = "phase4/command_replay.rs"]
+mod command_replay;
 #[path = "phase4/world_eras.rs"]
 mod world_eras;
 
@@ -593,7 +605,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         city
     });
     let can = |item| {
-        sim.validate(A, &Command::SetProduction { city, item })
+        sim.validate(A, &Command::City(CityOrder::SetProduction { city, item }))
             .is_ok()
     };
     assert!(!can(Building(ids.barracks)));
@@ -658,7 +670,7 @@ fn overlapping_sight_survives_a_move_then_fades_identically_after_resume() {
         (spawn(w, A, ids.warrior, 9), spawn(w, A, ids.warrior, 10))
     });
     let shared = plot(11);
-    let command = |unit, x| Command::MoveUnit { unit, to: plot(x) };
+    let command = |unit, x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
     sim.execute(A, command(first, 8)).unwrap();
     assert!(
         sim.state()
@@ -710,9 +722,9 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     assert!(!options.contains(&ids.oligarchic_legacy));
     assert!(!options.contains(&card("new_deal")));
     for def in &r.policies {
-        let cmd = Command::SetPolicies {
+        let cmd = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![def.kind],
-        };
+        });
         assert_eq!(
             sim.validate(A, &cmd).is_ok(),
             options.contains(&def.kind),
@@ -764,15 +776,15 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(r, w, &rt, home, ProductionItem::Building(plaza));
     });
-    let policy = Command::SetPolicies {
+    let policy = Command::Progression(ProgressionOrder::SetPolicies {
         policies: vec![ids.oligarchic_legacy],
-    };
+    });
     assert!(sim.validate(A, &policy).is_err());
     sim.execute(
         A,
-        Command::SetGovernment {
+        Command::Progression(ProgressionOrder::SetGovernment {
             government: ids.classical_republic,
-        },
+        }),
     )
     .unwrap();
     sim.execute(A, policy).unwrap();
@@ -785,94 +797,74 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
     );
 }
 
-#[path = "phase4/combat.rs"]
-mod combat;
-#[path = "phase4/faith.rs"]
-mod faith;
-#[path = "phase4/layers.rs"]
-mod layers;
-
-#[path = "phase4/strikes.rs"]
-mod strikes;
-
-#[path = "phase4/alliances.rs"]
-mod alliances;
-#[path = "phase4/borders.rs"]
-mod borders;
-#[path = "phase4/casus.rs"]
-mod casus;
-#[path = "phase4/conquest.rs"]
-mod conquest;
-#[path = "phase4/deals.rs"]
-mod deals;
-#[path = "phase4/luxuries.rs"]
-mod luxuries;
-#[path = "phase4/pacts.rs"]
-mod pacts;
-#[path = "phase4/promises.rs"]
-mod promises;
-
-#[path = "phase4/congress.rs"]
-mod congress;
-
-#[path = "phase4/treasury.rs"]
-mod treasury;
-
-#[path = "phase4/espionage.rs"]
-mod espionage;
-
 #[path = "phase4/air.rs"]
 mod air;
-
-#[path = "phase4/weapons.rs"]
-mod weapons;
-
-#[path = "phase4/movement.rs"]
-mod movement;
-
-#[path = "phase4/culture.rs"]
-mod culture;
-
-#[path = "phase4/map.rs"]
-mod map;
-
-#[path = "phase4/minors.rs"]
-mod minors;
-
-#[path = "phase4/khmer.rs"]
-mod khmer;
-
+#[path = "phase4/alliances.rs"]
+mod alliances;
 #[path = "phase4/australia.rs"]
 mod australia;
+#[path = "phase4/borders.rs"]
+mod borders;
+#[path = "phase4/camps.rs"]
+mod camps;
+#[path = "phase4/casus.rs"]
+mod casus;
+#[path = "phase4/coastal_raids.rs"]
+mod coastal_raids;
+#[path = "phase4/combat.rs"]
+mod combat;
+#[path = "phase4/congress.rs"]
+mod congress;
+#[path = "phase4/conquest.rs"]
+mod conquest;
+#[path = "phase4/culture.rs"]
+mod culture;
+#[path = "phase4/deals.rs"]
+mod deals;
+#[path = "phase4/espionage.rs"]
+mod espionage;
+#[path = "phase4/faith.rs"]
+mod faith;
 #[path = "phase4/indonesia.rs"]
 mod indonesia;
-
+#[path = "phase4/khmer.rs"]
+mod khmer;
+#[path = "phase4/layers.rs"]
+mod layers;
 #[path = "phase4/leaders.rs"]
 mod leaders;
-
-#[path = "phase4/wonders.rs"]
-mod wonders;
-
+#[path = "phase4/luxuries.rs"]
+mod luxuries;
+#[path = "phase4/map.rs"]
+mod map;
+#[path = "phase4/minors.rs"]
+mod minors;
+#[path = "phase4/movement.rs"]
+mod movement;
 #[path = "phase4/navigation.rs"]
 mod navigation;
-
-#[path = "phase4/space.rs"]
-mod space;
-
-#[path = "phase4/sight.rs"]
-mod sight;
-
+#[path = "phase4/pacts.rs"]
+mod pacts;
 #[path = "phase4/pillage.rs"]
 mod pillage;
 #[path = "phase4/policies.rs"]
 mod policies;
-
-#[path = "phase4/camps.rs"]
-mod camps;
-#[path = "phase4/coastal_raids.rs"]
-mod coastal_raids;
+#[path = "phase4/promises.rs"]
+mod promises;
 #[path = "phase4/raids.rs"]
 mod raids;
+#[path = "phase4/sight.rs"]
+mod sight;
+#[path = "phase4/space.rs"]
+mod space;
+#[path = "phase4/strikes.rs"]
+mod strikes;
+#[path = "phase4/treasury.rs"]
+mod treasury;
+#[path = "phase4/weapons.rs"]
+mod weapons;
+#[path = "phase4/wonders.rs"]
+mod wonders;
 
 #[test]
 fn production_enumeration_matches_exhaustive_site_validation_in_territory_order() {
@@ -898,7 +890,7 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
                 kind: ids.campus,
                 plot: plot(4),
             };
-            sim.execute(A, Command::SetProduction { city, item })
+            sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
                 .unwrap();
         }
         let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -940,65 +932,47 @@ fn production_enumeration_matches_exhaustive_site_validation_in_territory_order(
     }
 }
 
-#[path = "phase4/trade.rs"]
-mod trade;
-
-#[path = "phase4/transfers.rs"]
-mod transfers;
-
-#[path = "phase4/dominance.rs"]
-mod dominance;
-
-#[path = "phase4/loyalty.rs"]
-mod loyalty;
-
-#[path = "phase4/district_cost.rs"]
-mod district_cost;
-
-#[path = "phase4/city_transfer.rs"]
-mod city_transfer;
-
-#[path = "phase4/placement.rs"]
-mod placement;
-
-#[path = "phase4/wonder_sites.rs"]
-mod wonder_sites;
-
-#[path = "phase4/production.rs"]
-mod production;
-
-#[path = "phase4/governors.rs"]
-mod governors;
-
-#[path = "phase4/dedications.rs"]
-mod dedications;
-
-#[path = "phase4/history.rs"]
-mod history;
-
 #[path = "phase4/archaeology.rs"]
 mod archaeology;
-#[path = "phase4/great_people.rs"]
-mod great_people;
-
+#[path = "phase4/boosts.rs"]
+mod boosts;
+#[path = "phase4/city_transfer.rs"]
+mod city_transfer;
 #[path = "phase4/collections.rs"]
 mod collections;
-
+#[path = "phase4/dedications.rs"]
+mod dedications;
+#[path = "phase4/district_cost.rs"]
+mod district_cost;
+#[path = "phase4/dominance.rs"]
+mod dominance;
+#[path = "phase4/escorts.rs"]
+mod escorts;
 #[path = "phase4/exchanges.rs"]
 mod exchanges;
 #[path = "phase4/future.rs"]
 mod future;
-
-#[path = "phase4/war_agreements.rs"]
-mod war_agreements;
-
-#[path = "phase4/escorts.rs"]
-mod escorts;
-
-#[path = "phase4/upgrades.rs"]
-mod upgrades;
-
-#[path = "phase4/boosts.rs"]
-mod boosts;
+#[path = "phase4/governors.rs"]
+mod governors;
+#[path = "phase4/great_people.rs"]
+mod great_people;
+#[path = "phase4/history.rs"]
+mod history;
+#[path = "phase4/loyalty.rs"]
+mod loyalty;
+#[path = "phase4/placement.rs"]
+mod placement;
+#[path = "phase4/production.rs"]
+mod production;
 #[path = "phase4/roster.rs"]
 mod roster;
+#[path = "phase4/trade.rs"]
+mod trade;
+#[path = "phase4/transfers.rs"]
+mod transfers;
+#[path = "phase4/upgrades.rs"]
+mod upgrades;
+#[path = "phase4/war_agreements.rs"]
+mod war_agreements;
+#[path = "phase4/wonder_sites.rs"]
+mod wonder_sites;

@@ -1,5 +1,6 @@
 use super::*;
 use c6_sim::diplomacy::levy;
+use c6_sim::{CityOrder, CombatOrder, DiplomacyOrder, MovementOrder, RaidOrder};
 
 #[test]
 fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty() {
@@ -32,8 +33,18 @@ fn levy_preserves_ids_and_returns_survivors_after_thirty_turns_or_lost_suzeraint
         price,
         100 * i64::from(sim.rules().unit(ids.warrior).cost + sim.rules().unit(ids.archer).cost)
     );
-    sim.execute(A, Command::Levy { city_state: C }).unwrap();
-    assert!(sim.execute(A, Command::Levy { city_state: C }).is_err());
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
+    )
+    .unwrap();
+    assert!(
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::Levy { city_state: C })
+        )
+        .is_err()
+    );
     assert_eq!(sim.state().players().get(A).unwrap().gold, 20000 - price);
     assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
     assert_eq!(sim.state().units().get(builder).unwrap().owner, C);
@@ -102,15 +113,15 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
     assert!(sim.state().tribes()[0].report.is_none());
     sim.execute(
         C,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: scout,
             to: plot(5),
-        },
+        }),
     )
     .unwrap();
     assert_eq!(sim.state().tribes()[0].report.unwrap().city, city);
     assert!(
-        sim.validate(C, &Command::DeliverScoutReport { scout })
+        sim.validate(C, &Command::Raid(RaidOrder::DeliverScoutReport { scout }))
             .is_err()
     );
     let mut ai = NpcDriver::new();
@@ -151,15 +162,15 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         );
         let cmd = npc_order(&sim, &mut ai);
         if survive {
-            assert_eq!(cmd, Command::DeliverScoutReport { scout });
+            assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
             sim.execute(C, cmd).unwrap();
             let cmd = npc_order(&sim, &mut ai);
             assert_eq!(
                 cmd,
-                Command::MusterRaid {
+                Command::Raid(RaidOrder::MusterRaid {
                     tribe,
                     recruits: vec![guard, extra, ranged]
-                }
+                })
             );
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().tribes()[0].muster.is_none());
@@ -168,7 +179,8 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
             assert!(sim.state().tribes()[0].report.is_none());
             assert!(!matches!(
                 cmd,
-                Command::DeliverScoutReport { .. } | Command::MusterRaid { .. }
+                Command::Raid(RaidOrder::DeliverScoutReport { .. })
+                    | Command::Raid(RaidOrder::MusterRaid { .. })
             ));
         }
         let raiding = ai.state().operations.iter().any(|op| {
@@ -199,7 +211,7 @@ fn ranged_guard_moves_into_range_then_fires_after_a_checkpoint() {
     });
     let mut ai = c6_ai::NpcDriver::new();
     let cmd = npc_order(&sim, &mut ai);
-    assert!(matches!(cmd,Command::MoveUnit{unit,..} if unit==archer));
+    assert!(matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==archer));
     sim.execute(C, cmd).unwrap();
     let mut restored = c6_ai::NpcDriver::from_state(
         serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
@@ -207,7 +219,7 @@ fn ranged_guard_moves_into_range_then_fires_after_a_checkpoint() {
     let cmd = npc_order(&sim, &mut restored);
     assert_eq!(cmd, npc_order(&sim, &mut ai));
     assert!(
-        matches!(cmd,Command::Attack{attacker,mode:AttackMode::Ranged,..} if attacker==archer),
+        matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,mode:AttackMode::Ranged,..}) if attacker==archer),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -228,7 +240,7 @@ fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
     for expected in [archer, warrior] {
         let cmd = npc_order(&sim, &mut ai);
         assert!(
-            matches!(cmd,Command::Attack{attacker,..} if attacker==expected),
+            matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==expected),
             "{cmd:?}"
         );
         sim.execute(C, cmd).unwrap();
@@ -249,7 +261,10 @@ fn guard_survives_instead_of_taking_a_lethal_exchange() {
         guard
     });
     let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::new());
-    assert_eq!(cmd, Command::FortifyUnit { unit: guard });
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::FortifyUnit { unit: guard })
+    );
 }
 
 #[test]
@@ -273,7 +288,7 @@ fn raid_pillages_only_the_assigned_city() {
         });
         let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::from_state(state));
         assert_eq!(
-            matches!(cmd, Command::Pillage { .. }),
+            matches!(cmd, Command::Combat(CombatOrder::Pillage { .. })),
             target_city == a,
             "{cmd:?}"
         );
@@ -366,8 +381,11 @@ fn clearing_a_camp_uses_the_destination_and_only_friendly_cities_through_medieva
             w.place_camp(plot(x), 1);
             spawn(w, A, ids.warrior, x - 1)
         });
-        sim.execute(A, Command::MoveUnit { unit, to: plot(x) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) }),
+        )
+        .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
     }
 }
@@ -403,11 +421,11 @@ fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
             assert_eq!(attack.forecast.defender_damage, 1);
             sim.execute(
                 A,
-                Command::Attack {
+                Command::Combat(CombatOrder::Attack {
                     attacker: u,
                     plot: plot(8),
                     mode,
-                },
+                }),
             )
             .unwrap();
             let c = sim.state().cities().get(city).unwrap();
@@ -448,11 +466,11 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
             let report = sim
                 .execute(
                     A,
-                    Command::Attack {
+                    Command::Combat(CombatOrder::Attack {
                         attacker: u,
                         plot: plot(8),
                         mode: AttackMode::Melee,
-                    },
+                    }),
                 )
                 .unwrap();
             assert!(sim.state().cities().get(city).is_none());
@@ -493,10 +511,10 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
     attack(&mut sim, u, 8);
     sim.execute(
         A,
-        Command::ResolveCapture {
+        Command::City(CityOrder::ResolveCapture {
             city,
             disposition: Choice::Keep,
-        },
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();
@@ -535,7 +553,7 @@ fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
     let cmd = npc_order(&sim, &mut ai);
     assert_eq!(cmd, npc_order(&sim, &mut fresh));
     assert!(
-        matches!(cmd,Command::Attack{attacker,plot:target,..} if attacker==guard && target==plot(9)),
+        matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,plot:target,..}) if attacker==guard && target==plot(9)),
         "{cmd:?}"
     );
 }

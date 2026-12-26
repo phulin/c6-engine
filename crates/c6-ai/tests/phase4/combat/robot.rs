@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::UnitClass;
+use c6_sim::{CombatOrder, MovementOrder};
 use c6_state::ProductionItem;
 
 fn kind() -> UnitKind {
@@ -122,11 +123,11 @@ fn siege_laser_removes_the_ranged_penalty_and_applies_full_wall_damage() {
         );
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker,
                 mode: AttackMode::Ranged,
                 plot: plot(9),
-            },
+            }),
         )
         .unwrap();
         let actual = 400 - sim.state().cities().get(city).unwrap().outer_hp;
@@ -169,11 +170,11 @@ fn armor_and_anti_air_apply_to_different_defenders_in_forecasts_and_live_combat(
         assert_eq!(preview.defender_strength, if air { 130 } else { 140 });
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker,
                 mode,
                 plot: plot(6),
-            },
+            }),
         )
         .unwrap();
         assert!(sim.state().units().get(robot).unwrap().hp < 100);
@@ -204,17 +205,21 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
         let to = plot(x);
         assert_eq!(view.can_jump(robot, to), yes, "plot {x}");
         assert_eq!(
-            sim.validate(A, &Command::Jump { unit: robot, to }).is_ok(),
+            sim.validate(
+                A,
+                &Command::Movement(MovementOrder::Jump { unit: robot, to })
+            )
+            .is_ok(),
             yes
         );
     }
     assert!(!view.can_jump(charge, plot(10)));
     sim.execute(
         A,
-        Command::Jump {
+        Command::Movement(MovementOrder::Jump {
             unit: robot,
             to: plot(10),
-        },
+        }),
     )
     .unwrap();
     let s = sim.state();
@@ -230,10 +235,10 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
     assert!(
         sim.validate(
             A,
-            &Command::Jump {
+            &Command::Movement(MovementOrder::Jump {
                 unit: robot,
                 to: plot(9)
-            }
+            })
         )
         .is_err()
     );
@@ -289,11 +294,11 @@ fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
         assert_eq!(forecast.attacker_strength, if water { 103 } else { 130 });
         sim.execute(
             A,
-            Command::Attack {
+            Command::Combat(CombatOrder::Attack {
                 attacker,
                 mode,
                 plot: plot(8),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(

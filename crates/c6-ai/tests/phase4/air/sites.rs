@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::DistrictId;
+use c6_sim::CombatOrder;
 use c6_state::District;
 use combat::{CombatForecast, CombatTarget};
 
@@ -23,11 +24,11 @@ fn site(w: &mut WorldMut<'_>, city: CityId, defensible: bool) -> DistrictId {
 }
 
 fn strike(attacker: UnitId, mode: AttackMode) -> Command {
-    Command::Attack {
+    Command::Combat(CombatOrder::Attack {
         attacker,
         mode,
         plot: plot(6),
-    }
+    })
 }
 
 fn preview(

@@ -1,5 +1,6 @@
 use super::*;
 use c6_core::ReligionId;
+use c6_sim::{CombatOrder, MovementOrder};
 
 pub(super) fn religion(w: &mut WorldMut<'_>, owner: PlayerId, holy_city: CityId) -> ReligionId {
     let ids = stock_rules().1;
@@ -33,8 +34,11 @@ fn a_primary_unit_only_captures_the_builder_in_a_mixed_stack() {
             .iter()
             .any(|a| a.plot == plot(10) && a.can_stop)
     );
-    sim.execute(A, Command::MoveUnit { unit, to: plot(10) })
-        .unwrap();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) }),
+    )
+    .unwrap();
     assert!(sim.state().units().get(stack[0]).is_none());
     let replacement = *sim.state().players().get(A).unwrap().units.last().unwrap();
     assert_eq!(sim.state().captured_from(replacement), Some(B));
@@ -63,10 +67,10 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
         assert!(
             sim.validate(
                 A,
-                &Command::SwapUnits {
+                &Command::Movement(MovementOrder::SwapUnits {
                     first: builder,
                     second: other
-                }
+                })
             )
             .is_err()
         );
@@ -81,10 +85,10 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
         assert!(v.spatial_queries().route(builder, plot(10)).is_some());
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: builder,
                 to: plot(10),
-            },
+            }),
         )
         .unwrap();
     }
@@ -127,10 +131,10 @@ fn religious_control_depends_on_faith_even_at_peace_and_ignores_military_units()
         let expected = a.remaining;
         sim.execute(
             A,
-            Command::MoveUnit {
+            Command::Movement(MovementOrder::MoveUnit {
                 unit: mover,
                 to: plot(10),
-            },
+            }),
         )
         .unwrap();
         assert_eq!(sim.state().units().get(mover).unwrap().movement, expected);
@@ -171,15 +175,19 @@ fn condemnation_removes_125_pressure_within_six_hexes_without_spreading_a_winner
                 w.edit_unit(victim, |u| u.religion = Some(faith));
                 (spawn(w, A, ids.warrior, 9), victim, faith, own, near, far)
             });
-        sim.execute(A, Command::MoveUnit { unit, to: plot(10) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) }),
+        )
+        .unwrap();
         assert!(sim.state().units().get(victim).is_some());
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.can_condemn_heretic(unit));
         assert!(!v.can_plunder_trade_route(unit));
         let initial = pressure(sim.state(), near, faith);
         assert_eq!(initial, 400); // One citizen at founding contributed 200.
-        sim.execute(A, Command::CondemnHeretic { unit }).unwrap();
+        sim.execute(A, Command::Combat(CombatOrder::CondemnHeretic { unit }))
+            .unwrap();
         assert!(sim.state().units().get(victim).is_none());
         let u = sim.state().units().get(unit).unwrap();
         assert!(u.movement.is_zero() && u.acted_this_turn);
@@ -209,7 +217,7 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.edit_congress(|c| c.agenda.push(c6_state::congress::Issue::WorldReligion));
         (spawn(w, A, ids.warrior, 9), own, foreign, faith)
     });
-    let cmd = Command::CondemnHeretic { unit };
+    let cmd = Command::Combat(CombatOrder::CondemnHeretic { unit });
     let before = sim.snapshot();
     assert!(sim.execute(A, cmd.clone()).is_err());
     assert_eq!(sim.state(), &before);
@@ -241,7 +249,10 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         .world_mut(&mut log)
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let sim = Simulator::from_snapshot(state);
-    assert!(sim.validate(A, &Command::CondemnHeretic { unit }).is_err());
+    assert!(
+        sim.validate(A, &Command::Combat(CombatOrder::CondemnHeretic { unit }))
+            .is_err()
+    );
 }
 
 #[test]
@@ -270,8 +281,11 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
             });
             (spawn(w, A, ids.warrior, 9), trader)
         });
-        sim.execute(A, Command::MoveUnit { unit, to: plot(10) })
-            .unwrap();
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) }),
+        )
+        .unwrap();
         assert_eq!(sim.state().units().get(trader).unwrap().owner, B);
         assert_eq!(sim.state().trade_routes().len(), 1);
         assert!(
@@ -279,7 +293,8 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
                 .unwrap()
                 .can_plunder_trade_route(unit)
         );
-        sim.execute(A, Command::PlunderTradeRoute { unit }).unwrap();
+        sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }))
+            .unwrap();
         // Origin +3 gold, destination +2 culture. 10 * (3 + 2*2) = 70.
         assert_eq!(sim.state().players().get(A).unwrap().gold, expected * 100);
         assert!(sim.state().trade_routes().is_empty());
@@ -306,7 +321,7 @@ fn plunder_checks_domain_and_four_hex_guard_radius_and_spares_neutral_traders() 
             (spawn(w, A, ids.warrior, 10), spawn(w, C, ids.trader, 10))
         });
         let before = sim.snapshot();
-        let result = sim.execute(A, Command::PlunderTradeRoute { unit });
+        let result = sim.execute(A, Command::Combat(CombatOrder::PlunderTradeRoute { unit }));
         assert_eq!(result.is_err(), protected);
         if protected {
             assert_eq!(sim.state(), &before);
@@ -406,16 +421,19 @@ fn concealed_guard_location_is_not_disclosed_by_target_selection_but_still_prote
     assert!(v.visible_occupation_target(trader).is_some());
     sim.execute(
         A,
-        Command::MoveUnit {
+        Command::Movement(MovementOrder::MoveUnit {
             unit: ship,
             to: plot(10),
-        },
+        }),
     )
     .unwrap();
     let before = sim.snapshot();
     assert!(
-        sim.execute(A, Command::PlunderTradeRoute { unit: ship })
-            .is_err()
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::PlunderTradeRoute { unit: ship })
+        )
+        .is_err()
     );
     assert_eq!(sim.state(), &before);
 }

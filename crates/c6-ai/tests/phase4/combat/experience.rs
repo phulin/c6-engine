@@ -1,6 +1,7 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{Alliance, CityState, GreatPersonClass as Class, Leader};
+use c6_sim::CombatOrder;
 use c6_state::diplomacy::{Deal, Terms};
 
 fn rivals(w: &mut WorldMut<'_>) {
@@ -27,11 +28,11 @@ fn xp(sim: &Simulator, id: UnitId) -> u16 {
 fn shoot(sim: &mut Simulator, id: UnitId, mode: AttackMode) {
     sim.execute(
         A,
-        Command::Attack {
+        Command::Combat(CombatOrder::Attack {
             attacker: id,
             plot: plot(8),
             mode,
-        },
+        }),
     )
     .unwrap();
 }
@@ -150,7 +151,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         w.edit_unit_grants(target, |g| g.experience_percent = 100);
         (city, target)
     });
-    sim.execute(A, Command::CityStrike { city, target })
+    sim.execute(A, Command::Combat(CombatOrder::CityStrike { city, target }))
         .unwrap();
     assert_eq!(xp(&sim, target), 2);
 }

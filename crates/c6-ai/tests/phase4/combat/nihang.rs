@@ -1,6 +1,7 @@
 use super::*;
 use PlayerKind::{CityState as Minor, Major};
 use c6_rules::{CityState, UnitClass};
+use c6_sim::CityOrder;
 use c6_state::ProductionItem;
 
 fn kind() -> UnitKind {
@@ -85,10 +86,10 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
         assert!(
             sim.validate(
                 A,
-                &Command::PurchaseGold {
+                &Command::City(CityOrder::PurchaseGold {
                     city: home,
                     item: ProductionItem::Unit(unit)
-                }
+                })
             )
             .is_err()
         );
@@ -99,7 +100,7 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
                 .faith_unit_cost(home, unit),
             Some(expected)
         );
-        let cmd = Command::PurchaseFaith { city: home, unit };
+        let cmd = Command::City(CityOrder::PurchaseFaith { city: home, unit });
         let mut tied = sim.snapshot();
         tied.world_mut(&mut DeltaLog::new()).add_envoys(B, C, 3);
         let tied = Simulator::from_snapshot(tied);

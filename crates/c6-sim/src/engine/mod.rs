@@ -3,6 +3,8 @@
 mod arrivals;
 mod commands;
 mod dispatch;
+mod domains;
+pub use domains::*;
 mod orders;
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,7 @@
 use super::*;
 use c6_rules::Leader;
 use c6_sim::progression;
+use c6_sim::{CityOrder, ProgressionOrder, UnitOrder};
 use c6_state::ProductionItem::{self, Building, District};
 
 fn t(key: &str) -> c6_core::TechKind {
@@ -98,9 +99,9 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         });
         sim.execute(
             A,
-            Command::SetGovernment {
+            Command::Progression(ProgressionOrder::SetGovernment {
                 government: gov.kind,
-            },
+            }),
         )
         .unwrap();
         let s = sim.state();
@@ -151,10 +152,10 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
     assert!(!inspiration(sim.state(), "guilds"));
     sim.execute(
         A,
-        Command::PurchaseGold {
+        Command::City(CityOrder::PurchaseGold {
             city,
             item: Building(ids.market),
-        },
+        }),
     )
     .unwrap();
     assert!(inspiration(sim.state(), "guilds"));
@@ -262,10 +263,10 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
         for (builder, improvement) in [(plain, ids.farm), (mine, ids.mine), (wheat, ids.farm)] {
             sim.execute(
                 A,
-                Command::ImproveTile {
+                Command::Unit(UnitOrder::ImproveTile {
                     builder,
                     improvement,
-                },
+                }),
             )
             .unwrap();
             assert_eq!(eureka(sim.state(), "irrigation"), builder == wheat);
@@ -343,7 +344,8 @@ fn upgrade_counts_existing_and_replacement_units_once() {
             w.player_mut(A).unwrap().techs.insert(ids.archery.index());
             spawn(w, A, ids.slinger, 4)
         });
-        sim.execute(A, Command::UpgradeUnit { unit }).unwrap();
+        sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+            .unwrap();
         assert_eq!(eureka(sim.state(), "machinery"), existing == 2);
         assert_eq!(
             sim.state()
@@ -409,10 +411,10 @@ fn corps_require_land_but_armadas_count_towards_combined_arms() {
             });
             sim.execute(
                 A,
-                Command::MergeUnits {
+                Command::Unit(UnitOrder::MergeUnits {
                     primary,
                     reinforcement,
-                },
+                }),
             )
             .unwrap();
             assert_eq!(eureka(sim.state(), "combined_arms"), army);
@@ -480,10 +482,10 @@ fn repair_rechecks_type_count_without_granting_improved_tile_counter() {
     });
     sim.execute(
         A,
-        Command::BuilderAction {
+        Command::Unit(UnitOrder::BuilderAction {
             builder,
             action: c6_sim::BuilderAction::RepairImprovement,
-        },
+        }),
     )
     .unwrap();
     assert!(eureka(sim.state(), "apprenticeship"));
@@ -516,10 +518,10 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
     for (i, builder) in builders.into_iter().enumerate() {
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: solar,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(inspiration(sim.state(), "environmentalism"), i == 1);
@@ -592,10 +594,10 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
         assert!(!eureka(sim.state(), "steel"));
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: ids.mine,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(eureka(sim.state(), "steel"), ship_first);

@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{Direction, DistrictKind, NaturalWonderKind, Yields};
 use c6_rules::{Feature, Leader};
+use c6_sim::UnitOrder;
 use c6_state::ProductionItem::{self, Building, District, Wonder};
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
@@ -440,10 +441,10 @@ fn disaster_fertility_and_first_renewable_energy_stack_once() {
     for builder in builders {
         sim.execute(
             A,
-            Command::ImproveTile {
+            Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: solar.kind,
-            },
+            }),
         )
         .unwrap();
         assert_eq!(score(sim.state(), A) - before, 4);

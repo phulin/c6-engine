@@ -1,5 +1,6 @@
 use super::*;
 use c6_rules::{Age, Dedication, Era};
+use c6_sim::ProgressionOrder;
 use c6_sim::progression::ages;
 
 #[test]
@@ -38,7 +39,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
         Dedication::Monumentality,
         Dedication::PenBrushAndVoice,
     ] {
-        let cmd = Command::ChooseDedication { dedication };
+        let cmd = Command::Progression(ProgressionOrder::ChooseDedication { dedication });
         sim.execute(A, cmd.clone()).unwrap();
         assert!(sim.validate(A, &cmd).is_err());
     }
