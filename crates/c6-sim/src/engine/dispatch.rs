@@ -25,6 +25,10 @@ impl Simulator {
         self.deltas.clear();
         let mut events = Vec::new();
 
+        let unit_order = matches!(
+            plan,
+            Plan::Move(_) | Plan::MoveTo { .. } | Plan::Skip(_) | Plan::Fortify(_) | Plan::Swap(_)
+        );
         match plan {
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -442,7 +446,24 @@ impl Simulator {
             }
         }
 
-        self.settle_after_action(&mut events);
+        // A pure displacement or change of orders cannot alter victory or
+        // elimination. Captures, village rewards and cold loads still reconcile.
+        if unit_order
+            && self.reconciled
+            && !self.verify_runtime
+            && self.deltas.entries().iter().all(|d| {
+                matches!(
+                    d,
+                    c6_state::Delta::UnitChanged { .. } | c6_state::Delta::UnitMoved { .. }
+                )
+            })
+        {
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+            self.deltas.clear();
+        } else {
+            self.settle_after_action(&mut events);
+        }
         Ok(CommandReport { events })
     }
 

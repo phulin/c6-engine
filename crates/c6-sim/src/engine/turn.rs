@@ -121,6 +121,29 @@ impl Simulator {
         // 4. Sync spatial index again if defeats removed units.
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
+        self.publish_sight();
+        self.reconciled = self.state.pending_capture().is_none();
+
+        // 6. Victory check.
+        if let Some(v) = lifecycle::evaluate_victory(&self.state) {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            world.set_victory(v);
+            events.push(GameEvent::VictoryAchieved {
+                winner: v.winner,
+                kind: v.kind,
+                turn: v.turn,
+            });
+        }
+
+        if self.verify_runtime {
+            self.runtime
+                .verify_matches_rebuild(&self.state)
+                .expect("SimRuntime spatial index drifted from authoritative GameState");
+        }
+        self.deltas.clear();
+    }
+
+    pub(super) fn publish_sight(&mut self) {
         // 5. Refresh visibility only for players touched by deltas.
         let dirty_vis = self
             .runtime
@@ -142,24 +165,6 @@ impl Simulator {
                 visibility::verify_sight(&self.rules, &self.state, &self.runtime, dirty_vis);
             }
         }
-
-        // 6. Victory check.
-        if let Some(v) = lifecycle::evaluate_victory(&self.state) {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            world.set_victory(v);
-            events.push(GameEvent::VictoryAchieved {
-                winner: v.winner,
-                kind: v.kind,
-                turn: v.turn,
-            });
-        }
-
-        if self.verify_runtime {
-            self.runtime
-                .verify_matches_rebuild(&self.state)
-                .expect("SimRuntime spatial index drifted from authoritative GameState");
-        }
-        self.deltas.clear();
     }
 
     /// End current player's activation (healing, round wrap, advance to next living player).

@@ -23,17 +23,16 @@ fn visit_sight(board: &Board, origin: PlotId, sight: u32, mut visit: impl FnMut(
     if sight == 1 {
         return;
     }
-    // With range two, every neighbor of a transparent adjacent plot is
-    // reachable. Counting each path (including overlaps) symmetrically
-    // avoids a wrapped hex distance computation for each edge.
+    // Only the three outward edges from each transparent neighbor
+    // can add a tile beyond ring one. Count overlapping paths symmetrically.
     if sight == 2 {
-        for p in ring1.into_iter().filter_map(PlotId::into_option) {
-            if !is_los_blocker(board, p, elevated) {
-                for n in geom
-                    .neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                {
+        for (dir, p) in ring1.into_iter().enumerate() {
+            if p.is_none() || is_los_blocker(board, p, elevated) {
+                continue;
+            }
+            let next = geom.neighbors_raw(p);
+            for n in [next[(dir + 5) % 6], next[dir], next[(dir + 1) % 6]] {
+                if n.is_some() {
                     visit(n.index());
                 }
             }
@@ -179,26 +178,37 @@ fn rebuild_paths(
     }
 }
 
-fn detect_contacts(world: &mut WorldMut<'_>, runtime: &SimRuntime, pid: PlayerId) {
+// Check only unmet empires. A stationary observer can also discover a
+// foreign unit that has entered a plot already in sight.
+fn detect_contacts(world: &mut WorldMut<'_>, pid: PlayerId) {
     let state = world.state();
     let mut known = state.diplomacy().met_mask(pid);
     known.insert(pid.index());
     if known.count() as usize == state.players().slot_count() {
         return;
     }
+    let visible = &state.players().get(pid).unwrap().visible;
     let mut contacts = BitMask64::EMPTY;
-    for i in state.players().get(pid).unwrap().visible.iter_ones() {
-        let plot = PlotId::from_index(i);
-        if let Some(owner) = state.board().owner(plot) {
+    for (owner, other) in state.players().iter() {
+        if known.contains(owner.index()) {
+            continue;
+        }
+        if other.units.iter().any(|&id| {
+            state
+                .units()
+                .get(id)
+                .is_some_and(|u| visible.contains(u.plot.index()))
+        }) || other
+            .cities
+            .iter()
+            .filter_map(|&id| state.cities().get(id))
+            .flat_map(|city| &city.territory)
+            .any(|&plot| visible.contains(plot.index()) && state.board().owner(plot) == Some(owner))
+        {
             contacts.insert(owner.index());
         }
-        for id in runtime.units_at(plot) {
-            if let Some(unit) = state.units().get(id) {
-                contacts.insert(unit.owner.index());
-            }
-        }
     }
-    for idx in BitMask64(contacts.0 & !known.0).iter_ones() {
+    for idx in contacts.iter_ones() {
         world.set_met(pid, PlayerId::from_index(idx));
     }
 }
@@ -261,7 +271,7 @@ pub(crate) fn refresh_move(
             }
         });
     });
-    detect_contacts(world, runtime, pid);
+    detect_contacts(world, pid);
     true
 }
 
@@ -294,7 +304,7 @@ pub fn refresh_player_mask(
                 p.remembered[i] = snapshot(rules, b, districts, Some(p), PlotId::from_index(i));
             }
         });
-        detect_contacts(world, runtime, pid);
+        detect_contacts(world, pid);
     }
 }
 
@@ -320,6 +330,17 @@ pub(crate) fn verify_sight(
         assert_eq!(player.visible, expected, "visibility drifted for {pid:?}");
         for j in expected.iter_ones() {
             assert!(player.discovered.contains(j));
+            let plot = PlotId::from_index(j);
+            for owner in state.board().owner(plot).into_iter().chain(
+                runtime
+                    .units_at(plot)
+                    .filter_map(|id| state.units().get(id).map(|u| u.owner)),
+            ) {
+                assert!(
+                    owner == pid || state.diplomacy().has_met(pid, owner),
+                    "missed contact"
+                );
+            }
             assert_eq!(
                 player.remembered[j],
                 snapshot_plot_for_player(rules, state, pid, PlotId::from_index(j)),

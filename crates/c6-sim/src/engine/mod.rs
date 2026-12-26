@@ -25,6 +25,7 @@ pub struct Simulator {
     runtime: SimRuntime,
     deltas: DeltaLog,
     verify_runtime: bool,
+    reconciled: bool,
 }
 
 impl Simulator {
@@ -45,6 +46,7 @@ impl Simulator {
             runtime,
             deltas: DeltaLog::new(),
             verify_runtime: false,
+            reconciled: false,
         }
     }
 
