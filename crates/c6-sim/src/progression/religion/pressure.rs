@@ -1,0 +1,128 @@
+//! Founder-turn spread. City order matters because conversions take effect
+//! immediately, including in cities owned by another player.
+use super::{benefits::player_bonus, *};
+use c6_rules::{Alliance, GovernorPromotion};
+use c6_state::City;
+
+fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityId) -> i32 {
+    let base = if city.id == holy {
+        4
+    } else if has_holy_site(rules, s, city.id) {
+        2
+    } else {
+        1
+    };
+    let player = player_bonus(rules, s, city.owner, Channel::PressurePercent);
+    let local = modifiers::sum_i32(
+        rules,
+        s,
+        TargetKind::City,
+        Channel::PressurePercent,
+        &EvalContext::for_city(city.owner, city.id),
+    );
+    base * 256 * (100 + player + local) / 100
+}
+
+fn blocked(s: &GameState, city: &City, faith: ReligionId, founder: PlayerId) -> bool {
+    if let Some(other) = city.majority_religion().filter(|&other| other != faith)
+        && let Some(r) = s.religions().get(other)
+        && s.diplomacy().get(founder, r.founder).alliance_kind == Some(Alliance::Religious)
+    {
+        return true;
+    }
+    s.players().get(city.owner).is_some_and(|p| {
+        p.religion.is_some_and(|r| r != faith)
+            && p.has_established_promotion(city.id, GovernorPromotion::CitadelOfGod)
+    })
+}
+
+// Each direction is a presence check. Overlapping routes with identical
+// endpoints count once, and each bonus belongs to that route's origin player.
+#[derive(Default, Clone, Copy)]
+struct TradePressure {
+    outgoing: i32,
+    returning: i32,
+}
+
+fn route_pressure(
+    rules: &CompiledRules,
+    s: &GameState,
+    source: CityId,
+    by_city: &mut [TradePressure],
+) {
+    for (_, route) in s.trade_routes().iter() {
+        let (target, base) = if route.origin == source {
+            (&mut by_city[route.destination.index()].outgoing, 256)
+        } else if route.destination == source {
+            (&mut by_city[route.origin.index()].returning, 128)
+        } else {
+            continue;
+        };
+        let modifier = player_bonus(rules, s, route.owner, Channel::TradePressurePercent);
+        *target = base + base * modifier / 100;
+    }
+}
+
+pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    let s = w.state();
+    let Some(faith) = s.players().get(actor).and_then(|p| p.religion) else {
+        return;
+    };
+    let Some(religion) = s.religions().get(faith) else {
+        return;
+    };
+    let holy = religion.holy_city;
+    let range = PASSIVE_PRESSURE_RADIUS.saturating_add_signed(player_bonus(
+        rules,
+        s,
+        actor,
+        Channel::PressureRange,
+    ));
+
+    // Only the order is stable. Read the actual majority when visiting each city.
+    let mut cities = Vec::with_capacity(s.cities().len());
+    for (_, player) in s.players().iter() {
+        cities.extend_from_slice(&player.cities);
+    }
+    let mut trade = if s.trade_routes().is_empty() {
+        Vec::new()
+    } else {
+        vec![TradePressure::default(); s.cities().slot_count()]
+    };
+    for &from in &cities {
+        let s = w.state();
+        let Some(source) = s.cities().get(from) else {
+            continue;
+        };
+        if source.majority_religion() != Some(faith) {
+            continue;
+        }
+        let plot = source.plot;
+        let base = local_pressure(rules, s, source, holy);
+        if !trade.is_empty() {
+            route_pressure(rules, s, from, &mut trade);
+        }
+        for &to in &cities {
+            if from == to {
+                continue;
+            }
+            let s = w.state();
+            let Some(target) = s.cities().get(to) else {
+                continue;
+            };
+            let mut amount = if s.board().geometry().distance(plot, target.plot) <= range {
+                base
+            } else {
+                0
+            };
+            if let Some(entry) = trade.get_mut(to.index()) {
+                let route = std::mem::take(entry);
+                amount += route.outgoing + route.returning;
+            }
+            if amount > 0 && !blocked(s, target, faith, actor) {
+                w.edit_city(to, |c| c.add_pressure_q8(faith, amount));
+                benefits::check_conversion(rules, w, to);
+            }
+        }
+    }
+}

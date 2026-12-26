@@ -75,6 +75,8 @@ pub fn apply_found_city(
     plot: PlotId,
     name: String,
 ) -> CityId {
+    let colonization =
+        crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
     world.remove_unit(settler_id);
     world.take_village(plot);
 
@@ -170,7 +172,13 @@ pub fn apply_found_city(
     }
 
     economy::district_cost::refresh_all(rules, world, actor);
-    crate::progression::religion::benefits::on_founded(rules, world, actor, city_id);
+    if let Some(rel) = colonization {
+        world.edit_city(city_id, |c| {
+            let amount = c.pressure_needed_q8(rel).saturating_mul(2);
+            c.add_pressure_q8(rel, amount);
+        });
+        crate::progression::religion::benefits::check_conversion(rules, world, city_id);
+    }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
     economy::reassign_citizens(rules, world, city_id);

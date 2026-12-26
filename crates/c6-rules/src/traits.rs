@@ -215,12 +215,10 @@ pub(crate) fn populate(
             AddYields(Y::whole(0, 1, 3, 0, 0, 2)),
         )],
         C::Sweden => vec![player(GpFavor, 50)],
-        C::India => vec![effect(
-            Player,
-            SpreadCharges,
-            UnitType(ids.missionary),
-            Add(2),
-        )],
+        C::India => vec![
+            effect(Player, SpreadCharges, UnitType(ids.missionary), Add(2)),
+            player(TradePressurePercent, 100),
+        ],
         _ => vec![],
     };
     def.abilities = match def.leader {

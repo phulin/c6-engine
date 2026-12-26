@@ -153,6 +153,7 @@ pub enum Channel {
     StrengthPerVisibilityLevel,
     SpyCapacity,
     HarvestPercent,
+    TradePressurePercent,
     Triggered,
 }
 
@@ -180,6 +181,7 @@ impl Channel {
             | BorderGrowthPercent
             | FaithPurchaseDiscount
             | PressurePercent
+            | TradePressurePercent
             | DistrictAdjacencyPercent
             | HolySiteProductionPercent
             | SpreadStrength

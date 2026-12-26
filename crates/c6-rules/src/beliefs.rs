@@ -377,8 +377,19 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             })
             .collect(),
         "holy_order" => vec![city(FaithPurchaseDiscount, Always, 30)],
-        "itinerant_preachers" => vec![city(PressureRange, Always, 3)],
-        "scripture" => vec![city(PressurePercent, Always, 25)],
+        "itinerant_preachers" => vec![effect(Player, PressureRange, Always, Add(3))],
+        "scripture" => {
+            let printing = r
+                .techs
+                .iter()
+                .find(|t| t.key == "printing")
+                .expect("Printing")
+                .kind;
+            vec![
+                effect(Player, PressurePercent, Always, AddPercent(25)),
+                effect(Player, PressurePercent, HasTech(printing), AddPercent(25)),
+            ]
+        }
         "defender_of_faith" => vec![effect(
             Combat,
             CombatStrength,

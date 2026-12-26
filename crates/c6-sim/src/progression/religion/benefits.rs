@@ -4,7 +4,12 @@ use c6_core::{BuildingKind, EntityId, PlotId};
 use c6_rules::DistrictRole;
 use c6_state::ProductionItem;
 
-fn player_bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, ch: Channel) -> i32 {
+pub(super) fn player_bonus(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    ch: Channel,
+) -> i32 {
     modifiers::sum_i32(
         rules,
         state,
@@ -14,22 +19,22 @@ fn player_bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, ch: C
     )
 }
 
-pub(crate) fn on_founded(
+/// The empire vote precedes the new city's addition and may select
+/// another player's religion. The enhancer belongs to that founder.
+pub(crate) fn colonial_religion(
     rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
+    s: &GameState,
     owner: PlayerId,
-    city: CityId,
-) {
-    if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion)
-        && modifiers::has_flag(
-            rules,
-            w.state(),
-            c6_rules::RuleFlag::ConvertNewCities,
-            &EvalContext::for_player(owner),
-        )
-    {
-        w.edit_city(city, |c| c.found_religion(rel));
-    }
+) -> Option<ReligionId> {
+    let rel = crate::progression::culture::majority_religion(s, s.players().get(owner)?)?;
+    let founder = s.religions().get(rel)?.founder;
+    modifiers::has_flag(
+        rules,
+        s,
+        c6_rules::RuleFlag::ConvertNewCities,
+        &EvalContext::for_player(founder),
+    )
+    .then_some(rel)
 }
 
 pub(crate) fn holy_site(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {

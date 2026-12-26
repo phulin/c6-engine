@@ -3,6 +3,8 @@
 //! Religious Victory evaluation.
 
 pub mod benefits;
+mod pressure;
+pub use pressure::settle_pressure;
 
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
@@ -393,79 +395,6 @@ pub fn apply_spread(
 /// Passive religious pressure spread from cities owned by `actor` (radius 10).
 pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
     settle_pressure(c6_rules::stock_rules().0, world, actor);
-}
-
-pub fn settle_pressure(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let sources: Vec<_> = world
-        .state()
-        .players()
-        .get(actor)
-        .into_iter()
-        .flat_map(|p| p.cities.iter())
-        .filter_map(|&cid| {
-            let c = world.state().cities().get(cid)?;
-            let rel = c.majority_religion()?;
-            let is_holy = world
-                .state()
-                .religions()
-                .get(rel)
-                .is_some_and(|r| r.holy_city == cid);
-            let ctx = EvalContext::for_city(actor, cid);
-            let range = modifiers::sum_i32(
-                rules,
-                world.state(),
-                TargetKind::City,
-                Channel::PressureRange,
-                &ctx,
-            );
-            let pct = modifiers::sum_i32(
-                rules,
-                world.state(),
-                TargetKind::City,
-                Channel::PressurePercent,
-                &ctx,
-            );
-            let base = if is_holy { 4 } else { 1 };
-            // Carry fractional pressure over a deterministic four-turn cycle.
-            let rate = base * (100 + pct).max(0);
-            let turn = (world.state().turn() % 100) as i32;
-            let amount = (turn + 1) * rate / 100 - turn * rate / 100;
-            Some((
-                c.plot,
-                rel,
-                PASSIVE_PRESSURE_RADIUS.saturating_add_signed(range),
-                amount,
-            ))
-        })
-        .collect();
-
-    if sources.is_empty() {
-        return;
-    }
-
-    let targets: Vec<(CityId, c6_core::PlotId)> = world
-        .state()
-        .cities()
-        .iter()
-        .map(|(id, c)| (id, c.plot))
-        .collect();
-
-    let mut deltas = Vec::new();
-    {
-        let geom = world.state().board().geometry();
-        for &(src_plot, rel, range, amount) in &sources {
-            for &(tid, tplot) in &targets {
-                let d = geom.distance(src_plot, tplot);
-                if d > 0 && d <= range {
-                    deltas.push((tid, rel, amount));
-                }
-            }
-        }
-    }
-    for (cid, rel, amount) in deltas {
-        world.edit_city(cid, |c| c.add_religion_pressure(rel, amount));
-        benefits::check_conversion(rules, world, cid);
-    }
 }
 
 /// Religious Victory: a founded religion is the majority religion in strictly >50% of
