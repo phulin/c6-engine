@@ -36,8 +36,23 @@ fn base_charge(s: &GameState, c: &City, cause: WarCause, raze: bool) -> i32 {
         GoldenAge => (25, 300),
         Retribution => (50, 200),
         Ideological => (50, 150),
+        Emergency
+            if !raze
+                && c.owner == original
+                && c.owner_before_occupation.is_some_and(|target| {
+                    s.congress().emergencies.iter().any(|e| {
+                        e.key.target == target
+                            && e.key.kind.armed()
+                            && e.score(c.owner).is_some()
+                            && (e.accepting_scores() || e.end + 1 == s.turn())
+                    })
+                }) =>
+        {
+            (0, 0)
+        }
         DefensivePact | Suzerain(_) if !raze && c.owner == original => (0, 0),
-        Formal | Protectorate | Reconquest | Liberation | DefensivePact | Suzerain(_) => (100, 300),
+        Emergency | Formal | Protectorate | Reconquest | Liberation | DefensivePact
+        | Suzerain(_) => (100, 300),
     };
     let points = if raze { destroy } else { keep } * 50 / 100;
     let (sum, n) = s

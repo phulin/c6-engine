@@ -149,6 +149,6 @@ pub(super) fn justified(
                     .broken_promise_on
                     .is_some_and(|turn| s.turn().saturating_sub(turn) < 30)
         }
-        Surprise | DefensivePact | Suzerain(_) => false,
+        Emergency | Surprise | DefensivePact | Suzerain(_) => false,
     }
 }

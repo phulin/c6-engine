@@ -78,7 +78,7 @@ impl Policy for HeuristicPolicy {
                     let mut vote = Vote {
                         choice: Resolution {
                             target,
-                            support: true,
+                            support: !matches!(target, Target::Emergency(k) if !k.kind.aid() && k.target == view.actor()),
                         },
                         votes: 1,
                     };

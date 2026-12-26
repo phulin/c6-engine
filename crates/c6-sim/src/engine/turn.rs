@@ -107,7 +107,7 @@ impl Simulator {
         self.reconciled = self.state.pending_capture().is_none();
 
         // 6. Victory check.
-        if let Some(v) = lifecycle::evaluate_victory(&self.state) {
+        if let Some(v) = lifecycle::evaluate_victory_with_rules(&self.rules, &self.state) {
             let mut world = self.state.world_mut(&mut self.deltas);
             world.set_victory(v);
             events.push(GameEvent::VictoryAchieved {
@@ -401,6 +401,11 @@ impl Simulator {
                 }
             };
             let heal = heal
+                .saturating_add(
+                    self.state
+                        .congress()
+                        .emergency_healing(u.owner, self.state.board().owner(u.plot)),
+                )
                 .saturating_add(crate::progression::great_people::actions::healing(
                     &self.state,
                     u,
@@ -482,7 +487,7 @@ impl Simulator {
         }
 
         progression::great_people::begin_round(&self.rules, &mut world);
-        diplomacy::congress::emergency::settle(&mut world, events);
+        diplomacy::congress::emergency::settle(&self.rules, &mut world, events);
         diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
         diplomacy::award_favor(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {
@@ -504,6 +509,15 @@ impl Simulator {
             return;
         };
 
+        if player_kind == PlayerKind::Major {
+            let turn = self.state.turn();
+            let score = lifecycle::victory_score(&self.rules, &self.state, actor);
+            self.state
+                .world_mut(&mut self.deltas)
+                .player_mut(actor)
+                .unwrap()
+                .save_score(turn, score);
+        }
         if player_kind == PlayerKind::Major
             && self
                 .state
@@ -652,6 +666,7 @@ impl Simulator {
                     0
                 };
                 let net_gold = (total.gold as i64)
+                    + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
                     - losses
                     - ((bldg_maint + unit_maint) as i64) * 100
                     - i64::from(weapons);

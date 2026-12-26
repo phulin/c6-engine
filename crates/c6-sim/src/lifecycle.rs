@@ -256,7 +256,7 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
             // Recall borrowed forces before destroying the defeated player's army.
             crate::diplomacy::levy::recall_for(rules, world, pid);
             crate::diplomacy::statements::destroyed(world, pid);
-            crate::diplomacy::congress::emergency::destroyed(world, pid);
+            crate::diplomacy::congress::emergency::destroyed(rules, world, pid);
             crate::diplomacy::congress::competitions::destroyed(world, pid);
             let p = world.state().players().get(pid).unwrap();
             // Remove all remaining units of the defeated player.
@@ -281,6 +281,13 @@ pub fn reconcile_defeats(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Vec
 
 /// Evaluate victory conditions (Domination, Science, Score at turn limit, Last Major Standing).
 pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
+    evaluate_victory_with_rules(c6_rules::stock_rules().0, state)
+}
+
+pub(crate) fn evaluate_victory_with_rules(
+    rules: &CompiledRules,
+    state: &GameState,
+) -> Option<Victory> {
     if let Some(v) = state.victory() {
         return Some(v);
     }
@@ -367,20 +374,7 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
 
     // 5. Score Victory at turn limit.
     if state.turn_limit() > 0 && turn >= state.turn_limit() {
-        let winner = majors().max_by_key(|&pid| {
-            let p = state.players().get(pid).unwrap();
-            let pop: u32 = p
-                .cities
-                .iter()
-                .filter_map(|&cid| state.cities().get(cid))
-                .map(|c| c.population as u32)
-                .sum();
-            let score = (p.cities.len() as u32) * 5
-                + pop * 2
-                + (p.techs.count() + p.repeated_techs) * 2
-                + (p.civics.count() + p.repeated_civics) * 2;
-            (score, std::cmp::Reverse(pid))
-        });
+        let winner = score_leader(rules, state);
         if let Some(winner) = winner {
             return Some(Victory {
                 winner,
@@ -391,4 +385,77 @@ pub fn evaluate_victory(state: &GameState) -> Option<Victory> {
     }
 
     None
+}
+
+/// XP2 ScoringLineItems and Player::Scoring. Each major freezes its score
+/// on first activation before research and production. Yet-to-act players
+/// contribute their live score.
+pub fn victory_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
+    let Some(p) = s.players().get(id) else {
+        return 0;
+    };
+    if p.score_turn == Some(s.turn()) {
+        return p.score;
+    }
+    let mut total = p.ages.era_score
+        + 2 * (p.techs.count() + p.repeated_techs)
+        + 3 * (p.civics.count() + p.repeated_civics);
+    for c in p.cities.iter().filter_map(|&cid| s.cities().get(cid)) {
+        total += 5 + u32::from(c.population) + c.buildings.count();
+        for d in c
+            .districts
+            .iter()
+            .filter_map(|&did| s.districts().get(did))
+            .filter(|d| d.completed)
+        {
+            let def = r.district(d.kind);
+            if def.specialty {
+                total += 2
+            }
+            // Stats counts matching unique districts again under the class
+            // that this player builds as their unique replacement.
+            if p.unique_districts.contains(d.kind.index())
+                && def.replaces.is_some_and(|base| r.district(base).specialty)
+            {
+                total += 2
+            }
+        }
+    }
+    // A wonder is also a completed building in the stock building table.
+    total += 16
+        * r.wonders
+            .iter()
+            .filter(|w| {
+                s.wonder_city(w.kind)
+                    .and_then(|cid| s.cities().get(cid))
+                    .is_some_and(|c| c.owner == id)
+            })
+            .count() as u32;
+    total += 5 * s
+        .great_people()
+        .past
+        .iter()
+        .filter(|entry| entry.recipient.is_some_and(|(owner, _)| owner == id))
+        .count() as u32;
+    if let Some(faith) = p.religion
+        && let Some(rel) = s.religions().get(faith)
+    {
+        total += 5 * (2 + u32::from(rel.worship.is_some()) + u32::from(rel.enhancer.is_some()));
+        total += 2 * s
+            .cities()
+            .iter()
+            .filter(|(_, c)| c.owner != id && c.majority_religion() == Some(faith))
+            .count() as u32;
+    }
+    total as i32
+}
+
+/// TeamHasHighestScore tests every tied row against the querying team's
+/// own raw line items. The rows stay tied, so the lowest team ID wins.
+pub(crate) fn score_leader(r: &CompiledRules, s: &GameState) -> Option<PlayerId> {
+    s.players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        .map(|(id, _)| id)
+        .max_by_key(|&id| (victory_score(r, s, id), std::cmp::Reverse(id)))
 }

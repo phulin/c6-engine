@@ -212,6 +212,12 @@ pub(super) fn unit_strength_q8(
         })
     };
 
+    let intelligence = intelligence
+        + opp_owner.map_or(0, |id| {
+            state
+                .congress()
+                .emergency_strength(unit.owner, id, opp_unit.is_some())
+        });
     if method == AttackMode::Theological {
         let alliance = state
             .diplomacy()

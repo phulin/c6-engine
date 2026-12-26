@@ -187,3 +187,5 @@ mod competitions;
 
 #[path = "congress/aid.rs"]
 mod aid;
+#[path = "congress/hostile.rs"]
+mod hostile;

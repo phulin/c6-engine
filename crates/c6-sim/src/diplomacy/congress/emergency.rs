@@ -1,34 +1,50 @@
 //! Targeted discussions interrupt the regular Congress schedule. Qualification
 //! records the contacts at the incident, then rechecks invitees at the session.
+pub(crate) mod hostile;
 use super::major;
 use crate::GameEvent;
 use c6_core::PlayerId;
+use c6_core::PlotId;
+use c6_rules::CompiledRules;
 use c6_rules::Era;
+use c6_state::diplomacy::WarCause;
 use c6_state::{
     GameState, WorldMut,
     congress::{Emergency, EmergencyKey, EmergencyKind as Kind, Entrant, Issue, Stage, Vote},
 };
 
-fn invitees(s: &GameState, key: EmergencyKey) -> Vec<Entrant> {
+fn invitees(
+    s: &GameState,
+    key: EmergencyKey,
+    objective: Option<PlotId>,
+    victim: Option<PlayerId>,
+) -> Vec<Entrant> {
     s.players()
         .iter()
         .filter_map(|(id, _)| {
-            (id != key.target && major(s, id) && s.diplomacy().has_met(id, key.target)).then_some(
-                Entrant {
-                    player: id,
-                    score: 0,
-                },
-            )
+            (id != key.target
+                && major(s, id)
+                && s.diplomacy().has_met(id, key.target)
+                && hostile::invited(s, key, id, objective, victim))
+            .then_some(Entrant {
+                player: id,
+                score: 0,
+            })
         })
         .collect()
 }
 
-fn qualify(w: &mut WorldMut<'_>, key: EmergencyKey) {
+fn qualify(
+    w: &mut WorldMut<'_>,
+    key: EmergencyKey,
+    objective: Option<PlotId>,
+    victim: Option<PlayerId>,
+) {
     let s = w.state();
     if !major(s, key.target) || s.congress().emergency(key).is_some() {
         return;
     }
-    let entrants = invitees(s, key);
+    let entrants = invitees(s, key, objective, victim);
     if entrants.len() < 2 {
         return;
     }
@@ -37,6 +53,11 @@ fn qualify(w: &mut WorldMut<'_>, key: EmergencyKey) {
         c.emergencies.push(Emergency {
             key,
             entrants,
+            objective,
+            victim,
+            progress: 0,
+            forced_failure: false,
+            success: false,
             start,
             end: 0,
             stage: Stage::Proposed,
@@ -52,11 +73,28 @@ pub(crate) fn disaster(w: &mut WorldMut<'_>, target: PlayerId, damage_halves: u3
                 kind: Kind::DisasterAid,
                 target,
             },
+            None,
+            None,
         );
     }
 }
 
-pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId) {
+pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId, cause: WarCause) {
+    if !matches!(
+        cause,
+        WarCause::DefensivePact | WarCause::Emergency | WarCause::Suzerain(_)
+    ) && w.state().diplomacy().get(aggressor, target).alliance_points >= 320
+    {
+        qualify(
+            w,
+            EmergencyKey {
+                kind: Kind::Betrayal,
+                target: aggressor,
+            },
+            None,
+            Some(target),
+        );
+    }
     let s = w.state();
     let d = s.diplomacy();
     if major(s, aggressor)
@@ -71,6 +109,8 @@ pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId) {
                 kind: Kind::MilitaryAid,
                 target,
             },
+            None,
+            None,
         );
     }
 }
@@ -87,7 +127,12 @@ pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = Emergen
         .iter()
         .filter(move |e| {
             open && e.stage == Stage::Proposed
-                && e.key.target == actor
+                && hostile::valid(s, e)
+                && if e.key.kind.aid() {
+                    e.key.target == actor
+                } else {
+                    e.score(actor).is_some()
+                }
                 && !c
                     .proposals
                     .iter()
@@ -126,11 +171,12 @@ pub(super) fn open(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
             || !s
                 .congress()
                 .emergency(key)
-                .is_some_and(|e| e.stage == Stage::Proposed)
+                .is_some_and(|e| e.stage == Stage::Proposed && hostile::valid(s, e))
         {
             continue;
         }
-        let entrants = invitees(s, key);
+        let e = s.congress().emergency(key).unwrap();
+        let entrants = invitees(s, key, e.objective, e.victim);
         w.edit_congress(|c| {
             c.emergencies
                 .iter_mut()
@@ -166,7 +212,7 @@ pub(super) fn decide(
         if let Some(entrants) = entrants {
             e.stage = Stage::Approved;
             e.start = turn;
-            e.end = turn + 31;
+            e.end = turn + key.kind.duration() + 1;
             e.entrants = entrants;
         } else {
             e.stage = Stage::Rejected;
@@ -177,7 +223,7 @@ pub(super) fn decide(
     events.push(GameEvent::EmergencyVote { key, passed });
 }
 
-pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
+pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: PlayerId) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
@@ -194,70 +240,134 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
             }
         }
     });
+    if w.state()
+        .players()
+        .iter()
+        .any(|(id, _)| w.state().diplomacy().get(player, id).shared_emergency)
+    {
+        hostile::access(rules, w)
+    }
 }
 
-pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn settle(rules: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
     let turn = w.state().turn();
-    let mut changed = false;
-    let mut finished = Vec::new();
-    for event in &w.state().congress().emergencies {
-        if event.stage == Stage::Proposed {
+    let mut expired = false;
+    let mut access = false;
+    // Activation can declare wars and append discussions. Only process
+    // emergencies present when the turn began.
+    for index in 0..w.state().congress().emergencies.len() {
+        let s = w.state();
+        let e = &s.congress().emergencies[index];
+        if e.stage == Stage::Proposed {
             continue;
         }
-        if turn >= event.end + 30 {
-            changed = true;
+        if turn >= e.end + e.key.kind.lockout() {
+            expired = true;
             continue;
         }
-        changed |= event.stage == Stage::Approved && turn == event.start + 1;
-        if event.accepting_scores()
-            && (turn >= event.end
-                || !major(w.state(), event.key.target)
-                || event.entrants.is_empty())
-        {
-            finished.push(event.key);
+        if !e.accepting_scores() {
+            continue;
         }
-    }
-    if changed || !finished.is_empty() {
-        w.edit_congress(|c| {
-            c.emergencies
-                .retain(|e| e.stage == Stage::Proposed || turn < e.end + 30);
-            for e in &mut c.emergencies {
-                if finished.contains(&e.key) {
-                    e.stage = Stage::Completed;
-                    e.end = turn.saturating_sub(1);
-                    events.push(GameEvent::EmergencyCompleted(e.key));
-                } else if e.stage == Stage::Approved && turn == e.start + 1 {
-                    e.stage = Stage::Active;
-                    events.push(GameEvent::EmergencyStarted(e.key));
-                }
+        let key = e.key;
+        if e.stage == Stage::Approved && turn == e.start + 1 {
+            if !hostile::valid(s, e) || e.entrants.is_empty() {
+                w.edit_congress(|c| {
+                    let e = &mut c.emergencies[index];
+                    e.stage = Stage::Rejected;
+                    e.end = e.start;
+                });
+                continue;
             }
+            let plot = e
+                .objective
+                .filter(|&plot| {
+                    key.kind != Kind::Military
+                        || s.city_at_plot(plot)
+                            .is_some_and(|(_, city)| city.owner == key.target)
+                })
+                .or_else(|| {
+                    if key.kind.armed() {
+                        s.cities()
+                            .get(s.players().get(key.target)?.capital)
+                            .map(|c| c.plot)
+                    } else {
+                        None
+                    }
+                });
+            w.edit_congress(|c| {
+                let e = &mut c.emergencies[index];
+                e.stage = Stage::Active;
+                e.objective = plot;
+                e.success = false;
+            });
+            events.push(GameEvent::EmergencyStarted(key));
+            if key.kind.armed() {
+                access = true;
+                hostile::activate(rules, w, index, events);
+            }
+            continue;
+        }
+        let (success, forced) = hostile::goal(s, e);
+        if !success && !forced && turn < e.end && !e.entrants.is_empty() {
+            continue;
+        }
+        w.edit_congress(|c| {
+            let e = &mut c.emergencies[index];
+            e.stage = Stage::Completed;
+            e.end = turn.saturating_sub(1);
+
+            e.success = success;
         });
+        events.push(GameEvent::EmergencyCompleted(key));
+        let entrants = w.state().congress().emergencies[index].entrants.clone();
+        if key.kind.aid() {
+            super::rewards::aid(w, &entrants)
+        } else {
+            access |= key.kind.armed();
+            hostile::reward(rules, w, key, entrants, success);
+        }
     }
-    for key in finished {
-        let entrants = w
-            .state()
-            .congress()
-            .emergency(key)
-            .unwrap()
-            .entrants
-            .clone();
-        super::rewards::aid(w, &entrants);
+    if expired {
+        w.edit_congress(|c| {
+            c.emergencies.retain(|e| {
+                e.stage == Stage::Proposed
+                    || e.accepting_scores()
+                    || turn < e.end + e.key.kind.lockout()
+            })
+        })
+    }
+    if access {
+        hostile::access(rules, w)
     }
     let s = w.state();
     let mut updates = Vec::new();
+    let mut religious = Vec::new();
     for (i, e) in s.congress().emergencies.iter().enumerate() {
         if e.stage != Stage::Active {
             continue;
         }
+        // OnGameTurnStarted follows DoBeginTurn. A new goal or forced
+        // loss is consumed at the next emergency settlement.
+        if e.key.kind == Kind::Religious
+            && turn > e.start + 1
+            && let Some((_, city)) = e.objective.and_then(|plot| s.city_at_plot(plot))
+        {
+            let converted =
+                city.majority_religion() != s.players().get(e.key.target).unwrap().religion;
+            if converted || 16u32.saturating_sub(e.progress.into()) > e.end.saturating_sub(turn) {
+                religious.push((i, converted))
+            }
+        }
         for (j, p) in e.entrants.iter().enumerate() {
-            let mut score = 0;
+            let mut score = hostile::score(rules, s, e, p.player);
             if s.is_at_war(p.player, e.key.target) {
                 score -= match e.key.kind {
                     Kind::MilitaryAid => 200,
                     Kind::DisasterAid => 30,
+                    _ => 0,
                 };
             }
             if e.key.kind == Kind::DisasterAid {
@@ -273,8 +383,16 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
             }
         }
     }
-    if !updates.is_empty() {
+    if !updates.is_empty() || !religious.is_empty() {
         w.edit_congress(|c| {
+            for (i, converted) in religious {
+                let e = &mut c.emergencies[i];
+                if converted {
+                    e.progress += 1;
+                } else {
+                    e.forced_failure = true;
+                }
+            }
             for (i, j, n) in updates {
                 let p = &mut c.emergencies[i].entrants[j];
                 p.score = p.score.saturating_add(n);
@@ -296,7 +414,8 @@ fn credit(
     let turn = w.state().turn();
     w.edit_congress(|c| {
         for e in &mut c.emergencies {
-            if e.accepting_scores()
+            if e.key.kind.aid()
+                && e.accepting_scores()
                 && target.is_none_or(|id| e.key.target == id)
                 && let Some(p) = e.entrants.iter_mut().find(|p| p.player == actor)
             {
@@ -318,8 +437,11 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
     // include the last completed round even though scoring has closed.
     for i in 0..w.state().congress().emergencies.len() {
         let e = &w.state().congress().emergencies[i];
-        if (e.accepting_scores()
-            || (e.stage == Stage::Completed && e.end != e.start && e.end + 1 == w.state().turn()))
+        if e.key.kind.aid()
+            && (e.accepting_scores()
+                || (e.stage == Stage::Completed
+                    && e.end != e.start
+                    && e.end + 1 == w.state().turn()))
             && e.score(actor).is_some()
         {
             let target = e.key.target;

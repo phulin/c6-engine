@@ -436,16 +436,18 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
 
 fn allied_sight(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     let rel = state.diplomacy().get(a, b);
-    rel.alliance
-        && ((rel.alliance_kind == Some(c6_rules::Alliance::Military) && rel.alliance_level() >= 2)
-            || [a, b].into_iter().any(|id| {
-                crate::modifiers::has_flag(
-                    rules,
-                    state,
-                    c6_rules::RuleFlag::ShareAllianceSight,
-                    &crate::modifiers::EvalContext::for_player(id),
-                )
-            }))
+    rel.shared_emergency
+        || rel.alliance
+            && ((rel.alliance_kind == Some(c6_rules::Alliance::Military)
+                && rel.alliance_level() >= 2)
+                || [a, b].into_iter().any(|id| {
+                    crate::modifiers::has_flag(
+                        rules,
+                        state,
+                        c6_rules::RuleFlag::ShareAllianceSight,
+                        &crate::modifiers::EvalContext::for_player(id),
+                    )
+                }))
 }
 
 /// A patrol's base may be in fog while its deployed tile is visible, or vice versa.

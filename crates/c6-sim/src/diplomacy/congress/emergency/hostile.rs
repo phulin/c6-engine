@@ -1,0 +1,355 @@
+//! XP2 EmergencyAlliances, incidents, membership and hostile objectives.
+use super::*;
+use crate::diplomacy::{levy, war};
+use c6_core::{CityId, EntityId, ReligionId, UnitId};
+use c6_state::{PlayerKind, congress::EmergencyReward};
+mod ranking;
+
+pub(super) fn invited(
+    s: &GameState,
+    key: EmergencyKey,
+    id: PlayerId,
+    plot: Option<PlotId>,
+    victim: Option<PlayerId>,
+) -> bool {
+    if key.kind.aid() || key.kind == Kind::Betrayal {
+        return true;
+    }
+    let r = s.diplomacy().get(id, key.target);
+    if r.friendship || r.alliance {
+        return false;
+    }
+    let p = s.players().get(id).unwrap();
+    match key.kind {
+        Kind::Military => plot.is_some_and(|t| {
+            p.cities
+                .iter()
+                .filter_map(|&c| s.cities().get(c))
+                .any(|c| s.board().continent(c.plot) == s.board().continent(t))
+        }),
+        Kind::CityState => {
+            victim.is_some_and(|minor| s.diplomacy().get(id, minor).max_envoys_sent > 0)
+        }
+        Kind::Religious => p.religion.is_some(),
+        _ => true,
+    }
+}
+
+pub(super) fn valid(s: &GameState, e: &Emergency) -> bool {
+    let Some(plot) = e.objective else { return true };
+    let Some((_, city)) = s.city_at_plot(plot) else {
+        return false;
+    };
+    e.key.kind == Kind::Religious
+        || ((e.key.kind != Kind::CityState || city.owner == e.key.target)
+            && city.owner != city.original_owner
+            && Some(city.owner) != city.owner_before_occupation)
+}
+
+pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
+    let s = w.state();
+    let city = s.cities().get(id).unwrap();
+    let plot = city.plot;
+    let target = city.owner;
+    let kind = match s.players().get(previous).unwrap().kind {
+        PlayerKind::Major
+            if major(s, target)
+                && !s.congress().emergencies.iter().any(|e| {
+                    e.key.target == previous && e.accepting_scores() && e.score(target).is_some()
+                })
+                && ranking::leads(r, s, target) =>
+        {
+            Some(Kind::Military)
+        }
+        PlayerKind::CityState
+            if city.is_original_capital
+                && city.original_owner == previous
+                && s.players().get(previous).unwrap().cities.is_empty() =>
+        {
+            Some(Kind::CityState)
+        }
+        _ => None,
+    };
+    if s.congress()
+        .emergencies
+        .iter()
+        .any(|e| e.objective == Some(plot))
+    {
+        w.edit_congress(|c| {
+            for e in &mut c.emergencies {
+                if e.accepting_scores()
+                    && e.key.target == previous
+                    && e.objective == Some(plot)
+                    && matches!(e.key.kind, Kind::Military | Kind::Betrayal | Kind::Nuclear)
+                {
+                    e.success = true
+                }
+            }
+        });
+    }
+    if let Some(kind) = kind {
+        qualify(w, EmergencyKey { kind, target }, Some(plot), Some(previous))
+    }
+}
+
+pub(crate) fn nuclear(w: &mut WorldMut<'_>, target: PlayerId) {
+    qualify(
+        w,
+        EmergencyKey {
+            kind: Kind::Nuclear,
+            target,
+        },
+        None,
+        None,
+    )
+}
+
+pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<ReligionId>) {
+    let s = w.state();
+    let Some((holy, _)) = s.religions().iter().find(|(_, r)| r.holy_city == id) else {
+        return;
+    };
+    let c = s.cities().get(id).unwrap();
+    let plot = c.plot;
+    let owner = c.owner;
+    let prior = before.or_else(|| {
+        s.congress()
+            .last_holy_majorities
+            .iter()
+            .find(|x| x.0 == plot)
+            .map(|x| x.1)
+    });
+    let Some(new) = c.majority_religion() else {
+        if let Some(religion) = before {
+            w.edit_congress(|c| {
+                c.last_holy_majorities.retain(|x| x.0 != plot);
+                c.last_holy_majorities.push((plot, religion))
+            })
+        }
+        return;
+    };
+    if prior == Some(holy)
+        && new != holy
+        && s.players().get(owner).unwrap().religion == Some(holy)
+        && let Some(r) = s.religions().get(new)
+        && r.founder != owner
+    {
+        qualify(
+            w,
+            EmergencyKey {
+                kind: Kind::Religious,
+                target: r.founder,
+            },
+            Some(plot),
+            Some(owner),
+        )
+    }
+}
+
+pub(super) fn activate(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    index: usize,
+    events: &mut Vec<GameEvent>,
+) {
+    let e = &w.state().congress().emergencies[index];
+    let target = e.key.target;
+    let members = e.entrants.clone();
+    for (i, p) in members.iter().enumerate() {
+        for q in &members[..i] {
+            war::peace(r, w, p.player, q.player, events)
+        }
+    }
+    for p in members {
+        if !w.state().is_at_war(p.player, target) {
+            war::begin(r, w, p.player, target, WarCause::Emergency, events);
+        }
+    }
+    war::align_minors(r, w, events);
+    levy::settle_with_rules(r, w);
+}
+
+/// A second emergency can keep a pair's shared sight and access alive.
+/// Treaty rights remain independent of this grant.
+pub(super) fn access(r: &CompiledRules, w: &mut WorldMut<'_>) {
+    for i in 0..w.state().players().slot_count() {
+        let a = PlayerId::from_index(i);
+        for j in 0..i {
+            let b = PlayerId::from_index(j);
+            let s = w.state();
+            let open = s.congress().emergencies.iter().any(|e| {
+                e.stage == Stage::Active
+                    && e.key.kind.armed()
+                    && e.score(a).is_some()
+                    && e.score(b).is_some()
+            });
+            if open != s.diplomacy().get(a, b).shared_emergency {
+                w.set_emergency_access(a, b, open);
+                if !open {
+                    crate::movement::borders::closed(r, w, a, b);
+                    crate::movement::borders::closed(r, w, b, a);
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn goal(s: &GameState, e: &Emergency) -> (bool, bool) {
+    if !major(s, e.key.target) {
+        return (true, false);
+    }
+    if e.entrants.is_empty() || e.forced_failure {
+        return (false, true);
+    }
+    let Some(plot) = e.objective else {
+        return (false, false);
+    };
+    let Some((_, city)) = s.city_at_plot(plot) else {
+        return (true, false);
+    };
+    (
+        if e.key.kind == Kind::Religious {
+            e.progress >= 16
+        } else {
+            e.success || city.owner != e.key.target
+        },
+        false,
+    )
+}
+
+pub(super) fn score(r: &CompiledRules, s: &GameState, e: &Emergency, id: PlayerId) -> i32 {
+    if e.key.kind.aid() {
+        return 0;
+    }
+    let mut units = s
+        .players()
+        .get(id)
+        .unwrap()
+        .units
+        .iter()
+        .filter_map(|&u| s.units().get(u));
+    if e.key.kind.armed() {
+        return i32::from(
+            units.any(|u| {
+                r.unit(u.kind).is_combat() && s.board().owner(u.plot) == Some(e.key.target)
+            }),
+        );
+    }
+    let Some((city, _)) = e.objective.and_then(|plot| s.city_at_plot(plot)) else {
+        return 0;
+    };
+    units
+        .filter(|u| u.religion.is_some() && s.board().city_owner(u.plot) == Some(city))
+        .count() as i32
+}
+
+pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
+    if !w
+        .state()
+        .congress()
+        .emergencies
+        .iter()
+        .any(|e| e.key.target == target && e.key.kind.armed() && e.accepting_scores())
+    {
+        return;
+    }
+    w.edit_congress(|c| {
+        for e in &mut c.emergencies {
+            if e.key.target == target
+                && e.key.kind.armed()
+                && e.accepting_scores()
+                && let Some(p) = e.entrants.iter_mut().find(|p| p.player == actor)
+            {
+                p.score = p.score.saturating_add(5)
+            }
+        }
+    })
+}
+
+pub(super) fn reward(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    key: EmergencyKey,
+    members: Vec<Entrant>,
+    success: bool,
+) {
+    use crate::progression::ages::{Moment, record_with_rules};
+    if success {
+        for m in &members {
+            // EmergencyEndedMomentDispatcher awards every surviving
+            // member. Only modifier rewards require a nonzero score.
+            record_with_rules(r, w, m.player, Moment::EmergencyMember);
+            if m.score > 0 {
+                let mut p = w.player_mut(m.player).unwrap();
+                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(100));
+                drop(p);
+                if key.kind == Kind::Religious {
+                    crate::progression::works::relic(r, w, m.player, UnitId::NONE)
+                }
+            }
+        }
+    } else {
+        record_with_rules(r, w, key.target, Moment::EmergencyTarget);
+        let mut p = w.player_mut(key.target).unwrap();
+        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(200));
+    }
+    if !success && key.kind == Kind::Religious {
+        burst(r, w, key.target, &members);
+    }
+    w.edit_congress(|c| {
+        c.emergency_rewards.push(EmergencyReward {
+            key,
+            members,
+            success,
+        })
+    });
+}
+
+pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
+    let rate = i64::from(s.congress().emergency_envoy_gold(actor));
+    if rate == 0 {
+        return 0;
+    }
+    rate * 100
+        * s.players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::CityState)
+            .map(|(minor, _)| i64::from(s.diplomacy().get(actor, minor).envoys_sent))
+            .sum::<i64>()
+}
+
+// GrantReligiousPressureVersusEmergencyMembers is attached to every target
+// city. Overlapping nine-tile radii each apply a separate pressure change.
+fn burst(r: &CompiledRules, w: &mut WorldMut<'_>, target: PlayerId, members: &[Entrant]) {
+    use crate::progression::religion::benefits;
+    let s = w.state();
+    let p = s.players().get(target).unwrap();
+    let Some(faith) = p.religion else { return };
+    let religions = members
+        .iter()
+        .filter_map(|m| s.players().get(m.player)?.religion)
+        .collect::<Vec<_>>();
+    let sources = p.cities.clone();
+    let cities = s
+        .players()
+        .iter()
+        .flat_map(|(_, p)| p.cities.iter().copied())
+        .collect::<Vec<_>>();
+    for source in sources {
+        let Some(plot) = w.state().cities().get(source).map(|c| c.plot) else {
+            continue;
+        };
+        for &city in &cities {
+            let s = w.state();
+            if s.cities()
+                .get(city)
+                .is_some_and(|c| s.board().geometry().distance(plot, c.plot) <= 9)
+            {
+                benefits::change(r, w, city, |c| c.add_religion_pressure(faith, 250));
+                for &other in &religions {
+                    benefits::change(r, w, city, |c| c.remove_pressure_q8(other, 250 * 256));
+                }
+            }
+        }
+    }
+}

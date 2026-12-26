@@ -207,7 +207,8 @@ pub(super) fn simulate(
         plan.target_plot,
         strength::StrengthRole::Primary,
     );
-    let mut defense = site.strength;
+    let mut defense =
+        site.strength + 256 * s.congress().emergency_strength(site.owner, u.owner, false);
     if melee
         && s.board().crosses_river(u.plot, plan.target_plot)
         && !modifiers::has_ability(r, s, u, c6_rules::RuleFlag::IgnoresRiverPenalty)

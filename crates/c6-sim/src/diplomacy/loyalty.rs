@@ -206,7 +206,11 @@ fn pressure(
             }
             _ => 0,
         };
-        let strength = ONE + age * ONE / 100 + i32::from(p.capital == id) * ONE + project;
+        let strength = ONE
+            + ONE * state.congress().nuclear_pressure(other)
+            + age * ONE / 100
+            + i32::from(p.capital == id) * ONE
+            + project;
         let mut raw = i64::from(strength) * i64::from(source.population);
         if foreign {
             ctx.plot = Some(city.plot);
@@ -250,6 +254,7 @@ fn local(
         0
     };
     let mut points = i32::from(city.military_loyalty)
+        + state.congress().emergency_loyalty(city.plot)
         + preslav
         + sum_i32(
             rules,

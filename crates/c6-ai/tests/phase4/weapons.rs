@@ -169,3 +169,29 @@ fn a_formal_war_option_does_not_permit_a_surprise_launch_against_canada() {
         Some(WarCause::Formal)
     );
 }
+
+#[test]
+fn successful_detonation_qualifies_a_nuclear_emergency() {
+    use c6_state::congress::{EmergencyKey, EmergencyKind};
+    let (mut sim, strike) = scenario(&[PlayerKind::Major; 3], |w| {
+        let strike = silo(w);
+        found(w, B, 10);
+        found(w, C, 18);
+        w.set_war(A, B, true);
+        w.set_met(A, C);
+        strike
+    });
+    launch(&mut sim, strike, false);
+    assert_eq!(
+        sim.state()
+            .congress()
+            .emergency(EmergencyKey {
+                kind: EmergencyKind::Nuclear,
+                target: A
+            })
+            .unwrap()
+            .entrants
+            .len(),
+        2
+    );
+}

@@ -44,9 +44,9 @@ pub(crate) fn validate_with_rules(
     }
     if let Issue::Emergency(key) = vote.choice.target.issue()
         && key.target == actor
-        && !vote.choice.support
+        && key.kind.aid() != vote.choice.support
     {
-        return Err("aid recipients cannot oppose their request");
+        return Err("invalid vote by emergency target");
     }
     if vote.votes == 0 || vote.cost() > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");

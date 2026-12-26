@@ -130,7 +130,12 @@ pub(crate) fn allowance(
     );
     let commander = crate::progression::great_people::military::commanded(rules, state, u, plot);
     MovementPoints::from_whole(base).add_signed_whole(
-        bonus + i32::from(commander) + state.unit_grants(unit_id).training.movement(),
+        bonus
+            + state
+                .congress()
+                .emergency_movement(u.owner, state.board().owner(plot))
+            + i32::from(commander)
+            + state.unit_grants(unit_id).training.movement(),
     )
 }
 

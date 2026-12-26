@@ -10,6 +10,7 @@ pub enum WarCause {
     Formal,
     Surprise,
     DefensivePact,
+    Emergency,
     Suzerain(PlayerId),
     Holy,
     Liberation,
@@ -45,7 +46,8 @@ impl WarCause {
             Self::Territorial => 75,
             Self::Colonial | Self::Holy | Self::Ideological | Self::Retribution => 50,
             Self::GoldenAge => 25,
-            Self::DefensivePact
+            Self::Emergency
+            | Self::DefensivePact
             | Self::Suzerain(_)
             | Self::Liberation
             | Self::Reconquest
@@ -147,6 +149,8 @@ pub struct Relation {
     pub initiated_war: Option<WarCause>,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
+    pub max_envoys_sent: u16,
+    pub shared_emergency: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +252,11 @@ impl DiplomacyMatrix {
         self.cells[i].history = history;
     }
 
+    pub(crate) fn emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
+        for i in [self.idx(a, b), self.idx(b, a)] {
+            self.cells[i].shared_emergency = open;
+        }
+    }
     pub(crate) fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         for idx in [self.idx(a, b), self.idx(b, a)] {
             self.cells[idx].alliance_points = points;
@@ -371,7 +380,9 @@ impl DiplomacyMatrix {
     #[inline]
     pub fn has_open_borders(&self, host: PlayerId, visitor: PlayerId) -> bool {
         let hi = host.index();
-        hi < self.stride && self.open_borders_masks[hi].contains(visitor.index())
+        hi < self.stride
+            && (self.open_borders_masks[hi].contains(visitor.index())
+                || self.get(host, visitor).shared_emergency)
     }
 
     #[inline]
@@ -496,6 +507,9 @@ impl DiplomacyMatrix {
         self.ensure_player(city_state);
         let idx = self.idx(sender, city_state);
         self.cells[idx].envoys_sent = self.cells[idx].envoys_sent.saturating_add(delta);
+        self.cells[idx].max_envoys_sent = self.cells[idx]
+            .max_envoys_sent
+            .max(self.cells[idx].envoys_sent);
     }
 
     pub(crate) fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {

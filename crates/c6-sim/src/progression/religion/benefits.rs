@@ -81,6 +81,10 @@ pub(crate) fn change(
         return None;
     }
     let c = w.state().cities().get(city)?;
+    if before != c.majority_religion() {
+        crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
+    }
+    let c = w.state().cities().get(city)?;
     let religion = c.majority_religion()?;
     let owner = c.owner;
     let plot = c.plot;

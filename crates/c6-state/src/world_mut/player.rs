@@ -280,6 +280,13 @@ impl PlayerEdit<'_> {
     }
 }
 
+impl PlayerEdit<'_> {
+    pub fn save_score(&mut self, turn: u32, score: i32) {
+        self.player.score_turn = Some(turn);
+        self.player.score = score;
+    }
+}
+
 // Plain fields use the PlayerChanged delta recorded at entry. Only expose
 // operations needed by callers, leaving identity and memberships read-only.
 macro_rules! player_fields {

@@ -89,7 +89,7 @@ pub fn apply_make_peace(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId)
     peace(c6_rules::stock_rules().0, w, actor, target, &mut Vec::new());
 }
 
-fn begin(
+pub(super) fn begin(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     a: PlayerId,
@@ -108,7 +108,7 @@ fn begin(
     w.begin_war(a, b, cause);
     // XP2 installs the emergency listener before player diplomacy listeners.
     // This declaration's own grievances are still pending at the aid check.
-    super::congress::emergency::war(w, a, b);
+    super::congress::emergency::war(w, a, b, cause);
     if let Some(before) = influence {
         before.resolve(rules, w, a);
     }
@@ -117,7 +117,11 @@ fn begin(
     }
     if !matches!(
         cause,
-        WarCause::Formal | WarCause::Surprise | WarCause::DefensivePact | WarCause::Suzerain(_)
+        WarCause::Emergency
+            | WarCause::Formal
+            | WarCause::Surprise
+            | WarCause::DefensivePact
+            | WarCause::Suzerain(_)
     ) && w
         .state()
         .players()

@@ -91,6 +91,14 @@ pub(super) fn origin_yields(
             offer = Yields::ZERO;
         }
     }
+    total.production += 100 * state.congress().member_trade(orig.owner, dest.owner);
+    if state
+        .players()
+        .get(dest.owner)
+        .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+    {
+        total.gold += 100 * state.congress().minor_trade(orig.owner);
+    }
     let sum =
         total + path_income + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer;
     scale(rules, state, orig, sum, transport_gold_q8)
@@ -112,6 +120,7 @@ pub(super) fn destination_yields(
     {
         sum.gold += 400;
     }
+    sum.production += 100 * state.congress().member_trade(orig.owner, dest.owner);
     scale(rules, state, dest, sum, 0)
 }
 

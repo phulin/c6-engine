@@ -128,7 +128,8 @@ fn numbers(
     // in the attack modifier for ordinary ranged combat.
     let atk = 256
         * (city_strike_strength(rules, state, plan.city)
-            + strength::strike_bonus(rules, state, plan.city))
+            + strength::strike_bonus(rules, state, plan.city)
+            + state.congress().emergency_strike(c.owner, defender.owner))
         - penalty;
     let def = strength::unit_strength_q8(
         rules,
@@ -209,6 +210,11 @@ pub(crate) fn apply(
     }
     if killed {
         let owner = world.state().cities().get(plan.city).unwrap().owner;
+        crate::diplomacy::congress::emergency::hostile::combat(
+            world,
+            owner,
+            world.state().units().get(plan.target).unwrap().owner,
+        );
         crate::progression::boosts::kill(rules, world, owner, None, Some(plan.target), true);
         crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);
         world.remove_unit(plan.target);

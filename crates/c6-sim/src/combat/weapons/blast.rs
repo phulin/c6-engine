@@ -203,6 +203,7 @@ pub(super) fn detonate(
         damage(w, id, 100, def.blast_resistance);
     }
     spies(w, actor, &plots);
+    diplomacy::congress::emergency::hostile::nuclear(w, actor);
     for i in victims.iter_ones() {
         let owner = PlayerId::new(i as u32);
         if diplomacy::can_declare_war_with_cause(

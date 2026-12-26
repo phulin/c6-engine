@@ -25,7 +25,11 @@ fn ballot(support: bool, votes: u8) -> Command {
     })
 }
 
-fn branch(sim: &Simulator, id: PlayerId, setup: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+pub(super) fn branch(
+    sim: &Simulator,
+    id: PlayerId,
+    setup: impl FnOnce(&mut WorldMut<'_>),
+) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut log = DeltaLog::new();
@@ -35,7 +39,7 @@ fn branch(sim: &Simulator, id: PlayerId, setup: impl FnOnce(&mut WorldMut<'_>)) 
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
-fn step(sim: &Simulator, turn: u32) -> Simulator {
+pub(super) fn step(sim: &Simulator, turn: u32) -> Simulator {
     let mut sim = branch(sim, D, |w| w.set_turn(turn - 1));
     sim.execute(D, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);

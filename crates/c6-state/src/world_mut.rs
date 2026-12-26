@@ -875,6 +875,10 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::CongressChanged);
     }
 
+    pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
+        self.state.diplomacy.emergency_access(a, b, open);
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.set_alliance_points(a, b, points);

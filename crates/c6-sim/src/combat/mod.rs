@@ -772,6 +772,9 @@ pub fn apply_unit_attack(
         }
     }
     if let Some(defender) = opponent {
+        if defender_killed || matches!(plan.target, CombatTarget::City(_)) {
+            crate::diplomacy::congress::emergency::hostile::combat(world, attacker_owner, defender);
+        }
         crate::progression::archaeology::battle(
             world,
             attacker_owner,

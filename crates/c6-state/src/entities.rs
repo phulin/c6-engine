@@ -292,6 +292,7 @@ pub struct Player {
     #[serde(with = "crate::sparse")]
     pub remembered: Vec<RememberedPlot>,
     pub score: i32,
+    pub score_turn: Option<u32>,
 }
 
 /// Research needed to redact resources when publishing sight.
@@ -424,6 +425,7 @@ impl Player {
             detection: BitSet::new(plot_count),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
+            score_turn: None,
         }
     }
 

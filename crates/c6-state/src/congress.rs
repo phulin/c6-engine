@@ -2,7 +2,7 @@
 mod emergency;
 use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, UnitClass};
-pub use emergency::{Emergency, EmergencyKey, EmergencyKind};
+pub use emergency::{Emergency, EmergencyKey, EmergencyKind, EmergencyReward};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,7 +128,9 @@ pub struct Congress {
     pub ballots: Vec<(PlayerId, Vote)>,
     pub resolutions: Vec<Resolution>,
     pub competitions: Vec<Competition>,
+    pub last_holy_majorities: Vec<(c6_core::PlotId, c6_core::ReligionId)>,
     pub emergencies: Vec<Emergency>,
+    pub emergency_rewards: Vec<EmergencyReward>,
     pub proposals: Vec<(PlayerId, EmergencyKey)>,
     pub last_special_session: Option<u32>,
 }

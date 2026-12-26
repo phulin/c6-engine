@@ -119,6 +119,23 @@ impl Battle {
                 &ctx,
             );
             let base = 2 - i32::from(home) + 3 * i32::from(dead) + 10 * i32::from(nuclear);
+            // XP2 supplies +50 to the overall multiplier, despite
+            // the description promising reduced weariness.
+            let pct = pct
+                + 50 * w
+                    .state()
+                    .congress()
+                    .emergency_rewards
+                    .iter()
+                    .filter(|e| {
+                        !e.success
+                            && e.key.kind == c6_state::congress::EmergencyKind::Betrayal
+                            && e.key.target == player
+                            && e.members
+                                .iter()
+                                .any(|m| w.state().is_at_war(player, m.player))
+                    })
+                    .count() as i32;
             let points = base * multiplier * (100 + pct).max(0) / 100;
             if points > 0 {
                 w.change_weariness(player, opponent, points);
