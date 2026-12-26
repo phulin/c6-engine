@@ -342,6 +342,15 @@ impl<'a> WorldMut<'a> {
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        // Plunder, disbanding and destruction all end the Trader's route.
+        let route = self
+            .state
+            .trade_routes
+            .iter()
+            .find_map(|(rid, r)| (r.trader_unit == id).then_some(rid));
+        if let Some(rid) = route {
+            self.remove_trade_route(rid);
+        }
         if let Some(tribe) = unit.tribe {
             self.leave_tribe(tribe, id);
         }

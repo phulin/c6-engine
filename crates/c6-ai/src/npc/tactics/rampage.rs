@@ -9,6 +9,38 @@ fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
     (!tribe.alive && v.is_at_war(owner)).then_some(owner)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Objective {
+    Attack,
+    Capture,
+    Occupy(UnitId),
+}
+
+fn act_on_tile(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    unit: UnitId,
+    target: UnitId,
+) -> Option<Command> {
+    use c6_sim::combat::occupation::Action;
+    let u = v.own_unit(unit)?;
+    let owner = enemy(v, u)?;
+    if !targets
+        .enemies
+        .iter()
+        .any(|e| e.id == target && e.owner == owner && e.plot == u.plot)
+    {
+        return None;
+    }
+    match v.visible_occupation_target(target)? {
+        Action::Plunder if v.can_plunder_trade_route(unit) => {
+            Some(Command::PlunderTradeRoute { unit })
+        }
+        Action::Condemn if v.can_condemn_heretic(unit) => Some(Command::CondemnHeretic { unit }),
+        _ => None,
+    }
+}
+
 impl Activation {
     pub(super) fn rampage(
         &mut self,
@@ -16,11 +48,16 @@ impl Activation {
         targets: &Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
+        if let Some((unit, target)) = self.occupation.take()
+            && let Some(command) = act_on_tile(v, targets, unit, target)
+        {
+            return Some(command);
+        }
         // Re-resolve the defender after moving. Visibility and the attacking
         // unit may have changed before this command, including on restore.
         if let Some((attacker, plot, mode)) = self.follow_up.take()
             && let Some(owner) = v.own_unit(attacker).and_then(|u| enemy(v, u))
-            && defended(v, targets, owner, plot) == Some(true)
+            && objective(v, targets, owner, plot) == Some(Objective::Attack)
             && v.can_attack(attacker, mode, plot)
         {
             return Some(Command::Attack {
@@ -44,22 +81,39 @@ impl Activation {
             };
             let q = queries
                 .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
-            let Some((plot, combat)) = select(v, q, targets, u, owner, mode, range) else {
+            let Some((plot, goal)) = select(v, q, targets, u, owner, mode, range) else {
                 continue;
             };
-            if combat && v.can_attack(id, mode, plot) {
+            if goal == Objective::Attack && v.can_attack(id, mode, plot) {
                 command = Some(Command::Attack {
                     attacker: id,
                     mode,
                     plot,
                 });
-            } else if combat {
+            } else if goal == Objective::Attack {
                 command = advance(v, q, u, mode, range, plot);
                 if command.is_some() {
                     self.follow_up = Some((id, plot, mode));
                 }
-            } else if let Some(path) = q.route(id, plot) {
-                command = movement(v, u, path);
+            } else if plot == u.plot {
+                if let Objective::Occupy(target) = goal {
+                    command = act_on_tile(v, targets, id, target);
+                }
+            } else {
+                let in_reach = q.reach(id, 2).iter().any(|a| a.plot == plot && a.can_stop);
+                let path = if in_reach {
+                    q.take_path_to(id, plot)
+                } else {
+                    q.route(id, plot)
+                };
+                if let Some(path) = path {
+                    command = movement(v, u, path);
+                    if command.is_some()
+                        && let Objective::Occupy(target) = goal
+                    {
+                        self.occupation = Some((id, target));
+                    }
+                }
             }
             if command.is_some() {
                 self.done.push(id);
@@ -74,20 +128,45 @@ impl Activation {
     }
 }
 
-// Resolve a stack once per candidate, giving the city or military defender
-// precedence over any capturable civilian occupying the same hex.
-fn defended(v: &PlayerView<'_>, targets: &Targets, owner: PlayerId, p: PlotId) -> Option<bool> {
-    match v.visible_target(AttackMode::Melee, p)? {
-        CombatTarget::City(id) => v
-            .iter_visible_foreign_cities()
-            .any(|c| c.id == id && c.owner == owner)
-            .then_some(true),
-        CombatTarget::Unit(id) => targets
-            .enemies
-            .iter()
-            .find(|e| e.id == id && e.owner == owner)
-            .map(|e| !v.rules().unit(e.kind).flags.capturable_civilian),
+// XP2 targets prefer a military defender. On unguarded tiles the trade
+// layer is checked before civilians and then the religious layer.
+fn objective(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    owner: PlayerId,
+    p: PlotId,
+) -> Option<Objective> {
+    let units = || targets.enemies.iter().filter(|e| e.plot == p);
+    let primary = match v.visible_target(AttackMode::Melee, p) {
+        Some(CombatTarget::City(id)) => {
+            return v
+                .iter_visible_foreign_cities()
+                .any(|c| c.id == id && c.owner == owner)
+                .then_some(Objective::Attack);
+        }
+        Some(CombatTarget::Unit(id)) => {
+            let e = units().find(|e| e.id == id)?;
+            if !v.rules().unit(e.kind).flags.capturable_civilian {
+                return (e.owner == owner).then_some(Objective::Attack);
+            }
+            Some(e.owner)
+        }
+        None => None,
+    };
+    let traders = || units().filter(|e| v.rules().unit(e.kind).flags.is_trader);
+    if traders().next().is_some() {
+        return traders()
+            .find(|e| e.owner == owner && v.visible_occupation_target(e.id).is_some())
+            .map(|e| Objective::Occupy(e.id));
     }
+    if let Some(captor) = primary {
+        return (captor == owner).then_some(Objective::Capture);
+    }
+    let mut religious =
+        units().filter(|e| v.rules().unit(e.kind).class == c6_rules::UnitClass::Religious);
+    let e = religious.next()?;
+    (religious.next().is_none() && e.owner == owner && v.visible_occupation_target(e.id).is_some())
+        .then_some(Objective::Occupy(e.id))
 }
 
 fn select(
@@ -98,11 +177,11 @@ fn select(
     owner: PlayerId,
     mode: AttackMode,
     range: u32,
-) -> Option<(PlotId, bool)> {
+) -> Option<(PlotId, Objective)> {
     // SetupTargets uses unit range (zero for melee) and two movement allowances.
     let radius = 2 * (v.movement_allowance(u.id)?.q8() / c6_core::MovementPoints::ONE.q8())
         + if mode == AttackMode::Melee { 0 } else { range };
-    let mut best: Option<((bool, u32, PlotId), bool)> = None;
+    let mut best: Option<((bool, u32, PlotId), Objective)> = None;
     for &p in &targets.plots {
         let d = v.distance(u.plot, p);
         if d > radius
@@ -110,22 +189,22 @@ fn select(
         {
             continue;
         }
-        let Some(combat) = defended(v, targets, owner, p) else {
+        let Some(goal) = objective(v, targets, owner, p) else {
             continue;
         };
         // SpatialQueries reuses the two-turn labels across target checks.
-        let available = if combat {
+        let available = if goal == Objective::Attack {
             (d <= range && v.can_attack(u.id, mode, p))
                 || !q.attack_origins(u.id, mode, p, 2).is_empty()
         } else {
-            q.reach(u.id, 2).iter().any(|a| a.plot == p && a.can_stop)
+            d == 0 || q.reach(u.id, 2).iter().any(|a| a.plot == p && a.can_stop)
         };
         let key = (!available, d, p);
         if best.is_none_or(|(old, _)| key < old) {
-            best = Some((key, combat));
+            best = Some((key, goal));
         }
     }
-    best.map(|((_, _, p), combat)| (p, combat))
+    best.map(|((_, _, p), goal)| (p, goal))
 }
 
 fn advance(

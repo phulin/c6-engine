@@ -8,6 +8,7 @@ pub enum Issue {
     MilitaryAdvisory,
     Patronage,
     DiplomaticVictory,
+    WorldReligion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +16,7 @@ pub enum Target {
     Units(UnitClass),
     GreatPeople(GreatPersonClass),
     Player(PlayerId),
+    Religion(c6_core::ReligionId),
 }
 
 impl Target {
@@ -23,6 +25,7 @@ impl Target {
             Self::Units(_) => Issue::MilitaryAdvisory,
             Self::GreatPeople(_) => Issue::Patronage,
             Self::Player(_) => Issue::DiplomaticVictory,
+            Self::Religion(_) => Issue::WorldReligion,
         }
     }
 }
@@ -55,6 +58,15 @@ pub struct Congress {
 }
 
 impl Congress {
+    /// Effect A strengthens the selected religion. Effect B permits
+    /// condemnation even at peace and rewards the condemning player.
+    pub fn world_religion(&self, id: c6_core::ReligionId) -> Option<bool> {
+        self.resolutions
+            .iter()
+            .find(|r| r.target == Target::Religion(id))
+            .map(|r| r.support)
+    }
+
     pub fn pending(&self, player: PlayerId) -> impl Iterator<Item = Issue> + '_ {
         self.agenda.iter().copied().filter(move |&issue| {
             !self

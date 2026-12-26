@@ -27,6 +27,8 @@ pub struct Activation {
     rampage_complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     follow_up: Option<(UnitId, PlotId, AttackMode)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    occupation: Option<(UnitId, UnitId)>,
 }
 
 impl Activation {
@@ -44,6 +46,7 @@ impl Activation {
         self.done.clear();
         self.rampage_complete = false;
         self.follow_up = None;
+        self.occupation = None;
     }
 }
 

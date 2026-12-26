@@ -127,6 +127,12 @@ pub enum Command {
     UpgradeUnit {
         unit: UnitId,
     },
+    CondemnHeretic {
+        unit: UnitId,
+    },
+    PlunderTradeRoute {
+        unit: UnitId,
+    },
     Pillage {
         unit: UnitId,
     },
@@ -241,6 +247,17 @@ impl From<CombatError> for CommandError {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
+    HereticCondemned {
+        unit: UnitId,
+        victim: UnitId,
+        religion: c6_core::ReligionId,
+        favor: i32,
+    },
+    TraderPlundered {
+        unit: UnitId,
+        trader: UnitId,
+        gold: i32,
+    },
     ExpeditionAdvanced {
         player: PlayerId,
         distance: u16,
@@ -405,6 +422,7 @@ pub(super) enum Plan {
         promotion: PromotionKind,
     },
     Upgrade(economy::actions::UpgradePlan),
+    Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
     EstablishTradeRoute {
         trader: UnitId,

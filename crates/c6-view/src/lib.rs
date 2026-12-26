@@ -266,6 +266,10 @@ impl<'a> PlayerView<'a> {
         c6_sim::espionage::validate(self.stock_ids, self.state, self.actor, order).is_ok()
     }
 
+    pub fn founded_religions(&self) -> impl Iterator<Item = c6_core::ReligionId> + '_ {
+        self.state.religions().iter().map(|(id, _)| id)
+    }
+
     pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
         &self.state.congress().resolutions
     }
@@ -847,6 +851,36 @@ impl<'a> PlayerView<'a> {
 
     pub fn can_upgrade_unit(&self, unit: UnitId) -> bool {
         economy::actions::prepare_upgrade(self.rules, self.state, self.actor, unit).is_ok()
+    }
+
+    /// AI Targets only includes active Traders. An idle Trader can still
+    /// be plundered explicitly when a military unit shares its tile.
+    pub fn visible_occupation_target(&self, id: UnitId) -> Option<combat::occupation::Action> {
+        use combat::occupation::Action;
+        let target = self.state.units().get(id)?;
+        let action = if self.rules.unit(target.kind).flags.is_trader {
+            if !economy::trade::is_active_trader(self.state, id) {
+                return None;
+            }
+            Action::Plunder
+        } else {
+            Action::Condemn
+        };
+        action
+            .observed(self.rules, self.state, self.actor, target)
+            .then_some(action)
+    }
+
+    pub fn can_condemn_heretic(&self, unit: UnitId) -> bool {
+        combat::occupation::Action::Condemn
+            .validate(self.rules, self.state, self.runtime, self.actor, unit)
+            .is_ok()
+    }
+
+    pub fn can_plunder_trade_route(&self, unit: UnitId) -> bool {
+        combat::occupation::Action::Plunder
+            .validate(self.rules, self.state, self.runtime, self.actor, unit)
+            .is_ok()
     }
 
     pub fn can_pillage(&self, unit: UnitId) -> bool {

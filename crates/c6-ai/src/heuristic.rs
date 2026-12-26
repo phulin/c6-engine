@@ -40,6 +40,16 @@ impl Policy for HeuristicPolicy {
                             Target::GreatPeople(c6_rules::GreatPersonClass::Scientist)
                         }
                         Issue::DiplomaticVictory => Target::Player(view.actor()),
+                        Issue::WorldReligion => {
+                            let Some(id) = view
+                                .player()
+                                .religion
+                                .or_else(|| view.founded_religions().next())
+                            else {
+                                continue;
+                            };
+                            Target::Religion(id)
+                        }
                     };
                     let mut vote = Vote {
                         choice: Resolution {

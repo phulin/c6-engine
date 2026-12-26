@@ -308,6 +308,18 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::Upgrade(up))
             }
+            Command::CondemnHeretic { unit } | Command::PlunderTradeRoute { unit } => {
+                use combat::occupation::Action;
+                let action = if matches!(command, Command::CondemnHeretic { .. }) {
+                    Action::Condemn
+                } else {
+                    Action::Plunder
+                };
+                action
+                    .validate(&self.rules, &self.state, &self.runtime, actor, *unit)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                Ok(Plan::Occupation(*unit, action))
+            }
             Command::Pillage { unit } => {
                 let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
                     .map_err(|m| CommandError::Rule(m.into()))?;

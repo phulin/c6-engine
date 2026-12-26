@@ -7,6 +7,7 @@
 pub mod air;
 mod conquest;
 pub mod formations;
+pub mod occupation;
 pub mod strikes;
 mod theology;
 pub mod weapons;

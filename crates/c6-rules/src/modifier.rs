@@ -114,6 +114,7 @@ pub enum Channel {
     CityPower,
     TourismPercent,
     PillageYieldPercent,
+    PlunderYieldPercent,
     Triggered,
 }
 
@@ -150,6 +151,7 @@ impl Channel {
             | ProjectProductionPercent
             | SpaceProductionPercent
             | PillageYieldPercent
+            | PlunderYieldPercent
             | TourismPercent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }

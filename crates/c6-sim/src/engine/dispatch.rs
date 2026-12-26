@@ -322,6 +322,17 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::actions::apply_upgrade(&self.rules, &mut world, actor, up);
             }
+            Plan::Occupation(id, action) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                action.apply(
+                    &self.rules,
+                    &mut world,
+                    &self.runtime,
+                    actor,
+                    id,
+                    &mut events,
+                );
+            }
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 events.extend(economy::actions::apply_pillage(

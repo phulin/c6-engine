@@ -29,6 +29,7 @@ pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'
         return Err("invalid count or insufficient diplomatic favor");
     }
     match vote.choice.target {
+        Target::Religion(id) if state.religions().get(id).is_none() => Err("unknown religion"),
         Target::Player(id) if !major(state, id) => Err("target must be a living major player"),
         Target::Units(
             UnitClass::Civilian
@@ -129,12 +130,16 @@ pub fn advance(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
         resolve(world, events);
     }
     if turn >= world.state().congress().next_session {
+        let religion = era <= Era::Industrial && world.state().religions().iter().next().is_some();
         world.edit_congress(|session| {
             session.resolutions.clear();
             session.next_session = turn + INTERVAL;
             session
                 .agenda
                 .extend([Issue::MilitaryAdvisory, Issue::Patronage]);
+            if religion {
+                session.agenda.push(Issue::WorldReligion);
+            }
             if era >= Era::Modern {
                 session.agenda.push(Issue::DiplomaticVictory);
             }

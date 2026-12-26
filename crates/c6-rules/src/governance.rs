@@ -904,7 +904,12 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "chivalry" => vec![production(cavalry(Era::Industrial), 50)],
         "lightning_warfare" => vec![production(cavalry(Era::Future), 50)],
         "strategic_air_force" => vec![production(UnitDomain(Domain::Air), 50)],
-        "raid" | "total_war" => vec![effect(Player, PillageYieldPercent, Always, AddPercent(50))],
+        "raid" => vec![effect(Player, PillageYieldPercent, Always, AddPercent(50))],
+        "total_war" => vec![
+            effect(Player, PillageYieldPercent, Always, AddPercent(50)),
+            effect(Unit, PlunderYieldPercent, Always, AddPercent(50)),
+        ],
+        "letters_of_marque" => vec![effect(Unit, PlunderYieldPercent, Always, AddPercent(100))],
         "conscription" => vec![effect(Player, MaintenanceDiscount, Always, Add(1))],
         "levee_en_masse" => vec![effect(Player, MaintenanceDiscount, Always, Add(2))],
         "colonization" => vec![production(Settler, 50)],

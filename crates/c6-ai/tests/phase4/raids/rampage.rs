@@ -185,3 +185,56 @@ fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
         sim.execute(C, cmd).unwrap();
     }
 }
+
+#[test]
+fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
+    let ids = stock_rules().1;
+    for kind in [ids.trader, ids.missionary] {
+        let (mut sim, (unit, scout, target)) = scenario(PLAYERS, |w| {
+            let home = found(w, A, 2);
+            let away = found(w, B, 21);
+            let (_, scout) = camp(w, 10, 13);
+            let target = spawn(w, A, kind, 12);
+            if kind == ids.trader {
+                w.add_trade_route(c6_state::TradeRoute {
+                    owner: A,
+                    origin: home,
+                    destination: away,
+                    trader_unit: target,
+                    turns_remaining: 5,
+                });
+            } else {
+                let faith = crate::layers::religion(w, A, home);
+                w.edit_unit(target, |u| u.religion = Some(faith));
+            }
+            (spawn(w, A, ids.warrior, 9), scout, target)
+        });
+        let mut sim = clear(&mut sim, unit);
+        let mut ai = NpcDriver::new();
+        let first = choose(&sim, &mut ai);
+        assert_eq!(
+            first,
+            Command::MoveUnit {
+                unit: scout,
+                to: plot(12)
+            }
+        );
+        sim.execute(C, first).unwrap();
+        assert_eq!(sim.state().units().get(target).unwrap().owner, A);
+        let mut restored = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+        );
+        let second = choose(&sim, &mut restored);
+        assert_eq!(
+            second,
+            if kind == ids.trader {
+                Command::PlunderTradeRoute { unit: scout }
+            } else {
+                Command::CondemnHeretic { unit: scout }
+            }
+        );
+        sim.execute(C, second).unwrap();
+        assert!(sim.state().units().get(target).is_none());
+        assert!(sim.state().trade_routes().is_empty());
+    }
+}

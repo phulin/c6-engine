@@ -241,3 +241,64 @@ pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId)
         world.remove_trade_route(id);
     }
 }
+
+/// The AOE_TRADER_REQUIREMENTS aura covers four hexes, with immunity
+/// determined by the Trader's plot domain, not its embarkation flag.
+pub(crate) fn protected(
+    rules: &CompiledRules,
+    state: &GameState,
+    trader: &c6_state::Unit,
+    known: impl Fn(&c6_state::Unit) -> bool,
+) -> bool {
+    let sea = state.board().terrain(trader.plot).is_water();
+    state.players().get(trader.owner).is_some_and(|owner| {
+        owner
+            .units
+            .iter()
+            .filter_map(|&id| state.units().get(id))
+            .any(|guard| {
+                let d = rules.unit(guard.kind);
+                d.flags.protects_traders
+                    && (d.domain == c6_rules::Domain::Sea) == sea
+                    && state.board().geometry().distance(guard.plot, trader.plot) <= 4
+                    && known(guard)
+            })
+    })
+}
+
+/// PlunderTrader values both ends of the route. Truncate to whole gold
+/// before applying plunder modifiers and again when crediting the treasury.
+pub(crate) fn plunder_gold(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &c6_state::Unit,
+    trader: UnitId,
+) -> i32 {
+    let mut gold = 50;
+    if let Some((_, route)) = state
+        .trade_routes()
+        .iter()
+        .find(|(_, r)| r.trader_unit == trader)
+        && let (Some(origin), Some(destination)) = (
+            state.cities().get(route.origin),
+            state.cities().get(route.destination),
+        )
+    {
+        let yields = route_yields(rules, state, route.origin, route.destination)
+            + route_modifiers(
+                rules,
+                state,
+                destination,
+                origin,
+                c6_rules::Channel::TradeReceived,
+            );
+        let other =
+            yields.food + yields.production + yields.science + yields.culture + yields.faith;
+        let value = yields.gold + 2 * other;
+        // Standard speed TRADE_ROUTE_TURN_DURATION_BASE = 20.
+        gold = gold.max(value * 10 / 100);
+    }
+    let bonus =
+        crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::PlunderYieldPercent);
+    gold * (100 + bonus.max(0)) / 100
+}

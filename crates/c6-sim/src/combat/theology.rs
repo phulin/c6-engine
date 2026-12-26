@@ -18,7 +18,20 @@ pub(super) fn strength(rules: &CompiledRules, state: &GameState, unit: &Unit) ->
         (Some(id), Some((_, city))) if city.majority_religion() == Some(id) => 5,
         _ => 0,
     };
+    let congress = if unit
+        .religion
+        .is_some_and(|id| state.congress().world_religion(id) == Some(true))
+        && state
+            .players()
+            .get(unit.owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+    {
+        10
+    } else {
+        0
+    };
     (base
+        + congress
         + local
         + health_penalty(unit.hp, Unit::MAX_HP)
         + modifiers::unit_bonus(rules, state, unit, Channel::TheologicalStrength))
@@ -31,11 +44,28 @@ pub(super) fn victory(
     winner: UnitId,
     loser: UnitId,
 ) {
-    let winner = world.state().units().get(winner).unwrap();
-    let loser = world.state().units().get(loser).unwrap();
-    let (Some(gain), Some(loss)) = (winner.religion, loser.religion) else {
+    let Some(gain) = world.state().units().get(winner).and_then(|u| u.religion) else {
         return;
     };
+    let Some(loser) = world.state().units().get(loser).copied() else {
+        return;
+    };
+    if modifiers::has_ability(rules, world.state(), &loser, c6_rules::RuleFlag::Martyr) {
+        crate::progression::works::relic(rules, world, loser.owner, loser.id);
+    }
+    impact(rules, world, Some(gain), &loser);
+}
+
+/// ApplyReligiousCombatImpact uses the same six-hex disk for both
+/// outcomes. Condemnation only removes pressure and never awards a relic.
+pub(super) fn impact(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    gain: Option<c6_core::ReligionId>,
+    loser: &Unit,
+) {
+    let Some(loss) = loser.religion else { return };
+    let amount = if gain.is_some() { 250 } else { 125 };
     let center = loser.plot;
     let protected = modifiers::has_ability(
         rules,
@@ -43,8 +73,8 @@ pub(super) fn victory(
         loser,
         c6_rules::RuleFlag::MonasticIsolation,
     );
-    if modifiers::has_ability(rules, world.state(), loser, c6_rules::RuleFlag::Martyr) {
-        crate::progression::works::relic(rules, world, loser.owner, loser.id);
+    if protected && gain.is_none() {
+        return;
     }
     for i in 0..world.state().cities().slot_count() {
         let id = CityId::from_index(i);
@@ -57,11 +87,13 @@ pub(super) fn victory(
         world.edit_city(id, |c| {
             for (rel, n) in &mut c.religion_pressure {
                 if !protected && *rel == loss {
-                    *n = (*n - 250).max(0);
+                    *n = (*n - amount).max(0);
                 }
             }
             c.religion_pressure.retain(|&(_, n)| n > 0);
-            c.add_religion_pressure(gain, 250);
+            if let Some(gain) = gain {
+                c.add_religion_pressure(gain, amount);
+            }
         });
         crate::progression::religion::benefits::check_conversion(rules, world, id);
     }
