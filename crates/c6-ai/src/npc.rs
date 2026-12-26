@@ -149,7 +149,7 @@ fn home_production(view: &PlayerView<'_>, city: CityId) -> Option<ProductionItem
     let builder = view
         .owned_units()
         .any(|(_, u)| view.rules().unit(u.kind).flags.can_improve);
-    view.iter_producible_items(city)
+    view.iter_city_construction(city)
         .filter_map(|item| {
             let priority = match item {
                 RepairBuilding(_) | RepairDistrict(_) => 1000,
@@ -165,13 +165,15 @@ fn home_production(view: &PlayerView<'_>, city: CityId) -> Option<ProductionItem
                 }
                 Building(k) if k == ids.monument || k == ids.granary => 500,
                 Building(_) => 200,
-                District { .. } => 100,
                 _ => return None,
             };
             Some((priority, item))
         })
         .max_by_key(|&(score, _)| score)
         .map(|(_, item)| item)
+        // Districts rank below every eligible construction item. The
+        // original max_by_key chose the last entry on ties.
+        .or_else(|| view.iter_district_sites(city).last())
 }
 
 impl NpcAiState {

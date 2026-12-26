@@ -483,8 +483,11 @@ impl<'a> PlayerView<'a> {
         self.iter_producible_items(city).collect()
     }
 
-    /// One representative legal site per district, matching the Vec interface.
-    pub fn iter_producible_items(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+    /// Repairs, trainable units and constructible buildings, in menu order.
+    pub fn iter_city_construction(
+        &self,
+        city: CityId,
+    ) -> impl Iterator<Item = ProductionItem> + '_ {
         use ProductionItem::*;
         self.state
             .cities()
@@ -500,17 +503,6 @@ impl<'a> PlayerView<'a> {
                         .iter_ones()
                         .map(|i| RepairBuilding(self.rules.buildings[i].kind)),
                 );
-                let districts = self
-                    .rules
-                    .districts
-                    .iter()
-                    .filter(|d| d.cost > 0)
-                    .filter_map(move |d| {
-                        c.territory
-                            .iter()
-                            .map(|&plot| District { kind: d.kind, plot })
-                            .find(allowed)
-                    });
                 let uniques = self
                     .player
                     .unique_units
@@ -523,29 +515,48 @@ impl<'a> PlayerView<'a> {
                     .chain(units.map(Unit))
                     .chain(self.rules.buildings.iter().map(|b| Building(b.kind)))
                     .filter(allowed)
-                    .chain(districts)
-                    .chain(
-                        self.rules
-                            .wonders
-                            .iter()
-                            .filter(move |w| {
-                                w.prereq_tech.is_none_or(|t| self.player.has_tech(t))
-                                    && w.prereq_civic.is_none_or(|v| self.player.has_civic(v))
-                            })
-                            .filter_map(move |w| {
-                                c.territory
-                                    .iter()
-                                    .map(|&plot| Wonder { kind: w.kind, plot })
-                                    .find(allowed)
-                            }),
-                    )
-                    .chain(
-                        self.rules
-                            .projects
-                            .iter()
-                            .map(|p| Project(p.kind))
-                            .filter(allowed),
-                    )
+            })
+    }
+
+    pub fn iter_district_sites(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(move |c| economy::district_sites(self.rules, self.state, c, self.player))
+    }
+
+    /// One representative legal site per district and wonder.
+    pub fn iter_producible_items(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)
+            .into_iter()
+            .flat_map(move |c| {
+                let projects = self
+                    .rules
+                    .projects
+                    .iter()
+                    .map(|p| ProductionItem::Project(p.kind))
+                    .filter(move |item| {
+                        economy::can_produce(self.rules, self.state, city, *item).is_ok()
+                    });
+                self.iter_city_construction(city)
+                    .chain(economy::district_sites(
+                        self.rules,
+                        self.state,
+                        c,
+                        self.player,
+                    ))
+                    .chain(economy::wonder_sites(
+                        self.rules,
+                        self.state,
+                        c,
+                        self.player,
+                    ))
+                    .chain(projects)
             })
     }
 

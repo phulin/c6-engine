@@ -6,8 +6,10 @@ pub mod construction;
 pub mod power;
 pub mod queue;
 pub mod settlement;
+mod sites;
 pub mod trade;
 pub mod treasury;
+pub use sites::{district_sites, wonder_sites};
 mod wonders;
 pub mod yields;
 

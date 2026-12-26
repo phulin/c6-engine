@@ -952,3 +952,69 @@ mod policies;
 mod camps;
 #[path = "phase4/raids.rs"]
 mod raids;
+
+#[test]
+fn production_enumeration_matches_exhaustive_site_validation_in_territory_order() {
+    use c6_state::ProductionItem::{District, Wonder};
+    let (rules, ids) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        w.edit_city(city, |c| c.population = 12);
+        w.set_terrain(plot(2), Terrain::Coast, false);
+        let mut p = w.player_mut(A).unwrap();
+        for t in &rules.techs {
+            p.techs.insert(t.kind.index());
+        }
+        for c in &rules.civics {
+            p.civics.insert(c.kind.index());
+        }
+        city
+    });
+    for reserved in [false, true] {
+        if reserved {
+            let item = District {
+                kind: ids.campus,
+                plot: plot(4),
+            };
+            sim.execute(A, Command::SetProduction { city, item })
+                .unwrap();
+        }
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        let valid = |item: &c6_state::ProductionItem| {
+            economy::can_produce(rules, sim.state(), city, *item).is_ok()
+        };
+        let mut expected = Vec::new();
+        for d in &rules.districts {
+            expected.extend(
+                c.territory
+                    .iter()
+                    .map(|&plot| District { kind: d.kind, plot })
+                    .find(valid),
+            );
+        }
+        assert_eq!(v.iter_district_sites(city).collect::<Vec<_>>(), expected);
+        assert!(
+            expected
+                .iter()
+                .any(|item| matches!(item,District{kind,..} if *kind==ids.campus))
+        );
+        for w in &rules.wonders {
+            expected.extend(
+                c.territory
+                    .iter()
+                    .map(|&plot| Wonder { kind: w.kind, plot })
+                    .find(valid),
+            );
+        }
+        let actual = v
+            .iter_producible_items(city)
+            .filter(|i| matches!(i, District { .. } | Wonder { .. }))
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+        let other = PlayerView::from_simulator(&sim, B).unwrap();
+        assert!(other.iter_district_sites(city).next().is_none());
+        assert!(other.iter_city_construction(city).next().is_none());
+    }
+}
