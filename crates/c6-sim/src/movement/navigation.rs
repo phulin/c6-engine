@@ -34,6 +34,7 @@ pub(crate) struct Navigation {
     view: Option<NavView>,
     actor: Option<PlayerId>,
     tiles: Vec<TileNav>,
+    batch: Option<ObservedBatch>,
     sites: Vec<Site>,
     sources: Vec<PlotId>,
     occupants: Vec<Occupants>,
@@ -53,6 +54,35 @@ pub(crate) struct Navigation {
     terrain_min: u32,
     max_span: u32,
     land_span: Vec<u32>,
+}
+
+/// Recycled tactical queries can come from different games, observers, rules
+/// or turns. Never use a turn number or player ID as a cache identity.
+#[derive(Clone, Default, Debug)]
+struct ObservedBatch {
+    known: BitSet,
+    keys: Vec<u64>,
+    visible: Vec<c6_core::UnitId>,
+}
+
+/// Exact key for plots with no rule-dependent structures. Zero marks an
+/// uncached plot, including all live tiles, improvements, districts and wonders.
+#[inline]
+fn plain_key(m: &RememberedPlot) -> u64 {
+    if m.improvement.is_some() || m.district_kind.is_some() || m.wonder.is_some() {
+        return 0;
+    }
+    let [lo, hi] = m.navigation.to_le_bytes();
+    u64::from_le_bytes([
+        lo,
+        hi,
+        m.terrain as u8,
+        m.feature as u8,
+        m.hills as u8,
+        m.route as u8,
+        m.owner_slot,
+        1,
+    ])
 }
 
 /// Zero labels identify exactly the impassable tiles. Validate those bits
@@ -193,16 +223,118 @@ impl Navigation {
             _ => {}
         }
     }
-    /// Invalidate all observations. In particular a sparse observer
-    /// must never inherit a tile or site from the previous observer.
+    /// The next observed query must reconcile its terrain before use.
     pub(super) fn clear_observations(&mut self) {
         self.view = None;
         self.actor = None;
-        self.tiles.clear();
-        self.sites.clear();
+        self.batch.get_or_insert_with(ObservedBatch::default);
         self.land.invalidate();
         self.sea.invalidate();
         self.land_span.clear();
+    }
+
+    fn prepare_tiles(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        view: NavView,
+        observer: Option<&c6_state::Player>,
+    ) -> Option<()> {
+        let len = s.board().plot_count();
+        self.sources.clear();
+        let mut topology = self.tiles.len() != len;
+        let sparse = observer.filter(|_| {
+            matches!(view, NavView::Observed(_)) && (self.tiles.is_empty() || self.batch.is_some())
+        });
+        self.tiles.resize(len, TileNav::unknown());
+        self.sites.resize(len, Site::default());
+        if let Some(batch) = &mut self.batch {
+            let player = sparse?;
+            if batch.known.len() != len {
+                self.tiles.fill(TileNav::unknown());
+                self.sites.fill(Site::default());
+                batch.keys.clear();
+                batch.keys.resize(len, 0);
+                batch.known = player.discovered.clone();
+            } else {
+                batch.known.replace_diff(&player.discovered, |i| {
+                    if !player.discovered.contains(i) {
+                        self.tiles[i] = TileNav::unknown();
+                        self.sites[i] = Site::default();
+                        batch.keys[i] = 0;
+                    }
+                });
+            }
+            batch.visible.clear();
+            batch.visible.extend(
+                s.units().iter().filter_map(|(id, u)| {
+                    crate::visibility::sees_unit(r, s, player, u).then_some(id)
+                }),
+            );
+        }
+        self.terrain_min = Mp::ONE.q8();
+        let all = 0..if sparse.is_some() { 0 } else { len };
+        for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
+            let p = PlotId::from_index(i);
+            let (tile, site) = if let Some(player) = observer
+                && !player.visible.contains(i)
+            {
+                if !player.discovered.contains(i) {
+                    (
+                        match view {
+                            NavView::Explore(_, domain) => TileNav::unexplored(domain),
+                            _ => TileNav::unknown(),
+                        },
+                        Site::default(),
+                    )
+                } else {
+                    let m = player.remembered[i];
+                    if let Some(batch) = &mut self.batch {
+                        let key = plain_key(&m);
+                        if key != 0 && batch.keys[i] == key {
+                            self.terrain_min = self.terrain_min.min(self.tiles[i].minimum().q8());
+                            continue;
+                        }
+                        batch.keys[i] = key;
+                    }
+                    let (tile, active) = remembered(r, &m);
+                    let imp = m
+                        .improvement
+                        .is_some()
+                        .then_some(m.improvement)
+                        .filter(|_| !m.improvement_pillaged)
+                        .map(|k| r.improvement(k));
+                    (
+                        tile,
+                        Site::new(
+                            m.owner(),
+                            imp,
+                            active,
+                            m.navigation & RememberedPlot::NO_GARRISON == 0,
+                        ),
+                    )
+                }
+            } else {
+                if let Some(batch) = &mut self.batch {
+                    batch.keys[i] = 0;
+                }
+                (TileNav::live(r, s, p), Site::live(r, s, p))
+            };
+            let old = self.tiles[i];
+            topology |= tile.land() != old.land() || tile.sea() != old.sea();
+            self.terrain_min = self.terrain_min.min(tile.minimum().q8());
+            self.tiles[i] = tile;
+            self.sites[i] = site;
+            if site.tile || site.adjacent || site.tunnel {
+                self.sources.push(p);
+            }
+        }
+        if topology {
+            self.land.invalidate();
+            self.land_span.clear();
+            self.sea.invalidate();
+        }
+        Some(())
     }
 
     pub(super) fn prepare(
@@ -217,66 +349,7 @@ impl Navigation {
             NavView::Observed(id) | NavView::Explore(id, _) => Some(s.players().get(id)?),
         };
         if self.view != Some(view) {
-            let len = s.board().plot_count();
-            self.sources.clear();
-            let mut topology = self.tiles.len() != len;
-            // Fresh observed batches need only decode the observer's known
-            // plots. Incremental rebuilds still compare all prior tiles.
-            let sparse =
-                observer.filter(|_| matches!(view, NavView::Observed(_)) && self.tiles.is_empty());
-            self.tiles.resize(len, TileNav::unknown());
-            self.sites.resize(len, Site::default());
-            self.terrain_min = Mp::ONE.q8();
-            let all = 0..if sparse.is_some() { 0 } else { len };
-            for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
-                let p = PlotId::from_index(i);
-                let (tile, site) = if let Some(player) = observer
-                    && !player.visible.contains(i)
-                {
-                    if !player.discovered.contains(i) {
-                        (
-                            match view {
-                                NavView::Explore(_, domain) => TileNav::unexplored(domain),
-                                _ => TileNav::unknown(),
-                            },
-                            Site::default(),
-                        )
-                    } else {
-                        let m = player.remembered[i];
-                        let (tile, active) = remembered(r, &m);
-                        let imp = m
-                            .improvement
-                            .is_some()
-                            .then_some(m.improvement)
-                            .filter(|_| !m.improvement_pillaged)
-                            .map(|k| r.improvement(k));
-                        (
-                            tile,
-                            Site::new(
-                                m.owner(),
-                                imp,
-                                active,
-                                m.navigation & RememberedPlot::NO_GARRISON == 0,
-                            ),
-                        )
-                    }
-                } else {
-                    (TileNav::live(r, s, p), Site::live(r, s, p))
-                };
-                let old = self.tiles[i];
-                topology |= tile.land() != old.land() || tile.sea() != old.sea();
-                self.terrain_min = self.terrain_min.min(tile.minimum().q8());
-                self.tiles[i] = tile;
-                self.sites[i] = site;
-                if site.tile || site.adjacent || site.tunnel {
-                    self.sources.push(p);
-                }
-            }
-            if topology {
-                self.land.invalidate();
-                self.land_span.clear();
-                self.sea.invalidate();
-            }
+            self.prepare_tiles(r, s, view, observer)?;
             self.view = Some(view);
             self.actor = None;
         }
@@ -315,11 +388,10 @@ impl Navigation {
         self.occupants.clear();
         self.occupants.resize(len, Occupants::default());
         let g = s.board().geometry();
-        for (_, u) in s.units().iter() {
+        // Detection depends on the observer, while hostility and stacking
+        // depend on the moving player. Reuse detection across threat owners.
+        let mut project = |u: &c6_state::Unit| {
             let i = u.plot.index();
-            if observer.is_some_and(|p| !crate::visibility::sees_unit(r, s, p, u)) {
-                continue;
-            }
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
             self.occupants[i].add(def, u.owner == actor, enemy);
@@ -333,12 +405,12 @@ impl Navigation {
                         .get(actor)
                         .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u)))
             {
-                continue;
+                return;
             }
             let z = match def.domain {
                 Domain::Sea => &mut self.sea_zoc,
                 Domain::Land => &mut self.land_zoc,
-                Domain::Air => continue,
+                Domain::Air => return,
             };
             for (dir, n) in g.neighbors_raw(u.plot).into_iter().enumerate() {
                 if n.is_some()
@@ -352,6 +424,19 @@ impl Navigation {
                     } else {
                         z.insert(n.index());
                     }
+                }
+            }
+        };
+        if let Some(batch) = &self.batch {
+            for &id in &batch.visible {
+                if let Some(u) = s.units().get(id) {
+                    project(u);
+                }
+            }
+        } else {
+            for (_, u) in s.units().iter() {
+                if observer.is_none_or(|p| crate::visibility::sees_unit(r, s, p, u)) {
+                    project(u);
                 }
             }
         }
@@ -718,6 +803,77 @@ pub(super) fn observed_tile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recycled_observations_match_rebuild_across_fog_changes_actors_and_rollbacks() {
+        use crate::{MapProfile, MatchConfig, Simulator};
+        use c6_core::RouteTier;
+        use c6_rules::{Feature, Terrain, stock_rules};
+        use c6_state::DeltaLog;
+
+        let rules = stock_rules().0;
+        let mut nav = Navigation::default();
+        let a = PlayerId::new(0);
+        let b = PlayerId::new(1);
+        for (width, height, wrap_x) in [(24, 16, false), (16, 24, true), (24, 17, true)] {
+            let sim = Simulator::new_stock(MatchConfig {
+                profile: MapProfile::Custom {
+                    width,
+                    height,
+                    wrap_x,
+                },
+                ..Default::default()
+            });
+            let mut state = sim.snapshot();
+            let mut log = DeltaLog::new();
+            // Reuse the same cell with a different cost, owner and sight state.
+            let plot = PlotId::new(12);
+            let mut m = crate::visibility::snapshot_plot_for_player(rules, &state, a, plot);
+            m.terrain = Terrain::Grassland;
+            m.improvement = c6_core::ImprovementKind::NONE;
+            for step in 0..10 {
+                if step == 9 {
+                    state = sim.snapshot();
+                }
+                let mut w = state.world_mut(&mut log);
+                match step {
+                    2 => m.route = RouteTier::Railroad,
+                    3 => {
+                        m.owner_slot = b.raw() as u8;
+                        m.navigation ^= 0x81;
+                    }
+                    4 => {
+                        m.feature = Feature::Woods;
+                        m.hills = true;
+                    }
+                    5 => m.terrain = Terrain::Ocean,
+                    _ => {}
+                }
+                if step < 9 {
+                    w.remember_plot(a, plot, m);
+                    w.update_player_sight(a, |p, _, _| {
+                        if step == 6 {
+                            p.visible.insert(plot.index());
+                        } else {
+                            p.visible.remove(plot.index());
+                        }
+                        if step == 7 {
+                            p.discovered.remove(plot.index());
+                        }
+                    });
+                }
+                nav.clear_observations();
+                let observer = if step == 8 { b } else { a };
+                for actor in [a, b, a] {
+                    nav.prepare(rules, &state, actor, NavView::Observed(observer))
+                        .unwrap();
+                    nav.label_land(state.board().geometry());
+                    nav.label_sea(state.board().geometry());
+                    nav.verify(rules, &state).unwrap();
+                }
+            }
+        }
+    }
 
     #[test]
     fn reuse_requires_the_same_shape_wrapping_and_passable_tiles() {

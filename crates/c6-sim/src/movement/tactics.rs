@@ -11,8 +11,8 @@ use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
 use c6_state::{GameState, Unit};
 
-/// Reusable capacity. The next batch invalidates all observations before
-/// any query can read the buffers, even across players and different maps.
+/// Reusable query storage. Each new batch checks remembered terrain against
+/// the current observer and rebuilds visibility, occupancy and control.
 #[derive(Default)]
 pub struct SpatialScratch {
     nav: Navigation,

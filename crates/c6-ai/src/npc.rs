@@ -51,6 +51,8 @@ pub struct NpcAiState {
 pub struct NpcDriver {
     state: NpcAiState,
     spatial: c6_sim::movement::SpatialScratch,
+    // Keep the widely explored Barbarian map across minor activations.
+    barbarian: c6_sim::movement::SpatialScratch,
     targets: tactics::Targets,
 }
 
@@ -134,8 +136,12 @@ impl NpcDriver {
             }
         }
 
-        self.state
-            .tactics(view, rng, &mut self.spatial, &mut self.targets)
+        let scratch = if kind == PlayerKind::Barbarian {
+            &mut self.barbarian
+        } else {
+            &mut self.spatial
+        };
+        self.state.tactics(view, rng, scratch, &mut self.targets)
     }
 }
 
