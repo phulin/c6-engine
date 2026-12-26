@@ -9,6 +9,7 @@ pub(crate) mod congress;
 pub mod construction;
 mod culture_bomb;
 pub(crate) mod defenses;
+pub mod district_charge;
 pub(crate) mod district_cost;
 pub mod luxuries;
 mod placement;

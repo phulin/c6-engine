@@ -1,5 +1,6 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
+use super::production::Credit;
 use super::{
     amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, plot_yields,
     reassign_citizens,
@@ -66,7 +67,13 @@ pub(crate) fn settle_opening(
         });
     }
     discard_invalid_orders(rules, world, city_id);
-    let completed_item = apply_production(rules, world, runtime, city_id, yields.production.max(0));
+    let completed_item = apply_production(
+        rules,
+        world,
+        runtime,
+        city_id,
+        Credit::Yield(yields.production.max(0)),
+    );
 
     // (b) Growth (re-read housing/amenities after any building completion).
     let (pop, housing, net_amen) = {
@@ -235,6 +242,13 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
     if cities.is_empty() {
         return;
     }
+    let extra = modifiers::sum_i32(
+        rules,
+        world.state(),
+        TargetKind::Player,
+        Channel::OwnedLuxuryAmenities,
+        &EvalContext::for_player(pid),
+    );
     let available = super::luxuries::inventory(rules, world.state(), player);
     let mut resources: Vec<_> = rules
         .resources
@@ -253,7 +267,9 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
                 Some(true) => (supply.available() + supply.imported) as usize,
                 None => 1,
             };
-            Some((usize::from(res.amenities) * copies, copies > 1))
+            let amount = i32::from(res.amenities) * copies as i32
+                + if supply.available() > 0 { extra } else { 0 };
+            Some((amount.max(0) as usize, copies > 1))
         })
         .collect();
     resources.sort_unstable_by_key(|&(n, _)| std::cmp::Reverse(n));
@@ -300,7 +316,7 @@ pub fn credit_production(
     gain: i32,
 ) -> Option<ProductionItem> {
     discard_invalid_orders(rules, world, city_id);
-    apply_production(rules, world, runtime, city_id, gain)
+    apply_production(rules, world, runtime, city_id, Credit::Yield(gain))
 }
 
 fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
@@ -330,12 +346,12 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
     }
 }
 
-fn apply_production(
+pub(super) fn apply_production(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &SimRuntime,
     city_id: CityId,
-    gain: i32,
+    gain: Credit,
 ) -> Option<ProductionItem> {
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {

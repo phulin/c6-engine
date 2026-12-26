@@ -36,17 +36,55 @@ pub(crate) fn replace(
     captive: UnitId,
     placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
 ) -> UnitId {
+    replace_as(r, w, captor, captive, None, placed)
+}
+
+/// XP2 initializes a combat captive as the specified unit type before
+/// validating its placement. A failed placement still consumes the fresh ID.
+pub(crate) fn convert(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    captor: UnitId,
+    captive: UnitId,
+    kind: c6_core::UnitKind,
+) {
+    let id = replace_as(r, w, captor, captive, Some(kind), |_, _| {});
+    let u = w.state().units().get(id).unwrap();
+    if !super::placement::legal_here(r, w.state(), u) {
+        w.remove_unit(id);
+    }
+}
+
+fn replace_as(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    captor: UnitId,
+    captive: UnitId,
+    convert: Option<c6_core::UnitKind>,
+    placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
+) -> UnitId {
     let previous = w.remove_unit(captive).expect("validated captive");
     let actor = w.state().units().get(captor).expect("validated captor");
     let (owner, tribe) = (actor.owner, actor.tribe);
-    let id = crate::world::spawn_unit(r, w, owner, previous.kind, previous.plot, tribe);
+    let id = crate::world::spawn_unit(
+        r,
+        w,
+        owner,
+        convert.unwrap_or(previous.kind),
+        previous.plot,
+        tribe,
+    );
     w.record_capture(id, previous.owner);
     placed(w, id);
     w.edit_unit(id, |u| {
         if previous.charges > 0 {
             u.charges = previous.charges;
         }
-        u.hp = previous.hp;
+        u.hp = match convert {
+            Some(kind) if r.unit(kind).melee > 0 => c6_state::Unit::MAX_HP / 4,
+            Some(_) => c6_state::Unit::MAX_HP,
+            None => previous.hp,
+        };
         u.embarked = previous.embarked;
         u.religion = previous.religion;
         u.movement = MovementPoints::ZERO;

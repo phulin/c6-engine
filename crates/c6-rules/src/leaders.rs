@@ -43,6 +43,7 @@ pub enum Civilization {
     Khmer,
     Indonesia,
     Australia,
+    Aztec,
 }
 
 #[repr(u8)]
@@ -89,6 +90,7 @@ pub enum Leader {
     Jayavarman,
     Gitarja,
     JohnCurtin,
+    Montezuma,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,7 +132,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -172,6 +174,7 @@ impl Leader {
         Self::Jayavarman,
         Self::Gitarja,
         Self::JohnCurtin,
+        Self::Montezuma,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -475,6 +478,14 @@ impl Leader {
                 &[
                     Unlock::Unit(unit("english_seadog"), Some(unit("privateer"))),
                     Unlock::District(district("royal_navy_dockyard"), Some(district("harbor"))),
+                ],
+            ),
+            Self::Montezuma => (
+                Civilization::Aztec,
+                StartBias::None,
+                &[
+                    Unlock::Unit(unit("aztec_eagle_warrior"), Some(unit("warrior"))),
+                    Unlock::Building(building("tlachtli"), Some(building("arena"))),
                 ],
             ),
             Self::JohnCurtin => (

@@ -35,6 +35,8 @@ pub enum DistrictCost {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    #[serde(default)]
+    pub engineer_charge_percent: u8,
     /// XP2 definition order for target selection.
     pub collection_index: u8,
     pub entertainment_complex: bool,

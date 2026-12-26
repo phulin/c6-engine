@@ -6,6 +6,7 @@
 
 mod advance;
 pub mod air;
+mod capture;
 mod conquest;
 mod experience;
 
@@ -648,7 +649,11 @@ pub fn apply_unit_attack(
                     Some(plan.attacker),
                     def_id,
                 );
-                world.remove_unit(def_id);
+                if let Some(kind) = capture::roll(rules, world, plan.attacker, def_id) {
+                    crate::movement::capture::convert(rules, world, plan.attacker, def_id, kind);
+                } else {
+                    world.remove_unit(def_id);
+                }
                 defender_killed = true;
             }
             if atk_remaining_hp <= 0 {

@@ -84,6 +84,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
+                capture_combat_as: None,
                 reinforcement: crate::great_people::actions::Reinforcement::stock($key),
                 great_person: $key.starts_with("great_"),
                 collection_index: $index,
@@ -264,7 +265,12 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(125, "indonesian_jong", "Jong", Sea, Naval, NavalRanged, Civic("mercenaries"), 300, 5, 2, 5, 45, 55, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
     unit!(126, "lahore_nihang", "Nihang", Land, LandCombat, Melee, Start, 100, 2, 2, 2, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase, unique]);
     unit!(127, "digger", "Digger", Land, LandCombat, Melee, Tech("replaceable_parts"), 430, 2, 2, 6, 78, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "mechanized_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(128, "aztec_eagle_warrior", "Eagle Warrior", Land, LandCombat, Melee, Start, 65, 2, 2, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
+        if unit.key=="aztec_eagle_warrior" {
+            unit.capture_combat_as=Some(builder);
+        }
         if unit.key=="digger" {
             use crate::Predicate::{NearCoast,Not,FriendlyTerritory};
             for (predicate,n) in [(NearCoast,10),(Not(Box::new(FriendlyTerritory)),5)]{
@@ -304,7 +310,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 128);
+        assert_eq!(r.units.len(), 129);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

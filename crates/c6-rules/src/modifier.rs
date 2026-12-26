@@ -200,6 +200,9 @@ pub enum Channel {
     FlankingPercent,
     JointWarExperienceRange,
     KillFaithPercent,
+    DistrictChargePercent,
+    OwnedLuxuryAmenities,
+    OwnedLuxuryAttack,
 }
 }
 
@@ -265,6 +268,7 @@ impl Channel {
             | WeaponMaintenanceDiscount
             | WorkTourismPercent
             | TourismReduction
+            | DistrictChargePercent
             | KillFaithPercent
             | WoundPenaltyDiscount
             | ExperiencePercent

@@ -803,6 +803,8 @@ mod air;
 mod alliances;
 #[path = "phase4/australia.rs"]
 mod australia;
+#[path = "phase4/aztec.rs"]
+mod aztec;
 #[path = "phase4/borders.rs"]
 mod borders;
 #[path = "phase4/camps.rs"]

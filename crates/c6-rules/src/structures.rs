@@ -5,7 +5,9 @@ use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 fn building_points(key: &str) -> Vec<(GreatPersonClass, u8)> {
     use GreatPersonClass::*;
     match key {
-        "barracks" | "stable" | "ordu" | "armory" | "military_academy" => vec![(General, 1)],
+        "barracks" | "stable" | "ordu" | "armory" | "military_academy" | "tlachtli" => {
+            vec![(General, 1)]
+        }
         "lighthouse" | "shipyard" | "seaport" => vec![(Admiral, 1)],
         "market" | "bank" | "grand_bazaar" | "stock_exchange" => vec![(Merchant, 1)],
         "library" | "university" | "madrasa" | "research_lab" => vec![(Scientist, 1)],
@@ -84,6 +86,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,
                 _=>unreachable!("unknown district"),
             },
+            engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
             entertainment_complex:key=="entertainment_complex",
             city_strength: match key {
                 "city_center"|"aqueduct"|"bath"|"dam"|"canal" => 0,
@@ -199,7 +202,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 pillageable: !matches!($key, "dar_e_mehr" | "flood_barrier"),
                 free_unit:None,
                 concert_tourism:match $key {
-                    "marae"|"amphitheater"|"arena"|"ferris_wheel"=>250,
+                    "marae"|"amphitheater"|"arena"|"tlachtli"|"ferris_wheel"=>250,
                     "shipyard"|"university"|"madrasa"=>500,
                     "stadium"|"broadcast_center"|"film_studio"|"aquatics_center"=>750,
                     _=>0,
@@ -335,6 +338,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     building!("queens_bibliotheque", "Queens Bibliotheque", "government", Start, 217, 2, 0, 0, 0, 0, true, false, Yields::ZERO, 0, Yields::ZERO);
     building!("thermal_bath", "Thermal Bath", "entertainment_complex", Civic("natural_history"), 360, 2, 0, 2, 0, 0, true, false, Yields::whole(0, 2, 0, 0, 0, 0), 0, Yields::ZERO);
     building!("prasat", "Prasat", "holy_site", Civic("theology"), 120, 2, 0, 0, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 0, 6), 0, Yields::ZERO);
+    building!("tlachtli", "Tlachtli", "entertainment_complex", Civic("games_and_recreation"), 135, 1, 0, 2, 0, 0, true, false, Yields::whole(0, 0, 0, 0, 2, 2), 0, Yields::ZERO);
     let id = |key: &str| buildings.iter().position(|&b| b == key).map(|i| BuildingKind::new(i as u16)).expect("building");
     for key in ["barracks", "stable", "ordu", "armory", "military_academy"] {
         r.buildings[id(key).index()].modifiers.push(ModifierDef {

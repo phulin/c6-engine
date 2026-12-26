@@ -25,6 +25,10 @@ impl<'a> PlayerView<'a> {
         .is_ok()
     }
 
+    pub fn can_contribute_district_production(&self, unit: UnitId) -> bool {
+        economy::district_charge::prepare(self.rules, self.state, self.actor, unit).is_some()
+    }
+
     /// Returns the immediate harvest reward, or None when the action is unavailable.
     pub fn builder_action_yields(
         &self,

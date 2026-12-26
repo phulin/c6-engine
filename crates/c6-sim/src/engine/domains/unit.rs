@@ -43,6 +43,9 @@ pub enum UnitOrder {
     ActivateGreatPerson {
         unit: UnitId,
     },
+    DistrictProduction {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -50,6 +53,7 @@ pub(in crate::engine) enum Plan {
     Merge(combat::formations::Merge),
     RepairRoute(UnitId, PlotId),
     BuilderAction(economy::actions::BuilderPlan),
+    DistrictProduction(economy::district_charge::Contribution),
     FoundCity {
         settler: UnitId,
         plot: PlotId,
@@ -75,6 +79,15 @@ impl Simulator {
         command: &UnitOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            UnitOrder::DistrictProduction { unit } => {
+                economy::district_charge::prepare(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::DistrictProduction)
+                    .ok_or_else(|| {
+                        CommandError::Rule(
+                            "cannot contribute a build charge to this district".into(),
+                        )
+                    })
+            }
             UnitOrder::MergeUnits {
                 primary,
                 reinforcement,
@@ -232,6 +245,15 @@ impl Simulator {
                 actor,
                 events,
             ),
+            Plan::DistrictProduction(plan) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if let Some(item) = plan.apply(&self.rules, &mut world, &self.runtime) {
+                    events.push(GameEvent::ProductionCompleted {
+                        city: plan.city,
+                        item,
+                    });
+                }
+            }
             Plan::RepairRoute(unit, plot) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.set_route_pillaged(plot, false);

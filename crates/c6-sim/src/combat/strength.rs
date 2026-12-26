@@ -259,6 +259,18 @@ pub(super) fn unit_strength_q8(
     }
 
     let mut total = base + intelligence;
+    if attacking && (def.military_ability_class() || def.domain == Domain::Air) {
+        let per_luxury = modifiers::unit_bonus(rules, state, unit, Channel::OwnedLuxuryAttack);
+        if per_luxury > 0
+            && let Some(p) = state.players().get(unit.owner)
+        {
+            let owned = crate::economy::luxuries::inventory(rules, state, p)
+                .into_iter()
+                .filter(|s| s.available() > 0)
+                .count();
+            total += per_luxury * owned as i32;
+        }
+    }
     if unit.fuel_penalty != 0
         && state
             .players()

@@ -779,7 +779,10 @@ pub fn default_opening_order(
     ids: StockIds,
 ) -> ProductionOrder {
     let owner = state.cities().get(city_id).unwrap().owner;
-    let item = ProductionItem::Unit(ids.warrior);
+    let warrior = rules
+        .leader(state.players().get(owner).and_then(|p| p.leader))
+        .map_or(ids.warrior, |d| d.unit(ids.warrior));
+    let item = ProductionItem::Unit(warrior);
     let cost = production_cost_hundredths(rules, state, owner, item);
     ProductionOrder {
         item,

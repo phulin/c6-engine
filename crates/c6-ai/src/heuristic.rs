@@ -201,13 +201,18 @@ impl Policy for HeuristicPolicy {
             }
         }
 
-        // 4. Opportunistic Gold purchase of an Archer or Builder when treasury is rich.
+        // 4. Buy the starting melee unit when the treasury is rich.
         if view.player().gold >= 30_000 {
             if let Some((cid, _)) = view.owned_cities().next() {
-                let item = ProductionItem::Unit(ids.warrior);
-                if view
-                    .gold_purchase_cost(cid, item)
-                    .is_some_and(|c| view.player().gold >= c)
+                let warrior = view
+                    .rules()
+                    .leader(view.player().leader)
+                    .map_or(ids.warrior, |l| l.unit(ids.warrior));
+                let item = ProductionItem::Unit(warrior);
+                if view.iter_city_construction(cid).any(|i| i == item)
+                    && view
+                        .gold_purchase_cost(cid, item)
+                        .is_some_and(|c| view.player().gold >= c)
                 {
                     return Command::City(CityOrder::PurchaseGold { city: cid, item });
                 }

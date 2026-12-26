@@ -364,7 +364,10 @@ pub fn generate_with_options(
         if let Some(&start) = start_plots.get(i) {
             world.player_mut(pid).unwrap().set_start_plot(Some(start));
             spawn_unit(rules, &mut world, pid, ids.settler, start, None);
-            spawn_unit(rules, &mut world, pid, ids.warrior, start, None);
+            let warrior = rules
+                .leader(leaders.get(i).copied())
+                .map_or(ids.warrior, |d| d.unit(ids.warrior));
+            spawn_unit(rules, &mut world, pid, warrior, start, None);
         }
     }
 

@@ -325,6 +325,9 @@ pub struct UnitFlags {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    /// Convert defeated same-domain combat units to this type on a successful capture roll.
+    #[serde(default)]
+    pub capture_combat_as: Option<UnitKind>,
     #[serde(default)]
     pub great_person: bool,
     #[serde(default)]

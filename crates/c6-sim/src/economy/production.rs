@@ -94,17 +94,35 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
     scale
 }
 
+pub(super) enum Credit {
+    Yield(i32),
+    /// DistrictProduction uses a fixed-point fraction of the locked cost
+    /// and explicitly limits new overflow to zero.
+    Charge {
+        cost: i32,
+        percent: i32,
+    },
+}
+
 /// AddProgress applies item bonuses to the current credit plus any previous
 /// overflow. Only this credit, before item bonuses, can overflow again.
 pub(super) fn invest(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
-    gain: i32,
+    gain: Credit,
 ) -> Option<ProductionItem> {
     let state = w.state();
     let city = state.cities().get(id)?;
-    let incoming = value(gain.max(0), 0);
+    let (incoming, overflow) = match gain {
+        Credit::Yield(cents) => {
+            let value = value(cents.max(0), 0);
+            (value, value)
+        }
+        Credit::Charge { cost, percent } => {
+            (i64::from(cost) * ONE * i64::from(percent) / 100 * TICK, 0)
+        }
+    };
     let available = incoming + value(city.production_overflow, city.overflow_fraction);
     let Some(order) = city.active_order() else {
         if incoming > 0 {
@@ -172,7 +190,7 @@ pub(super) fn invest(
             *slot = slot.saturating_add(amount);
         }
         (c.production_overflow, c.overflow_fraction) = if completed {
-            split(incoming - remaining)
+            split(overflow - remaining)
         } else {
             (0, 0)
         };
