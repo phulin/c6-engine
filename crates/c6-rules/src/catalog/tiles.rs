@@ -12,6 +12,7 @@ pub(super) struct TileIds {
     pub oil_well: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
     pub missile_silo: ImprovementKind,
+    pub airstrip: ImprovementKind,
     pub wheat: ResourceKind,
     pub cattle: ResourceKind,
     pub stone: ResourceKind,
@@ -92,7 +93,8 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
                 key,
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
             ),
-            engineer_only: matches!(key, "missile_silo" | "mountain_tunnel"),
+            air_slots: if key == "airstrip" { 3 } else { 0 },
+            engineer_only: matches!(key, "missile_silo" | "mountain_tunnel" | "airstrip"),
             tile_zoc: key == "fort",
             adjacent_zoc: key == "fort",
             tunnel: key == "mountain_tunnel",
@@ -274,6 +276,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         false,
         fertile,
+    );
+    let airstrip = add_imp(
+        "airstrip",
+        "Airstrip",
+        Some(tech("flight")),
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::None,
+        false,
+        false,
+        land,
     );
     let harvest = |tech, food, production, gold| HarvestDef {
         tech,
@@ -499,6 +513,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         oil_well,
         mountain_tunnel,
         missile_silo,
+        airstrip,
         wheat,
         cattle,
         stone,

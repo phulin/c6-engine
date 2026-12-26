@@ -30,8 +30,10 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
             Feature::Rainforest | Feature::Marsh | Feature::Floodplains => -1,
             _ => 0,
         };
-        if b.improvement(n).is_some_and(|k| rules.improvement(k).mine)
-            || b.is_improvement_pillaged(n)
+        if b.improvement(n).is_some_and(|k| {
+            let i = rules.improvement(k);
+            i.mine || i.air_slots > 0
+        }) || b.is_improvement_pillaged(n)
         {
             total -= 1;
         }

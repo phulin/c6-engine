@@ -94,6 +94,7 @@ pub struct StockIds {
     pub fort: ImprovementKind,
     pub oil_well: ImprovementKind,
     pub missile_silo: ImprovementKind,
+    pub airstrip: ImprovementKind,
     pub mountain_tunnel: ImprovementKind,
     // Resources
     pub wheat: ResourceKind,

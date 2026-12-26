@@ -146,6 +146,7 @@ fn transfer_with_identity(
     // Placement refreshes prices before the transferred sites are restored.
     economy::district_cost::refresh_all(rules, world, recipient);
     economy::wonder_construction::abandon(rules, world, city);
+    crate::combat::air::evacuate_city(rules, world, city);
     world.transfer_city(city, recipient);
 
     world.edit_city(city, |c| {
@@ -205,6 +206,7 @@ pub(crate) fn resolve(
         CaptureDisposition::Raze => {
             let previous = predecessor(world.state(), world.state().cities().get(city).unwrap());
             conquest::capture(rules, world, city, previous, true);
+            crate::combat::air::evacuate_city(rules, world, city);
             world.remove_city(city);
         }
         CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {

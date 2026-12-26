@@ -20,6 +20,7 @@ pub(crate) fn activate_annexed_plot(
     world: &mut c6_state::WorldMut<'_>,
     plot: PlotId,
 ) {
+    crate::combat::air::annexed(rules, world, plot);
     activate_site(rules, world, plot, None);
 }
 

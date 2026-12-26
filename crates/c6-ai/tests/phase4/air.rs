@@ -177,3 +177,6 @@ mod sites;
 
 #[path = "air/deployment.rs"]
 mod deployment;
+
+#[path = "air/strips.rs"]
+mod strips;

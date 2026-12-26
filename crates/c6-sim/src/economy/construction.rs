@@ -865,7 +865,9 @@ pub fn can_build_improvement(
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    if b.owner(plot) != Some(actor) {
+    if idef.air_slots > 0 {
+        crate::combat::air::validate_strip(rules, state, actor, plot)?;
+    } else if b.owner(plot) != Some(actor) {
         return Err("plot must be inside own territory");
     }
     if b.has_structure(plot) || b.improvement(plot).is_some() {

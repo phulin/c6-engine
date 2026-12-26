@@ -22,8 +22,8 @@ use crate::{
     game::GameState,
 };
 use c6_core::{
-    BeliefId, CityId, Direction, DistrictId, EntityId, ImprovementKind, NaturalWonderKind,
-    PlayerId, PlotId, ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
+    BeliefId, CityId, Direction, DistrictId, EntityId, NaturalWonderKind, PlayerId, PlotId,
+    ReligionId, ResourceKind, Rng, RouteTier, TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::{Era, Feature, Terrain};
 
@@ -411,6 +411,11 @@ impl<'a> WorldMut<'a> {
         let inserted = self.state.cities.insert(city);
         debug_assert_eq!(id, inserted);
         for p in territory {
+            if let Some(old) = self.state.board.improvement_owner(p)
+                && old != owner
+            {
+                self.deltas.push(Delta::SightChanged { owner: old });
+            }
             self.state.board.annex(p, owner);
             self.state.board.city_owner[p.index()] = id;
             self.deltas.push(Delta::PlotChanged { plot: p });
@@ -481,6 +486,11 @@ impl<'a> WorldMut<'a> {
             return;
         };
         let owner = city.owner;
+        if let Some(old) = self.state.board.improvement_owner(plot)
+            && old != owner
+        {
+            self.deltas.push(Delta::SightChanged { owner: old });
+        }
         self.state.board.annex(plot, owner);
         self.state.board.city_owner[plot.index()] = city_id;
         if !city.territory.contains(&plot) {
@@ -728,37 +738,6 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         self.state.board.natural_wonder[plot.index()] = wonder;
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn set_improvement(&mut self, plot: PlotId, kind: ImprovementKind) {
-        self.set_improvement_by(plot, kind, self.state.board.owner(plot));
-    }
-
-    pub fn set_improvement_by(
-        &mut self,
-        plot: PlotId,
-        kind: ImprovementKind,
-        builder: Option<PlayerId>,
-    ) {
-        let i = plot.index();
-        self.state.board.improvement_owner[i] = if kind.is_some() {
-            builder.unwrap_or(PlayerId::NONE)
-        } else {
-            PlayerId::NONE
-        };
-        self.state.board.improvement[i] = kind;
-        self.state.board.improvement_pillaged.remove(i);
-        self.deltas.push(Delta::PlotChanged { plot });
-    }
-
-    pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
-        let i = plot.index();
-        if pillaged {
-            self.state.board.improvement_pillaged.insert(i);
-        } else {
-            self.state.board.improvement_pillaged.remove(i);
-        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

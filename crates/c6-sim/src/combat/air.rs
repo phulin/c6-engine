@@ -23,7 +23,11 @@ pub fn available_base(
     actor: PlayerId,
     base: Base,
 ) -> Option<PlotId> {
-    base_slot(rules, state, actor, base, None)
+    let plot = base_slot(rules, state, actor, base, None)?;
+    if !matches!(base, Base::Carrier(_)) && fields::occupied(rules, state, actor, plot) {
+        return None;
+    }
+    Some(plot)
 }
 
 fn base_slot(
@@ -51,6 +55,17 @@ fn base_slot(
                 .sum();
             (d.plot, 4 + extra)
         }
+        Base::Airstrip(plot) => {
+            let b = state.board();
+            if plot.index() >= b.plot_count()
+                || b.improvement_owner(plot) != Some(actor)
+                || returning.is_none() && b.is_improvement_pillaged(plot)
+            {
+                return None;
+            }
+            let slots = rules.improvement(b.improvement(plot)?).air_slots;
+            (plot, i32::from(slots))
+        }
         Base::Carrier(id) => {
             let u = state.units().get(id).filter(|u| u.owner == actor)?;
             let def = rules.unit(u.kind);
@@ -64,20 +79,6 @@ fn base_slot(
             )
         }
     };
-    // The major-only occupation check refers to the owner of the
-    // district, not the enemy combatant. Carrier slots are independent.
-    if !matches!(base, Base::Carrier(_))
-        && state.players().get(actor)?.kind == c6_state::PlayerKind::Major
-        && state.units().iter().any(|(_, u)| {
-            u.hp > 0
-                && state.is_at_war(actor, u.owner)
-                && rules.unit(u.kind).on_primary_layer()
-                && rules.unit(u.kind).is_combat()
-                && position(rules, state, u) == plot
-        })
-    {
-        return None;
-    }
     let used = state
         .flights()
         .iter()
@@ -133,6 +134,9 @@ pub fn prepare(
     let rebase = |base| {
         let destination =
             base_slot(rules, state, actor, base, Some(id)).ok_or("no available slot")?;
+        if fields::blocked_destination(rules, state, actor, base, destination) {
+            return Err("occupied base");
+        }
         if destination == current && flight.patrol.is_none() {
             return Err("already at base");
         }
@@ -220,3 +224,6 @@ pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit)
         50
     }
 }
+
+mod fields;
+pub(crate) use fields::{annexed, evacuate_city, expel, opening, validate_strip};

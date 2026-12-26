@@ -580,6 +580,8 @@ pub struct ImprovementDef {
     pub drought_vulnerable: bool,
     pub prevents_drought: bool,
     pub seaside_resort: bool,
+    #[serde(default)]
+    pub air_slots: u8,
     pub engineer_only: bool,
     pub silo: bool,
     pub tile_zoc: bool,

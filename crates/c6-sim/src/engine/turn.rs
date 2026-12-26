@@ -442,6 +442,12 @@ impl Simulator {
         };
 
         if player_kind != PlayerKind::Barbarian {
+            crate::combat::air::opening(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
             if self
                 .state
                 .players()

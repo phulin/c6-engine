@@ -537,6 +537,11 @@ fn add_sources(
             );
         }
     }
+    for &plot in state.board().outside_improvements() {
+        if state.board().improvement_owner(plot) == Some(player.id) {
+            visit_sight(state.board(), plot, 1, false, |i, _| add(i, false));
+        }
+    }
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {

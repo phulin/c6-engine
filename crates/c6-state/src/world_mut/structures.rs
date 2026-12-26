@@ -1,6 +1,8 @@
 //! Building, district and wonder mutations with board and city membership updates.
 use super::{Base, Delta, District, WorldMut};
-use c6_core::{BuildingKind, CityId, DistrictId, EntityId, PlayerId, PlotId, WonderKind};
+use c6_core::{
+    BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
+};
 
 impl WorldMut<'_> {
     // XP2 tears down the old city's buildings and invokes
@@ -23,6 +25,48 @@ impl WorldMut<'_> {
         if reactors.len() != before {
             self.deltas.push(Delta::ClimateChanged);
         }
+    }
+
+    pub fn set_improvement(&mut self, plot: PlotId, kind: ImprovementKind) {
+        self.set_improvement_by(plot, kind, self.state.board.owner(plot));
+    }
+
+    pub fn set_improvement_by(
+        &mut self,
+        plot: PlotId,
+        kind: ImprovementKind,
+        builder: Option<PlayerId>,
+    ) {
+        let i = plot.index();
+        let b = &mut self.state.board;
+        if b.owner(plot).is_none() {
+            if let Some(old) = b.improvement_owner(plot) {
+                b.outside_improvements.retain(|&id| id != plot);
+                self.deltas.push(Delta::SightChanged { owner: old });
+            }
+            if let Some(owner) = builder.filter(|_| kind.is_some()) {
+                b.outside_improvements.push(plot);
+                self.deltas.push(Delta::SightChanged { owner });
+            }
+        }
+        self.state.board.improvement_owner[i] = if kind.is_some() {
+            builder.unwrap_or(PlayerId::NONE)
+        } else {
+            PlayerId::NONE
+        };
+        self.state.board.improvement[i] = kind;
+        self.state.board.improvement_pillaged.remove(i);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
+        let i = plot.index();
+        if pillaged {
+            self.state.board.improvement_pillaged.insert(i);
+        } else {
+            self.state.board.improvement_pillaged.remove(i);
+        }
+        self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
@@ -131,7 +175,7 @@ impl WorldMut<'_> {
                         }
                     }
                 }
-                self.destroy_base(Base::Aerodrome(id));
+                // An overrun or pillaged base evacuates during activation.
             }
             let owner = self
                 .state

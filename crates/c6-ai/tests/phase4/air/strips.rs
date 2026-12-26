@@ -1,0 +1,281 @@
+use super::*;
+use c6_rules::Feature;
+use c6_state::ProductionOrder;
+
+fn permit(w: &mut WorldMut<'_>) {
+    let tech = stock_rules()
+        .0
+        .improvement(stock_rules().1.airstrip)
+        .prereq_tech
+        .unwrap();
+    w.player_mut(A).unwrap().techs.insert(tech.index());
+}
+
+fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
+    let (r, ids) = stock_rules();
+    w.edit_city(city, |c| {
+        c.queue.push(ProductionOrder {
+            item: ProductionItem::Unit(ids.warrior),
+            cost: 100000,
+            progress: 100,
+            fraction: 0,
+        })
+    });
+    let mut p = w.player_mut(A).unwrap();
+    p.current_tech = Some(ids.rocketry);
+    p.current_civic = Some(r.civics.last().unwrap().kind);
+}
+
+fn station(w: &mut WorldMut<'_>, actor: PlayerId, x: u32) -> UnitId {
+    let ids = stock_rules().1;
+    w.set_improvement_by(plot(x), ids.airstrip, Some(actor));
+    let plane = spawn(w, actor, ids.fighter, x);
+    w.base_aircraft(plane, Base::Airstrip(plot(x)));
+    plane
+}
+
+#[test]
+fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory() {
+    let ids = stock_rules().1;
+    for (x, hill, feature, tech, engineer, valid) in [
+        (4, false, Feature::None, false, true, false),
+        (4, false, Feature::None, true, false, false),
+        (4, true, Feature::None, true, true, false),
+        (4, false, Feature::Woods, true, true, false),
+        (4, false, Feature::None, true, true, true),
+        (3, false, Feature::VolcanicSoil, true, true, true),
+        (12, false, Feature::None, true, true, false),
+    ] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 13);
+            if tech {
+                permit(w);
+            }
+            w.set_terrain(plot(x), Terrain::Grassland, hill);
+            w.set_feature(plot(x), feature);
+            spawn(
+                w,
+                A,
+                if engineer {
+                    ids.military_engineer
+                } else {
+                    ids.builder
+                },
+                x,
+            )
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.legal_improvements(unit).contains(&ids.airstrip), valid);
+        assert_eq!(
+            sim.execute(
+                A,
+                Command::ImproveTile {
+                    builder: unit,
+                    improvement: ids.airstrip
+                }
+            )
+            .is_ok(),
+            valid
+        );
+        if valid {
+            let s = sim.state();
+            assert_eq!(s.units().get(unit).unwrap().charges, 1);
+            assert!(s.units().get(unit).unwrap().movement.is_zero());
+            assert_eq!(s.board().improvement_owner(plot(x)), Some(A));
+            assert_eq!(s.board().owner(plot(x)), (x == 3).then_some(A));
+        }
+    }
+}
+
+#[test]
+fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
+    let (r, ids) = stock_rules();
+    let (mut sim, planes) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        found(w, B, 21);
+        let rt = SimRuntime::rebuild(w.state());
+        let kind = r
+            .districts
+            .iter()
+            .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
+            .unwrap()
+            .kind;
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            home,
+            ProductionItem::District {
+                kind,
+                plot: plot(3),
+            },
+        );
+        w.set_improvement_by(plot(13), ids.airstrip, Some(A));
+        std::array::from_fn::<_, 4, _>(|_| train(w, home, ids.fighter))
+    });
+    let base = Base::Airstrip(plot(13));
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.is_visible(plot(14)));
+    assert!(!view.is_visible(plot(15)));
+    for (n, unit) in planes.into_iter().enumerate() {
+        let order = Order::Rebase { unit, base };
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.can_order_aircraft(order), n < 3);
+        assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), n < 3);
+    }
+    let state: GameState =
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    assert_eq!(state.board().outside_improvements(), &[plot(13)]);
+    assert_eq!(available_base(r, &state, A, base), None);
+    assert_eq!(state.flights().iter().filter(|f| f.base == base).count(), 3);
+}
+
+#[test]
+fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
+    let ids = stock_rules().1;
+    for carrier in [false, true] {
+        let (mut sim, (plane, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 2);
+            open_turn(w, home);
+            found(w, B, 16);
+            w.set_war(A, B, true);
+            let plane = station(w, B, 6);
+            spawn(w, A, ids.warrior, 6);
+            w.set_terrain(plot(8), Terrain::Coast, false);
+            (plane, carrier.then(|| spawn(w, B, ids.aircraft_carrier, 8)))
+        });
+        assert_eq!(sim.state().board().improvement_owner(plot(6)), Some(B));
+        sim.execute(A, Command::EndTurn).unwrap();
+        let s = sim.state();
+        assert_eq!(s.board().owner(plot(6)), None);
+        assert_eq!(s.board().improvement_owner(plot(6)), Some(A));
+        assert_eq!(s.flight(plane).map(|f| f.base), ship.map(Base::Carrier));
+        if carrier {
+            let u = s.units().get(plane).unwrap();
+            assert_eq!(u.plot, plot(8));
+            assert!(!u.movement.is_zero());
+        } else {
+            assert!(s.units().get(plane).is_none());
+        }
+    }
+}
+
+#[test]
+fn pillaged_strip_uses_first_district_when_the_owner_activates() {
+    let (mut sim, (unit, home)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let own = found(w, A, 2);
+        open_turn(w, own);
+        let home = found(w, B, 18);
+        found(w, B, 11);
+        let plane = station(w, B, 7);
+        w.patrol(plane, Some(plot(9)));
+        w.set_improvement_pillaged(plot(7), true);
+        (plane, home)
+    });
+    assert_eq!(sim.state().flight(unit).unwrap().patrol, Some(plot(9)));
+    sim.execute(A, Command::EndTurn).unwrap();
+    let f = sim.state().flight(unit).unwrap();
+    assert_eq!(f.base, Base::Center(home));
+    assert_eq!(f.patrol, None);
+    assert_eq!(sim.state().board().improvement_owner(plot(7)), Some(B));
+}
+
+#[test]
+fn annexing_an_airstrip_moves_foreign_aircraft_and_transfers_builder_sight() {
+    let (mut sim, (city, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let home = found(w, B, 16);
+        w.player_mut(A).unwrap().gold = 50000;
+        let plane = station(w, B, 4);
+        (city, plane, home)
+    });
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .is_visible(plot(4))
+    );
+    sim.execute(
+        A,
+        Command::PurchasePlot {
+            city,
+            plot: plot(4),
+        },
+    )
+    .unwrap();
+    let s = sim.state();
+    assert_eq!(s.board().improvement_owner(plot(4)), Some(A));
+    assert_eq!(s.board().owner(plot(4)), Some(A));
+    assert!(s.board().outside_improvements().is_empty());
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .is_visible(plot(4))
+    );
+    assert_eq!(s.flight(plane).unwrap().base, Base::Center(base));
+}
+
+#[test]
+fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, unit, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 8);
+        let base = found(w, B, 16);
+        w.set_war(A, B, true);
+        w.edit_city(city, |c| c.hp = 1);
+        let plane = station(w, B, 9);
+        (city, spawn(w, A, ids.infantry, 7), plane, base)
+    });
+    attack(&mut sim, unit, 8);
+    let s = sim.state();
+    assert_eq!(s.cities().get(city).unwrap().owner, A);
+    assert_eq!(s.board().improvement_owner(plot(9)), Some(A));
+    assert_eq!(s.flight(plane).unwrap().base, Base::Center(base));
+    assert!(s.units().get(plane).unwrap().movement.is_zero());
+}
+
+#[test]
+fn expulsion_checks_the_patrol_location_and_carrier_recall_preserves_movement() {
+    let ids = stock_rules().1;
+    for carrier in [false, true] {
+        let (mut sim, (plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 2);
+            found(w, B, 9);
+            w.set_met(A, B);
+            let (x, base) = if carrier {
+                w.set_terrain(plot(4), Terrain::Coast, false);
+                (4, Base::Carrier(spawn(w, A, ids.aircraft_carrier, 4)))
+            } else {
+                (2, Base::Center(home))
+            };
+            let plane = spawn(w, A, ids.fighter, x);
+            w.base_aircraft(plane, base);
+            w.patrol(plane, Some(plot(8)));
+            (plane, base)
+        });
+        sim.execute(A, Command::DeclareWar { target: B }).unwrap();
+        let s = sim.state();
+        let f = s.flight(plane).unwrap();
+        assert_eq!((f.base, f.patrol), (base, None));
+        assert_eq!(s.units().get(plane).unwrap().movement.is_zero(), !carrier);
+    }
+}
+
+#[test]
+fn a_fighter_deployed_elsewhere_is_not_a_garrison_casualty() {
+    let ids = stock_rules().1;
+    let (mut sim, (soldier, plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        let home = found(w, B, 8);
+        let base = found(w, B, 15);
+        let plane = train(w, home, ids.fighter);
+        w.patrol(plane, Some(plot(12)));
+        w.set_war(A, B, true);
+        w.edit_city(home, |c| c.hp = 1);
+        (spawn(w, A, ids.infantry, 7), plane, base)
+    });
+    attack(&mut sim, soldier, 8);
+    let f = sim.state().flight(plane).unwrap();
+    assert_eq!((f.base, f.patrol), (Base::Center(base), None));
+}

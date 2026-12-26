@@ -76,12 +76,27 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, zone: Exclusion) {
     let Some(u) = s.units().get(id) else {
         return;
     };
-    if !zone.contains(s, u.plot) {
+    let location = crate::combat::air::position(r, s, u);
+    if !zone.contains(s, location) {
         return;
     }
     let def = r.unit(u.kind);
-    if def.domain == Domain::Air
-        || def.flags.spy
+    if def.domain == Domain::Air {
+        if matches!(zone, Exclusion::Tile(_) | Exclusion::Flipped(_))
+            && can_enter(r, s, u.owner, s.board().owner(location))
+            && !super::zoc::Site::live(r, s, location).defensible
+        {
+            return;
+        }
+        crate::combat::air::expel(
+            r,
+            w,
+            id,
+            matches!(zone, Exclusion::Transferred(_) | Exclusion::Flipped(_)),
+        );
+        return;
+    }
+    if def.flags.spy
         || def.flags.is_trader
         || (u.escort.is_some() && def.formation != FormationClass::LandCombat)
     {
@@ -103,9 +118,18 @@ fn visitor(r: &CompiledRules, w: &mut WorldMut<'_>, guest: PlayerId, zone: Exclu
         return;
     };
     // Territorial expulsion never removes units, so roster indices are stable.
-    for i in 0..p.units.len() {
+    let count = p.units.len();
+    let mut aircraft = Vec::new();
+    for i in 0..count {
         let unit = w.state().players().get(guest).unwrap().units[i];
-        expel(r, w, unit, zone);
+        if w.state().flight(unit).is_some() {
+            aircraft.push(unit)
+        } else {
+            expel(r, w, unit, zone)
+        }
+    }
+    for unit in aircraft {
+        expel(r, w, unit, zone)
     }
 }
 
@@ -157,10 +181,12 @@ pub(crate) fn transferred(
     let mut units: Vec<_> = s
         .units()
         .iter()
-        .filter(|(_, u)| u.owner != c.owner && zone.contains(s, u.plot))
-        .map(|(id, u)| (u.plot, s.arrival_order(id), id))
+        .filter_map(|(id, u)| {
+            let p = crate::combat::air::position(r, s, u);
+            (u.owner != c.owner && zone.contains(s, p)).then_some((p, s.arrival_order(id), id))
+        })
         .collect();
-    units.sort_unstable_by_key(|&(p, order, _)| (p.index(), order));
+    units.sort_unstable_by_key(|&(p, order, id)| (p.index(), s.flight(id).is_some(), order));
     for (_, _, id) in units {
         expel(r, w, id, zone);
     }

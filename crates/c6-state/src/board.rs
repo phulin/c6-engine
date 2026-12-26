@@ -88,6 +88,9 @@ pub struct Board {
     pub(crate) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::sparse")]
     pub(crate) improvement_owner: Vec<PlayerId>,
+    /// Build order determines the sequence of captures on neutral land.
+    #[serde(default)]
+    pub(crate) outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,
     pub(crate) wonder_sites: Vec<WonderSite>,
     #[serde(with = "crate::sparse")]
@@ -134,6 +137,7 @@ impl Board {
             district: vec![DistrictId::NONE; n],
             improvement: vec![ImprovementKind::NONE; n],
             improvement_owner: vec![PlayerId::NONE; n],
+            outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
             wonder_sites: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
@@ -216,10 +220,15 @@ impl Board {
         self.improvement_owner[plot.index()].into_option()
     }
 
+    pub fn outside_improvements(&self) -> &[PlotId] {
+        &self.outside_improvements
+    }
+
     /// Annexation rebuilds capturable improvements for the new owner,
     /// clearing pillage only when the builder changes.
     pub(crate) fn annex(&mut self, p: PlotId, owner: PlayerId) {
         let i = p.index();
+        self.outside_improvements.retain(|&id| id != p);
         self.owner[i] = owner;
         if self.improvement_owner[i] != owner
             && (self.improvement[i].is_some() || self.has_camp(p) || self.has_village(p))
@@ -230,6 +239,7 @@ impl Board {
     }
 
     pub(crate) fn clear_improvement(&mut self, p: PlotId) {
+        self.outside_improvements.retain(|&id| id != p);
         self.improvement[p.index()] = ImprovementKind::NONE;
         self.improvement_owner[p.index()] = PlayerId::NONE;
         self.improvement_pillaged.remove(p.index());

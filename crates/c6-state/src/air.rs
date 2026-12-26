@@ -7,6 +7,7 @@ pub enum Base {
     Center(CityId),
     Aerodrome(DistrictId),
     Carrier(UnitId),
+    Airstrip(PlotId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

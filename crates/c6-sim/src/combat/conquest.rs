@@ -80,6 +80,7 @@ pub(super) fn take_city(
         economy::reassign_citizens(rules, w, city);
     } else {
         economy::wonder_construction::abandon(rules, w, city);
+        crate::combat::air::evacuate_city(rules, w, city);
         w.remove_city(city);
     }
     if advance {
@@ -120,7 +121,7 @@ fn clear_garrison(
             .units()
             .get(id)
             .copied()
-            .filter(|u| u.owner == owner && u.plot == plot)
+            .filter(|u| u.owner == owner && super::air::position(r, w.state(), u) == plot)
         else {
             continue;
         };
