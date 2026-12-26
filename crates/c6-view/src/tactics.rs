@@ -133,6 +133,16 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
+        self.iter_attacks_matching(unit, |_| true)
+    }
+
+    /// Check legality and resolve the actual defender before spending work
+    /// on damage estimates for targets the caller would discard.
+    pub fn iter_attacks_matching<'b>(
+        &'b self,
+        unit: UnitId,
+        accept: impl Fn(&combat::AttackPlan) -> bool + Copy + 'b,
+    ) -> impl Iterator<Item = AttackOption> + 'b {
         self.state
             .units()
             .get(unit)
@@ -171,6 +181,9 @@ impl<'a> PlayerView<'a> {
                                 plot,
                             )
                             .ok()?;
+                            if !accept(&plan) {
+                                return None;
+                            }
                             let target_hp = match plan.target {
                                 combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
                                 combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,

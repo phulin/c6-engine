@@ -173,9 +173,15 @@ pub(crate) fn matching_modifiers<'r>(
     channel: Channel,
     ctx: &'r EvalContext,
 ) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
-    rules
-        .modifiers
-        .slice(target, channel)
+    let entries = if target == TargetKind::Combat && channel == Channel::CombatStrength {
+        let unit = ctx.unit.and_then(|id| state.units().get(id));
+        rules
+            .modifiers
+            .combat_candidates(unit.map(|u| &u.promotions))
+    } else {
+        rules.modifiers.slice(target, channel)
+    };
+    entries
         .iter()
         .chain(rules.modifiers.traits(
             state.players().get(ctx.player).and_then(|p| p.leader),

@@ -506,6 +506,10 @@ pub struct CompiledModifiers {
     /// Fast rejection for channels sourced entirely by promotions. A mixed
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
+    // Preserve the ordering of global, player and unit sources even when
+    // the promotion block in the middle of a combat bucket can be skipped.
+    combat_base: Vec<CompiledModifier>,
+    combat_promotions: c6_core::BitMask192,
 }
 
 impl CompiledModifiers {
@@ -571,6 +575,19 @@ impl CompiledModifiers {
             push(ModifierSource::Unit(u.kind), &u.modifiers);
         }
 
+        let mut combat_promotions = c6_core::BitMask192::default();
+        let combat_base = buckets[Self::bucket_index(TargetKind::Combat, Channel::CombatStrength)]
+            .iter()
+            .filter(|m| {
+                if let ModifierSource::Promotion(id) = m.source {
+                    combat_promotions.insert(id.index());
+                    false
+                } else {
+                    true
+                }
+            })
+            .cloned()
+            .collect();
         let promotion_sources = buckets
             .iter()
             .map(|bucket| {
@@ -616,6 +633,8 @@ impl CompiledModifiers {
             entries,
             offsets,
             promotion_sources,
+            combat_base,
+            combat_promotions,
         })
     }
 
@@ -686,6 +705,15 @@ impl CompiledModifiers {
         self.promotion_sources[Self::bucket_index(TargetKind::Unit, channel)]
             .as_ref()
             .is_none_or(|mask| mask.intersects(learned))
+    }
+
+    #[inline]
+    pub fn combat_candidates(&self, learned: Option<&c6_core::BitMask192>) -> &[CompiledModifier] {
+        if learned.is_some_and(|mask| self.combat_promotions.intersects(mask)) {
+            self.slice(TargetKind::Combat, Channel::CombatStrength)
+        } else {
+            &self.combat_base
+        }
     }
 
     #[inline]

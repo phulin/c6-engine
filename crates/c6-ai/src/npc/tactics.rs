@@ -200,7 +200,20 @@ impl NpcAiState {
             if !targets.in_range(v, u) {
                 continue;
             }
-            for attack in v.iter_legal_attacks(id) {
+            let eligible = |plan: &c6_sim::combat::AttackPlan| match order {
+                Some(DefendHome { home_plot, .. }) => {
+                    !matches!(plan.target, CombatTarget::City(_))
+                        && v.distance(*home_plot, plan.target_plot) <= 4
+                }
+                Some(RaidCity {
+                    phase, target_plot, ..
+                }) if matches!(plan.target, CombatTarget::City(_)) => {
+                    *target_plot == plan.target_plot
+                        && phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i)))
+                }
+                _ => true,
+            };
+            for attack in v.iter_attacks_matching(id, eligible) {
                 let f = attack.forecast;
                 let damage = f.defender_damage + f.wall_damage;
                 if damage <= 0 || f.attacker_damage >= i32::from(u.hp) {
@@ -208,23 +221,11 @@ impl NpcAiState {
                 }
                 let melee = attack.mode == AttackMode::Melee;
                 let city = matches!(attack.target, CombatTarget::City(_));
-                if city
-                    && let Some(RaidCity {
-                        phase, target_plot, ..
-                    }) = order
-                    && (*target_plot != attack.target_plot
-                        || !phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i))))
-                {
-                    continue;
-                }
                 let kill = (!city || melee) && f.defender_damage >= i32::from(attack.target_hp);
                 if !kill && melee && damage * 2 < f.attacker_damage {
                     continue;
                 }
                 if let Some(DefendHome { home_plot, .. }) = order {
-                    if city || v.distance(*home_plot, attack.target_plot) > 4 {
-                        continue;
-                    }
                     // Do not abandon the garrison to chase a second threat.
                     if melee
                         && u.plot == *home_plot
