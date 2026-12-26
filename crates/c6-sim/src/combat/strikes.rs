@@ -73,7 +73,7 @@ pub fn prepare(
     if !state.is_at_war(actor, defender.owner) {
         return Err(CombatError::NotAtWar);
     }
-    if !rules.unit(defender.kind).is_combat() {
+    if rules.unit(defender.kind).domain == c6_rules::Domain::Air || !rules.unit(defender.kind).is_combat() {
         return Err(CombatError::NoValidTarget);
     }
     if !(1..=2).contains(&state.board().geometry().distance(plot, defender.plot)) {

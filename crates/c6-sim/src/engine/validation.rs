@@ -89,6 +89,9 @@ impl Simulator {
                 if u.owner != actor {
                     return Err(CommandError::Rule("unit not owned".into()));
                 }
+                if self.rules.unit(u.kind).domain == c6_rules::Domain::Air {
+                    return Err(CommandError::Rule("aircraft must rebase".into()));
+                }
                 if destination.index() >= self.state.board().plot_count() {
                     return Err(CommandError::Rule("invalid plot".into()));
                 }
@@ -415,6 +418,9 @@ impl Simulator {
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetPolicies(policies.clone()))
             }
+            Command::Air(order) => combat::air::prepare(&self.rules, &self.state, actor, *order)
+                .map(Plan::Air)
+                .map_err(|m| CommandError::Rule(m.into())),
             Command::Espionage(order) => {
                 crate::espionage::validate(self.stock_ids, &self.state, actor, *order)
                     .map_err(|m| CommandError::Rule(m.into()))?;

@@ -2,6 +2,8 @@
 //! Every entity/board mutation passes through here and emits exact `Delta` records,
 //! guaranteeing `SimRuntime` derived caches can never drift out of sync.
 
+mod air;
+use crate::air::Base;
 use crate::{
     board::RememberedPlot,
     delta::{Delta, DeltaLog},
@@ -182,6 +184,7 @@ impl<'a> WorldMut<'a> {
             (u.owner, from)
         };
         if from != to {
+            if !self.state.flights.is_empty() { self.move_aircraft(id, to); }
             self.deltas.push(Delta::UnitMoved {
                 id,
                 owner,
@@ -227,6 +230,7 @@ impl<'a> WorldMut<'a> {
             (old, u.plot)
         };
         if old_owner != new_owner {
+            self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
                 old_p.units.retain(|&uid| uid != id);
             }
@@ -248,6 +252,10 @@ impl<'a> WorldMut<'a> {
 
     pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
         let unit = self.state.units.remove(id)?;
+        if !self.state.flights.is_empty() {
+            self.state.flights.retain(|f|f.unit != id);
+            self.destroy_base(Base::Carrier(id));
+        }
         if let Some(p) = self.state.players.get_mut(unit.owner) {
             p.units.retain(|&uid| uid != id);
         }
@@ -365,6 +373,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.destroy_city_air_bases(city_id);
         for p in territory {
             self.state.board.owner[p.index()] = new_owner;
             self.deltas.push(Delta::PlotChanged { plot: p });
@@ -385,7 +394,18 @@ impl<'a> WorldMut<'a> {
         });
     }
 
+    fn destroy_city_air_bases(&mut self, city_id: CityId) {
+        if self.state.flights.is_empty() {return;}
+        self.destroy_base(Base::Center(city_id));
+        if let Some(city) = self.state.cities.get(city_id) {
+            for district in city.districts.clone() {
+                self.destroy_base(Base::Aerodrome(district));
+            }
+        }
+    }
+
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
+        self.destroy_city_air_bases(city_id);
         let city = self.state.cities.remove(city_id)?;
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
@@ -447,6 +467,7 @@ impl<'a> WorldMut<'a> {
             let city = d.city;
             let plot = d.plot;
             f(d);
+            if d.pillaged { self.destroy_base(Base::Aerodrome(id)); }
             let owner = self
                 .state
                 .cities

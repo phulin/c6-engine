@@ -458,6 +458,7 @@ pub struct PowerPlant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub air_slots: u8,
     pub government_tier: u8,
     pub unique: bool,
     pub worship: bool,

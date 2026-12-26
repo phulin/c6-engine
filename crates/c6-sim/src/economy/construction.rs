@@ -177,6 +177,9 @@ pub fn can_produce(
             {
                 return Err("insufficient strategic resource");
             }
+            if def.domain == Domain::Air && crate::combat::air::production_base(rules, state, city_id).is_none() {
+                return Err("no available aircraft base");
+            }
             if def.domain == Domain::Sea {
                 let has_coast_or_harbor = state.board().is_coastal_land(city.plot)
                     || city.districts.iter().any(|&did| {
@@ -553,10 +556,10 @@ pub fn complete_item(
                 if let Some(slot) = p.unit_counts.get_mut(kind.index()) {
                     *slot = slot.saturating_add(1);
                 }
-                if def.melee > p.highest_melee_strength {
+                if def.domain != Domain::Air && def.melee > p.highest_melee_strength {
                     p.highest_melee_strength = def.melee;
                 }
-                if def.ranged > p.highest_ranged_strength {
+                if def.domain != Domain::Air && def.ranged > p.highest_ranged_strength {
                     p.highest_ranged_strength = def.ranged;
                 }
             }
@@ -637,7 +640,14 @@ pub(crate) fn grant_unit(
         });
         return;
     }
-    let spawn_plot = choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot);
+    let base = if def.domain == Domain::Air {
+        let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else { return; };
+        Some(base)
+    } else {None};
+    let spawn_plot = base.map_or_else(
+        || choose_spawn_plot(rules, world.state(), runtime, owner, kind, city_plot),
+        |(_,plot)|plot,
+    );
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_player(owner);
         modifiers::sum_i32(
@@ -661,7 +671,7 @@ pub(crate) fn grant_unit(
     } else {
         None
     };
-    world.spawn_unit(Unit {
+    let unit = world.spawn_unit(Unit {
         id: UnitId::NONE,
         owner,
         kind,
@@ -682,6 +692,7 @@ pub(crate) fn grant_unit(
         acted_this_turn: false,
         religion: unit_religion,
     });
+    if let Some((base,_))=base {world.base_aircraft(unit,base);}
 }
 
 fn choose_spawn_plot(

@@ -4,6 +4,7 @@
 //! Architectural invariant: ZERO `#[serde(skip)]` fields, ZERO `OnceLock`/`RwLock`/`Atomic`,
 //! ZERO `BTreeMap`s on hot gameplay paths.
 
+pub mod air;
 pub mod board;
 pub mod congress;
 mod sparse;

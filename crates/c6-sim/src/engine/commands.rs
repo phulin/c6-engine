@@ -142,6 +142,7 @@ pub enum Command {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    Air(crate::combat::air::Order),
     Espionage(crate::espionage::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Order),
@@ -303,6 +304,7 @@ pub struct CommandReport {
 
 /// Prepared infallible execution plan built during validation against `&GameState`.
 pub(super) enum Plan {
+    Air(crate::combat::air::Plan),
     Merge(combat::formations::Merge),
     ChooseDedication(c6_rules::Dedication),
     EditQueue {

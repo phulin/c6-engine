@@ -157,6 +157,15 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    pub fn flight(&self, unit: UnitId) -> Option<&'a c6_state::air::Flight> {
+        self.state.units().get(unit).filter(|u|u.owner == self.actor)?;
+        self.state.flight(unit)
+    }
+
+    pub fn can_order_aircraft(&self, order: combat::air::Order) -> bool {
+        combat::air::prepare(self.rules, self.state, self.actor, order).is_ok()
+    }
+
     pub fn spy_capacity(&self) -> usize {
         c6_sim::espionage::capacity(self.rules, self.player)
     }

@@ -234,6 +234,7 @@ pub fn evaluate_step(
             }
         } else if state.is_at_war(unit.owner, other.owner) {
             let other_def = rules.unit(other.kind);
+            if other_def.domain == Domain::Air && def.is_combat() { continue; }
             // Only combat units can capture undefended enemy civilians by walking onto them.
             if !(def.is_combat() && other_def.flags.capturable_civilian) {
                 return Err(MoveError::BlockedByEnemy);
@@ -406,6 +407,13 @@ pub fn apply_step(
         outcome.captured_civilians.push(cid);
     }
 
+    // Grounded aircraft cannot hold an aerodrome against an occupying unit.
+    for id in runtime.units_at(plan.to) {
+        if world.state().units().get(id).is_some_and(|u|
+            rules.unit(u.kind).domain == Domain::Air && world.state().is_at_war(actor, u.owner)) {
+            world.remove_unit(id);
+        }
+    }
     move_and_spend(world, plan);
 
     collect_plot_rewards(world, plan, actor, &mut outcome);

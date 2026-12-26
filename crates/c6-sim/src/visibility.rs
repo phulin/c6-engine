@@ -169,6 +169,12 @@ fn rebuild_paths(
             );
         }
     }
+    for flight in state.flights() {
+        if let Some(plot) = flight.patrol
+            && state.units().get(flight.unit).is_some_and(|u| u.owner == player.id) {
+            visit_sight(state.board(), plot, 2, &mut add);
+        }
+    }
     for station in player.spies.iter().flatten().filter_map(|spy| spy.station) {
         if station
             .assignment

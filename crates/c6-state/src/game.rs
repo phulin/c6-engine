@@ -40,6 +40,8 @@ pub struct GameState {
     pub(crate) players: EntityStore<PlayerId, Player>,
     pub(crate) cities: EntityStore<CityId, City>,
     pub(crate) districts: EntityStore<DistrictId, District>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) flights: Vec<crate::air::Flight>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
@@ -78,6 +80,7 @@ impl GameState {
             players: EntityStore::new(),
             cities: EntityStore::new(),
             districts: EntityStore::new(),
+            flights: Vec::new(),
             units: EntityStore::new(),
             trade_routes: EntityStore::new(),
             religions: EntityStore::new(),
@@ -163,6 +166,12 @@ impl GameState {
     }
 
     #[inline]
+    pub fn flights(&self) -> &[crate::air::Flight] { &self.flights }
+
+    pub fn flight(&self, unit: UnitId) -> Option<&crate::air::Flight> {
+        self.flights.iter().find(|f| f.unit == unit)
+    }
+
     pub fn units(&self) -> &EntityStore<UnitId, Unit> {
         &self.units
     }

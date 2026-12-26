@@ -83,6 +83,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             }
             buildings.push($key);
             r.buildings.push(BuildingDef {
+                air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,
                     "gov_citystates" | "gov_spies" | "gov_faith" | "queens_bibliotheque" => 2,

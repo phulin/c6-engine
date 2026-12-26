@@ -122,7 +122,7 @@ pub fn loyalty_per_turn(
         state
             .units()
             .get(uid)
-            .is_some_and(|u| u.owner == owner && rules.unit(u.kind).is_combat())
+            .is_some_and(|u| u.owner == owner && rules.unit(u.kind).domain != c6_rules::Domain::Air && rules.unit(u.kind).is_combat())
     });
     if garrisoned {
         delta += 2;
