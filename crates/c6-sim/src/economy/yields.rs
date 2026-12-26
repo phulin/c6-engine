@@ -229,29 +229,6 @@ pub(crate) fn garrisoned(rules: &CompiledRules, state: &GameState, city: &c6_sta
     })
 }
 
-/// Thermal Bath requires an owned fissure within three hexes. Tile
-/// assignment to a neighboring city of the same player is immaterial.
-pub(crate) fn thermal_bath_active(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &c6_state::City,
-) -> bool {
-    city.buildings.iter_ones().any(|i| {
-        !city.pillaged_buildings.contains(i)
-            && rules.buildings[i]
-                .regional
-                .as_ref()
-                .is_some_and(|a| a.group == c6_rules::RegionalGroup::ThermalBath)
-    }) && state
-        .board()
-        .geometry()
-        .neighborhood(city.plot, 3)
-        .any(|p| {
-            state.board().owner(p) == Some(city.owner)
-                && state.board().feature(p) == c6_rules::Feature::GeothermalFissure
-        })
-}
-
 /// Net amenities (`supply - ceil(pop/2)`).
 pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities().get(city_id) else {
@@ -263,7 +240,6 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
         supply += i32::from(activity.amenities);
     }
     let b = state.board();
-    supply += 2 * i32::from(thermal_bath_active(rules, state, city));
     for d in city
         .districts
         .iter()

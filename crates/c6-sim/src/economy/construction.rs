@@ -621,9 +621,8 @@ pub(crate) fn grant_unit(
             let b = &rules.buildings[i];
             if let Some(t) = b.training
                 && c.has_operating_building(b.kind)
-                && t.accepts(def)
             {
-                training.insert(t);
+                training.train(t, def);
             }
         }
     }

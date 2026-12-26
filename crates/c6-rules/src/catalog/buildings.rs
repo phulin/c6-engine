@@ -39,6 +39,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         op: ModifierOp::Add(2),
     });
     let coast = Predicate::Terrain(Terrain::Coast);
+    let sea_resource = Predicate::All(vec![coast.clone(), Predicate::VisibleResource]);
     for (key, predicate, yields) in [
         ("lighthouse", coast.clone(), Yields::whole(1, 0, 0, 0, 0, 0)),
         (
@@ -47,17 +48,97 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
             Yields::whole(0, 1, 0, 0, 0, 0),
         ),
         ("seaport", coast, Yields::whole(0, 0, 2, 0, 0, 0)),
+        (
+            "aquarium",
+            Predicate::Feature(Feature::Reef),
+            Yields::whole(0, 0, 0, 1, 0, 0),
+        ),
+        (
+            "aquarium",
+            sea_resource.clone(),
+            Yields::whole(0, 0, 0, 1, 0, 0),
+        ),
+        (
+            "zoo",
+            Predicate::Any(vec![
+                Predicate::Feature(Feature::Rainforest),
+                Predicate::Feature(Feature::Marsh),
+            ]),
+            Yields::whole(0, 0, 0, 1, 0, 0),
+        ),
+        (
+            "stave_church",
+            sea_resource,
+            Yields::whole(0, 1, 0, 0, 0, 0),
+        ),
     ] {
         let def = r
             .buildings
             .iter_mut()
             .find(|b| b.key == key)
-            .expect("harbor building");
+            .expect("plot yield building");
         def.modifiers.push(ModifierDef {
             target: TargetKind::Plot,
             channel: Channel::YieldFlat,
             predicate,
             op: ModifierOp::AddYields(yields),
+        });
+    }
+    let fissure = Predicate::OwnedFeatureWithinThree(Feature::GeothermalFissure);
+    for (key, channel, predicate, op) in [
+        (
+            "stave_church",
+            Channel::DistrictAdjacencyFlat,
+            Predicate::DistrictRole(DistrictRole::HolySite),
+            ModifierOp::PerAdjacentFeature(Feature::Woods, Yields::whole(0, 0, 0, 0, 0, 1)),
+        ),
+        (
+            "thermal_bath",
+            Channel::Amenities,
+            fissure.clone(),
+            ModifierOp::Add(2),
+        ),
+        (
+            "thermal_bath",
+            Channel::TourismFlat,
+            fissure,
+            ModifierOp::Add(3),
+        ),
+        (
+            "ferris_wheel",
+            Channel::TourismFlat,
+            Predicate::Always,
+            ModifierOp::Add(2),
+        ),
+        (
+            "stadium",
+            Channel::TourismFlat,
+            Predicate::PopulationAtLeast(10),
+            ModifierOp::Add(2),
+        ),
+        (
+            "stadium",
+            Channel::TourismFlat,
+            Predicate::PopulationAtLeast(20),
+            ModifierOp::Add(5),
+        ),
+        (
+            "aquatics_center",
+            Channel::TourismFlat,
+            Predicate::Always,
+            ModifierOp::PerCoastalWonder(2),
+        ),
+    ] {
+        let def = r
+            .buildings
+            .iter_mut()
+            .find(|b| b.key == key)
+            .expect("city bonus building");
+        def.modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate,
+            op,
         });
     }
     let electricity = r

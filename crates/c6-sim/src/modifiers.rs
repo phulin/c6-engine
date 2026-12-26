@@ -376,6 +376,17 @@ fn tech_completions(s: &GameState, ctx: &EvalContext, k: c6_core::TechKind) -> i
         .map_or(0, |p| 1 + p.repeated_techs as i32)
 }
 
+fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
+    let b = state.board();
+    let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
+    coast(plot)
+        || b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(coast)
+}
+
 /// Sum scalar `Add(v)` / `AddPercent(v)` modifiers for `(target, channel)`.
 #[inline]
 pub fn sum_i32(
@@ -388,6 +399,19 @@ pub fn sum_i32(
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
+            ModifierOp::PerCoastalWonder(amount) => {
+                if let Some(city) = ctx.city.and_then(|cid| state.cities().get(cid)) {
+                    total += amount
+                        * city
+                            .territory
+                            .iter()
+                            .filter(|&&p| {
+                                state.board().wonder(p).is_some()
+                                    && on_or_adjacent_to_coast(state, p)
+                            })
+                            .count() as i32;
+                }
+            }
             ModifierOp::ImprovementAmenities(k, radius, types) => {
                 let Some(center) = state
                     .wonder_city(k)

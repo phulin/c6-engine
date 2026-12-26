@@ -22,6 +22,14 @@ pub enum Training {
     Lighthouse,
     Shipyard,
     Seaport,
+    Barracks = 16,
+    Stable,
+    Armory,
+    MilitaryAcademy,
+    Ordu,
+    OrduMovement,
+    Hangar,
+    Airport,
 }
 
 impl Training {
@@ -31,6 +39,13 @@ impl Training {
             "lighthouse" => Self::Lighthouse,
             "shipyard" => Self::Shipyard,
             "seaport" => Self::Seaport,
+            "barracks" => Self::Barracks,
+            "stable" => Self::Stable,
+            "armory" => Self::Armory,
+            "military_academy" => Self::MilitaryAcademy,
+            "ordu" => Self::Ordu,
+            "hangar" => Self::Hangar,
+            "airport" => Self::Airport,
             _ => return None,
         })
     }
@@ -44,15 +59,35 @@ impl Training {
                     | UnitClass::NavalRaider
                     | UnitClass::NavalCarrier
             ),
-            Self::Basilikoi => {
-                unit.flags.basilikoi_cavalry
-                    || matches!(
-                        unit.class,
-                        UnitClass::Melee
-                            | UnitClass::Ranged
-                            | UnitClass::AntiCavalry
-                            | UnitClass::Siege
+            Self::Barracks => {
+                matches!(
+                    unit.class,
+                    UnitClass::Melee | UnitClass::Ranged | UnitClass::AntiCavalry
+                ) && !unit.flags.ranged_cavalry
+                    && !matches!(
+                        unit.promotion_class,
+                        UnitClass::Monk | UnitClass::GiantDeathRobot
                     )
+            }
+            Self::Stable => {
+                unit.class == UnitClass::Siege
+                    || (matches!(
+                        unit.class,
+                        UnitClass::HeavyCavalry | UnitClass::LightCavalry
+                    ) && !unit.flags.chariot_only)
+            }
+            Self::Basilikoi => {
+                Self::Barracks.accepts(unit)
+                    || unit.class == UnitClass::Siege
+                    || unit.flags.basilikoi_cavalry
+            }
+            Self::Armory | Self::MilitaryAcademy => {
+                Self::Barracks.accepts(unit) || Self::Stable.accepts(unit)
+            }
+            Self::Ordu => Self::Stable.accepts(unit) || unit.flags.ordu_ranged_cavalry,
+            Self::OrduMovement => Self::Ordu.accepts(unit) && unit.class != UnitClass::Siege,
+            Self::Hangar | Self::Airport => {
+                matches!(unit.class, UnitClass::AirFighter | UnitClass::AirBomber)
             }
             Self::Altitude => unit.domain == Domain::Land && unit.class == UnitClass::Religious,
             Self::Alpine => unit.domain == Domain::Land && unit.military_ability_class(),
@@ -69,7 +104,7 @@ impl Training {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrainingFlags(u16);
+pub struct TrainingFlags(u32);
 
 impl TrainingFlags {
     pub fn has(self, t: Training) -> bool {
@@ -77,6 +112,14 @@ impl TrainingFlags {
     }
     pub fn insert(&mut self, t: Training) {
         self.0 |= 1 << t as u8;
+    }
+    pub fn train(&mut self, training: Training, unit: &UnitDef) {
+        if training.accepts(unit) {
+            self.insert(training);
+            if training == Training::Ordu && Training::OrduMovement.accepts(unit) {
+                self.insert(Training::OrduMovement);
+            }
+        }
     }
     pub fn merge(&mut self, other: Self) {
         // A direct experience grant belongs to the original unit only.
@@ -94,6 +137,7 @@ impl TrainingFlags {
     }
     pub fn movement(self) -> i32 {
         i32::from(self.has(Training::MysteriousCurrents))
+            + i32::from(self.has(Training::OrduMovement))
     }
     pub fn xp_bonus(self) -> i32 {
         use Training::*;
@@ -106,6 +150,13 @@ impl TrainingFlags {
             (Lighthouse, 25),
             (Shipyard, 25),
             (Seaport, 25),
+            (Barracks, 25),
+            (Stable, 25),
+            (Armory, 25),
+            (MilitaryAcademy, 25),
+            (Ordu, 25),
+            (Hangar, 25),
+            (Airport, 50),
             (JohnMonash, 75),
             (VijayaWimalaratne, 100),
             (SergeyGorshkov, 100),

@@ -318,6 +318,11 @@ pub struct UnitFlags {
     pub force_retreat: bool,
     pub free_promotion: bool,
     pub basilikoi_cavalry: bool,
+    #[serde(default)]
+    pub ordu_ranged_cavalry: bool,
+    /// The War Cart has CLASS_HEAVY_CHARIOT without CLASS_HEAVY_CAVALRY.
+    #[serde(default)]
+    pub chariot_only: bool,
     pub can_spread_religion: bool,
     #[serde(default)]
     pub evangelize_belief: bool,

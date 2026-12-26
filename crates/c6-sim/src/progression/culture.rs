@@ -127,9 +127,6 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
                 regular += r.buildings[i].tourism;
             }
         }
-        if crate::economy::thermal_bath_active(r, s, city) {
-            regular += 3;
-        }
         let rewards = player.competition_rewards;
         if rewards.campus_tourism + rewards.stadium_tourism > 0 {
             for d in city

@@ -362,3 +362,204 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
         assert_eq!(culture(w, city), home);
     });
 }
+
+fn tourism(w: &WorldMut<'_>) -> i32 {
+    c6_sim::progression::culture::player_tourism_per_turn(stock_rules().0, w.state(), A)
+}
+
+#[test]
+fn entertainment_tourism_uses_host_population_and_operating_venues() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        let before = tourism(w);
+        let stadium = building("stadium");
+        w.add_city_building(city, stadium);
+        for (population, bonus) in [(9, 0), (10, 2), (19, 2), (20, 7)] {
+            w.edit_city(city, |c| c.population = population);
+            assert_eq!(tourism(w) - before, bonus);
+        }
+        w.pillage_building(city, stadium);
+        assert_eq!(tourism(w), before);
+        w.add_city_building(city, building("ferris_wheel"));
+        assert_eq!(tourism(w) - before, 2);
+    });
+}
+
+#[test]
+fn aquatics_center_tourism_counts_local_completed_wonders_on_or_next_to_coast() {
+    let (_, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        let other = found(w, A, 10);
+        found(w, B, 18);
+        for (x, kind) in [(1, i.stonehenge), (4, i.oracle), (5, i.pyramids)] {
+            w.claim_plot_for_city(city, plot(x));
+            w.complete_wonder(kind, city, plot(x));
+        }
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        let before = tourism(w);
+        let center = building("aquatics_center");
+        w.add_city_building(other, center);
+        assert_eq!(tourism(w), before);
+        w.add_city_building(city, center);
+        assert_eq!(tourism(w), before + 4);
+        w.pillage_building(city, center);
+        assert_eq!(tourism(w), before);
+    });
+}
+
+#[test]
+fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
+    let (r, _) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        let other = found(w, A, 8);
+        found(w, B, 18);
+        let bath = building("thermal_bath");
+        let amenity = |w: &WorldMut<'_>, city| economy::city_net_amenities(r, w.state(), city);
+        w.add_city_building(city, bath);
+        let home = amenity(w, city);
+        let nearby = amenity(w, other);
+        let initial = tourism(w);
+        w.set_feature(plot(7), c6_rules::Feature::GeothermalFissure);
+        w.set_feature(plot(6), c6_rules::Feature::GeothermalFissure);
+        assert_eq!(tourism(w), initial);
+        w.claim_plot_for_city(other, plot(6));
+        assert_eq!(amenity(w, city), home + 2);
+        assert_eq!(amenity(w, other), nearby);
+        assert_eq!(tourism(w), initial + 3);
+        w.pillage_building(city, bath);
+        assert_eq!(tourism(w), initial);
+    });
+}
+
+#[test]
+fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        let p = plot(4);
+        w.set_terrain(p, Terrain::Coast, false);
+        w.set_feature(p, c6_rules::Feature::Reef);
+        w.set_resource(p, i.oil);
+        let output = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), p, Some(A));
+        let base = output(w);
+        let aquarium = building("aquarium");
+        let church = building("stave_church");
+        w.add_city_building(city, aquarium);
+        w.add_city_building(city, church);
+        assert_eq!(output(w).science - base.science, 100);
+        assert_eq!(output(w).production - base.production, 0);
+        w.set_resource(p, i.fish);
+        let active = output(w);
+        w.pillage_building(city, aquarium);
+        w.pillage_building(city, church);
+        let bonus = active - output(w);
+        assert_eq!((bonus.science, bonus.production), (200, 100));
+    });
+}
+
+#[test]
+fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
+    use c6_rules::Feature;
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        let p = plot(4);
+        complete(
+            w,
+            city,
+            District {
+                kind: i.holy_site,
+                plot: p,
+            },
+        );
+        w.set_feature(plot(5), Feature::Woods);
+        let faith = |w: &WorldMut<'_>| {
+            economy::district_adjacency_yields(r, w.state(), i.holy_site, p).faith
+        };
+        let church = building("stave_church");
+        let base = faith(w);
+        w.add_city_building(city, church);
+        assert_eq!(faith(w), base + 100);
+        w.pillage_building(city, church);
+        assert_eq!(faith(w), base);
+        let zoo = building("zoo");
+        for (feature, value) in [
+            (Feature::Rainforest, 100),
+            (Feature::Marsh, 100),
+            (Feature::Woods, 0),
+        ] {
+            w.set_feature(plot(2), feature);
+            let science =
+                |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(2), Some(A)).science;
+            let normal = science(w);
+            w.add_city_building(city, zoo);
+            assert_eq!(science(w), normal + value);
+            w.pillage_building(city, zoo);
+            assert_eq!(science(w), normal);
+        }
+    });
+}
+
+#[test]
+fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pillage() {
+    let (r, _) = stock_rules();
+    for (key, first, xp, extra) in [
+        ("warrior", "barracks", 75, 0),
+        ("lahore_nihang", "barracks", 75, 0),
+        ("warrior_monk", "barracks", 0, 0),
+        ("archer", "stable", 50, 0),
+        ("scout", "barracks", 0, 0),
+        ("catapult", "barracks", 50, 0),
+        ("catapult", "ordu", 75, 0),
+        ("horseman", "stable", 75, 0),
+        ("horseman", "ordu", 75, 1),
+        ("mongolian_keshig", "ordu", 25, 1),
+        ("scythian_horse_archer", "ordu", 0, 0),
+        ("sumerian_war_cart", "stable", 0, 0),
+        ("biplane", "hangar", 75, 0),
+    ] {
+        let def = r.units.iter().find(|u| u.key == key).unwrap();
+        let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 18);
+            if let Some(res) = def.prereq_resource {
+                w.player_mut(A).unwrap().strategic_stock_mut()[res.index()] =
+                    i32::from(def.resource_cost);
+            }
+            let sites = if first == "hangar" {
+                vec![first, "airport"]
+            } else {
+                vec![first, "armory", "military_academy"]
+            };
+            for &site in &sites {
+                w.add_city_building(city, building(site));
+            }
+            complete(w, city, Unit(def.kind));
+            for &site in &sites {
+                w.pillage_building(city, building(site));
+            }
+            w.state()
+                .units()
+                .iter()
+                .find(|(_, u)| u.kind == def.kind)
+                .unwrap()
+                .0
+        });
+        let state: GameState =
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+        let grants = state.unit_grants(id);
+        assert_eq!(grants.training.xp_bonus(), xp, "{key}/{first}");
+        assert_eq!(grants.training.movement(), extra, "{key}/{first}");
+        if extra != 0 {
+            assert_eq!(
+                c6_sim::movement::max_movement(r, &state, id),
+                MovementPoints::from_whole(u32::from(def.base_movement) + 1)
+            );
+        }
+    }
+}

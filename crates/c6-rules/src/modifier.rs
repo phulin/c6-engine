@@ -412,6 +412,7 @@ pub enum ModifierOp {
     AddYields(Yields),
     PerReligion(ReligionMetric, Yields),
     PerWonder(Yields),
+    PerCoastalWonder(i32),
     PerSpecialtyDistrict(Yields),
     PerOriginSpecialtyDistrict(Yields),
     PerOriginFollower(Yields),
@@ -476,6 +477,7 @@ impl ModifierDef {
                 | DistrictAdjacencyFlat
         );
         match self.op {
+            PerCoastalWonder(_) => self.target == TargetKind::City && self.channel == TourismFlat,
             PerHighestAllianceLevel(_) => {
                 self.target == TargetKind::City && self.channel == DistrictAdjacencyPercent
             }

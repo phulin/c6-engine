@@ -96,6 +96,8 @@ pub enum Predicate {
     Feature(Feature),
     Improvement(c6_core::ImprovementKind),
     PlotResource(c6_core::ResourceKind),
+    VisibleResource,
+    OwnedFeatureWithinThree(Feature),
     ImprovedResource(crate::ResourceClass),
     RiverHolySite,
     NoSpecialtyDistrict,

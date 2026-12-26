@@ -24,15 +24,24 @@ pub(super) fn predicate_matches(
                     .and_then(|id| state.cities().get(id))
                     .map(|c| c.plot)
             })
-            .is_some_and(|p| {
+            .is_some_and(|p| on_or_adjacent_to_coast(state, p)),
+        Predicate::VisibleResource => ctx
+            .plot
+            .and_then(|p| state.board().resource(p))
+            .is_some_and(|resource| {
+                state
+                    .players()
+                    .get(ctx.player)
+                    .is_some_and(|p| p.sees_resource(rules.resource(resource)))
+            }),
+        Predicate::OwnedFeatureWithinThree(feature) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
                 let b = state.board();
-                let coast = |p| b.terrain(p) == c6_rules::Terrain::Coast;
-                coast(p)
-                    || b.geometry()
-                        .neighbors_raw(p)
-                        .into_iter()
-                        .filter_map(c6_core::PlotId::into_option)
-                        .any(coast)
+                b.geometry()
+                    .city_plots(c.plot)
+                    .any(|p| b.owner(p) == Some(c.owner) && b.feature(p) == *feature)
             }),
         Predicate::AtPeaceWithAllMajors => !state.players().iter().any(|(id, p)| {
             p.alive
