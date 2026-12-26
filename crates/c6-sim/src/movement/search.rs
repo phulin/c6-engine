@@ -70,6 +70,7 @@ impl PathScratch {
         let i = p.index();
         (self.emitted[i] == self.generation).then(|| self.results[self.positions[i] as usize])
     }
+    #[inline(always)]
     fn pop(&mut self) -> Option<u32> {
         if self.stride != 0 {
             self.dial.pop()
@@ -78,7 +79,7 @@ impl PathScratch {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn insert(&mut self, q: &Query<'_>, at: Arrival, parent: u32) {
         let slot = &mut self.heads[at.plot.index() * 2 + at.embarked as usize];
         let prior = if slot.0 == self.generation {
@@ -191,7 +192,7 @@ impl Query<'_> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn expand<const SINGLE: bool>(
         &self,
         s: &mut PathScratch,
@@ -204,6 +205,9 @@ impl Query<'_> {
         // Every arrival has a fixed surface on this tile. Skip backward
         // edges before decoding terrain if even a minimum step cannot improve
         // the existing exit-free arrival, now or after a refill.
+        if SINGLE && s.arrival(to).is_some_and(|a| a.exit_cost.is_zero()) {
+            return;
+        }
         let slot = s.heads[to.index() * 2
             + (self.profile.lead.domain == c6_rules::Domain::Land && self.nav.embarked(to))
                 as usize];
@@ -389,14 +393,14 @@ pub(super) fn run<const SINGLE: bool>(
             return false;
         }
         expanded += 1;
-        for (dir, to) in geom.neighbors_raw(a.plot).into_iter().enumerate() {
+        for (dir, to) in geom
+            .neighbors_raw(a.plot)
+            .into_iter()
+            .enumerate()
+            .chain(nav.portals(a.plot).iter().map(|&to| (6, to)))
+        {
             if to.is_some() && to != start {
                 q.expand::<SINGLE>(s, id, label, to, dir);
-            }
-        }
-        for &to in nav.portals(a.plot) {
-            if to != start {
-                q.expand::<SINGLE>(s, id, label, to, 6);
             }
         }
     }

@@ -74,6 +74,7 @@ impl Simulator {
         if self.verify_runtime {
             self.runtime
                 .verify_matches_rebuild(&self.state)
+                .and_then(|()| self.runtime.verify_navigation(&self.rules, &self.state))
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
         self.deltas.clear();

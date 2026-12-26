@@ -152,6 +152,11 @@ impl SimRuntime {
         self.occupied.intersection(visible).flat_map(|i| self.units_at(PlotId::from_index(i)))
     }
 
+    /// Also check the populated, rules-dependent navigation layers.
+    pub fn verify_navigation(&self, rules: &c6_rules::CompiledRules, state: &GameState) -> Result<(), String> {
+        self.nav.verify(rules, state)
+    }
+
     /// Fast oracle check: verifies that incremental spatial tracking matches a fresh rebuild.
     pub fn verify_matches_rebuild(&self, state: &GameState) -> Result<(), String> {
         let fresh = Self::rebuild(state);

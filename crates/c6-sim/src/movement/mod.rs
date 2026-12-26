@@ -7,8 +7,8 @@ mod profile;
 mod queue;
 pub mod search;
 mod tactics;
-pub use tactics::SpatialQueries;
 pub use navigation::NavView;
+pub use tactics::SpatialQueries;
 
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;

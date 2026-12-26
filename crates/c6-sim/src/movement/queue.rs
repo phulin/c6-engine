@@ -8,8 +8,7 @@ impl Heap {
         self.0.clear();
     }
     pub fn push(&mut self, key: u64, id: u32) {
-        // Prefer the most recently generated equal estimate (continue down
-        // a straight route instead of flooding the entire shortest-path disk).
+        // Stable final tie after total and known cost, without truncating the id.
         let item = (key, !id);
         let mut i = self.0.len();
         self.0.push(item);
@@ -52,7 +51,10 @@ impl Heap {
 /// quarter points, even for an arbitrary remaining MP or embark exit charge.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Dial {
-    buckets: Vec<Vec<u32>>,
+    // Intrusive chains indexed by the unique label id. Only four bytes
+    // per bucket, no separate Vec allocation for each new Q8 distance.
+    heads: Vec<u32>,
+    next: Vec<u32>,
     words: Vec<u64>,
     cursor: usize,
 }
@@ -60,14 +62,18 @@ impl Dial {
     pub fn reset(&mut self, count: usize) {
         // Early-stopped queries may leave live buckets.
         while self.pop().is_some() {}
-        if self.buckets.len() < count {
-            self.buckets.resize_with(count, Vec::new);
+        if self.heads.len() < count {
+            self.heads.resize(count, u32::MAX);
             self.words.resize(count.div_ceil(64), 0);
         }
         self.cursor = 0;
     }
     pub fn push(&mut self, cost: usize, id: u32) {
-        self.buckets[cost].push(id);
+        if id as usize >= self.next.len() {
+            self.next.resize(id as usize + 1, u32::MAX);
+        }
+        self.next[id as usize] = self.heads[cost];
+        self.heads[cost] = id;
         let word = cost >> 6;
         self.words[word] |= 1 << (cost & 63);
         self.cursor = self.cursor.min(word);
@@ -77,12 +83,12 @@ impl Dial {
             let word = &mut self.words[self.cursor];
             if *word != 0 {
                 let i = (self.cursor << 6) + word.trailing_zeros() as usize;
-                let bucket = &mut self.buckets[i];
-                let id = bucket.pop();
-                if bucket.is_empty() {
+                let id = self.heads[i];
+                self.heads[i] = self.next[id as usize];
+                if self.heads[i] == u32::MAX {
                     *word &= *word - 1;
                 }
-                return id;
+                return Some(id);
             }
             self.cursor += 1;
         }

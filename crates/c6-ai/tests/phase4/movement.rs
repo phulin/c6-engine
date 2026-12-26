@@ -1,5 +1,5 @@
 use super::*;
-use c6_sim::movement::{prepare_step, reachable_plots};
+use c6_sim::movement::{NavView, prepare_step, reachable_plots, route};
 
 #[test]
 fn embarkation_charges_excess_on_exit_including_after_restore() {
@@ -178,6 +178,31 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
         )
     });
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, ship, plot(5)).is_ok());
+    let mut navigation = SimRuntime::rebuild(sim.state());
+    let path = route(
+        r,
+        sim.state(),
+        &mut navigation,
+        ship,
+        plot(6),
+        NavView::Actual,
+        50,
+    )
+    .unwrap();
+    assert_eq!(path.len(), 2);
+    assert_eq!(path[0].plot, plot(5));
+    let bridge = route(
+        r,
+        sim.state(),
+        &mut navigation,
+        unit,
+        plot(10),
+        NavView::Actual,
+        50,
+    )
+    .unwrap();
+    assert!(!bridge[0].embarked && bridge[0].remaining.is_zero());
+    navigation.verify_navigation(r, sim.state()).unwrap();
     let step = prepare_step(r, sim.state(), sim.runtime(), A, unit, plot(10)).unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(step.triggers_zoc && !step.next_embarked);
@@ -186,6 +211,31 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
     let mut w = state.world_mut(&mut log);
     w.edit_district(canal, |d| d.pillaged = true);
     w.set_improvement_pillaged(plot(11), true);
+    navigation.sync_spatial(&state, &mut log);
+    assert!(
+        route(
+            r,
+            &state,
+            &mut navigation,
+            ship,
+            plot(6),
+            NavView::Actual,
+            50
+        )
+        .is_none()
+    );
+    let bridge = route(
+        r,
+        &state,
+        &mut navigation,
+        unit,
+        plot(10),
+        NavView::Actual,
+        50,
+    )
+    .unwrap();
+    assert_eq!(bridge[0].remaining.q8(), 384);
+    navigation.verify_navigation(r, &state).unwrap();
     assert!(prepare_step(r, &state, sim.runtime(), A, ship, plot(5)).is_err());
     assert!(
         !prepare_step(r, &state, sim.runtime(), A, unit, plot(10))

@@ -87,6 +87,45 @@ fn components(
 }
 
 impl Navigation {
+    /// Compare only materialized layers. Invalidated layers are rebuilt
+    /// before their next read and may still contain old storage.
+    pub(crate) fn verify(&self, r: &CompiledRules, s: &GameState) -> Result<(), String> {
+        let Some(view) = self.view else {
+            return Ok(());
+        };
+        let Some(actor) = self
+            .actor
+            .or_else(|| s.players().iter().next().map(|(id, _)| id))
+        else {
+            return Ok(());
+        };
+        let mut fresh = Self::default();
+        fresh
+            .prepare(r, s, actor, view)
+            .ok_or("missing navigation observer")?;
+        if self.tiles != fresh.tiles
+            || self.sites != fresh.sites
+            || self.sources != fresh.sources
+            || self.land != fresh.land
+            || self.sea != fresh.sea
+            || self.terrain_min != fresh.terrain_min
+        {
+            return Err("terrain or connected components drifted".into());
+        }
+        if self.actor.is_some()
+            && (self.occupants != fresh.occupants
+                || self.land_zoc != fresh.land_zoc
+                || self.sea_zoc != fresh.sea_zoc
+                || self.portals != fresh.portals
+                || self.open != fresh.open
+                || self.war != fresh.war
+                || self.min_edge_cost_q8 != fresh.min_edge_cost_q8)
+        {
+            return Err("actor navigation indexes drifted".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn invalidate(&mut self, d: &Delta) {
         if self.view.is_none() {
             return;
@@ -408,7 +447,7 @@ impl Navigation {
     pub(super) fn portals(&self, p: PlotId) -> &[PlotId] {
         self.portals.get(p.index()).map_or(&[], Vec::as_slice)
     }
-    #[inline]
+    #[inline(always)]
     pub(super) fn step(
         &self,
         profile: &UnitMoveProfile,

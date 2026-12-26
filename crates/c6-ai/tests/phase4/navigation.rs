@@ -393,3 +393,33 @@ fn observed_queries_intersect_reach_and_count_each_visible_attacker_once() {
     );
     assert_eq!(sim.state(), &before);
 }
+
+#[test]
+fn river_movement_capability_and_zoc_are_independent() {
+    let (r, ids) = stock_rules();
+    let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+        corridor(w);
+        w.set_river(plot(3), Direction::East);
+        w.set_route(plot(3), RouteTier::Ancient);
+        w.set_route(plot(4), RouteTier::Ancient);
+        spawn(w, A, ids.warrior, 3)
+    });
+    let mut custom = (**r).clone();
+    custom.rules.units[ids.warrior.index()].flags.ignores_rivers = true;
+    let mut rt = SimRuntime::rebuild(sim.state());
+    for (rules, cost) in [(r.as_ref(), 3), (&custom, 1)] {
+        let step = movement::prepare_step(rules, sim.state(), &rt, A, id, plot(4)).unwrap();
+        assert_eq!(step.cost, Mp::from_whole(cost));
+        let path = route(
+            rules,
+            sim.state(),
+            &mut rt,
+            id,
+            plot(5),
+            NavView::Actual,
+            50,
+        )
+        .unwrap();
+        assert_eq!(path[1].turn, if cost == 3 { 1 } else { 0 });
+    }
+}

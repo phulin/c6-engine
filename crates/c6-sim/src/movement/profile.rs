@@ -154,6 +154,7 @@ pub(super) struct Member {
     cliffs: bool,
     hills: bool,
     woods: bool,
+    rivers: bool,
     terrain: bool,
     free_disembark: bool,
     open: bool,
@@ -173,6 +174,7 @@ impl Member {
             can_embark: r.embark_tech.is_some_and(|t| p.has_tech(t)),
             ocean: f.can_enter_ocean || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             cliffs: ability(RuleFlag::ScaleCliffs),
+            rivers: f.ignores_rivers,
             hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
             woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
             terrain: def.religious_strength > 0
@@ -226,7 +228,7 @@ impl Member {
         if !pass && occupants.conflict(mask) {
             return Err(MoveError::BlockedByFriendlyStack);
         }
-        let river = !water && !from.water() && from.river(dir);
+        let river = !self.rivers && !water && !from.water() && from.river(dir);
         let cost = if bridge {
             Mp::HALF
         } else if to.city() {
