@@ -218,3 +218,68 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
         }
     }
 }
+
+/// Place a relic in an empty compatible venue. Never evict a displayed work.
+pub(crate) fn relic(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    owner: PlayerId,
+    creator: UnitId,
+) {
+    let state = world.state();
+    let slot = state
+        .players()
+        .get(owner)
+        .unwrap()
+        .cities
+        .iter()
+        .find_map(|&city| {
+            let c = state.cities().get(city)?;
+            c.buildings.iter_ones().find_map(|i| {
+                let b = &rules.buildings[i];
+                (0..b.work_slots)
+                    .map(|index| Slot {
+                        city,
+                        building: b.kind,
+                        index,
+                    })
+                    .find(|&s| compatible(rules, c, s, WorkKind::Relic) && at(state, s).is_none())
+            })
+        });
+    if let Some(slot) = slot {
+        let movable_on = state.turn().saturating_add(10);
+        world.edit_works(slot.city, |works| {
+            works.push(Work {
+                kind: WorkKind::Relic,
+                creator,
+                slot,
+                movable_on,
+            })
+        });
+    }
+}
+
+pub(crate) fn relic_tourism(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i32 {
+    let mut total = 0;
+    for &id in &state.players().get(actor).unwrap().cities {
+        let Some(city) = state.cities().get(id) else {
+            continue;
+        };
+        let count = city
+            .works
+            .iter()
+            .filter(|w| w.kind == WorkKind::Relic && city.has_operating_building(w.slot.building))
+            .count();
+        if count > 0 {
+            let pct = crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::RelicPercent,
+                &crate::modifiers::EvalContext::for_city(actor, id),
+            );
+            total += count as i32 * WorkKind::Relic.yield_and_tourism().1 * (100 + pct) / 100;
+        }
+    }
+    total
+}

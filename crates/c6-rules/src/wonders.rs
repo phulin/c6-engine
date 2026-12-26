@@ -45,6 +45,18 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         )
     };
     let route = || player(TradeCapacity, 1);
+    let enlightenment = r
+        .civics
+        .iter()
+        .find(|c| c.key == "the_enlightenment")
+        .unwrap()
+        .kind;
+    r.global_modifiers.push(effect(
+        Player,
+        ReligiousTourismPenalty,
+        HasCivic(enlightenment),
+        Add(50),
+    ));
     for w in &mut r.wonders {
         let here = || InWonderCity(w.kind);
         let plot = |pred, y| effect(Plot, YieldFlat, All(vec![here(), pred]), AddYields(y));
@@ -74,6 +86,14 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         };
         let mods = match w.key.as_str() {
             "stonehenge" => vec![effect(City, ProphetSite, here(), Add(1))],
+            "mont_st_michel" => vec![effect(Unit, Martyr, UnitType(ids.apostle), Add(1))],
+            "cristo_redentor" => vec![player(ProtectReligiousTourism, 1)],
+            "temple_artemis" => vec![effect(
+                City,
+                Amenities,
+                Always,
+                ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
+            )],
             "oracle" => vec![effect(Player, GreatPersonPointsFlat, here(), Add(2))],
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, Add(15))],
             "great_lighthouse" => vec![

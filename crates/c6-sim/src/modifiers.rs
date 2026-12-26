@@ -230,7 +230,13 @@ fn predicate_matches(
         Predicate::HappyCity => ctx
             .city
             .is_some_and(|id| crate::economy::city_net_amenities(rules, state, id) >= 3),
-        Predicate::UnitType(k) => ctx.target_unit_kind == Some(*k),
+        Predicate::UnitType(k) => {
+            ctx.target_unit_kind.or_else(|| {
+                ctx.unit
+                    .and_then(|id| state.units().get(id))
+                    .map(|u| u.kind)
+            }) == Some(*k)
+        }
         Predicate::GpClass(k) => ctx.great_person == Some(*k),
         Predicate::MilitaryAdvisory(support) => state.congress().resolutions.iter().any(|r| {
             r.support == *support
@@ -594,6 +600,34 @@ pub fn sum_i32(
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
         match m.def.op {
+            ModifierOp::ImprovementAmenities(k, radius, types) => {
+                let Some(center) = state
+                    .wonder_city(k)
+                    .and_then(|id| state.cities().get(id))
+                    .and_then(|c| {
+                        c.territory
+                            .iter()
+                            .copied()
+                            .find(|&p| state.board().wonder(p) == Some(k))
+                    })
+                else {
+                    continue;
+                };
+                if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    total += c
+                        .territory
+                        .iter()
+                        .filter(|&&p| {
+                            state
+                                .board()
+                                .improvement(p)
+                                .is_some_and(|i| types.contains(&i))
+                                && !state.board().is_improvement_pillaged(p)
+                                && state.board().geometry().distance(p, center) <= radius
+                        })
+                        .count() as i32;
+                }
+            }
             ModifierOp::ParkAmenities => {
                 if let Some(city) = ctx.city {
                     total += crate::progression::parks::amenities(state, city);

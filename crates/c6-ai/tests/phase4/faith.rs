@@ -340,3 +340,57 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
         .unwrap();
     assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 1);
 }
+
+#[test]
+fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (attacker, defender, capital)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 2);
+        let capital = found(w, B, 19);
+        let religion =
+            |w: &mut WorldMut<'_>, founder, holy_city, founder_belief, follower_belief| {
+                w.insert_religion(c6_state::Religion {
+                    id: c6_core::ReligionId::NONE,
+                    founder,
+                    holy_city,
+                    founder_belief,
+                    follower_belief,
+                    worship: None,
+                    enhancer: None,
+                })
+            };
+        let first = religion(w, A, home, ids.belief_tithe, ids.belief_work_ethic);
+        let second = religion(w, B, capital, belief("pilgrimage"), belief("reliquaries"));
+        let attacker = spawn(w, A, ids.apostle, 7);
+        let defender = spawn(w, B, ids.apostle, 8);
+        w.edit_unit(attacker, |u| u.religion = Some(first));
+        let martyr = r
+            .promotions
+            .iter()
+            .find(|p| p.key == "martyr")
+            .unwrap()
+            .kind;
+        w.edit_unit(defender, |u| {
+            u.religion = Some(second);
+            u.hp = 1;
+            u.promotions.insert(martyr.index());
+        });
+        w.add_city_building(capital, ids.temple);
+        (attacker, defender, capital)
+    });
+    sim.execute(
+        A,
+        Command::Attack {
+            attacker,
+            mode: AttackMode::Theological,
+            plot: plot(8),
+        },
+    )
+    .unwrap();
+    let city = sim.state().cities().get(capital).unwrap();
+    assert_eq!(city.works.len(), 1);
+    assert_eq!(city.works[0].creator, defender);
+    assert_eq!(city.works[0].kind, c6_rules::WorkKind::Relic);
+    let (y, t) = c6_sim::progression::works::owner_output(r, sim.state(), city);
+    assert_eq!((y.faith, t), (1200, 24));
+}

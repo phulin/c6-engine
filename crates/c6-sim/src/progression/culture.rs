@@ -12,8 +12,16 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
     let mut tourism = 0i32;
 
     for park in state.parks() {
-        if state.cities().get(park.city).is_some_and(|c|c.owner==actor) {
-            tourism+=park.plots.iter().map(|&plot|super::parks::appeal(rules,state,plot).max(0)).sum::<i32>();
+        if state
+            .cities()
+            .get(park.city)
+            .is_some_and(|c| c.owner == actor)
+        {
+            tourism += park
+                .plots
+                .iter()
+                .map(|&plot| super::parks::appeal(rules, state, plot).max(0))
+                .sum::<i32>();
         }
     }
 
@@ -32,7 +40,7 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        tourism += super::works::owner_output(rules,state,c).1;
+        tourism += super::works::owner_output(rules, state, c).1;
         if c.outer_max_hp > 0 {
             tourism += 1;
         }
@@ -42,7 +50,10 @@ pub fn player_tourism_per_turn(rules: &CompiledRules, state: &GameState, actor: 
             }
         }
         if let Some(rid) = p.religion
-            && state.religions().get(rid).is_some_and(|r| r.holy_city == cid)
+            && state
+                .religions()
+                .get(rid)
+                .is_some_and(|r| r.holy_city == cid)
         {
             tourism += 8;
         }
@@ -56,6 +67,20 @@ pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pl
     if base <= 0 {
         return;
     }
+    let bonus = |id, ch| {
+        crate::modifiers::sum_i32(
+            rules,
+            world.state(),
+            c6_rules::TargetKind::Player,
+            ch,
+            &crate::modifiers::EvalContext::for_player(id),
+        )
+    };
+    let religious = if bonus(actor, c6_rules::Channel::ProtectReligiousTourism) > 0 {
+        0
+    } else {
+        super::works::relic_tourism(rules, world.state(), actor) as i64
+    };
     let targets: Vec<(usize, i64)> = world
         .state()
         .players()
@@ -83,7 +108,15 @@ pub fn settle_tourism(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pl
             if has_route {
                 pct += 25;
             }
-            (id.index(), (base * pct) / 100)
+            let penalty = if religious > 0 {
+                i64::from(bonus(id, c6_rules::Channel::ReligiousTourismPenalty))
+            } else {
+                0
+            };
+            (
+                id.index(),
+                ((base - religious * penalty / 100).max(0) * pct) / 100,
+            )
         })
         .collect();
 
@@ -122,8 +155,12 @@ pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
 /// Culture Victory: a living major player's Visiting Tourists strictly exceed every
 /// other living major player's Domestic Tourists (requires at least 1 visiting tourist).
 pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
-    let majors = || state.players().iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major);
+    let majors = || {
+        state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+    };
     for (pid, _) in majors() {
         let visiting = visiting_tourists(state, pid);
         if visiting <= 0 {

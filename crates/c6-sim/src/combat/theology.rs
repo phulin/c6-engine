@@ -39,6 +39,9 @@ pub(super) fn victory(
     let center = loser.plot;
     let protected =
         modifiers::unit_bonus(rules, world.state(), loser, Channel::MonasticIsolation) > 0;
+    if modifiers::unit_bonus(rules, world.state(), loser, Channel::Martyr) > 0 {
+        crate::progression::works::relic(rules, world, loser.owner, loser.id);
+    }
     for i in 0..world.state().cities().slot_count() {
         let id = CityId::from_index(i);
         let Some(city) = world.state().cities().get(id) else {

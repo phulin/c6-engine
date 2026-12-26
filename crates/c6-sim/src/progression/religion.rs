@@ -248,14 +248,37 @@ pub fn apply_spread(
         0
     };
     let strength = 200 * (100 + extra) / 100;
+    let owner = unit.owner;
+    let previous = city.majority_religion();
+    let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
+    let remove =
+        modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval).clamp(0, 100);
     let first = world
         .state()
         .cities()
         .get(city_id)
         .is_some_and(|c| !c.religion_pressure.iter().any(|(id, _)| *id == religion));
     world.edit_city(city_id, |c| {
+        if remove > 0 {
+            for (id, n) in &mut c.religion_pressure {
+                if *id != religion {
+                    *n = (i64::from(*n) * i64::from(100 - remove) / 100) as i32;
+                }
+            }
+        }
         c.add_religion_pressure(religion, strength);
     });
+    if gold > 0
+        && previous != Some(religion)
+        && world
+            .state()
+            .cities()
+            .get(city_id)
+            .and_then(|c| c.majority_religion())
+            == Some(religion)
+    {
+        world.player_mut(owner).unwrap().gold += i64::from(gold) * 100;
+    }
     benefits::check_conversion(rules, world, city_id);
     if first
         && world

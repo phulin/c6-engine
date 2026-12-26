@@ -118,10 +118,15 @@ pub enum Channel {
     MomentScore,
     GreatPersonFlat,
     LoyaltyFloor,
+    Martyr,
+    PressureRemoval,
+    ConversionGold,
+    ReligiousTourismPenalty,
+    ProtectReligiousTourism,
 }
 
 impl Channel {
-    pub const COUNT: usize = Self::LoyaltyFloor as usize + 1;
+    pub const COUNT: usize = Self::ProtectReligiousTourism as usize + 1;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -142,6 +147,7 @@ pub enum ModifierOp {
     Add(i32),
     BankruptcyAmenities,
     ParkAmenities,
+    ImprovementAmenities(WonderKind, u32, [c6_core::ImprovementKind; 3]),
     GreatWorks,
     AddYields(Yields),
     PerConvertedCity(Yields),
