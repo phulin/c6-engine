@@ -109,6 +109,11 @@ impl TileNav {
         }
         self
     }
+    /// Plot::GetMovementCost is intrinsic. Routes and a unit's terrain
+    /// exemptions affect entry costs only. City centers always cost one.
+    pub fn clear_start(self) -> bool {
+        self.city() || self.bits & (HILLS | FEATURE | MOUNTAIN | ICE) == 0
+    }
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
     }
@@ -563,6 +568,7 @@ pub(super) struct UnitMoveProfile {
     pub zoc: bool,
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
     allowances: [[[Mp; 2]; 3]; CAPACITY],
+    clear_start: [i32; CAPACITY],
     exemptions: Exemptions,
 }
 
@@ -579,6 +585,7 @@ impl UnitMoveProfile {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
+        let mut clear_start = [0; CAPACITY];
         let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
         let mut escort = [None; CAPACITY - 1];
 
@@ -594,6 +601,8 @@ impl UnitMoveProfile {
                 escort[index - 1] = Some(other);
             }
             let base = r.unit(member.kind).base_movement as u32;
+            clear_start[index] =
+                modifiers::unit_bonus(r, s, member, c6_rules::Channel::ClearTerrainStartMovement);
             let bonuses = modifiers::movement_bonuses(r, s, member);
             let water = if r.unit(member.kind).domain == Domain::Land {
                 super::embarked_base(r, s, member)
@@ -614,6 +623,7 @@ impl UnitMoveProfile {
             formations,
             zoc,
             allowances,
+            clear_start,
             exemptions: Exemptions::for_group(
                 std::iter::once(lead).chain(escort.iter().flatten().copied()),
             ),
@@ -644,6 +654,7 @@ impl UnitMoveProfile {
             land.zoc &= !m.ignores_zoc;
             indices[n] = i;
             land.allowances[n] = self.allowances[i];
+            land.clear_start[n] = self.clear_start[i];
 
             n += 1;
         }
@@ -656,15 +667,29 @@ impl UnitMoveProfile {
     }
 
     #[inline]
-    pub fn lead_allowance(&self, territory: usize, water: bool) -> Mp {
-        self.allowances[0][territory][water as usize]
+    fn member_allowance(&self, i: usize, territory: usize, water: bool, clear: bool) -> Mp {
+        let base = self.allowances[i][territory][water as usize];
+        if clear && !water {
+            base.add_signed_whole(self.clear_start[i])
+        } else {
+            base
+        }
+    }
+    pub fn lead_allowance(&self, territory: usize, water: bool, clear: bool) -> Mp {
+        self.member_allowance(0, territory, water, clear)
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
-        self.commanded(territory, water, [false; CAPACITY])
+        self.commanded(territory, water, false, [false; CAPACITY])
     }
-    pub fn commanded(&self, territory: usize, water: bool, led: [bool; CAPACITY]) -> Mp {
+    pub fn commanded(
+        &self,
+        territory: usize,
+        water: bool,
+        clear: bool,
+        led: [bool; CAPACITY],
+    ) -> Mp {
         let mp = |index: usize| {
-            self.allowances[index][territory][water as usize]
+            self.member_allowance(index, territory, water, clear)
                 .add_signed_whole(i32::from(led[index]))
         };
         let a = mp(0);
@@ -683,9 +708,8 @@ impl UnitMoveProfile {
         self.escort.iter().copied().map_while(|x| x)
     }
     pub fn maximum(&self) -> Mp {
-        let land = self
-            .allowance(0, false)
-            .max(self.allowance(1, false).max(self.allowance(2, false)));
+        let clear = |territory| self.commanded(territory, false, true, [false; CAPACITY]);
+        let land = clear(0).max(clear(1)).max(clear(2));
         if (self.lead.domain == Domain::Land && self.lead.can_embark) || self.naval_lead() {
             land.max(self.allowance(0, true))
                 .max(self.allowance(1, true).max(self.allowance(2, true)))

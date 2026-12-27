@@ -82,16 +82,16 @@ pub fn prepare(
     })
 }
 
-pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge) {
-    if world.state().unit_name(plan.primary).is_none()
-        && let Some(name) = world.state().unit_name(plan.reinforcement)
-    {
-        world.name_veteran(plan.primary, name.to_owned());
-    }
-    let other = world.state().unit_grants(plan.reinforcement);
-    world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
-    let b = world
-        .delay_unit_death(plan.reinforcement)
+/// Restore rank and experience before the first inherited promotion.
+pub(crate) fn begin_merge(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    plan: Merge,
+) -> c6_core::BitMask192 {
+    let b = *world
+        .state()
+        .units()
+        .get(plan.reinforcement)
         .expect("validated reinforcement");
     world.edit_unit(plan.primary, |a| {
         a.formation = plan.formation;
@@ -102,19 +102,24 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
         a.level = a.level.max(b.level);
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;
-        // FormCorps and FormArmy finish movement in place. The primary
-        // unit keeps its defenses, activity and recovery eligibility.
-        a.movement = MovementPoints::ZERO;
     });
-    // FormCorps and FormArmy restore the larger level before GrantPromotion.
-    for i in b.promotions.iter_ones() {
-        crate::progression::choices::grant(
-            rules,
-            world,
-            plan.primary,
-            c6_core::PromotionKind::new(i as u16),
-        );
+    b.promotions
+}
+
+/// Inherited abilities only take effect after the last promotion, while
+/// the second unit still supplies sight. FinishMoves preserves activity.
+pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
+    if world.state().unit_name(plan.primary).is_none()
+        && let Some(name) = world.state().unit_name(plan.reinforcement)
+    {
+        world.name_veteran(plan.primary, name.to_owned());
     }
+    let other = world.state().unit_grants(plan.reinforcement);
+    world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
+    world
+        .delay_unit_death(plan.reinforcement)
+        .expect("validated reinforcement");
+    world.edit_unit(plan.primary, |a| a.movement = MovementPoints::ZERO);
 }
 
 /// Which adjacent support abilities the operating walls still admit.

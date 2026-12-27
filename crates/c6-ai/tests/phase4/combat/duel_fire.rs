@@ -218,6 +218,10 @@ fn hidden_generals_do_not_expand_projected_counters_or_next_turn_danger() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.is_visible(plot(7)) && !v.is_visible(plot(8)));
         assert_eq!(
+            v.visible_threat(gun).unwrap().max_movement,
+            MovementPoints::from_whole(2 + u32::from(visible))
+        );
+        assert_eq!(
             v.forecast_return(target, gun).unwrap().attacker_strength,
             18 + 5 * i32::from(visible)
         );

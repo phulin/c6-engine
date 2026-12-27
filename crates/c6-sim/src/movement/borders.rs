@@ -14,9 +14,13 @@ pub(crate) enum Territory {
     Enemy,
 }
 
-/// Diplomatic territory for XP2 combat recovery.
+/// Diplomatic territory for combat recovery and start-of-turn movement.
 pub(crate) fn territory(s: &GameState, actor: PlayerId, plot: PlotId) -> Territory {
-    match s.board().owner(plot) {
+    territory_of(s, actor, s.board().owner(plot))
+}
+
+pub(super) fn territory_of(s: &GameState, actor: PlayerId, owner: Option<PlayerId>) -> Territory {
+    match owner {
         None => Territory::Neutral,
         Some(owner)
             if owner == actor

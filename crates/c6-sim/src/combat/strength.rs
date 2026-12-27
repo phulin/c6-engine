@@ -430,11 +430,16 @@ pub(super) fn unit_strength_q8(
         air::position(rules, state, unit)
     };
     total += observation::targeting_bonus(rules, state, runtime, unit, unit_plot, observer);
-    total += state.unit_grants(unit.id).training.strength(if attacking {
-        state.board().is_hills(unit_plot)
-    } else {
-        memory.map_or_else(|| state.board().is_hills(unit_plot), |m| m.hills)
-    });
+    // Combat proposals carry the target plot for both participants.
+    // A standalone rating without a target uses the unit's own plot.
+    total += state
+        .unit_grants(unit.id)
+        .training
+        .strength(if attacking && opponent.is_none() {
+            state.board().is_hills(unit_plot)
+        } else {
+            memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
+        });
     let eval_ctx = EvalContext {
         friendly_territory: None,
         aura_observer: observer,
@@ -513,7 +518,7 @@ pub(super) fn unit_strength_q8(
     // Hold the Line attaches the same cavalry counter to adjacent friendly
     // units outside the anti-cavalry promotion class.
     if def.promotion_class != UnitClass::AntiCavalry
-        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_opponent)
+        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_ability_class)
     {
         for p in state
             .board()
@@ -744,7 +749,7 @@ pub(super) fn matchup(
 ) -> i32 {
     let mut total = 0;
     if def.class == UnitClass::AntiCavalry
-        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_opponent)
+        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_ability_class)
     {
         total += 10;
     }

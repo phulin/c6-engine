@@ -298,6 +298,7 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
             .triggers_zoc
         );
         (
+            v.visible_threat(enemy).unwrap().max_movement,
             q.danger().to_vec(),
             q.next_turn_danger().to_vec(),
             q.observed_influence(),

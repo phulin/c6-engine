@@ -100,6 +100,18 @@ pub(in crate::engine) enum Plan {
 }
 
 impl Simulator {
+    // ChangeSightRange and SetCanSeeThroughFeatures update the map
+    // synchronously during SetPromotion, before any subsequent grants.
+    fn promotion_sight(&mut self, promotion: PromotionKind) {
+        use c6_rules::{Channel, ModifierOp, RuleFlag};
+        if self.rules.promotion(promotion).modifiers.iter().any(|m| {
+            m.channel == Channel::SightRange
+                || matches!(m.op, ModifierOp::SetFlag(RuleFlag::SeeThroughFeatures))
+        }) {
+            self.publish_sight();
+        }
+    }
+
     pub(in crate::engine) fn prepare_unit(
         &self,
         actor: PlayerId,
@@ -317,8 +329,31 @@ impl Simulator {
                 });
             }
             Plan::Merge(merge) => {
+                let promotions = combat::formations::begin_merge(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    merge,
+                );
+                for index in promotions.iter_ones() {
+                    let promotion = PromotionKind::new(index as u16);
+                    if !self
+                        .state
+                        .units()
+                        .get(merge.primary)
+                        .unwrap()
+                        .has_promotion(promotion)
+                    {
+                        progression::choices::grant(
+                            &self.rules,
+                            &mut self.state.world_mut(&mut self.deltas),
+                            merge.primary,
+                            promotion,
+                        );
+                        self.promotion_sight(promotion);
+                    }
+                }
                 let mut world = self.state.world_mut(&mut self.deltas);
-                combat::formations::apply(&self.rules, &mut world, merge);
+                combat::formations::finish_merge(&mut world, merge);
                 progression::ages::military::formed(&self.rules, &mut world, merge.primary);
                 progression::boosts::formations(&self.rules, &mut world, actor, merge.formation);
                 events.push(GameEvent::UnitsMerged {
@@ -426,9 +461,7 @@ impl Simulator {
                     unit,
                     promotion,
                 );
-                if self.rules.promotion(promotion).unit_class == c6_rules::UnitClass::Recon {
-                    self.publish_sight();
-                }
+                self.promotion_sight(promotion);
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(unit, |u| {
                     u.promotion_choices = None;

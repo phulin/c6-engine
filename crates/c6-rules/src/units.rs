@@ -320,6 +320,18 @@ pub(crate) fn install(r: &mut Ruleset) {
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
+        // The two chariot ability tags are independent of promotion class.
+        let clear = match unit.key.as_str() {
+            "heavy_chariot" | "sumerian_war_cart" | "tank" | "modern_armor" => 1,
+            "egyptian_chariot_archer" => 2,
+            _ => 0,
+        };
+        if clear > 0 {
+            unit.modifiers.push(crate::ModifierDef {
+                target: crate::TargetKind::Unit, channel: crate::Channel::ClearTerrainStartMovement,
+                predicate: crate::Predicate::Always, op: crate::ModifierOp::Add(clear),
+            });
+        }
         if matches!(unit.key.as_str(),"medic"|"supply_convoy") {
             unit.modifiers.push(crate::ModifierDef {
                 target:crate::TargetKind::Unit,channel:crate::Channel::HealingAura,

@@ -167,8 +167,11 @@ impl Query<'_> {
     }
     #[inline]
     fn base_allowance<const SOLO: bool>(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
+        let clear = self.nav.tile(plot).clear_start();
         if SOLO {
-            return self.profile.lead_allowance(self.nav.territory(plot), water);
+            return self
+                .profile
+                .lead_allowance(self.nav.territory(plot), water, clear);
         }
         let mut led = [false; crate::movement::profile::CAPACITY];
         for &(index, source, radius) in &self.commanders {
@@ -176,9 +179,10 @@ impl Query<'_> {
         }
         if detached && let Some((land, i)) = self.landing.as_deref() {
             let led = i.map(|k| led[k]);
-            return land.commanded(self.nav.territory(plot), water, led);
+            return land.commanded(self.nav.territory(plot), water, clear, led);
         }
-        self.profile.commanded(self.nav.territory(plot), water, led)
+        self.profile
+            .commanded(self.nav.territory(plot), water, clear, led)
     }
 
     // The attacker's own movement can outlast a slower escort or
@@ -188,7 +192,11 @@ impl Query<'_> {
             index == 0 && source.is_none_or(|p| self.geom.distance(p, at.plot) <= radius)
         });
         self.profile
-            .lead_allowance(self.nav.territory(at.plot), at.embarked)
+            .lead_allowance(
+                self.nav.territory(at.plot),
+                at.embarked,
+                self.nav.tile(at.plot).clear_start(),
+            )
             .add_signed_whole(i32::from(led) + self.emergency(at.plot))
     }
 }

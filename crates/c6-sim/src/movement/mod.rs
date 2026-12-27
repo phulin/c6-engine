@@ -90,6 +90,17 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
     formation_allowance(rules, state, u, u.embarked, NavView::Actual)
 }
 
+/// Maximum for an identified foreign unit. Exclude unseen escorts and
+/// commander auras just as next-turn reach does.
+pub fn observed_max_movement(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+    observer: PlayerId,
+) -> MovementPoints {
+    formation_allowance(rules, state, u, u.embarked, NavView::Observed(observer))
+}
+
 fn formation_allowance(
     rules: &CompiledRules,
     state: &GameState,
@@ -204,8 +215,22 @@ pub(crate) fn allowance_in(
             || state.board().owner(plot),
             |p| p.remembered[plot.index()].owner(),
         );
-    ctx.friendly_territory = Some(owner == Some(u.owner));
-    ctx.enemy_territory = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
+    let territory = borders::territory_of(state, u.owner, owner);
+    ctx.friendly_territory = Some(territory == borders::Territory::Friendly);
+    ctx.enemy_territory = Some(territory == borders::Territory::Enemy);
+    let clear = modifiers::unit_bonus(rules, state, u, Channel::ClearTerrainStartMovement);
+    let clear_bonus = if !embarked && clear > 0 {
+        let tile = view
+            .observer()
+            .and_then(|id| state.players().get(id))
+            .map_or_else(
+                || profile::TileNav::live(rules, state, plot),
+                |viewer| navigation::observed_tile(rules, state, viewer, plot),
+            );
+        clear * i32::from(tile.clear_start())
+    } else {
+        0
+    };
     let bonus = modifiers::sum_i32(
         rules,
         state,
@@ -223,6 +248,7 @@ pub(crate) fn allowance_in(
         ) || crate::progression::religion::guru::guided_in(rules, state, u, plot, view.observer());
     MovementPoints::from_whole(base).add_signed_whole(
         bonus
+            + clear_bonus
             + state.congress().emergency_movement(u.owner, owner)
             + i32::from(commander)
             + state.unit_grants(unit_id).training.movement(),

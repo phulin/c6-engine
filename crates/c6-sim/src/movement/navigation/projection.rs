@@ -1,6 +1,14 @@
 use super::*;
 
 impl Navigation {
+    pub(in crate::movement) fn territory(&self, p: PlotId) -> usize {
+        match self.sites[p.index()].owner {
+            Some(id) if self.friendly.contains(id.index()) => 1,
+            Some(_) => 2,
+            _ => 0,
+        }
+    }
+
     /// A simulator observation has already reconciled terrain. Plain
     /// batches have no journal and rebuild from the supplied observer.
     pub(in crate::movement) fn prepare_memory(

@@ -711,7 +711,7 @@ impl PlayerView<'_> {
             },
             barbarian: self.state.players().get(u.owner)?.kind == PlayerKind::Barbarian,
             reach,
-            max_movement: movement::max_movement(self.rules, self.state, id),
+            max_movement: movement::observed_max_movement(self.rules, self.state, u, self.actor),
         })
     }
 

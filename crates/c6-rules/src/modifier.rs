@@ -252,6 +252,7 @@ pub enum Channel {
     FriendlyNavalHealing,
     TradeRouteBonus,
     LoyaltyGrowthPercent,
+    ClearTerrainStartMovement,
 }
 }
 

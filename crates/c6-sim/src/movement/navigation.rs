@@ -46,6 +46,7 @@ pub(crate) struct Navigation {
     land: Components,
     sea: Components,
     pending: Vec<PlotId>,
+    friendly: BitMask64,
     war: BitMask64,
     open: BitMask64,
     portals: super::portal_area::Links,
@@ -220,6 +221,7 @@ impl Navigation {
                 || self.religious_zoc != fresh.religious_zoc
                 || self.portals.rows != fresh.portals.rows
                 || self.open != fresh.open
+                || self.friendly != fresh.friendly
                 || self.war != fresh.war
                 || self.max_span != fresh.max_span)
         {
@@ -314,8 +316,14 @@ impl Navigation {
         self.max_span = 0;
         self.actor = Some(actor);
         self.open = BitMask64::EMPTY;
+        self.friendly = BitMask64::EMPTY;
         self.war = BitMask64::EMPTY;
         for (id, _) in s.players().iter() {
+            if super::borders::territory_of(s, actor, Some(id))
+                == super::borders::Territory::Friendly
+            {
+                self.friendly.insert(id.index());
+            }
             if s.is_at_war(actor, id) {
                 self.war.insert(id.index());
             }
@@ -473,13 +481,6 @@ impl Navigation {
     }
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tiles[p.index()].land()
-    }
-    pub(super) fn territory(&self, p: PlotId) -> usize {
-        match self.sites[p.index()].owner {
-            Some(id) if Some(id) == self.actor => 1,
-            Some(id) if self.war.contains(id.index()) => 2,
-            _ => 0,
-        }
     }
     // Reach and frontier queries never need a full-map flood fill.
     fn label_land(&mut self, g: &HexGeometry) {
