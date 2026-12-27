@@ -9,6 +9,7 @@ mod congress;
 mod deals;
 mod deployment;
 pub use deployment::DeploymentRegion;
+mod espionage;
 mod intelligence;
 mod names;
 mod production;
@@ -411,16 +412,6 @@ impl<'a> PlayerView<'a> {
         self.player.tourism.dominant_over.contains(target.index())
     }
 
-    pub fn spy_promotions(&self, spy: u16) -> impl Iterator<Item = PromotionKind> + '_ {
-        self.rules
-            .promotions
-            .iter()
-            .map(|p| p.kind)
-            .filter(move |&promotion| {
-                self.can_order_spy(c6_sim::espionage::Order::Promote { spy, promotion })
-            })
-    }
-
     /// Revealed eligible venues, independent of movement remaining.
     pub fn iter_concert_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         progression::concerts::activation_plots(self.rules, self.state, self.actor, unit)
@@ -428,18 +419,6 @@ impl<'a> PlayerView<'a> {
 
     pub fn concert(&self, unit: UnitId) -> Option<progression::concerts::Concert> {
         progression::concerts::prepare(self.rules, self.state, self.actor, unit)
-    }
-
-    pub fn spy_capacity(&self) -> usize {
-        c6_sim::espionage::capacity(self.rules, self.state, self.player)
-    }
-
-    pub fn spy_escape_routes(&self, spy: u16) -> impl Iterator<Item = c6_core::DistrictKind> + '_ {
-        c6_sim::espionage::escape_routes(self.rules, self.state, self.actor, spy)
-    }
-
-    pub fn can_order_spy(&self, order: c6_sim::espionage::Order) -> bool {
-        c6_sim::espionage::validate(self.rules, self.state, self.actor, order).is_ok()
     }
 
     pub fn founded_religions(&self) -> impl Iterator<Item = c6_core::ReligionId> + '_ {

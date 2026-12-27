@@ -152,6 +152,8 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     assert_eq!(end(sim.state(), 0), sim.state().turn() + 16);
     sim.execute(ROME, Command::Espionage(Order::Recall { spy: 0 }))
         .unwrap();
+    assert!(sim.validate(ROME, &dispatch(0, target)).is_err());
+    let (mut sim, _) = resolve(sim.state(), sim.state().turn() + 1, 0);
     sim.execute(ROME, dispatch(0, target)).unwrap();
     assert_eq!(upkeep(sim.state()), base);
     assert!(sim.validate(ROME, &train(home)).is_err());
@@ -182,6 +184,8 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
         Command::Espionage(Order::Promote { spy: 0, promotion }),
     )
     .unwrap();
+    assert!(sim.validate(ROME, &dispatch(0, city)).is_err());
+    let (mut sim, _) = resolve(sim.state(), sim.state().turn() + 1, 0);
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (arrived, _) = resolve(sim.state(), end(sim.state(), 0), 0);
     let mut state = arrived.snapshot();

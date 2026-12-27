@@ -45,6 +45,17 @@ fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
     economy::complete_item(r, w, &rt, home, ProductionItem::Unit(ids.spy));
 }
 
+// A second manually granted spy must leave room for setup's production queue.
+pub(super) fn reserve_training_slot(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let extra = stock_rules()
+        .0
+        .civics
+        .iter()
+        .find(|c| c.grants_spy && !w.state().players().get(actor).unwrap().has_civic(c.kind))
+        .unwrap();
+    w.player_mut(actor).unwrap().insert_civic(extra.kind);
+}
+
 fn dispatch_to(index: u16, city: CityId) -> Command {
     Command::Espionage(Order::Dispatch { spy: index, city })
 }
@@ -61,6 +72,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
         w.set_active_player(actor);
+        reserve_training_slot(&mut w, actor);
         recruit(&mut w, actor);
         let city = capital(w.state(), host);
         let minor = capital(w.state(), C);
@@ -94,9 +106,10 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
             })
             .collect::<Vec<_>>();
         assert_eq!(spies, [0, 1]);
-        sim.execute(actor, operate(Mission::GainSources)).unwrap();
         sim.execute(actor, Command::Espionage(Order::Recall { spy: 1 }))
             .unwrap();
+        until(&mut sim, 15, actor);
+        sim.execute(actor, operate(Mission::GainSources)).unwrap();
         sim.execute(
             actor,
             Command::Espionage(Order::Operate {
@@ -106,7 +119,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         )
         .unwrap();
         let mut state = sim.snapshot();
-        state.world_mut(&mut log).set_turn(30);
+        state.world_mut(&mut log).set_turn(31);
         let (_, events) = replay(state, actor);
         assert_eq!(sequence(&events), [0, 1]);
     }

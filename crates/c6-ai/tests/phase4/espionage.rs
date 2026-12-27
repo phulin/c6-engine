@@ -106,9 +106,11 @@ fn private_roster_travel_sources_and_recall() {
             .unwrap()
             .is_visible(plot(16))
     );
+    assert_eq!(completion(&sim), 20);
+    let (mut sim, _) = advance(sim.snapshot(), 20);
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
-    let (mut returned, _) = advance(sim.snapshot(), 23);
+    let (mut returned, _) = advance(sim.snapshot(), 27);
     assert!(returned.execute(A, operate(Mission::GainSources)).is_err());
     let (mut expired, _) = advance(returned.snapshot(), 40);
     assert_eq!(

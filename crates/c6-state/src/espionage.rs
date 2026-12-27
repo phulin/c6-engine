@@ -32,6 +32,8 @@ pub enum Escape {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
+    /// FinishMoves blocks promotion and travel until this unit's next activation.
+    pub moves_spent: bool,
     /// Off-map travel follows a location and expected owner across city replacement.
     pub return_plot: Option<c6_core::PlotId>,
     pub citizen: Option<crate::intelligence::CitizenId>,

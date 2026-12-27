@@ -132,6 +132,7 @@ pub(super) fn mission_allowed(
             _ => state.fallout(plot) > 0,
         };
         return player.kind != PlayerKind::CityState
+            && state.board().wonder_site(plot).is_none()
             && !contaminated
             && !underway.any(|m| guard_plot(state, city.id, m) == Some(plot));
     }

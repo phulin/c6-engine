@@ -32,6 +32,8 @@ pub enum Order {
         spy: u16,
         mission: Mission,
     },
+    /// Cancel the assignment at its city center. An idle spy instead
+    /// travels to the capital using the normal domestic journey.
     Recall {
         spy: u16,
     },
@@ -74,6 +76,11 @@ pub(crate) fn survey(
 }
 
 pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
+    // Player::Espionage::ChangeSpyCapacity discards grants to minors,
+    // including civics copied from the majors.
+    if player.kind != PlayerKind::Major {
+        return 0;
+    }
     player
         .civics
         .iter_ones()
@@ -88,15 +95,26 @@ pub fn validate(
     actor: PlayerId,
     order: Order,
 ) -> Result<(), &'static str> {
-    let (owner, id) = match order {
-        Order::Release { owner, spy } => (owner, spy),
+    let id = match order {
+        // A rejected prisoner exchange must not confirm the existence of
+        // a foreign agent, its roster slot, or another player's prisoner.
+        Order::Release { owner, spy } => {
+            return state
+                .players()
+                .get(owner)
+                .filter(|p| p.alive && p.capital.is_some())
+                .and_then(|p| p.espionage.spies.get(usize::from(spy)))
+                .filter(|s| s.is_some_and(|agent| agent.captured_by == Some(actor)))
+                .map(|_| ())
+                .ok_or("not your prisoner");
+        }
         Order::Escape { spy, .. }
         | Order::Promote { spy, .. }
         | Order::Recall { spy }
         | Order::Operate { spy, .. }
-        | Order::Dispatch { spy, .. } => (actor, spy),
+        | Order::Dispatch { spy, .. } => spy,
     };
-    let player = state.players().get(owner).ok_or("unknown player")?;
+    let player = state.players().get(actor).ok_or("unknown player")?;
     let spy = player
         .espionage
         .spies
@@ -104,11 +122,6 @@ pub fn validate(
         .copied()
         .flatten()
         .ok_or("unknown spy")?;
-    if let Order::Release { .. } = order {
-        return (spy.captured_by == Some(actor) && player.alive && player.capital.is_some())
-            .then_some(())
-            .ok_or("not your prisoner");
-    }
     if spy.captured_by.is_some() {
         return Err("spy held prisoner");
     }
@@ -127,15 +140,15 @@ pub fn validate(
     }) {
         return Err("spy in transit");
     }
-    if matches!(order, Order::Recall { .. }) {
-        return spy
-            .station
-            .filter(|s| s.city != player.capital || s.assignment.is_some())
-            .map(|_| ())
-            .ok_or("already home");
-    }
     if spy.station.is_some_and(|s| s.assignment.is_some()) {
-        return Err("spy already on assignment");
+        return matches!(order, Order::Recall { .. })
+            .then_some(())
+            .ok_or("spy already on assignment");
+    }
+    // XP1 SpyTravelNewCity and Promote check CanMove. Local missions
+    // check the current operation but do not require movement.
+    if spy.moves_spent && !matches!(order, Order::Operate { .. }) {
+        return Err("spy has no moves remaining");
     }
     match order {
         Order::Promote { promotion, .. } => {
@@ -152,8 +165,13 @@ pub fn validate(
                 return Err("spy promotion unavailable");
             }
         }
+        Order::Recall { .. } => {
+            if player.capital.is_none() || spy.station.is_none_or(|s| s.city == player.capital) {
+                return Err("no return destination");
+            }
+        }
         Order::Dispatch { city, .. } => {
-            let target = state.cities().get(city).ok_or("unknown destination")?;
+            let target = state.cities().get(city).ok_or("unavailable destination")?;
             if target.owner != actor
                 && (!player.discovered.contains(target.plot.index())
                     || !state.diplomacy().has_met(actor, target.owner)
@@ -276,6 +294,7 @@ pub(crate) fn apply(
                     s.promotions.insert(promotion.index());
                     s.choices = Default::default();
                     s.rank += 1;
+                    s.moves_spent = true;
                 }
             });
             if rank == 2 {
@@ -288,71 +307,15 @@ pub(crate) fn apply(
             }
             progression::choices::selected(world, actor, promotion);
         }
-        Order::Dispatch { spy, city } => {
-            let state = world.state();
-            let target = state.cities().get(city).unwrap();
-            let owner = target.owner;
-            let travel = target
-                .districts
-                .iter()
-                .filter_map(|&id| state.districts().get(id))
-                .filter(|d| d.completed)
-                .filter_map(|d| rules.district(d.kind).spy_travel_turns)
-                .min()
-                .unwrap_or(100);
-            let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
-            let reduction = effects(rules, agent)
-                .find_map(|e| {
-                    if let Effect::EstablishReduction(n) = e {
-                        Some(n)
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(0);
-            let reduction = reduction.saturating_add(
-                modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::Player,
-                    Channel::SpyEstablishReduction,
-                    &modifiers::EvalContext::for_player(actor),
-                )
-                .clamp(0, 100) as u8,
-            );
-            let travel = state.game_speed().adjust(i32::from(travel)) as u32;
-            let establish = if owner == actor {
-                0
-            } else {
-                state
-                    .game_speed()
-                    .adjust(3 * i32::from(100u8.saturating_sub(reduction)) / 100)
-                    as u32
-            };
-            world.edit_spies(actor, |agents| {
-                agents[spy as usize].as_mut().unwrap().station = Some(Station {
-                    city,
-                    owner,
-                    assignment: Some(Assignment {
-                        siphon: 0,
-                        mission: Mission::Travel,
-                        completes: turn + travel + establish,
-                    }),
-                })
-            });
-        }
+        Order::Dispatch { spy, city } => dispatch(rules, world, actor, spy, city),
         Order::Operate { spy, mission } => {
             let state = world.state();
             let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
             let duration = mission_duration(rules, state, actor, agent, mission);
             world.edit_spies(actor, |agents| {
-                agents[spy as usize]
-                    .as_mut()
-                    .unwrap()
-                    .station
-                    .as_mut()
-                    .unwrap()
-                    .assignment = Some(Assignment {
+                let agent = agents[spy as usize].as_mut().unwrap();
+                agent.moves_spent = true;
+                agent.station.as_mut().unwrap().assignment = Some(Assignment {
                     siphon: 0,
                     mission,
                     completes: turn + duration,
@@ -360,15 +323,18 @@ pub(crate) fn apply(
             });
         }
         Order::Recall { spy } => {
-            let capital = world.state().players().get(actor).unwrap().capital;
-            world.edit_spies(actor, |agents| {
-                agents[spy as usize].as_mut().unwrap().station =
-                    capital.is_some().then_some(Station {
-                        city: capital,
-                        owner: actor,
-                        assignment: None,
-                    });
-            });
+            let player = world.state().players().get(actor).unwrap();
+            let agent = player.espionage.spies[spy as usize].unwrap();
+            if let Some(mut post) = agent.station.filter(|s| s.assignment.is_some()) {
+                // Cancel clears the queue. Deactivate returns to the local
+                // center, dropping staged loot without refunding movement.
+                world.edit_spies(actor, |agents| {
+                    post.assignment = None;
+                    agents[spy as usize].as_mut().unwrap().station = Some(post);
+                });
+            } else {
+                dispatch(rules, world, actor, spy, player.capital);
+            }
         }
         Order::Release { owner, spy } => {
             let player = world.state().players().get(owner).unwrap();
@@ -401,6 +367,66 @@ pub(crate) fn apply(
     }
 }
 
+fn dispatch(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    spy: u16,
+    city: CityId,
+) {
+    let state = world.state();
+    let turn = state.turn();
+    let target = state.cities().get(city).unwrap();
+    let owner = target.owner;
+    let travel = target
+        .districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .filter(|d| d.completed)
+        .filter_map(|d| rules.district(d.kind).spy_travel_turns)
+        .min()
+        .unwrap_or(100);
+    let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
+    let reduction = effects(rules, agent)
+        .find_map(|e| {
+            if let Effect::EstablishReduction(n) = e {
+                Some(n)
+            } else {
+                None
+            }
+        })
+        .unwrap_or(0);
+    let reduction = reduction.saturating_add(
+        modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::Player,
+            Channel::SpyEstablishReduction,
+            &modifiers::EvalContext::for_player(actor),
+        )
+        .clamp(0, 100) as u8,
+    );
+    let travel = state.game_speed().adjust(i32::from(travel)) as u32;
+    let establish = if owner == actor {
+        0
+    } else {
+        state
+            .game_speed()
+            .adjust(3 * i32::from(100u8.saturating_sub(reduction)) / 100) as u32
+    };
+    world.edit_spies(actor, |agents| {
+        agents[spy as usize].as_mut().unwrap().station = Some(Station {
+            city,
+            owner,
+            assignment: Some(Assignment {
+                siphon: 0,
+                mission: Mission::Travel,
+                completes: turn + travel + establish,
+            }),
+        })
+    });
+}
+
 /// Deal::Item::Captive and ReturnAllCapturedSpies build a fresh returning
 /// record from the jailer's name, level and earned promotions. Unlike regular
 /// travel, the record has neither the old unit ID nor unspent experience.
@@ -410,6 +436,7 @@ fn return_captive(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: Player
     let mut returning = player.espionage.spies[index].unwrap();
     restore_promotions(rules, world, owner, returning);
     returning.captured_by = None;
+    returning.moves_spent = false;
     returning.choices = Default::default();
     returning.station = Some(Station {
         city: capital,
@@ -743,8 +770,15 @@ pub(crate) fn check_operation(
     if spy.escape.is_some() {
         return;
     }
-    let Some(mut s) = spy.station else { return };
-    let Some(job) = s.assignment else {
+    // RestoreMovement precedes TurnStartCheck. A continuing operation
+    // spends the move again in Update. Idle, completed and aborted
+    // assignments leave the unit ready.
+    let Some((mut s, job)) = spy.station.and_then(|s| Some((s, s.assignment?))) else {
+        if spy.moves_spent {
+            world.edit_spies(actor, |agents| {
+                agents[index].as_mut().unwrap().moves_spent = false
+            });
+        }
         return;
     };
     let mission = job.mission;
@@ -789,6 +823,7 @@ pub(crate) fn check_operation(
         }
         return;
     }
+    spy.moves_spent = false;
     s.assignment = None;
     let outcome = if valid {
         resolution::result(rules, ids, world, actor, spy, s, mission)

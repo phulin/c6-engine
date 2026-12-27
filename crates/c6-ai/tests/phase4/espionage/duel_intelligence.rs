@@ -366,3 +366,6 @@ mod unit_activation;
 
 #[path = "duel_intelligence/prisoners.rs"]
 mod prisoners;
+
+#[path = "duel_intelligence/assignment_orders.rs"]
+mod assignment_orders;
