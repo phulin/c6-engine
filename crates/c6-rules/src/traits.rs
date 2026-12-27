@@ -9,6 +9,12 @@ pub(crate) fn populate(
     building: impl Fn(&str) -> c6_core::BuildingKind,
 ) {
     let grants = match def.leader {
+        Leader::Victoria => vec![
+            ForeignContinentTradeCapacity(1),
+            ForeignContinentUnit(crate::UnitClass::Melee),
+            DistrictNavalUnit(def.district(ids.harbor)),
+        ],
+        Leader::MansaMusa => vec![GoldenAgeTradeCapacity(1)],
         Leader::Trajan => vec![FoundBuilding(ids.monument)],
         Leader::Kupe => vec![
             StartTech(ids.sailing),
@@ -380,6 +386,18 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Peter => vec![effect(
+            City,
+            TradeSent,
+            InternationalRoute,
+            TradeProgressDifference(3),
+        )],
+        Leader::MansaMusa => vec![effect(
+            City,
+            TradeSent,
+            InternationalRoute,
+            PerFlatOriginTerrain(T::Desert, gold),
+        )],
         Leader::Dido => vec![
             city(
                 DistrictProductionPercent,

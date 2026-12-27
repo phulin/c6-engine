@@ -229,6 +229,16 @@ pub fn predicate_matches(
                     .count()
                     == needed
             }),
+        Predicate::UnitOnHomeContinent => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|unit| {
+                state
+                    .players()
+                    .get(unit.owner)
+                    .and_then(|p| p.home_continent)
+                    == Some(state.board().continent(unit.plot))
+            }),
         Predicate::HomeContinent => state
             .players()
             .get(ctx.player)

@@ -502,6 +502,8 @@ pub enum ModifierOp {
     SetFlag(RuleFlag),
     ResourceDiversity(crate::ResourceClass, i32),
     PerCityTerrainPair(Terrain, Yields),
+    PerFlatOriginTerrain(Terrain, Yields),
+    TradeProgressDifference(u8),
 }
 
 mod predicate;
@@ -597,9 +599,12 @@ impl ModifierDef {
                     )
                     && self.op == self.channel.scalar(n)
             }
-            PerOriginSpecialtyDistrict(_) | PerOriginResource(..) | PerOriginFollower(_) => {
-                self.target == TargetKind::City && self.channel == TradeSent
-            }
+            TradeProgressDifference(0) => false,
+            TradeProgressDifference(_)
+            | PerFlatOriginTerrain(..)
+            | PerOriginSpecialtyDistrict(_)
+            | PerOriginResource(..)
+            | PerOriginFollower(_) => self.target == TargetKind::City && self.channel == TradeSent,
             PerMajorTradingPartner(_) | PerCityTerrainPair(..) => {
                 self.target == TargetKind::City && self.channel == YieldFlat
             }
@@ -624,11 +629,15 @@ impl ModifierDef {
     pub fn grant(grant: Grant, predicate: Predicate) -> Self {
         let target = match grant.hook() {
             ModifierHook::GameStart
+            | ModifierHook::GoldenAgeStarted
             | ModifierHook::DedicationSelected
             | ModifierHook::TechCompleted => TargetKind::Player,
             ModifierHook::CityAcquired | ModifierHook::RouteStarted => TargetKind::City,
             ModifierHook::TraderMoved => TargetKind::Plot,
-            ModifierHook::CityFounded | ModifierHook::CityConquered => TargetKind::City,
+            ModifierHook::NewContinentFounded
+            | ModifierHook::DistrictCompleted
+            | ModifierHook::CityFounded
+            | ModifierHook::CityConquered => TargetKind::City,
             ModifierHook::UnitDefeated | ModifierHook::CampCleared => TargetKind::Unit,
         };
         Self {

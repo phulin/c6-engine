@@ -211,6 +211,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            training:(key=="royal_navy_dockyard").then_some(crate::training::Training::Dockyard),
             appeal: match key{
                 "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
                 "water_entertainment_complex"|"water_street_carnival"|"canal"|"dam"|"preserve"=>1,

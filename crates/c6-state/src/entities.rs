@@ -249,6 +249,8 @@ pub struct Player {
     pub original_capital: CityId,
     #[serde(default)]
     pub home_continent: Option<u8>,
+    /// First acquisition includes conquered cities. Losing them does not reopen a founding reward.
+    pub settled_continents: Vec<u8>,
     /// Gold treasury in hundredths (`1.00 gold == 100`).
     pub gold: i64,
     #[serde(default)]
@@ -473,6 +475,7 @@ impl Player {
             start_plot: None,
             original_capital: CityId::NONE,
             home_continent: None,
+            settled_continents: Vec::new(),
             gold: 0,
             bankruptcy_amenities: 0,
             arsenal: Arsenal::default(),

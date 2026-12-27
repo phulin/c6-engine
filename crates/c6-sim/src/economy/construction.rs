@@ -354,11 +354,15 @@ pub(super) fn finish_funded(
         }
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
+            let original = !world.state().districts().get(id).unwrap().completed;
             world.edit_district(id, |d| {
                 d.completed = true;
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
             });
+            if original {
+                crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
+            }
             let d = rules.district(kind);
             if d.role != c6_rules::DistrictRole::Center
                 && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic)
@@ -447,7 +451,9 @@ pub fn trained_builder_bonus(r: &CompiledRules, s: &GameState, ctx: &EvalContext
 }
 
 mod grants;
-pub(crate) use grants::{grant_formation, grant_founding, grant_in_city, grant_unit};
+pub(crate) use grants::{
+    grant_best_unit, grant_formation, grant_founding, grant_in_city, grant_unit,
+};
 
 /// Set default production order for a newly founded city (helper for initial setup).
 pub fn default_opening_order(

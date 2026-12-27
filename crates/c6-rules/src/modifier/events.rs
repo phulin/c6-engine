@@ -16,6 +16,9 @@ pub enum ModifierHook {
     UnitDefeated,
     DedicationSelected,
     CampCleared,
+    NewContinentFounded,
+    DistrictCompleted,
+    GoldenAgeStarted,
 }
 }
 
@@ -63,12 +66,21 @@ pub enum Grant {
     CaptureEureka,
     CaptureInspiration,
     CaptureHeal(i16),
+    ForeignContinentTradeCapacity(u8),
+    ForeignContinentUnit(UnitClass),
+    DistrictNavalUnit(c6_core::DistrictKind),
+    GoldenAgeTradeCapacity(u8),
 }
 
 impl Grant {
     pub const fn hook(self) -> ModifierHook {
         use Grant::*;
         match self {
+            GoldenAgeTradeCapacity(_) => ModifierHook::GoldenAgeStarted,
+            ForeignContinentTradeCapacity(_) | ForeignContinentUnit(_) => {
+                ModifierHook::NewContinentFounded
+            }
+            DistrictNavalUnit(_) => ModifierHook::DistrictCompleted,
             CaptureEureka | CaptureInspiration | CaptureHeal(_) => ModifierHook::CityConquered,
             StartTech(_) | StartBoost(_) => ModifierHook::GameStart,
             DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {

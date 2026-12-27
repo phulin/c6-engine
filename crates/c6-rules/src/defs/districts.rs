@@ -45,6 +45,7 @@ pub struct AdjacentAppealYield {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    pub training: Option<crate::training::Training>,
     /// Appeal contributed to each neighboring plot by a completed district.
     #[serde(default)]
     pub appeal: i8,

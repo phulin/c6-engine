@@ -451,6 +451,11 @@ fn advance_with_rules(
         .filter(|d| d.offered(era))
         .count() as u8;
     for &(id, age) in &ages {
+        // Eras clears the previous Golden flag before setting the new one,
+        // including consecutive and Heroic ages.
+        if age.is_golden() {
+            crate::traits::golden_age(rules, world, id);
+        }
         let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
             // All other per-era shifts (government, amenities and research)

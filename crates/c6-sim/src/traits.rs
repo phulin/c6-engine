@@ -264,8 +264,43 @@ pub(crate) fn camp(
     apply(rules, w, ctx, Event::Camp(unit));
 }
 
+pub(crate) fn foreign_settlement(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    city: CityId,
+    plot: PlotId,
+) {
+    apply(
+        r,
+        w,
+        EvalContext::for_city(owner, city),
+        Event::NewContinent(city, plot),
+    );
+}
+
+pub(crate) fn golden_age(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+    apply(r, w, EvalContext::for_player(owner), Event::GoldenAge);
+}
+
+pub(crate) fn district_completed(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    city: CityId,
+    kind: c6_core::DistrictKind,
+    plot: PlotId,
+) {
+    let mut ctx = EvalContext::for_city(owner, city);
+    ctx.plot = Some(plot);
+    apply(r, w, ctx, Event::District(city, kind, plot));
+}
+
 #[derive(Clone, Copy)]
 enum Event {
+    GoldenAge,
+    NewContinent(CityId, PlotId),
+    District(CityId, c6_core::DistrictKind, PlotId),
     Conquered,
     Start,
     Acquired(CityId),
@@ -282,6 +317,9 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
     let owner = ctx.player;
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let hook = match event {
+        Event::NewContinent(..) => ModifierHook::NewContinentFounded,
+        Event::GoldenAge => ModifierHook::GoldenAgeStarted,
+        Event::District(..) => ModifierHook::DistrictCompleted,
         Event::Conquered => ModifierHook::CityConquered,
         Event::Start => ModifierHook::GameStart,
         Event::Acquired(_) => ModifierHook::CityAcquired,
@@ -301,6 +339,23 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             unreachable!()
         };
         match (event, grant) {
+            (Event::GoldenAge, Grant::GoldenAgeTradeCapacity(n))
+            | (Event::NewContinent(..), Grant::ForeignContinentTradeCapacity(n)) => {
+                let mut p = w.player_mut(owner).unwrap();
+                p.set_trade_capacity(p.trade_capacity.saturating_add(n));
+            }
+            (Event::NewContinent(city, plot), Grant::ForeignContinentUnit(class)) => {
+                crate::economy::construction::grant_best_unit(rules, w, city, plot, |u| {
+                    u.promotion_class == class
+                });
+            }
+            (Event::District(city, kind, plot), Grant::DistrictNavalUnit(needed)) => {
+                if needed == kind {
+                    crate::economy::construction::grant_best_unit(rules, w, city, plot, |u| {
+                        u.domain == c6_rules::Domain::Sea
+                    });
+                }
+            }
             (Event::Conquered, Grant::CaptureEureka) => {
                 crate::movement::villages::eurekas(rules, w, owner, 1)
             }

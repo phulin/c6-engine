@@ -146,4 +146,5 @@ pub enum Predicate {
     PromotionClass(UnitClass),
     Embarked,
     HasGovernmentBuildingTier(u8),
+    UnitOnHomeContinent,
 }

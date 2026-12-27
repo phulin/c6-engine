@@ -3,6 +3,29 @@ use super::*;
 
 pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     government_plaza(r, ids);
+    // Base district income is separate from adjacency. Shipyards copy both.
+    r.districts
+        .iter_mut()
+        .find(|d| d.key == "royal_navy_dockyard")
+        .unwrap()
+        .modifiers
+        .extend([
+            ModifierDef {
+                target: TargetKind::City,
+                channel: Channel::DistrictYieldFlat,
+                predicate: Predicate::All(vec![
+                    Predicate::ForeignContinentCity,
+                    Predicate::DistrictRole(crate::DistrictRole::Harbor),
+                ]),
+                op: ModifierOp::AddYields(Yields::whole(0, 0, 2, 0, 0, 0)),
+            },
+            ModifierDef {
+                target: TargetKind::City,
+                channel: Channel::LoyaltyPerTurn,
+                predicate: Predicate::ForeignContinentCity,
+                op: ModifierOp::Add(4),
+            },
+        ]);
     // Despite its player-cities name this XP2 modifier uses COLLECTION_OWNER.
     r.buildings[ids.palace.index()].modifiers.push(ModifierDef {
         target: TargetKind::City,

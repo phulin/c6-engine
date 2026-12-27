@@ -1,0 +1,363 @@
+use super::*;
+use c6_core::Yields;
+use c6_rules::{Age, Channel, Era, Leader, TargetKind, Unlock, training::Training};
+use c6_sim::{
+    modifiers::{EvalContext, sum_i32},
+    progression::ages,
+};
+
+fn choose(w: &mut WorldMut<'_>, leader: Leader) {
+    let mut p = w.player_mut(A).unwrap();
+    p.set_leader(Some(leader));
+    for &u in &stock_rules().0.leader(Some(leader)).unwrap().unlocks {
+        match u {
+            Unlock::District(k, _) => {
+                p.unique_districts_mut().insert(k.index());
+            }
+            Unlock::Unit(k, _) => {
+                p.unique_units_mut().insert(k.index());
+            }
+            _ => (),
+        }
+    }
+}
+
+fn unit(key: &str) -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|u| u.key == key)
+        .unwrap()
+        .kind
+}
+
+fn delta_with_leader(s: &GameState, leader: Leader, origin: CityId, dest: CityId) -> Yields {
+    let r = stock_rules().0;
+    let base = economy::trade::route_yields(r, s, origin, dest);
+    let mut copy = s.clone();
+    choose(&mut copy.world_mut(&mut DeltaLog::new()), leader);
+    economy::trade::route_yields(r, &copy, origin, dest) - base
+}
+
+#[test]
+fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_partners() {
+    let (_, i) = stock_rules();
+    for (minor, lead) in [(false, 0), (false, 1), (false, 3), (false, 4), (true, 4)] {
+        let (sim, (origin, dest, _)) = scenario(
+            &[
+                PlayerKind::Major,
+                if minor {
+                    PlayerKind::CityState
+                } else {
+                    PlayerKind::Major
+                },
+            ],
+            |w| {
+                let t = setup(w, 8);
+                let mut p = w.player_mut(B).unwrap();
+                for k in [i.mining, i.pottery, i.sailing, i.writing]
+                    .into_iter()
+                    .take(lead)
+                {
+                    p.insert_tech(k);
+                }
+                for k in [
+                    i.c_code_of_laws,
+                    i.c_craftsmanship,
+                    i.c_foreign_trade,
+                    i.c_state_workforce,
+                ]
+                .into_iter()
+                .take(4 - lead)
+                {
+                    p.insert_civic(k);
+                }
+                for _ in 0..6 {
+                    p.repeat_tech();
+                    p.repeat_civic();
+                }
+                t
+            },
+        );
+        let expected = |n: usize| if minor { 0 } else { n.div_ceil(3) as i32 };
+        assert_eq!(
+            delta_with_leader(sim.state(), Leader::Peter, origin, dest),
+            Yields::whole(0, 0, 0, expected(lead), expected(4 - lead), 0)
+        );
+    }
+}
+
+#[test]
+fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
+    let (r, i) = stock_rules();
+    let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let t = setup(w, 8);
+        choose(w, Leader::Peter);
+        w.player_mut(B).unwrap().insert_tech(i.mining);
+        t
+    });
+    let before = economy::trade::route_yields(r, sim.state(), origin, dest);
+    send(&mut sim, trader, dest);
+    assert_eq!(income(&sim, origin), before);
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new())
+        .player_mut(A)
+        .unwrap()
+        .insert_tech(i.mining);
+    let after = economy::trade::route_yields(r, &s, origin, dest);
+    assert_eq!(before.science - after.science, 100);
+}
+
+#[test]
+fn sahel_merchants_only_counts_assigned_flat_desert_in_three_rings_on_international_routes() {
+    let (sim, ((origin, dest, _), home)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let t = setup(w, 15);
+        let home = found(w, A, 7);
+        let origin = t.0;
+        for x in [1, 2, 3, 4, 5, 6, 15] {
+            w.set_terrain(plot(x), Terrain::Desert, x == 3);
+        }
+        w.claim_plot_for_city(origin, plot(4));
+        // x5 is in reach but belongs to another city, x6 is too far.
+        w.claim_plot_for_city(home, plot(5));
+        w.transfer_territory(origin, plot(6));
+        (t, home)
+    });
+    assert_eq!(
+        delta_with_leader(sim.state(), Leader::MansaMusa, origin, dest),
+        Yields::whole(0, 0, 3, 0, 0, 0)
+    );
+    assert_eq!(
+        delta_with_leader(sim.state(), Leader::MansaMusa, origin, home),
+        Yields::ZERO
+    );
+}
+
+#[test]
+fn capacity_accumulates_on_consecutive_golden_and_heroic_entries_only() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        choose(w, Leader::MansaMusa);
+        found(w, A, 2);
+        found(w, B, 18);
+        for (era, add, age, capacity) in [
+            (Era::Classical, 100, Age::Golden, 1),
+            (Era::Medieval, 100, Age::Golden, 2),
+            (Era::Renaissance, 0, Age::Dark, 2),
+            (Era::Industrial, 100, Age::Heroic, 3),
+        ] {
+            for owner in [A, B] {
+                w.player_mut(owner).unwrap().ages_mut().era_score += add;
+            }
+            ages::advance(w, era);
+            ages::advance(w, era);
+            let p = w.state().players().get(A).unwrap();
+            assert_eq!((p.ages.age, p.trade_capacity), (age, capacity));
+            assert_eq!(w.state().players().get(B).unwrap().trade_capacity, 0);
+        }
+    });
+}
+
+#[test]
+fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_keep_the_continent_after_loss()
+ {
+    let (r, _) = stock_rules();
+    let redcoat = unit("english_redcoat");
+    let (sim, first) = scenario(&[PlayerKind::Major; 2], |w| {
+        choose(w, Leader::Victoria);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(r.unit(redcoat).prereq_tech.unwrap());
+        for (x, c) in [(2, 1), (7, 2), (12, 2), (17, 3), (22, 4)] {
+            w.set_continent(plot(x), c);
+        }
+        found(w, A, 2);
+        found(w, B, 22);
+        let city = found(w, A, 7);
+        assert_eq!(w.state().players().get(A).unwrap().trade_capacity, 1);
+        city
+    });
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .transfer_city(first, B);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    found(&mut w, A, 12);
+    assert_eq!(w.state().players().get(A).unwrap().trade_capacity, 1);
+    found(&mut w, A, 17);
+    let player = w.state().players().get(A).unwrap();
+    assert_eq!(player.trade_capacity, 2);
+    assert_eq!(player.settled_continents, [1, 2, 3]);
+    let soldiers: Vec<_> = w
+        .state()
+        .units()
+        .iter()
+        .filter(|(_, u)| u.kind == redcoat)
+        .collect();
+    assert_eq!(soldiers.len(), 2);
+    let (id, u) = soldiers[1];
+    assert_eq!(u.plot, plot(17));
+    let strength = |s: &GameState| {
+        c6_sim::combat::evaluate_unit_strength(
+            r,
+            s,
+            &SimRuntime::rebuild(s),
+            id,
+            true,
+            AttackMode::Melee,
+            None,
+            plot(17),
+            plot(18),
+        )
+    };
+    let foreign = strength(w.state());
+    w.set_continent(plot(17), 1);
+    assert_eq!(foreign - strength(w.state()), 10);
+}
+
+#[test]
+fn acquiring_a_foreign_city_marks_the_continent_without_granting_settlement_rewards() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        choose(w, Leader::Victoria);
+        for (x, c) in [(2, 1), (7, 2), (12, 2), (17, 3)] {
+            w.set_continent(plot(x), c);
+        }
+        found(w, A, 2);
+        found(w, B, 17);
+        let city = found(w, B, 7);
+        w.transfer_city(city, A);
+        w.transfer_city(city, B);
+        found(w, A, 12);
+        let p = w.state().players().get(A).unwrap();
+        assert_eq!(p.settled_continents, [1, 2]);
+        assert!(p.units.is_empty());
+        assert_eq!(p.trade_capacity, 0);
+    });
+}
+
+fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    economy::complete_item(
+        stock_rules().0,
+        w,
+        &SimRuntime::rebuild(w.state()),
+        city,
+        item,
+    );
+}
+
+#[test]
+fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not() {
+    let (r, i) = stock_rules();
+    let dock = r.leader(Some(Leader::Victoria)).unwrap().district(i.harbor);
+    let ship = unit("english_seadog");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        choose(w, Leader::Victoria);
+        found(w, B, 20);
+        for x in [3, 10] {
+            let city = found(w, A, x);
+            let site = plot(x + 1);
+            w.set_terrain(site, Terrain::Coast, false);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.sailing);
+            p.insert_tech(i.shipbuilding);
+            if x == 10 {
+                p.insert_civic(i.c_mercantilism);
+            }
+            complete(
+                w,
+                city,
+                ProductionItem::District {
+                    kind: dock,
+                    plot: site,
+                },
+            );
+            let (id, u) = w
+                .state()
+                .units()
+                .iter()
+                .find(|(_, u)| u.plot == site)
+                .unwrap();
+            // XP2 ranks by strongest weapon. Galley (30) beats Quadrireme (25).
+            let expected = if x == 10 { ship } else { unit("galley") };
+            assert_eq!(u.kind, expected);
+            assert_eq!(
+                u.movement,
+                MovementPoints::from_whole(u32::from(r.unit(expected).base_movement) + 1)
+            );
+            let district = w.state().board().district(site).unwrap();
+            w.edit_district(district, |d| d.pillaged = true);
+            assert!(w.state().unit_grants(id).training.has(Training::Dockyard));
+            complete(w, city, ProductionItem::RepairDistrict(district));
+        }
+        assert_eq!(w.state().players().get(A).unwrap().units.len(), 2);
+    });
+}
+
+#[test]
+fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grants() {
+    let (r, i) = stock_rules();
+    let dock = r
+        .leader(Some(Leader::EleanorEngland))
+        .unwrap()
+        .district(i.harbor);
+    scenario(&[PlayerKind::Major; 2], |w| {
+        choose(w, Leader::EleanorEngland);
+        w.set_continent(plot(2), 1);
+        w.set_continent(plot(8), 2);
+        found(w, A, 2);
+        found(w, B, 20);
+        let city = found(w, A, 8);
+        let site = plot(9);
+        w.set_terrain(site, Terrain::Coast, false);
+        complete(
+            w,
+            city,
+            ProductionItem::District {
+                kind: dock,
+                plot: site,
+            },
+        );
+        let p = w.state().players().get(A).unwrap();
+        assert_eq!(p.trade_capacity, 0);
+        assert!(p.units.is_empty());
+        let yields = |s: &GameState| {
+            let mut ctx = EvalContext::for_city(A, city);
+            ctx.plot = Some(site);
+            let loyalty = sum_i32(r, s, TargetKind::City, Channel::LoyaltyPerTurn, &ctx);
+            let gold = c6_sim::modifiers::sum_yields(
+                r,
+                s,
+                TargetKind::City,
+                Channel::DistrictYieldFlat,
+                &ctx,
+            )
+            .gold;
+            (loyalty, gold)
+        };
+        assert_eq!(yields(w.state()), (4, 200));
+        w.set_continent(plot(8), 1);
+        assert_eq!(yields(w.state()), (0, 0));
+        w.set_continent(plot(8), 2);
+        complete(w, city, ProductionItem::Unit(i.galley));
+        let trained = w.state().players().get(A).unwrap().units[0];
+        let district = w.state().board().district(site).unwrap();
+        w.edit_district(district, |d| d.pillaged = true);
+        assert_eq!(yields(w.state()), (0, 0));
+        complete(w, city, ProductionItem::Unit(i.galley));
+        let ordinary = w.state().players().get(A).unwrap().units[1];
+        assert!(
+            w.state()
+                .unit_grants(trained)
+                .training
+                .has(Training::Dockyard)
+        );
+        assert!(
+            !w.state()
+                .unit_grants(ordinary)
+                .training
+                .has(Training::Dockyard)
+        );
+    });
+}

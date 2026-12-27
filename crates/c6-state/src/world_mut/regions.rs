@@ -66,6 +66,12 @@ impl WorldMut<'_> {
     // city never withdraws regions, even when no current city overlaps.
     pub(super) fn register_city_regions(&mut self, owner: PlayerId, center: PlotId) {
         let board = &self.state.board;
+        let continent = board.continent(center);
+        if let Some(player) = self.state.players.get_mut(owner)
+            && !player.settled_continents.contains(&continent)
+        {
+            player.settled_continents.push(continent);
+        }
         if board.camp_regions.is_empty() {
             return;
         }

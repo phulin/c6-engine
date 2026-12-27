@@ -286,6 +286,13 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
             });
         }
+        if unit.key=="english_redcoat" {
+            unit.flags.free_disembark=true;
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:crate::Predicate::Not(Box::new(crate::Predicate::UnitOnHomeContinent)),op:crate::ModifierOp::Add(10),
+            });
+        }
         if unit.key=="aztec_eagle_warrior" {
             unit.capture_combat_as=Some(builder);
         }

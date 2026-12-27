@@ -32,6 +32,7 @@ pub enum Training {
     Airport,
     GuruGuidance = 25,
     ArchaeologistPassage = 26,
+    Dockyard,
 }
 
 impl Training {
@@ -54,7 +55,7 @@ impl Training {
 
     pub fn accepts(self, unit: &UnitDef) -> bool {
         match self {
-            Self::Lighthouse | Self::Shipyard | Self::Seaport => matches!(
+            Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => matches!(
                 unit.class,
                 UnitClass::NavalMelee
                     | UnitClass::NavalRanged
@@ -143,6 +144,7 @@ impl TrainingFlags {
     pub fn movement(self) -> i32 {
         i32::from(self.has(Training::MysteriousCurrents))
             + i32::from(self.has(Training::OrduMovement))
+            + i32::from(self.has(Training::Dockyard))
     }
     pub fn xp_bonus(self) -> i32 {
         use Training::*;

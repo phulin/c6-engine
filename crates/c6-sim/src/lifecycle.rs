@@ -128,6 +128,14 @@ pub fn apply_found_city(
         })
         .collect();
     let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
+    // Player::Cities records transfers too, but dispatches the first-settlement
+    // signal only for new cities. Capture history is retained after loss.
+    let continent = world.state().board().continent(plot);
+    let new_continent = world
+        .state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| !p.settled_continents.contains(&continent));
     let city_id = world.insert_city(City {
         siphoned_gold: 0,
         works: Vec::new(),
@@ -231,6 +239,15 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    if new_continent
+        && world
+            .state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.home_continent != Some(continent))
+    {
+        crate::traits::foreign_settlement(rules, world, actor, city_id, plot);
+    }
     economy::borders::founding(rules, world, city_id);
     crate::world::activate_site(rules, world, plot, None);
     crate::world::founding(rules, ids, world, actor, city_id);

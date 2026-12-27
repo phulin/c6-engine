@@ -664,12 +664,33 @@ impl<'a> YieldBatch<'a> {
                     let count = self.religion.count(rules, state, ctx.player, metric);
                     total += y.scale_percent((count - 1).saturating_mul(100));
                 }
-                ModifierOp::PerOriginResource(_, y)
+                // Player::Trade compares distinct techs and civics against a
+                // major partner. Partial groups round up independently.
+                ModifierOp::TradeProgressDifference(n) => {
+                    if let Some(origin) = state.players().get(ctx.player)
+                        && let Some(other) = ctx
+                            .plot
+                            .and_then(|p| state.board().owner(p))
+                            .and_then(|owner| state.players().get(owner))
+                        && other.kind == PlayerKind::Major
+                    {
+                        let grant = |delta: u32| delta.div_ceil(u32::from(n)) as i32 * 100;
+                        total.science +=
+                            grant(other.techs.count().saturating_sub(origin.techs.count()));
+                        total.culture +=
+                            grant(other.civics.count().saturating_sub(origin.civics.count()));
+                    }
+                }
+                ModifierOp::PerFlatOriginTerrain(_, y)
+                | ModifierOp::PerOriginResource(_, y)
                 | ModifierOp::PerDestinationImprovement(_, y)
                 | ModifierOp::PerDestinationResource(_, y) => {
                     let destination = if channel == Channel::TradeSent
-                        && !matches!(m.def.op, ModifierOp::PerOriginResource(..))
-                    {
+                        && !matches!(
+                            m.def.op,
+                            ModifierOp::PerOriginResource(..)
+                                | ModifierOp::PerFlatOriginTerrain(..)
+                        ) {
                         ctx.plot
                             .and_then(|p| state.city_at_plot(p))
                             .map(|(_, city)| city)
@@ -685,6 +706,9 @@ impl<'a> YieldBatch<'a> {
                                 continue;
                             }
                             let applies = match m.def.op {
+                                ModifierOp::PerFlatOriginTerrain(terrain, _) => {
+                                    board.terrain(p) == terrain && !board.is_hills(p)
+                                }
                                 ModifierOp::PerDestinationImprovement(kind, _) => {
                                     board.improvement(p) == Some(kind)
                                 }

@@ -78,6 +78,44 @@ pub(crate) fn grant_in_city(
     true
 }
 
+/// Player::Stats compares melee and ranged strength, preferring the later
+/// collection entry on ties. Free units require the unlock, not stockpiles,
+/// a city production prerequisite, or the absence of a successor.
+pub(crate) fn grant_best_unit(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    at: PlotId,
+    accepts: impl Fn(&c6_rules::UnitDef) -> bool,
+) {
+    let s = w.state();
+    let owner = s.cities().get(city).unwrap().owner;
+    let player = s.players().get(owner).unwrap();
+    let Some(unit) = r
+        .units
+        .iter()
+        .filter(|u| {
+            accepts(u) && player.has_unit_prerequisites(u) && trainable_unit_type(r, player, u.kind)
+        })
+        .max_by_key(|u| (u.melee.max(u.ranged), u.collection_index))
+    else {
+        return;
+    };
+    if grant_at_origin(
+        r,
+        w,
+        None,
+        city,
+        unit.kind,
+        Deployment::Checked(at),
+        c6_rules::MilitaryFormation::Single,
+    )
+    .is_some()
+    {
+        record_training(r, w, owner, unit.kind);
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Deployment {
     Normal,
@@ -248,6 +286,15 @@ fn grant_at_origin(
     let unit = world.spawn_unit(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
+        for &id in &c.districts {
+            if let Some(d) = world.state().districts().get(id)
+                && d.completed
+                && !d.pillaged
+                && let Some(t) = rules.district(d.kind).training
+            {
+                training.train(t, def);
+            }
+        }
         for i in c.buildings.iter_ones() {
             let b = &rules.buildings[i];
             if let Some(t) = b.training

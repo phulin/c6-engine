@@ -604,3 +604,6 @@ fn speed_adjusts_route_base_and_era_extension_before_rounding_to_complete_circui
         assert_eq!(route.turns_remaining, remaining, "{speed:?}");
     }
 }
+
+#[path = "trade/leaders.rs"]
+mod leader_trade;
