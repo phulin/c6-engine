@@ -370,3 +370,6 @@ fn joao_extends_both_civilian_and_combat_vision_by_one_ring() {
         assert!(!b.is_visible(plot(16 + base + 1)));
     }
 }
+
+#[path = "leaders/rome.rs"]
+mod rome;

@@ -1,0 +1,293 @@
+use super::*;
+use c6_core::{Direction, RouteTier};
+use c6_rules::Feature;
+use c6_state::ProductionItem;
+
+fn setup(w: &mut WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    let leader = r.leader(Some(Leader::Trajan)).unwrap();
+    let mut p = w.player_mut(A).unwrap();
+    p.set_leader(Some(Leader::Trajan));
+    p.unique_units_mut()
+        .insert(leader.unit(ids.swordsman).index());
+    p.unique_districts_mut()
+        .insert(leader.district(ids.aqueduct).index());
+    w.player_mut(B)
+        .unwrap()
+        .set_leader(Some(Leader::QinShiHuang));
+    w.update_player_sight(A, |p, b, _| {
+        for i in 0..b.plot_count() {
+            p.discovered.insert(i);
+        }
+    });
+}
+
+#[test]
+fn duel_opening_grants_monument_palace_and_post_before_first_production() {
+    let (_, ids) = stock_rules();
+    let mut sim = Simulator::new_stock_with_leaders(
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .with_runtime_verification(true);
+    let settler = sim.state().players().get(A).unwrap().units[0];
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: "Rome".into(),
+        }),
+    )
+    .unwrap();
+    let s = sim.state();
+    assert_eq!(
+        s.players().get(B).unwrap().leader,
+        Some(Leader::QinShiHuang)
+    );
+    assert_eq!(
+        s.players()
+            .iter()
+            .filter(|(_, p)| p.kind == PlayerKind::CityState)
+            .count(),
+        2
+    );
+    assert!(
+        s.players()
+            .iter()
+            .any(|(_, p)| p.kind == PlayerKind::Barbarian)
+    );
+    let id = s.players().get(A).unwrap().capital;
+    let city = s.cities().get(id).unwrap();
+    assert!(city.has_operating_building(ids.palace));
+    assert!(city.has_operating_building(ids.monument));
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.observed_trading_post(id));
+    assert!(
+        !view
+            .producible_items(id)
+            .contains(&ProductionItem::Building(ids.monument))
+    );
+    let culture = view.city_yields(id).culture;
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    state.world_mut(&mut log).pillage_building(id, ids.monument);
+    let other = Simulator::from_snapshot(state);
+    // README seats default to computer Prince. The full-loyalty Monument
+    // contributes two Culture before the +8% local handicap modifier.
+    assert_eq!(
+        culture
+            - PlayerView::from_simulator(&other, A)
+                .unwrap()
+                .city_yields(id)
+                .culture,
+        216
+    );
+}
+
+#[test]
+fn founding_uses_trade_range_and_refuels_at_intermediate_posts() {
+    for (last, via, connect) in [(17, false, true), (18, false, false), (21, true, true)] {
+        let (sim, (capital, target)) = scenario(&[PlayerKind::Major; 2], |w| {
+            setup(w);
+            let capital = found(w, A, 2);
+            if via {
+                found(w, A, 11);
+            }
+            (capital, found(w, A, last))
+        });
+        let s = sim.state();
+        let (_, ids) = stock_rules();
+        let target_city = s.cities().get(target).unwrap();
+        assert!(target_city.has_building(ids.monument));
+        assert!(!target_city.has_building(ids.palace));
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(view.observed_trading_post(target));
+        assert_eq!(s.board().route(plot(6)) == RouteTier::Ancient, connect);
+        if connect {
+            for x in 2..=last {
+                assert_eq!(s.board().route(plot(x)), RouteTier::Ancient);
+            }
+            let offer = view.trade_offer(capital, target, &[]).unwrap();
+            assert_eq!(offer.dispatched.gold, if via { 200 } else { 100 });
+            assert_eq!(
+                offer.dispatched,
+                economy::trade::route_yields(sim.rules(), s, capital, target)
+            );
+        }
+    }
+}
+
+#[test]
+fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
+    let (r, ids) = stock_rules();
+    let (mut sim, (capital, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        setup(w);
+        let capital = found(w, A, 2);
+        let city = found(w, B, 9);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            ProductionItem::District {
+                kind: ids.aqueduct,
+                plot: plot(10),
+            },
+        );
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (capital, city, spawn(w, A, ids.warrior, 8))
+    });
+    attack(&mut sim, unit, 9);
+    sim.execute(
+        A,
+        Command::City(CityOrder::ResolveCapture {
+            city,
+            disposition: Choice::Keep,
+        }),
+    )
+    .unwrap();
+    let s = sim.state();
+    assert_eq!(s.victory().unwrap().winner, A);
+    let bath = r
+        .leader(Some(Leader::Trajan))
+        .unwrap()
+        .district(ids.aqueduct);
+    assert_eq!(
+        s.districts()
+            .get(s.board().district(plot(10)).unwrap())
+            .unwrap()
+            .kind,
+        bath
+    );
+    assert!(
+        s.cities()
+            .get(city)
+            .unwrap()
+            .trading_posts
+            .contains(A.index())
+    );
+    assert_eq!(economy::trade::route_yields(r, s, capital, city).gold, 100);
+    for x in 2..=9 {
+        assert_eq!(s.board().route(plot(x)), RouteTier::Ancient);
+    }
+}
+
+#[test]
+fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses() {
+    let (r, ids) = stock_rules();
+    let bath = r
+        .leader(Some(Leader::Trajan))
+        .unwrap()
+        .district(ids.aqueduct);
+    let def = r.district(bath);
+    assert_eq!(
+        (def.cost, def.maintenance, def.engineer_charge_percent),
+        (18, 0, 20)
+    );
+    let military_engineering = r
+        .techs
+        .iter()
+        .find(|t| t.key == "military_engineering")
+        .unwrap()
+        .kind;
+    for fresh in [false, true] {
+        scenario(&[PlayerKind::Major; 2], |w| {
+            setup(w);
+            if fresh {
+                w.set_river(plot(3), Direction::West);
+            }
+            w.set_terrain(plot(5), Terrain::Mountain, false);
+            w.recompute_fresh_water();
+            let city = found(w, A, 3);
+            let site = |kind| ProductionItem::District {
+                kind,
+                plot: plot(4),
+            };
+            assert!(economy::can_produce(r, w.state(), city, site(bath)).is_err());
+            w.player_mut(A).unwrap().insert_tech(ids.engineering);
+            assert!(economy::can_produce(r, w.state(), city, site(ids.aqueduct)).is_err());
+            economy::can_produce(r, w.state(), city, site(bath)).unwrap();
+            let housing = |s: &GameState| economy::city_housing(r, s, city);
+            let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
+            let h = housing(w.state());
+            let n = amenities(w.state());
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(r, w, &rt, city, site(bath));
+            assert!(
+                w.state()
+                    .players()
+                    .get(A)
+                    .unwrap()
+                    .tech_boosts
+                    .contains(military_engineering.index())
+            );
+            assert_eq!(housing(w.state()), h + if fresh { 4 } else { 6 });
+            assert_eq!(amenities(w.state()), n + 1);
+            w.set_feature(PlotId::new(4 * 24 + 4), Feature::GeothermalFissure);
+            assert_eq!(amenities(w.state()), n + 2);
+            let district = w.state().board().district(plot(4)).unwrap();
+            w.edit_district(district, |d| d.pillaged = true);
+            assert_eq!((housing(w.state()), amenities(w.state())), (h, n));
+        });
+    }
+}
+
+#[test]
+fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_iron() {
+    let (r, ids) = stock_rules();
+    let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(ids.swordsman);
+    let def = r.unit(legion);
+    assert_eq!(
+        (def.cost, def.melee, def.base_movement, def.maintenance),
+        (110, 40, 2, 2)
+    );
+    let successor = def.upgrade_to.unwrap();
+    assert_eq!(r.unit(successor).key, "man_at_arms");
+    let (mut sim, old) = scenario(&[PlayerKind::Major; 2], |w| {
+        setup(w);
+        found(w, A, 2);
+        found(w, B, 17);
+        let old = spawn(w, A, ids.warrior, 3);
+        let mut p = w.player_mut(A).unwrap();
+        p.set_gold(26000);
+        p.strategic_stock_mut()[ids.iron.index()] = 10;
+        assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(ids.iron_working);
+        p.strategic_stock_mut()[ids.iron.index()] = 9;
+        assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+        w.player_mut(A).unwrap().strategic_stock_mut()[ids.iron.index()] = 10;
+        old
+    });
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: old }))
+        .unwrap();
+    let player = sim.state().players().get(A).unwrap();
+    assert_eq!(
+        (player.gold, player.strategic_stock[ids.iron.index()]),
+        (11000, 0)
+    );
+    let soldier = player.units[0];
+    let u = sim.state().units().get(soldier).unwrap();
+    assert_eq!((u.kind, u.charges), (legion, 1));
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_unit(soldier, |u| u.movement = u.movement_start);
+    w.player_mut(A).unwrap().insert_tech(ids.apprenticeship);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let fort = r
+        .improvements
+        .iter()
+        .find(|i| i.key == "roman_fort")
+        .unwrap()
+        .kind;
+    assert_eq!(view.legal_improvements(soldier), [fort]);
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: soldier }))
+        .unwrap();
+    let player = sim.state().players().get(A).unwrap();
+    let u = sim.state().units().get(player.units[0]).unwrap();
+    assert_eq!((u.kind, u.charges, player.gold), (successor, 0, 0));
+}
