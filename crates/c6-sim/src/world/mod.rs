@@ -1,4 +1,4 @@
-//! Deterministic map generation (Duel Pangaea, Standard Continents, custom)
+//! Deterministic map generation (stock scripts and custom grids)
 //! and world objects (rivers, resources, barbarian camps, tribal villages).
 //! Map generation uses the map stream. City-state setup uses the sync stream.
 
@@ -32,7 +32,7 @@ pub use terrain::{SeaLevel, Temperature, WorldAge};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MapOptions {
     pub resources: ResourceAbundance,
-    /// Used by the Pangaea and Continents scripts, including grid overrides.
+    /// Used by all stock terrain scripts, including grid overrides.
     pub starts: StartPosition,
     pub rainfall: Rainfall,
     pub temperature: Temperature,

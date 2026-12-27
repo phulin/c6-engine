@@ -167,8 +167,9 @@ mod tests {
     fn lua_boundary_relief_inland_quota_and_map_stream() {
         // XP2 AddTerrainFromContinents over a wrapped band with isolated
         // mountain sites. Both seams are active in the two-continent cases.
-        for (single, seed, hash, end, calls, sites) in [
+        for (age, single, seed, hash, end, calls, sites) in [
             (
+                3,
                 true,
                 17,
                 1025801024,
@@ -177,6 +178,7 @@ mod tests {
                 &[145, 174, 406, 870][..],
             ),
             (
+                3,
                 false,
                 17,
                 4143831825,
@@ -185,6 +187,7 @@ mod tests {
                 &[120, 540, 696, 754, 820][..],
             ),
             (
+                3,
                 false,
                 9,
                 3728858939,
@@ -193,12 +196,32 @@ mod tests {
                 &[422, 493, 538, 551, 941][..],
             ),
             (
+                3,
                 false,
                 37,
                 3842759438,
                 4179141176,
                 787,
                 &[174, 232, 754, 928, 938][..],
+            ),
+            // Island Plates uses age 1 for its old-world setting.
+            (
+                1,
+                true,
+                17,
+                1025801024,
+                4097236311,
+                34,
+                &[174, 406, 870][..],
+            ),
+            (
+                1,
+                false,
+                17,
+                2053818498,
+                1524735589,
+                684,
+                &[120, 493, 667, 700][..],
             ),
         ] {
             let mut state = GameState::new(
@@ -217,7 +240,7 @@ mod tests {
                     w.set_terrain(p, Terrain::Mountain, false);
                 }
             }
-            place(&mut w, &[Terrain::Grassland; 960], 3);
+            place(&mut w, &[Terrain::Grassland; 960], age);
             let b = state.board();
             let mut found = Vec::new();
             let mut sum = 0u32;

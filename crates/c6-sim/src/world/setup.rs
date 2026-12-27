@@ -7,6 +7,10 @@ pub use c6_state::climate::MapSize;
 pub enum MapScript {
     Pangaea,
     Continents,
+    Fractal,
+    SplinteredFractal,
+    SmallContinents,
+    IslandPlates,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

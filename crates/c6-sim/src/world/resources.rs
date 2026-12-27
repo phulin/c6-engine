@@ -282,8 +282,12 @@ fn sea_luxuries(stock: Option<(MapSize, MapScript)>) -> usize {
     // Resource_SeaLuxuries. Missing map size selects the first column.
     match stock {
         None => 1,
-        Some((size, MapScript::Pangaea)) => [1, 1, 1, 2, 2, 2][size as usize],
-        Some((size, MapScript::Continents)) => [1, 2, 2, 2, 3, 3][size as usize],
+        Some((size, MapScript::Pangaea | MapScript::Fractal)) => [1, 1, 1, 2, 2, 2][size as usize],
+        Some((size, MapScript::IslandPlates)) => [2, 2, 3, 3, 4, 4][size as usize],
+        Some((
+            size,
+            MapScript::Continents | MapScript::SmallContinents | MapScript::SplinteredFractal,
+        )) => [1, 2, 2, 2, 3, 3][size as usize],
     }
 }
 
@@ -446,7 +450,13 @@ pub(super) fn place(
         ResourceClass::Luxury,
         sea_luxuries(stock),
     );
-    land_strategics(r, w, &mut c, target, mode);
+    // Fractal and Splintered Fractal omit the start setting in the
+    // resource pass. Their starting plot pass still receives it.
+    let distribution = match stock {
+        Some((_, MapScript::Fractal | MapScript::SplinteredFractal)) => StartPosition::Standard,
+        _ => mode,
+    };
+    land_strategics(r, w, &mut c, target, distribution);
     water(r, w, &mut c, target, ResourceClass::Strategic, 1);
     bonuses(r, w, &mut c, target, false);
     bonuses(r, w, &mut c, target, true);

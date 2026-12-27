@@ -41,7 +41,7 @@ fn divisions_round_up_chop_whole_columns_and_reuse_major_regions() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let values = vec![4; 384];
-    let mut regions = Regions::new(w.state().board(), &values, 300, 5);
+    let mut regions = Regions::new(w.state().board(), &values, (300, 50), 5);
     assert_eq!(regions.major.len(), 6);
     assert!(regions.major.iter().all(|r| r.score == 256));
     assert_eq!(
@@ -63,11 +63,13 @@ fn divisions_round_up_chop_whole_columns_and_reuse_major_regions() {
         w.set_continent(p, 2);
     }
     assert_eq!(
-        Regions::new(w.state().board(), &values, 300, 1).major.len(),
+        Regions::new(w.state().board(), &values, (300, 50), 1)
+            .major
+            .len(),
         2
     );
     w.set_continent(PlotId::from_index(74), 1);
-    let regions = Regions::new(w.state().board(), &values, 300, 1);
+    let regions = Regions::new(w.state().board(), &values, (300, 50), 1);
     assert_eq!((regions.major.len(), regions.minor.len()), (1, 1));
     assert_eq!(regions.minor[0].score, 296);
 }

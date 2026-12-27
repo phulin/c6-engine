@@ -1,4 +1,4 @@
-//! XP2 Pangaea and Continents use two resolutions of midpoint displacement.
+//! XP2 terrain scripts use two resolutions of midpoint displacement.
 //! Random draws follow the native x-major lattice, including unused edges.
 use c6_core::StockRng;
 

@@ -179,7 +179,14 @@ fn stock_map_sizes_and_scripts_select_gameplay_rows_and_lobby_defaults_independe
             (row.natural_wonders, row.plate_value, row.continents),
             (wonders, plates, continents)
         );
-        for script in [Pangaea, Continents] {
+        for script in [
+            Pangaea,
+            Continents,
+            Fractal,
+            SplinteredFractal,
+            SmallContinents,
+            IslandPlates,
+        ] {
             let config = MatchConfig::stock(size, script);
             assert_eq!(config.profile.stock_selection(), Some((size, script)));
             assert_eq!(config.profile.dimensions(), (width, height, true));
@@ -379,5 +386,48 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
         assert_eq!(rng.gameplay, baseline.state().rng().gameplay);
         assert_eq!(rng.policy, baseline.state().rng().policy);
         assert_ne!(rng.map, baseline.state().rng().map);
+    }
+}
+
+#[test]
+fn layered_map_options_preserve_random_streams_across_replay_and_restore() {
+    use c6_sim::{
+        MapOptions, MapScript, MapSize, Rainfall, ResourceAbundance, SeaLevel, StartPosition,
+        Temperature, WorldAge,
+    };
+    for script in [
+        MapScript::Fractal,
+        MapScript::SplinteredFractal,
+        MapScript::SmallContinents,
+        MapScript::IslandPlates,
+    ] {
+        let config = MatchConfig {
+            map_seed: 17,
+            ..MatchConfig::stock(MapSize::Duel, script)
+        };
+        let options = MapOptions {
+            temperature: Temperature::Random,
+            world_age: WorldAge::Random,
+            sea_level: SeaLevel::Random,
+            resources: ResourceAbundance::Random,
+            rainfall: Rainfall::Random,
+            starts: StartPosition::Balanced,
+        };
+        let make =
+            || Simulator::new_stock_with_options(config, &[], Default::default(), options).unwrap();
+        let sim = make();
+        let bytes = bincode::serialize(sim.state()).unwrap();
+        let resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());
+        assert_eq!(resumed.state().rng().map, sim.state().rng().map);
+        assert_eq!(
+            bytes,
+            bincode::serialize(make().state()).unwrap(),
+            "{script:?}"
+        );
+        assert_eq!(
+            bytes,
+            bincode::serialize(resumed.state()).unwrap(),
+            "{script:?}"
+        );
     }
 }

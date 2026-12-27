@@ -252,7 +252,8 @@ pub(super) fn generate(w: &mut WorldMut<'_>, size: MapSize, script: MapScript) -
         &mut rng,
         match script {
             MapScript::Pangaea => (3 * count).div_ceil(2),
-            MapScript::Continents => count,
+            MapScript::IslandPlates => count.div_ceil(2),
+            _ => count,
         },
     );
     *w.map_rng() = rng;

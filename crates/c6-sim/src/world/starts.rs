@@ -154,11 +154,14 @@ pub(super) fn place(
     let all = candidates.len() < 8 * water.len();
     let land: Vec<_> = (0..majors).filter(|&i| all || !seats[i].ocean).collect();
     let mut values = scores(r, w);
-    let min = match stock.1 {
-        MapScript::Continents => 150,
-        MapScript::Pangaea => 300,
+    let minimum = match stock.1 {
+        MapScript::Continents => (150, 50),
+        MapScript::Pangaea => (300, 50),
+        MapScript::Fractal | MapScript::SplinteredFractal => (175, 50),
+        MapScript::SmallContinents => (110, 25),
+        MapScript::IslandPlates => (85, 5),
     };
-    let mut regions = Regions::new(w.state().board(), &values, min, land.len());
+    let mut regions = Regions::new(w.state().board(), &values, minimum, land.len());
     let default = usize::from(MapSettings::stock(stock.0).major_players);
     let luxury = (5 * default).div_ceil(4) + default * 3 / 2 > land.len() + roster.len();
     let mut plots = Vec::new();

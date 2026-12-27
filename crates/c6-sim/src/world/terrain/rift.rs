@@ -14,7 +14,7 @@ fn seam(counts: &[usize], radius: usize) -> usize {
         .unwrap()
 }
 
-fn center(plots: &mut [Relief], w: usize, h: usize) {
+pub(super) fn center(plots: &mut [Relief], w: usize, h: usize) {
     let mut cols = vec![0; w];
     let mut rows = vec![0; h];
     // Counts start at one but the translated table starts at zero.

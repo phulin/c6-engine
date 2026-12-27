@@ -140,10 +140,49 @@ fn script_and_size_choose_the_water_luxury_budget() {
         (Huge, 2, 3),
     ] {
         assert_eq!(sea_luxuries(Some((size, MapScript::Pangaea))), pangaea);
+        assert_eq!(sea_luxuries(Some((size, MapScript::Fractal))), pangaea);
+        assert_eq!(
+            sea_luxuries(Some((size, MapScript::SplinteredFractal))),
+            continents
+        );
+        assert_eq!(
+            sea_luxuries(Some((size, MapScript::SmallContinents))),
+            continents
+        );
+        assert_eq!(
+            sea_luxuries(Some((size, MapScript::IslandPlates))),
+            [2, 2, 3, 3, 4, 4][size as usize]
+        );
         assert_eq!(
             sea_luxuries(Some((size, MapScript::Continents))),
             continents
         );
     }
     assert_eq!(sea_luxuries(None), 1);
+}
+
+#[test]
+fn start_position_changes_strategic_draws_only_if_passed_to_resource_generation() {
+    use MapScript::*;
+    let (r, _) = c6_rules::stock_rules();
+    let generate = |script, starts| {
+        let mut state = fixture();
+        place(
+            r,
+            &mut state.world_mut(&mut DeltaLog::new()),
+            Some((MapSize::Standard, script)),
+            ResourceAbundance::Standard,
+            starts,
+        );
+        state
+    };
+    for script in [Fractal, SplinteredFractal, SmallContinents, IslandPlates] {
+        let standard = generate(script, StartPosition::Standard);
+        let balanced = generate(script, StartPosition::Balanced);
+        assert_eq!(
+            standard == balanced,
+            matches!(script, Fractal | SplinteredFractal),
+            "{script:?}"
+        );
+    }
 }

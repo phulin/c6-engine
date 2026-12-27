@@ -29,7 +29,7 @@ fn hash(data: impl Iterator<Item = u32>) -> u32 {
 }
 
 #[test]
-fn xp2_river_edge_order_and_lake_expansion_match_both_scripts() {
+fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
     // Run XP2 RiversLakes with native draws and the map host's N..NW
     // order for the six keyed flow candidates (LuaJIT pairs differs).
     // Hash ordered (plot, side, ID) triples and lake indices separately.
@@ -39,6 +39,7 @@ fn xp2_river_edge_order_and_lake_expansion_match_both_scripts() {
             (242, 2550045036),
             (174856019, 1222),
             [
+                (583086316, 1499, 7, 725295264),
                 (4240772795, 1502, 14, 2871175700),
                 (4240772795, 1502, 14, 2871175700),
             ],
@@ -48,6 +49,7 @@ fn xp2_river_edge_order_and_lake_expansion_match_both_scripts() {
             (252, 3254761610),
             (1036241166, 1281),
             [
+                (1521852176, 1535, 17, 3023013176),
                 (74659540, 1547, 29, 650369102),
                 (2989782758, 1545, 33, 1273994969),
             ],
@@ -57,6 +59,7 @@ fn xp2_river_edge_order_and_lake_expansion_match_both_scripts() {
             (227, 707414641),
             (394572118, 1205),
             [
+                (3724648258, 1497, 11, 2189961996),
                 (2455255433, 1500, 16, 3529537703),
                 (1916314059, 1506, 19, 1457984476),
             ],
@@ -78,9 +81,13 @@ fn xp2_river_edge_order_and_lake_expansion_match_both_scripts() {
         }));
         assert_eq!((drainage.banks.len() / 2, digest), rivers);
         assert_eq!((rng.seed(), rng.call_count()), before);
-        for (script, water) in [MapScript::Continents, MapScript::Pangaea]
-            .into_iter()
-            .zip(expected)
+        for (script, water) in [
+            MapScript::IslandPlates,
+            MapScript::Continents,
+            MapScript::Pangaea,
+        ]
+        .into_iter()
+        .zip(expected)
         {
             let mut s = field(seed);
             let old = s.rng().gameplay;

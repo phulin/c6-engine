@@ -178,7 +178,7 @@ pub(super) struct Regions {
     pub minor: Vec<Region>,
 }
 impl Regions {
-    pub fn new(b: &Board, scores: &[u32], minimum: u32, majors: usize) -> Self {
+    pub fn new(b: &Board, scores: &[u32], minimum: (u32, u32), majors: usize) -> Self {
         let mut land = vec![usize::MAX; b.plot_count()];
         let mut queue = Vec::new();
         let mut area = land.clone();
@@ -221,8 +221,8 @@ impl Regions {
         order(&mut all, |v| v.score);
         let (mut major, minor) = all
             .into_iter()
-            .filter(|r| r.score >= 50)
-            .partition(|r| r.score >= minimum);
+            .filter(|r| r.score >= minimum.1)
+            .partition(|r| r.score >= minimum.0);
         allocate(&mut major, b, &area, scores, majors);
         Self { area, major, minor }
     }
