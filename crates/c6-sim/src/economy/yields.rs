@@ -8,6 +8,8 @@ use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::GameState;
 
 mod buildings;
+mod districts;
+pub use districts::district_output;
 mod income;
 pub use buildings::building_output;
 pub use income::{IncomeQ8, research_turns};
@@ -617,15 +619,7 @@ pub(super) fn opening_for_workers(
         {
             let mut ctx = EvalContext::for_city(city.owner, city_id);
             ctx.plot = Some(d.plot);
-            let pct = modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::DistrictAdjacencyPercent,
-                &ctx,
-            );
-            let raw = super::district_adjacency_yields(rules, state, d.kind, d.plot);
-            let mut adj = raw.scale_percent(pct);
+            let (raw, mut adj) = districts::output(batch, d, ctx);
             specialties += i32::from(rules.district(d.kind).specialty);
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
@@ -642,43 +636,6 @@ pub(super) fn opening_for_workers(
                     }
                 }
             }
-            if role == HolySite && adj.faith > 0 {
-                adj.food += adj.faith
-                    * modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::City,
-                        Channel::FaithAdjacencyFoodPercent,
-                        &ctx,
-                    )
-                    / 100;
-            }
-            if role == HolySite && state.great_people().holy_science == Some(did) {
-                adj.science += adj.faith;
-            }
-            // Mirrored adjacency includes modifiers to the source yield.
-            if matches!(role, CommercialHub | Harbor) && adj.gold > 0 {
-                adj.science += adj.gold / 100
-                    * modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::City,
-                        Channel::GoldAdjacencySciencePercent,
-                        &ctx,
-                    );
-            }
-            if role == Campus && adj.science > 0 {
-                adj.production += adj.science / 100
-                    * modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::City,
-                        Channel::ScienceAdjacencyProductionPercent,
-                        &ctx,
-                    );
-            }
-            // Direct district yield changes are separate from mirrored and scaled adjacency.
-            adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
             // Buildings::GetYieldChange copies the full operating district
             // yield (base plus modified adjacency), before city modifiers.
             if matches!(role, Campus | IndustrialZone | Harbor) {
@@ -709,17 +666,6 @@ pub(super) fn opening_for_workers(
                     / 100;
             }
             y += adj;
-            if rules.district(d.kind).role == c6_rules::DistrictRole::HolySite {
-                y.production += adj.faith
-                    * modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::City,
-                        Channel::HolySiteProductionPercent,
-                        &ctx,
-                    )
-                    / 100;
-            }
         }
     }
 

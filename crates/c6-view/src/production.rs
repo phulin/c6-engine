@@ -458,24 +458,14 @@ impl<'a> PlayerView<'a> {
 
     /// Current district output before contributions from its buildings.
     pub fn own_district_yields(&self, id: c6_core::DistrictId) -> Option<Yields> {
-        use c6_sim::modifiers::{self, EvalContext};
         let d = self.own_district(id)?;
-        if !d.completed || d.pillaged {
-            return Some(Yields::ZERO);
+        if d.completed
+            && !d.pillaged
+            && (!self.is_visible(d.plot) || self.state.board().owner(d.plot) != Some(self.actor))
+        {
+            return None;
         }
-        let mut ctx = EvalContext::for_city(self.actor, d.city);
-        ctx.plot = Some(d.plot);
-        let pct = modifiers::sum_i32(
-            self.rules,
-            self.state,
-            c6_rules::TargetKind::City,
-            c6_rules::Channel::DistrictAdjacencyPercent,
-            &ctx,
-        );
-        Some(
-            self.district_site_yields(d.kind, d.plot)?
-                .scale_percent(pct),
-        )
+        economy::district_output(self.rules, self.state, id)
     }
 
     fn production_city(&self, city: CityId, item: ProductionItem) -> Option<&'a City> {

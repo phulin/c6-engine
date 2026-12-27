@@ -121,6 +121,23 @@ pub fn building_output(
     } else {
         base(r, s, &ctx, b, Some(powered))
     };
+    // Choral Music and Feed the World change the building's own output.
+    // The city pass already pays these through YieldFlat. In a preview,
+    // test the prospective building even before construction or repair.
+    if let Some(religion) = c.majority_religion().and_then(|id| s.religions().get(id))
+        && let Some(follower) = r.beliefs.get(religion.follower_belief.index())
+    {
+        for m in &follower.modifiers {
+            if m.target == City
+                && m.channel == YieldFlat
+                && let Predicate::HasBuilding(required) = m.predicate
+                && (required == kind || b.replaces == Some(required))
+                && let ModifierOp::AddYields(extra) = m.op
+            {
+                y += extra;
+            }
+        }
+    }
     if let Some(d) = district {
         ctx.plot = Some(d.plot);
         let raw = crate::economy::district_adjacency_yields(r, s, d.kind, d.plot);

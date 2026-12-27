@@ -1,0 +1,441 @@
+//! The README Duel from its first command. Qin buys the floodplain west of
+//! his capital. Rome races Stonehenge with Divine Spark and Holy Site Prayers.
+use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{BeliefId, PlayerId, Rng};
+use c6_rules::{
+    CityState::Bologna, Feature, GovernorKind::Amani, GreatPersonClass::Prophet, Leader,
+    ProjectYield,
+};
+use c6_sim::{
+    CityOrder, Command, DiplomacyOrder, MovementOrder, Obligation, ProgressionOrder as PolicyOrder,
+    ReligionOrder, Simulator, UnitOrder, progression::great_people::Order,
+};
+use c6_state::{
+    PlayerKind,
+    ProductionItem::*,
+    income::{CENT, TICK},
+};
+use c6_view::PlayerView;
+
+const ROME: PlayerId = PlayerId::new(0);
+const QIN: PlayerId = PlayerId::new(1);
+const GP: usize = Prophet as usize;
+
+fn belief(v: &PlayerView<'_>, key: &str) -> BeliefId {
+    v.rules().beliefs.iter().find(|b| b.key == key).unwrap().id
+}
+
+fn bologna(v: &PlayerView<'_>) -> Option<PlayerId> {
+    v.iter_known_players()
+        .find(|&(id, _, _)| v.city_state(id) == Some(Bologna))
+        .map(|p| p.0)
+}
+
+fn china(v: &PlayerView<'_>) -> Option<Command> {
+    let i = v.stock_ids();
+    let city = v.player().capital;
+    let home = v.own_city(city)?;
+    if let Some(minor) = bologna(v) {
+        if v.can_send_envoy(minor) {
+            return Some(Command::Diplomacy(DiplomacyOrder::SendEnvoy {
+                city_state: minor,
+            }));
+        }
+        // Do not depend on a particular quest being drawn or completed.
+        if v.receives_suzerain_bonus(minor) == Some(false)
+            && let Some(c) = v.iter_visible_foreign_cities().find(|c| c.owner == minor)
+            && v.can_assign_governor(Amani, c.id)
+        {
+            return Some(Command::Progression(PolicyOrder::AssignGovernor {
+                governor: Amani,
+                city: c.id,
+            }));
+        }
+    } else if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
+        && let Some(to) = v
+            .iter_legal_step_moves(unit)
+            .find(|q| q.index() == u.plot.index() + 1)
+    {
+        return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
+    }
+    if v.player().has_tech(i.astrology)
+        && !v.owns_wonder_in(city)
+        && !matches!(home.active_order().map(|o| o.item), Some(Wonder { .. }))
+    {
+        if let Some(plot) = v.iter_wonder_plots(city, i.stonehenge).next() {
+            let item = Wonder {
+                kind: i.stonehenge,
+                plot,
+            };
+            assert_eq!(v.production_cost(city, item), Some(18_000));
+            return Some(Command::City(CityOrder::SetProduction { city, item }));
+        }
+        if let Some(plot) = v.city_radius(city).find(|&plot| {
+            v.remembered_plot(plot)
+                .is_some_and(|p| p.feature == Feature::Floodplains)
+                && v.distance(home.plot, plot) == 2
+                && v.plot_purchase_cost(city, plot)
+                    .is_some_and(|cost| cost <= v.player().gold)
+        }) {
+            return Some(Command::City(CityOrder::PurchasePlot { city, plot }));
+        }
+    }
+    None
+}
+
+fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+    let i = v.stock_ids();
+    let city = v.player().capital;
+    let rome = v.actor() == ROME;
+    if let Some((settler, _)) = v
+        .owned_units()
+        .find(|(id, u)| u.kind == i.settler && v.can_found_city(*id))
+    {
+        return Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: if rome { "Rome" } else { "Xi'an" }.into(),
+        });
+    }
+    if !v.available_pantheons().is_empty() {
+        let chosen = if rome {
+            belief(v, "divine_spark")
+        } else {
+            i.belief_fertility_rites
+        };
+        assert!(v.available_pantheons().contains(&chosen));
+        return Command::Religion(ReligionOrder::FoundPantheon { belief: chosen });
+    }
+    let home = v.own_city(city).unwrap();
+    let site = home
+        .districts
+        .iter()
+        .filter_map(|&id| v.own_district(id))
+        .find(|d| d.kind == i.holy_site);
+    if let Some((prophet, u)) = v.owned_units().find(|(_, u)| u.kind == i.great_prophet) {
+        let destination = if rome {
+            site.unwrap().plot
+        } else {
+            home.territory
+                .iter()
+                .copied()
+                .find(|&p| {
+                    v.remembered_plot(p)
+                        .is_some_and(|p| p.wonder == i.stonehenge)
+                })
+                .unwrap()
+        };
+        if u.plot != destination
+            && v.can_queue_move_to(prophet, destination)
+            && !u.movement.is_zero()
+        {
+            assert!(v.founding_beliefs(prophet).next().is_none());
+            return Command::Movement(MovementOrder::MoveTo {
+                unit: prophet,
+                destination,
+            });
+        }
+        if u.plot == destination && !u.movement.is_zero() && v.player().pantheon.is_some() {
+            let (founder_belief, follower_belief) = if rome {
+                (i.belief_tithe, i.belief_work_ethic)
+            } else {
+                (belief(v, "scripture"), i.belief_choral_music)
+            };
+            let choices = v.founding_beliefs(prophet).collect::<Vec<_>>();
+            assert!(choices.contains(&founder_belief) && choices.contains(&follower_belief));
+            if rome {
+                assert!(!choices.contains(&i.belief_choral_music));
+            }
+            return Command::Religion(ReligionOrder::FoundReligion {
+                prophet,
+                founder_belief,
+                follower_belief,
+            });
+        }
+    }
+    if !rome && let Some(cmd) = china(v) {
+        return cmd;
+    }
+    if (rome || v.owns_wonder_in(city))
+        && site.is_none()
+        && let Some(item) = v
+            .iter_district_sites(city)
+            .filter(|x| matches!(x,District{kind,..} if *kind==i.holy_site))
+            .max_by_key(|&x| match x {
+                District { kind, plot } => v.district_site_yields(kind, plot).unwrap().faith,
+                _ => unreachable!(),
+            })
+    {
+        return Command::City(CityOrder::SetProduction { city, item });
+    }
+    if let Some(ob) = v.iter_obligations().next() {
+        match ob {
+            Obligation::ChooseTech if v.available_techs().contains(&i.astrology) => {
+                return Command::Progression(PolicyOrder::ChooseTech { tech: i.astrology });
+            }
+            Obligation::ChooseCivic => {
+                if let Some(civic) = [i.c_foreign_trade, i.c_mysticism, i.c_early_empire]
+                    .into_iter()
+                    .find(|c| v.available_civics().contains(c))
+                {
+                    return Command::Progression(PolicyOrder::ChooseCivic { civic });
+                }
+            }
+            Obligation::ChoosePolicies => {
+                return Command::Progression(PolicyOrder::SetPolicies {
+                    policies: vec![i.discipline, i.god_king],
+                });
+            }
+            Obligation::ChooseProduction(city) => {
+                let item = if !rome && v.production_cost(city, Building(i.monument)).is_some() {
+                    Building(i.monument)
+                } else if !rome && v.production_cost(city, Building(i.shrine)).is_some() {
+                    Building(i.shrine)
+                } else if rome && let Some(prayers) = v.iter_city_projects(city).find(
+                    |x| matches!(x,Project(p) if v.rules().project(*p).key=="holy_site_prayers"),
+                ) {
+                    assert_eq!(
+                        v.production_cost(city, prayers),
+                        Some(100 * (25 + 350 * v.game_progress_percent() / 100))
+                    );
+                    prayers
+                } else {
+                    Unit(i.warrior)
+                };
+                return Command::City(CityOrder::SetProduction { city, item });
+            }
+            _ => {}
+        }
+        return HeuristicPolicy::new().choose_command(v, rng);
+    }
+    Command::EndTurn
+}
+
+fn reload(sim: &mut Simulator, npc: &mut NpcDriver, rng: &mut Rng) {
+    let snapshot = MatchSnapshot {
+        state: sim.snapshot(),
+        npc_ai: npc.state().clone(),
+        policy_rng: *rng,
+    };
+    let bytes = bincode::serialize(&snapshot).unwrap();
+    let resumed: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
+    assert_eq!(snapshot, resumed);
+    *sim = Simulator::from_snapshot(resumed.state);
+    *npc = NpcDriver::from_state(resumed.npc_ai);
+    *rng = resumed.policy_rng;
+}
+
+#[test]
+fn stonehenge_and_prayers_share_the_two_prophet_offers() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut rng = sim.state().rng().policy;
+    let mut npc = NpcDriver::new();
+    let first = sim.state().great_people().offer(Prophet).unwrap();
+    assert_eq!(first.cost, 60);
+    let mut second = None;
+    let mut projects = 0;
+    let mut suzerain = false;
+    let mut last = [0; 2];
+    let mut visited = [0; 2];
+    let mut roman_religion = false;
+    let mut converted = false;
+    let mut next_faith = None;
+    let mut work_ethic = false;
+    for _ in 0..6000 {
+        let actor = sim.state().active_player();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        assert!(v.turn() < 80);
+        if v.player().kind != PlayerKind::Major {
+            let cmd = npc.choose_command(&v, &mut rng);
+            sim.execute(actor, cmd).unwrap();
+            continue;
+        }
+        let i = v.stock_ids();
+        let p = v.player();
+        let id = actor.index();
+        if visited[id] != v.turn() {
+            visited[id] = v.turn();
+            let earned = p.gp_earned[GP];
+            if actor == ROME
+                && let Some(expected) = next_faith.take()
+            {
+                assert_eq!(p.faith_precise(), expected);
+                converted = true;
+            }
+            if p.has_civic(i.c_mysticism) {
+                let card = v
+                    .rules()
+                    .policies
+                    .iter()
+                    .find(|d| d.key == "revelation")
+                    .unwrap();
+                let available = v.available_policies().contains(&card.kind);
+                assert_eq!(
+                    available,
+                    !sim.state().great_people().received(actor, Prophet)
+                );
+            }
+            if earned > 0 {
+                let city = v.own_city(p.capital).unwrap();
+                if actor == ROME {
+                    assert_eq!(p.pantheon, Some(belief(&v, "divine_spark")));
+                    let mut expected = 2;
+                    if city.active_order().is_none() {
+                        projects += 1;
+                        expected += 10 + 70 * v.game_progress_percent() / 100;
+                    }
+                    assert_eq!(earned, expected * 100);
+                    let d = city
+                        .districts
+                        .iter()
+                        .filter_map(|&k| v.own_district(k))
+                        .find(|d| d.kind == i.holy_site)
+                        .unwrap();
+                    let output = v.own_district_yields(d.id).unwrap();
+                    assert_eq!(output.faith, 100);
+                    assert_eq!(output.production, if roman_religion { 100 } else { 0 });
+                    work_ethic |= roman_religion;
+                    if last[id] == 0 && !roman_religion {
+                        let o = city.active_order().unwrap();
+                        // On the first payment, overflow and base production
+                        // both convert at floor(256*15/100) ticks per point.
+
+                        let ticks = (i64::from(o.progress) * CENT + i64::from(o.fraction)) / TICK;
+                        assert_eq!(
+                            i64::from(city.project_yields_q8[ProjectYield::Faith as usize]),
+                            ticks * 38 / 256
+                        );
+                    }
+                } else if earned == 300 {
+                    assert!(city.has_operating_building(i.shrine));
+                    assert_eq!(v.receives_suzerain_bonus(bologna(&v).unwrap()), Some(true));
+                    suzerain = true;
+                }
+            }
+            let delta = last[id] + earned - p.gp_points[GP];
+            if delta != 0 {
+                assert_eq!((actor, delta), (ROME, 6000));
+                assert!(second.is_some());
+                assert!(sim.state().great_people().offer(Prophet).is_none());
+            }
+            last[id] = p.gp_points[GP];
+        }
+        let cmd = direct(&v, &mut rng);
+        let balance = p.faith_precise();
+        if actor == ROME && roman_religion && !converted && matches!(cmd, Command::EndTurn) {
+            // The just-completed Prayers payout joins the Holy Site's two
+            // unused points in the next income step, outside city modifiers.
+            let city_faith = v.city_yields(p.capital).faith;
+            let ticks = v.income_q8().faith;
+            assert_eq!(
+                (ticks - 256 * i64::from(p.gp_earned[GP] / 100)) * 100 / 256,
+                i64::from(city_faith)
+            );
+            next_faith = Some(balance + ticks * TICK);
+        }
+        if let Command::Religion(ReligionOrder::FoundReligion {
+            prophet,
+            founder_belief,
+            ..
+        }) = cmd
+            && actor == QIN
+        {
+            // Fork only the belief selection, leaving the map, production
+            // and populace intact. The prospective buildings must change.
+            let mut branch =
+                Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+            branch
+                .execute(
+                    actor,
+                    Command::Religion(ReligionOrder::FoundReligion {
+                        prophet,
+                        founder_belief,
+                        follower_belief: belief(&v, "feed_the_world"),
+                    }),
+                )
+                .unwrap();
+            let branch_view = PlayerView::from_simulator(&branch, actor).unwrap();
+            for b in [i.shrine, i.temple] {
+                let y = branch_view.building_output(p.capital, b).unwrap();
+                assert_eq!((y.food, y.culture), (300, 0));
+            }
+        }
+        sim.execute(actor, cmd.clone()).unwrap();
+        if second.is_none() && sim.state().great_people().received(QIN, Prophet) {
+            reload(&mut sim, &mut npc, &mut rng);
+            let offer = sim.state().great_people().offer(Prophet).unwrap();
+            assert_ne!(offer.person, first.person);
+            assert_eq!(offer.cost, 60);
+            second = Some(offer.person);
+            for who in [ROME, QIN] {
+                let view = PlayerView::from_simulator(&sim, who).unwrap();
+                assert!(!view.can_choose_great_person(Order::Recruit(first.person)));
+                let choice = view
+                    .great_people()
+                    .find(|c| c.person == offer.person)
+                    .unwrap();
+                let missing = 60 - view.player().gp_points[GP] / 100;
+                assert_eq!(
+                    choice.faith_cost,
+                    (who == ROME).then_some(150 + 10 * missing)
+                );
+                assert_eq!(
+                    choice.gold_cost,
+                    (who == ROME).then_some(200 + 15 * missing)
+                );
+            }
+        }
+        let end = matches!(cmd, Command::EndTurn);
+        if let Command::Religion(order) = cmd {
+            reload(&mut sim, &mut npc, &mut rng);
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
+            let p = v.player();
+            assert!(p.active_policies.contains(&i.god_king));
+            assert!(
+                sim.validate(actor, &Command::Religion(order.clone()))
+                    .is_err()
+            );
+            match order {
+                ReligionOrder::FoundPantheon { belief } => {
+                    assert_eq!(p.pantheon, Some(belief));
+                    assert_eq!(p.faith_precise(), balance - 2500 * CENT);
+                    if actor == QIN {
+                        assert_eq!(p.unit_built_count(i.builder), 1);
+                    }
+                }
+                ReligionOrder::FoundReligion { prophet, .. } => {
+                    assert!(v.own_unit(prophet).is_none());
+                    let faith = p.religion.unwrap();
+                    let city = v.own_city(p.capital).unwrap();
+                    assert_eq!(city.majority_religion(), Some(faith));
+                    assert_eq!(
+                        city.pressure_q8(faith),
+                        200 * 256 * i32::from(city.population)
+                    );
+                    if actor == ROME {
+                        roman_religion = true;
+                    } else {
+                        assert_eq!(sim.state().wonder_city(i.stonehenge), Some(city.id));
+                        assert!(!city.has_building(i.shrine));
+                        let shrine = v.building_output(city.id, i.shrine).unwrap();
+                        let temple = v.building_output(city.id, i.temple).unwrap();
+                        assert_eq!(shrine.culture, shrine.faith);
+                        assert_eq!(temple.culture, temple.faith);
+                        assert!(shrine.culture > 0 && temple.culture == 2 * shrine.culture);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        if work_ethic && converted && suzerain && actor == ROME && end {
+            assert!(projects >= 2);
+            let q = PlayerView::from_simulator(&sim, QIN).unwrap();
+            assert_eq!(q.player().unit_built_count(i.builder), 1);
+            assert!(q.player().religion.is_some());
+            return;
+        }
+    }
+    panic!("opening did not finish");
+}

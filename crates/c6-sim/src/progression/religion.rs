@@ -40,7 +40,13 @@ pub(crate) fn select_pantheon_founder(world: &mut WorldMut<'_>) {
         .players()
         .iter()
         .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && p.pantheon.is_none())
-        .max_by_key(|(id, p)| (Some(*id) != previous, p.faith, std::cmp::Reverse(*id)))
+        .max_by_key(|(id, p)| {
+            (
+                Some(*id) != previous,
+                p.faith_precise(),
+                std::cmp::Reverse(*id),
+            )
+        })
         .map(|(id, _)| id);
     world.set_pantheon_founder(next);
 }
