@@ -62,7 +62,6 @@ pub(crate) fn settle_opening(
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<ProductionItem> {
-    let yields = opening.yields;
     let owner = world.state().cities().get(city_id)?.owner;
 
     // (a) Production.
@@ -84,8 +83,8 @@ pub(crate) fn settle_opening(
         runtime,
         city_id,
         Credit::Turn {
-            production: yields.production,
-            overflow_cap: opening.overflow_cap,
+            production_q8: opening.production_q8,
+            overflow_cap_q8: opening.overflow_cap_q8,
         },
     );
 

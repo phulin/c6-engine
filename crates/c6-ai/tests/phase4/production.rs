@@ -359,3 +359,6 @@ fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
 
 #[path = "production/city_states.rs"]
 mod city_states;
+
+#[path = "production/lifecycle.rs"]
+mod queue_lifecycle;

@@ -497,7 +497,8 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
 pub(crate) struct OpeningYields {
     pub yields: Yields,
     pub amenities: i32,
-    pub overflow_cap: i32,
+    pub production_q8: i64,
+    pub overflow_cap_q8: i64,
 }
 
 pub(crate) fn opening_yields(
@@ -507,21 +508,31 @@ pub(crate) fn opening_yields(
     opening_for_item(batch, city_id, None)
 }
 
-/// GetProductionYield selects the requested item's production kind, even
-/// when that item is not at the front of the live queue.
+/// Preview production in hundredths. Projects read the active order's
+/// yield. Other previews select the requested production kind.
 pub fn production_yield(
     rules: &CompiledRules,
     state: &GameState,
     city: CityId,
     item: c6_state::ProductionItem,
 ) -> i32 {
+    forecast_output(rules, state, city, item).yields.production
+}
+
+pub(super) fn forecast_output(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    item: c6_state::ProductionItem,
+) -> OpeningYields {
+    // GetTurnsLeft(project) uses the unqualified GetYield, including
+    // the active order's production kind. Other previews supply a kind.
+    let candidate = (!matches!(item, c6_state::ProductionItem::Project(_))).then_some(item);
     opening_for_item(
         &mut modifiers::YieldBatch::new(rules, state),
         city,
-        Some(item),
+        candidate,
     )
-    .yields
-    .production
 }
 
 fn opening_for_item(
@@ -781,8 +792,16 @@ pub(super) fn opening_for_workers(
     let (_, amenity_pct) = amenity_modifiers(amenities);
     let non_food_pct = amenity_pct
         + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx);
-    let overflow_cap = apply(production, extra.production + non_food_pct);
+    // GameAttribute::Value adds the signed percentage change to the
+    // original Q8 amount. Truncating the combined result instead loses
+    // a tick under penalties, and public hundredths lose further precision.
+    let production_rate = |base: i32, pct: i32| {
+        let ticks = i64::from(base) * 256 / 100;
+        ticks + ticks * i64::from(pct.max(-100)) / 100
+    };
+    let overflow_cap_q8 = production_rate(production, extra.production + non_food_pct);
     let extra = extra + kilwa;
+    let production_q8 = production_rate(y.production, extra.production + non_food_pct);
     if non_food_pct != 0 || extra != Yields::ZERO {
         y.food = apply(y.food, extra.food);
         y.production = apply(y.production, extra.production + non_food_pct);
@@ -795,7 +814,8 @@ pub(super) fn opening_for_workers(
     OpeningYields {
         yields: y,
         amenities,
-        overflow_cap,
+        production_q8,
+        overflow_cap_q8,
     }
 }
 

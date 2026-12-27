@@ -412,7 +412,7 @@ pub(super) fn finish_funded(
             }
         }
         ProductionItem::Wonder { kind, plot } => {
-            super::wonder_construction::finish(rules, world, city_id, kind, plot);
+            super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot);
             let def = rules.wonder(kind);
             if gossip::current(
                 rules,
@@ -509,6 +509,19 @@ pub(crate) fn record_training(
         }
         if def.can_form_military_formation() && def.ranged > p.highest_ranged_strength {
             p.set_highest_ranged_strength(def.ranged);
+        }
+    }
+    // A purchase or a completed copy raises the live price in every
+    // city, including another city's already funded order.
+    if def.cost_progression != 0 {
+        let cities = world.state().players().get(owner).unwrap().cities.clone();
+        for id in cities {
+            if let Some(c) = world.state().cities().get(id)
+                && let Some(front) = c.active_order().filter(|o| o.item.unit() == Some(kind))
+            {
+                let cost = city_production_cost_hundredths(rules, world.state(), c, front.item);
+                world.edit_city(id, |c| c.queue[0].cost = cost);
+            }
         }
     }
 }

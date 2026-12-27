@@ -227,8 +227,21 @@ pub fn research_with_cities(
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32),
 ) -> c6_core::Yields {
+    research_with_production(rules, ids, state, actor, |id, y, amenities, _| {
+        record(id, y, amenities)
+    })
+}
+
+/// Include the Q8 production rate for construction forecasts.
+pub fn research_with_production(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+    mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32, i64),
+) -> c6_core::Yields {
     let y = budget(rules, ids, state, actor, |id, opening| {
-        record(id, opening.yields, opening.amenities)
+        record(id, opening.yields, opening.amenities, opening.production_q8)
     })
     .total;
     c6_core::Yields {

@@ -323,13 +323,16 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                     super::construction::buildings::place(rules, w, city, k);
                 }
                 ProductionItem::District { kind, plot } => {
-                    let id = reserve_district(rules, w, city, kind, plot);
-                    let cost = w.state().districts().get(id).unwrap().construction_cost * 100;
-                    if cost > 0 && cost != order.cost {
-                        w.edit_city(city, |c| c.queue[0].cost = cost);
-                    }
+                    reserve_district(rules, w, city, kind, plot);
                 }
                 _ => {}
+            }
+            // Waiting orders only carry quotes. Price the new front
+            // after placement, using the locked district price if any.
+            let c = w.state().cities().get(city).unwrap();
+            let cost = super::city_production_cost_hundredths(rules, w.state(), c, order.item);
+            if cost != order.cost {
+                w.edit_city(city, |c| c.queue[0].cost = cost);
             }
             return;
         } else if let Some(front) = w

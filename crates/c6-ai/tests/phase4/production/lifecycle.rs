@@ -1,0 +1,252 @@
+use super::*;
+use c6_rules::{CityState, Leader, ProjectYield};
+use c6_state::ProductionOrder;
+
+fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
+    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
+        .unwrap();
+}
+
+fn settle(sim: &Simulator, city: CityId) -> GameState {
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    economy::settle_city_activation(
+        sim.rules(),
+        &mut state.world_mut(&mut log),
+        sim.runtime(),
+        city,
+    );
+    state
+}
+
+#[test]
+fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
+    let (r, i) = stock_rules();
+    let (mut sim, city) = setup(|w, city| {
+        w.edit_city(city, |c| {
+            c.population = 5;
+            c.worked_plots.clear();
+        });
+        assert_eq!(
+            economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1,
+            -10
+        );
+    });
+    let item = Train(i.warrior);
+    set(&mut sim, city, item);
+    let display = economy::city_yields(r, sim.state(), city).production;
+    let raw = display / 90 * 256;
+    let ticks = raw - raw / 10;
+    assert!(ticks > display * 256 / 100);
+    let state = settle(&sim, city);
+    let order = state.cities().get(city).unwrap().queue[0];
+    assert_eq!(order.progress * 64 + i32::from(order.fraction), ticks * 25);
+
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
+        let remaining = ticks * 25;
+        let progress = c.queue[0].cost * 64 - remaining;
+        c.queue[0].progress = progress / 64;
+        c.queue[0].fraction = (progress % 64) as u8;
+    });
+    let sim = Simulator::from_snapshot(state);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.production_turns(city, item), Some(1));
+    assert_eq!(v.research_and_production().1[0].turns(item), Some(1));
+    let state = settle(&sim, city);
+    let c = state.cities().get(city).unwrap();
+    assert!(c.queue.is_empty());
+    assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
+}
+
+#[test]
+fn buying_a_builder_reprices_training_without_spending_the_investment() {
+    let (r, i) = stock_rules();
+    let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, A, 9);
+        found(w, B, 17);
+        w.player_mut(A).unwrap().set_gold(100000);
+        (city, other)
+    });
+    let item = Train(i.builder);
+    for id in [city, other] {
+        set(&mut sim, id, item);
+        credit(&mut sim, id, 350);
+    }
+    sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
+        .unwrap();
+    let def = r.unit(i.builder);
+    let price = (def.cost + def.cost_progression) * 100;
+    for id in [city, other] {
+        let order = sim.state().cities().get(id).unwrap().queue[0];
+        assert_eq!((order.item, order.progress, order.cost), (item, 350, price));
+    }
+    assert_eq!(credit(&mut sim, other, price - 350), Some(item));
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().queue[0].cost,
+        price + def.cost_progression * 100
+    );
+}
+
+#[test]
+fn invalidated_last_building_banks_only_the_untyped_city_rate() {
+    let (r, i) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.player_mut(B)
+            .unwrap()
+            .set_city_state(Some(CityState::Brussels));
+        w.add_envoys(A, B, 1);
+        w.edit_city(city, |c| {
+            c.queue = vec![ProductionOrder {
+                item: Building(i.monument),
+                cost: 6000,
+                progress: 101,
+                fraction: 17,
+            }];
+        });
+        w.set_fallout(plot(2), 1);
+        city
+    });
+    let base = economy::production_yield(r, sim.state(), city, Train(i.warrior));
+    assert!(economy::city_yields(r, sim.state(), city).production > base);
+    let state = settle(&sim, city);
+    let c = state.cities().get(city).unwrap();
+    assert!(c.queue.is_empty());
+    assert_eq!(c.production_overflow, base);
+    assert_eq!(
+        (c.suspended[0].progress, c.suspended[0].fraction),
+        (101, 17)
+    );
+}
+
+#[test]
+fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once_per_credit() {
+    let (r, i) = stock_rules();
+    let project = r
+        .projects
+        .iter()
+        .find(|p| p.key == "campus_research_grants")
+        .unwrap();
+    let (mut sim, city) = scenario(
+        &[PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major],
+        |w| {
+            let city = found(w, A, 2);
+            found(w, B, 17);
+            found(w, C, 10);
+            w.player_mut(B)
+                .unwrap()
+                .set_city_state(Some(CityState::Kabul));
+            w.add_envoys(A, B, 1);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                District {
+                    kind: project.district,
+                    plot: plot(3),
+                },
+            );
+            city
+        },
+    );
+    let item = Project(project.kind);
+    set(&mut sim, city, Train(i.warrior));
+    let active = economy::city_yields(r, sim.state(), city).production;
+    assert_eq!(
+        economy::production_yield(r, sim.state(), city, item),
+        active
+    );
+    set(&mut sim, city, item);
+    queue(&mut sim, city, item);
+    assert!(economy::city_yields(r, sim.state(), city).production < active);
+    assert_eq!(credit(&mut sim, city, 5200), Some(item));
+    assert_eq!(work(&sim, city), (0, 0));
+    let c = sim.state().cities().get(city).unwrap();
+    assert_eq!(c.production_overflow, 2700);
+    assert_eq!(c.project_yields_q8[ProjectYield::Science as usize], 25 * 38);
+    assert_eq!(credit(&mut sim, city, 100), Some(item));
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.queue.is_empty());
+    assert_eq!(c.production_overflow, 0);
+    assert_eq!(c.project_yields_q8[ProjectYield::Science as usize], 50 * 38);
+}
+
+#[test]
+fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() {
+    let (r, i) = stock_rules();
+    let oracle = r.wonders.iter().find(|d| d.key == "oracle").unwrap();
+    let (mut sim, (city, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let rival = found(w, B, 17);
+        for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
+            w.set_terrain(plot(x), Terrain::Grassland, true);
+            let mut p = w.player_mut(owner).unwrap();
+            p.set_leader(Some(leader));
+            p.insert_civic(oracle.prereq_civic.unwrap());
+        }
+        w.player_mut(A).unwrap().active_policies_mut().push(i.agoge);
+        (city, rival)
+    });
+    let oracle_at = |x| ProductionItem::Wonder {
+        kind: oracle.kind,
+        plot: plot(x),
+    };
+    set(&mut sim, city, oracle_at(3));
+    assert_eq!(credit(&mut sim, city, 1199), None);
+    queue(&mut sim, city, Train(i.warrior));
+    let mut state = sim.snapshot();
+    economy::complete_item(
+        r,
+        &mut state.world_mut(&mut DeltaLog::new()),
+        sim.runtime(),
+        rival,
+        oracle_at(18),
+    );
+    let c = state.cities().get(city).unwrap();
+    assert_eq!((c.production_salvage, c.production_overflow), (0, 0));
+    assert_eq!(
+        (c.queue[0].item, c.queue[0].progress),
+        (Train(i.warrior), 825)
+    );
+}
+
+#[test]
+fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote() {
+    let (r, i) = stock_rules();
+    let (mut sim, city) = setup(|w, _| {
+        let landmark = r
+            .natural_wonders
+            .iter()
+            .position(|d| d.name == "Ik-Kil")
+            .unwrap();
+        w.set_natural_wonder(plot(4), c6_core::NaturalWonderKind::new(landmark as u16));
+        w.player_mut(A).unwrap().insert_tech(i.writing);
+    });
+    let item = District {
+        kind: i.campus,
+        plot: plot(3),
+    };
+    let turns = |state: &GameState| {
+        economy::production_turns(r, state, state.cities().get(city).unwrap(), item, 100)
+    };
+    let quote = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .production_cost(city, item)
+        .unwrap()
+        / 100;
+    assert_eq!(turns(sim.state()), Some(quote));
+    set(&mut sim, city, item);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(A).unwrap().insert_tech(i.mining);
+    assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
+    economy::credit_production(r, &mut w, sim.runtime(), city, 100);
+    let order = w.state().cities().get(city).unwrap().queue[0];
+    assert_eq!((order.cost, order.progress), (quote * 100, 150));
+}

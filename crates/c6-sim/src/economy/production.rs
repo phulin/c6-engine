@@ -69,11 +69,13 @@ fn zoning_plot(state: &GameState, item: ProductionItem) -> Option<PlotId> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Calculation {
-    TurnsLeft,
+    TurnsLeft { rate: i64, extra: i64 },
     Invest,
 }
 
-fn multiplier(
+// Update*Progress computes a single Q8 multiplier before applying it
+// to the credit. GetTurnsLeft instead scales the yield at every step.
+fn production_scale(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
@@ -99,11 +101,16 @@ fn multiplier(
                 .map_or(ONE, |_| {
                     factor(Channel::RiverCrossingBuildingProductionPercent).max(ONE)
                 });
-            let scale = river * factor(Channel::NonWonderProductionPercent) / ONE
-                * building_factor(rules, state, city, k)
-                / ONE;
-            return (scale * (100 + super::congress::production_percent(rules, state, item)) / 100)
-                .max(0);
+            let general = factor(Channel::NonWonderProductionPercent);
+            let building = building_factor(rules, state, city, k);
+            let district = 100 + super::congress::production_percent(rules, state, item);
+            return match calculation {
+                Calculation::Invest => river * general / ONE * building / ONE * district / 100,
+                Calculation::TurnsLeft { rate, extra } => {
+                    rate * (building + extra) / ONE * district / 100 * river / ONE * general / ONE
+                }
+            }
+            .max(0);
         }
 
         ProductionItem::District { .. } | ProductionItem::RepairDistrict(_) => {
@@ -136,14 +143,29 @@ fn multiplier(
         } else {
             ONE
         };
-    if !matches!(item, ProductionItem::Wonder { .. }) {
-        scale = scale * government / ONE;
-    }
     let district_plot = zoning_plot(state, item);
-    if let Some(plot) = match item {
+    let plot = match item {
         ProductionItem::Wonder { plot, .. } => Some(plot),
         _ => district_plot,
-    } {
+    };
+    let mut adjacent = ONE;
+    // Only an actual construction plot supplies a natural wonder
+    // adjacency. The optional preview plot is used for river crossings.
+    if let Some(plot) = plot.filter(|&p| {
+        calculation == Calculation::Invest
+            || match item {
+                ProductionItem::Wonder { kind, .. } => state
+                    .board()
+                    .wonder_site(p)
+                    .is_some_and(|site| site.city == city.id && site.kind == kind),
+                ProductionItem::District { kind, .. } => state
+                    .board()
+                    .district(p)
+                    .and_then(|id| state.districts().get(id))
+                    .is_some_and(|d| d.city == city.id && d.kind == kind),
+                _ => true,
+            }
+    }) {
         let b = state.board();
         for site in b
             .geometry()
@@ -152,15 +174,14 @@ fn multiplier(
             .filter_map(PlotId::into_option)
             .filter_map(|p| b.landmark(p))
         {
-            scale = scale * (ONE + i64::from(site.construction_percent) * ONE / 100) / ONE;
+            adjacent = adjacent * (ONE + i64::from(site.construction_percent) * ONE / 100) / ONE;
         }
     }
-    if matches!(item, ProductionItem::Wonder { .. }) {
-        scale = scale * government / ONE;
-    }
-    if district_plot.is_some_and(|p| state.board().crosses_river(city.plot, p)) {
-        scale = scale * factor(Channel::RiverCrossingDistrictProductionPercent).max(ONE) / ONE;
-    }
+    let river = if district_plot.is_some_and(|p| state.board().crosses_river(city.plot, p)) {
+        factor(Channel::RiverCrossingDistrictProductionPercent).max(ONE)
+    } else {
+        ONE
+    };
     // BuildQueue::GetProjectProductionMultiplier multiplies a conversion
     // project's own Q8 bonus by the resulting building's multiplier.
     if let ProductionItem::Project(k) = item
@@ -168,7 +189,22 @@ fn multiplier(
     {
         scale = scale * building_factor(rules, state, city, create) / ONE;
     }
-    scale
+    match calculation {
+        Calculation::Invest if matches!(item, ProductionItem::Wonder { .. }) => {
+            scale * adjacent / ONE * government / ONE
+        }
+        Calculation::Invest => scale * government / ONE * adjacent / ONE * river / ONE,
+        Calculation::TurnsLeft { rate, extra } => match item {
+            ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
+                rate * (scale + extra) / ONE
+            }
+            ProductionItem::Wonder { .. } => {
+                rate * (ONE + extra) / ONE * scale / ONE * adjacent / ONE
+            }
+            ProductionItem::Project(_) => rate * scale / ONE * (ONE + extra) / ONE,
+            _ => rate * adjacent / ONE * river / ONE * scale / ONE * (ONE + extra) / ONE,
+        },
+    }
 }
 
 /// BuildQueue::GetTurnsLeft shares the unit/rank account, district site
@@ -194,9 +230,55 @@ pub fn production_turns_with_bonus(
     production_hundredths: i32,
     bonus_percent: u8,
 ) -> Option<i32> {
-    let boosted = multiplier(rules, state, city, item, Calculation::TurnsLeft)
-        + i64::from(bonus_percent) * ONE / 100;
-    let rate = value(production_hundredths, 0) / TICK * boosted / ONE;
+    production_turns_q8(
+        rules,
+        state,
+        city,
+        item,
+        value(production_hundredths, 0) / TICK,
+        bonus_percent,
+    )
+}
+
+/// Preview the city rate without first rounding it to display hundredths.
+pub fn forecast_turns(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    bonus_percent: u8,
+) -> Option<i32> {
+    let output = super::yields::forecast_output(rules, state, city.id, item);
+    production_turns_q8(
+        rules,
+        state,
+        city,
+        item,
+        output.production_q8,
+        bonus_percent,
+    )
+}
+
+/// The budget pass already has the exact production rate for cities
+/// without production-kind bonuses.
+pub fn production_turns_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    production_q8: i64,
+    bonus_percent: u8,
+) -> Option<i32> {
+    let rate = production_scale(
+        rules,
+        state,
+        city,
+        item,
+        Calculation::TurnsLeft {
+            rate: production_q8,
+            extra: i64::from(bonus_percent) * ONE / 100,
+        },
+    );
     if rate <= 0 {
         return None;
     }
@@ -234,8 +316,8 @@ pub(super) enum Credit {
     Yield(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
-        production: i32,
-        overflow_cap: i32,
+        production_q8: i64,
+        overflow_cap_q8: i64,
     },
     /// DistrictProduction uses a fixed-point fraction of the locked cost
     /// and explicitly limits new overflow to zero.
@@ -269,9 +351,9 @@ pub(super) fn invest(
     let city = state.cities().get(id)?;
     let (incoming, overflow) = match gain {
         Credit::Turn {
-            production,
-            overflow_cap,
-        } => (value(production.max(0), 0), value(overflow_cap.max(0), 0)),
+            production_q8,
+            overflow_cap_q8,
+        } => (production_q8.max(0) * TICK, overflow_cap_q8.max(0) * TICK),
         Credit::Yield(cents) => {
             let value = value(cents.max(0), 0);
             (value, value)
@@ -282,9 +364,10 @@ pub(super) fn invest(
     };
     let available = incoming + value(city.production_overflow, city.overflow_fraction);
     let Some(order) = city.active_order() else {
-        if incoming > 0 {
+        if overflow > 0 {
             w.edit_city(id, |c| {
-                (c.production_overflow, c.overflow_fraction) = split(available)
+                (c.production_overflow, c.overflow_fraction) =
+                    split(value(c.production_overflow, c.overflow_fraction) + overflow)
             });
         }
         return None;
@@ -296,7 +379,10 @@ pub(super) fn invest(
         || match item {
             ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
             ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
-            ProductionItem::Unit(k) => rules.unit(k).cost_progression != 0,
+            ProductionItem::Unit(k) => {
+                rules.unit(k).cost_progression != 0
+                    || rules.unit(k).progress_target_percent.is_some()
+            }
             ProductionItem::Formation { .. } => true,
             _ => false,
         };
@@ -305,7 +391,7 @@ pub(super) fn invest(
     } else {
         order.cost
     };
-    let scale = multiplier(rules, state, city, item, Calculation::Invest);
+    let scale = production_scale(rules, state, city, item, Calculation::Invest);
     let credit = if scale == ONE {
         available
     } else {
@@ -386,7 +472,7 @@ pub(super) fn invest(
             // AddProgress computes the overflow limit before the order changes.
             let required =
                 replacement.map_or(remaining, |price| (value(price, 0) - progress).max(0));
-            split(overflow - required)
+            split(overflow.min(incoming) - required)
         } else {
             (0, 0)
         };

@@ -8,6 +8,7 @@ pub struct ProductionForecast<'a> {
     view: &'a PlayerView<'a>,
     city: &'a City,
     yields: Yields,
+    production_q8: i64,
     net_amenities: i32,
 }
 impl<'a> ProductionForecast<'a> {
@@ -58,12 +59,11 @@ impl<'a> ProductionForecast<'a> {
         let c = self.city;
         // Only major civilizations have an envoy schedule. Their Militaristic
         // and Industrial flats and Kilwa percentages depend on the candidate.
-        let rate = if v.player.kind == PlayerKind::Major {
-            economy::production_yield(v.rules, v.state, c.id, item)
+        if v.player.kind == PlayerKind::Major {
+            economy::forecast_turns(v.rules, v.state, c, item, percent)
         } else {
-            self.yields.production
-        };
-        economy::production_turns_with_bonus(v.rules, v.state, c, item, rate, percent)
+            economy::production_turns_q8(v.rules, v.state, c, item, self.production_q8, percent)
+        }
     }
 }
 
@@ -522,18 +522,19 @@ impl<'a> PlayerView<'a> {
     /// preserving the order of owned cities.
     pub fn research_and_production(&self) -> (Yields, Vec<ProductionForecast<'_>>) {
         let mut cities = Vec::with_capacity(self.player.cities.len());
-        let rates = economy::treasury::research_with_cities(
+        let rates = economy::treasury::research_with_production(
             self.rules,
             self.stock_ids,
             self.state,
             self.actor,
-            |id, yields, net_amenities| {
+            |id, yields, net_amenities, production_q8| {
                 if let Some(city) = self.own_city(id) {
                     cities.push(ProductionForecast {
                         view: self,
                         city,
                         yields,
                         net_amenities,
+                        production_q8,
                     });
                 }
             },
@@ -545,13 +546,7 @@ impl<'a> PlayerView<'a> {
     /// pending. Use production_cost separately for start eligibility.
     pub fn production_turns(&self, city: CityId, item: ProductionItem) -> Option<i32> {
         let c = self.production_city(city, item)?;
-        economy::production_turns(
-            self.rules,
-            self.state,
-            c,
-            item,
-            economy::production_yield(self.rules, self.state, city, item),
-        )
+        economy::forecast_turns(self.rules, self.state, c, item, 0)
     }
 
     /// Unit construction forecast including a prospective production bonus.
@@ -563,14 +558,7 @@ impl<'a> PlayerView<'a> {
     ) -> Option<i32> {
         let item = ProductionItem::Unit(unit);
         let c = self.production_city(city, item)?;
-        economy::production_turns_with_bonus(
-            self.rules,
-            self.state,
-            c,
-            item,
-            economy::production_yield(self.rules, self.state, city, item),
-            percent,
-        )
+        economy::forecast_turns(self.rules, self.state, c, item, percent)
     }
 
     /// Cost in hundredths of production for an item that can start now.

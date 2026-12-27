@@ -95,6 +95,7 @@ pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId)
 pub(super) fn finish(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
+    runtime: &crate::SimRuntime,
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
@@ -159,10 +160,20 @@ pub(super) fn finish(
         w.edit_city(id, |c| {
             c.queue.retain(|order| !same(order.item));
             c.suspended.retain(|order| !same(order.item));
-            c.production_salvage = c.production_salvage.saturating_add(salvage);
         });
         if changed {
             queue::activate_front(rules, w, id);
+        }
+        // AddSalvageProgress invests immediately for the active owner,
+        // after RemoveBuilding has selected the next valid order.
+        if salvage > 0 {
+            if w.state().cities().get(id).unwrap().owner == w.state().active_player() {
+                super::credit_production(rules, w, runtime, id, salvage);
+            } else {
+                w.edit_city(id, |c| {
+                    c.production_salvage = c.production_salvage.saturating_add(salvage)
+                });
+            }
         }
     }
 }
