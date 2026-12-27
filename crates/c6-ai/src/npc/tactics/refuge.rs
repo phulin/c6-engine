@@ -5,13 +5,13 @@ use super::*;
 pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
     let d = v.rules().unit(u.kind);
     d.great_person
-        || d.is_combat() && u.kind != v.stock_ids().scout
+        || d.is_combat() && !d.flags.explorer
         || d.flags.can_create_park && v.iter_park_sites(u.id).next().is_none()
 }
 
 impl Activation {
-    pub(super) fn homeland_recruit(&self, v: &PlayerView<'_>, u: &Unit) -> bool {
-        if !self.available(u.id) || u.movement.is_zero() {
+    pub(in crate::npc) fn homeland_recruit(&self, v: &PlayerView<'_>, u: &Unit) -> bool {
+        if !self.available(u.id) || u.movement.is_zero() || self.formations.linked(u.id) {
             return false;
         }
         if let Progress::Setup(pass) = &self.progress
@@ -108,6 +108,29 @@ impl MinorSeat {
             .or_else(|| self.homeland_action(v, targets, scratch))
         {
             return Some(cmd);
+        }
+        None
+    }
+
+    pub(in crate::npc) fn recruit_homeland(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+        // Control::Manager::RecruitUnits exits a formation when another
+        // member already has a controller. Recruit before sampling safety,
+        // so a civilian never drags a tactical guard along its work route.
+        if self.activation.homeland_pass().settlers.is_none()
+            && let Some((unit, _)) = v.owned_units().find(|(id, u)| {
+                u.escort.is_some()
+                    && self.activation.homeland_recruit(v, u)
+                    && v.formation_members(*id).into_iter().flatten().any(|other| {
+                        other != *id
+                            && (v.own_unit(other).is_some_and(|member| tactical(v, member))
+                                || matches!(
+                                    TacticalOrder::for_unit(v, &self.operations, other),
+                                    Some(Garrison { .. } | Relief { .. })
+                                ))
+                    })
+            })
+        {
+            return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
         }
         None
     }

@@ -32,10 +32,7 @@ impl Activation {
             let mut orders = Vec::new();
             let mut queries = None;
             for (id, u) in v.owned_units() {
-                if !v.rules().unit(u.kind).flags.can_found_city
-                    || u.movement.is_zero()
-                    || !self.available(id)
-                {
+                if !v.rules().unit(u.kind).flags.can_found_city || !self.homeland_recruit(v, u) {
                     continue;
                 }
                 let q = queries

@@ -2,7 +2,7 @@
 //! sightings persist between turns. Targets are checked again before action.
 use super::{NpcOperation, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, UnitId, UnitKind};
-use c6_rules::{AttackMode, Domain, UnitClass};
+use c6_rules::{AttackMode, Domain, MilitaryFormation, barbarians::RecruitTag};
 use c6_sim::MovementOrder;
 use c6_sim::movement::{SpatialQueries, SpatialScratch};
 use c6_state::{City, PlayerKind, Unit};
@@ -117,14 +117,36 @@ pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>, activation
     }
 }
 
-struct Home<'a> {
+fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
+    let d = v.rules().unit(s.kind);
+    let bonus = match s.formation {
+        MilitaryFormation::Single => 0,
+        MilitaryFormation::Corps => 10,
+        MilitaryFormation::Army => 17,
+    };
+    i32::from(d.melee.max(d.ranged)) + bonus - (f32::from(s.damage) * 10.0 * 0.01) as i32
+}
+
+pub(super) struct Home<'a> {
     city: &'a City,
     priority: i32,
     threat: Option<PlotId>,
     defenders: usize,
+    under_attack: bool,
 }
 
-fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a> {
+impl Home<'_> {
+    pub(super) fn priority(&self) -> Option<i32> {
+        self.threat.map(|_| self.priority)
+    }
+    pub(super) fn defensive(&self) -> bool {
+        self.threat.is_some() && (self.city.hp < self.city.max_hp || self.under_attack)
+    }
+}
+
+/// CityBuild::CalculateIsUnderThreat supplies both the defense tree and
+/// queue review. Reports are sorted by player, type and unit ID.
+pub(super) fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a> {
     let capital = v.player().capital == city.id;
     let mut home = Home {
         city,
@@ -132,67 +154,74 @@ fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a>
         threat: None,
         defenders: usize::from(!capital || city.population > 4)
             + usize::from(city.districts.len() > 3),
+        under_attack: false,
     };
-    let mut forces = army
-        .iter()
-        .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat())
-        .peekable();
-    if forces.peek().is_none() {
-        return home;
-    }
-    let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap();
-    // CityBuild evaluates each army separately. Three nearby troops count
-    // even when their individual strength falls short of the normal test.
-    while let Some(first) = forces.next() {
-        let owner = first.owner;
-        let barbarian = first.side == PlayerKind::Barbarian;
+    let mut profile = None;
+    for reports in army.chunk_by(|a, b| a.owner == b.owner) {
+        let owner = reports[0].owner;
+        let side = reports[0].side;
+        let barbarian = side == PlayerKind::Barbarian;
+        let major = side == PlayerKind::Major;
         let war = v.is_at_war(owner) && !barbarian;
-        let can_war = war || barbarian || v.denounced_either_way(owner);
-        let major = first.side == PlayerKind::Major;
+        if owner == v.actor()
+            || !(major || barbarian || war)
+            || v.relation(owner).is_some_and(|r| r.friendship)
+            || v.has_met(owner) && !v.iter_known_players().any(|(id, _, _)| id == owner)
+        {
+            continue;
+        }
         let mut close = 0;
-        let mut strength = 0;
+        let mut pressure = 0;
+        let mut total = 0;
         let mut nearest = None;
-        let mut sighting = Some(first);
-        while let Some(s) = sighting {
-            sighting = forces.next_if(|other| other.owner == owner);
+        for s in reports.iter().filter(|s| s.age <= 2) {
             let distance = v.distance(city.plot, s.plot);
             if distance > if major { 5 } else { 3 } {
                 continue;
             }
+            // GetArmyAt includes wounds and formation in its positive
+            // strength gate. The subsequent pressure uses type counts.
+            total += strength(v, s);
             let def = v.rules().unit(s.kind);
+            if !def.is_combat() {
+                continue;
+            }
             let combat = def.ranged.max(def.melee);
             if distance <= 2 && combat >= 5 {
                 close += 1;
             }
+            let (defense, _) =
+                *profile.get_or_insert_with(|| v.own_city_defense_profile(city.id).unwrap());
             let rating = i32::from(if def.bombard > 0 {
                 combat.max(def.bombard + 20)
             } else {
                 combat
             });
-            if def.promotion_class != UnitClass::Recon
-                && !(barbarian && def.promotion_class == UnitClass::AntiCavalry)
+            if !def.flags.explorer
+                && !(barbarian && def.recruit_tags.contains(RecruitTag::AntiCavalry))
                 && (def.bombard > 0
                     || def.ranged > 0 && rating > defense - 15
                     || rating > defense - 5)
             {
-                strength += rating;
+                pressure += rating;
             }
             nearest = Some(nearest.map_or((distance, s.plot), |best| {
                 std::cmp::min(best, (distance, s.plot))
             }));
         }
-        if (!major && !barbarian && !war) || v.relation(owner).is_some_and(|r| r.friendship) {
+        if total <= 0 || nearest.is_none() {
             continue;
         }
-        if war && close > 2 || strength >= defense + if can_war { 5 } else { 20.max(bonus) } {
-            let wonder = city
-                .territory
-                .iter()
-                .any(|&plot| v.remembered_plot(plot).is_some_and(|p| p.wonder.is_some()));
+        let (defense, bonus) = profile.unwrap();
+        let can_war = war || barbarian || v.denounced_either_way(owner);
+        // The attack flag persists across armies during this city review.
+        home.under_attack |= close > 2;
+        if war && home.under_attack || pressure >= defense + if can_war { 5 } else { 20.max(bonus) }
+        {
             home.priority = if can_war {
                 2 + i32::from(city.districts.len() > 2)
                     + 2 * i32::from(capital)
-                    + i32::from(wonder)
+                    + i32::from(v.owns_wonder_in(city.id))
                     + i32::from(city.population / 5)
             } else {
                 1
@@ -324,8 +353,12 @@ pub(super) fn plan(
         .owned_units()
         .filter_map(|(_, u)| {
             let d = v.rules().unit(u.kind);
-            (d.domain == Domain::Land && d.is_combat() && !u.embarked && activation.available(u.id))
-                .then_some(u)
+            (d.domain == Domain::Land
+                && d.is_combat()
+                && !u.embarked
+                && !u.movement.is_zero()
+                && activation.available(u.id))
+            .then_some(u)
         })
         .collect();
     if v.player().kind == PlayerKind::FreeCities {
@@ -402,7 +435,11 @@ pub(super) fn garrison_move(
         let Some(u) = v.own_unit(unit) else {
             continue;
         };
-        if u.movement.is_zero() || u.plot == home_plot {
+        if u.movement.is_zero()
+            || u.plot == home_plot
+            || !activation.available(unit)
+            || !v.owned_cities().any(|(_, c)| c.plot == home_plot)
+        {
             continue;
         }
         if let Some((second, guard)) = v.owned_units().find(|(_, other)| {
@@ -428,16 +465,28 @@ pub(super) fn garrison_move(
             }
             continue;
         }
+        // OperationGarrisonCity finishes a non-ranged unit's moves on
+        // arrival. An archer entering an empty city can still fire.
+        let finish = v.observed_weapon(unit, AttackMode::Ranged).unwrap_or(0) == 0;
         if v.can_step(unit, home_plot) {
+            if finish {
+                activation.done.push(unit);
+            }
             return Some(MovementOrder::MoveUnit {
                 unit,
                 to: home_plot,
             });
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let reachable = q.reach(unit, 1).iter().any(|a| a.plot == home_plot);
+        let reachable = q
+            .reach(unit, 1)
+            .iter()
+            .any(|a| a.can_stop && a.plot == home_plot);
         *scratch = q.into_scratch(None);
-        if reachable {
+        if reachable && v.can_queue_move_to(unit, home_plot) {
+            if finish {
+                activation.done.push(unit);
+            }
             return Some(MovementOrder::MoveTo {
                 unit,
                 destination: home_plot,

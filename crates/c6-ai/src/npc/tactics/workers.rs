@@ -178,6 +178,17 @@ impl Contract {
             since: v.turn(),
         }
     }
+    // BuildImprovementNode resolves repair versus construction from the
+    // live tile, including when it changed after the builder was sent.
+    fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
+        if self.finished.is_none()
+            && matches!(self.action, None | Some(BuilderAction::RepairImprovement))
+        {
+            self.action = (v.repairable_improvement(self.plot) == Some(self.kind))
+                .then_some(BuilderAction::RepairImprovement);
+        }
+        self.active(v)
+    }
     fn active(self, v: &PlayerView<'_>) -> bool {
         if let Some(turn) = self.finished {
             return turn == v.turn();
@@ -243,7 +254,7 @@ impl Contracts {
             if c.city != city {
                 return true;
             }
-            if !c.active(v) || Some(c.plot) == district {
+            if !c.refresh(v) || Some(c.plot) == district {
                 return false;
             }
             if c.finished.is_some() {
@@ -307,7 +318,7 @@ impl Contracts {
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        self.workers.retain(|contract| contract.active(v));
+        self.workers.retain_mut(|contract| contract.refresh(v));
         let builders: Vec<_> = v
             .owned_units()
             .filter_map(|(id, u)| {

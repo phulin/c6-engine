@@ -312,6 +312,9 @@ impl MinorSeat {
                     let reposition = *reposition;
                     targets.observe(v);
                     if kind == PlayerKind::CityState {
+                        if let Some(cmd) = self.recruit_homeland(v) {
+                            return cmd;
+                        }
                         if let Some(cmd) = self.activation.settle(v, rng, scratch) {
                             return cmd;
                         }

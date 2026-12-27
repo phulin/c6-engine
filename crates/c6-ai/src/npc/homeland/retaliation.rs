@@ -3,7 +3,7 @@
 //! forces, defenses and operation progress belong to this seat.
 use super::*;
 use c6_core::CityId;
-use c6_rules::{AttackMode, MilitaryFormation};
+use c6_rules::AttackMode;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct KnownCity {
@@ -41,16 +41,6 @@ fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
             known.districts.push((plot, defense));
         }
     }
-}
-
-fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
-    let d = v.rules().unit(s.kind);
-    let bonus = match s.formation {
-        MilitaryFormation::Single => 0,
-        MilitaryFormation::Corps => 10,
-        MilitaryFormation::Army => 17,
-    };
-    i32::from(d.melee.max(d.ranged)) + bonus - (f32::from(s.damage) * 10.0 * 0.01) as i32
 }
 
 fn resistance(

@@ -717,5 +717,7 @@ mod dispatch;
 #[path = "minors/research.rs"]
 mod research;
 
+#[path = "minors/homeland_recruitment.rs"]
+mod homeland_recruitment;
 #[path = "minors/promotions.rs"]
 mod promotions;

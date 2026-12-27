@@ -171,7 +171,12 @@ impl Activation {
                 && v.iter_legal_promotions(unit).any(|p| p == promotion))
             .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),
             SwapGarrison { home, guard, .. } => {
-                if v.own_unit(guard)?.plot != home || !v.can_swap_units(unit, guard) {
+                if !matches!(TacticalOrder::for_unit(v, operations, unit),
+                    Some(Garrison { home_plot }) if home_plot == home)
+                    || !v.owned_cities().any(|(_, c)| c.plot == home)
+                    || v.own_unit(guard)?.plot != home
+                    || !v.can_swap_units(unit, guard)
+                {
                     return None;
                 }
                 self.done.extend([unit, guard]);

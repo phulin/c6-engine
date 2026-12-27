@@ -95,7 +95,7 @@ impl Military {
     ) -> Self {
         let p = v.player();
         let r = v.rules();
-        let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
+        let (defense, _) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
         let reference = i32::from(
             p.highest_melee_strength
                 .max(p.highest_ranged_strength)
@@ -143,8 +143,8 @@ impl Military {
         let mut enemy = 0;
         let mut other = 0;
         let mut minimum = -128;
-        let mut threat = None;
-        let mut under_attack = false;
+        let home = crate::npc::homeland::assess(v, city, memory);
+        let threat = home.priority();
         let mut major_wars = 0;
         let mut outmatched = false;
         let foreign = memory
@@ -161,32 +161,11 @@ impl Military {
             let at_war = war && !barbarian;
             let hostile = barbarian || at_war || v.denounced_either_way(id);
             major_wars += i32::from(at_war && major);
-            let radius = if major { 5 } else { 3 };
-            let mut pressure = 0;
-            let mut close = 0;
             let mut army = 0;
             for u in foreign.clone().filter(|u| u.owner == id) {
                 let d = r.unit(u.kind);
                 army += regional(u.kind);
                 outmatched |= hostile && major && i32::from(d.melee) > defense;
-                let distance = v.distance(city.plot, u.plot);
-                if distance > radius || !d.is_combat() {
-                    continue;
-                }
-                if distance <= 2 && strength(d) >= 5 {
-                    close += 1;
-                }
-                if scout(d) || (barbarian && d.promotion_class == UnitClass::AntiCavalry) {
-                    continue;
-                }
-                let power = strength(d).max(if d.bombard > 0 {
-                    i32::from(d.bombard) + 20
-                } else {
-                    0
-                });
-                if d.bombard > 0 || power > defense - if d.ranged > 0 { 15 } else { 5 } {
-                    pressure += power;
-                }
             }
             if war {
                 enemy = enemy.max(army);
@@ -195,25 +174,6 @@ impl Military {
                 }
             } else {
                 other = other.max(army);
-            }
-            if threat.is_some()
-                || !(major || barbarian || at_war)
-                || v.relation(id).is_some_and(|rel| rel.friendship)
-            {
-                continue;
-            }
-            under_attack |= close > 2;
-            if (at_war && under_attack)
-                || pressure >= defense + if hostile { 5 } else { 20.max(bonus) }
-            {
-                threat = Some(if hostile {
-                    2 + i32::from(city.districts.len() > 2)
-                        + 2 * i32::from(p.capital == city.id)
-                        + i32::from(v.owns_wonder_in(city.id))
-                        + i32::from(city.population / 5)
-                } else {
-                    1
-                });
             }
         }
         // Military::Update and CalculateDefendersNeeded. War footing in
@@ -244,7 +204,7 @@ impl Military {
             threat,
             major_war: major_wars > 0,
             major_wars,
-            defensive: threat.is_some() && (city.hp < city.max_hp || under_attack),
+            defensive: home.defensive(),
             outmatched,
             preference: 256 + boost + 25 * (needed - defenders),
             opponents,
