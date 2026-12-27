@@ -2,7 +2,7 @@
 use crate::SimRuntime;
 use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, MilitaryFormation, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, Unit, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Merge {
@@ -53,13 +53,9 @@ pub fn prepare(
     if state.diplomacy().is_levied(primary) || state.diplomacy().is_levied(reinforcement) {
         return Err("levied troops cannot merge");
     }
-    if a.embarked
-        || b.embarked
-        || a.movement.is_zero()
-        || b.movement.is_zero()
-        || state.board().geometry().distance(a.plot, b.plot) != 1
-    {
-        return Err("formation requires adjacent, mobile, unembarked units");
+    // CanFormMilitaryFormation checks movement only for the issuer.
+    if a.movement.is_zero() || state.board().geometry().distance(a.plot, b.plot) != 1 {
+        return Err("formation requires a mobile issuer and an adjacent reinforcement");
     }
     let def = rules.unit(a.kind);
     if !def.can_form_military_formation() {
@@ -103,11 +99,9 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
         a.level = a.level.max(b.level);
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;
+        // FormCorps and FormArmy finish movement in place. The primary
+        // unit keeps its defenses, activity and recovery eligibility.
         a.movement = MovementPoints::ZERO;
-        a.attacks_remaining = 0;
-        a.acted_this_turn = true;
-        a.fortified_turns = 0;
-        a.standing_order = StandingOrder::None;
     });
 }
 

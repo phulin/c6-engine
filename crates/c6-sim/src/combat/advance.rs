@@ -80,7 +80,12 @@ impl Advance {
         }
         for id in group.members() {
             if id == attacker || !matches!(target, CombatTarget::Unit(_)) {
-                w.edit_unit(id, |u| u.movement = u.movement.spend(self.cost));
+                w.edit_unit(id, |u| {
+                    u.movement = u.movement.spend(self.cost);
+                    // HasMoved includes a melee approach that spent movement
+                    // without taking the destination.
+                    u.has_moved |= u.movement < u.movement_start;
+                });
             }
         }
         false

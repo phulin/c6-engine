@@ -281,3 +281,6 @@ fn merging_preserves_maximum_remaining_build_or_park_charges() {
         }
     }
 }
+
+#[path = "combat/field_recovery.rs"]
+mod field_recovery;

@@ -41,7 +41,7 @@ pub fn compute_damage(attacker_str: i32, defender_str: i32, roll: i32, max_hp: i
     (damage as i32).clamp(1, max_hp.max(1))
 }
 
-/// Air combat retains fractional strength through the Q8 exponent product.
+/// Retain fractional strength through the Q8 exponent product.
 /// The garrison's outer-defense mitigation is applied before the HP cap.
 pub(super) fn damage_q8(attack: i32, defense: i32, roll: i32, cap: i32, mitigation: i32) -> i32 {
     if defense == 0 {

@@ -2,7 +2,7 @@
 //! and resolution.
 //!
 //! Forecasts and execution share strength and damage calculations, retaining
-//! Q8 precision for air strikes.
+//! Q8 precision until the displayed strengths are rounded.
 
 mod advance;
 pub mod air;
@@ -348,7 +348,7 @@ fn simulate(
     state: &GameState,
     runtime: &SimRuntime,
     plan: AttackPlan,
-    mut roll: impl FnMut() -> i32,
+    roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
     if !plan.priority
         && rules
@@ -364,22 +364,13 @@ fn simulate(
     ) {
         return district::simulate(rules, state, runtime, plan, roll);
     }
-    // Against a zero-strength target the ranged branch returns a
-    // fixed percentage without consulting the combat random stream.
-    let atk_roll = if plan.priority { 0 } else { roll() };
-    let ret_roll = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
-        roll()
-    } else {
-        0
-    };
     (
         simulate_units(
             rules,
             state,
             runtime,
             plan,
-            atk_roll,
-            ret_roll,
+            roll,
             strength::StrengthRole::Primary,
         ),
         Default::default(),
@@ -400,8 +391,7 @@ pub fn forecast_counter(
         state,
         runtime,
         plan,
-        COMBAT_FORECAST_ROLL,
-        COMBAT_FORECAST_ROLL,
+        || COMBAT_FORECAST_ROLL,
         strength::StrengthRole::Projected(observer),
     )
 }
@@ -411,15 +401,14 @@ fn simulate_units(
     state: &GameState,
     runtime: &SimRuntime,
     plan: AttackPlan,
-    atk_roll: i32,
-    ret_roll: i32,
+    mut roll: impl FnMut() -> i32,
     role: strength::StrengthRole,
 ) -> CombatForecast {
     let CombatTarget::Unit(def_id) = plan.target else {
         unreachable!()
     };
     let attacker = state.units().get(plan.attacker).unwrap();
-    let atk_str = (strength::unit_strength_q8(
+    let attack = strength::unit_strength_q8(
         rules,
         state,
         runtime,
@@ -430,14 +419,18 @@ fn simulate_units(
         attacker.plot,
         plan.target_plot,
         role,
-    ) + 128)
-        / 256;
+    );
+    let atk_str = (attack + 128) >> 8;
 
     let defender = state.units().get(def_id).unwrap();
     let def_def = rules.unit(defender.kind);
-    if plan.priority
-        || !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological
-    {
+    // A civilian capture has no damage exchange. A support target has
+    // zero base strength, so only its retaliation draws a combat roll.
+    let retaliates = !defender.embarked || def_def.flags.fights_embarked;
+    if plan.priority || !def_def.is_combat() && plan.mode != AttackMode::Theological {
+        if !plan.priority && def_def.formation == c6_rules::FormationClass::Support && retaliates {
+            roll();
+        }
         return CombatForecast {
             capture: None,
             pillaged: false,
@@ -452,7 +445,7 @@ fn simulate_units(
             wall_damage: 0,
         };
     }
-    let def_str = (strength::unit_strength_q8(
+    let defense = strength::unit_strength_q8(
         rules,
         state,
         runtime,
@@ -463,12 +456,12 @@ fn simulate_units(
         attacker.plot,
         plan.target_plot,
         role,
-    ) + 128)
-        / 256;
-    let mut def_dmg = compute_damage(atk_str, def_str, atk_roll, Unit::MAX_HP as i32);
+    );
+    let def_str = (defense + 128) >> 8;
+    let mut def_dmg = damage::damage_q8(attack, defense, roll(), i32::from(Unit::MAX_HP), 0);
     let mut atk_dmg =
-        if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) && !defender.embarked {
-            compute_damage(def_str, atk_str, ret_roll, Unit::MAX_HP as i32)
+        if plan.mode == AttackMode::Theological || (plan.mode == AttackMode::Melee && retaliates) {
+            damage::damage_q8(defense, attack, roll(), i32::from(Unit::MAX_HP), 0)
         } else {
             0
         };
@@ -504,7 +497,6 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
     world.edit_unit(attacker, |u| {
         u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
         u.acted_this_turn = true;
-        u.fortified_turns = 0;
         u.standing_order = StandingOrder::None;
     });
     if !move_after
@@ -631,6 +623,9 @@ pub fn apply_unit_attack(
             let atk_remaining_hp = {
                 let mut rem = 0i16;
                 world.edit_unit(plan.attacker, |u| {
+                    // Clear the source defense before any winning advance
+                    // applies the destination improvement's fortification.
+                    u.fortified_turns = 0;
                     u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
 
                     rem = u.hp;
@@ -781,6 +776,7 @@ pub fn apply_unit_attack(
             }
             let mut atk_hp_after = 0i16;
             world.edit_unit(plan.attacker, |u| {
+                u.fortified_turns = 0;
                 u.hp = u.hp.saturating_sub(nums.attacker_damage as i16);
 
                 atk_hp_after = u.hp;

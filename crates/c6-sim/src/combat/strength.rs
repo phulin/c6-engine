@@ -117,7 +117,7 @@ pub fn evaluate_unit_strength(
         defender_plot,
         StrengthRole::Primary,
     ) + 128)
-        / 256
+        >> 8
 }
 
 /// CLASS_ALL_ERAS on a unit without a prerequisite uses its owner's era.
@@ -332,13 +332,9 @@ pub(super) fn unit_strength_q8(
     {
         total -= i32::from(unit.fuel_penalty);
     }
-    let mut fractional = 0;
-    if def.domain == Domain::Air || vs_air || role != StrengthRole::Primary || opp_is_site {
-        fractional -= wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
-    } else if unit.hp < Unit::MAX_HP {
-        let discount = modifiers::unit_bonus(rules, state, unit, Channel::WoundPenaltyDiscount);
-        total += health_penalty(unit.hp, Unit::MAX_HP) * (100 - discount) / 100;
-    }
+    // The displayed health penalty rounds independently. Damage uses
+    // the full fixed-point difference, including both units' wounds.
+    let mut fractional = -wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
 
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
     let opp_class = opp_def.map(|d| d.promotion_class);
@@ -520,7 +516,12 @@ pub(super) fn unit_strength_q8(
         total += allies * 2 * (100 + percent) / 100;
     }
 
-    (total * 256 + fractional).max(256)
+    let strength = total * 256 + fractional;
+    if role == StrengthRole::Primary && !opp_is_site && !vs_air && def.domain != Domain::Air {
+        strength
+    } else {
+        strength.max(256)
+    }
 }
 
 /// CityKnowledge prices a district without outer defenses ten points lower.

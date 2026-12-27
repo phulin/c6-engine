@@ -428,8 +428,9 @@ impl Simulator {
                     if self.rules.unit(u.kind).is_combat() {
                         u.hp = (u.hp + 50).min(Unit::MAX_HP);
                     }
+                    // FinishMoves preserves end-of-turn healing eligibility.
+                    // Moving or attacking earlier still prevents recovery.
                     u.movement = MovementPoints::ZERO;
-                    u.acted_this_turn = true;
                 });
                 if matches!(
                     self.rules.promotion(promotion).unit_class,
