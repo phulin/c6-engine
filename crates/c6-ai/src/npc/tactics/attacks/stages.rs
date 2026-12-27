@@ -106,7 +106,7 @@ impl MinorSeat {
                     self.activation
                         .volley
                         .siege
-                        .next(v, &self.operations, q, Some(tribe))
+                        .next(v, &self.operations, q, Some(tribe), &[])
                 })
                 .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
                 .or_else(|| self.operation_pillage(v, targets, q, true))
@@ -136,11 +136,13 @@ impl MinorSeat {
             let cmd = match stage {
                 Opening::Nearby => self.assault_units(v, targets, q),
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
-                Opening::Siege => self
-                    .activation
-                    .volley
-                    .siege
-                    .next(v, &self.operations, q, None),
+                Opening::Siege => self.activation.volley.siege.next(
+                    v,
+                    &self.operations,
+                    q,
+                    None,
+                    &self.activation.done,
+                ),
                 Opening::Support => self.support(v, q),
             };
             if cmd.is_some() {

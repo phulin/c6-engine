@@ -62,6 +62,7 @@ impl Deployment {
         ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
         tribe: Option<c6_core::TribeId>,
+        processed: &[UnitId],
     ) -> Option<Command> {
         if !self.initialized {
             self.initialized = true;
@@ -112,7 +113,8 @@ impl Deployment {
             // A reporting ship can remain on the raid roster while the
             // scout operation temporarily owns its commands.
             let assigned = |id: &UnitId| {
-                TacticalOrder::for_unit(v, ops, *id).and_then(|o| o.key()) == Some(idx)
+                (!matches!(idx, Mission::Assault(..)) || !processed.contains(id))
+                    && TacticalOrder::for_unit(v, ops, *id).and_then(|o| o.key()) == Some(idx)
             };
             let id = match task {
                 Task::Surround => {

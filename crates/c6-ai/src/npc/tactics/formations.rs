@@ -13,6 +13,7 @@ struct Pair {
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Assignments {
     orders: Option<Vec<Pair>>,
+    siege: Vec<(c6_core::CityId, Pair)>,
     // The partner is marked processed, but remains on the tactical list
     // for actions such as promotion that do not test that flag.
     processed: Vec<UnitId>,
@@ -77,7 +78,7 @@ impl MinorSeat {
                     || (d.build_charges && u.charges > 0 && !d.great_person)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, id),
-                        Some(Garrison { .. } | Relief { .. })
+                        Some(Garrison { .. } | Relief { .. } | CityAssault(_))
                     )
                 {
                     continue;
@@ -113,6 +114,10 @@ impl MinorSeat {
                     for (other_id, other) in v.units_in_slot_order() {
                         if v.rules().unit(other.kind).domain != d.domain
                             || self.defense_reserved(v, other_id)
+                            || matches!(
+                                TacticalOrder::for_unit(v, &self.operations, other_id),
+                                Some(CityAssault(_))
+                            )
                         {
                             continue;
                         }
@@ -175,6 +180,125 @@ impl MinorSeat {
                     unit: mover,
                     destination,
                 }));
+            }
+        }
+        None
+    }
+}
+
+// Siege City Assault node 13 runs only while assembling. Match each
+// support to a melee member of this team at the support's own location.
+// A match more than one turn away keeps the rally node running.
+impl Activation {
+    pub(in crate::npc) fn match_siege(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        f: &crate::npc::AssaultForce,
+    ) -> bool {
+        let mut ready = true;
+        let members = f
+            .units
+            .iter()
+            .filter_map(|&id| v.own_unit(id))
+            .filter(|u| u.escort.is_none());
+        for charge in members
+            .clone()
+            .filter(|u| v.rules().unit(u.kind).formation == FormationClass::Support)
+        {
+            let best = members
+                .clone()
+                .filter_map(|guard| {
+                    let d = v.rules().unit(guard.kind);
+                    if d.formation != FormationClass::LandCombat
+                        || d.ranged > 0
+                        || d.bombard > 0
+                        || d.promotion_class == c6_rules::UnitClass::Recon
+                    {
+                        return None;
+                    }
+                    if guard.plot == charge.plot {
+                        return Some((0, 0, guard.id));
+                    }
+                    let stop = q
+                        .reach(guard.id, 2)
+                        .iter()
+                        .find(|a| a.can_stop && a.plot == charge.plot)?;
+                    Some((stop.turn + 1, stop.remaining.q8(), guard.id))
+                })
+                .min_by_key(|&(turn, moves, _)| (turn, moves));
+            if let Some((turn, _, guard)) = best {
+                ready &= turn <= 1;
+                self.formations.siege.push((
+                    f.proposal.target,
+                    Pair {
+                        mover: guard,
+                        target: charge.id,
+                        destination: charge.plot,
+                    },
+                ));
+            }
+        }
+        ready
+    }
+}
+
+impl MinorSeat {
+    pub(super) fn siege_formations(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        while !self.activation.formations.siege.is_empty() {
+            let (
+                city,
+                Pair {
+                    mover,
+                    target,
+                    destination,
+                },
+            ) = self.activation.formations.siege.remove(0);
+            let Some(CityAssault(f)) = TacticalOrder::for_unit(v, &self.operations, mover) else {
+                continue;
+            };
+            if f.proposal.target != city
+                || !f.units.contains(&target)
+                || !self.activation.available(mover)
+                || !self.activation.available(target)
+                || v.own_unit(target)
+                    .is_none_or(|u| u.plot != destination || u.escort.is_some())
+            {
+                continue;
+            }
+            let Some(guard) = v.own_unit(mover).filter(|u| u.escort.is_none()) else {
+                continue;
+            };
+            if guard.plot == destination {
+                if let Some(cmd) = self.activation.formations.link(v, mover, target) {
+                    return Some(cmd);
+                }
+                continue;
+            }
+            if !q
+                .reach(mover, 2)
+                .iter()
+                .any(|a| a.can_stop && a.plot == destination)
+            {
+                continue;
+            }
+            if let Some(cmd) = q
+                .take_path_to(mover, destination)
+                .and_then(|path| movement(v, guard, path))
+            {
+                self.activation.done.push(mover);
+                if PendingStep::destination(&cmd) == Some(destination) {
+                    self.activation.queue(PendingStep::Escort {
+                        unit: PendingActor::for_unit(v, &self.operations, mover),
+                        to: destination,
+                        target,
+                    });
+                }
+                return Some(cmd);
             }
         }
         None

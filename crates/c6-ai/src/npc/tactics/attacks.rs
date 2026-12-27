@@ -572,6 +572,8 @@ impl MinorSeat {
                 self.find_battle_lines(v, targets, scratch);
             }
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            targets.observe(v);
+            self.prepare_assault_protection(v, targets, &mut q);
             self.muster(v, &mut q);
             *scratch = q.into_scratch(None);
         }
@@ -583,18 +585,25 @@ impl MinorSeat {
             return None;
         }
         targets.observe(v);
+        if let Some(cmd) = self.protect_assaults(v, targets, scratch) {
+            return Some(cmd);
+        }
         if self.activation.movement().orders.is_none() {
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
             let command = self
                 .fire(v, targets, &mut q)
                 .or_else(|| self.attack_districts(v, targets, &mut q, true))
                 .or_else(|| self.assault_units(v, targets, &mut q))
+                .or_else(|| self.siege_formations(v, &mut q))
                 .or_else(|| self.operation_pillage(v, targets, &mut q, false))
                 .or_else(|| {
-                    self.activation
-                        .volley
-                        .siege
-                        .next(v, &self.operations, &mut q, None)
+                    self.activation.volley.siege.next(
+                        v,
+                        &self.operations,
+                        &mut q,
+                        None,
+                        &self.activation.done,
+                    )
                 })
                 .or_else(|| self.attack_districts(v, targets, &mut q, false))
                 .or_else(|| self.operation_pillage(v, targets, &mut q, true))
@@ -648,56 +657,10 @@ impl MinorSeat {
             if f.stage != crate::npc::AssaultStage::Attack {
                 continue;
             }
-            let mut shots = Vec::new();
-            for &id in &f.units {
-                let Some(u) = v.own_unit(id) else { continue };
-                if !self.activation.available(id)
-                    || u.movement.is_zero()
-                    || u.attacks_remaining == 0
-                    || !v.rules().unit(u.kind).is_combat()
-                {
-                    continue;
-                }
-                let mut tier = Priority::Low;
-                volley::collect(
-                    v,
-                    &self.activation.battle,
-                    targets,
-                    q,
-                    u,
-                    &self.operations,
-                    &mut shots,
-                    &mut tier,
-                    volley::Scope::Districts,
-                );
+            if alpha && !self.alpha_ready(v, q, f) {
+                continue;
             }
-            // CanAlphaStrikeCity sums one maximum per attacker. Only a
-            // center facing at least half its remaining garrison damage
-            // may interrupt Operation Attack Units.
-            if alpha {
-                let Some(city) = v
-                    .iter_visible_foreign_cities()
-                    .find(|c| c.id == f.proposal.target)
-                else {
-                    continue;
-                };
-                let total = f
-                    .units
-                    .iter()
-                    .map(|&id| {
-                        shots
-                            .iter()
-                            .filter(|s| s.unit == id && s.target_plot == city.plot)
-                            .filter_map(|s| v.projected_attack(id, s.mode, city.plot))
-                            .map(|a| a.forecast.defender_damage)
-                            .max()
-                            .unwrap_or(0)
-                    })
-                    .sum::<i32>();
-                if total * 2 < i32::from(city.hp) {
-                    continue;
-                }
-            }
+            let shots = self.district_shots(v, targets, q, f);
             if !shots.is_empty() {
                 self.activation.volley.plan_raid(v, shots);
                 return self.activation.volley.next(
@@ -711,5 +674,75 @@ impl MinorSeat {
             }
         }
         None
+    }
+
+    fn district_shots(
+        &self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        f: &crate::npc::AssaultForce,
+    ) -> Vec<Shot> {
+        let mut shots = Vec::new();
+        for &id in &f.units {
+            let Some(u) = v.own_unit(id) else { continue };
+            if !self.activation.available(id)
+                || u.movement.is_zero()
+                || u.attacks_remaining == 0
+                || !v.rules().unit(u.kind).is_combat()
+            {
+                continue;
+            }
+            let mut tier = Priority::Low;
+            volley::collect(
+                v,
+                &self.activation.battle,
+                targets,
+                q,
+                u,
+                &self.operations,
+                &mut shots,
+                &mut tier,
+                volley::Scope::Districts,
+            );
+        }
+
+        shots
+    }
+
+    // CanAlphaStrikeCity considers planner positions before the attack
+    // node filters unfavorable exchanges. Each member contributes once.
+    pub(super) fn alpha_ready(
+        &self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        f: &crate::npc::AssaultForce,
+    ) -> bool {
+        let Some(city) = v
+            .iter_visible_foreign_cities()
+            .find(|c| c.id == f.proposal.target && c.owner == f.proposal.enemy)
+        else {
+            return false;
+        };
+        let mut total = 0;
+        for &id in &f.units {
+            let Some(u) = v.own_unit(id) else { continue };
+            if !self.activation.available(id) || u.movement.is_zero() || u.attacks_remaining == 0 {
+                continue;
+            }
+            let def = v.rules().unit(u.kind);
+            let best = [AttackMode::Bombard, AttackMode::Ranged, AttackMode::Melee]
+                .into_iter()
+                .filter(|&mode| {
+                    def.supports_attack_mode(mode)
+                        && !q.attack_positions(id, mode, city.plot).is_empty()
+                })
+                .filter_map(|mode| v.projected_attack(id, mode, city.plot))
+                .map(|a| a.forecast.defender_damage.max(a.forecast.wall_damage))
+                .max()
+                .unwrap_or(0);
+            total += best;
+        }
+        total * 2 >= i32::from(city.hp)
     }
 }

@@ -171,7 +171,14 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
-            Escort { target, .. } => self.formations.link(v, unit, target),
+            Escort { target, .. } => {
+                if matches!(actor.mission, Some(Mission::Assault(..)))
+                    && PendingActor::for_unit(v, operations, target).mission != actor.mission
+                {
+                    return None;
+                }
+                self.formations.link(v, unit, target)
+            }
             Promote { promotion, .. } => (u.standing_order == StandingOrder::None
                 && v.iter_legal_promotions(unit).any(|p| p == promotion))
             .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),

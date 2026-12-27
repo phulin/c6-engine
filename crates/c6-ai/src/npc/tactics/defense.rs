@@ -25,6 +25,7 @@ struct Task {
     home: PlotId,
     unit: UnitId,
     action: Action,
+    assault: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,8 +62,8 @@ fn on_team(ops: &[NpcOperation], home: PlotId, id: UnitId) -> bool {
     })
 }
 
-fn wounded(u: &Unit) -> bool {
-    (Unit::MAX_HP - u.hp) * 100 >= Unit::MAX_HP * 33
+fn wounded(u: &Unit, assault: bool) -> bool {
+    (Unit::MAX_HP - u.hp) * 100 >= Unit::MAX_HP * if assault { 66 } else { 33 }
 }
 
 fn unescorted_land(v: &PlayerView<'_>, u: &Unit) -> bool {
@@ -132,7 +133,7 @@ impl MinorSeat {
                 }
                 if on_team(previous, home, id)
                     && (threatened
-                        || wounded(u)
+                        || wounded(u, false)
                         || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0)
                 {
                     active = true;
@@ -147,10 +148,12 @@ impl MinorSeat {
                         if v.rules().unit(u.kind).domain == domain
                             && (action == Action::Recover || lethal.contains(&unit))
                         {
-                            self.activation
-                                .defense
-                                .work
-                                .push(Task { home, unit, action });
+                            self.activation.defense.work.push(Task {
+                                home,
+                                unit,
+                                action,
+                                assault: false,
+                            });
                         }
                     }
                 }
@@ -292,6 +295,66 @@ impl MinorSeat {
         None
     }
 
+    // Both city assault trees place Can Alpha before protection. Unlike
+    // relief they use 66 percent damage and no minimum distance.
+    pub(super) fn prepare_assault_protection(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+    ) {
+        for op in &self.operations {
+            let NpcOperation::Assault(f) = op else {
+                continue;
+            };
+            if self.alpha_ready(v, q, f) {
+                continue;
+            }
+            let home = f.proposal.plot;
+            for domain in [Domain::Land, Domain::Sea] {
+                let mut recovery = Vec::new();
+                for &unit in &f.units {
+                    let Some(u) = v.own_unit(unit) else { continue };
+                    if v.rules().unit(u.kind).domain != domain || !self.activation.available(unit) {
+                        continue;
+                    }
+                    if team::in_area(v, targets, u) && protection::endangered(v, targets, u, q) {
+                        self.activation.defense.work.push(Task {
+                            home,
+                            unit,
+                            action: Action::Retreat,
+                            assault: true,
+                        });
+                    }
+                    recovery.push(Task {
+                        home,
+                        unit,
+                        action: Action::Recover,
+                        assault: true,
+                    });
+                }
+                self.activation.defense.work.extend(recovery);
+            }
+        }
+        self.activation.defense.work.reverse();
+    }
+
+    pub(super) fn protect_assaults(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
+        while let Some(task) = self.activation.defense.work.pop() {
+            if task.assault
+                && let Some(cmd) = self.protect_member(v, targets, scratch, task)
+            {
+                return Some(cmd);
+            }
+        }
+        None
+    }
+
     fn protect_member(
         &mut self,
         v: &PlayerView<'_>,
@@ -299,18 +362,28 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
         task: Task,
     ) -> Option<Command> {
-        let Task { home, unit, action } = task;
+        let Task {
+            home,
+            unit,
+            action,
+            assault,
+        } = task;
         let u = v.own_unit(unit)?;
-        if u.movement.is_zero()
-            || !v.owned_cities().any(|(_, c)| c.plot == home)
-            || !on_team(&self.operations, home, unit)
-        {
+        let assigned = if assault {
+            matches!(TacticalOrder::for_unit(v,&self.operations,unit), Some(CityAssault(f)) if f.proposal.plot==home)
+        } else {
+            v.owned_cities().any(|(_, c)| c.plot == home) && on_team(&self.operations, home, unit)
+        };
+        if u.movement.is_zero() || !assigned {
             return None;
         }
         let d = v.rules().unit(u.kind);
         // Protect Outside Range applies independently at the start of
         // each pass. A retreat can put the unit inside the protected ring.
-        if matches!(action, Action::Retreat | Action::Recover) && v.distance(home, u.plot) < 5 {
+        if !assault
+            && matches!(action, Action::Retreat | Action::Recover)
+            && v.distance(home, u.plot) < 5
+        {
             return None;
         }
         let follow = |action| Task { action, ..task };
@@ -327,7 +400,7 @@ impl MinorSeat {
                 && !v.iter_visible_foreign_cities().any(|c| c.plot == u.plot)
             {
                 self.activation.done.push(unit);
-                cmd = step(Some(home), wounded(u) && u.can_promote());
+                cmd = step(Some(home), wounded(u, assault) && u.can_promote());
             }
         } else {
             let owner = v.remembered_plot(u.plot).and_then(|p| p.owner());
@@ -336,7 +409,9 @@ impl MinorSeat {
                     .is_some_and(|p| p.terrain.is_water());
             let danger = targets.influence.get(&mut q)[u.plot.index()] > 0;
             match action {
-                Action::Recover if wounded(u) || water && unescorted_land(v, u) && danger => {
+                Action::Recover
+                    if wounded(u, assault) || water && unescorted_land(v, u) && danger =>
+                {
                     if let Some(promotion) = self.promotion(v, u) {
                         if self.activation.available(unit) {
                             self.activation.done.push(unit);
@@ -357,8 +432,14 @@ impl MinorSeat {
                             && !owner.is_some_and(|p| v.relation(p).is_some_and(|r| r.alliance))
                         {
                             for op in &mut self.operations {
-                                if let NpcOperation::Relief { units, .. } = op {
-                                    units.retain(|&id| id != unit);
+                                match op {
+                                    NpcOperation::Relief { units, .. } if !assault => {
+                                        units.retain(|&id| id != unit)
+                                    }
+                                    NpcOperation::Assault(f) if assault => {
+                                        f.units.retain(|&id| id != unit)
+                                    }
+                                    _ => {}
                                 }
                             }
                         } else {

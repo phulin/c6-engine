@@ -22,6 +22,9 @@ pub struct AssaultForce {
     pub stage: AssaultStage,
     request: Option<UnitKind>,
     waiting: u8,
+    pub(super) backup: Option<AssaultProposal>,
+    pub(super) last_power: i32,
+    breach_checked: Option<u32>,
 }
 
 impl AssaultType {
@@ -118,7 +121,7 @@ impl AssaultForce {
     pub(in crate::npc) fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
         let p = self.proposal;
         if !v.is_at_war(p.enemy)
-            || v.own_city(self.home).is_none_or(|c| c.plot != p.rally)
+            || v.own_city(self.home).is_none()
             || v.own_city(p.target).is_some()
             || v.is_visible(p.plot)
                 && !v
@@ -129,6 +132,57 @@ impl AssaultForce {
         }
         self.units.retain(|&id| v.own_unit(id).is_some());
         !self.locked() || !self.units.is_empty()
+    }
+
+    fn change_target(&mut self, v: &PlayerView<'_>, reports: &CityTargets) -> bool {
+        let Some(next) = self.backup.take() else {
+            return false;
+        };
+        if reports.report(next).is_none() || next.enemy != self.proposal.enemy {
+            return false;
+        }
+        // SwitchToBackupTarget changes both team points. The trigger value,
+        // recruiting city, locked roster and march clock belong to the tree.
+        let trigger = self.proposal.value_q8;
+        self.proposal = next;
+        self.proposal.value_q8 = trigger;
+        self.breach_checked = None;
+        self.refresh(v)
+    }
+
+    fn valid(&mut self, v: &PlayerView<'_>, reports: &CityTargets) -> bool {
+        if !self.refresh(v) || reports.report(self.proposal).is_none() {
+            return self.change_target(v, reports);
+        }
+        // The off-turn district rating can predate a sighting. Forecast
+        // only at first actual contact and never through the fog.
+        if !self.proposal.operation.siege()
+            && self.breach_checked != Some(v.turn())
+            && v.is_visible(self.proposal.plot)
+            && (reports.report(self.proposal).unwrap().walled()
+                || v.iter_visible_foreign_cities()
+                    .any(|c| c.id == self.proposal.target && c.outer_hp > 0))
+        {
+            self.breach_checked = Some(v.turn());
+            if !self.can_breach(v) {
+                return self.change_target(v, reports);
+            }
+        }
+        true
+    }
+
+    // Operation Change Target nodes 35 and 42/43. Failure modifiers
+    // below -5 cancel the whole resistance, not five melee units.
+    fn outmatched(&self, opposition: i32, base: i32) -> bool {
+        if self.backup.is_none() || opposition <= 0 {
+            return false;
+        }
+        let adjustment = match self.stage {
+            AssaultStage::Assemble => return false,
+            AssaultStage::March(_) => -base >> 1,
+            AssaultStage::Attack => -2 * base,
+        };
+        self.last_power < opposition + adjustment
     }
 
     // IsTargetValid retains a simple assault against newly completed
@@ -381,11 +435,16 @@ impl CityTargets {
 
 impl MinorSeat {
     pub(in crate::npc) fn check_assaults(&mut self, v: &PlayerView<'_>) {
-        self.operations.retain_mut(|op| match op {
-            NpcOperation::Assault(f) => {
-                f.refresh(v) && self.city_targets.report(f.proposal).is_some()
+        let mut selected = Vec::new();
+        self.operations.retain_mut(|op| {
+            let NpcOperation::Assault(f) = op else {
+                return true;
+            };
+            if !f.valid(v, &self.city_targets) || selected.contains(&f.proposal.plot) {
+                return false;
             }
-            _ => true,
+            selected.push(f.proposal.plot);
+            true
         });
         self.development.assaults.retain(|&(home, k, _)| {
             self.operations
@@ -396,21 +455,37 @@ impl MinorSeat {
 
     pub(in crate::npc) fn muster(&mut self, v: &PlayerView<'_>, q: &mut SpatialQueries<'_>) {
         use NpcOperation::*;
+        self.check_assaults(v);
         self.development.assaults.clear();
+        // Check surviving teams after higher-priority relief has borrowed
+        // its units. A backup search used the previous recorded strength.
+        let mut reserved = Vec::new();
+        self.operations.retain_mut(|op| {
+            let Assault(f) = op else { return true };
+            let p = f.proposal;
+            f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);
+            if let Some(b) = f.backup {
+                let peak = self.city_targets.report(p).unwrap().peak;
+                let base = i32::from(v.player().highest_melee_strength).min(peak);
+                let opposition = self.city_targets.resistance(v, p, &self.observations, peak);
+                if reserved.contains(&b.plot) {
+                    f.backup = None;
+                } else if f.outmatched(opposition, base) && !f.change_target(v, &self.city_targets)
+                {
+                    return false;
+                }
+            }
+            reserved.push(f.proposal.plot);
+            true
+        });
         let limit = 1 + v
             .iter_known_players()
             .filter(|(_, k, war)| *k == PlayerKind::Major && *war)
             .count();
-        let active = self.operations.iter().filter_map(|op| match op {
-            Assault(f) => Some(f.proposal),
-            _ => None,
-        });
         if self.city_targets.turn == Some(v.turn())
             && let Some(p) = self.city_targets.proposal()
-            && active.clone().count() < limit
-            && !active.clone().any(|old| {
-                old.plot == p.plot || old.enemy == p.enemy && old.operation == p.operation
-            })
+            && reserved.len() < limit
+            && !reserved.contains(&p.plot)
             && let Some((home, _)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
         {
             let mut force = AssaultForce {
@@ -420,8 +495,12 @@ impl MinorSeat {
                 stage: AssaultStage::Assemble,
                 request: None,
                 waiting: 0,
+                backup: None,
+                last_power: 0,
+                breach_checked: None,
             };
-            if force.refresh(v) {
+            if force.valid(v, &self.city_targets) {
+                reserved.push(p.plot);
                 self.operations.push(Assault(force))
             }
         }
@@ -443,12 +522,12 @@ impl MinorSeat {
         self.operations.retain_mut(|op| {
             let Assault(f) = op else { return true };
             let p = f.proposal;
+            if f.backup.is_some_and(|b| reserved.contains(&b.plot)) {
+                f.backup = None;
+            }
             let Some(report) = self.city_targets.report(p) else {
                 return false;
             };
-            if !p.operation.siege() && report.walled() && !f.can_breach(v) {
-                return false;
-            }
             let enemy = self
                 .city_targets
                 .resistance(v, p, &self.observations, report.peak);
@@ -460,6 +539,7 @@ impl MinorSeat {
                     .filter(|u| v.rules().unit(u.kind).domain == Domain::Land)
             };
             if !f.locked() {
+                let paired = !p.operation.siege() || self.activation.match_siege(v, q, f);
                 if !ready {
                     let military = Military::assess(
                         v,
@@ -474,11 +554,11 @@ impl MinorSeat {
                     let bid =
                         (p.value_q8 >> 8) * 256 * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
                     self.development.assaults.push((f.home, k, bid));
-                } else if f
-                    .units
-                    .iter()
-                    .filter_map(land)
-                    .any(|u| v.distance(u.plot, p.rally) <= 2)
+                } else if paired
+                    && f.units
+                        .iter()
+                        .filter_map(land)
+                        .any(|u| v.distance(u.plot, p.rally) <= 2)
                 {
                     f.stage = AssaultStage::March(v.turn());
                     f.request = None;
@@ -502,6 +582,7 @@ impl MinorSeat {
                     return false;
                 }
             }
+            f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);
             assigned.extend_from_slice(&f.units);
             true
         });

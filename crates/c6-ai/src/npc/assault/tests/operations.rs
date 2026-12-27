@@ -327,3 +327,5 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
         assert_eq!(force(&delayed, actor).is_some(), elapsed < 15);
     }
 }
+
+mod continuation;

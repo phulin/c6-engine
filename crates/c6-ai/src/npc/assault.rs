@@ -105,6 +105,12 @@ impl NpcDriver {
         targets.survey(sim, v);
         targets.connect(sim, v);
         targets.proposal = None;
+        // EvaluateNewOps clears backups even if there are no valid bids.
+        for op in &mut seat.operations {
+            if let super::NpcOperation::Assault(f) = op {
+                f.backup = None;
+            }
+        }
         if v.player().units.len() >= 3
             && targets
                 .reports
@@ -115,8 +121,23 @@ impl NpcDriver {
             // it activates. Evaluate the same tick without advancing it twice.
             let mut army = seat.observations.clone();
             homeland::observe(v, &mut army, true);
-            targets.proposal =
-                targets.evaluate(&targets.candidates(s, v, &seat.operations), v, &army);
+            let candidates = targets.candidates(s, v, &seat.operations);
+            let proposal = targets.evaluate(&candidates, v, &army, None);
+            for op in &mut seat.operations {
+                if let super::NpcOperation::Assault(f) = op
+                    && candidates
+                        .iter()
+                        .any(|c| c.target.key.owner == f.proposal.enemy)
+                {
+                    let search = BackupSearch {
+                        force: f,
+                        area: land_area(s, f.proposal.plot),
+                        regions: s.board().camp_regions(),
+                    };
+                    f.backup = targets.evaluate(&candidates, v, &army, Some(search));
+                }
+            }
+            targets.proposal = proposal;
         }
     }
 }
@@ -304,6 +325,12 @@ impl CityTargets {
             }
         }
     }
+}
+
+struct BackupSearch<'a> {
+    force: &'a AssaultForce,
+    area: c6_core::BitSet,
+    regions: &'a [u16],
 }
 
 struct Rally {

@@ -259,15 +259,23 @@ impl CityTargets {
         targets: &[Candidate],
         v: &PlayerView<'_>,
         memory: &[Sighting],
+        search: Option<BackupSearch<'_>>,
     ) -> Option<AssaultProposal> {
         use AssaultType::*;
         let mut winner: Option<AssaultProposal> = None;
         let own = i32::from(v.player().highest_melee_strength);
+        // A running operation searches outwards from the old objective
+        // with its last recorded combat strength. City capture valuation
+        // still measures support and pressure from the owner's cities.
+        let backup = search.as_ref().map(|origin| origin.force);
         for group in targets.chunk_by(|a, b| a.target.key.owner == b.target.key.owner) {
             let mut best: [Option<AssaultProposal>; 4] = [None; 4];
             for info in group {
                 let target = info.target;
                 let id = target.key.owner;
+                if backup.is_some_and(|f| f.proposal.enemy != id) {
+                    continue;
+                }
                 let value_q8 = self.capture(v, memory, info);
                 if value_q8 <= 0 {
                     continue;
@@ -277,17 +285,31 @@ impl CityTargets {
                 } else {
                     0
                 };
+                let replacement = search.as_ref().map(|origin| {
+                    let plot = origin.force.proposal.plot;
+                    Rally {
+                        plot,
+                        same_area: origin.area.contains(target.plot.index()),
+                        same_region: origin.regions.get(plot.index())
+                            == origin.regions.get(target.plot.index()),
+                    }
+                });
                 for &Rally {
                     plot: rally,
                     same_area,
                     same_region,
-                } in &info.rallies
+                } in replacement
+                    .as_ref()
+                    .map_or(info.rallies.as_slice(), std::slice::from_ref)
                 {
                     let dist = v.distance(rally, target.plot);
                     if dist == 0 {
                         continue;
                     }
-                    let combat = army(v, memory, v.actor(), rally, 10, 0);
+                    let combat = backup
+                        .map(|f| f.last_power)
+                        .filter(|&n| n >= 0)
+                        .unwrap_or_else(|| army(v, memory, v.actor(), rally, 10, 0));
                     let chance = odds(own, info.peak, combat, opposition, dist);
                     // Default_List order. Siege permits unwalled targets too.
                     for (slot, (operation, minimum, threshold, wartime, siege)) in
@@ -298,7 +320,8 @@ impl CityTargets {
                             (WartimeSiege, 6, 0.4, true, true),
                         ])
                     {
-                        if v.player().units.len() < minimum
+                        if backup.is_some_and(|f| f.proposal.operation != operation)
+                            || v.player().units.len() < minimum
                             || chance <= threshold
                             || (!siege && target.walled())
                             || (!same_area && !wartime)
