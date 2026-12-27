@@ -5,7 +5,7 @@ mod commands;
 mod dispatch;
 mod domains;
 pub use domains::*;
-mod healing;
+pub(crate) mod healing;
 mod orders;
 #[cfg(test)]
 mod tests;

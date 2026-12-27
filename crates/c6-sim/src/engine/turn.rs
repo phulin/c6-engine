@@ -445,14 +445,7 @@ impl Simulator {
             {
                 continue;
             }
-            let def = self.rules.unit(u.kind);
-            // Strategic healing needs one unreserved copy even when the
-            // unit has no ongoing maintenance cost.
-            if let Some(resource) = def.prereq_resource
-                && let Some(player) = self.state.players().get(actor)
-                && matches!(player.kind, PlayerKind::Major | PlayerKind::FreeCities)
-                && economy::stockpile::available(player, resource) < 1
-            {
+            if !super::healing::resource_available(&self.rules, &self.state, u) {
                 continue;
             }
             let heal = super::healing::rate(&self.rules, &self.state, &self.runtime, u);
@@ -872,7 +865,10 @@ impl Simulator {
             let stop_healing = self.state.units().get(*uid).is_some_and(|u| {
                 matches!(
                     u.standing_order,
-                    StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed
+                    StandingOrder::HeldHeal
+                        | StandingOrder::FortifyUntilHealed
+                        | StandingOrder::HeldRestRepair
+                        | StandingOrder::RestRepair
                 ) && (u.hp >= Unit::MAX_HP
                     || movement::orders::healing_blocked(&self.rules, &self.state, u))
             });
@@ -918,6 +914,15 @@ impl Simulator {
                     }
                     StandingOrder::Skip if human || u.fortified_turns == 0 => {
                         u.standing_order = StandingOrder::None
+                    }
+                    StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
+                        // Unlike Heal, RestRepair is still queued after damage
+                        // reaches zero. Only the next TurnStartCheck wakes it.
+                        if stop_healing {
+                            u.standing_order = StandingOrder::None;
+                        } else {
+                            movement::orders::rest_repair(u);
+                        }
                     }
                     StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
                         if stop_healing {

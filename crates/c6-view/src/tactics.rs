@@ -211,6 +211,10 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_wake(self.state, self.actor, unit)
     }
 
+    pub fn can_rest_repair(&self, unit: UnitId) -> bool {
+        movement::orders::can_rest_repair(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
     pub fn can_heal(&self, unit: UnitId) -> bool {
         movement::orders::can_heal(self.rules, self.state, self.runtime, self.actor, unit)
     }

@@ -285,3 +285,6 @@ mod alert;
 
 #[path = "orders/explore.rs"]
 mod explore;
+
+#[path = "orders/repair.rs"]
+mod repair;

@@ -486,3 +486,23 @@ fn idle_garrison_keeps_alert_without_fortify_or_skip_reissue() {
         .unwrap();
     assert_eq!(tactical(&mut sim, &mut NpcDriver::new()), Command::EndTurn);
 }
+
+#[test]
+fn queued_repair_finishes_the_worker_activation_without_a_skip_order() {
+    let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        let id = spawn(w, C, stock_rules().1.builder, 10);
+        w.edit_unit(id, |u| u.hp = 50);
+        id
+    });
+    sim.execute(C, Command::Movement(MovementOrder::RestRepair { unit }))
+        .unwrap();
+    let cmd = tactical(&mut sim, &mut NpcDriver::new());
+    assert_eq!(cmd, Command::EndTurn);
+    sim.execute(C, cmd).unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!((u.hp, u.standing_order), (70, StandingOrder::RestRepair));
+}

@@ -66,7 +66,20 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
     best.max(improvement).saturating_add(aura as i16)
 }
 
-pub(super) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
+/// Strategic healing needs an unreserved copy even if upkeep is zero.
+pub(crate) fn resource_available(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    let Some(resource) = r.unit(u.kind).prereq_resource else {
+        return true;
+    };
+    s.players().get(u.owner).is_some_and(|player| {
+        !matches!(
+            player.kind,
+            c6_state::PlayerKind::Major | c6_state::PlayerKind::FreeCities
+        ) || economy::stockpile::available(player, resource) >= 1
+    })
+}
+
+pub(crate) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
     let ground = territory(s, u.owner, u.plot);
     if crate::movement::orders::healing_blocked(r, s, u) {
         return 0;

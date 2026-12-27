@@ -28,6 +28,8 @@ pub enum StandingOrder {
     /// updates for Alert. Both still leave the operation on the queue.
     AlertSentry,
     HeldExplore,
+    RestRepair,
+    HeldRestRepair,
 }
 
 impl Unit {
@@ -49,6 +51,8 @@ impl Unit {
             | HeldHeal
             | AutomateExploration
             | HeldExplore
+            | RestRepair
+            | HeldRestRepair
             | FortifyUntilHealed
             | Alert
             | HeldAlert
@@ -64,6 +68,7 @@ impl Unit {
             Skip
             | Sleep
             | HeldExplore
+            | HeldRestRepair
             | HeldMoveTo { .. }
             | HeldFortify
             | HeldHeal

@@ -145,6 +145,38 @@ pub fn can_heal(
             .is_some_and(|u| u.hp < Unit::MAX_HP && !healing_blocked(r, s, u))
 }
 
+/// RestRepair excludes unembarked land units with positive melee
+/// strength. Its access and rate checks apply when starting the operation.
+pub fn can_rest_repair(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+) -> bool {
+    use crate::engine::healing;
+    interruptible(s, actor, id).is_some_and(|u| {
+        let d = r.unit(u.kind);
+        !d.great_person
+            && u.hp < Unit::MAX_HP
+            && !u.is_waiting()
+            && !(d.domain == Domain::Land && !u.embarked && d.melee > 0)
+            && healing::resource_available(r, s, u)
+            && healing::rate(r, s, rt, u) > 0
+    })
+}
+
+/// FinishMoves spends the issuer's movement without marking it as having
+/// acted or spent the other members' movement.
+pub(crate) fn rest_repair(u: &mut Unit) {
+    u.standing_order = if u.movement.is_zero() {
+        StandingOrder::HeldRestRepair
+    } else {
+        u.movement = c6_core::MovementPoints::ZERO;
+        StandingOrder::RestRepair
+    }
+}
+
 /// IsReadyToMove uses every formation member, unlike the individual
 /// CanMove test for commands such as promotion.
 pub fn ready_to_move(s: &GameState, actor: PlayerId, id: UnitId) -> bool {

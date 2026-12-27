@@ -69,6 +69,9 @@ pub enum MovementOrder {
     AutomateExplore {
         unit: UnitId,
     },
+    RestRepair {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -88,6 +91,7 @@ pub(in crate::engine) enum Plan {
     Wake(UnitId),
     Sleep(UnitId),
     Heal(UnitId),
+    RestRepair(UnitId),
     Alert(UnitId),
     AutomateExplore(UnitId),
 }
@@ -102,6 +106,7 @@ impl Plan {
                 | Self::MoveTo { .. }
                 | Self::Sleep(_)
                 | Self::Heal(_)
+                | Self::RestRepair(_)
                 | Self::AutomateExplore(_)
                 | Self::Alert(_)
                 | Self::Cancel(_)
@@ -256,6 +261,11 @@ impl Simulator {
             MovementOrder::Sleep { unit } => {
                 rest(*unit, movement::orders::can_sleep, Plan::Sleep(*unit))
             }
+            MovementOrder::RestRepair { unit } => rest(
+                *unit,
+                movement::orders::can_rest_repair,
+                Plan::RestRepair(*unit),
+            ),
             MovementOrder::FortifyUntilHealed { unit } => {
                 rest(*unit, movement::orders::can_heal, Plan::Heal(*unit))
             }
@@ -382,6 +392,11 @@ impl Simulator {
                 self.state
                     .world_mut(&mut self.deltas)
                     .edit_unit(unit, |u| u.standing_order = StandingOrder::Sleep);
+            }
+            Plan::RestRepair(unit) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, movement::orders::rest_repair);
             }
             Plan::Heal(unit) => {
                 self.state
