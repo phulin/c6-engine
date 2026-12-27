@@ -252,7 +252,9 @@ fn spawn_plot(
     class: Class,
 ) -> Option<PlotId> {
     let player = s.players().get(actor)?;
-    let cities = player.cities.iter().filter_map(|&id| s.cities().get(id));
+    let cities = player
+        .cities_in_slot_order()
+        .filter_map(|id| s.cities().get(id));
     if class != Class::Admiral {
         return cities
             .filter(|city| {
@@ -270,35 +272,31 @@ fn spawn_plot(
             .or(player.start_plot);
     }
 
-    // XP2 visits the player's districts in creation order. The first
-    // Harbor at the highest population wins, otherwise use the last
-    // sea-valid district. A Harbor need not be finished or repaired.
+    // A Harbor need not be finished or repaired. Keep the first at the
+    // highest population, or the last other sea-valid district in local order.
     let mut harbor = None;
     let mut fallback = None;
-    for city in cities {
-        for d in city
-            .districts
-            .iter()
-            .filter_map(|&id| s.districts().get(id))
+    for d in player
+        .districts_in_slot_order()
+        .filter_map(|id| s.districts().get(id))
+    {
+        if !s.board().terrain(d.plot).is_water()
+            && !crate::movement::infrastructure::dual_domain(rules, s, d.plot)
         {
-            if !s.board().terrain(d.plot).is_water()
-                && !crate::movement::infrastructure::dual_domain(rules, s, d.plot)
-            {
-                continue;
+            continue;
+        }
+        let Some(city) = s.cities().get(d.city) else {
+            continue;
+        };
+        if rules.district(d.kind).role == class.district_role() {
+            if harbor.is_none_or(|(best, _)| city.population > best) {
+                harbor = Some((city.population, d.plot));
             }
-            if rules.district(d.kind).role == class.district_role() {
-                let key = (city.population, std::cmp::Reverse(d.id.index()));
-                if harbor.is_none_or(|(best, _)| key > best) {
-                    harbor = Some((key, d.plot));
-                }
-            } else if fallback.is_none_or(|(last, _)| d.id.index() > last) {
-                fallback = Some((d.id.index(), d.plot));
-            }
+        } else {
+            fallback = Some(d.plot);
         }
     }
-    harbor
-        .map(|(_, plot)| plot)
-        .or_else(|| fallback.map(|(_, plot)| plot))
+    harbor.map(|(_, plot)| plot).or(fallback)
 }
 
 pub(crate) fn can_earn_class(

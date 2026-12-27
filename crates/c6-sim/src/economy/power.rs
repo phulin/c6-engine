@@ -274,7 +274,7 @@ fn evaluate(
     let held = super::stockpile::reserved(player);
     let mut plants = Vec::new();
     let mut loads = Vec::new();
-    for &city in &player.cities {
+    for city in player.cities_in_slot_order() {
         let c = state.cities().get(city).unwrap();
         let demand = c.required_power(rules);
         for i in c

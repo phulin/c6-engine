@@ -564,7 +564,7 @@ pub(crate) fn relic_slot(
     // in database order, then cities, then the first vacancy. The general
     // ReceiveGreatWork path instead uses the city's collection order.
     let mut best = (u32::MAX, u16::MAX);
-    for &id in &state.players().get(owner)?.cities {
+    for id in state.players().get(owner)?.cities_in_slot_order() {
         let city = state.cities().get(id)?;
         for venue in venues(rules, state, city) {
             let (order, slots) = match venue {

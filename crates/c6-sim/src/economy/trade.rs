@@ -203,7 +203,7 @@ pub fn legal_destinations(
         .players()
         .iter()
         .filter(|(_, p)| p.alive && p.kind != c6_state::PlayerKind::Barbarian)
-        .flat_map(|(_, p)| p.cities.iter().copied())
+        .flat_map(|(_, p)| p.cities_in_slot_order())
         .filter(|&dest| search.find(dest).is_ok())
         .collect()
 }

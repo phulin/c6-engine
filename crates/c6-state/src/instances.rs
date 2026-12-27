@@ -2,7 +2,7 @@
 //! death removes the entity immediately, but the owner's slot stays occupied
 //! until the end-of-round pass reaches it. Reuse the last vacancy first.
 use crate::{GameState, Player};
-use c6_core::{DistrictId, PlayerId, UnitId, UnitKind};
+use c6_core::{CityId, DistrictId, PlayerId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,8 @@ pub(crate) struct Instances {
     slots: Vec<Slot>,
     vacancies: Vec<usize>,
     away: Vec<u16>,
+    cities: Vec<CityId>,
+    vacant_cities: Vec<usize>,
     districts: Vec<DistrictId>,
     vacant_districts: Vec<usize>,
 }
@@ -86,6 +88,38 @@ impl UnitTurnEnd {
 }
 
 impl Player {
+    /// Player::Cities recycles the last released slot independently of districts.
+    /// The dense public list retains acquisition order.
+    pub fn cities_in_slot_order(&self) -> impl Iterator<Item = CityId> + '_ {
+        self.instances
+            .cities
+            .iter()
+            .copied()
+            .filter(|id| id.is_some())
+    }
+
+    pub(crate) fn attach_city(&mut self, id: CityId) {
+        self.cities.push(id);
+        let list = &mut self.instances;
+        if let Some(i) = list.vacant_cities.pop() {
+            list.cities[i] = id;
+        } else {
+            list.cities.push(id);
+        }
+    }
+
+    pub(crate) fn detach_city(&mut self, id: CityId) {
+        self.cities.retain(|&cid| cid != id);
+        let list = &mut self.instances;
+        let i = list
+            .cities
+            .iter()
+            .position(|&c| c == id)
+            .expect("owned city");
+        list.cities[i] = CityId::NONE;
+        list.vacant_cities.push(i);
+    }
+
     /// Player::Districts owns a separate list. Transferred sites get new
     /// local slots even when the simulator retains their global IDs.
     pub fn districts_in_slot_order(&self) -> impl Iterator<Item = DistrictId> + '_ {

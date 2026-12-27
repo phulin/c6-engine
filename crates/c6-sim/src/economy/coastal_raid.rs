@@ -92,7 +92,7 @@ pub(crate) fn prepare(
         } else if od.flags.capturable_civilian && movement::capture::compatible(r, s, unit, id) {
             Target::Capture(id)
         } else if od.retreats_when_captured() {
-            Target::Retreat(movement::transfer::retreat(r, s, rt, other))
+            Target::Retreat(movement::transfer::retreat(r, s, other, None))
         } else {
             Target::Retreat(None)
         }

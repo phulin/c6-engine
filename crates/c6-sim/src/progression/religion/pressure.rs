@@ -145,7 +145,7 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
     // Only the order is stable. Read the actual majority when visiting each city.
     let mut cities = Vec::with_capacity(s.cities().len());
     for (_, player) in s.players().iter() {
-        cities.extend_from_slice(&player.cities);
+        cities.extend(player.cities_in_slot_order());
     }
     let mut trade = if s.trade_routes().is_empty() {
         Vec::new()

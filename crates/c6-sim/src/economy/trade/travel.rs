@@ -140,7 +140,7 @@ pub(crate) fn refresh_itineraries(
         return;
     };
     let mut origins = Vec::new();
-    for &id in &player.units {
+    for id in player.units_in_slot_order() {
         if let Some(u) = s.units().get(id)
             && rules.unit(u.kind).flags.is_trader
             && !super::is_active_trader(s, id)
@@ -156,7 +156,7 @@ pub(crate) fn refresh_itineraries(
         let mut search = Search::new(rules, s, actor, origin);
         let mut replacements = Vec::new();
         for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
-            for &dest in &p.cities {
+            for dest in p.cities_in_slot_order() {
                 if origin == dest
                     || s.trade_routes()
                         .iter()

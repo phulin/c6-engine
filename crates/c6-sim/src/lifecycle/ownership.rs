@@ -412,14 +412,15 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(p) = state.players().get(actor) else {
         return;
     };
-    if let Some(pending) = p.cities.iter().find_map(|&city| {
+    let pending = p.cities_in_slot_order().find_map(|city| {
         let identity = &state.cities().get(city)?.identity;
         let previous_owner = identity.rebelled_from.or(identity.gifted_from)?;
         Some(c6_state::PendingCapture {
             city,
             previous_owner,
         })
-    }) {
+    });
+    if let Some(pending) = pending {
         world.set_pending_capture(Some(pending));
     }
 }

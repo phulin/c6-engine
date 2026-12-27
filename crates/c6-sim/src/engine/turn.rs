@@ -557,7 +557,13 @@ impl Simulator {
                 .contact(p, actor)
                 .is_some_and(|c| c.level >= 1)
         });
-        for &city in &self.state.players().get(actor).unwrap().cities {
+        for city in self
+            .state
+            .players()
+            .get(actor)
+            .unwrap()
+            .cities_in_slot_order()
+        {
             let Some(c) = self.state.cities().get(city) else {
                 continue;
             };

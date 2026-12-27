@@ -190,9 +190,8 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     }
     let mut cities: Vec<_> = p
-        .cities
-        .iter()
-        .filter_map(|&id| {
+        .cities_in_slot_order()
+        .filter_map(|id| {
             s.cities().get(id).map(|c| {
                 (
                     id,

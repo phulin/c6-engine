@@ -285,7 +285,7 @@ pub(super) fn transfer(
                 .state()
                 .players()
                 .get(owner)
-                .map(|p| p.cities.clone())
+                .map(|p| p.cities_in_slot_order().collect::<Vec<_>>())
                 .unwrap_or_default();
             relocate(rules, w, city, kind, &targets);
         }

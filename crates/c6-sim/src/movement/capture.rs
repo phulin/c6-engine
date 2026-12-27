@@ -123,7 +123,6 @@ pub(crate) enum Resolution {
 pub(crate) fn resolve(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
     captor: UnitId,
     captive: UnitId,
     offlimits: Option<CityId>,
@@ -131,7 +130,7 @@ pub(crate) fn resolve(
     let u = w.state().units().get(captive).expect("live target");
     let def = r.unit(u.kind);
     if def.retreats_when_captured()
-        && let Some(plan) = super::transfer::retreat_excluding(r, w.state(), rt, u, offlimits)
+        && let Some(plan) = super::transfer::retreat(r, w.state(), u, offlimits)
     {
         plan.apply(w);
         Resolution::Retreated
@@ -183,7 +182,7 @@ pub(crate) fn clear(
     for id in targets.into_iter().rev() {
         // Elimination can have removed later occupants of the frozen list.
         if w.state().units().get(id).is_some()
-            && let Resolution::Captured(Some(new)) = resolve(r, w, rt, captor, id, None)
+            && let Resolution::Captured(Some(new)) = resolve(r, w, captor, id, None)
         {
             created.push(new);
         }

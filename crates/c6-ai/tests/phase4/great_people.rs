@@ -474,6 +474,8 @@ mod engineers;
 mod mausoleum;
 #[path = "great_people/military.rs"]
 mod military;
+#[path = "great_people/placement_slots.rs"]
+mod placement_slots;
 #[path = "great_people/succession.rs"]
 mod succession;
 #[path = "great_people/wonder_rewards.rs"]

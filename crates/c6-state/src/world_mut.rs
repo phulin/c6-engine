@@ -305,7 +305,7 @@ impl<'a> WorldMut<'a> {
             ) {
                 p.start_plot.get_or_insert(plot);
             }
-            p.cities.push(id);
+            p.attach_city(id);
             self.state.had_cities.insert(owner.index());
             if p.cities.len() == 1 {
                 p.home_continent = Some(self.state.board.continent(plot));
@@ -397,7 +397,7 @@ impl<'a> WorldMut<'a> {
     fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
         self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
-            p.cities.retain(|&cid| cid != city_id);
+            p.detach_city(city_id);
             if p.capital == city_id {
                 // City::Manager::Transfer relocates the palace. Direct destruction
                 // (including non-major conquests) does not select a new capital.
@@ -405,15 +405,17 @@ impl<'a> WorldMut<'a> {
                 if transfer {
                     // FindandMovetoNewCapital keeps the first city in a population tie.
                     let mut highest = 0;
-                    for &id in &p.cities {
+                    let mut capital = CityId::NONE;
+                    for id in p.cities_in_slot_order() {
                         if let Some(c) = self.state.cities.get(id)
                             && !c.occupied
                             && c.population > highest
                         {
-                            p.capital = id;
+                            capital = id;
                             highest = c.population;
                         }
                     }
+                    p.capital = capital;
                 }
             }
             p.unassign_governor(city_id);
@@ -519,7 +521,7 @@ impl<'a> WorldMut<'a> {
         self.check_occupation_claim(old_owner, new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
-            new_p.cities.push(city_id);
+            new_p.attach_city(city_id);
             self.state.had_cities.insert(new_owner.index());
             if new_p.cities.len() == 1 {
                 new_p.home_continent = Some(self.state.board.continent(plot));

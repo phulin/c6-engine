@@ -12,9 +12,7 @@ const HOSPITALITY_DISTANCE: u32 = 6;
 fn nearest(s: &GameState, owner: PlayerId, plot: PlotId) -> Option<(u32, PlotId)> {
     let p = s.players().get(owner)?;
     let geometry = s.board().geometry();
-    p.cities
-        .iter()
-        .copied()
+    p.cities_in_slot_order()
         .filter_map(|id| s.cities().get(id))
         .map(|c| (geometry.distance(plot, c.plot), c.plot))
         .filter(|&(d, _)| d <= HOSPITALITY_DISTANCE)

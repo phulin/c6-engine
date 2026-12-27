@@ -130,16 +130,18 @@ pub(crate) fn lost_trade_center(
     if player.cities.is_empty() {
         return;
     }
-    for i in 0..player.units.len() {
-        let s = w.state();
-        let id = s.players().get(owner).unwrap().units[i];
-        if s.units()
-            .get(id)
-            .is_some_and(|u| u.plot == plot && r.unit(u.kind).flags.is_trader)
-            && !crate::economy::trade::is_active_trader(s, id)
-        {
-            trader(w, id);
-        }
+    let s = w.state();
+    let traders: Vec<_> = player
+        .units_in_slot_order()
+        .filter(|&id| {
+            s.units()
+                .get(id)
+                .is_some_and(|u| u.plot == plot && r.unit(u.kind).flags.is_trader)
+                && !crate::economy::trade::is_active_trader(s, id)
+        })
+        .collect();
+    for id in traders {
+        trader(w, id);
     }
 }
 
@@ -158,9 +160,8 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
         return;
     };
     let nearest = owner
-        .cities
-        .iter()
-        .filter_map(|&k| s.cities().get(k))
+        .cities_in_slot_order()
+        .filter_map(|k| s.cities().get(k))
         .map(|c| c.plot)
         .min_by_key(|&to| s.board().geometry().distance(u.plot, to));
     if let Some(to) = nearest.filter(|&to| to != u.plot) {

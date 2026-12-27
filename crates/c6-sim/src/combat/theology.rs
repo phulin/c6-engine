@@ -274,8 +274,7 @@ fn spread(
         let Some(p) = world.state().players().get(owner) else {
             continue;
         };
-        for j in 0..p.cities.len() {
-            let id = world.state().players().get(owner).unwrap().cities[j];
+        for id in p.cities_in_slot_order().collect::<Vec<_>>() {
             let Some(city) = world.state().cities().get(id) else {
                 continue;
             };

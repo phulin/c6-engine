@@ -159,10 +159,8 @@ pub fn destinations<'a>(
                 .players()
                 .get(actor)
                 .into_iter()
-                .flat_map(|p| p.cities.iter())
-                .filter_map(move |&id| state.cities().get(id))
-                .flat_map(|city| city.districts.iter())
-                .filter_map(move |&id| {
+                .flat_map(|p| p.districts_in_slot_order())
+                .filter_map(move |id| {
                     let plot = state.districts().get(id)?.plot;
                     origin
                         .check(rules, state, runtime, plot, true)
@@ -172,46 +170,32 @@ pub fn destinations<'a>(
         })
 }
 
-/// Retreat ignores movement, ability and origin but still checks placement.
+/// GetBestRetreatLocation checks individual placement, including the
+/// off-limits city during conquest. Friendly stacks do not block Placement::Set.
 pub(crate) fn retreat(
     rules: &CompiledRules,
     state: &GameState,
-    runtime: &SimRuntime,
-    unit: &Unit,
-) -> Option<Transfer> {
-    retreat_excluding(rules, state, runtime, unit, None)
-}
-
-pub(crate) fn retreat_excluding(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
     unit: &Unit,
     exclude: Option<CityId>,
 ) -> Option<Transfer> {
-    let origin = Origin {
-        unit,
-        def: rules.unit(unit.kind),
-    };
-    let geometry = state.board().geometry();
+    let sea = rules.unit(unit.kind).domain == Domain::Sea;
+    let board = state.board();
     state
         .players()
         .get(unit.owner)?
-        .cities
-        .iter()
-        .filter(|&&id| Some(id) != exclude)
-        .filter_map(|&id| state.cities().get(id))
-        .flat_map(|city| city.districts.iter())
-        .filter_map(|&id| {
-            origin
-                .check(
-                    rules,
-                    state,
-                    runtime,
-                    state.districts().get(id)?.plot,
-                    false,
-                )
-                .ok()
+        .districts_in_slot_order()
+        .filter_map(|id| state.districts().get(id))
+        .filter(|d| {
+            Some(d.city) != exclude
+                && d.plot != unit.plot
+                && board.owner(d.plot) == Some(unit.owner)
+                && (sea || state.city_at_plot(d.plot).is_some())
+                && super::placement::valid_at(rules, state, unit, d.plot)
         })
-        .min_by_key(|dest| geometry.distance(unit.plot, dest.to))
+        .min_by_key(|d| board.geometry().distance(unit.plot, d.plot))
+        .map(|d| Transfer {
+            unit: unit.id,
+            from: unit.plot,
+            to: d.plot,
+        })
 }

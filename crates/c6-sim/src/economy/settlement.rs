@@ -192,9 +192,9 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
     let rank = resources
         .iter()
         .any(|&(n, repeat)| n < cities.len() || repeat);
-    let mut recipients: Vec<_> = cities
-        .iter()
-        .filter_map(|&cid| {
+    let mut recipients: Vec<_> = player
+        .cities_in_slot_order()
+        .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
             let net = if rank {
                 city_net_amenities(rules, world.state(), cid) - i32::from(c.luxury_amenities)

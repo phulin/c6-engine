@@ -198,7 +198,8 @@ pub(crate) fn budget(
     ));
     let mut bldg_maint = 0i32;
     let mut siphoned = 0;
-    for &cid in &player.cities {
+    // TurnManager activates cities in this same order after settling income.
+    for cid in player.cities_in_slot_order() {
         let opening = economy::opening_yields(&mut batch, cid);
         record(cid, opening);
         total += opening.income;
