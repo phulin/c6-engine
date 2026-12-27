@@ -76,7 +76,9 @@ pub(super) fn check_item(
             if state.fallout(d.plot) > 0 {
                 return Err("contaminated district");
             }
-            if super::wonder_sites::occupied(rules, state, city.owner, d.plot) {
+            if check != OrderCheck::Continuing
+                && super::wonder_sites::occupied(rules, state, city.owner, d.plot)
+            {
                 return Err("district occupied by enemy");
             }
             Ok(())
@@ -97,7 +99,7 @@ pub(super) fn check_item(
             if plot.index() >= state.board().plot_count() {
                 return Err("unknown district plot");
             }
-            super::sites::district(rules, state, city, player, kind, Some(plot)).map(|_| ())
+            super::sites::district(rules, state, city, player, kind, Some(plot), check).map(|_| ())
         }
         ProductionItem::Wonder { kind, plot } => {
             super::sites::wonder(rules, state, city, player, kind, plot)

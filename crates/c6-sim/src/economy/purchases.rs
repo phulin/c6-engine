@@ -97,22 +97,39 @@ pub(crate) fn purchase(
 ) {
     super::stockpile::spend_minor_purchase(r, w, city, item);
     complete_item(r, w, rt, city, item);
-    // Unlike repeatable unit training, a completed site/building retires
-    // its queue entry and any invested progress in the same account.
-    if matches!(
+    if !matches!(
         item,
         ProductionItem::Building(_) | ProductionItem::District { .. }
     ) {
-        let c = w.state().cities().get(city).unwrap();
-        let front = c.active_order().is_some_and(|o| o.item == item);
-        if c.queue.iter().chain(&c.suspended).any(|o| o.item == item) {
-            w.edit_city(city, |c| {
-                c.queue.retain(|o| o.item != item);
-                c.suspended.retain(|o| o.item != item);
-            });
-            if front {
-                queue::activate_front(r, w, city);
-            }
+        return;
+    }
+    let c = w.state().cities().get(city).unwrap();
+    // CreateDistrict rechecks the active zoning order at the purchased
+    // plot. A different site is interrupted but keeps its investment.
+    let interrupted = c.active_order().copied().filter(|o| {
+        matches!(item, ProductionItem::District { .. })
+            && o.item != item
+            && matches!(
+                o.item,
+                ProductionItem::District { .. } | ProductionItem::RepairDistrict(_)
+            )
+    });
+    if interrupted.is_none() && !c.queue.iter().chain(&c.suspended).any(|o| o.item == item) {
+        return;
+    }
+    if let Some(order) = interrupted {
+        queue::suspend(w, city, order);
+    }
+    let mut advance = false;
+    w.edit_city(city, |c| {
+        advance = interrupted.is_some() || c.active_order().is_some_and(|o| o.item == item);
+        if interrupted.is_some() {
+            c.queue.remove(0);
         }
+        c.queue.retain(|o| o.item != item);
+        c.suspended.retain(|o| o.item != item);
+    });
+    if advance {
+        queue::activate_front(r, w, city);
     }
 }

@@ -71,18 +71,22 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         };
         let improvement = b.improvement(p);
         let pillaged = b.is_improvement_pillaged(p);
+        let mut advance = false;
         if b.wonder_site(p).is_some() {
             super::wonder_construction::resolve_site(r, w, p, false);
+            advance = super::queue::retain_orders(
+                w,
+                loser,
+                |order| !matches!(order.item, ProductionItem::Wonder { plot, .. } if plot == p),
+            );
         } else if let Some(id) = b.district(p) {
-            let Some(d) = s.districts().get(id) else {
+            let Some(d) = s.districts().get(id).copied() else {
                 continue;
             };
             if d.completed {
                 continue;
             }
-            let kind = d.kind;
-            w.remove_district(id);
-            super::district_cost::refresh_type(r, w, previous, kind);
+            advance = super::queue::lose_site(r, w, d);
         } else if improvement.is_some() {
             w.set_improvement(p, ImprovementKind::NONE);
         }
@@ -108,8 +112,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
                 });
             }
         }
-        let keep = |order: &c6_state::ProductionOrder| !matches!(order.item, ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } if plot == p);
-        if super::queue::retain_orders(w, loser, keep) {
+        if advance {
             super::queue::activate_front(r, w, loser);
         }
         if let Some(k) = improvement

@@ -466,3 +466,53 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
     .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().faith, 43 * 25);
 }
+
+#[test]
+fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
+    let (r, i) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.edit_city(city, |c| c.population = 4);
+        title(w, city, Title::Contractor, 5);
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(i.writing);
+        p.insert_tech(r.district(i.holy_site).prereq_tech.unwrap());
+        p.set_gold(200000);
+        city
+    });
+    let item = District {
+        kind: i.campus,
+        plot: plot(3),
+    };
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(
+        economy::credit_production(r, &mut w, sim.runtime(), city, 1350),
+        None
+    );
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let other = District {
+        kind: i.holy_site,
+        plot: plot(1),
+    };
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchaseGold { city, item: other }),
+    )
+    .unwrap();
+    assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    let active = sim
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .active_order()
+        .unwrap();
+    assert_eq!(active.progress, 1350);
+}

@@ -199,7 +199,7 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         }
     }
     let keep = |o: &c6_state::ProductionOrder| match o.item {
-        ProductionItem::District { plot, .. } => plot != d.plot,
+        ProductionItem::District { kind, .. } => d.completed || kind != d.kind,
         ProductionItem::RepairDistrict(site) => site != id,
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
             !affected.contains(b.index())

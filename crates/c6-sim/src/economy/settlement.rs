@@ -295,6 +295,13 @@ pub(super) fn apply_production(
             trained_yields(rules, world, city_id, kind);
         }
         super::construction::finish_funded(rules, world, runtime, city_id, item);
+        // CheckIfDistrictFinished wins the river race. Immediate
+        // CreateDistrict (a purchased district) skips this step.
+        if let ProductionItem::District { kind, plot } = item
+            && rules.district(kind).role == c6_rules::DistrictRole::Dam
+        {
+            super::queue::finish_dam(rules, world, city_id, kind, plot);
+        }
         super::queue::activate_front(rules, world, city_id);
         if let Some(kind) = item.unit()
             && rules.unit(kind).domain == c6_rules::Domain::Sea

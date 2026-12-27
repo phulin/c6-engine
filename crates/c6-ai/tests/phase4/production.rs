@@ -319,3 +319,6 @@ mod minor_stock;
 
 #[path = "production/building_sites.rs"]
 mod building_sites;
+
+#[path = "production/district_front.rs"]
+mod district_front;

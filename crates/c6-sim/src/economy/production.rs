@@ -59,6 +59,14 @@ fn building_factor(
     )) + ONE * super::congress::plant_percent(state, kind) / 100
 }
 
+fn zoning_plot(state: &GameState, item: ProductionItem) -> Option<PlotId> {
+    match item {
+        ProductionItem::District { plot, .. } => Some(plot),
+        ProductionItem::RepairDistrict(id) => state.districts().get(id).map(|d| d.plot),
+        _ => None,
+    }
+}
+
 fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: ProductionItem) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     ctx.production = Some(item);
@@ -107,11 +115,7 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
     };
     scale = (scale + factor(channel) - ONE).max(0);
     scale = scale * (100 + super::congress::production_percent(rules, state, item)) / 100;
-    let district_plot = match item {
-        ProductionItem::District { plot, .. } => Some(plot),
-        ProductionItem::RepairDistrict(id) => state.districts().get(id).map(|d| d.plot),
-        _ => None,
-    };
+    let district_plot = zoning_plot(state, item);
     if let Some(plot) = match item {
         ProductionItem::Wonder { plot, .. } => Some(plot),
         _ => district_plot,
@@ -293,6 +297,21 @@ pub(super) fn invest(
     let progress = value(order.progress, order.fraction);
     let remaining = (value(cost, 0) - progress).max(0);
     let owner = city.owner;
+    // UpdateDistrictProgress pops an occupied zoning order, but the
+    // current credit still enters that district's progress account.
+    let district_plot = zoning_plot(state, item);
+    if district_plot.is_some_and(|plot| super::wonder_sites::occupied(rules, state, owner, plot)) {
+        let mut paused = *order;
+        (paused.progress, paused.fraction) = split(progress + credit);
+        super::queue::suspend(w, id, paused);
+        w.edit_city(id, |c| {
+            c.queue.remove(0);
+            c.production_overflow = 0;
+            c.overflow_fraction = 0;
+        });
+        super::queue::activate_front(rules, w, id);
+        return None;
+    }
     let completed = if repair {
         super::defenses::repair(w, id, (progress + credit) / TICK)
     } else {

@@ -66,19 +66,75 @@ pub(super) fn reserve_district(
     id
 }
 
-fn site(world: &WorldMut<'_>, item: ProductionItem) -> Option<DistrictId> {
-    match item {
-        ProductionItem::District { plot, .. } => world.state().board().district(plot),
-        ProductionItem::RepairDistrict(id) => Some(id),
-        _ => None,
+// BuildQueue::JustRemoveDistrict removes zoning orders of this type.
+// A plan on a plot with no district has no reservation to destroy.
+pub(super) fn lose_site(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
+    debug_assert!(!d.completed);
+    let owner = w.state().cities().get(d.city).unwrap().owner;
+    w.remove_district(d.id);
+    super::district_cost::refresh_type(r, w, owner, d.kind);
+    retain_orders(w, d.city, |o| match o.item {
+        ProductionItem::District { kind, .. } => kind != d.kind,
+        ProductionItem::RepairDistrict(id) => id != d.id,
+        _ => true,
+    })
+}
+
+/// Manager::RemoveOnePerRiverDistrictFromCities. Another player's dam
+/// may have started on the same river. Completion ends the race even
+/// when that city's construction is suspended.
+pub(super) fn finish_dam(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    kind: DistrictKind,
+    plot: PlotId,
+) {
+    let Some(river) = w.state().board().floodplain(plot).map(|f| f.river) else {
+        return;
+    };
+    let s = w.state();
+    let rivals: Vec<_> = s
+        .districts()
+        .iter()
+        .filter_map(|(_, d)| {
+            (d.kind == kind
+                && !d.completed
+                && d.city != city
+                && s.board()
+                    .floodplain(d.plot)
+                    .is_some_and(|f| f.river == river))
+            .then_some(d.id)
+        })
+        .collect();
+    for id in rivals {
+        if let Some(d) = w.state().districts().get(id).copied() {
+            if lose_site(r, w, d) {
+                activate_front(r, w, d.city);
+            }
+            super::reassign_citizens(r, w, d.city);
+        }
     }
+}
+
+fn site(world: &WorldMut<'_>, city: CityId, item: ProductionItem) -> Option<DistrictId> {
+    let state = world.state();
+    let d = match item {
+        ProductionItem::District { kind, plot } => state
+            .districts()
+            .get(state.board().district(plot)?)
+            .filter(|d| d.kind == kind)?,
+        ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
+        _ => return None,
+    };
+    (d.city == city).then_some(d.id)
 }
 
 pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
     if !order.has_progress() {
         return;
     }
-    if let Some(id) = site(world, order.item) {
+    if let Some(id) = site(world, city, order.item) {
         world.edit_district(id, |d| {
             d.suspended_progress = order.progress;
             d.suspended_fraction = order.fraction;
@@ -151,10 +207,7 @@ pub(crate) fn place_order(
         }
         suspend(world, city, previous);
     }
-    if let ProductionItem::District { kind, plot } = order.item {
-        reserve_district(rules, world, city, kind, plot);
-    }
-    if let Some(id) = site(world, order.item)
+    if let Some(id) = site(world, city, order.item)
         && world
             .state()
             .districts()
@@ -209,8 +262,9 @@ pub(crate) fn retain_orders(
     changed
 }
 
-/// Queued wonders claim no land until they reach the front. A different
-/// order can occupy their target in the meantime.
+/// BuildQueue::DoNewFrontCheck. New district and wonder plans claim no
+/// land until activation. The target, the city cap and the price can all
+/// change before then. Removing a stale plan promotes the following order.
 pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
     while let Some(order) = w
         .state()
@@ -220,57 +274,50 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         .copied()
     {
         resume_front(w, city, order);
-        if matches!(
-            order.item,
-            ProductionItem::Unit(_)
-                | ProductionItem::Formation { .. }
-                | ProductionItem::Project(_)
-                | ProductionItem::Building(_)
-                | ProductionItem::RepairBuilding(_)
-        ) {
-            if super::construction::check_item(
-                rules,
-                w.state(),
-                city,
-                order.item,
-                super::construction::OrderCheck::Front,
-            )
-            .is_ok()
-                && super::stockpile::reserve_unit_front(rules, w, city)
+        if let ProductionItem::Wonder { kind, plot } = order.item {
+            if w.state()
+                .board()
+                .wonder_site(plot)
+                .is_some_and(|site| site.kind == kind && site.city == city)
             {
-                if let ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) = order.item
-                {
-                    super::construction::buildings::place(rules, w, city, k);
-                }
                 return;
             }
-            if let Some(front) = w
-                .state()
-                .cities()
-                .get(city)
-                .and_then(|c| c.active_order())
-                .copied()
-            {
-                suspend(w, city, front);
+            if super::can_produce(rules, w.state(), city, order.item).is_ok() {
+                super::wonder_construction::start(rules, w, city, kind, plot);
+                return;
             }
-            w.edit_city(city, |c| {
-                c.queue.remove(0);
-            });
-            continue;
-        }
-        let ProductionItem::Wonder { kind, plot } = order.item else {
-            return;
-        };
-        if w.state()
-            .board()
-            .wonder_site(plot)
-            .is_some_and(|site| site.kind == kind && site.city == city)
+        } else if super::construction::check_item(
+            rules,
+            w.state(),
+            city,
+            order.item,
+            super::construction::OrderCheck::Front,
+        )
+        .is_ok()
+            && super::stockpile::reserve_unit_front(rules, w, city)
         {
+            match order.item {
+                ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
+                    super::construction::buildings::place(rules, w, city, k);
+                }
+                ProductionItem::District { kind, plot } => {
+                    let id = reserve_district(rules, w, city, kind, plot);
+                    let cost = w.state().districts().get(id).unwrap().construction_cost * 100;
+                    if cost > 0 && cost != order.cost {
+                        w.edit_city(city, |c| c.queue[0].cost = cost);
+                    }
+                }
+                _ => {}
+            }
             return;
-        }
-        if super::can_produce(rules, w.state(), city, order.item).is_ok() {
-            super::wonder_construction::start(rules, w, city, kind, plot);
-            return;
+        } else if let Some(front) = w
+            .state()
+            .cities()
+            .get(city)
+            .and_then(|c| c.active_order())
+            .copied()
+        {
+            suspend(w, city, front);
         }
         w.edit_city(city, |c| {
             c.queue.remove(0);

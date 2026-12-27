@@ -294,6 +294,7 @@ impl<'a> PlayerView<'a> {
         let c = self.state.cities().get(city)?;
         let d = self.rules.district(kind);
         if d.cost <= 0
+            || !economy::district_limit_allows(self.rules, self.state, self.player, kind)
             || d.unique && !self.player.unique_districts.contains(kind.index())
             || self
                 .rules

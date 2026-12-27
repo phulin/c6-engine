@@ -1,6 +1,6 @@
 //! Production sites. Evaluate city-wide rules once before testing plots
 //! in district territory order or the wonder’s clockwise city rings.
-use super::CITY_WORK_RADIUS;
+use super::{CITY_WORK_RADIUS, construction::OrderCheck};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{DistrictKind, PlotId, WonderKind};
 use c6_rules::{Channel, CompiledRules, TargetKind};
@@ -54,6 +54,25 @@ pub(super) fn unlocked(
     Ok(())
 }
 
+/// Includes unfinished reservations. A district already under construction
+/// may still be resumed even if the player has reached the limit.
+pub fn district_limit_allows(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    kind: DistrictKind,
+) -> bool {
+    !matches!(
+        rules.district(kind).role,
+        c6_rules::DistrictRole::Government | c6_rules::DistrictRole::DiplomaticQuarter
+    ) || !player
+        .cities
+        .iter()
+        .filter_map(|&c| state.cities().get(c))
+        .flat_map(|c| &c.districts)
+        .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
+}
+
 pub(super) fn district(
     rules: &CompiledRules,
     state: &GameState,
@@ -61,6 +80,7 @@ pub(super) fn district(
     player: &Player,
     kind: DistrictKind,
     requested: Option<PlotId>,
+    check: OrderCheck,
 ) -> SiteResult {
     let city_id = city.id;
     let def = rules.district(kind);
@@ -79,6 +99,15 @@ pub(super) fn district(
         if d.kind != kind {
             continue;
         }
+        // Public CanZone checks the existing district before testing a
+        // placement. OnNewFrontDistrict instead accepts an unfinished
+        // one-per-city site. Enemy occupation interrupts it at progress.
+        if check == OrderCheck::New
+            && (state.fallout(d.plot) > 0
+                || super::wonder_sites::occupied(rules, state, player.id, d.plot))
+        {
+            return Err("district contaminated or occupied by enemy");
+        }
         if d.completed {
             if !def.repeatable {
                 return Err("district already exists in city");
@@ -90,6 +119,8 @@ pub(super) fn district(
             && d.city == city_id
             && state.board().district(d.plot) == Some(d.id)
             && requested.is_none_or(|p| p == d.plot)
+            && state.board().city_owner(d.plot) == Some(city_id)
+            && state.board().owner(d.plot) == Some(player.id)
             && city.territory.contains(&d.plot)
             && !state.in_park(d.plot)
             && super::placement::can_resume(rules, state, d, player.id)
@@ -100,16 +131,7 @@ pub(super) fn district(
             return Err("district already under construction");
         }
     }
-    if matches!(
-        def.role,
-        c6_rules::DistrictRole::Government | c6_rules::DistrictRole::DiplomaticQuarter
-    ) && player
-        .cities
-        .iter()
-        .filter_map(|&c| state.cities().get(c))
-        .flat_map(|c| &c.districts)
-        .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
-    {
+    if !district_limit_allows(rules, state, player, kind) {
         return Err("one district of this kind per empire");
     }
     if def.specialty {
@@ -134,7 +156,11 @@ pub(super) fn district(
                     .is_some_and(|d| rules.district(d.kind).specialty)
             })
             .count();
-        if existing >= cap {
+        // Internal CanZone has an additional population fallback for
+        // queued items when district capacity has fallen since submission.
+        if existing >= cap
+            && (check != OrderCheck::Front || usize::from(city.population) < 3 * (existing + 1))
+        {
             return Err("city at specialty district capacity");
         }
     }
@@ -281,7 +307,7 @@ pub fn district_sites<'a>(
         .filter(|d| d.cost > 0)
         .filter_map(move |d| {
             let kind = d.kind;
-            let plot = district(rules, state, city, player, kind, None).ok()?;
+            let plot = district(rules, state, city, player, kind, None, OrderCheck::New).ok()?;
             Some(ProductionItem::District { kind, plot })
         })
 }

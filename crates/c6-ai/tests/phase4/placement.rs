@@ -78,10 +78,35 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
+    // The occupied site keeps its work, but drops out of the queue.
+    // Completion requires another order after the raider leaves.
     assert_eq!(
         economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, cost),
+        None
+    );
+    assert!(w.state().cities().get(city).unwrap().queue.is_empty());
+    assert_eq!(
+        w.state()
+            .districts()
+            .get(district)
+            .unwrap()
+            .suspended_progress,
+        cost
+    );
+    assert!(economy::can_produce(sim.rules(), w.state(), city, item).is_err());
+    w.move_unit(raider, plot(4));
+    w.set_active_player(A);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    assert_eq!(
+        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, 0),
         Some(item)
     );
+    w.set_active_player(B);
+    w.move_unit(raider, plot(3));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
         .unwrap();
@@ -271,7 +296,7 @@ fn a_dam_requires_two_edges_of_its_assigned_floodable_river() {
 }
 
 #[test]
-fn rival_dam_can_race_but_own_reservation_claims_the_river() {
+fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserved() {
     let kind = district("dam");
     let (mut sim, (one, two, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 2);
@@ -293,12 +318,54 @@ fn rival_dam_can_race_but_own_reservation_claims_the_river() {
         }),
     )
     .unwrap();
+    let backup = ProductionItem::Unit(stock_rules().1.warrior);
+    sim.execute(
+        A,
+        Command::City(CityOrder::QueueProduction {
+            city: one,
+            item: backup,
+        }),
+    )
+    .unwrap();
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     assert!(!legal(&w, two, kind, 10));
     assert!(legal(&w, rival, kind, 18));
-    complete(&mut w, rival, kind, 18);
+    assert_eq!(
+        economy::credit_production(sim.rules(), &mut w, sim.runtime(), one, 1200),
+        None
+    );
+    let mut instant = w.state().clone();
+    complete(
+        &mut instant.world_mut(&mut DeltaLog::new()),
+        rival,
+        kind,
+        18,
+    );
+    assert!(instant.board().district(plot(3)).is_some());
+    w.set_active_player(B);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let rival_item = site(kind, 18);
+    sim.execute(
+        B,
+        Command::City(CityOrder::SetProduction {
+            city: rival,
+            item: rival_item,
+        }),
+    )
+    .unwrap();
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(
+        economy::credit_production(sim.rules(), &mut w, sim.runtime(), rival, 100000),
+        Some(rival_item)
+    );
+    assert_eq!(w.state().board().district(plot(3)), None);
+    let c = w.state().cities().get(one).unwrap();
+    assert_eq!(c.active_order().unwrap().item, backup);
+    assert_eq!(c.active_order().unwrap().progress, 0);
+    assert!(c.suspended.is_empty());
     assert!(!legal(&w, one, kind, 3));
     let id = w.state().board().district(plot(18)).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
