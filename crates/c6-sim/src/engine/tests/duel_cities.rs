@@ -609,3 +609,5 @@ mod canals;
 mod harvest;
 mod military_engineering;
 mod war_recovery;
+
+mod contacts;

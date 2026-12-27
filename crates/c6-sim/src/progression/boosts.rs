@@ -92,6 +92,15 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         return;
     }
     w.set_met(a, b);
+    // Player::Manager::Meet returns before OnPlayersMet for barbarians.
+    if [a, b].into_iter().any(|id| {
+        w.state()
+            .players()
+            .get(id)
+            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+    }) {
+        return;
+    }
     super::ages::exploration::contact(r, w, a, b);
     crate::diplomacy::quests::met(r, w, a, b);
     for (owner, other) in [(a, b), (b, a)] {

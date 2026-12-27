@@ -11,6 +11,7 @@ use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
 pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
+    pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) sight_changes: Vec<crate::visibility::units::Change>,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) seen_changes: Vec<PlotId>,
@@ -25,6 +26,7 @@ impl SearchScratch {
         Self {
             paths: Default::default(),
             opening: Vec::new(),
+            introductions: Default::default(),
             sight_changes: Vec::new(),
             spotted: Vec::new(),
             seen_changes: Vec::new(),

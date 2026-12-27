@@ -1,7 +1,7 @@
 //! One-shot map reveals are gameplay events. Rebuilding sight paths after a
 //! load must never copy a partner's subsequently acquired third-party maps.
 use super::{Discoveries, add_sources, allied_sight, shares_with, snapshot};
-use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
+use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
 
@@ -13,7 +13,27 @@ fn survey(
     direct: Option<&BitSet>,
 ) {
     let mut discoveries = Discoveries::start(w.state(), observer);
-    let mut contacts = BitMask64::EMPTY;
+    // AddOutgoingVisibility visits each newly visible plot in map order,
+    // including units on known terrain. A fog-only reveal sees only land.
+    let mut known = w.state().diplomacy().met_mask(observer);
+    known.insert(observer.index());
+    let mut contacts = Vec::new();
+    let mut meet = |owner: PlayerId| {
+        if !known.contains(owner.index()) {
+            known.insert(owner.index());
+            contacts.push(owner);
+        }
+    };
+    let units: Vec<_> = w
+        .state()
+        .units()
+        .iter()
+        .filter_map(|(_, u)| {
+            direct
+                .is_some_and(|mask| mask.contains(u.plot.index()))
+                .then_some((u.plot, u.owner))
+        })
+        .collect();
     let mut changed = false;
     let mut plots = plots;
     w.update_player_sight(observer, |p, b, districts| {
@@ -29,27 +49,34 @@ fn survey(
             p.discovered.insert(i);
             p.remembered[i] = snapshot(r, b, districts, Some(p.resources), plot);
             if let Some(owner) = b.owner(plot) {
-                contacts.insert(owner.index());
+                meet(owner);
+            }
+            if visible {
+                for &(at, owner) in &units {
+                    if at == plot {
+                        meet(owner);
+                    }
+                }
             }
             changed = true;
         }
     });
-    // A grant can end before the next path publication (for example
-    // when the final military alliance payment reaches level two).
-    // ViewPlotContents also checks units on newly visible plots, even
-    // when the terrain was already known. Fog alone never reveals units.
-    if let Some(direct) = direct {
-        for (_, u) in w.state().units().iter() {
-            if direct.contains(u.plot.index()) {
-                contacts.insert(u.owner.index());
-            }
-        }
-    }
     if changed {
         w.mark_map_surveyed(observer);
     }
-    for i in contacts.iter_ones() {
-        crate::progression::boosts::met(r, w, observer, PlayerId::from_index(i));
+    for owner in contacts {
+        // Grants and fog surveys have no revealing source, even for humans.
+        let (a, b) = if w
+            .state()
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.human_difficulty.is_some())
+        {
+            (owner, observer)
+        } else {
+            (observer, owner)
+        };
+        crate::progression::boosts::met(r, w, a, b);
     }
     if changed && let Some(found) = discoveries {
         found.finish(r, w, observer);
@@ -72,7 +99,7 @@ pub(crate) fn grant_map(
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
-    add_sources(r, s, source, None, |i, _, _| {
+    add_sources(r, s, source, None, |i, _, _, _, _| {
         direct.insert(i);
     });
     let mut known = source.discovered.clone();
@@ -103,8 +130,7 @@ pub(crate) fn reveal_capital(
     actor: PlayerId,
     center: PlotId,
 ) {
-    let mut targets = shares_with(r, w.state(), actor);
-    targets.insert(actor.index());
+    let targets = shares_with(r, w.state(), actor);
     let plots = w.state().board().geometry().neighborhood(center, 1);
     let mut ring = [0; 7];
     let mut len = 0;
@@ -112,7 +138,7 @@ pub(crate) fn reveal_capital(
         ring[len] = plot.index();
         len += 1;
     }
-    for i in targets.iter_ones() {
+    for i in std::iter::once(actor.index()).chain(targets.iter_ones()) {
         survey(
             r,
             w,

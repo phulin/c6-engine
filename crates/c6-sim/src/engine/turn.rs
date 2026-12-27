@@ -283,6 +283,12 @@ impl Simulator {
                 }
             }
         }
+        if !dirty_vis.is_empty() {
+            self.runtime
+                .scratch
+                .introductions
+                .placements(self.deltas.pending_sight());
+        }
         // Consume only the input batch. The callbacks below append their own deltas.
         self.deltas.mark_sight_published();
         let mut world = self.state.world_mut(&mut self.deltas);

@@ -1,5 +1,6 @@
 //! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
+pub(crate) mod contacts;
 mod forecast;
 #[cfg(test)]
 mod oracle;
@@ -212,41 +213,50 @@ fn unit_sight(
     source: &c6_rules::UnitDef,
     mut visit: impl FnMut(usize, bool),
 ) {
-    // The two Unobstructed View modifiers suppress both inputs to
-    // sight height. Detection still only extends through the first ring.
-    if source.flags.unobstructed_view {
-        for (p, distance) in board.geometry().in_radius(origin, sight) {
-            visit(p.index(), distance <= 1);
-        }
+    // XP2 enumerates each ring clockwise starting one step northeast
+    // of the previous northwest corner. Order matters for introductions.
+    visit(origin.index(), true);
+    if sight == 0 {
         return;
     }
-    visit_levels(
+    for p in board.geometry().neighbors_raw(origin) {
+        if p.is_some() {
+            visit(p.index(), true);
+        }
+    }
+    if sight == 1 {
+        return;
+    }
+    rays::scan::<true>(
         board,
         origin,
         sight,
-        elevated,
+        elevated as u8,
         |p| {
-            rays::height(
-                board.terrain(p),
-                board.is_hills(p),
-                board.feature(p),
-                board.landmark(p),
-                through,
-            )
+            if source.flags.unobstructed_view {
+                0
+            } else {
+                rays::height(
+                    board.terrain(p),
+                    board.is_hills(p),
+                    board.feature(p),
+                    board.landmark(p),
+                    through,
+                )
+            }
         },
-        |i, near| {
-            // XP2 Unit::Sight::Manager uses the source's native domain and
-            // the target tile's terrain. Ring zero and one reveal all types.
-            let detected = near
-                || source.flags.detects_concealed
-                    && match source.domain {
-                        c6_rules::Domain::Land => !board.terrain(PlotId::from_index(i)).is_water(),
-                        c6_rules::Domain::Sea => board.terrain(PlotId::from_index(i)).is_water(),
-                        c6_rules::Domain::Air => false,
-                    };
+        &mut |i| {
+            // Beyond the first ring hidden detection also requires the
+            // source's native domain to match the target terrain.
+            let detected = source.flags.detects_concealed
+                && match source.domain {
+                    c6_rules::Domain::Land => !board.terrain(PlotId::from_index(i)).is_water(),
+                    c6_rules::Domain::Sea => board.terrain(PlotId::from_index(i)).is_water(),
+                    c6_rules::Domain::Air => false,
+                };
             visit(i, detected);
         },
-    )
+    );
 }
 
 /// Dispatch discoveries in sight order. Only the scout that made the
@@ -500,6 +510,7 @@ fn rebuild_paths(
     visible: &mut BitSet,
     detection: &mut BitSet,
     sources: Option<&mut [Option<units::Source>]>,
+    mut contacts: Option<&mut contacts::Batch>,
 ) -> Option<Discoveries> {
     let mut discoveries = sources
         .as_ref()
@@ -507,25 +518,34 @@ fn rebuild_paths(
     paths.fill(SightCount::default());
     visible.clear();
     detection.clear();
-    let mut add = |i: usize, detect: bool, unit: Option<c6_core::UnitId>| {
-        if let (Some(found), Some(id)) = (&mut discoveries, unit)
-            && paths[i].visible == 0
-            && !player.visible.contains(i)
-        {
-            found.unit_sight(
-                state.board(),
-                PlotId::from_index(i),
-                id,
-                !player.discovered.contains(i),
-            );
-        }
-        paths[i].visible += 1;
-        visible.insert(i);
-        if detect {
-            paths[i].detected += 1;
-            detection.insert(i);
-        }
-    };
+    let mut order = [0usize; 64];
+    let mut add =
+        |i: usize, detect: bool, unit: Option<c6_core::UnitId>, donor: PlayerId, source: PlotId| {
+            order[donor.index()] += 1;
+            if paths[i].visible == 0
+                && !player.visible.contains(i)
+                && let Some(batch) = &mut contacts
+            {
+                batch.view(donor, source, i, order[donor.index()]);
+            }
+            if let (Some(found), Some(id)) = (&mut discoveries, unit)
+                && paths[i].visible == 0
+                && !player.visible.contains(i)
+            {
+                found.unit_sight(
+                    state.board(),
+                    PlotId::from_index(i),
+                    id,
+                    !player.discovered.contains(i),
+                );
+            }
+            paths[i].visible += 1;
+            visible.insert(i);
+            if detect {
+                paths[i].detected += 1;
+                detection.insert(i);
+            }
+        };
     // Share direct sources only. A friend's allies cannot relay their sight.
     add_sources(rules, state, player, sources, &mut add);
     if player.kind == c6_state::PlayerKind::Major {
@@ -550,7 +570,7 @@ fn add_sources(
     state: &GameState,
     player: &Player,
     mut sources: Option<&mut [Option<units::Source>]>,
-    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>),
+    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
     for &id in &player.units {
         if let Some(u) = state.units().get(id) {
@@ -562,11 +582,11 @@ fn add_sources(
             // counts toward exploration, regardless of the unit's owner.
             let unit = sources.is_some().then_some(id);
             source.visit(rules, state.board(), state.districts(), |i, detect| {
-                add(i, detect, unit)
+                add(i, detect, unit, player.id, u.plot)
             });
         }
     }
-    let mut add = |i, detect| add(i, detect, None);
+
     if !player.espionage.spies.is_empty()
         && let Some(def) = rules.units.iter().find(|d| d.flags.spy)
     {
@@ -584,65 +604,25 @@ fn add_sources(
                 elevated(rules, state.board(), state.districts(), plot),
                 false,
                 def,
-                &mut add,
+                |i, detect| add(i, detect, None, player.id, plot),
             );
         }
     }
     for &plot in state.board().outside_improvements() {
         if state.board().improvement_owner(plot) == Some(player.id) {
-            visit_sight(state.board(), plot, 1, false, |i, _| add(i, false));
+            visit_sight(state.board(), plot, 1, false, |i, _| {
+                add(i, false, None, player.id, PlotId::from_index(i))
+            });
         }
     }
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {
-                visit_sight(state.board(), plot, 1, false, |i, _| add(i, false));
+                visit_sight(state.board(), plot, 1, false, |i, _| {
+                    add(i, false, None, player.id, PlotId::from_index(i))
+                });
             }
         }
-    }
-}
-
-// Check only unmet empires. A stationary observer can also discover a
-// foreign unit that has entered a plot already in sight.
-fn detect_contacts(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
-    let state = world.state();
-    let mut known = state.diplomacy().met_mask(pid);
-    known.insert(pid.index());
-    if known.count() as usize == state.players().slot_count() {
-        return;
-    }
-    let observer = state.players().get(pid).unwrap();
-    let visible = &observer.visible;
-    let mut contacts = BitMask64::EMPTY;
-    for (owner, other) in state.players().iter() {
-        if !other.alive || known.contains(owner.index()) {
-            continue;
-        }
-        // XP2 ViewPlotContents and UnitMoved check plot visibility. A
-        // concealed unit can introduce its owner without becoming a target.
-        let on_screen = |player: &Player, screen: &BitSet| {
-            player
-                .units
-                .iter()
-                .filter_map(|&id| state.units().get(id))
-                .any(|u| screen.contains(u.plot.index()))
-        };
-        if on_screen(observer, &other.visible)
-            || on_screen(other, visible)
-            || other
-                .cities
-                .iter()
-                .filter_map(|&id| state.cities().get(id))
-                .flat_map(|city| &city.territory)
-                .any(|&plot| {
-                    visible.contains(plot.index()) && state.board().owner(plot) == Some(owner)
-                })
-        {
-            contacts.insert(owner.index());
-        }
-    }
-    for idx in contacts.iter_ones() {
-        crate::progression::boosts::met(rules, world, pid, PlayerId::from_index(idx));
     }
 }
 
@@ -664,7 +644,6 @@ pub(crate) fn refresh_memory(
                 }
             }
         });
-        detect_contacts(rules, world, player);
     }
 }
 
@@ -711,7 +690,9 @@ pub(crate) fn refresh_changed(
             visible,
             detection,
             Some(&mut runtime.unit_sight),
+            Some(&mut runtime.scratch.introductions),
         );
+        runtime.scratch.introductions.collect(world.state(), pid);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 *p.detection = BitSet::new(plots);
@@ -750,12 +731,10 @@ pub(crate) fn refresh_changed(
             found.finish(rules, world, pid);
         }
     }
-    for i in player_mask.iter_ones() {
-        let pid = PlayerId::from_index(i);
-        if world.state().players().get(pid).is_some_and(|p| p.alive) {
-            detect_contacts(rules, world, pid);
-        }
-    }
+    runtime
+        .scratch
+        .introductions
+        .finish(rules, world, player_mask);
 }
 
 /// Cross-check both the cached path multiplicities and the published view.
@@ -780,6 +759,7 @@ pub(crate) fn verify_sight(
             &mut paths,
             &mut expected,
             &mut detection,
+            None,
             None,
         );
         for &id in &player.units {
@@ -807,7 +787,10 @@ pub(crate) fn verify_sight(
             ) {
                 assert!(
                     owner == pid
-                        || !state.players().get(owner).is_some_and(|p| p.alive)
+                        || !state
+                            .players()
+                            .get(owner)
+                            .is_some_and(|p| p.alive && p.human_difficulty.is_none())
                         || state.diplomacy().has_met(pid, owner),
                     "missed contact"
                 );
