@@ -391,11 +391,13 @@ fn cards(v: &PlayerView) -> Command {
         "international_space_agency",
         "integrated_space_cell",
         "triangular_trade",
+        "ecommerce",
         "five_year_plan",
         "natural_philosophy",
         "rationalism",
         "collectivization",
-        "ecommerce",
+        "public_works",
+        "serfdom",
         "urban_planning",
         "colonization",
         "charismatic_leader",
@@ -436,8 +438,8 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let rome = v.actor() == ROME;
     let capital = p.capital;
     let opts = v.producible_items(city);
-    let fund_research =
-        rome && city != capital && v.own_city(city)?.buildings.contains(i.market.index());
+    let town = v.own_city(city)?;
+    let fund_research = rome && city != capital && town.has_building(i.market);
     let count = p.cities.len()
         + v.owned_units().filter(|(_, u)| u.kind == i.settler).count()
         + v.owned_cities()
@@ -478,7 +480,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             845
         }
-        Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 830,
+        Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 855,
         Building(k) if k == i.monument => 920,
         District { kind, plot } if kind == i.campus => {
             850 + v.district_site_yields(kind, plot).unwrap().science / 100
@@ -494,6 +496,17 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             690
         }
+        // Every new lab needs upkeep. Secure a trade slot and domestic
+        // production for Rome before starting expensive lab construction.
+        District { kind, .. }
+            if kind == i.commercial_hub
+                && city != capital
+                && rome
+                && town.has_building(i.library) =>
+        {
+            841
+        }
+        Building(k) if k == i.market && rome => 842,
         District { kind, .. } if kind == i.commercial_hub && city != capital => 775,
         Unit(k)
             if k == i.builder
