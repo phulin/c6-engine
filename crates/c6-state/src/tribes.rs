@@ -20,11 +20,16 @@ pub struct Tribe {
     pub scout_turns: u8,
     #[serde(default)]
     pub report: Option<ScoutReport>,
+    /// Trigger order across all camps, including captive escorts.
+    pub report_sequence: u64,
+    pub expedition_sequence: u64,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,
     /// The scout controller is released at the next activation, not when
     /// Notify Owner delivers its report.
     pub last_delivery: Option<u32>,
+    /// A successful Notify Owner, distinct from losing a courier's target.
+    pub notified_raid: Option<(u32, CityId)>,
     #[serde(default)]
     pub muster: Option<Muster>,
     #[serde(default)]
@@ -154,8 +159,21 @@ impl Tribe {
                 >= crate::Unit::MAX_HP * if e.assault { 66 } else { 33 }
     }
 
-    pub fn assembling_assault(&self) -> bool {
-        self.muster.map_or(!self.raided.is_empty(), |m| m.assault)
+    pub fn assembling_assault(&self, turn: u32) -> bool {
+        self.muster.map_or_else(
+            || {
+                // OnTurnActivate checks the assault queue first. When it
+                // cannot start one, Notify Owner may still launch a fresh
+                // raid directly from a scout's report later in that turn.
+                !self.raided.is_empty()
+                    && !(self.boldness < 25
+                        && self
+                            .delivered
+                            .last()
+                            .is_some_and(|r| self.notified_raid == Some((turn, r.city))))
+            },
+            |m| m.assault,
+        )
     }
 
     pub fn raid_target(&self, turn: u32) -> Option<ScoutReport> {
@@ -165,10 +183,8 @@ impl Tribe {
         if let Some(m) = self.muster {
             return Some(m.target);
         }
-        // Raided cities have priority. A tribe below the assault threshold
-        // waits even if a new scouting report is also available.
-        if let Some(target) = self.raided.last() {
-            return (self.boldness >= 25).then_some(*target);
+        if self.assembling_assault(turn) {
+            return self.raided.last().copied().filter(|_| self.boldness >= 25);
         }
         if self.boldness < self.name.raid_boldness() {
             return None;

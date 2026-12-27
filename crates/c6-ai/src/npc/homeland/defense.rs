@@ -17,6 +17,8 @@ struct Claim {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Controllers {
     claims: Vec<Claim>,
+    // Free Cities run independent one-use trees on this same allocator.
+    incidents: Vec<(u64, usize)>,
     count: usize,
     free: Vec<usize>,
 }
@@ -30,9 +32,23 @@ impl Controllers {
         })
     }
 
+    pub(super) fn incident_slots(&mut self, events: &[u64]) -> &[(u64, usize)] {
+        self.incidents.retain(|(id, _)| events.contains(id));
+        self.finish(&[]);
+        for &event in events {
+            if !self.incidents.iter().any(|&(id, _)| id == event) {
+                let slot = self.create();
+                self.incidents.push((event, slot));
+            }
+        }
+        self.incidents.sort_by_key(|&(_, slot)| slot);
+        &self.incidents
+    }
+
     pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
         for slot in 0..self.count {
             if !self.free.contains(&slot)
+                && !self.incidents.iter().any(|&(_, i)| i == slot)
                 && !self.claims.iter().any(|c| c.slot == slot)
                 && !ops
                     .iter()

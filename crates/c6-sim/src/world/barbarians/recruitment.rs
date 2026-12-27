@@ -182,7 +182,7 @@ impl Activation<'_> {
                 .muster
                 .map(|m| m.target.difficulty)
                 .unwrap_or_default(),
-            !tribe.assembling_assault(),
+            !tribe.assembling_assault(self.state.turn()),
         );
         let interval = if tribe.muster.is_some() {
             force.interval

@@ -14,6 +14,7 @@ enum Node {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct IndependentPass {
+    besieging: Vec<Mission>,
     pending: Option<Vec<(Mission, Node)>>,
 }
 
@@ -24,6 +25,21 @@ impl IndependentPass {
 }
 
 impl MinorSeat {
+    pub(in crate::npc) fn remember_sieges(&mut self, v: &PlayerView<'_>) {
+        self.activation.independent.besieging = TacticalOrder::groups(v, &self.operations)
+            .filter(|o| {
+                matches!(
+                    o,
+                    FreeCityAssault {
+                        at_target: true,
+                        ..
+                    }
+                )
+            })
+            .filter_map(|o| o.key())
+            .collect();
+    }
+
     pub(super) fn retaliate(
         &mut self,
         v: &PlayerView<'_>,
@@ -44,11 +60,19 @@ impl MinorSeat {
                     &[Units, Move]
                 };
                 tasks.extend(sequence.iter().rev().map(|&node| (key, node)));
+                // The approach's Nearby volley also executes on the turn
+                // Operation Move succeeds. Node 5 (target under threat)
+                // and node 7 use identical Nearby filters. Node 11 is a
+                // separate attack after district pillage. Only the siege
+                // sequence resumes when already at the objective.
+                if at_target && !self.activation.independent.besieging.contains(&key) {
+                    tasks.push((key, Units));
+                }
             }
             self.activation.independent.pending = Some(tasks);
         }
         while let Some(&(key, node)) = self.activation.independent.pending.as_ref()?.last() {
-            if let Some(FreeCityAssault { units, .. }) =
+            if let Some(op @ FreeCityAssault { units, .. }) =
                 TacticalOrder::for_mission(v, &self.operations, key)
             {
                 match node {
@@ -99,6 +123,19 @@ impl MinorSeat {
                                 || node == Units && !assault_fighter(v, u)
                             {
                                 continue;
+                            }
+                            if node == Units {
+                                raiders::entries(
+                                    v,
+                                    &self.activation.battle,
+                                    targets,
+                                    q,
+                                    u,
+                                    &op,
+                                    true,
+                                    &mut shots,
+                                    None,
+                                );
                             }
                             volley::collect(
                                 v,

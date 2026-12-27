@@ -1,3 +1,5 @@
+#[path = "raids/concurrent.rs"]
+mod concurrent;
 #[path = "raids/controllers.rs"]
 mod controllers;
 #[path = "raids/scheduler.rs"]

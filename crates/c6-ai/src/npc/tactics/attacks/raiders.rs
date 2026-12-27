@@ -13,6 +13,7 @@ pub(super) fn entry(
 ) -> bool {
     let tribe = match order {
         Some(RaidCity { tribe, .. }) => Some(*tribe),
+        Some(FreeCityAssault { .. }) => None,
         Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => None,
         _ => return false,
     };

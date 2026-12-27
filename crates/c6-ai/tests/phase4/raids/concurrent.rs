@@ -1,0 +1,357 @@
+use super::*;
+use PlayerKind::{FreeCities, Major};
+use c6_state::entities::FreeCity;
+
+fn reload(ai: &NpcDriver) -> NpcDriver {
+    NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
+}
+
+fn target(city: CityId) -> ScoutReport {
+    ScoutReport {
+        city,
+        owner: A,
+        plot: plot(3),
+        difficulty: Difficulty::Prince,
+    }
+}
+
+#[test]
+fn reports_are_scheduled_by_sighting_instead_of_camp_foundation() {
+    let (sim, [first, second]) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let late = camp(w, 8, 9);
+        let early = camp(w, 15, 16);
+        [early, late].map(|(id, scout)| {
+            w.edit_tribe(id, |t| t.report = Some(target(city)));
+            scout
+        })
+    });
+    let mut sim = resume(sim.snapshot());
+    let mut ai = NpcDriver::new();
+    for scout in [first, second] {
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+        sim.execute(C, cmd).unwrap();
+        ai = reload(&ai);
+    }
+}
+
+#[test]
+fn recycled_unit_slot_controls_recruitment_and_team_priority() {
+    let ids = stock_rules().1;
+    let (mut sim, (tribe, members)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 10, 11);
+        let lost = spawn(w, C, ids.warrior, 7);
+        let old = spawn(w, C, ids.warrior, 8);
+        let spare = spawn(w, C, ids.warrior, 9);
+        let archer = spawn(w, C, ids.archer, 12);
+        w.remove_unit(lost);
+        let replacement = spawn(w, C, ids.warrior, 7);
+        for id in [replacement, old, spare, archer] {
+            w.edit_unit(id, |u| u.tribe = Some(tribe));
+        }
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 12;
+            t.delivered.push(target(city));
+        });
+        (tribe, vec![replacement, old, archer])
+    });
+    let cmd = choose(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Raid(RaidOrder::MusterRaid {
+            tribe,
+            recruits: members.clone()
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(
+        sim.state().tribes()[tribe.index()]
+            .expedition
+            .as_ref()
+            .unwrap()
+            .members,
+        members
+    );
+}
+
+#[test]
+fn delivered_galley_stays_reserved_for_the_rest_of_its_turn() {
+    let ids = stock_rules().1;
+    let (mut sim, (tribe, scout)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        w.player_mut(C).unwrap().insert_tech(ids.sailing);
+        w.set_terrain(plot(9), Terrain::Coast, false);
+        w.place_camp(plot(10), 1);
+        let tribe = w
+            .start_tribe(
+                plot(10),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, ids.galley, 9);
+        w.edit_unit(scout, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| {
+            t.scout = scout;
+            t.report = Some(target(city));
+            t.boldness = 20;
+        });
+        (tribe, scout)
+    });
+    sim.execute(C, Command::Raid(RaidOrder::DeliverScoutReport { scout }))
+        .unwrap();
+    let cmd = Command::Raid(RaidOrder::MusterRaid {
+        tribe,
+        recruits: vec![scout],
+    });
+    assert!(sim.validate(C, &cmd).is_err());
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).set_turn(2);
+    assert!(resume(state).validate(C, &cmd).is_ok());
+}
+
+#[test]
+fn unassigned_patrol_can_plunder_beyond_four_hexes_after_checkpoint() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let origin = found(w, A, 3);
+        let destination = found(w, B, 22);
+        let (tribe, scout) = camp(w, 16, 17);
+        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        let unit = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        for _ in 0..2 {
+            let trader_unit = spawn(w, A, ids.trader, 9);
+            w.add_trade_route(c6_state::TradeRoute {
+                owner: A,
+                origin,
+                destination,
+                trader_unit,
+                path: vec![],
+                started_turn: 1,
+                turns_remaining: 5,
+            });
+        }
+        unit
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut sim = resume(sim.snapshot());
+    let cmd = choose(&sim, &mut reload(&ai));
+    assert_eq!(cmd, choose(&sim, &mut ai));
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::PlunderTradeRoute { unit })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().trade_routes().is_empty());
+}
+
+fn independent(w: &mut WorldMut<'_>, x: u32) -> CityId {
+    let home = found(w, C, x);
+    w.edit_city(home, |c| {
+        c.identity.independent = Some(Box::new(FreeCity::default()))
+    });
+    home
+}
+
+#[test]
+fn later_city_reporting_first_claims_the_only_team_even_across_reload() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, units)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        found(w, A, 1);
+        found(w, B, 22);
+        independent(w, 7);
+        let home = independent(w, 16);
+        let units = vec![spawn(w, C, ids.warrior, 10), spawn(w, C, ids.warrior, 11)];
+        w.record_aggressor(plot(16), B);
+        w.record_aggressor(plot(7), A);
+        (home, units)
+    });
+    let mut ai = NpcDriver::new();
+    for _ in 0..8 {
+        let cmd = choose(&sim, &mut ai);
+        if matches!(cmd, Command::Raid(_)) {
+            assert_eq!(
+                cmd,
+                Command::Raid(RaidOrder::MobilizeFreeCity { city: home, units })
+            );
+            sim.execute(C, cmd).unwrap();
+            return;
+        }
+        sim.execute(C, cmd).unwrap();
+        ai = reload(&ai);
+    }
+    panic!("no mobilization");
+}
+
+#[test]
+fn retaliation_recruits_across_domains_and_captures_nearby_civilian() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, unit, ship, victim)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        found(w, A, 3);
+        found(w, B, 22);
+        let home = independent(w, 14);
+        w.set_terrain(plot(13), Terrain::Coast, false);
+        let unit = spawn(w, C, ids.warrior, 10);
+        let ship = spawn(w, C, ids.galley, 13);
+        let victim = spawn(w, A, ids.builder, 9);
+        w.record_aggressor(plot(14), A);
+        (home, unit, ship, victim)
+    });
+    let mut ai = NpcDriver::new();
+    let mut mobilized = false;
+    for _ in 0..12 {
+        let cmd = choose(&sim, &mut ai);
+        if matches!(cmd, Command::Raid(_)) {
+            assert_eq!(
+                cmd,
+                Command::Raid(RaidOrder::MobilizeFreeCity {
+                    city: home,
+                    units: vec![unit, ship]
+                })
+            );
+            mobilized = true;
+        }
+        if matches!(cmd, Command::Movement(_)) {
+            assert!(mobilized);
+            assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+            );
+            sim.execute(C, cmd).unwrap();
+            assert!(sim.state().units().get(victim).is_none());
+            return;
+        }
+        sim.execute(C, cmd).unwrap();
+        ai = reload(&ai);
+    }
+    panic!("no capture");
+}
+
+#[test]
+fn fresh_notice_launches_a_raid_while_an_older_assault_waits_for_boldness() {
+    let (mut sim, (tribe, scout, old, new)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let new = found(w, A, 3);
+        let old = found(w, B, 22);
+        let (tribe, scout) = camp(w, 12, 13);
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 16;
+            t.raided.push(ScoutReport {
+                city: old,
+                plot: plot(22),
+                owner: B,
+                difficulty: Difficulty::Prince,
+            });
+            t.report = Some(target(new));
+        });
+        (tribe, scout, old, new)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+    sim.execute(C, cmd).unwrap();
+    let mut sim = resume(sim.snapshot());
+    let cmd = choose(&sim, &mut reload(&ai));
+    assert_eq!(
+        cmd,
+        Command::Raid(RaidOrder::MusterRaid {
+            tribe,
+            recruits: vec![]
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let t = &sim.state().tribes()[tribe.index()];
+    assert_eq!(t.raided[0].city, old);
+    let m = t.muster.unwrap();
+    assert_eq!(m.target.city, new);
+    assert!(!m.assault);
+}
+
+#[test]
+fn incident_uses_recycled_first_enemy_city_slot_and_does_not_retarget_after_transfer() {
+    let (sim, (home, replacement)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        let old = found(w, A, 2);
+        found(w, A, 8);
+        found(w, B, 22);
+        let home = independent(w, 15);
+        w.remove_city(old);
+        let replacement = found(w, A, 4);
+        w.record_aggressor(plot(15), A);
+        (home, replacement)
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.transfer_city(replacement, B);
+    w.record_aggressor(plot(15), B);
+    let sim = resume(state);
+    let raid = sim
+        .state()
+        .cities()
+        .get(home)
+        .unwrap()
+        .identity
+        .independent
+        .as_ref()
+        .unwrap()
+        .retaliation
+        .as_ref()
+        .unwrap();
+    assert_eq!(raid.city, replacement);
+    assert_eq!(raid.attacker, A);
+    assert_eq!(raid.members, Some(vec![]));
+}
+
+#[test]
+fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release() {
+    let (sim, (homes, enemy)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        let enemy = found(w, A, 0);
+        found(w, B, 23);
+        let homes: Vec<_> = (1..=11).map(|x| independent(w, x * 2)).collect();
+        for x in 1..=11 {
+            w.record_aggressor(plot(x * 2), if x == 1 { A } else { B });
+        }
+        (homes, enemy)
+    });
+    let active = |s: &GameState, id| {
+        s.cities()
+            .get(id)
+            .unwrap()
+            .identity
+            .independent
+            .as_ref()
+            .unwrap()
+            .retaliation
+            .is_some()
+    };
+    assert!(homes[..10].iter().all(|&id| active(sim.state(), id)));
+    assert!(!active(sim.state(), homes[10]));
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.transfer_city(enemy, B);
+    w.record_aggressor(plot(22), B);
+    assert!(active(&state, homes[10]));
+}

@@ -103,6 +103,7 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
         t.report = None;
         t.last_delivery = Some(turn);
         if let Some(report) = report {
+            t.notified_raid = Some((turn, report.city));
             t.delivered.push(report);
         }
     });
@@ -124,7 +125,7 @@ pub(crate) fn deficits(
     let force = t
         .name
         .kind
-        .force(target.difficulty, !t.assembling_assault())
+        .force(target.difficulty, !t.assembling_assault(s.turn()))
         .available(r, player.techs, player.civics);
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
@@ -137,7 +138,7 @@ pub(crate) fn deficits(
                 .iter()
                 .any(|e| e.captor == uid || e.civilian == uid)
             || recruits[..i].contains(&uid)
-            || t.scout == uid && t.report.is_some()
+            || t.scout == uid && (t.report.is_some() || t.last_delivery == Some(s.turn()))
         {
             return None;
         }
@@ -154,11 +155,12 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
     w.edit_tribe(id, |t| {
         t.last_recruit = Some(turn);
         let Some(m) = t.muster.take().or_else(|| {
-            let assault = !t.raided.is_empty();
+            let assault = t.assembling_assault(turn);
             let target = if assault {
                 t.raided.pop()?
             } else {
                 let target = t.delivered.pop()?;
+                t.notified_raid = None;
                 t.raid_score = 0;
                 target
             };

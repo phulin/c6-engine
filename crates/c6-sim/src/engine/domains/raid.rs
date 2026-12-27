@@ -142,9 +142,7 @@ impl Simulator {
                             .players()
                             .get(actor)
                             .unwrap()
-                            .units
-                            .iter()
-                            .copied()
+                            .units_in_slot_order()
                             .filter(|id| recruits.contains(id))
                             .collect()
                     } else {

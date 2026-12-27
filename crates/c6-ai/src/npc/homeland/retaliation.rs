@@ -81,23 +81,25 @@ pub(super) fn recruit(
     previous: &[NpcOperation],
     memory: &[Sighting],
     cities: &[KnownCity],
+    controllers: &mut Controllers,
     troops: &mut Vec<&Unit>,
     q: &mut SpatialQueries<'_>,
 ) {
-    let mut openings = 10usize.saturating_sub(
-        v.owned_cities()
-            .filter_map(|(_, c)| {
-                c.identity
-                    .independent
-                    .as_ref()?
-                    .retaliation
-                    .as_ref()?
-                    .members
-                    .as_ref()
-                    .filter(|members| !members.is_empty())
-            })
-            .count(),
-    );
+    let mut incidents: Vec<_> = v
+        .cities_in_slot_order()
+        .filter_map(|(_, home)| {
+            let raid = home.identity.independent.as_ref()?.retaliation.as_ref()?;
+            if raid.members.as_ref().is_some_and(Vec::is_empty) || !v.is_at_war(raid.attacker) {
+                return None;
+            }
+            Some((raid.sequence, home, raid))
+        })
+        .collect();
+    incidents.sort_by_key(|&(event, ..)| event);
+    let events: Vec<_> = incidents.iter().map(|&(event, ..)| event).collect();
+    let slots = controllers.incident_slots(&events);
+    incidents.sort_by_key(|&(event, ..)| slots.iter().position(|&(id, _)| id == event));
+
     // Control::Manager filters the entire player roster by controller,
     // not by the city index used for spawning and disbanding defenders.
     troops.retain(|u| {
@@ -110,14 +112,7 @@ pub(super) fn recruit(
                 .is_some_and(|m| m.contains(&u.id))
         })
     });
-    for (_, home) in v.cities_in_slot_order() {
-        let Some(f) = home.identity.independent.as_deref() else {
-            continue;
-        };
-        let Some(raid) = &f.retaliation else { continue };
-        if !v.is_at_war(raid.attacker) {
-            continue;
-        }
+    for (_, home, raid) in incidents {
         let mut units = Vec::new();
         if let Some(live) = &raid.members {
             // An operation can continue below its recruitment minimum.
@@ -126,9 +121,6 @@ pub(super) fn recruit(
                 continue;
             }
         } else {
-            if openings == 0 {
-                continue;
-            }
             let mut candidates: Vec<_> = troops
                 .iter()
                 .copied()
@@ -154,7 +146,6 @@ pub(super) fn recruit(
                     .unwrap_or(0);
             }
             units.sort_unstable();
-            openings -= 1;
         }
         troops.retain(|u| !units.contains(&u.id));
         let arrived = raid.members.is_some() && previous.iter().any(|op|

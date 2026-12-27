@@ -390,12 +390,23 @@ pub(super) fn allocate(
         return;
     }
     homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
+    if v.player().kind == PlayerKind::FreeCities {
+        retaliation::recruit(
+            v,
+            ops,
+            &previous,
+            memory,
+            defenses,
+            priorities,
+            &mut troops,
+            &mut q,
+        );
+    }
     troops.retain(|u| {
         let d = v.rules().unit(u.kind);
         d.domain == Domain::Land && d.is_combat() && !u.embarked
     });
     if v.player().kind == PlayerKind::FreeCities {
-        retaliation::recruit(v, ops, &previous, memory, defenses, &mut troops, &mut q);
         for h in homes
             .iter()
             .filter(|h| h.threat.is_some() || h.defenders > 0)

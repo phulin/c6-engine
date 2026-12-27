@@ -283,7 +283,7 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
 
 #[test]
 fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
-    let (mut sim, (first, first_id, second, second_id, city)) = scenario(PLAYERS, |w| {
+    let (mut sim, (first, first_id, second, second_id, city, mover)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
@@ -291,11 +291,11 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
         let (second_id, second) = camp(w, 14, 13);
         // The first step is by a third actor, independent of either
         // report. Both reports arrive at the same suspension point.
-        let (mover_id, _) = camp(w, 18, 16);
+        let (mover_id, mover) = camp(w, 18, 16);
         w.edit_tribe(mover_id, |t| t.report = Some(target(city)));
         w.edit_unit(first, |u| u.movement = c6_core::MovementPoints::ZERO);
         w.edit_unit(second, |u| u.movement = c6_core::MovementPoints::ZERO);
-        (first, first_id, second, second_id, city)
+        (first, first_id, second, second_id, city, mover)
     });
     let mut ai = NpcDriver::new();
     let cmd = choose(&sim, &mut ai);
@@ -329,10 +329,14 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     s.world_mut(&mut DeltaLog::new())
         .edit_unit(second, |u| u.hp = 76);
     let mut fresh = NpcDriver::new();
-    assert_eq!(
-        choose(&resume(s), &mut fresh),
-        Command::Raid(RaidOrder::DeliverScoutReport { scout: first })
-    );
+    // The mover reached its camp before the two later sightings.
+    // A fresh controller recovers that earlier trigger as well.
+    let mut sim = resume(s);
+    for scout in [mover, first, second] {
+        let cmd = choose(&sim, &mut fresh);
+        assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+        sim.execute(C, cmd).unwrap();
+    }
 }
 
 #[test]

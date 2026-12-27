@@ -204,6 +204,9 @@ impl MinorSeat {
                     if kind == PlayerKind::CityState {
                         self.activation.defense.remember(&self.operations);
                     }
+                    if kind == PlayerKind::FreeCities {
+                        self.remember_sieges(v);
+                    }
                     self.plan(v, scratch);
                     if matches!(kind, PlayerKind::Barbarian | PlayerKind::FreeCities) {
                         self.find_battle_lines(v, targets, scratch);

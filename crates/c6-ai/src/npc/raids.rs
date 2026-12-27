@@ -258,7 +258,7 @@ impl MinorSeat {
             .own_tribe(id)
             .filter(|t| t.report.is_some() || t.last_delivery == Some(v.turn()))
             .map(|t| t.scout);
-        for (uid, u) in v.owned_units() {
+        for (uid, u) in v.units_in_slot_order() {
             if Some(uid) == messenger
                 || u.tribe != Some(id)
                 || u.hp <= 0

@@ -423,13 +423,10 @@ pub struct Anarchy {
 }
 
 impl Player {
-    /// The land UNITAI_COMBAT slot excludes reconnaissance and units
-    /// obsolete for this player. Existing assignments are grandfathered.
+    /// Free Cities Assault Force requests UNITAI_COMBAT across domains.
+    /// Existing assignments are grandfathered when obsolete.
     pub fn can_recruit_assault(&self, d: &c6_rules::UnitDef) -> bool {
-        d.domain == c6_rules::Domain::Land
-            && d.is_combat()
-            && d.class != c6_rules::UnitClass::Recon
-            && !self.unit_obsolete(d)
+        d.is_combat() && d.class != c6_rules::UnitClass::Recon && !self.unit_obsolete(d)
     }
 
     /// Standalone players have no handicap until configured.
@@ -676,6 +673,8 @@ pub struct FreeCity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Retaliation {
+    /// Order in which incidents started across all independent cities.
+    pub sequence: u64,
     pub attacker: PlayerId,
     pub city: CityId,
     pub plot: PlotId,

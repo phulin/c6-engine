@@ -218,6 +218,7 @@ impl MinorSeat {
             if u.movement.is_zero()
                 || !self.activation.available(id)
                 || !def.is_combat()
+                || u.charges > 0
                 || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
                 || def.domain == Domain::Air
             {
@@ -228,7 +229,6 @@ impl MinorSeat {
             let home = match role {
                 Some(
                     EscortCaptive { .. }
-                    | Scout { .. }
                     | Garrison { .. }
                     | RaidCity { .. }
                     | FreeCityAssault { .. }
@@ -236,16 +236,22 @@ impl MinorSeat {
                 ) => {
                     continue;
                 }
+                // A naval scout has UNITAI_EXPLORE but no explorer
+                // pseudo-yield. Only its active courier tree reserves it.
+                Some(Scout { report: None, .. }) if plunder && !def.flags.explorer => None,
+                Some(Scout { .. }) => continue,
                 Some(DefendHome { .. }) if v.player().kind == PlayerKind::CityState => None,
                 Some(DefendHome { home_plot, .. } | Relief { home_plot, .. }) => Some(home_plot),
                 None => None,
             };
-            if home == Some(u.plot) && !guard
+            if !plunder && home == Some(u.plot) && !guard
                 || !plunder && def.range == 0 && def.bombard == 0 && v.in_defensible_district(id)
             {
                 continue;
             }
-            let allowed = |plot| home.is_none_or(|p| v.distance(p, plot) <= 4);
+            // FindUnitsInStrikingDistance uses the planner's one-turn
+            // reach for plunder, regardless of the distance to the camp.
+            let allowed = |plot| plunder || home.is_none_or(|p| v.distance(p, plot) <= 4);
             let range = if plunder { 0 } else { weapon_range(v, u) };
             let mut bound = None;
             joined.clear();

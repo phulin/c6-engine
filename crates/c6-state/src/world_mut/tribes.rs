@@ -25,10 +25,12 @@ impl WorldMut<'_> {
             self.leave_tribe(tribe, captor);
         }
         self.forget_capture(captor);
+        self.state.placements.barbarian_sequence += 1;
         self.state
             .placements
             .barbarian_captures
             .push(crate::game::BarbarianCapture {
+                sequence: self.state.placements.barbarian_sequence,
                 civilian,
                 captor,
                 origin,
@@ -137,6 +139,7 @@ impl WorldMut<'_> {
             t.rampage_target = occupant.or(t.rampage_target);
             t.report = None;
             t.delivered.clear();
+            t.notified_raid = None;
             t.raided.clear();
             t.expedition = None;
             t.muster = None;
@@ -170,8 +173,11 @@ impl WorldMut<'_> {
             military_turns: 0,
             scout_turns: 0,
             report: None,
+            report_sequence: 0,
+            expedition_sequence: 0,
             delivered: Vec::new(),
             last_delivery: None,
+            notified_raid: None,
             muster: None,
             needed: [0; 4],
             last_recruit: None,
@@ -212,6 +218,10 @@ impl WorldMut<'_> {
                 if during_activation {
                     t.last_recruit = Some(self.state.turn);
                 }
+                changed = true;
+            }
+            if t.notified_raid.is_some_and(|(_, target)| target == city) {
+                t.notified_raid = None;
                 changed = true;
             }
             let raided = t.raided.len();
@@ -269,7 +279,18 @@ impl WorldMut<'_> {
 
     pub fn edit_tribe(&mut self, tribe: TribeId, edit: impl FnOnce(&mut Tribe)) {
         if let Some(t) = self.state.tribes.get_mut(tribe.index()) {
+            let report = t.report;
+            let idle = t.muster.is_none() && t.expedition.is_none();
             edit(t);
+            if t.report.is_some() && report != t.report {
+                self.state.placements.barbarian_sequence += 1;
+                t.report_sequence = self.state.placements.barbarian_sequence;
+            }
+            // A successful muster keeps its original operation slot.
+            if idle && (t.muster.is_some() || t.expedition.is_some()) {
+                self.state.placements.barbarian_sequence += 1;
+                t.expedition_sequence = self.state.placements.barbarian_sequence;
+            }
             self.deltas.push(Delta::TribeChanged { tribe });
         }
     }

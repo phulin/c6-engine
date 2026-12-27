@@ -685,8 +685,11 @@ impl Volley {
 
 impl Aim {
     fn raid_entry(self, v: &PlayerView<'_>, targets: &Targets) -> bool {
-        matches!(self.mission, Some(Mission::Tribe(..) | Mission::Relief(..)))
-            && (v.player().kind != PlayerKind::FreeCities)
+        (matches!(
+            self.mission,
+            Some(Mission::Tribe(..) | Mission::FreeCity(..))
+        ) || matches!(self.mission, Some(Mission::Relief(..)))
+            && v.player().kind == PlayerKind::CityState)
             && targets.enemies.iter().any(|e| {
                 self.defender == CombatTarget::Unit(e.id)
                     && self.target == e.plot

@@ -270,7 +270,7 @@ pub(crate) fn can_mobilize(
                     .filter(|members| !members.is_empty())
             })
             .count()
-            < 10
+            < c6_state::entities::Retaliation::LIMIT
         && s.is_at_war(actor, raid.attacker)
         && s.cities()
             .get(raid.city)
@@ -286,7 +286,7 @@ pub(crate) fn can_mobilize(
                     .is_some_and(|m| m.contains(&id))
             }) && !units[..i].contains(&id)
                 && s.units().get(id).is_some_and(|u| {
-                    u.owner == actor && !u.embarked && p.can_recruit_assault(r.unit(u.kind))
+                    u.owner == actor && u.hp > 0 && p.can_recruit_assault(r.unit(u.kind))
                 })
         })
 }

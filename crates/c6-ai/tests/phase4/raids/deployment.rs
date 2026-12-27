@@ -619,6 +619,7 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                 c.identity.independent = Some(Box::new(FreeCity {
                     roster: vec![unit],
                     retaliation: Some(Retaliation {
+                        sequence: 1,
                         attacker: A,
                         city,
                         plot: plot(3),

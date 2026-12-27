@@ -63,12 +63,24 @@ impl Schedule {
             }
         }
         live.extend(v.own_barbarian_captures().map(Job::Escort));
+        // A patrol may have discovered a site after a later-founded
+        // camp reported one. Recover the original trigger order, including
+        // captures from the intervening major activations.
+        live.sort_by_key(|job| match *job {
+            Job::Report(id, ..) => v.own_tribe(id).unwrap().report_sequence,
+            Job::Expedition(id, ..) => v.own_tribe(id).unwrap().expedition_sequence,
+            Job::Escort(event) => event.sequence,
+        });
         let before = live.len();
         for (id, t) in v.own_tribes() {
             if t.muster.is_none()
                 && let Some(target) = t.raid_target(v.turn())
             {
-                live.push(Job::Expedition(id, target.city, t.assembling_assault()));
+                live.push(Job::Expedition(
+                    id,
+                    target.city,
+                    t.assembling_assault(v.turn()),
+                ));
             }
         }
         live[before..].sort_by_key(|job| job.army());

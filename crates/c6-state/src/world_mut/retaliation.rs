@@ -2,6 +2,10 @@
 use super::*;
 use crate::entities::Retaliation;
 
+impl Retaliation {
+    pub const LIMIT: usize = 10;
+}
+
 impl WorldMut<'_> {
     pub fn edit_free_city_research<T>(
         &mut self,
@@ -99,19 +103,44 @@ impl WorldMut<'_> {
         {
             return;
         }
-        let Some(&city) = self
+        // StartMilitaryOperation checks the FreeCitiesOperationLimits
+        // CITY_ASSAULT capacity at the incident, before recruiting anyone.
+        // A rejected trigger leaves this city's latch open.
+        if self.state.players.get(origin.owner).is_some_and(|p| {
+            p.cities
+                .iter()
+                .filter_map(|&id| {
+                    self.state
+                        .cities
+                        .get(id)?
+                        .identity
+                        .independent
+                        .as_ref()?
+                        .retaliation
+                        .as_ref()
+                })
+                .filter(|r| r.members.as_ref().is_none_or(|m| !m.is_empty()))
+                .count()
+                >= Retaliation::LIMIT
+        }) {
+            return;
+        }
+        let Some(city) = self
             .state
             .players
             .get(attacker)
-            .and_then(|p| p.cities.first())
+            .and_then(|p| p.cities_in_slot_order().next())
         else {
             return;
         };
         let Some(plot) = self.state.cities.get(city).map(|c| c.plot) else {
             return;
         };
+        self.state.placements.independent_sequence += 1;
+        let sequence = self.state.placements.independent_sequence;
         self.edit_city(home, |c| {
             c.identity.independent.as_mut().unwrap().retaliation = Some(Retaliation {
+                sequence,
                 attacker,
                 city,
                 plot,

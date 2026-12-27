@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 160;
+pub const SNAPSHOT_VERSION: u32 = 161;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -124,6 +124,7 @@ pub enum MomentKey {
 /// participant has already moved away by the next command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BarbarianCapture {
+    pub sequence: u64,
     pub civilian: UnitId,
     pub captor: UnitId,
     pub origin: PlotId,
@@ -135,6 +136,10 @@ pub struct BarbarianCapture {
 pub(crate) struct Placements {
     serial: u64,
     arrivals: Vec<u64>,
+    // Independent chronology for each seat. An incident can start a
+    // controller between activations, before the driver can observe it.
+    pub(crate) barbarian_sequence: u64,
+    pub(crate) independent_sequence: u64,
     pub(crate) barbarian_captures: Vec<BarbarianCapture>,
     pub(crate) captured_from: Vec<(UnitId, PlayerId)>,
 }
