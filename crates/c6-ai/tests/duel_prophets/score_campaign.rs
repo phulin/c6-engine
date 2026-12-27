@@ -257,7 +257,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
     for actor in [ROME, QIN] {
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         assert_eq!(v.player().ages.age, Age::Normal);
-        assert_eq!(v.player().ages.dedications.count(), 0);
+        assert!(v.player().ages.dedications.iter().next().is_none());
         assert_eq!(
             v.player().score_turn,
             Some(if actor == ROME { 501 } else { 500 })
