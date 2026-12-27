@@ -346,3 +346,6 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
     }
     panic!("campaign exceeded the command budget")
 }
+
+#[path = "duel_culture/artifacts.rs"]
+mod artifacts;

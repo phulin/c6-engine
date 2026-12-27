@@ -591,5 +591,6 @@ mod income;
 mod climate_duel;
 mod trade_routes;
 
+mod artifact_sites;
 mod boost_chains;
 mod harvest;

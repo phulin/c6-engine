@@ -71,7 +71,7 @@ pub fn priority(terrain: Terrain, feature: Feature) -> u32 {
         + match feature {
             Feature::Rainforest => 5,
             Feature::Woods | Feature::Marsh | Feature::Oasis => 2,
-            Feature::Floodplains | Feature::VolcanicSoil => 1,
+            Feature::Floodplains | Feature::GeothermalFissure | Feature::VolcanicSoil => 1,
             f if f.fire_affected() => 1,
             _ => 0,
         }

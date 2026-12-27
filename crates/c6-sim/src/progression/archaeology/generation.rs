@@ -225,23 +225,37 @@ pub(crate) fn reveal(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, c
         return;
     }
     let data = w.state().archaeology();
-    if !(if water {
+    let generated = if water {
         data.sea_generated
     } else {
         data.land_generated
-    }) {
+    };
+    let resource = if water { def.shipwreck } else { def.antiquity };
+    if !generated {
         generate(def, w, water);
     }
-    // Resource visibility is refreshed over all explored plots, even in fog.
-    // Never copy other live plot information while revealing a site.
-    let resource = if water { def.shipwreck } else { def.antiquity };
-    w.update_player_sight(actor, |p, board, _| {
-        for index in p.discovered.iter_ones() {
-            if board.resource(PlotId::from_index(index)) == Some(resource) {
-                p.remembered[index].resource = resource;
-            }
+    // Resource placement updates every informed observer, including a city-state
+    // sharing its suzerain's reveals. Later research only refreshes the researcher.
+    for i in 0..w.state().players().slot_count() {
+        let id = PlayerId::from_index(i);
+        if id != actor
+            && (generated
+                || !w
+                    .state()
+                    .players()
+                    .get(id)
+                    .is_some_and(|p| p.alive && w.state().sees_resource(p, r.resource(resource))))
+        {
+            continue;
         }
-    });
+        w.update_player_sight(id, |p, board, _| {
+            for index in p.discovered.iter_ones() {
+                if board.resource(PlotId::from_index(index)) == Some(resource) {
+                    p.remembered[index].resource = resource;
+                }
+            }
+        });
+    }
 }
 
 fn generate(def: c6_rules::archaeology::Archaeology, w: &mut WorldMut<'_>, water: bool) {

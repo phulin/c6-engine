@@ -880,6 +880,12 @@ impl<'a> PlayerView<'a> {
         c6_sim::progression::archaeology::extractable(self.rules, self.state, self.actor, unit)
             .is_some()
     }
+    /// The next attribution prompt, including the find's location, both
+    /// historical eras and the archaeologist's home collection.
+    pub fn pending_artifact(&self) -> Option<c6_state::archaeology::Assignment> {
+        c6_sim::progression::archaeology::pending(self.state, self.actor)
+    }
+
     pub fn artifact_player_choices(&self) -> impl Iterator<Item = PlayerId> + '_ {
         c6_sim::progression::archaeology::choices(self.state, self.actor)
     }

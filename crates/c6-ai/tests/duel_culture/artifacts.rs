@@ -1,0 +1,209 @@
+//! From the first settlement to the first artifact, with no staged grants.
+use super::*;
+use c6_core::CivicKind;
+use c6_sim::CultureOrder;
+
+fn requires(v: &PlayerView<'_>, target: CivicKind, candidate: CivicKind) -> bool {
+    target == candidate
+        || v.rules()
+            .civic(target)
+            .prereqs
+            .iter_ones()
+            .any(|i| requires(v, CivicKind::new(i as u16), candidate))
+}
+
+fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
+    let i = v.stock_ids();
+    let a = v.rules().archaeology.unwrap();
+    let city = v.player().capital;
+    if city.is_none() {
+        return direct(v, rng, center, marched);
+    }
+    match v.iter_obligations().next() {
+        Some(Obligation::Vote(_)) => {
+            // Alternate opposition in regular sessions. Identical votes by
+            // both leaders win the game diplomatically before the expedition.
+            let mut cmd = direct(v, rng, center, marched);
+            if let Command::Vote(ref mut ballot) = cmd {
+                if matches!(ballot.choice.target, c6_state::congress::Target::Player(_)) {
+                    ballot.choice.target = c6_state::congress::Target::Player(ROME);
+                    ballot.choice.support = false;
+                } else if (v.turn() / 30) % 2 == v.actor().raw() {
+                    ballot.choice.support = !ballot.choice.support;
+                }
+            }
+            return cmd;
+        }
+        Some(Obligation::ChooseCivic) => {
+            let civic = v
+                .iter_available_civics()
+                .min_by_key(|&c| {
+                    if requires(v, i.c_drama_and_poetry, c) {
+                        0
+                    } else if requires(v, a.history, c) {
+                        1
+                    } else {
+                        2
+                    }
+                })
+                .unwrap();
+            return Command::Progression(ProgressionOrder::ChooseCivic { civic });
+        }
+        Some(Obligation::ChooseProduction(city)) => {
+            let item = v
+                .producible_items(city)
+                .into_iter()
+                .min_by_key(|&item| match item {
+                    RepairBuilding(_) | RepairDistrict(_) => 0,
+                    Unit(u) if u == a.archaeologist => 1,
+                    District { kind, .. } if kind == i.theater_square => 2,
+                    Building(b) if [i.monument, i.amphitheater, a.museum].contains(&b) => 3,
+                    Building(b) if b == i.granary || b == i.market => 4,
+                    District { kind, .. } if kind == i.commercial_hub && v.turn() > 140 => 4,
+                    Unit(k) if k == i.trader && v.turn() > 140 => 4,
+                    Project(k) if v.rules().project(k).key == "theater_square_festival" => 5,
+                    Project(_) => 6,
+                    Unit(u) if u == i.warrior => 7,
+                    _ => 8,
+                })
+                .unwrap();
+            return Command::City(CityOrder::SetProduction { city, item });
+        }
+        Some(_) => return direct(v, rng, center, marched),
+        None => {}
+    }
+    if !marched
+        && v.turn() > 30
+        && let Some((unit, _)) = v.owned_units().find(|(unit, u)| {
+            u.kind == i.warrior
+                && v.can_automate_explore(*unit)
+                && u.standing_order == c6_state::StandingOrder::None
+        })
+    {
+        return Command::Movement(MovementOrder::AutomateExplore { unit });
+    }
+    if let Some((trader, destination)) = v
+        .owned_units()
+        .filter(|(_, u)| u.kind == i.trader)
+        .find_map(|(unit, _)| Some((unit, *v.legal_trade_destinations(unit).first()?)))
+    {
+        return Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination,
+        });
+    }
+    for (unit, u) in v.owned_units().filter(|(_, u)| u.kind == a.archaeologist) {
+        if v.can_extract_artifact(unit) {
+            return Command::Culture(CultureOrder::ExtractArtifact { unit });
+        }
+        if !marched && !u.movement.is_zero() {
+            let mut q = v.spatial_queries();
+            let destination = v
+                .player()
+                .discovered
+                .iter_ones()
+                .map(|i| PlotId::new(i as u32))
+                .filter(|&p| {
+                    v.remembered_plot(p).unwrap().resource == a.antiquity
+                        && q.route(unit, p).is_some()
+                })
+                .min_by_key(|&p| v.distance(u.plot, p))
+                .or_else(|| q.frontier(unit)?.last().map(|a| a.plot));
+            if let Some(destination) = destination {
+                return Command::Movement(MovementOrder::MoveTo { unit, destination });
+            }
+        }
+    }
+    for item in [
+        Building(i.amphitheater),
+        Building(a.museum),
+        Unit(a.archaeologist),
+    ] {
+        if v.gold_purchase_cost(city, item)
+            .is_some_and(|cost| cost <= v.player().gold)
+        {
+            return Command::City(CityOrder::PurchaseGold { city, item });
+        }
+    }
+    direct(v, rng, center, marched)
+}
+
+#[test]
+fn natural_history_excavation_and_attribution_survive_reload() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut npc = NpcDriver::new();
+    let mut rng = sim.state().rng().policy;
+    let center = sim.state().board().geometry().plot_at(22, 12).unwrap();
+    let mut marched = [0; 2];
+    for _ in 0..50000 {
+        let actor = sim.state().active_player();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        let t = v.turn();
+        let cmd = if v.player().kind != PlayerKind::Major {
+            npc.choose_command(&v, &mut rng)
+        } else {
+            if let Some(a) = v.pending_artifact() {
+                let offer = a.pending.unwrap();
+                assert_eq!(v.archaeologist_home(a.unit), Some(a.city));
+                assert!(
+                    v.iter_obligations()
+                        .any(|o| o == Obligation::ChooseArtifactPlayer(a.unit))
+                );
+                let before = v.work_tourism(a.city).unwrap();
+                reload(&mut sim, &mut npc, &mut rng);
+                let v = PlayerView::from_simulator(&sim, actor).unwrap();
+                assert_eq!(v.pending_artifact(), Some(a));
+                let player = v.artifact_player_choices().last().unwrap();
+                sim.execute(
+                    actor,
+                    Command::Culture(CultureOrder::ChooseArtifactPlayer { player }),
+                )
+                .unwrap();
+                let v = PlayerView::from_simulator(&sim, actor).unwrap();
+                assert_eq!(v.pending_artifact(), None);
+                let work = v
+                    .own_city(a.city)
+                    .unwrap()
+                    .works
+                    .iter()
+                    .find(|w| w.creator == a.unit)
+                    .unwrap();
+                assert_eq!(
+                    work.artifact,
+                    Some(c6_state::archaeology::Artifact {
+                        origin: player,
+                        ..offer
+                    })
+                );
+                assert_eq!(v.work_tourism(a.city), Some(before + 3));
+                sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+                eprintln!("T{t} {actor:?} {offer:?}");
+                return;
+            }
+            let cmd = orders(&v, &mut rng, center, marched[actor.index()] == t);
+            if matches!(cmd, Command::Movement(_)) {
+                marched[actor.index()] = t;
+            }
+            if let Command::City(CityOrder::PurchaseGold { item, .. }) = cmd {
+                eprintln!("T{t} {actor:?} purchases {item:?}");
+            }
+            if let Command::Progression(ProgressionOrder::ChooseCivic { civic }) = cmd {
+                if civic == v.rules().archaeology.unwrap().history {
+                    eprintln!("T{t} {actor:?} starts Natural History");
+                }
+            }
+            cmd
+        };
+        sim.execute(actor, cmd.clone())
+            .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"));
+        assert!(
+            sim.state().victory().is_none(),
+            "{:?}",
+            sim.state().victory()
+        );
+    }
+    panic!("No excavation");
+}

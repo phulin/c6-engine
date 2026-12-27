@@ -10,7 +10,10 @@ use c6_state::{
 };
 
 #[derive(Default)]
-pub(super) struct Plan(Vec<(Work, Slot)>);
+pub(super) struct Plan {
+    immediate: Vec<(Work, Option<Slot>)>,
+    held: Vec<(Work, Slot)>,
+}
 
 pub fn tradable_city(s: &GameState, id: CityId, from: PlayerId, to: PlayerId, peace: bool) -> bool {
     let Some(city) = s.cities().get(id) else {
@@ -150,15 +153,15 @@ impl Plan {
         used.fill(false);
         let mut held = Vec::new();
         for &work in incoming {
-            if let Some(slot) = place(&work, &mut used, requested) {
-                self.0.push((work, slot));
-            } else {
+            let slot = place(&work, &mut used, requested);
+            self.immediate.push((work, slot));
+            if slot.is_none() {
                 held.push(work);
             }
         }
         for work in held {
             let slot = place(&work, &mut used, true).ok_or("no slot after exchange")?;
-            self.0.push((work, slot));
+            self.held.push((work, slot));
         }
         Ok(())
     }
@@ -185,12 +188,20 @@ impl Plan {
         d: &mut Deal,
         events: &mut Vec<GameEvent>,
     ) {
-        for (work, _) in &self.0 {
-            w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
-        }
-        for (work, slot) in self.0 {
+        // Each successful receipt checks theming immediately. Even a museum
+        // about to give away another piece can inspire Cultural Heritage.
+        let place = |w: &mut WorldMut<'_>, work: Work, slot: Slot| {
             w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
             works::inspire_if_themed(r, w, slot);
+        };
+        for (work, slot) in self.immediate {
+            w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
+            if let Some(slot) = slot {
+                place(w, work, slot);
+            }
+        }
+        for (work, slot) in self.held {
+            place(w, work, slot);
         }
         for (from, to, p) in [
             (d.from, d.to, &mut d.terms.give),

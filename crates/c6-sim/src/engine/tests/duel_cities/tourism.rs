@@ -140,7 +140,7 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
-fn theater(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
+pub(super) fn theater(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
     let (r, ids) = stock_rules();
     let c = w.state().cities().get(city).unwrap();
     let mut d = *w.state().districts().get(c.districts[0]).unwrap();
