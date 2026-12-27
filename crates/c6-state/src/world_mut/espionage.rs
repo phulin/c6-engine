@@ -173,6 +173,7 @@ impl WorldMut<'_> {
             return;
         };
         update(&mut p.espionage.spies);
+        p.sync_spy_instances();
         self.deltas.push(Delta::EspionageChanged { player });
     }
 
@@ -206,6 +207,7 @@ impl WorldMut<'_> {
                 }
             }
             if changed {
+                player.sync_spy_instances();
                 self.deltas.push(Delta::EspionageChanged { player: id });
             }
         }

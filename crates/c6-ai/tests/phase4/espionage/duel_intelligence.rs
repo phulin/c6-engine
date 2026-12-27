@@ -360,3 +360,6 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     assert_eq!(agent(&s, A).station.unwrap().city, capital(s.state(), A));
     assert_eq!(view(&s, A).diplomatic_visibility(B), Some(0));
 }
+
+#[path = "duel_intelligence/unit_activation.rs"]
+mod unit_activation;

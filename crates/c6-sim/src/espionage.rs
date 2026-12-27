@@ -609,11 +609,23 @@ pub fn settle(
     events: &mut Vec<GameEvent>,
 ) {
     return_spies(rules, world, actor, events);
-    check_operations(rules, ids, world, actor, events);
+    let mut cursor = 0;
+    while let Some((slot, instance)) = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .next_unit_instance(cursor)
+    {
+        cursor = slot + 1;
+        if let c6_state::UnitInstance::Spy(index) = instance {
+            check_operation(rules, ids, world, actor, index, events);
+        }
+    }
 }
 
 /// Player::Espionage returns every off-map agent before any on-map operation.
-/// Even a higher-index return can therefore influence a lower-index mission.
+/// XP2 processes the off-map list in departure order, independent of roster ID.
 pub(crate) fn return_spies(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -623,15 +635,15 @@ pub(crate) fn return_spies(
     let mut changed = false;
     let turn = world.state().turn();
     world.expire_spy_sources(actor);
-    let count = world
+    let away = world
         .state()
         .players()
         .get(actor)
         .unwrap()
-        .espionage
-        .spies
-        .len();
-    for index in 0..count {
+        .off_map_spies()
+        .to_vec();
+    for id in away {
+        let index = usize::from(id);
         let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
         else {
             continue;
@@ -685,144 +697,138 @@ pub(crate) fn return_spies(
 }
 
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
-pub(crate) fn check_operations(
+pub(crate) fn check_operation(
     rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
+    index: u16,
     events: &mut Vec<GameEvent>,
 ) {
     let turn = world.state().turn();
-    let count = world
-        .state()
-        .players()
-        .get(actor)
-        .unwrap()
-        .espionage
-        .spies
-        .len();
-    for index in 0..count {
-        let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
-        else {
-            continue;
-        };
-        if spy.escape.is_some() {
-            continue;
+    let index = usize::from(index);
+    let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
+        return;
+    };
+    if spy.escape.is_some() {
+        return;
+    }
+    let Some(mut s) = spy.station else { return };
+    let Some(job) = s.assignment else {
+        return;
+    };
+    let mission = job.mission;
+    let valid = match mission {
+        Mission::Travel => return,
+        Mission::SiphonFunds
+        | Mission::FomentUnrest
+        | Mission::ListeningPost
+        | Mission::GainSources
+        | Mission::Counterspy
+        | Mission::GuardDistrict(_) => true,
+        Mission::SabotageProduction | Mission::DisruptRocketry | Mission::StealTechBoost => {
+            sabotage::can_continue(rules, world.state(), actor, s, mission)
         }
-        let Some(mut s) = spy.station else { continue };
-        let Some(job) = s.assignment else {
-            continue;
-        };
-        let mission = job.mission;
-        let valid = match mission {
-            Mission::Travel => continue,
-            Mission::SiphonFunds
-            | Mission::FomentUnrest
-            | Mission::ListeningPost
-            | Mission::GainSources
-            | Mission::Counterspy
-            | Mission::GuardDistrict(_) => true,
-            Mission::SabotageProduction | Mission::DisruptRocketry | Mission::StealTechBoost => {
-                sabotage::can_continue(rules, world.state(), actor, s, mission)
-            }
-            Mission::NeutralizeGovernor => world
-                .state()
-                .players()
-                .get(s.owner)
-                .is_some_and(|p| p.governor_at(s.city).is_some()),
-            Mission::FabricateScandal => scandal::available(world.state(), actor, s.owner),
-            Mission::GreatWorkHeist => heist::target(rules, world.state(), actor, s).is_some(),
-            Mission::RecruitPartisans | Mission::BreachDam => {
-                placement::district_ready(rules, world.state(), s.city, mission)
-            }
-        };
-        if job.completes > turn && valid {
-            if mission == Mission::SiphonFunds {
-                // TurnStartCheck resamples the full duration, even if a time
-                // modifier changed after the end turn was set. A gain of one
-                // gold or a falling yield leaves the recorded payout alone.
-                let duration = mission_duration(rules, world.state(), actor, spy, mission) as i32;
-                let gold = economy::city_yields(rules, world.state(), s.city).gold / 100;
-                let amount = (gold + 1) * duration;
-                if amount - job.siphon >= 2 {
-                    s.assignment = Some(Assignment {
-                        siphon: amount,
-                        ..job
-                    });
-                    spy.station = Some(s);
-                    world.edit_spies(actor, |agents| agents[index] = Some(spy));
-                }
-            }
-            continue;
+        Mission::NeutralizeGovernor => world
+            .state()
+            .players()
+            .get(s.owner)
+            .is_some_and(|p| p.governor_at(s.city).is_some()),
+        Mission::FabricateScandal => scandal::available(world.state(), actor, s.owner),
+        Mission::GreatWorkHeist => heist::target(rules, world.state(), actor, s).is_some(),
+        Mission::RecruitPartisans | Mission::BreachDam => {
+            placement::district_ready(rules, world.state(), s.city, mission)
         }
-        s.assignment = None;
-        let outcome = if valid {
-            resolution::result(rules, ids, world, actor, spy, s, mission)
-        } else {
-            Outcome::Aborted
-        };
-        let outcome = match (mission, outcome) {
-            (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
-            _ => outcome,
-        };
-        let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
-        let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
-        let record = history::record(rules, world.state(), actor, spy, outcome);
-        if escaping {
-            spy.escape = Some(escape::pending(
-                rules,
-                world.state(),
-                actor,
-                s,
-                job,
-                success,
-            ));
-            events.push(GameEvent::SpyEscapeRequired {
-                player: actor,
-                spy: index as u16,
-                city: s.city,
-                mission,
-                success,
-            });
-        }
-        if success
-            && (spy.escape.is_none() || spy.escape == Some(c6_state::espionage::Escape::Applied))
-        {
-            reward(rules, world, actor, s, job, spy.rank);
-            spy_report(world, s.owner, mission, escaping.then_some(actor));
-            if mission.base_roll().is_some() {
-                offer_promotion(rules, world, actor, ids, &mut spy);
+    };
+    if job.completes > turn && valid {
+        if mission == Mission::SiphonFunds {
+            // TurnStartCheck resamples the full duration, even if a time
+            // modifier changed after the end turn was set. A gain of one
+            // gold or a falling yield leaves the recorded payout alone.
+            let duration = mission_duration(rules, world.state(), actor, spy, mission) as i32;
+            let gold = economy::city_yields(rules, world.state(), s.city).gold / 100;
+            let amount = (gold + 1) * duration;
+            if amount - job.siphon >= 2 {
+                s.assignment = Some(Assignment {
+                    siphon: amount,
+                    ..job
+                });
+                spy.station = Some(s);
+                world.edit_spies(actor, |agents| agents[index] = Some(spy));
             }
         }
-        if let Some(mut record) = record {
-            record.level = history::level(spy, mission);
-            world.record_spy_mission(actor, record);
-        }
-        if escaping {
-            world.edit_spies(actor, |agents| agents[index] = Some(spy));
-            continue;
-        }
-        let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
-        if detected {
-            counter_yield(rules, world, s.owner, spy.rank);
-            crate::diplomacy::statements::detected(world, s.owner, actor);
-        }
-        if outcome == Outcome::Captured {
-            capture_report(world, s.owner, actor);
-        }
-        spy.station = (!detected).then_some(s);
-        spy.captured_by = matches!(outcome, Outcome::Captured).then_some(s.owner);
-        world.edit_spies(actor, |agents| {
-            agents[index] = (outcome != Outcome::Killed).then_some(spy)
-        });
-        events.push(GameEvent::SpyMissionResolved {
+        return;
+    }
+    s.assignment = None;
+    let outcome = if valid {
+        resolution::result(rules, ids, world, actor, spy, s, mission)
+    } else {
+        Outcome::Aborted
+    };
+    let outcome = match (mission, outcome) {
+        (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
+        _ => outcome,
+    };
+    let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
+    let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
+    let record = history::record(rules, world.state(), actor, spy, outcome);
+    if escaping {
+        spy.escape = Some(escape::pending(
+            rules,
+            world.state(),
+            actor,
+            s,
+            job,
+            success,
+        ));
+        events.push(GameEvent::SpyEscapeRequired {
             player: actor,
             spy: index as u16,
             city: s.city,
             mission,
-            outcome,
+            success,
         });
     }
+    if success && (spy.escape.is_none() || spy.escape == Some(c6_state::espionage::Escape::Applied))
+    {
+        reward(rules, world, actor, s, job, spy.rank);
+        if mission == Mission::FabricateScandal {
+            crate::diplomacy::war::align_minors(rules, world, events);
+            crate::diplomacy::levy::settle_with_rules(rules, world);
+        }
+        spy_report(world, s.owner, mission, escaping.then_some(actor));
+        if mission.base_roll().is_some() {
+            offer_promotion(rules, world, actor, ids, &mut spy);
+        }
+    }
+    if let Some(mut record) = record {
+        record.level = history::level(spy, mission);
+        world.record_spy_mission(actor, record);
+    }
+    if escaping {
+        world.edit_spies(actor, |agents| agents[index] = Some(spy));
+        return;
+    }
+    let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
+    if detected {
+        counter_yield(rules, world, s.owner, spy.rank);
+        crate::diplomacy::statements::detected(world, s.owner, actor);
+    }
+    if outcome == Outcome::Captured {
+        capture_report(world, s.owner, actor);
+    }
+    spy.station = (!detected).then_some(s);
+    spy.captured_by = matches!(outcome, Outcome::Captured).then_some(s.owner);
+    world.edit_spies(actor, |agents| {
+        agents[index] = (outcome != Outcome::Killed).then_some(spy)
+    });
+    events.push(GameEvent::SpyMissionResolved {
+        player: actor,
+        spy: index as u16,
+        city: s.city,
+        mission,
+        outcome,
+    });
 }
 
 fn capture_report(w: &mut WorldMut<'_>, host: PlayerId, actor: PlayerId) {

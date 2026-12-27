@@ -52,21 +52,22 @@ pub(super) fn result(
     let Some(defender) = state.players().get(s.owner) else {
         return Outcome::Aborted;
     };
-    let counter = defender
-        .espionage
-        .spies
-        .iter()
-        .enumerate()
-        .find_map(|(index, entry)| {
-            let agent = (*entry)?;
-            let at = agent.station?;
-            let assignment = at.assignment?;
-            let post = super::placement::guard_plot(state, at.city, assignment.mission)?;
-            let adjacent = state.board().geometry().distance(post, target) < 2;
-            let entire_city = at.city == s.city
-                && effects(rules, agent).any(|e| matches!(e, Effect::Surveillance(_)));
-            (adjacent || entire_city).then_some((index, agent, adjacent))
-        });
+    // GetCounterSpy takes the first eligible guard in the defender's
+    // live unit list. A returning guard need not own its old slot.
+    let counter = defender.unit_instances().find_map(|member| {
+        let c6_state::UnitInstance::Spy(i) = member else {
+            return None;
+        };
+        let index = usize::from(i);
+        let agent = defender.espionage.spies[index]?;
+        let at = agent.station?;
+        let assignment = at.assignment?;
+        let post = super::placement::guard_plot(state, at.city, assignment.mission)?;
+        let adjacent = state.board().geometry().distance(post, target) < 2;
+        let entire_city = at.city == s.city
+            && effects(rules, agent).any(|e| matches!(e, Effect::Surveillance(_)));
+        (adjacent || entire_city).then_some((index, agent, adjacent))
+    });
     let offense = effects(rules, spy)
         .map(|e| match e {
             Effect::Offensive(m, n) if m == mission => i32::from(n),

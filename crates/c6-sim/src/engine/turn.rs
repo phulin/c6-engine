@@ -1,11 +1,12 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
 pub(super) mod income;
+mod units;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
+use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
+use c6_core::PlayerId;
 use c6_core::{BitMask64, EntityId};
-use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
 fn report_expiring_dedications(state: &c6_state::GameState, events: &mut Vec<GameEvent>) {
@@ -300,11 +301,6 @@ impl Simulator {
         );
         self.state.world_mut(&mut self.deltas).clear_contacts(actor);
         self.settle_deactivation_healing(actor);
-        crate::combat::weapons::expose(
-            &self.rules,
-            &mut self.state.world_mut(&mut self.deltas),
-            actor,
-        );
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
             return;
@@ -431,17 +427,45 @@ impl Simulator {
         {
             return;
         }
-        let units: Vec<UnitId> = self
+        let human = self
             .state
             .players()
             .get(actor)
-            .map(|p| p.units.clone())
-            .unwrap_or_default();
-
-        for uid in units {
+            .unwrap()
+            .human_difficulty
+            .is_some();
+        let mut cursor = 0;
+        while let Some((slot, instance)) = self.next_instance(actor, cursor) {
+            cursor = slot + 1;
+            let c6_state::UnitInstance::Unit(uid) = instance else {
+                continue;
+            };
+            // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
+            // the queued operation behind a held move, fortify or repair.
+            if self.state.units().get(uid).is_some_and(|u| {
+                u.standing_order == StandingOrder::Skip && (human || u.fortified_turns == 0)
+            }) {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(uid, |u| u.standing_order = StandingOrder::None);
+            }
             let Some(u) = self.state.units().get(uid) else {
                 continue;
             };
+            if self.state.has_fallout()
+                && self
+                    .state
+                    .fallout(crate::combat::air::position(&self.rules, &self.state, u))
+                    > 0
+            {
+                crate::combat::weapons::expose(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    uid,
+                );
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                continue;
+            }
             if u.hp >= Unit::MAX_HP
                 || ((u.acted_this_turn
                     || self.state.flight(uid).is_some_and(|f| f.patrol.is_some()))
@@ -451,17 +475,6 @@ impl Simulator {
                         u,
                         c6_rules::RuleFlag::HealAfterAction,
                     ))
-                || (self.state.has_fallout()
-                    && self.state.fallout(crate::combat::air::position(
-                        &self.rules,
-                        &self.state,
-                        u,
-                    )) > 0
-                    && self
-                        .state
-                        .players()
-                        .get(actor)
-                        .is_some_and(|p| p.kind != c6_state::PlayerKind::Barbarian))
             {
                 continue;
             }
@@ -654,13 +667,13 @@ impl Simulator {
             let mut rebellions = Vec::new();
             for (cid, _) in cities.drain(..) {
                 // Cities see redistributed luxuries and earlier cities' completions.
-                let yields = |s: &c6_state::GameState| {
-                    economy::opening_yields(&mut modifiers::YieldBatch::new(&self.rules, s), cid)
+                let yields = |rules: &c6_rules::CompiledRules, s: &c6_state::GameState| {
+                    economy::opening_yields(&mut modifiers::YieldBatch::new(rules, s), cid)
                 };
                 let changes = |c: &c6_state::City| {
                     (c.population, c.territory.len(), c.worked_plots.is_empty())
                 };
-                let opening = yields(&self.state);
+                let opening = yields(&self.rules, &self.state);
                 let before = self.state.cities().get(cid).map(changes);
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
@@ -669,13 +682,14 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 if let Some(item) = completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
+                    self.publish_unit_arrivals();
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
                 income::report_progress(&mut world, events);
                 let yields = if completed.is_some()
                     || before != world.state().cities().get(cid).map(changes)
                 {
-                    yields(world.state())
+                    yields(&self.rules, world.state())
                 } else {
                     opening
                 };
@@ -729,131 +743,14 @@ impl Simulator {
             );
         }
 
-        if player_kind != PlayerKind::Barbarian
-            && self
-                .state
-                .players()
-                .get(actor)
-                .is_some_and(|p| !p.espionage.spies.is_empty())
-        {
-            crate::espionage::check_operations(
-                &self.rules,
-                self.stock_ids,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                events,
-            );
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-        }
-
-        // 6. Units readiness restore.
-        let units: Vec<UnitId> = self
-            .state
-            .players()
-            .get(actor)
-            .map(|p| p.units.clone())
-            .unwrap_or_default();
-        if units
-            .iter()
-            .any(|id| self.state.units().get(*id).is_some_and(Unit::is_on_alert))
-        {
-            // City production and territorial changes precede TurnStartCheck.
-            self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            self.publish_sight();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-        }
         let human = self
             .state
             .players()
             .get(actor)
-            .is_some_and(|p| p.human_difficulty.is_some());
-        for uid in &units {
-            let wake_alert = self.state.units().get(*uid).is_some_and(|u| {
-                u.is_on_alert()
-                    && movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
-            });
-            let stop_healing = self.state.units().get(*uid).is_some_and(|u| {
-                matches!(
-                    u.standing_order,
-                    StandingOrder::HeldHeal
-                        | StandingOrder::FortifyUntilHealed
-                        | StandingOrder::HeldRestRepair
-                        | StandingOrder::RestRepair
-                ) && (u.hp >= Unit::MAX_HP
-                    || movement::orders::healing_blocked(&self.rules, &self.state, u))
-            });
-            let max_mp = self
-                .state
-                .units()
-                .get(*uid)
-                .map_or(MovementPoints::ZERO, |u| {
-                    movement::allowance(&self.rules, &self.state, u, u.plot, u.embarked)
-                });
-            let attacks = self.state.units().get(*uid).map_or(0, |u| {
-                crate::combat::attacks_per_turn(&self.rules, &self.state, u)
-            });
-            let mut world = self.state.world_mut(&mut self.deltas);
-            if world.state().unit_grants(*uid).concealment_forfeited {
-                world.edit_unit_grants(*uid, |g| g.concealment_forfeited = false);
-            }
-            world.edit_unit(*uid, |u| {
-                u.movement = max_mp;
-                u.movement_start = max_mp;
-                u.exit_cost = MovementPoints::ZERO;
-                u.has_moved = false;
-                u.attacks_remaining = attacks;
-                u.acted_this_turn = false;
-                match u.standing_order {
-                    StandingOrder::Alert
-                    | StandingOrder::HeldAlert
-                    | StandingOrder::AlertSentry => {
-                        if wake_alert {
-                            u.standing_order = StandingOrder::None;
-                        } else {
-                            movement::orders::alert(&self.rules, u);
-                        }
-                    }
-                    StandingOrder::HeldExplore => {
-                        u.standing_order = StandingOrder::AutomateExploration
-                    }
-                    StandingOrder::HeldMoveTo {
-                        destination,
-                        allow_attack,
-                    } => {
-                        u.standing_order = StandingOrder::MoveTo {
-                            destination,
-                            allow_attack,
-                        }
-                    }
-                    StandingOrder::Skip if human || u.fortified_turns == 0 => {
-                        u.standing_order = StandingOrder::None
-                    }
-                    StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
-                        // Unlike Heal, RestRepair is still queued after damage
-                        // reaches zero. Only the next TurnStartCheck wakes it.
-                        if stop_healing {
-                            u.standing_order = StandingOrder::None;
-                        } else {
-                            movement::orders::rest_repair(u);
-                        }
-                    }
-                    StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
-                        if stop_healing {
-                            u.standing_order = StandingOrder::None;
-                        } else {
-                            movement::orders::heal(u);
-                        }
-                    }
-                    StandingOrder::HeldFortify | StandingOrder::Fortify
-                        if u.has_pending_operation() =>
-                    {
-                        movement::orders::fortify(u)
-                    }
-                    _ => {}
-                }
-            });
-        }
+            .unwrap()
+            .human_difficulty
+            .is_some();
+        self.activate_units(actor, events);
 
         if !self.state.trade_routes().is_empty() {
             economy::trade::settle_routes(
@@ -881,18 +778,7 @@ impl Simulator {
                 .world_mut(&mut self.deltas)
                 .collect_exploration_regions(actor);
         }
-        // Continue the active player's queued movement operations.
-        for uid in units {
-            match self.state.units().get(uid).map(|u| u.standing_order) {
-                Some(StandingOrder::MoveTo { .. }) => {
-                    self.advance_unit_move_to(actor, uid, true, events)
-                }
-                Some(StandingOrder::AutomateExploration) => {
-                    self.advance_exploration(actor, uid, events)
-                }
-                _ => {}
-            }
-        }
+        self.resume_orders(actor, events);
 
         lifecycle::ownership::queue_accession(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);

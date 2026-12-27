@@ -1,0 +1,152 @@
+//! Player::TurnManager checks each unit's front operation while restoring
+//! readiness. Operation updates run separately once formations are ready.
+use super::{GameEvent, Simulator, StandingOrder, Unit};
+use crate::movement;
+use c6_core::{MovementPoints, PlayerId, UnitId};
+use c6_state::UnitInstance;
+
+impl Simulator {
+    pub(super) fn next_instance(
+        &self,
+        actor: PlayerId,
+        cursor: usize,
+    ) -> Option<(usize, UnitInstance)> {
+        self.state.players().get(actor)?.next_unit_instance(cursor)
+    }
+
+    pub(super) fn publish_unit_arrivals(&mut self) {
+        self.resolve_arrivals();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.publish_sight();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+    }
+
+    pub(super) fn activate_units(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        self.publish_unit_arrivals();
+        let mut cursor = 0;
+        // A callback can remove later units, return levies, or add units
+        // into a previously vacant slot. Never restart at a lower slot.
+        while let Some((slot, instance)) = self.next_instance(actor, cursor) {
+            cursor = slot + 1;
+            match instance {
+                UnitInstance::Unit(id) => self.restore_unit(id),
+                UnitInstance::Spy(index) => {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    crate::espionage::check_operation(
+                        &self.rules,
+                        self.stock_ids,
+                        &mut world,
+                        actor,
+                        index,
+                        events,
+                    );
+                    self.publish_unit_arrivals();
+                }
+            }
+        }
+    }
+
+    fn restore_unit(&mut self, id: UnitId) {
+        let Some(u) = self.state.units().get(id) else {
+            return;
+        };
+        let max_mp = movement::allowance(&self.rules, &self.state, u, u.plot, u.embarked);
+        let attacks = crate::combat::attacks_per_turn(&self.rules, &self.state, u);
+        let wake = match u.standing_order {
+            StandingOrder::HeldHeal
+            | StandingOrder::FortifyUntilHealed
+            | StandingOrder::HeldRestRepair
+            | StandingOrder::RestRepair => {
+                u.hp >= Unit::MAX_HP
+                    || movement::orders::healing_blocked(&self.rules, &self.state, u)
+            }
+            _ if u.is_on_alert() => {
+                movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
+            }
+            _ => false,
+        };
+        self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+            u.movement = max_mp;
+            u.movement_start = max_mp;
+            u.exit_cost = MovementPoints::ZERO;
+            u.has_moved = false;
+            u.attacks_remaining = attacks;
+            u.acted_this_turn = false;
+            // CheckPromoteNotification only advertises existing offers.
+            // Neither XP nor pending choices are refreshed by activation.
+            if wake {
+                u.standing_order = StandingOrder::None;
+            } else {
+                match u.standing_order {
+                    StandingOrder::HeldExplore => {
+                        u.standing_order = StandingOrder::AutomateExploration
+                    }
+                    StandingOrder::HeldMoveTo {
+                        destination,
+                        allow_attack,
+                    } => {
+                        u.standing_order = StandingOrder::MoveTo {
+                            destination,
+                            allow_attack,
+                        };
+                    }
+                    _ => {}
+                }
+            }
+        });
+    }
+
+    pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        let mut cursor = 0;
+        while let Some((slot, instance)) = self.next_instance(actor, cursor) {
+            cursor = slot + 1;
+            let UnitInstance::Unit(id) = instance else {
+                continue;
+            };
+            let Some(u) = self
+                .state
+                .units()
+                .get(id)
+                .filter(|u| u.has_pending_operation())
+            else {
+                continue;
+            };
+            match u.standing_order {
+                StandingOrder::MoveTo { .. } => self.advance_unit_move_to(actor, id, true, events),
+                StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
+                StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
+                    // A later mission can reveal an enemy after TurnStartCheck.
+                    // Alert::Update earns defense before CheckComplete wakes it.
+                    let wake = movement::orders::enemy_in_sight(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        u,
+                    );
+                    self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+                        movement::orders::alert(&self.rules, u);
+                        if wake {
+                            u.standing_order = StandingOrder::None;
+                        }
+                    });
+                }
+                StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .edit_unit(id, movement::orders::rest_repair);
+                }
+                StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .edit_unit(id, movement::orders::heal);
+                }
+                StandingOrder::HeldFortify | StandingOrder::Fortify => {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .edit_unit(id, movement::orders::fortify);
+                }
+                _ => {}
+            }
+        }
+    }
+}

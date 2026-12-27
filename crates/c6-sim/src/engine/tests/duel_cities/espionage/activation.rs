@@ -426,3 +426,166 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         );
     }
 }
+
+#[test]
+fn interception_rewards_the_first_local_guard_after_both_spies_return() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = contact(&mut w, CHINA);
+    recruit(&mut w, ROME);
+    recruit(&mut w, CHINA);
+    recruit(&mut w, CHINA);
+    let center = w.state().cities().get(city).unwrap().plot;
+    let b = w.state().board();
+    let plot = b
+        .geometry()
+        .neighborhood(center, 1)
+        .find(|&p| {
+            b.is_passable_land(p) && b.district(p).is_none() && b.natural_wonder(p).is_none()
+        })
+        .unwrap();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: ids.campus,
+            plot,
+        },
+    );
+    let campus = w.state().board().district(plot).unwrap();
+    let mut sim = loaded(w.state());
+    sim.execute(ROME, dispatch(0, city)).unwrap();
+    let (arrived, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let mut state = arrived.snapshot();
+    state.world_mut(&mut log).set_active_player(CHINA);
+    let mut sim = loaded(&state);
+    for id in [1, 0] {
+        sim.execute(CHINA, dispatch(id, city)).unwrap();
+    }
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(20);
+    spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
+    let mut sim = loaded(w.state());
+    sim.execute(CHINA, operate(0, Mission::Counterspy)).unwrap();
+    sim.execute(CHINA, operate(1, Mission::GuardDistrict(campus)))
+        .unwrap();
+    let mut state = sim.snapshot();
+    state.world_mut(&mut log).set_active_player(ROME);
+    let mut sim = loaded(&state);
+    sim.execute(ROME, operate(0, Mission::FomentUnrest))
+        .unwrap();
+    let (caught, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    assert_eq!(agent(caught.state(), CHINA, 1).choices.count(), 3);
+    assert_eq!(agent(caught.state(), CHINA, 0).choices.count(), 0);
+    assert_eq!(
+        caught
+            .state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .espionage
+            .missions()[0]
+            .plot,
+        plot
+    );
+}
+
+#[test]
+fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
+    use c6_state::UnitInstance;
+    let (r, ids) = stock_rules();
+    for (actor, other) in [(ROME, CHINA), (CHINA, ROME)] {
+        let mut state = duel();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let plot = w
+            .state()
+            .cities()
+            .get(capital(w.state(), actor))
+            .unwrap()
+            .plot;
+        recruit(&mut w, actor);
+        let early = spawn_unit(r, &mut w, actor, ids.scout, plot, None);
+        let current = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
+        let late = spawn_unit(r, &mut w, actor, ids.builder, plot, None);
+        let incoming = spawn_unit(r, &mut w, other, ids.scout, plot, None);
+        let mut cursor = 0;
+        while let Some((slot, entry)) = w
+            .state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .next_unit_instance(cursor)
+        {
+            cursor = slot + 1;
+            if entry == UnitInstance::Unit(current) {
+                break;
+            }
+        }
+        w.transfer_unit(late, other);
+        w.remove_unit(early);
+        let replacement = spawn_unit(r, &mut w, actor, ids.scout, plot, None);
+        w.transfer_unit(incoming, actor);
+        let tail = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
+        let sim = loaded(w.state());
+        let p = sim.state().players().get(actor).unwrap();
+        assert!(
+            p.unit_instances()
+                .any(|entry| entry == UnitInstance::Unit(replacement))
+        );
+        assert!(
+            !p.unit_instances()
+                .any(|entry| entry == UnitInstance::Unit(late))
+        );
+        let mut after = vec![];
+        while let Some((slot, entry)) = p.next_unit_instance(cursor) {
+            cursor = slot + 1;
+            after.push(entry);
+        }
+        assert_eq!(
+            after,
+            [UnitInstance::Unit(incoming), UnitInstance::Unit(tail)]
+        );
+    }
+}
+
+#[test]
+fn hold_expires_at_deactivation_even_without_healing_except_for_fortified_ai() {
+    use crate::MovementOrder;
+    use c6_state::StandingOrder;
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(ROME).unwrap().set_human_difficulty(None);
+    let home = capital(w.state(), ROME);
+    let center = w.state().cities().get(home).unwrap().plot;
+    let ready = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
+    let spent = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
+    let sentry = spawn_unit(r, &mut w, ROME, ids.warrior, center, None);
+    for unit in [ready, spent, sentry] {
+        w.edit_unit(unit, |u| {
+            u.hp = 60;
+            u.acted_this_turn = unit == spent;
+            u.fortified_turns = u8::from(unit == sentry);
+        });
+    }
+    let mut sim = loaded(w.state());
+    for unit in [ready, spent, sentry] {
+        sim.execute(ROME, Command::Movement(MovementOrder::SkipUnit { unit }))
+            .unwrap();
+    }
+    let (sim, _) = activate(sim.snapshot(), CHINA);
+    let unit = |id| sim.state().units().get(id).unwrap();
+    assert_eq!(unit(spent).hp, 60);
+    assert!(unit(ready).hp > 60 && unit(sentry).hp > 60);
+    assert_eq!(unit(ready).standing_order, StandingOrder::None);
+    assert_eq!(unit(spent).standing_order, StandingOrder::None);
+    assert_eq!(unit(sentry).standing_order, StandingOrder::Skip);
+}

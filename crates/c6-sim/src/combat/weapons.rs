@@ -150,28 +150,14 @@ pub(crate) fn apply(
     result.intercepted
 }
 
-pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    if !world.state().has_fallout() {
-        return;
-    }
-    let Some(p) = world
-        .state()
-        .players()
-        .get(actor)
-        .filter(|p| p.kind != c6_state::PlayerKind::Barbarian)
-    else {
-        return;
-    };
-    for id in p.units.clone() {
-        let Some(u) = world.state().units().get(id) else {
-            continue;
-        };
-        if world
-            .state()
-            .fallout(air::position(rules, world.state(), u))
-            > 0
-        {
-            blast::damage(rules, world, id, 50, rules.unit(u.kind).fallout_resistance);
-        }
-    }
+/// The owning player's end-turn pass checks exposure before healing.
+pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId) {
+    let unit = world.state().units().get(id).unwrap();
+    blast::damage(
+        rules,
+        world,
+        id,
+        50,
+        rules.unit(unit.kind).fallout_resistance,
+    );
 }

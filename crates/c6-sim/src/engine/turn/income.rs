@@ -138,6 +138,16 @@ impl Simulator {
             crate::climate::reset_consumption(&mut world, actor);
             let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
             economy::allocate_luxuries(&self.rules, &mut world, actor);
+            // Player::Units clears forfeited concealment during the fuel
+            // pass, before governors and any individual city production.
+            let count = world.state().players().get(actor).unwrap().units.len();
+            for i in 0..count {
+                let id = world.state().players().get(actor).unwrap().units[i];
+                if world.state().unit_grants(id).concealment_forfeited {
+                    world.edit_unit_grants(id, |g| g.concealment_forfeited = false);
+                    sight_changed = true;
+                }
+            }
             economy::power::military_upkeep(&self.rules, &mut world, actor);
             // Governors establish after empire income and stockpiling,
             // in time for this activation's individual city turns.

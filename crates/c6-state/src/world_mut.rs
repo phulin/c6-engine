@@ -155,6 +155,7 @@ impl<'a> WorldMut<'a> {
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;
+        player.sync_spy_instances();
         if player.kind == crate::entities::PlayerKind::Major {
             if self.state.start_era() != Era::Ancient {
                 player.ages.era_start_shift = 0;
@@ -278,7 +279,7 @@ impl<'a> WorldMut<'a> {
         self.state.placements.arrive(id);
         debug_assert_eq!(id, inserted);
         if let Some(p) = self.state.players.get_mut(owner) {
-            p.units.push(id);
+            p.attach_unit(id);
             self.state.had_units.insert(owner.index());
         }
         self.deltas.push(Delta::UnitSpawned { id, owner, plot });
@@ -382,10 +383,10 @@ impl<'a> WorldMut<'a> {
             self.take_waypoints(id);
             self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
-                old_p.units.retain(|&uid| uid != id);
+                old_p.detach_unit(id);
             }
             if let Some(new_p) = self.state.players.get_mut(new_owner) {
-                new_p.units.push(id);
+                new_p.attach_unit(id);
                 self.state.had_units.insert(new_owner.index());
             }
             self.deltas.push(Delta::UnitRemoved {
@@ -437,7 +438,7 @@ impl<'a> WorldMut<'a> {
             self.destroy_base(Base::Carrier(id));
         }
         if let Some(p) = self.state.players.get_mut(unit.owner) {
-            p.units.retain(|&uid| uid != id);
+            p.detach_unit(id);
             p.tourism.bands.retain(|b| b.unit != id);
         }
         self.deltas.push(Delta::UnitRemoved {

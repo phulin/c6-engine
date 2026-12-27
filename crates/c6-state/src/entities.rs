@@ -362,6 +362,7 @@ pub struct Player {
     #[serde(default)]
     pub primary_regions: Vec<u16>,
     pub units: Vec<UnitId>,
+    pub(crate) instances: crate::instances::Instances,
     pub discovered: BitSet,
     pub visible: BitSet,
     /// Plots where a normally concealed unit can be identified.
@@ -566,6 +567,7 @@ impl Player {
             cities: Vec::new(),
             primary_regions: Vec::new(),
             units: Vec::new(),
+            instances: Default::default(),
             discovered: BitSet::new(plot_count),
             visible: BitSet::new(plot_count),
             detection: BitSet::new(plot_count),
