@@ -158,6 +158,7 @@ pub fn apply_found_city(
         worked_plots: Vec::new(),
         locked_plots: Vec::new(),
         districts: Vec::new(),
+        wonder_districts: Vec::new(),
         zoning: Vec::new(),
         buildings: c6_core::BitMask128::EMPTY,
         pillaged_buildings: c6_core::BitMask128::EMPTY,

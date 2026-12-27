@@ -110,23 +110,33 @@ pub(super) fn districts(
             enhanced = enhanced.or(b.enhanced_tourism);
         }
     }
-    // Aquatics Center modifies each completed wonder district. Record
-    // each plot separately, even when its wonder building is pillaged.
-    if coastal_bonus != 0 {
-        for plot in modifiers::coastal_wonders(s, city) {
+    // Aquatics Center targets the district, including sites with an
+    // unfinished or pillaged building. Merge those districts in placement
+    // order before the separate Great Work and wonder building passes.
+    let mut coastal = (coastal_bonus != 0)
+        .then(|| modifiers::coastal_wonders(s, city))
+        .into_iter()
+        .flatten()
+        .peekable();
+    let rewards = s.players().get(city.owner).unwrap().competition_rewards;
+    for index in 0..=city.districts.len() {
+        while let Some((_, plot)) = coastal.next_if(|&(before, _)| before == index) {
             total += coastal_bonus;
             records.add(plot, coastal_bonus);
         }
-    }
-    let rewards = s.players().get(city.owner).unwrap().competition_rewards;
-    for d in city
-        .districts
-        .iter()
-        .filter_map(|&id| s.districts().get(id))
-    {
+        let Some(d) = city
+            .districts
+            .get(index)
+            .and_then(|&id| s.districts().get(id))
+        else {
+            continue;
+        };
         let mut value = 0;
-        if rewards.campus_tourism + rewards.stadium_tourism > 0 && d.completed && !d.pillaged {
-            value = r.district(d.kind).games_tourism(
+        // EmergencyDistricts keeps completed districts through pillage.
+        // Venue rewards separately require an intact building.
+        if (rewards.campus_tourism > 0 || rewards.stadium_tourism > 0) && d.completed {
+            let base = r.district(d.kind).replaces.unwrap_or(d.kind);
+            value = r.district(base).games_tourism(
                 rewards.campus_tourism,
                 rewards.stadium_tourism,
                 |group| {

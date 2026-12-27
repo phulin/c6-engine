@@ -457,11 +457,11 @@ pub(crate) fn improved_types(
 pub(crate) fn coastal_wonders<'a>(
     state: &'a GameState,
     city: &'a c6_state::City,
-) -> impl Iterator<Item = PlotId> + 'a {
-    city.territory
+) -> impl Iterator<Item = (usize, PlotId)> + 'a {
+    city.wonder_districts
         .iter()
         .copied()
-        .filter(|&p| state.board().wonder(p).is_some() && on_or_adjacent_to_coast(state, p))
+        .filter(|&(_, p)| on_or_adjacent_to_coast(state, p))
 }
 
 /// Sum scalar modifiers for `(target, channel)`.

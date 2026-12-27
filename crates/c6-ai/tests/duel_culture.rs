@@ -356,12 +356,16 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             sim.execute(actor, cmd).unwrap();
             continue;
         }
+        npc.observe_major(&v);
         if actor == ROME && ledger.sampled != t && sim.state().congress().agenda.is_empty() {
             ledger.opening(&sim);
         }
         let cmd = direct(&v, &mut rng, center, marched[actor.index()] == t);
         if matches!(cmd, Command::Movement(_)) {
             marched[actor.index()] = t;
+        }
+        if cmd == Command::EndTurn {
+            npc.finish_major(&v);
         }
         let end = actor == ROME && cmd == Command::EndTurn;
         if end {

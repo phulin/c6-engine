@@ -790,6 +790,9 @@ pub struct City {
     pub worked_plots: Vec<PlotId>,
     pub locked_plots: Vec<PlotId>,
     pub districts: Vec<DistrictId>,
+    /// Internal wonder districts, in placement order. Each index counts
+    /// ordinary district entries preceding that plot in the city's list.
+    pub wonder_districts: Vec<(usize, PlotId)>,
     /// Zoning sites for repeatable districts and center repairs, even at zero progress.
     pub zoning: Vec<DistrictId>,
     pub buildings: BitMask128,

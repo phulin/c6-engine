@@ -193,7 +193,6 @@ pub(super) fn finish(
     if matches!(turn, super::production::CityTurn::Live) {
         super::borders::acquire(rules, w, city, 2);
     }
-    w.take_wonder_site(plot);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
         Layout::before(

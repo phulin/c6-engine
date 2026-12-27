@@ -329,7 +329,17 @@ impl WorldMut<'_> {
                     .unwrap()
                     .detach_district(id);
             }
-            c.districts.retain(|&did| did != id);
+            let index = c
+                .districts
+                .iter()
+                .position(|&did| did == id)
+                .expect("owned district");
+            c.districts.remove(index);
+            for (before, _) in &mut c.wonder_districts {
+                if *before > index {
+                    *before -= 1;
+                }
+            }
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
             self.deltas.push(Delta::DistrictChanged {
@@ -473,11 +483,24 @@ impl WorldMut<'_> {
         {
             d.construction_plot = Some(site.plot);
         }
+        // SetWonderType creates a complete internal district before
+        // construction of the wonder building begins.
+        if let Some(c) = self.state.cities.get_mut(site.city) {
+            c.wonder_districts.push((c.districts.len(), site.plot));
+        }
         self.state.board.wonder_sites.push(site);
         self.deltas.push(Delta::PlotChanged { plot: site.plot });
     }
 
     pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::WonderSite> {
+        let site = self.clear_wonder_marker(plot)?;
+        if let Some(c) = self.state.cities.get_mut(site.city) {
+            c.wonder_districts.retain(|&(_, p)| p != plot);
+        }
+        Some(site)
+    }
+
+    fn clear_wonder_marker(&mut self, plot: PlotId) -> Option<crate::WonderSite> {
         let sites = &mut self.state.board.wonder_sites;
         let i = sites.iter().position(|s| s.plot == plot)?;
         self.deltas.push(Delta::PlotChanged { plot });
@@ -565,6 +588,7 @@ impl WorldMut<'_> {
         self.state.board.wonder[plot.index()] = WonderKind::NONE;
         let venue = crate::works::Venue::Wonder(kind);
         city.venues.retain(|&v| v != venue);
+        city.wonder_districts.retain(|&(_, p)| p != plot);
         self.deltas.push(Delta::CityBuildingsChanged {
             id,
             owner: city.owner,
@@ -574,6 +598,14 @@ impl WorldMut<'_> {
     }
 
     pub fn complete_wonder(&mut self, kind: WonderKind, city_id: CityId, plot: PlotId) {
+        // Finishing a placed site retains its district position. Direct
+        // grants that never had a construction site append one now.
+        if self.clear_wonder_marker(plot).is_none()
+            && let Some(c) = self.state.cities.get_mut(city_id)
+            && !c.wonder_districts.iter().any(|&(_, p)| p == plot)
+        {
+            c.wonder_districts.push((c.districts.len(), plot));
+        }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
         let owner = self

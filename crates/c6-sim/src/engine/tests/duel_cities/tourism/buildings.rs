@@ -108,3 +108,104 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
     w.edit_congress(|c| c.resolutions.clear());
     assert_eq!(output(checkpoint(w.state()).state()), (base, 6));
 }
+
+#[test]
+fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer() {
+    use c6_rules::Terrain;
+    use c6_state::WonderSite;
+
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let c = s.cities().get(city).unwrap();
+    let plots: Vec<_> = c
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| p != c.plot)
+        .collect();
+    // Place wonders in reverse territory order, on either side of the Water Park.
+    let (campus, first, port, second, abandoned) =
+        (plots[0], plots[4], plots[1], plots[3], plots[2]);
+    let building = |key| r.buildings.iter().find(|b| b.key == key).unwrap();
+    let pool = building("aquatics_center");
+    let wheel = building("ferris_wheel");
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for p in [first, port, second, abandoned] {
+        w.set_terrain(p, Terrain::Coast, false);
+    }
+    let district = |w: &mut WorldMut<'_>, kind, plot| {
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+    };
+    let start = |w: &mut WorldMut<'_>, kind, plot| {
+        w.place_wonder_site(WonderSite {
+            kind,
+            city,
+            plot,
+            connections: [None; 2],
+        })
+    };
+    district(&mut w, i.campus, campus);
+    let d = w.state().board().district(campus).unwrap();
+    w.edit_district(d, |d| d.pillaged = true);
+    start(&mut w, i.pyramids, first);
+    district(&mut w, pool.district, port);
+    economy::create_building(r, &mut w, city, wheel.kind);
+    economy::create_building(r, &mut w, city, pool.kind);
+    start(&mut w, i.oracle, second);
+    start(&mut w, i.stonehenge, abandoned);
+    w.set_met(ROME, CHINA);
+    w.player_mut(ROME).unwrap().set_lifetime_culture(100_000);
+    w.player_mut(CHINA)
+        .unwrap()
+        .competition_rewards_mut()
+        .campus_tourism = 2;
+    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[0] = 390;
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    let history = |s: &GameState, owner| {
+        s.players()
+            .get(owner)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .map(|row| (row.plot, row.lifetime, row.visitors))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 10);
+    settle_tourism(r, &mut w, CHINA);
+    assert_eq!(
+        history(w.state(), CHINA),
+        [
+            (campus, 2, 1),
+            (first, 2, 0),
+            (port, 2, 0),
+            (second, 2, 0),
+            (abandoned, 2, 0)
+        ]
+    );
+    // Finish in the opposite order. The damaged buildings contribute
+    // nothing in the later wonder pass, preserving the district tie.
+    for (kind, plot) in [(i.oracle, second), (i.pyramids, first)] {
+        w.complete_wonder(kind, city, plot);
+        w.set_wonder_pillaged(plot, true);
+    }
+    w.remove_district(d);
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 8);
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
+    assert!(w.state().board().wonder_site(abandoned).is_none());
+    assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 6);
+    settle_tourism(r, &mut w, ROME);
+    let sim = checkpoint(w.state());
+    assert_eq!(
+        history(sim.state(), ROME),
+        [(first, 2, 0), (port, 2, 0), (second, 2, 0)]
+    );
+    assert_eq!(history(sim.state(), CHINA)[0], (campus, 2, 1));
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}

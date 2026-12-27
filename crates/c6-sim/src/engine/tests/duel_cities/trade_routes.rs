@@ -666,3 +666,4 @@ fn opinion_samples_a_route_in_both_directions_only_on_owner_activation() {
     diplomacy::opinion::start(&mut w, ROME);
     assert_eq!(scores(&w), [0, 2]);
 }
+mod cultural_victory;
