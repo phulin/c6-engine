@@ -63,10 +63,15 @@ impl Training {
                     | UnitClass::NavalCarrier
             ),
             Self::Barracks => {
-                matches!(
+                // CLASS_RANGED also occurs on a recon unit. Mobile
+                // ranged alone does not satisfy this ability's tag.
+                (matches!(
                     unit.class,
                     UnitClass::Melee | UnitClass::Ranged | UnitClass::AntiCavalry
-                ) && !unit.flags.ranged_cavalry
+                ) || unit
+                    .recruit_tags
+                    .contains(crate::barbarians::RecruitTag::Ranged))
+                    && !unit.flags.ranged_cavalry
                     && !matches!(
                         unit.promotion_class,
                         UnitClass::Monk | UnitClass::GiantDeathRobot
@@ -104,7 +109,12 @@ impl Training {
             Self::MysteriousCurrents => unit.domain == Domain::Sea && unit.military_ability_class(),
             Self::WaterOfLife => unit.melee > 0 || unit.ranged > 0 || unit.bombard > 0,
             Self::Lysefjord => unit.domain == Domain::Sea,
-            _ => unit.military_ability_class(),
+            Self::Timur | Self::JohnMonash | Self::VijayaWimalaratne => {
+                unit.domain == Domain::Land && unit.military_ability_class()
+            }
+            Self::SergeyGorshkov | Self::LaskarinaBouboulina | Self::ClancyFernando => {
+                unit.domain == Domain::Sea && unit.military_ability_class()
+            }
         }
     }
 }
@@ -130,6 +140,45 @@ impl TrainingFlags {
     pub fn merge(&mut self, other: Self) {
         // A direct experience grant belongs to the original unit only.
         self.0 |= other.0 & !(1 << Training::Lysefjord as u8);
+    }
+    /// Upgrade re-grants permanent abilities through CanHaveAbility on
+    /// the successor. A direct grant such as Lysefjord has no ability.
+    pub fn upgraded(self, unit: &UnitDef) -> Self {
+        use Training::*;
+        let mut next = Self::default();
+        for ability in [
+            Altitude,
+            Alpine,
+            Timur,
+            JohnMonash,
+            VijayaWimalaratne,
+            SergeyGorshkov,
+            LaskarinaBouboulina,
+            ClancyFernando,
+            SpearOfFionn,
+            MysteriousCurrents,
+            WaterOfLife,
+            Basilikoi,
+            Lighthouse,
+            Shipyard,
+            Seaport,
+            Barracks,
+            Stable,
+            Armory,
+            MilitaryAcademy,
+            Ordu,
+            OrduMovement,
+            Hangar,
+            Airport,
+            GuruGuidance,
+            ArchaeologistPassage,
+            Dockyard,
+        ] {
+            if self.has(ability) && ability.accepts(unit) {
+                next.insert(ability);
+            }
+        }
+        next
     }
     pub fn ignores_hills(self) -> bool {
         self.has(Training::Altitude) || self.has(Training::Alpine)

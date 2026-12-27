@@ -818,6 +818,9 @@ impl Simulator {
                 crate::combat::attacks_per_turn(&self.rules, &self.state, u)
             });
             let mut world = self.state.world_mut(&mut self.deltas);
+            if world.state().unit_grants(*uid).concealment_forfeited {
+                world.edit_unit_grants(*uid, |g| g.concealment_forfeited = false);
+            }
             world.edit_unit(*uid, |u| {
                 u.movement = max_mp;
                 u.movement_start = max_mp;

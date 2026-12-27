@@ -89,13 +89,6 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
         if def.build_charges || def.flags.can_create_park {
             a.charges = a.charges.max(b.charges);
         }
-        let class = def.promotion_class;
-        for i in b.promotions.iter_ones() {
-            let k = c6_core::PromotionKind::new(i as u16);
-            if crate::progression::choices::eligible(rules, class, &a.promotions, k) {
-                a.promotions.insert(i);
-            }
-        }
         a.level = a.level.max(b.level);
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;
@@ -103,6 +96,15 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
         // unit keeps its defenses, activity and recovery eligibility.
         a.movement = MovementPoints::ZERO;
     });
+    // FormCorps and FormArmy restore the larger level before GrantPromotion.
+    for i in b.promotions.iter_ones() {
+        crate::progression::choices::grant(
+            rules,
+            world,
+            plan.primary,
+            c6_core::PromotionKind::new(i as u16),
+        );
+    }
 }
 
 /// A tower bypasses mitigation of the garrison hit. Wall damage still

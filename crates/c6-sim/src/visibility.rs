@@ -436,6 +436,7 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
     let concealed = r.unit(u.kind).flags.concealed
         || crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::Concealed);
     !concealed
+        || s.unit_grants(u.id).concealment_forfeited
         || (p.detection.is_empty()
             && p.units
                 .iter()

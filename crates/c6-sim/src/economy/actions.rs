@@ -201,13 +201,15 @@ pub fn apply_upgrade(
     // XP2 destroys the old unit and creates its successor. Preserve the
     // military rank and permanent grants, but discard movement orders and
     // escort membership. XP2 restores both the air parent and intercept activity.
-    let mut grants = world.state().unit_grants(plan.unit);
+    let training = world
+        .state()
+        .unit_grants(plan.unit)
+        .training
+        .upgraded(new_def);
     // XP2 feeds the whole part of the old multiplier to a percent
     // adjustment on the fresh unit. Permanent abilities reapply separately.
     let source = world.state().units().get(plan.unit).unwrap();
-    // IgnoreResourceMaintenance belongs to the created unit, not an ability.
-    grants.ignore_resource_maintenance = false;
-    grants.experience_percent =
+    let experience_percent =
         crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
     let flight = world.state().flight(plan.unit).copied();
     let original = world.state().captured_from(plan.unit);
@@ -221,7 +223,6 @@ pub fn apply_upgrade(
         u.formation = old.formation;
         u.xp = old.xp;
         u.level = old.level;
-        u.promotions = old.promotions;
         u.promotion_choices = old.promotion_choices;
         u.movement = MovementPoints::ZERO;
         u.acted_this_turn = true;
@@ -230,7 +231,13 @@ pub fn apply_upgrade(
             activity => activity,
         };
     });
-    world.edit_unit_grants(id, |g| *g = grants);
+    for i in old.promotions.iter_ones() {
+        crate::progression::choices::set(rules, world, id, c6_core::PromotionKind::new(i as u16));
+    }
+    world.edit_unit_grants(id, |g| {
+        g.training = training;
+        g.experience_percent = experience_percent;
+    });
     world.replace_levied_unit(plan.unit, id);
     if let Some(player) = original {
         world.record_capture(id, player);

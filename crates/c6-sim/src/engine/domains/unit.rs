@@ -1,4 +1,3 @@
-use crate::diplomacy::intelligence::gossip;
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
 use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, PromotionKind, UnitId};
@@ -406,12 +405,9 @@ impl Simulator {
                 use c6_rules::Channel::{DeferredSpreadCharges, SpreadCharges};
                 let old = charges(&self.rules, &self.state, SpreadCharges);
                 let deferred = charges(&self.rules, &self.state, DeferredSpreadCharges);
-                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
-                    u.promotions.insert(promotion.index());
-                });
                 // SetPromotion updates sight before Promote releases the XP
                 // lock. Reveals from the new sight cannot earn the next level.
-                gossip::promoted(
+                progression::choices::set(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
                     unit,

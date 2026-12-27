@@ -559,6 +559,19 @@ pub fn apply_unit_attack(
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
+    // RangedAttackInto forfeits stealth after generating results. Priority
+    // targets, air strikes and melee use different entry points. A recon
+    // unit can still earn Camouflage after firing with Guerrilla.
+    if !plan.priority && !is_air && matches!(plan.mode, AttackMode::Ranged | AttackMode::Bombard) {
+        let u = world.state().units().get(plan.attacker).unwrap();
+        let def = rules.unit(u.kind);
+        if def.flags.concealed
+            || def.promotion_class == UnitClass::Recon
+            || modifiers::has_ability(rules, world.state(), u, c6_rules::RuleFlag::Concealed)
+        {
+            world.edit_unit_grants(plan.attacker, |g| g.concealment_forfeited = true);
+        }
+    }
     // A support unit can die in the same exchange as the attacking plane.
     let support_owner = exchange
         .support_kill

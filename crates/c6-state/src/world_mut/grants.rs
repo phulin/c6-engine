@@ -12,6 +12,8 @@ pub struct UnitGrants {
     pub stored_promotions: u8,
     pub deferred_charges: u8,
     pub ignore_resource_maintenance: bool,
+    /// RangedAttackInto suspends stealth until this owner's next activation.
+    pub concealment_forfeited: bool,
 }
 impl GameState {
     #[inline]
@@ -39,6 +41,10 @@ impl WorldMut<'_> {
             grants.resize(id.index() + 1, UnitGrants::default());
         }
         grants[id.index()] = next;
+        if before.concealment_forfeited != next.concealment_forfeited {
+            // A stationary observer may now see this unit on a known tile.
+            self.deltas.push(Delta::SightChanged { owner });
+        }
         self.deltas.push(Delta::UnitChanged { id, owner });
     }
     pub(super) fn clear_unit_grants(&mut self, id: UnitId) {

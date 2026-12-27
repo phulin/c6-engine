@@ -100,19 +100,33 @@ pub(crate) fn selected(w: &mut WorldMut<'_>, owner: PlayerId, promotion: Promoti
     }
 }
 
+/// SetPromotion fires the same signal for a chosen promotion, a direct
+/// grant and each promotion restored after upgrading. Only Promote spends
+/// movement, heals and advances the level.
+pub(crate) fn set(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+    w.edit_unit(id, |u| {
+        u.promotions.insert(p.index());
+    });
+    crate::diplomacy::intelligence::gossip::promoted(r, w, id, p);
+}
+
 // GrantPromotion records selection frequency without consuming a choice,
 // changing level or clearing an already generated proposal.
-fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
+pub(crate) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: PromotionKind) {
     let Some(u) = w.state().units().get(id) else {
         return;
     };
     if !eligible(r, r.unit(u.kind).promotion_class, &u.promotions, p) {
         return;
     }
-    selected(w, u.owner, p);
-    w.edit_unit(id, |u| {
-        u.promotions.insert(p.index());
-    });
+    // Only classes with random proposals have selection counters.
+    if matches!(
+        r.unit(u.kind).promotion_class,
+        c6_rules::UnitClass::Apostle | c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Spy
+    ) {
+        selected(w, u.owner, p);
+    }
+    set(r, w, id, p);
 }
 
 pub(crate) fn new_unit(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
