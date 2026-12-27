@@ -1,0 +1,343 @@
+//! README Duel. Both warriors head for the map center. Qin pursues science
+//! and grants access, while Rome builds a Holy Site and a Theater Square.
+use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{PlayerId, PlotId, Rng};
+use c6_rules::Leader;
+use c6_sim::{
+    CityOrder, Command, GameEvent, MovementOrder, Obligation, ProgressionOrder, ReligionOrder,
+    Simulator, UnitOrder,
+    diplomacy::deals::Order::{Accept, Offer},
+    progression::works::Order::Create,
+};
+use c6_state::{PlayerKind, ProductionItem::*, VictoryKind};
+use c6_view::PlayerView;
+
+const ROME: PlayerId = PlayerId::new(0);
+const QIN: PlayerId = PlayerId::new(1);
+
+fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> Command {
+    let i = v.stock_ids();
+    let rome = v.actor() == ROME;
+    let city = v.player().capital;
+    if city.is_none() {
+        let settler = v
+            .owned_units()
+            .find(|(_, u)| u.kind == i.settler)
+            .unwrap()
+            .0;
+        return Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: if rome { "Rome" } else { "Chang'an" }.into(),
+        });
+    }
+    if let Some(o) = v.iter_obligations().next() {
+        match o {
+            Obligation::ChooseTech => {
+                let tech = v
+                    .iter_available_techs()
+                    .min_by_key(|&t| {
+                        [i.pottery, i.irrigation, i.astrology, i.writing, i.mining]
+                            .iter()
+                            .position(|&x| t == x)
+                            .unwrap_or(10)
+                    })
+                    .unwrap();
+                return Command::Progression(ProgressionOrder::ChooseTech { tech });
+            }
+            Obligation::ChooseCivic => {
+                let civic = v
+                    .iter_available_civics()
+                    .min_by_key(|&c| {
+                        [
+                            i.c_foreign_trade,
+                            i.c_mysticism,
+                            i.c_drama_and_poetry,
+                            i.c_early_empire,
+                        ]
+                        .iter()
+                        .position(|&x| c == x)
+                        .unwrap_or(10)
+                    })
+                    .unwrap();
+                return Command::Progression(ProgressionOrder::ChooseCivic { civic });
+            }
+            Obligation::ChooseProduction(city) => {
+                let item = v
+                    .producible_items(city)
+                    .into_iter()
+                    .min_by_key(|&item| match item {
+                        RepairDistrict(_) | RepairBuilding(_) => 0,
+                        District { kind, .. } if rome && kind == i.theater_square => 0,
+                        Building(b) if rome && b == i.amphitheater => 1,
+                        Wonder { kind, .. } if rome && kind == i.oracle => 2,
+                        Wonder { .. } if rome => 3,
+                        District { kind, .. } if rome && kind == i.holy_site => 3,
+                        Building(b) if rome && b == i.shrine => 4,
+                        District { kind, .. } if kind == i.campus => 4,
+                        Building(b) if b == i.library || b == i.granary => 5,
+                        Project(k)
+                            if rome
+                                && v.rules().project(k).key == "holy_site_prayers"
+                                && v.player().religion.is_none() =>
+                        {
+                            5
+                        }
+                        Project(_) => 6,
+                        Unit(k) if k == i.warrior => 7,
+                        Unit(k) if k == i.builder => 8,
+                        _ => 10,
+                    })
+                    .unwrap();
+                return Command::City(CityOrder::SetProduction { city, item });
+            }
+            _ => return HeuristicPolicy::new().choose_command(v, rng),
+        }
+    }
+    let home = v.own_city(city).unwrap();
+    let spark = v
+        .rules()
+        .beliefs
+        .iter()
+        .find(|b| b.key == "divine_spark")
+        .unwrap()
+        .id;
+    if rome && v.available_pantheons().contains(&spark) {
+        return Command::Religion(ReligionOrder::FoundPantheon { belief: spark });
+    }
+    if rome
+        && let Some((prophet, _)) = v
+            .owned_units()
+            .find(|(id, _)| v.founding_beliefs(*id).any(|b| b == i.belief_tithe))
+    {
+        return Command::Religion(ReligionOrder::FoundReligion {
+            prophet,
+            founder_belief: i.belief_tithe,
+            follower_belief: i.belief_work_ethic,
+        });
+    }
+    if !marched
+        && let Some((unit, u)) = v
+            .owned_units()
+            .find(|(_, u)| u.kind == i.great_prophet && !u.movement.is_zero())
+        && let Some(destination) = home.building_plot(i.shrine)
+        && u.plot != destination
+        && v.can_queue_move_to(unit, destination)
+    {
+        return Command::Movement(MovementOrder::MoveTo { unit, destination });
+    }
+    if rome && v.iter_deals().any(|d| !d.active && d.from == QIN) {
+        return Command::Deal(Accept { from: QIN });
+    }
+    if !rome
+        && v.has_met(ROME)
+        && v.player().has_civic(i.c_early_empire)
+        && v.iter_deals().next().is_none()
+    {
+        let mut terms = c6_state::diplomacy::Terms::default();
+        terms.give.open_borders = true;
+        return Command::Deal(Offer { to: ROME, terms });
+    }
+    if !marched
+        && !v.has_met(if rome { QIN } else { ROME })
+        && let Some((unit, _)) = v.owned_units().find(|(id, u)| {
+            u.kind == i.warrior
+                && !u.movement.is_zero()
+                && u.plot != center
+                && v.can_queue_move_to(*id, center)
+        })
+    {
+        return Command::Movement(MovementOrder::MoveTo {
+            unit,
+            destination: center,
+        });
+    }
+    for (creator, u) in v
+        .owned_units()
+        .filter(|(_, u)| u.kind == i.great_writer && !u.movement.is_zero())
+    {
+        if let Some(work) = v.creatable_work(creator) {
+            return Command::GreatWork(Create {
+                creator,
+                slot: work.slot,
+            });
+        }
+        // Use the two writing slots after the palace fills.
+        if !marched
+            && home.works.len() < 3
+            && let Some(destination) = home.building_plot(i.amphitheater)
+            && u.plot != destination
+            && v.can_queue_move_to(creator, destination)
+        {
+            return Command::Movement(MovementOrder::MoveTo {
+                unit: creator,
+                destination,
+            });
+        }
+    }
+    Command::EndTurn
+}
+fn reload(sim: &mut Simulator, npc: &mut NpcDriver, rng: &mut Rng) {
+    let snapshot = MatchSnapshot {
+        state: sim.snapshot(),
+        npc_ai: npc.state().clone(),
+        policy_rng: *rng,
+    };
+    let bytes = bincode::serialize(&snapshot).unwrap();
+    let resumed: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
+    assert_eq!(snapshot, resumed);
+    *sim = Simulator::from_snapshot(resumed.state);
+    *npc = NpcDriver::from_state(resumed.npc_ai);
+    *rng = resumed.policy_rng;
+}
+
+// RecordTourism accumulates unmodified local output here. ComputeTourismOn
+// applies the border bonus to the sum, retaining fractions between turns.
+#[derive(Default)]
+struct Ledger {
+    sampled: u32,
+    local: i64,
+    foreign_q8: i64,
+    closed: bool,
+    open: bool,
+    tied: bool,
+    restarted: bool,
+}
+
+impl Ledger {
+    fn opening(&mut self, sim: &Simulator) {
+        let s = sim.state();
+        let v = PlayerView::from_simulator(sim, ROME).unwrap();
+        let p = v.player();
+        let q = PlayerView::from_simulator(sim, QIN).unwrap();
+        let locations = &p.tourism.locations;
+        let local: i64 = locations.iter().map(|l| i64::from(l.lifetime)).sum();
+        let base = local - self.local;
+        let access = s.diplomacy().has_open_borders(QIN, ROME);
+        if base > 0 {
+            assert!(v.has_met(QIN));
+            self.closed |= !access;
+            self.open |= access;
+        }
+        self.local = local;
+        self.sampled = v.turn();
+        self.foreign_q8 += base * if access { 320 } else { 256 };
+        let fraction = p.tourism.from.get(QIN.index()).map_or(0, |f| f.fraction_q8);
+        assert_eq!(
+            p.cumulative_tourism[QIN.index()] * 256 + i64::from(fraction),
+            self.foreign_q8,
+            "turn {}",
+            v.turn()
+        );
+
+        let supply = q.player().lifetime_culture / 10_000;
+        let visitors = (self.foreign_q8 / 256 / 400).min(supply);
+        let domestic = supply - visitors;
+        assert_eq!(q.domestic_tourists(), domestic);
+        assert_eq!(v.visiting_tourists(), visitors);
+        assert_eq!(
+            locations
+                .iter()
+                .map(|l| i64::from(v.tourists_at(l.plot)))
+                .sum::<i64>(),
+            visitors
+        );
+        self.tied |= visitors > 0 && visitors == domestic;
+        assert_eq!(v.culturally_dominant_over(QIN), visitors > domestic);
+        assert!(s.victory().is_none());
+    }
+}
+
+fn check_sources(sim: &Simulator) {
+    let v = PlayerView::from_simulator(sim, ROME).unwrap();
+    let p = v.player();
+    let city = p.capital;
+    let home = v.own_city(city).unwrap();
+    let i = v.stock_ids();
+    let writing = home.works.len() as i32 * if p.has_tech(i.printing) { 4 } else { 2 };
+    assert_eq!(v.work_tourism(city), Some(writing));
+    let holy = if p.religion.is_some() { 8 } else { 0 };
+    let wonders: i32 = v
+        .rules()
+        .wonders
+        .iter()
+        .filter(|w| sim.state().wonder_city(w.kind) == Some(city))
+        .map(|w| 2 + (p.era as i32 - w.era as i32).max(0))
+        .sum();
+    assert_eq!(
+        v.city_tourism(city),
+        Some(holy + writing + wonders),
+        "turn {}",
+        v.turn()
+    );
+}
+
+#[test]
+fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut npc = NpcDriver::new();
+    let mut rng = sim.state().rng().policy;
+    let center = sim.state().board().geometry().plot_at(22, 12).unwrap();
+    let mut marched = [0; 2];
+    let mut ledger = Ledger::default();
+    for _ in 0..20000 {
+        let actor = sim.state().active_player();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        let t = v.turn();
+        if v.player().kind != PlayerKind::Major {
+            let cmd = npc.choose_command(&v, &mut rng);
+            sim.execute(actor, cmd).unwrap();
+            continue;
+        }
+        if actor == ROME && ledger.sampled != t && sim.state().congress().agenda.is_empty() {
+            ledger.opening(&sim);
+        }
+        let cmd = direct(&v, &mut rng, center, marched[actor.index()] == t);
+        if matches!(cmd, Command::Movement(_)) {
+            marched[actor.index()] = t;
+        }
+        let end = actor == ROME && cmd == Command::EndTurn;
+        if end {
+            check_sources(&sim);
+        }
+        let won = end && v.culturally_dominant_over(QIN);
+        let result = sim
+            .execute(actor, cmd.clone())
+            .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"));
+        if won {
+            let victory = sim.state().victory().unwrap();
+            assert_eq!(
+                (victory.winner, victory.kind, victory.turn),
+                (ROME, VictoryKind::Culture, t)
+            );
+            assert_eq!(
+                result
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                    .count(),
+                1
+            );
+            assert!(ledger.tied && ledger.open && ledger.closed && ledger.restarted);
+            let v = PlayerView::from_simulator(&sim, ROME).unwrap();
+            let city = v.player().capital;
+            assert!(v.owns_wonder_in(city) && v.player().religion.is_some());
+            assert_eq!(v.own_city(city).unwrap().works.len(), 3);
+            sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+            eprintln!("Culture won on {t}, {} / 256 tourism", ledger.foreign_q8);
+            return;
+        }
+        assert!(sim.state().victory().is_none());
+        if end
+            && !ledger.restarted
+            && ledger.foreign_q8 % 256 != 0
+            && ledger.foreign_q8 >= 400 * 256
+        {
+            reload(&mut sim, &mut npc, &mut rng);
+            ledger.restarted = true;
+        }
+    }
+    panic!("campaign exceeded the command budget")
+}
