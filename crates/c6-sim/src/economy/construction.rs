@@ -148,6 +148,10 @@ pub(super) fn check_item(
             {
                 return Err("missing prerequisite civic");
             }
+            if def.flags.is_trader && !super::trade::can_train(rules, state, player, city_id, kind)
+            {
+                return Err("no available trade route slot");
+            }
             if def.flags.spy
                 && player.espionage.spies.iter().flatten().count()
                     >= crate::espionage::capacity(rules, state, player)

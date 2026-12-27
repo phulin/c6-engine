@@ -1,6 +1,7 @@
 //! Minor city production, development and purchases via standard commands.
 mod military;
 mod savings;
+mod trade;
 mod values;
 use super::{Contracts, Sighting, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
@@ -19,6 +20,8 @@ use values::Evaluation;
 pub(super) enum EconomicActivation {
     #[default]
     Allocate,
+    Trade(usize),
+    Upgrade,
     Focus(usize),
     Review(usize),
     Fill(usize),
@@ -45,6 +48,19 @@ pub(super) fn choose(
                 // upgrade consumes that single opportunity even on restore.
                 budget.allocate(v.player().gold, v.has_great_people_available());
                 military::observe(v, budget, memory);
+                budget.trade.observe(v);
+                *step = Trade(0);
+                continue;
+            }
+            Trade(mut cursor) => {
+                if let Some(order) = budget.trade.dispatch(v, &mut cursor) {
+                    *step = Trade(cursor);
+                    return Some(Command::Unit(order));
+                }
+                *step = Upgrade;
+                continue;
+            }
+            Upgrade => {
                 *step = Focus(0);
                 if let Some(order) = military::upgrade(v, budget, memory) {
                     return Some(Command::Unit(order));
@@ -128,7 +144,7 @@ fn city_order(
     let mut unit_value = i32::MIN;
     let mut project_value = if military.defensive { 0 } else { i32::MIN };
     let mut best_building = None;
-    let eval = Evaluation::new(v, c, &military);
+    let eval = Evaluation::new(v, c, &military, budget.trade.best(v));
     for item in v.iter_city_construction(city) {
         match item {
             Unit(k) if k == v.stock_ids().builder => {
@@ -136,6 +152,21 @@ fn city_order(
                     && let Some(score) = active.builder_request(v, city)
                 {
                     worker = Some((score, item));
+                }
+            }
+            Unit(k) if v.rules().unit(k).flags.is_trader => {
+                if idle
+                    && !military.defensive
+                    && let Some(score) = eval.unit(k)
+                {
+                    unit_value = unit_value.max(score);
+                    select(
+                        &mut selected,
+                        score,
+                        1,
+                        u16::from(v.rules().unit(k).collection_index),
+                        item,
+                    );
                 }
             }
             Unit(k) => {
@@ -388,7 +419,7 @@ fn district(
     rng: &mut Rng,
 ) -> Option<DistrictGoal> {
     let military = Military::default();
-    let eval = Evaluation::new(v, c, &military);
+    let eval = Evaluation::new(v, c, &military, 0);
     let favored = v.player().city_state.map(|k| specialty(k.category()));
     let mut candidates: Vec<_> = v
         .rules()

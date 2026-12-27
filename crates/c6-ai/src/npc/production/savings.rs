@@ -9,6 +9,7 @@ const RESERVE: usize = 0;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Savings {
+    pub(super) trade: super::trade::Trade,
     /// Non-positional knowledge lasts beyond tactical target memory.
     pub(super) armies: Vec<c6_state::espionage::ArmyReport>,
     balance: i64,

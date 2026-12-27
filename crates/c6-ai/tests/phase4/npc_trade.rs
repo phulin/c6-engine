@@ -1,0 +1,305 @@
+use super::*;
+use c6_ai::NpcDriver;
+use c6_core::Rng;
+use c6_state::{ProductionItem, ProductionOrder};
+
+const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
+
+fn activate(w: &mut WorldMut<'_>, capacity: u8) {
+    let i = stock_rules().1;
+    w.set_active_player(C);
+    w.set_met(A, C);
+    w.set_met(B, C);
+    let corridor: Vec<_> = (1..=22)
+        .map(|x| {
+            let p = plot(x);
+            (
+                p,
+                c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p),
+            )
+        })
+        .collect();
+    w.update_player_sight(C, |player, _, _| {
+        for &(p, m) in &corridor {
+            player.discovered.insert(p.index());
+            player.remembered[p.index()] = m;
+        }
+    });
+    let mut p = w.player_mut(C).unwrap();
+    p.set_current_tech(Some(i.rocketry));
+    p.insert_civic(i.c_foreign_trade);
+    p.set_current_civic(Some(i.c_early_empire));
+    p.set_trade_capacity(capacity);
+}
+
+fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
+    ai.choose_command(
+        &PlayerView::from_simulator(sim, C).unwrap(),
+        &mut Rng::from_seed(14),
+    )
+}
+
+fn edit(sim: &Simulator, elapsed: u32, update: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(sim.state().turn() + elapsed);
+    update(&mut w);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    Simulator::from_snapshot(s).with_runtime_verification(true)
+}
+
+#[test]
+fn trader_training_eligibility_counts_current_orders_only_and_excludes_free_cities() {
+    use PlayerKind::*;
+    let ids = stock_rules().1;
+    let item = ProductionItem::Unit(ids.trader);
+    for kind in [Major, CityState, FreeCities] {
+        let (sim, (one, two)) = scenario(&[Major, Major, kind], |w| {
+            found(w, A, 1);
+            found(w, B, 22);
+            let one = found(w, C, 7);
+            let two = found(w, C, 15);
+            activate(w, 1);
+            w.edit_city(one, |c| {
+                c.queue = vec![ProductionOrder {
+                    item,
+                    cost: 4000,
+                    progress: 0,
+                    fraction: 0,
+                }]
+            });
+            (one, two)
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(v.production_cost(one, item).is_some(), kind != FreeCities);
+        assert!(v.production_cost(two, item).is_none());
+        let sim = edit(&sim, 0, |w| {
+            w.edit_city(one, |c| {
+                c.queue.insert(
+                    0,
+                    ProductionOrder {
+                        item: ProductionItem::Unit(ids.warrior),
+                        cost: 4000,
+                        progress: 0,
+                        fraction: 0,
+                    },
+                )
+            });
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(v.production_cost(two, item).is_some(), kind != FreeCities);
+    }
+}
+
+#[test]
+fn restored_trader_revalidates_capacity_before_second_dispatch() {
+    let ids = stock_rules().1;
+    let (mut sim, (a, b, east, west)) = scenario(MINOR, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let west = found(w, C, 9);
+        let east = found(w, C, 15);
+        activate(w, 2);
+        spawn(w, C, ids.warrior, 3);
+        spawn(w, C, ids.warrior, 20);
+        (
+            spawn(w, C, ids.trader, 9),
+            spawn(w, C, ids.trader, 15),
+            east,
+            west,
+        )
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    // Both domestic endpoints yield two weighted points. The missing road triples that bid, beating an international origin with no post.
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader: a,
+            destination: east
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut restored = NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+    );
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader: b,
+            destination: west
+        })
+    );
+    let limited = edit(&sim, 0, |w| w.player_mut(C).unwrap().set_trade_capacity(1));
+    assert!(!matches!(
+        choose(&limited, &mut restored),
+        Command::Unit(UnitOrder::EstablishTradeRoute { .. })
+    ));
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().trade_routes().iter().count(), 2);
+}
+#[test]
+fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
+    let ids = stock_rules().1;
+    let (sim, (city, scout, trader)) = scenario(MINOR, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 21);
+        found(w, C, 9);
+        activate(w, 0);
+        (
+            city,
+            spawn(w, C, ids.warrior, 3),
+            spawn(w, C, ids.trader, 9),
+        )
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    let hidden = edit(&sim, 1, |w| {
+        w.remove_unit(scout);
+        w.player_mut(C).unwrap().set_trade_capacity(1);
+    });
+    let mut live = ai.clone();
+    assert_eq!(
+        choose(&hidden, &mut live),
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination: city
+        })
+    );
+    for raze in [false, true] {
+        let changed = edit(&hidden, 0, |w| {
+            if raze {
+                w.remove_city(city);
+            } else {
+                w.transfer_city(city, B);
+            }
+        });
+        let v = PlayerView::from_simulator(&changed, C).unwrap();
+        assert!(!v.is_visible(plot(2)));
+        assert!(!v.legal_trade_destinations(trader).contains(&city));
+        assert!(!v.can_send_trader_to(trader, city, A, plot(2), &[]));
+        assert!(!v.can_send_trader_to(trader, city, B, plot(2), &[]));
+        assert!(!matches!(
+            choose(&changed, &mut ai.clone()),
+            Command::Unit(UnitOrder::EstablishTradeRoute { .. })
+        ));
+    }
+}
+
+fn counts(ai: &NpcDriver) -> (usize, usize) {
+    let record = serde_json::to_value(&ai.state().seats[C.index()].savings).unwrap();
+    let row = &record["trade"]["origins"][0];
+    (
+        row["paths"].as_array().unwrap().len(),
+        row["failed"].as_array().unwrap().len(),
+    )
+}
+#[test]
+fn initial_sweep_checks_all_then_adds_two_and_clears_failed_paths_on_an_idle_pass() {
+    let ids = stock_rules().1;
+    let (sim, ()) = scenario(MINOR, |w| {
+        found(w, C, 2);
+        for x in [6, 10, 14] {
+            found(w, A, x);
+        }
+        for x in [18, 22] {
+            found(w, B, x);
+        }
+        activate(w, 0);
+        spawn(w, C, ids.warrior, 7);
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    assert_eq!(counts(&ai), (1, 0));
+    let all = edit(&sim, 1, |w| {
+        for x in [10, 14, 18, 22] {
+            spawn(w, C, ids.warrior, x + 1);
+        }
+    });
+    let mut first = NpcDriver::new();
+    let _ = choose(&all, &mut first);
+    assert_eq!(counts(&first), (3, 0));
+    for (delta, expected) in [(0, (3, 0)), (1, (3, 2)), (2, (3, 0)), (3, (3, 2))] {
+        let current = edit(&all, delta, |_| {});
+        let _ = choose(&current, &mut ai);
+        assert_eq!(counts(&ai), expected);
+    }
+}
+
+#[test]
+fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its_quote() {
+    let i = stock_rules().1;
+    let (sim, (origin, destination, trader)) = scenario(MINOR, |w| {
+        let destination = found(w, A, 2);
+        found(w, B, 21);
+        let origin = found(w, C, 13);
+        w.set_active_player(C);
+        w.set_met(A, C);
+        w.player_mut(C).unwrap().set_trade_capacity(1);
+        spawn(w, C, i.warrior, 3);
+        (origin, destination, spawn(w, C, i.trader, 13))
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.is_visible(plot(2)));
+    assert!(!v.is_discovered(plot(8)));
+    assert!(v.trade_offer(origin, destination, &[]).is_none());
+    assert!(!v.legal_trade_destinations(trader).contains(&destination));
+    // The native minor command itself does not require a revealed path.
+    sim.validate(
+        C,
+        &Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination,
+        }),
+    )
+    .unwrap();
+    let known = edit(&sim, 0, |w| activate(w, 1));
+    let quote = |sim: &Simulator| {
+        PlayerView::from_simulator(sim, C)
+            .unwrap()
+            .trade_offer(origin, destination, &[])
+            .unwrap()
+            .dispatched
+    };
+    let changed = edit(&known, 0, |w| {
+        w.set_route(plot(8), c6_core::RouteTier::Railroad)
+    });
+    assert_eq!(quote(&known), quote(&changed));
+    let observed = edit(&changed, 0, |w| {
+        spawn(w, C, i.warrior, 7);
+    });
+    let view = PlayerView::from_simulator(&observed, C).unwrap();
+    assert!(view.is_visible(plot(8)));
+    assert!(quote(&observed).gold > quote(&known).gold);
+}
+
+#[test]
+fn sanction_blocks_a_new_minor_route_to_a_major() {
+    use c6_state::congress::{Resolution, Target};
+    let (sim, (trader, city)) = scenario(MINOR, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 21);
+        found(w, C, 8);
+        activate(w, 1);
+        spawn(w, C, stock_rules().1.warrior, 3);
+        (spawn(w, C, stock_rules().1.trader, 8), city)
+    });
+    let restricted = edit(&sim, 0, |w| {
+        w.edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::Trade(A),
+                support: false,
+            })
+        })
+    });
+    let send = Command::Unit(UnitOrder::EstablishTradeRoute {
+        trader,
+        destination: city,
+    });
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), send);
+    assert_ne!(choose(&restricted, &mut NpcDriver::new()), send);
+    assert!(restricted.validate(C, &send).is_err());
+}

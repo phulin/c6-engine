@@ -10,15 +10,22 @@ pub(super) struct Evaluation<'a> {
     discount: i32,
     horizon: i32,
     production: i32,
+    best_trade: i32,
 }
 
 impl<'a> Evaluation<'a> {
-    pub fn new(v: &'a PlayerView<'a>, c: &'a City, military: &'a Military) -> Self {
+    pub fn new(
+        v: &'a PlayerView<'a>,
+        c: &'a City,
+        military: &'a Military,
+        best_trade: i32,
+    ) -> Self {
         let speed = v.game_speed();
         Self {
             v,
             c,
             military,
+            best_trade,
             discount: speed.inverse_q8(512),
             horizon: speed.adjust(100),
             production: v.city_yields(c.id).production,
@@ -67,7 +74,36 @@ impl<'a> Evaluation<'a> {
         value::income(amount, self.discount, self.horizon)
             - value::income(amount, self.discount, start)
     }
+    /// A Trader has an instantaneous valuation at completion. Capacity
+    /// grants instead add up to 30 turns of discounted income.
+    pub(super) fn trade_route(&self, extra: i32, start: i32, end: i32) -> i32 {
+        let count = self
+            .v
+            .owned_units()
+            .filter(|(_, u)| self.v.rules().unit(u.kind).flags.is_trader)
+            .count() as i32;
+        if count >= self.v.trade_capacity() as i32 + extra {
+            return 0;
+        }
+        let end = end.min(start + 30);
+        let pv = if end == start {
+            value::fixed(self.best_trade, self.discount, start)
+        } else {
+            value::income(self.best_trade, self.discount, end)
+                - value::income(self.best_trade, self.discount, start)
+        };
+        4 * pv
+    }
+
     pub fn unit(&self, k: UnitKind) -> Option<i32> {
+        if self.v.rules().unit(k).flags.is_trader {
+            if !self.military.major_war && self.v.player().units.len() >= 6 {
+                return None;
+            }
+            let turn = self.delay(ProductionItem::Unit(k))?;
+            let income = self.trade_route(0, turn, turn) * self.v.trained_copies(self.c.id, k)?;
+            return Some(self.stream(income, turn));
+        }
         let income = self
             .military
             .unit_income(self.v, self.c, self.v.rules().unit(k))?;

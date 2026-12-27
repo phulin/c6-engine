@@ -1,0 +1,204 @@
+//! City trade knowledge and low-priority recruitment. Per-seat memory
+//! preserves discovery order, including the original order on tied offers.
+use super::*;
+use c6_core::PlayerId;
+use c6_sim::UnitOrder;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Center {
+    city: CityId,
+    owner: PlayerId,
+    plot: PlotId,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Quote {
+    destination: Center,
+    base: i32,
+    rank: i32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) struct Trade {
+    known: Vec<Center>,
+    origins: Vec<Connections>,
+    posts: Vec<Center>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Connections {
+    city: CityId,
+    paths: Vec<Quote>,
+    failed: Vec<Center>,
+}
+
+impl Connections {
+    fn update(&mut self, v: &PlayerView<'_>, known: &[Center], posts: &[PlotId]) {
+        self.paths
+            .retain(|offer| known.contains(&offer.destination));
+        self.failed.retain(|center| known.contains(center));
+        let initial = self.paths.is_empty();
+        let mut checked = 0;
+        for &dest in known {
+            if dest.city == self.city || !v.is_visible(dest.plot) || self.failed.contains(&dest) {
+                continue;
+            }
+            let existing = self.paths.iter_mut().find(|q| q.destination == dest);
+            // AI/Trade/City::Update tests every destination if the city has
+            // no known path. Only new candidates spend the two checks.
+            if existing.is_none() && !initial {
+                checked += 1;
+                if checked > 2 {
+                    continue;
+                }
+            }
+            let Some(offer) = v.trade_offer(self.city, dest.city, posts) else {
+                if existing.is_none() {
+                    self.failed.push(dest)
+                }
+                continue;
+            };
+            let domestic = dest.owner == v.actor();
+            let incoming = if domestic {
+                value::normalize(offer.received)
+            } else {
+                0
+            };
+            let factor = if domestic {
+                if offer.connected_by_road { 1 } else { 3 }
+            } else {
+                1
+            };
+            let q = Quote {
+                destination: dest,
+                base: value::normalize(offer.forecast) + incoming,
+                rank: (value::normalize(offer.dispatched) + incoming) * factor,
+            };
+            if let Some(old) = existing {
+                *old = q
+            } else {
+                self.paths.push(q)
+            }
+        }
+        if checked == 0 {
+            self.failed.clear()
+        }
+    }
+}
+
+impl Trade {
+    pub(super) fn observe(&mut self, v: &PlayerView<'_>) {
+        let own = v.owned_cities().map(|(city, c)| Center {
+            city,
+            owner: v.actor(),
+            plot: c.plot,
+        });
+        let others = v.iter_visible_foreign_cities().map(|c| Center {
+            city: c.id,
+            owner: c.owner,
+            plot: c.plot,
+        });
+        let now: Vec<_> = own.chain(others).collect();
+        self.known.retain(|c| {
+            now.contains(c)
+                || (c.owner != v.actor()
+                    && !v.is_visible(c.plot)
+                    && !now.iter().any(|n| n.city == c.city))
+        });
+        for center in now {
+            if !self.known.contains(&center) {
+                self.known.push(center)
+            }
+        }
+        self.origins.retain(|o| v.player().cities.contains(&o.city));
+        self.posts
+            .retain(|p| self.known.contains(p) && !v.is_visible(p.plot));
+        for center in &self.known {
+            if center.owner != v.actor() && v.observed_trading_post(center.city) {
+                self.posts.push(*center);
+            }
+        }
+        let posts: Vec<_> = self
+            .posts
+            .iter()
+            .filter(|p| !v.is_at_war(p.owner))
+            .map(|p| p.plot)
+            .collect();
+        for &city in &v.player().cities {
+            let row = if let Some(i) = self.origins.iter().position(|o| o.city == city) {
+                i
+            } else {
+                self.origins.push(Connections {
+                    city,
+                    paths: vec![],
+                    failed: vec![],
+                });
+                self.origins.len() - 1
+            };
+            let origin = &mut self.origins[row];
+            origin.update(v, &self.known, &posts);
+        }
+    }
+
+    pub(super) fn best(&self, v: &PlayerView<'_>) -> i32 {
+        self.origins
+            .iter()
+            .flat_map(|city| city.paths.iter())
+            .filter(|q| q.destination.owner == v.actor() || !v.is_at_war(q.destination.owner))
+            .map(|q| q.base)
+            .max()
+            .unwrap_or(0)
+            .max(0)
+    }
+
+    fn rank(&self, v: &PlayerView<'_>, q: &Quote) -> i32 {
+        if q.destination.owner != v.actor()
+            && !self.posts.iter().any(|p| p.owner == q.destination.owner)
+        {
+            2 * q.rank
+        } else {
+            q.rank
+        }
+    }
+
+    /// The list of units is stable until the Upgrade phase. No purchase
+    /// or production completion occurs between Trader commands.
+    pub(super) fn dispatch(&self, v: &PlayerView<'_>, cursor: &mut usize) -> Option<UnitOrder> {
+        while let Some(&trader) = v.player().units.get(*cursor) {
+            *cursor += 1;
+            let Some(origin) = v.idle_trader_origin(trader) else {
+                continue;
+            };
+            let Some(city) = self.origins.iter().find(|o| o.city == origin) else {
+                continue;
+            };
+            let posts: Vec<_> = self
+                .posts
+                .iter()
+                .filter(|p| !v.is_at_war(p.owner))
+                .map(|p| p.plot)
+                .collect();
+            let mut offers: Vec<_> = self
+                .known
+                .iter()
+                .filter_map(|dest| city.paths.iter().find(|q| q.destination == *dest))
+                .collect();
+            offers.sort_by_key(|q| std::cmp::Reverse(self.rank(v, q)));
+            for q in offers {
+                let Center {
+                    city: destination,
+                    owner,
+                    plot,
+                } = q.destination;
+                if v.can_send_trader_to(trader, destination, owner, plot, &posts) {
+                    return Some(UnitOrder::EstablishTradeRoute {
+                        trader,
+                        destination,
+                    });
+                }
+            }
+        }
+        None
+    }
+}

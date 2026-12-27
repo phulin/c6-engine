@@ -8,6 +8,7 @@ mod congress;
 mod deals;
 mod intelligence;
 mod production;
+mod trade;
 mod workers;
 pub use deals::DealAssets;
 
@@ -884,6 +885,23 @@ impl<'a> PlayerView<'a> {
 
     pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
         economy::trade::legal_destinations(self.rules, self.state, self.actor, trader)
+            .into_iter()
+            .filter(|&id| {
+                self.player.kind == PlayerKind::Major
+                    || self.state.cities().get(id).is_some_and(|c| {
+                        (c.owner == self.actor || self.is_visible(c.plot))
+                            && self.idle_trader_origin(trader).is_some_and(|origin| {
+                                economy::trade::observed_path(
+                                    self.rules,
+                                    self.state,
+                                    origin,
+                                    id,
+                                    &[],
+                                )
+                            })
+                    })
+            })
+            .collect()
     }
 
     pub fn evangelizable_beliefs(&self, apostle: UnitId) -> impl Iterator<Item = BeliefId> + '_ {

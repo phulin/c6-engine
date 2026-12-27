@@ -41,6 +41,17 @@ pub(super) fn origin_yields(
     dest: &City,
     path: &[PlotId],
 ) -> Yields {
+    projected_origin(rules, state, orig, dest, path, None)
+}
+
+pub(super) fn projected_origin(
+    rules: &CompiledRules,
+    state: &GameState,
+    orig: &City,
+    dest: &City,
+    path: &[PlotId],
+    posts: Option<&[PlotId]>,
+) -> Yields {
     // GetNumDistrictsOfType requires completion, independent of pillage state.
     let domestic = orig.owner == dest.owner;
     let mut total = Yields::ZERO;
@@ -56,7 +67,7 @@ pub(super) fn origin_yields(
             };
         }
     }
-    let (path_income, transport_gold_q8) = transport(rules, state, orig, path, total.gold);
+    let (path_income, transport_gold_q8) = transport(rules, state, orig, path, total.gold, posts);
     // The origin city modifier is paid once, after path efficiency.
     if !domestic {
         let gold = orig
@@ -191,6 +202,7 @@ fn transport(
     origin: &City,
     path: &[PlotId],
     base_gold: i32,
+    posts: Option<&[PlotId]>,
 ) -> (Yields, i32) {
     if path.len() < 2 {
         return (Yields::ZERO, 0);
@@ -203,9 +215,20 @@ fn transport(
         bonus.gold += ((path.len() as i32 * 51 + 51 / 2) / 256) * 100;
     }
     let mut score = 0;
+    let view = posts.and_then(|_| state.players().get(origin.owner));
     for pair in path.windows(2) {
         let p = pair[1];
-        if let Some((_, city)) = state.city_at_plot(p) {
+        let memory = view
+            .filter(|pl| !pl.visible.contains(p.index()))
+            .map(|pl| pl.remembered[p.index()]);
+        if let Some(m) = memory {
+            if posts.is_some_and(|list| list.contains(&p)) && m.owner() != Some(origin.owner) {
+                bonus.gold += 100;
+            }
+            if super::crossing(rules, m) {
+                score += 15;
+            }
+        } else if let Some((_, city)) = state.city_at_plot(p) {
             if active_post(state, city, origin.owner) {
                 if city.owner != origin.owner {
                     bonus.gold += 100;
@@ -218,10 +241,13 @@ fn transport(
         if b.geometry().distance(pair[0], p) >= 2 {
             score += 15;
         }
-        if b.route(p) == RouteTier::Railroad {
+        if memory.map_or_else(|| b.route(p), |m| m.route) == RouteTier::Railroad {
             score += 2;
         }
-        if b.terrain(p).is_water() {
+        if memory
+            .map_or_else(|| b.terrain(p), |m| m.terrain)
+            .is_water()
+        {
             score += 2;
         }
     }

@@ -4,7 +4,7 @@
 mod income;
 mod path;
 mod travel;
-use c6_core::{CityId, PlayerId, TradeRouteId, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, TradeRouteId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
 pub use travel::settle_routes;
@@ -267,4 +267,118 @@ pub(crate) fn plunder_gold(
     let bonus =
         crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::PlunderYieldPercent);
     gold * (100 + bonus.max(0)) / 100
+}
+
+/// CanTrain counts other cities' current orders only. The querying city
+/// may resume its own order, and a suspended or future order holds no slot.
+pub(super) fn can_train(
+    rules: &CompiledRules,
+    state: &GameState,
+    p: &c6_state::Player,
+    city: CityId,
+    kind: c6_core::UnitKind,
+) -> bool {
+    if p.kind == c6_state::PlayerKind::FreeCities {
+        return false;
+    }
+    let existing = p
+        .units
+        .iter()
+        .filter(|&&id| {
+            !state.diplomacy().is_levied(id)
+                && state.units().get(id).is_some_and(|u| {
+                    u.kind == kind && u.formation == c6_rules::MilitaryFormation::Single
+                })
+        })
+        .count();
+    let training = p
+        .cities
+        .iter()
+        .filter(|&&id| {
+            id != city
+                && state
+                    .cities()
+                    .get(id)
+                    .and_then(|c| c.active_order())
+                    .is_some_and(|o| o.item.unit() == Some(kind))
+        })
+        .count();
+    existing + training < trade_capacity(rules, state, p.id)
+}
+
+/// Validate a remembered connection through the same range and refueling
+/// rules as actual dispatch, using only observed terrain and infrastructure.
+pub fn observed_path(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+    posts: &[PlotId],
+) -> bool {
+    let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination))
+    else {
+        return false;
+    };
+    origin != destination
+        && path::Search::new(rules, state, orig.owner, origin)
+            .observed(posts)
+            .trace(destination, orig.plot, dest.plot)
+            .is_ok()
+}
+
+/// TradeKnowledge ignores path bonuses when valuing a future Trader.
+/// Selecting a route for an existing Trader includes them.
+pub struct Offer {
+    pub forecast: c6_core::Yields,
+    pub dispatched: c6_core::Yields,
+    pub received: c6_core::Yields,
+    pub connected_by_road: bool,
+}
+
+pub fn offer(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+    posts: &[PlotId],
+) -> Option<Offer> {
+    if origin == destination {
+        return None;
+    }
+    let orig = state.cities().get(origin)?;
+    let dest = state.cities().get(destination)?;
+    let mut search = path::Search::new(rules, state, orig.owner, origin).observed(posts);
+    search.trace(destination, orig.plot, dest.plot).ok()?;
+    let path = search.path();
+    let connected_by_road = orig.owner == dest.owner
+        && state.trade_routes().iter().any(|(_, r)| {
+            ((r.origin == origin && r.destination == destination)
+                || (r.destination == origin && r.origin == destination))
+                && !r.path.is_empty()
+                && r.path.iter().all(|&p| {
+                    let player = state.players().get(orig.owner).unwrap();
+                    if player.visible.contains(p.index()) {
+                        state.board().route_tier(p) != c6_core::RouteTier::None
+                    } else {
+                        player.remembered[p.index()].route != c6_core::RouteTier::None
+                    }
+                })
+        });
+    Some(Offer {
+        forecast: income::origin_yields(rules, state, orig, dest, &[]),
+        dispatched: income::projected_origin(rules, state, orig, dest, &path, Some(posts)),
+        received: income::destination_yields(rules, state, orig, dest),
+        connected_by_road,
+    })
+}
+
+/// Dual-domain improvements in the player's last survey of this tile.
+fn crossing(rules: &CompiledRules, m: c6_state::RememberedPlot) -> bool {
+    (m.district_kind.is_some()
+        && (m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE) != 0
+        && rules.district(m.district_kind).role == c6_rules::DistrictRole::Canal)
+        || (m.wonder.is_some() && {
+            let w = rules.wonder(m.wonder);
+            w.bridge || w.canal
+        })
 }

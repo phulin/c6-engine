@@ -17,6 +17,7 @@ enum Domain {
 struct Tile {
     domain: Domain,
     station: Option<CityId>,
+    known_post: bool,
     cost: u32,
     tunnel: bool,
 }
@@ -41,6 +42,7 @@ pub(super) struct Search<'a> {
     water: bool,
     sea_range: u32,
     restrict_land: bool,
+    posts: Option<&'a [PlotId]>,
     labels: Vec<Label>,
     open: Vec<((u32, u32), PlotId)>,
     result: Vec<PlotId>,
@@ -80,10 +82,21 @@ impl<'a> Search<'a> {
             water,
             sea_range,
             restrict_land,
+            posts: None,
             labels: Vec::new(),
             open: Vec::new(),
             result: Vec::new(),
         }
+    }
+    /// The economic planner can only use explored corridors. Real movement
+    /// follows the owner's native visibility rules instead.
+    pub(super) fn observed(mut self, posts: &'a [PlotId]) -> Self {
+        self.posts = Some(posts);
+        self
+    }
+    fn memory(&self, p: PlotId) -> Option<c6_state::RememberedPlot> {
+        (self.posts.is_some() && !self.player.visible.contains(p.index()))
+            .then(|| self.player.remembered[p.index()])
     }
     pub fn path(self) -> Vec<PlotId> {
         self.result
@@ -106,12 +119,12 @@ impl<'a> Search<'a> {
             .get(destination)
             .ok_or("unknown destination city")?;
         if actor != dest.owner
-            && self.player.kind == c6_state::PlayerKind::Major
-            && self
-                .state
-                .players()
-                .get(dest.owner)
-                .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+            && (self.player.kind == PlayerKind::Major
+                || self
+                    .state
+                    .players()
+                    .get(dest.owner)
+                    .is_some_and(|p| p.kind == PlayerKind::Major))
             && [actor, dest.owner].into_iter().any(|id| {
                 self.state
                     .congress()
@@ -142,7 +155,7 @@ impl<'a> Search<'a> {
     }
 
     fn revealed(&self, p: PlotId) -> bool {
-        self.player.kind != PlayerKind::Major
+        (self.posts.is_none() && self.player.kind != PlayerKind::Major)
             || self.player.discovered.contains(p.index())
             || self.state.board().owner(p) == Some(self.player.id)
     }
@@ -152,23 +165,63 @@ impl<'a> Search<'a> {
             return None;
         }
         let b = self.state.board();
-        let t = b.terrain(p);
+        let memory = self.memory(p);
+        let t = memory.map_or_else(|| b.terrain(p), |m| m.terrain);
         let tunnel = t == Terrain::Mountain;
-        if b.blocked_feature(p) || (tunnel && !self.entrance(p)) {
+        if memory.map_or_else(
+            || b.blocked_feature(p),
+            |m| m.feature == c6_rules::Feature::Ice || b.landmark(p).is_some_and(|s| s.impassable),
+        ) || (tunnel && !self.entrance(p))
+        {
             return None;
         }
-        let center = self.state.city_at_plot(p);
-        if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
-            return None;
-        }
-        let station = center.map(|(id, _)| id).or_else(|| {
-            let district = self.state.districts().get(b.district(p)?)?;
-            self.rules
-                .district(district.kind)
-                .free_embark
-                .then_some(district.city)
-        });
-        let domain = if dual_domain(self.rules, self.state, p) {
+        let (station, center, dual) = if let Some(m) = memory {
+            let d = m
+                .district_kind
+                .is_some()
+                .then(|| self.rules.district(m.district_kind));
+            let center = d.is_some_and(|d| d.role == c6_rules::DistrictRole::Center);
+            if center
+                && m.owner()
+                    .is_some_and(|id| self.state.is_at_war(self.player.id, id))
+            {
+                return None;
+            }
+            // A remembered embarkation site permits a domain transition,
+            // without looking up the city's current owner or district ID.
+            let station = (center || d.is_some_and(|d| d.free_embark)).then_some(CityId::NONE);
+            (station, center, super::crossing(self.rules, m))
+        } else {
+            let center = self.state.city_at_plot(p);
+            if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
+                return None;
+            }
+            let station = center.map(|(id, _)| id).or_else(|| {
+                let district = self.state.districts().get(b.district(p)?)?;
+                self.rules
+                    .district(district.kind)
+                    .free_embark
+                    .then_some(district.city)
+            });
+            (
+                station,
+                center.is_some(),
+                dual_domain(self.rules, self.state, p),
+            )
+        };
+        let dual = if center && self.posts.is_some() {
+            b.geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| {
+                    self.player.discovered.contains(n.index())
+                        && self.player.remembered[n.index()].terrain.is_water()
+                })
+        } else {
+            dual
+        };
+        let domain = if dual {
             Domain::Both
         } else if t.is_water() {
             if !self.water {
@@ -180,8 +233,8 @@ impl<'a> Search<'a> {
         };
         // Trade::Movement checks the stored route even when pillaged.
         // Transportation efficiency separately excludes disabled tracks.
-        let route = b.route_tier(p);
-        let surcharge = if center.is_some() || tunnel || domain == Domain::Both {
+        let route = memory.map_or_else(|| b.route_tier(p), |m| m.route);
+        let surcharge = if center || tunnel || domain == Domain::Both {
             0
         } else if route == RouteTier::Railroad {
             10
@@ -189,15 +242,20 @@ impl<'a> Search<'a> {
             50
         } else {
             100 * (1
-                + u32::from(b.is_hills(p))
+                + u32::from(memory.map_or_else(|| b.is_hills(p), |m| m.hills))
                 + b.landmark(p).map_or_else(
-                    || b.feature(p).movement_surcharge(),
+                    || {
+                        memory
+                            .map_or_else(|| b.feature(p), |m| m.feature)
+                            .movement_surcharge()
+                    },
                     |s| u32::from(s.surcharge),
                 ))
         };
         Some(Tile {
             domain,
             station,
+            known_post: memory.is_some() && self.posts.is_some_and(|posts| posts.contains(&p)),
             cost: 100 + surcharge,
             tunnel,
         })
@@ -205,6 +263,11 @@ impl<'a> Search<'a> {
 
     fn entrance(&self, p: PlotId) -> bool {
         let b = self.state.board();
+        if let Some(m) = self.memory(p) {
+            return m.improvement.is_some()
+                && self.rules.improvement(m.improvement).tunnel
+                && !m.improvement_pillaged;
+        }
         b.improvement(p)
             .is_some_and(|k| self.rules.improvement(k).tunnel)
             && !b.is_improvement_pillaged(p)
@@ -227,7 +290,12 @@ impl<'a> Search<'a> {
                     .neighbors_raw(p)
                     .into_iter()
                     .filter_map(PlotId::into_option)
-                    .filter(|n| b.terrain(*n) == Terrain::Mountain && !seen.contains(n.index())),
+                    .filter(|n| {
+                        self.revealed(*n)
+                            && self.memory(*n).map_or_else(|| b.terrain(*n), |m| m.terrain)
+                                == Terrain::Mountain
+                            && !seen.contains(n.index())
+                    }),
             );
         }
         exits
@@ -241,7 +309,11 @@ impl<'a> Search<'a> {
     ) -> Result<(), &'static str> {
         self.result.clear();
         if let Some((_, r)) = self.state.trade_routes().iter().find(|(_, r)| {
-            r.origin == destination && r.destination == self.origin && r.path.len() > 1
+            r.origin == destination
+                && r.destination == self.origin
+                && r.path.len() > 1
+                && (self.posts.is_none()
+                    || (r.owner == self.player.id && r.path.iter().all(|&p| self.revealed(p))))
         }) {
             self.result.extend(r.path.iter().rev().copied());
             return Ok(());
@@ -277,14 +349,15 @@ impl<'a> Search<'a> {
             }
             let Some(src) = self.tile(p) else { continue };
             let prev = self.labels[p.index()];
-            let refill = src.station.is_some_and(|id| {
-                id == self.origin
-                    || self
-                        .state
-                        .cities()
-                        .get(id)
-                        .is_some_and(|c| super::active_post(self.state, c, self.player.id))
-            });
+            let refill =
+                src.known_post
+                    || src.station.is_some_and(|id| {
+                        id == self.origin
+                            || id.is_some()
+                                && self.state.cities().get(id).is_some_and(|c| {
+                                    super::active_post(self.state, c, self.player.id)
+                                })
+                    });
             let exits = if src.tunnel {
                 self.exits(p)
             } else {
@@ -302,6 +375,9 @@ impl<'a> Search<'a> {
                 }
                 // XP2 Trade::Movement checks danger on entry, and only when
                 // neither axis coincides with the target city.
+                if !self.revealed(n) {
+                    continue;
+                }
                 if self.state.board().landmark(n).is_some_and(|s| s.danger > 0) {
                     let to = g.coord(n);
                     let target = g.coord(goal);

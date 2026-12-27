@@ -324,12 +324,14 @@ impl Military {
         }
         value *= v.trained_copies(city.id, d.kind)?;
         if let Some(res) = d.prereq_resource
-            && v.player().strategic_amount(res) <= 0
+            && v.available_strategic_resource(res) == 0
             && !v
                 .owned_cities()
-                .flat_map(|(_, c)| &c.territory)
-                .filter_map(|&plot| v.remembered_plot(plot))
-                .any(|m| m.resource == res && (m.improvement.is_none() || m.improvement_pillaged))
+                .flat_map(|(id, _)| v.city_radius(id))
+                .filter_map(|p| v.remembered_plot(p))
+                .any(|m| {
+                    m.owner() == Some(v.actor()) && m.resource == res && m.improvement.is_none()
+                })
         {
             return Some(0);
         }

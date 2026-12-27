@@ -1008,6 +1008,8 @@ mod loyalty;
 mod npc_production;
 #[path = "phase4/npc_seats.rs"]
 mod npc_seats;
+#[path = "phase4/npc_trade.rs"]
+mod npc_trade;
 #[path = "phase4/opening.rs"]
 mod opening;
 #[path = "phase4/placement.rs"]
