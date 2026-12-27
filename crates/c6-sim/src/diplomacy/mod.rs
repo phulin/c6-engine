@@ -143,10 +143,7 @@ fn grant_envoy(
     world.add_envoys(actor, city_state, sent as u16);
     let s = world.state();
     let lead = s.effective_envoys(actor, city_state);
-    if s.players()
-        .iter()
-        .all(|(p, player)| !player.alive || s.effective_envoys(p, city_state) <= lead)
-    {
+    if lead >= s.most_envoys(city_state) {
         intelligence::gossip::notify(
             world,
             intelligence::gossip::Gossip::Influence,

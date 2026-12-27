@@ -329,14 +329,7 @@ fn local(
         }
     }
     if p.kind == PlayerKind::CityState {
-        let envoys = state
-            .players()
-            .iter()
-            .filter(|(_, v)| v.alive && v.kind == PlayerKind::Major)
-            .map(|(id, _)| state.effective_envoys(id, owner))
-            .max()
-            .unwrap_or(0);
-        points += 20 + 2 * envoys;
+        points += 20 + 2 * state.most_envoys(owner);
     }
     if let Some((founded, majority)) = p.religion.zip(city.majority_religion()) {
         points += if founded == majority { 3 } else { -3 };

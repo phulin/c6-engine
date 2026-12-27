@@ -334,6 +334,7 @@ pub(crate) fn defeats(
             if let Some(mut pm) = world.player_mut(pid) {
                 pm.set_alive(false);
             }
+            crate::diplomacy::influence::destroyed(world, pid);
             world.edit_quests(|q| q.cancel_for(pid));
             world.forget_army(pid);
             ownership::reset_occupation(world, pid, None);

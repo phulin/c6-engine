@@ -166,13 +166,7 @@ pub(crate) fn influence(r: &CompiledRules, w: &mut WorldMut<'_>, minor: PlayerId
     else {
         return;
     };
-    let most = s
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-        .map(|(id, _)| s.effective_envoys(id, minor))
-        .max()
-        .unwrap_or(0);
+    let most = s.most_envoys(minor);
     if most <= 0 {
         return;
     }

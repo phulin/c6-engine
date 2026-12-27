@@ -136,6 +136,12 @@ fn begin(
     cause: WarCause,
     events: &mut Vec<GameEvent>,
 ) {
+    // XP2 SetAtWar meets the players before recording the war. A minor
+    // following its suzerain can be the opponent's first contact with it.
+    // Survey its capital and draw the quest before begin_war cancels it.
+    if [a, b].into_iter().any(|id| living_minor(w.state(), id)) {
+        progression::boosts::met(rules, w, a, b);
+    }
     let contact = !w.state().diplomacy().has_met(a, b);
     let influence = w
         .state()

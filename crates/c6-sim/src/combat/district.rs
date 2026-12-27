@@ -107,12 +107,7 @@ pub(super) fn defenses(
         bonus += i32::from(rules.district(d.kind).city_strength);
     }
     if owner.kind == PlayerKind::CityState {
-        bonus += s
-            .players()
-            .iter()
-            .map(|(id, _)| i32::from(s.diplomacy().get(id, city.owner).envoys_sent))
-            .max()
-            .unwrap_or(0);
+        bonus += s.most_envoys(city.owner);
     }
     bonus += modifiers::sum_i32(rules, s, TargetKind::City, Channel::CombatStrength, &ctx);
     let percent = i32::from(max_hp - hp) * 100 / i32::from(max_hp);

@@ -148,3 +148,6 @@ pub(crate) fn dispersed(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod duel;

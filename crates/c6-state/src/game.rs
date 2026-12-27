@@ -642,8 +642,25 @@ impl GameState {
         sent
     }
 
+    /// XP2 Influence::GetMostTokensReceived counts virtual tokens even on a tie.
+    pub fn most_envoys(&self, minor: PlayerId) -> i32 {
+        self.players
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == crate::PlayerKind::Major)
+            .map(|(id, _)| self.effective_envoys(id, minor))
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Suzerain of a City-State (unique major player with >= 3 envoys and strictly most envoys).
     pub fn suzerain(&self, city_state: PlayerId) -> Option<PlayerId> {
+        if !self
+            .players
+            .get(city_state)
+            .is_some_and(|p| p.alive && p.kind == crate::PlayerKind::CityState)
+        {
+            return None;
+        }
         let mut best_player = None;
         let mut best_envoys = 2; // must have >= 3
         let mut tied = false;

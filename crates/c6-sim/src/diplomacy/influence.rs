@@ -1,7 +1,7 @@
 //! XP2 compares influence before and after each change to real or virtual
 //! envoy counts, including multipliers. Recall itself remains in levy settlement.
 use crate::progression::ages::{Moment, record_with_rules as record};
-use c6_core::{CityId, PlayerId};
+use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, GovernorKind};
 use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
 
@@ -86,6 +86,28 @@ impl Influence {
             }
             if w.state().is_at_war(actor, old) {
                 record(r, w, actor, Moment::EnemySuzerainOusted);
+            }
+        }
+    }
+}
+
+/// XP2 clears current tokens in both directions on defeat. The historical
+/// maximum remains available to city-state emergency eligibility checks.
+pub(crate) fn destroyed(w: &mut WorldMut<'_>, defeated: PlayerId) {
+    let post = w
+        .state()
+        .players()
+        .get(defeated)
+        .unwrap()
+        .governor_assignments[GovernorKind::Amani as usize];
+    if post.is_some() {
+        w.unassign_governor(defeated, post);
+    }
+    for slot in 0..w.state().players().slot_count() {
+        let other = PlayerId::from_index(slot);
+        for (sender, host) in [(defeated, other), (other, defeated)] {
+            if w.state().diplomacy().get(sender, host).envoys_sent != 0 {
+                w.remove_envoys(sender, host, u16::MAX);
             }
         }
     }

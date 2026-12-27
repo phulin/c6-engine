@@ -1,0 +1,193 @@
+//! Script contact and envoy decisions on the README duel's actual draw.
+use crate::{SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, progression};
+use c6_core::{CityId, PlayerId};
+use c6_rules::{CityState, GovernorKind, GreatPersonClass, Leader, stock_rules};
+use c6_state::{DeltaLog, GameState, WorldMut, diplomacy::WarCause};
+
+const ROME: PlayerId = PlayerId::new(0);
+const CHINA: PlayerId = PlayerId::new(1);
+const MOHENJO: PlayerId = PlayerId::new(2);
+const BOLOGNA: PlayerId = PlayerId::new(3);
+
+fn duel() -> GameState {
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let r = sim.rules();
+    let ids = sim.stock_ids();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (id, identity) in [
+        (ROME, None),
+        (CHINA, None),
+        (MOHENJO, Some(CityState::MohenjoDaro)),
+        (BOLOGNA, Some(CityState::Bologna)),
+    ] {
+        let player = w.state().players().get(id).unwrap();
+        assert_eq!(player.city_state, identity);
+        let settler = *player
+            .units
+            .iter()
+            .find(|&&u| w.state().units().get(u).unwrap().kind == ids.settler)
+            .unwrap();
+        let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
+        lifecycle::apply_found_city(r, ids, &mut w, id, settler, plot, String::new());
+    }
+    state
+}
+
+fn capital(w: &WorldMut<'_>, id: PlayerId) -> CityId {
+    w.state().players().get(id).unwrap().capital
+}
+
+fn send(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId, n: u16) {
+    w.player_mut(major).unwrap().set_envoys_available(n);
+    for _ in 0..n {
+        diplomacy::can_send_envoy(w.state(), major, minor).unwrap();
+        diplomacy::apply_send_envoy(w, major, minor);
+    }
+    assert_eq!(w.state().players().get(major).unwrap().envoys_available, 0);
+}
+
+#[test]
+fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (minor, first, second) in [(MOHENJO, ROME, CHINA), (BOLOGNA, CHINA, ROME)] {
+        for major in [first, second] {
+            let city = capital(&w, major);
+            let before = economy::city_yields(r, w.state(), city);
+            progression::boosts::met(r, &mut w, major, minor);
+            assert!(w.state().quest(major, minor).is_some());
+            let after = economy::city_yields(r, w.state(), city);
+            // Both default seats receive Prince’s +8% science and culture.
+            let tokens = i32::from(major == first);
+            assert_eq!(w.state().effective_envoys(major, minor), tokens);
+            assert_eq!(
+                after.culture - before.culture,
+                108 * tokens * i32::from(minor == MOHENJO)
+            );
+            assert_eq!(
+                after.science - before.science,
+                108 * tokens * i32::from(minor == BOLOGNA)
+            );
+        }
+    }
+    for major in [ROME, CHINA] {
+        let city = capital(&w, major);
+        w.add_city_building(city, ids.library);
+    }
+    let housing = |w: &WorldMut<'_>, major| economy::city_housing(r, w.state(), capital(w, major));
+    let scientist = |w: &mut WorldMut<'_>, major| {
+        progression::great_people::settle_great_people(r, ids, w, major);
+        w.state().players().get(major).unwrap().gp_earned[GreatPersonClass::Scientist as usize]
+    };
+    let roman = housing(&w, ROME);
+    let chinese = housing(&w, CHINA);
+    let base = [ROME, CHINA].map(|id| scientist(&mut w, id));
+    send(&mut w, ROME, MOHENJO, 2);
+    send(&mut w, CHINA, BOLOGNA, 2);
+    assert_eq!(housing(&w, ROME), roman + 2);
+    assert_eq!(scientist(&mut w, CHINA), base[1] + 100);
+    send(&mut w, CHINA, MOHENJO, 3);
+    send(&mut w, ROME, BOLOGNA, 3);
+    assert_eq!(housing(&w, ROME), roman);
+    assert_eq!([ROME, CHINA].map(|id| scientist(&mut w, id)), base);
+    send(&mut w, CHINA, MOHENJO, 1);
+    send(&mut w, ROME, BOLOGNA, 1);
+    // The Chinese capital already has river water.
+    assert!(
+        w.state()
+            .has_city_state_bonus(CHINA, CityState::MohenjoDaro)
+    );
+    assert_eq!(housing(&w, CHINA), chinese);
+    assert_eq!(scientist(&mut w, ROME), base[0] + 100);
+    diplomacy::war::declare_agreed(
+        r,
+        ids,
+        &mut w,
+        ROME,
+        BOLOGNA,
+        WarCause::Surprise,
+        &mut vec![],
+    );
+    assert_eq!(w.state().suzerain(BOLOGNA), Some(CHINA));
+    assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
+    assert_eq!(scientist(&mut w, ROME), base[0]);
+    assert_eq!(scientist(&mut w, CHINA), base[1] + 100);
+}
+
+#[test]
+fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    progression::boosts::met(r, &mut w, ROME, CHINA);
+    for (major, minor) in [(ROME, MOHENJO), (CHINA, BOLOGNA)] {
+        progression::boosts::met(r, &mut w, major, minor);
+        send(&mut w, major, minor, 2);
+    }
+    let calls = w.state().rng().gameplay.call_count();
+    diplomacy::war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
+    assert!(w.state().rng().gameplay.call_count() >= calls + 2);
+    for (major, minor) in [(ROME, BOLOGNA), (CHINA, MOHENJO)] {
+        let plot = w.state().cities().get(capital(&w, minor)).unwrap().plot;
+        let p = w.state().players().get(major).unwrap();
+        assert!(
+            w.state()
+                .board()
+                .geometry()
+                .neighborhood(plot, 1)
+                .all(|q| p.discovered.contains(q.index()))
+        );
+        assert!(w.state().is_at_war(major, minor));
+        assert_eq!(w.state().quest(major, minor), None);
+        assert_eq!(w.state().effective_envoys(major, minor), 0);
+    }
+    send(&mut w, CHINA, MOHENJO, 3);
+    assert!(!w.state().is_at_war(CHINA, MOHENJO));
+    assert!(!w.state().is_at_war(BOLOGNA, MOHENJO));
+    assert!(w.state().is_at_war(ROME, BOLOGNA));
+}
+
+#[test]
+fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence() {
+    let (r, _) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for minor in [MOHENJO, BOLOGNA] {
+        for major in [CHINA, ROME] {
+            progression::boosts::met(r, &mut w, major, minor);
+        }
+        send(&mut w, ROME, minor, 3);
+    }
+    let city = capital(&w, BOLOGNA);
+    let defense = |w: &WorldMut<'_>| {
+        combat::evaluate_city_defense(r, w.state(), &SimRuntime::rebuild(w.state()), city)
+    };
+    let before = defense(&w);
+    w.assign_governor(ROME, GovernorKind::Amani, city);
+    for _ in 0..5 {
+        w.advance_governors(ROME);
+    }
+    assert_eq!(defense(&w), before + 2);
+    let mohenjo = capital(&w, MOHENJO);
+    lifecycle::ownership::transfer(r, &mut w, mohenjo, CHINA, 100);
+    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [MOHENJO]);
+    assert_eq!(w.state().suzerain(MOHENJO), None);
+    assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 0);
+    assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 0);
+    assert_eq!(w.state().diplomacy().get(ROME, MOHENJO).max_envoys_sent, 3);
+    let rome = capital(&w, ROME);
+    lifecycle::ownership::transfer(r, &mut w, rome, CHINA, 100);
+    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [ROME]);
+    assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
+    assert_eq!(w.state().most_envoys(BOLOGNA), 1);
+    assert_eq!(defense(&w), before - 2);
+}
