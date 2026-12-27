@@ -120,10 +120,12 @@ fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
                 }),
             )
             .unwrap();
-            assert_eq!(
-                sim.state().units().get(mover).unwrap().movement.is_zero(),
-                guarded
-            );
+            // Control locks movement while retaining the warrior's attack budget.
+            let v = PlayerView::from_simulator(&sim, A).unwrap();
+            let u = v.own_unit(mover).unwrap();
+            assert_eq!(u.moved_into_zoc, guarded);
+            assert_eq!(u.movement, c6_core::MovementPoints::from_whole(1));
+            assert_eq!(v.can_step(mover, plot(6)), !guarded);
         }
     }
 }
