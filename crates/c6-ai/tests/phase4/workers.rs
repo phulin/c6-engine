@@ -190,6 +190,17 @@ fn resume(
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
+// Clearing a site can now finish a city-state recruit. Its first
+// garrison order precedes worker orders on the resumed activation.
+fn after_clearing(sim: &mut Simulator, ai: &mut NpcDriver, builder: UnitId) -> Command {
+    let command = step(sim, ai);
+    if let Command::Movement(MovementOrder::FortifyUnit { unit }) = command {
+        assert_ne!(unit, builder);
+        return step(sim, ai);
+    }
+    command
+}
+
 #[test]
 fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_change() {
     use c6_sim::BuilderAction::*;
@@ -255,7 +266,7 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
         );
         assert_eq!(
-            step(&mut next, &mut restored),
+            after_clearing(&mut next, &mut restored, builder),
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: final_kind
@@ -371,7 +382,7 @@ fn city_state_worker_reservations_survive_other_minor_seats() {
         w.set_improvement_pillaged(plot(9), true);
     });
     assert_eq!(
-        step(&mut again, &mut ai),
+        after_clearing(&mut again, &mut ai, first),
         Command::Unit(UnitOrder::ImproveTile {
             builder: first,
             improvement: ids.farm
