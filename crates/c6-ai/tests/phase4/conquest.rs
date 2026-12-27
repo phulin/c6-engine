@@ -112,7 +112,7 @@ fn size_discount_rounds_down_before_defensive_and_friend_shares() {
 }
 
 #[test]
-fn standalone_peace_resets_occupation_while_negotiated_cession_replays_observer_charges() {
+fn peace_cannot_bypass_an_outstanding_offer_or_its_cession_charges() {
     let (mut sim, city) = pending(WarCause::Territorial, |_, _, _| {});
     resolve(&mut sim, city, Choice::Keep);
     assert!(
@@ -144,11 +144,16 @@ fn standalone_peace_resets_occupation_while_negotiated_cession_replays_observer_
         }),
     )
     .unwrap();
-    sim.execute(
-        A,
-        Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
-    )
-    .unwrap();
+    assert!(
+        sim.execute(
+            A,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: B })
+        )
+        .is_err()
+    );
+    assert!(sim.state().cities().get(city).unwrap().occupied);
+    assert_eq!((points(&sim, B), points(&sim, C)), (37, 9));
+    super::pacts::accept_peace(&mut sim, A, B);
     assert!(!sim.state().cities().get(city).unwrap().occupied);
     assert!(
         !sim.state()
@@ -157,7 +162,7 @@ fn standalone_peace_resets_occupation_while_negotiated_cession_replays_observer_
             .iter()
             .any(|d| d.between(A, B))
     );
-    assert_eq!((points(&sim, B), points(&sim, C)), (37, 9));
+    assert_eq!((points(&sim, B), points(&sim, C)), (74, 18));
 }
 
 #[test]

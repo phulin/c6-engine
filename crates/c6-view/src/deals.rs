@@ -44,6 +44,52 @@ impl<'a> PlayerView<'a> {
             .filter(|d| d.partner(self.actor).is_some())
     }
 
+    pub fn can_offer_friendship(&self, other: PlayerId) -> bool {
+        diplomacy::deals::can_offer_treaty(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.actor,
+            other,
+            None,
+        )
+    }
+
+    /// Includes renewals of the current type in the final five turns.
+    pub fn can_offer_alliance(&self, other: PlayerId, kind: c6_rules::Alliance) -> bool {
+        diplomacy::deals::can_offer_treaty(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.actor,
+            other,
+            Some(kind),
+        )
+    }
+
+    /// Directional facts known to both participants. The partner's other
+    /// incidents and casus belli history stay private.
+    pub fn denounced_me_on(&self, other: PlayerId) -> Option<u32> {
+        self.relation(other)?;
+        self.state
+            .diplomacy()
+            .get(other, self.actor)
+            .history
+            .denounced_on
+    }
+
+    /// XP2's signed pair balance. Positive when the observer holds
+    /// grievances, negative when the partner holds them.
+    pub fn grievances_against(&self, other: PlayerId) -> Option<i32> {
+        let caused = self.relation(other)?.grievances;
+        Some(self.state.diplomacy().get(other, self.actor).grievances - caused)
+    }
+
+    pub fn war_cause(&self, other: PlayerId) -> Option<c6_state::diplomacy::WarCause> {
+        self.relation(other)?;
+        self.state.diplomacy().war_cause(self.actor, other)
+    }
+
     pub fn can_demand(&self, target: PlayerId) -> bool {
         diplomacy::deals::can_demand(self.state, self.actor, target)
     }

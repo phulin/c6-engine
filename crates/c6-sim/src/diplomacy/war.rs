@@ -87,6 +87,23 @@ pub fn can_make_peace(
     actor: PlayerId,
     target: PlayerId,
 ) -> Result<(), &'static str> {
+    peace_eligible(s, actor, target)?;
+    if s.diplomacy()
+        .deals()
+        .iter()
+        .any(|d| !d.active && d.between(actor, target))
+    {
+        return Err("already negotiating");
+    }
+    Ok(())
+}
+
+/// Acceptance rechecks the war even though the proposal itself is outstanding.
+pub(super) fn peace_eligible(
+    s: &GameState,
+    actor: PlayerId,
+    target: PlayerId,
+) -> Result<(), &'static str> {
     if actor == target {
         return Err("cannot make peace with self");
     }

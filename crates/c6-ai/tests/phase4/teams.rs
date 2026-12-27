@@ -362,12 +362,12 @@ mod wars {
             }
         }
         let mut sim = reload(&sim, D, 22);
-        let report = sim
-            .execute(
-                D,
-                Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
-            )
-            .unwrap();
+        sim.execute(
+            D,
+            Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
+        )
+        .unwrap();
+        let report = crate::pacts::accept_peace(&mut sim, D, C);
         assert_eq!(
             report
                 .events

@@ -75,8 +75,13 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     assert!(view(&sim, B).can_make_peace(A));
     sim.execute(B, Command::Diplomacy(MakePeace { target: A }))
         .unwrap();
+    assert!(sim.state().cities().get(city).unwrap().occupied);
+    super::pacts::accept_peace(&mut sim, B, A);
     assert!(!sim.state().cities().get(city).unwrap().occupied);
-    assert_eq!(decay(&sim).diplomacy().get(A, B).grievances, charge - 9);
+    assert_eq!(
+        decay(&sim).diplomacy().get(A, B).grievances,
+        charge + 75 - 9
+    );
     sim.execute(B, Command::Diplomacy(Denounce { target: A }))
         .unwrap();
     let mut sim = reload(&sim, B, 20);
@@ -173,6 +178,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     assert!(!view(&sim, A).can_make_peace(C));
     sim.execute(A, Command::Diplomacy(MakePeace { target: B }))
         .unwrap();
+    super::pacts::accept_peace(&mut sim, A, B);
     for id in [A, B, C, D] {
         assert!(sim.state().diplomacy().war_mask(id).is_empty());
     }

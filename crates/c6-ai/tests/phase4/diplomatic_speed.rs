@@ -109,6 +109,7 @@ fn denounce_wait_minimum_war_and_truce_use_distinct_half_scaling_rows() {
         assert!(reload(&sim, A, end - 1).validate(A, &peace).is_err());
         sim = reload(&sim, A, end);
         sim.execute(A, peace).unwrap();
+        super::pacts::accept_peace(&mut sim, A, B);
         assert_eq!(
             view(&sim, A).relation(B).unwrap().peace_until,
             end + minimum

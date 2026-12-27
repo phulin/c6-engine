@@ -36,6 +36,20 @@ pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     w.set_active_player(actor);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
+pub(super) fn accept_peace(
+    sim: &mut Simulator,
+    from: PlayerId,
+    to: PlayerId,
+) -> c6_sim::CommandReport {
+    assert!(sim.state().is_at_war(from, to));
+    let turn = sim.state().turn();
+    *sim = reload(sim, to, turn);
+    let result = sim
+        .execute(to, Command::Deal(diplomacy::deals::Order::Accept { from }))
+        .unwrap();
+    *sim = reload(sim, from, turn);
+    result
+}
 fn wars(sim: &mut Simulator, target: PlayerId) -> Vec<(PlayerId, PlayerId)> {
     sim.execute(A, Command::Diplomacy(DiplomacyOrder::DeclareWar { target }))
         .unwrap()
@@ -112,6 +126,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
         )
         .unwrap();
+    accept_peace(&mut ready, A, B);
     assert!(ready.state().is_at_war(A, C));
     assert!(!ready.state().is_at_war(A, B));
     assert!(
@@ -226,13 +241,12 @@ fn opposing_city_states_follow_suzerains_and_cannot_make_separate_peace() {
         )
         .is_err()
     );
-    let events = sim
-        .execute(
-            A,
-            Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
-        )
-        .unwrap()
-        .events;
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::MakePeace { target: B }),
+    )
+    .unwrap();
+    let events = accept_peace(&mut sim, A, B).events;
     assert_eq!(
         events
             .iter()

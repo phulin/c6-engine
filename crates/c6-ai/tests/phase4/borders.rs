@@ -138,6 +138,9 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
             },
         )
         .unwrap();
+        if peace {
+            super::pacts::accept_peace(&mut sim, A, B);
+        }
         let s = sim.state();
         for (id, host) in [(guard, B), (worker, B), (opponent, A)] {
             assert!(!foreign(s, id, host));
@@ -585,6 +588,9 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
             DiplomacyOrder::DeclareWar { target: B }
         };
         sim.execute(A, Command::Diplomacy(cmd)).unwrap();
+        if peace {
+            super::pacts::accept_peace(&mut sim, A, B);
+        }
         let s = sim.state();
         assert!(!foreign(s, guard, B));
         assert_eq!(s.units().get(ship).unwrap().plot, plot(11));

@@ -18,6 +18,8 @@ pub enum DiplomacyOrder {
     DeclareWar {
         target: PlayerId,
     },
+    /// Offer default peace terms to a major. The other seat responds with
+    /// a deal order. A city-state settles immediately.
     MakePeace {
         target: PlayerId,
     },
@@ -61,6 +63,7 @@ pub(in crate::engine) enum Plan {
     RequestPromise(PlayerId, c6_state::diplomacy::PromiseKind),
     AnswerPromise(PlayerId, c6_state::diplomacy::PromiseKind, bool),
     MakePeace(PlayerId),
+    OfferPeace(diplomacy::deals::Plan),
     Levy(PlayerId, i64),
     SendEnvoy(PlayerId),
 }
@@ -145,7 +148,19 @@ impl Simulator {
             DiplomacyOrder::MakePeace { target } => {
                 diplomacy::can_make_peace(&self.state, actor, *target)
                     .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::MakePeace(*target))
+                if let Some(terms) = diplomacy::conquest::peace_terms(&self.state, actor, *target) {
+                    diplomacy::deals::prepare(
+                        &self.rules,
+                        self.stock_ids,
+                        &self.state,
+                        actor,
+                        diplomacy::deals::Order::Offer { to: *target, terms },
+                    )
+                    .map(Plan::OfferPeace)
+                    .map_err(|m| CommandError::Rule(m.into()))
+                } else {
+                    Ok(Plan::MakePeace(*target))
+                }
             }
             DiplomacyOrder::Levy { city_state } => {
                 let cost = diplomacy::levy::cost(&self.rules, &self.state, actor, *city_state)
@@ -237,6 +252,13 @@ impl Simulator {
                     events,
                 );
             }
+            Plan::OfferPeace(plan) => diplomacy::deals::apply(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                plan,
+                events,
+            ),
             Plan::MakePeace(target) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::war::peace(&self.rules, &mut world, actor, target, events);

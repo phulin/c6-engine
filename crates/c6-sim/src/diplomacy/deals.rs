@@ -71,8 +71,8 @@ fn check_payment(
         return Err("border treaty requires Early Empire");
     }
     if check_balance
-        && (payer.gold < i64::from(payment.gold) * 100
-            || payer.diplomatic_favor < i32::from(payment.favor))
+        && ((payment.gold > 0 && payer.gold < i64::from(payment.gold) * 100)
+            || (payment.favor > 0 && payer.diplomatic_favor < i32::from(payment.favor)))
     {
         return Err("insufficient gold or favor");
     }
@@ -126,6 +126,22 @@ fn check_payment(
         }
     }
     Ok(())
+}
+
+pub fn can_offer_treaty(
+    rules: &CompiledRules,
+    ids: StockIds,
+    s: &GameState,
+    actor: PlayerId,
+    to: PlayerId,
+    alliance: Option<c6_rules::Alliance>,
+) -> bool {
+    let terms = Terms {
+        friendship: alliance.is_none(),
+        alliance,
+        ..Default::default()
+    };
+    prepare(rules, ids, s, actor, Order::Offer { to, terms }).is_ok()
 }
 
 pub(crate) fn prepare(
@@ -388,12 +404,18 @@ pub(crate) fn apply(
                 from,
                 Some(to),
             );
-            if t.alliance.is_some()
-                && let Some(i) = world.state().diplomacy().deals().iter().position(|old| {
-                    old.active && old.between(d.from, d.to) && old.terms.alliance.is_some()
-                })
-            {
-                world.remove_deal(i);
+            if t.alliance.is_some() {
+                // XP2 skips friendship expiry while allied and ends both rights
+                // together. Replace the standalone treaty, leaving payments alone.
+                for i in (0..world.state().diplomacy().deals().len()).rev() {
+                    let old = &world.state().diplomacy().deals()[i];
+                    if old.active
+                        && old.between(from, to)
+                        && (old.terms.friendship || old.terms.alliance.is_some())
+                    {
+                        world.remove_deal(i);
+                    }
+                }
             }
             world.add_deal(Deal {
                 terms: Terms {

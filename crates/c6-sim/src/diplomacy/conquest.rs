@@ -275,7 +275,7 @@ pub(super) fn validate_terms(
     b: PlayerId,
     items: &[CityTerm],
 ) -> Result<(), &'static str> {
-    super::can_make_peace(s, a, b)?;
+    super::war::peace_eligible(s, a, b)?;
     if items.len()
         != s.cities()
             .iter()

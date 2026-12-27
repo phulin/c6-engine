@@ -260,6 +260,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
             Command::Diplomacy(DiplomacyOrder::MakePeace { target: C }),
         )
         .unwrap();
+    super::pacts::accept_peace(&mut early, A, C);
     let early = boundary(&early, 21);
     assert_eq!(view(&early, A).joint_war_target(B), None);
     assert!(early.state().is_at_war(B, C));
