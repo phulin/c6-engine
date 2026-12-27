@@ -39,6 +39,7 @@ pub enum TacticalOrder<'a> {
     CityAssault(&'a super::AssaultForce),
     FreeCityAssault {
         incident: u64,
+        rally: PlotId,
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
@@ -119,6 +120,7 @@ impl<'a> TacticalOrder<'a> {
             NpcOperation::Assault(f) => CityAssault(f),
             NpcOperation::FreeCityAssault {
                 incident,
+                rally,
                 home_city,
                 target_city,
                 target_plot,
@@ -126,6 +128,7 @@ impl<'a> TacticalOrder<'a> {
                 at_target,
             } => FreeCityAssault {
                 incident: *incident,
+                rally: *rally,
                 at_target: *at_target,
                 home_city: *home_city,
                 target_city: *target_city,

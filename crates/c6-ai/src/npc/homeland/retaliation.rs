@@ -17,14 +17,20 @@ pub(crate) struct KnownCity {
 pub(super) fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
     cities.retain_mut(|c| {
         c.districts.retain(|&(p, _)| !v.is_visible(p));
-        !v.is_visible(c.plot) || v.visible_owning_city(c.plot) == Some(c.id)
+        !v.is_visible(c.plot)
+            || (v.visible_owning_city(c.plot) == Some(c.id) && v.own_city(c.id).is_none())
     });
     for city in v
         .iter_visible_foreign_cities()
         .filter(|c| v.is_at_war(c.owner))
     {
         let known = if let Some(known) = cities.iter_mut().find(|c| c.id == city.id) {
-            known.owner = city.owner;
+            if known.owner != city.owner || known.plot != city.plot {
+                known.owner = city.owner;
+                known.plot = city.plot;
+                known.districts.clear();
+                known.militia_base = -10;
+            }
             known
         } else {
             cities.push(KnownCity {
@@ -148,8 +154,25 @@ pub(super) fn recruit(
             units.sort_unstable();
         }
         troops.retain(|u| !units.contains(&u.id));
-        let arrived = raid.members.is_some() && previous.iter().any(|op|
-            matches!(op,FreeCityAssault{incident,home_city,target_city,at_target:true,..} if *incident==raid.sequence && *home_city==home.id && *target_city==raid.city));
+        let (origin, arrived) = previous
+            .iter()
+            .find_map(|op| match op {
+                FreeCityAssault {
+                    incident,
+                    home_city,
+                    target_city,
+                    rally,
+                    at_target,
+                    ..
+                } if *incident == raid.sequence
+                    && *home_city == home.id
+                    && *target_city == raid.city =>
+                {
+                    Some((*rally, raid.members.is_some() && *at_target))
+                }
+                _ => None,
+            })
+            .unwrap_or((home.plot, false));
         let nearest = units
             .iter()
             .filter_map(|&id| v.own_unit(id))
@@ -160,7 +183,9 @@ pub(super) fn recruit(
                 v.distance(u.plot, raid.plot) <= 2
                     || raid.members.is_some() && activation.approach(v, u, raid.plot, 2).is_some()
             });
+        let rally = crate::npc::staging::advance(v, origin, raid.plot, &units, None);
         ops.push(FreeCityAssault {
+            rally,
             incident: raid.sequence,
             home_city: home.id,
             target_city: raid.city,

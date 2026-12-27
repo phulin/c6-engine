@@ -744,3 +744,6 @@ mod standing;
 
 #[path = "minors/city_events.rs"]
 mod city_events;
+
+#[path = "minors/rendezvous.rs"]
+mod rendezvous;

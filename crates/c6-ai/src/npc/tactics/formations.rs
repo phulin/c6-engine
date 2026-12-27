@@ -177,7 +177,7 @@ impl MinorSeat {
                 self.activation.queue(PendingStep::Escort {
                     unit: PendingActor::for_unit(v, &self.operations, mover),
                     to: destination,
-                    target,
+                    target: PendingActor::for_unit(v, &self.operations, target),
                 });
                 return Some(Command::Movement(MovementOrder::MoveTo {
                     unit: mover,
@@ -334,29 +334,93 @@ impl MinorSeat {
         if guard.plot == destination {
             return self.activation.formations.link(v, mover, target);
         }
-        if !self.activation.available(mover)
-            || !q
-                .reach(mover, 2)
-                .iter()
-                .any(|a| a.can_stop && a.plot == destination)
-        {
+        if !self.activation.available(mover) || !self.activation.available(target) {
             return None;
+        }
+        let unit = PendingActor::for_unit(v, &self.operations, mover);
+        let partner = PendingActor::for_unit(v, &self.operations, target);
+        // MakeFormationNode visits the pair in controller order. If the
+        // charge acts first the guard is the partner, so it tries SwapUnits
+        // before MoveTo. A blocked lead guard instead calls the charge over.
+        let charge_first = v
+            .player()
+            .units_in_slot_order()
+            .find(|&id| id == target || id == mover)
+            == Some(target);
+        if charge_first && let Some(other) = v.swap_partner_at(mover, destination) {
+            return Some(
+                self.activation
+                    .swap_partner(unit, partner, destination, other),
+            );
+        }
+        if !q
+            .reach(mover, 2)
+            .iter()
+            .any(|a| a.can_stop && a.plot == destination)
+        {
+            return if charge_first {
+                None
+            } else {
+                self.activation
+                    .approach_partner(v, partner, unit, guard.plot)
+            };
         }
         let cmd = movement(v, guard, q.take_path_to(mover, destination)?)?;
         self.activation.done.push(mover);
         if let Some(to) = PendingStep::destination(&cmd) {
-            let unit = PendingActor::for_unit(v, &self.operations, mover);
             self.activation.queue(if to == destination {
-                PendingStep::Escort { unit, to, target }
+                PendingStep::Escort {
+                    unit,
+                    to,
+                    target: partner,
+                }
             } else {
                 PendingStep::Meet {
                     unit,
                     to,
-                    partner: PendingActor::for_unit(v, &self.operations, target),
+                    partner,
                     from: destination,
                 }
             });
         }
         Some(cmd)
+    }
+}
+
+impl Activation {
+    fn swap_partner(
+        &mut self,
+        unit: PendingActor,
+        target: PendingActor,
+        to: PlotId,
+        second: UnitId,
+    ) -> Command {
+        self.done.push(unit.id);
+        self.queue(PendingStep::Escort { unit, target, to });
+        Command::Movement(MovementOrder::SwapUnits {
+            first: unit.id,
+            second,
+        })
+    }
+
+    pub(super) fn approach_partner(
+        &mut self,
+        v: &PlayerView<'_>,
+        unit: PendingActor,
+        target: PendingActor,
+        to: PlotId,
+    ) -> Option<Command> {
+        if let Some(other) = v.swap_partner_at(unit.id, to) {
+            return Some(self.swap_partner(unit, target, to, other));
+        }
+        if !v.can_queue_move_to(unit.id, to) {
+            return None;
+        }
+        self.done.push(unit.id);
+        self.queue(PendingStep::Escort { unit, target, to });
+        Some(Command::Movement(MovementOrder::MoveTo {
+            unit: unit.id,
+            destination: to,
+        }))
     }
 }

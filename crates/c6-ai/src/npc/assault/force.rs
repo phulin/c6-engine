@@ -21,6 +21,9 @@ pub struct AssaultForce {
     pub proposal: AssaultProposal,
     pub home: CityId,
     home_generation: u32,
+    pub(in crate::npc) land_rally: PlotId,
+    // The coastal condition is evaluated only when the operation starts.
+    pub(in crate::npc) naval_rally: Option<PlotId>,
     pub units: Vec<UnitId>,
     pub stage: AssaultStage,
     pub(in crate::npc) request: Option<UnitKind>,
@@ -152,9 +155,11 @@ impl AssaultForce {
         // SwitchToBackupTarget changes both team points. The trigger value,
         // recruiting city, locked roster and march clock belong to the tree.
         let trigger = self.proposal.value_q8;
-        if self.locked() || self.proposal.rally != next.rally {
+        if self.locked() || self.land_rally != next.rally {
             self.detached.clear();
         }
+        self.land_rally = next.rally;
+        self.naval_rally = self.naval_rally.map(|_| next.rally);
         self.proposal = next;
         self.proposal.value_q8 = trigger;
         self.breach_checked = None;
@@ -260,7 +265,6 @@ impl AssaultForce {
         pool: &mut Vec<UnitId>,
         enemy: i32,
         base: i32,
-        coastal: bool,
     ) -> bool {
         let siege = self.proposal.operation.siege();
         let required = |ongoing| enemy + self.proposal.operation.advantage(ongoing) * base / 2;
@@ -271,7 +275,7 @@ impl AssaultForce {
             return true;
         }
         let unit = |id| v.own_unit(id).unwrap();
-        let distance = |&id: &UnitId| v.distance(self.proposal.rally, unit(id).plot);
+        let distance = |&id: &UnitId| v.distance(self.land_rally, unit(id).plot);
         let mut choices = pool
             .iter()
             .copied()
@@ -313,7 +317,7 @@ impl AssaultForce {
                 power += strength(v, id);
             }
         }
-        if coastal {
+        if let Some(rally) = self.naval_rally {
             // City Naval Attack Force uses -5 for readiness. For the
             // recruitment pass GetOperationAdvantage receives a zero enemy.
             let mut power = self
@@ -343,7 +347,7 @@ impl AssaultForce {
                 })
                 .collect::<Vec<_>>();
             // The naval team receives the ID-sorted remainder of the land pool.
-            ships.sort_by_key(|&id| (distance(&id), id));
+            ships.sort_by_key(|&id| (v.distance(rally, unit(id).plot), id));
             for id in ships {
                 if power >= naval {
                     break;
@@ -500,6 +504,12 @@ impl MinorSeat {
                 proposal: p,
                 home,
                 home_generation: city.ownership_generation,
+                land_rally: p.rally,
+                naval_rally: self
+                    .city_targets
+                    .report(p)
+                    .filter(|r| r.coastal)
+                    .map(|_| p.rally),
                 units: Vec::new(),
                 stage: AssaultStage::Assemble,
                 request: None,
@@ -581,10 +591,14 @@ impl MinorSeat {
                 .city_targets
                 .resistance(v, p, &self.observations, report.peak);
             let base = i32::from(v.player().highest_melee_strength).min(report.peak);
+            f.advance_rallies(v);
             let previous = f.units.len();
-            let mut ready = f.recruit(v, &mut pool, enemy, base, report.coastal);
+            let mut ready = f.recruit(v, &mut pool, enemy, base);
             if !offers.is_empty() {
-                ready = f.recruit(v, &mut offers, enemy, base, report.coastal);
+                ready = f.recruit(v, &mut offers, enemy, base);
+            }
+            if f.units.len() != previous {
+                f.advance_rallies(v);
             }
             if !f.locked() {
                 let paired = !p.operation.siege() || self.activation.match_siege(v, f);
@@ -615,9 +629,15 @@ impl MinorSeat {
                 if ready && paired && rallied {
                     f.detached.clear();
                     f.stage = AssaultStage::March(v.turn());
-                    f.recruit(v, &mut pool, enemy, base, report.coastal);
+                    let assembled = f.units.len();
+                    f.recruit(v, &mut pool, enemy, base);
                     if !offers.is_empty() {
-                        f.recruit(v, &mut offers, enemy, base, report.coastal);
+                        f.recruit(v, &mut offers, enemy, base);
+                    }
+                    // Ongoing recruitment can add the first ship when a
+                    // weak city required no initial naval strength.
+                    if f.units.len() != assembled {
+                        f.advance_rallies(v);
                     }
                 }
             }

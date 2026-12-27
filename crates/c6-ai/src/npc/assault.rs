@@ -183,8 +183,20 @@ impl CityTargets {
             false
         });
         self.paths.retain(|p| {
-            v.own_city(p.origin)
-                .is_some_and(|c| c.ownership_generation == p.generation)
+            let city = v.own_city(p.origin);
+            if city.is_some_and(|c| c.ownership_generation == p.generation) {
+                return true;
+            }
+            // A bid belongs to the rally city that evaluated it. A transfer
+            // and recapture can leave the same ID and plot between orders.
+            if self.proposal.is_some_and(|bid| {
+                s.cities()
+                    .get(p.origin)
+                    .is_some_and(|c| c.plot == bid.rally)
+            }) {
+                self.proposal = None;
+            }
+            false
         });
     }
 
@@ -248,6 +260,9 @@ impl CityTargets {
             }
             if r.observed != s.turn() {
                 r.observed = s.turn();
+                // InitializeTeamDefs tests the coast at launch. Flooding
+                // can change that condition after discovery.
+                r.coastal = b.is_coastal_land(c.plot);
                 r.population = c.population;
                 r.capital = s.players().get(c.owner).unwrap().capital == id;
                 r.original = c.is_original_capital;

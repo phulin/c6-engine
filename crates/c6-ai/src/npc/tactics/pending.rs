@@ -99,7 +99,7 @@ pub(super) enum PendingStep {
     Escort {
         unit: PendingActor,
         to: PlotId,
-        target: UnitId,
+        target: PendingActor,
     },
     Promote {
         unit: PendingActor,
@@ -206,30 +206,22 @@ impl Activation {
                     || partner != PendingActor::for_unit(v, operations, partner.id)
                     || !self.available(partner.id)
                     || v.own_unit(partner.id)?.plot != from
-                    || !v.can_queue_move_to(partner.id, to)
                 {
                     return None;
                 }
-                self.done.push(partner.id);
-                self.queue(Escort {
-                    unit: partner,
-                    to,
-                    target: unit,
-                });
-                Some(Command::Movement(MovementOrder::MoveTo {
-                    unit: partner.id,
-                    destination: to,
-                }))
+                self.approach_partner(v, partner, actor, to)
             }
             Escort { target, .. } => {
-                if matches!(
-                    actor.mission,
-                    Some(Mission::Assault(..) | Mission::Tribe(..))
-                ) && PendingActor::for_unit(v, operations, target).mission != actor.mission
+                if target != PendingActor::for_unit(v, operations, target.id)
+                    || v.own_unit(target.id)?.plot != u.plot
+                    || matches!(
+                        actor.mission,
+                        Some(Mission::Assault(..) | Mission::Tribe(..))
+                    ) && target.mission != actor.mission
                 {
                     return None;
                 }
-                self.formations.link(v, unit, target)
+                self.formations.link(v, unit, target.id)
             }
             Promote { promotion, .. } => (u.standing_order == StandingOrder::None
                 && v.iter_legal_promotions(unit).any(|p| p == promotion))

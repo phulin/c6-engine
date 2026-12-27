@@ -301,12 +301,18 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     let id = siege.state().players().get(actor).unwrap().units[0];
     let siege = edit(&siege, |w| {
         w.edit_unit(id, |u| u.kind = siege.stock_ids().catapult);
+        // The synthetic army was inserted outside the normal reveal pass.
+        // Learn the frontier's foreign borders before projecting a rally.
+        let mut rt = c6_sim::SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(siege.rules(), w, &mut rt);
     });
     let mut dispersed = npc.clone();
     allocate(&mut dispersed, &siege, &[]);
     assert_eq!(
         force(&dispersed, actor).unwrap().stage,
-        AssaultStage::Assemble
+        AssaultStage::Assemble,
+        "{:?}",
+        force(&dispersed, actor)
     );
     let siege = edit(&siege, |w| stage_at_home(&siege, actor, w));
     allocate(&mut npc, &siege, &[]);

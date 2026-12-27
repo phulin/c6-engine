@@ -4,8 +4,32 @@ use super::*;
 use crate::npc::Activation;
 
 impl AssaultForce {
+    pub(super) fn advance_rallies(&mut self, v: &PlayerView<'_>) {
+        use crate::npc::staging::advance;
+        let land = advance(
+            v,
+            self.land_rally,
+            self.proposal.plot,
+            &self.units,
+            Some(Domain::Land),
+        );
+        if !self.locked() && land != self.land_rally {
+            self.detached.clear();
+        }
+        self.land_rally = land;
+        if let Some(p) = self.naval_rally {
+            self.naval_rally = Some(advance(
+                v,
+                p,
+                self.proposal.plot,
+                &self.units,
+                Some(Domain::Sea),
+            ));
+        }
+    }
+
     pub(in crate::npc::assault) fn rallied(&mut self, v: &PlayerView<'_>, previous: usize) -> bool {
-        let goal = self.proposal.rally;
+        let goal = self.land_rally;
         let siege = self.proposal.operation.siege();
         let mut verifying = Vec::new();
         let mut waiting = Vec::new();

@@ -16,6 +16,7 @@ pub use orders::TacticalOrder;
 mod raids;
 mod research;
 mod schedule;
+mod staging;
 pub use raids::RaidPhase;
 mod tactics;
 pub(crate) mod value;
@@ -46,6 +47,7 @@ pub enum NpcOperation {
     Assault(AssaultForce),
     FreeCityAssault {
         incident: u64,
+        rally: PlotId,
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,

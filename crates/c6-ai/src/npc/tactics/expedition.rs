@@ -142,12 +142,16 @@ impl MinorSeat {
                     if !self.activation.assaults.owns(order) {
                         continue;
                     }
-                    let goal = if f.locked() {
-                        f.proposal.plot
-                    } else {
-                        f.proposal.rally
-                    };
                     for domain in [Domain::Land, Domain::Sea] {
+                        let goal = if f.locked() {
+                            f.proposal.plot
+                        } else if domain == Domain::Land {
+                            f.land_rally
+                        } else if let Some(p) = f.naval_rally {
+                            p
+                        } else {
+                            continue;
+                        };
                         let members = f
                             .units
                             .iter()
@@ -172,7 +176,7 @@ impl MinorSeat {
                 }
                 FreeCityAssault {
                     units,
-                    home_city,
+                    rally,
                     target_plot,
                     at_target,
                     ..
@@ -182,23 +186,20 @@ impl MinorSeat {
                     }
                     // The Free Cities tree leaves Move To unset in both
                     // nodes. Update tests the target, but Execute defaults
-                    // to the rally point (the independent city).
+                    // to the team rally, initially the independent city.
                     if units.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
                         (!v.rules().unit(u.kind).flags.paradrop || at_target)
                             && v.distance(u.plot, target_plot) <= 2
                     }) {
                         continue;
                     }
-                    let Some(home) = v.own_city(home_city) else {
-                        continue;
-                    };
                     (
                         if at_target {
                             RaidPhase::FreeAssault
                         } else {
                             RaidPhase::FreeApproach
                         },
-                        home.plot,
+                        rally,
                         units,
                     )
                 }

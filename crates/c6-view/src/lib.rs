@@ -312,6 +312,31 @@ impl<'a> PlayerView<'a> {
         self.state.units().get(id).filter(|u| u.owner == self.actor)
     }
 
+    /// Return the first legal friendly swap in arrival order on one tile.
+    pub fn swap_partner_at(&self, unit: UnitId, to: PlotId) -> Option<UnitId> {
+        if to.index() >= self.plot_count() || self.own_unit(unit).is_none() {
+            return None;
+        }
+        self.runtime
+            .units_at(to)
+            .find(|&other| self.can_swap_units(unit, other))
+    }
+
+    /// Base terrain and ice come from memory. Natural wonder locations
+    /// and their passability are permanent once discovered.
+    pub fn known_passable(&self, plot: PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && self.remembered_plot(plot).is_some_and(|m| {
+                m.terrain != c6_rules::Terrain::Mountain
+                    && m.feature != c6_rules::Feature::Ice
+                    && !self
+                        .state
+                        .board()
+                        .landmark(plot)
+                        .is_some_and(|l| l.impassable)
+            })
+    }
+
     /// Only the two currently owned participants may identify a
     /// barbarian capture order. No foreign positions are disclosed.
     pub fn own_barbarian_captures(
