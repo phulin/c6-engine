@@ -67,7 +67,19 @@ fn zoning_plot(state: &GameState, item: ProductionItem) -> Option<PlotId> {
     }
 }
 
-fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: ProductionItem) -> i64 {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Calculation {
+    TurnsLeft,
+    Invest,
+}
+
+fn multiplier(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    calculation: Calculation,
+) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
     ctx.production = Some(item);
     ctx.target_unit_kind = item.unit();
@@ -115,6 +127,18 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
     };
     scale = (scale + factor(channel) - ONE).max(0);
     scale = scale * (100 + super::congress::production_percent(rules, state, item)) / 100;
+    // XP2 applies the government's flat production bonus as a separate
+    // factor on investment only. GetTurnsLeft uses the city's modifiers.
+    let government =
+        if calculation == Calculation::Invest && !matches!(item, ProductionItem::Project(_)) {
+            let pct = modifiers::sum_i32(rules, state, c6_rules::TargetKind::Player, channel, &ctx);
+            ONE + i64::from(pct) * ONE / 100
+        } else {
+            ONE
+        };
+    if !matches!(item, ProductionItem::Wonder { .. }) {
+        scale = scale * government / ONE;
+    }
     let district_plot = zoning_plot(state, item);
     if let Some(plot) = match item {
         ProductionItem::Wonder { plot, .. } => Some(plot),
@@ -131,6 +155,9 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
             scale = scale * (ONE + i64::from(site.construction_percent) * ONE / 100) / ONE;
         }
     }
+    if matches!(item, ProductionItem::Wonder { .. }) {
+        scale = scale * government / ONE;
+    }
     if district_plot.is_some_and(|p| state.board().crosses_river(city.plot, p)) {
         scale = scale * factor(Channel::RiverCrossingDistrictProductionPercent).max(ONE) / ONE;
     }
@@ -145,7 +172,7 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
 }
 
 /// BuildQueue::GetTurnsLeft shares the unit/rank account, district site
-/// investment and production multiplier with the actual queue. Overflow
+/// investment and city modifiers with the actual queue. Overflow
 /// is credit already earned, so it does not increase the nominal rate.
 pub fn production_turns(
     rules: &CompiledRules,
@@ -167,7 +194,8 @@ pub fn production_turns_with_bonus(
     production_hundredths: i32,
     bonus_percent: u8,
 ) -> Option<i32> {
-    let boosted = multiplier(rules, state, city, item) + i64::from(bonus_percent) * ONE / 100;
+    let boosted = multiplier(rules, state, city, item, Calculation::TurnsLeft)
+        + i64::from(bonus_percent) * ONE / 100;
     let rate = value(production_hundredths, 0) / TICK * boosted / ONE;
     if rate <= 0 {
         return None;
@@ -275,7 +303,7 @@ pub(super) fn invest(
     } else {
         order.cost
     };
-    let scale = multiplier(rules, state, city, item);
+    let scale = multiplier(rules, state, city, item, Calculation::Invest);
     let credit = if scale == ONE {
         available
     } else {

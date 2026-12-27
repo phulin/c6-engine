@@ -722,11 +722,18 @@ pub fn predicate_matches(
                 .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
             kind.is_some_and(|k| rules.unit(k).domain == *dom)
         }
-        Predicate::UnitClass(cls) => {
+        Predicate::UnitClass(cls) | Predicate::PromotionClass(cls) => {
             let kind = ctx
                 .target_unit_kind
                 .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
-            kind.is_some_and(|k| rules.unit(k).class == *cls)
+            kind.is_some_and(|k| {
+                let unit = rules.unit(k);
+                if matches!(pred, Predicate::PromotionClass(_)) {
+                    unit.promotion_class == *cls
+                } else {
+                    unit.class == *cls
+                }
+            })
         }
         Predicate::UnitEraAtMost(era) => {
             let kind = ctx

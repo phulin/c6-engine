@@ -753,7 +753,8 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     let p = w.state().players().get(A).unwrap();
     assert_eq!(
         (p.envoys_available, p.influence_points, p.diplomatic_favor),
-        (2, 200, 2)
+        // Monarchy applies its +50% after Charismatic Leader.
+        (2, 550, 2)
     );
     progression::credit_culture(r, &mut w, A, 1_000_000);
     let p = w.state().players().get(A).unwrap();

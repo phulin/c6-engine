@@ -45,11 +45,6 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
         )
     };
     match key {
-        "synthetic_technocracy" => vec![
-            effect(City, ProjectProductionPercent, Always, AddPercent(30)),
-            effect(City, CityPower, Always, Add(3)),
-            effect(Player, TourismPercent, Always, AddPercent(-10)),
-        ],
         "cryptography" => vec![
             effect(Player, SpyOffense, Always, Add(1)),
             effect(Player, SpyDefense, Always, Add(2)),
@@ -58,56 +53,6 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
             production(UnitClass(Class::Spy), 50),
             effect(Player, SpyTimePercent, Always, AddPercent(-25)),
         ],
-        "theocracy" => vec![
-            effect(Unit, TheologicalStrength, ReligiousUnit, Add(5)),
-            effect(
-                City,
-                YieldFlat,
-                HasGovernor,
-                PerPopulation(Yields {
-                    faith: 50,
-                    ..Yields::ZERO
-                }),
-            ),
-        ],
-        "communism" => vec![effect(
-            City,
-            YieldFlat,
-            HasGovernor,
-            PerPopulation(Yields {
-                production: 60,
-                ..Yields::ZERO
-            }),
-        )],
-        "autocracy" => vec![
-            flat(IsCapital, Yields::whole(1, 1, 1, 1, 1, 1)),
-            effect(City, WonderProductionPercent, Always, AddPercent(10)),
-        ],
-        "oligarchy" => vec![strength(
-            Any(vec![
-                UnitClass(Class::Melee),
-                UnitClass(Class::AntiCavalry),
-                UnitClass(Class::NavalMelee),
-            ]),
-            4,
-        )],
-        "classical_republic" => vec![
-            effect(City, Amenities, SpecialtyDistricts(1), Add(1)),
-            effect(City, Housing, SpecialtyDistricts(1), Add(1)),
-        ],
-        "monarchy" => vec![effect(
-            City,
-            BuildingProductionPercent,
-            ProducingWalls,
-            AddPercent(50),
-        )],
-        "merchant_republic" => vec![effect(
-            City,
-            DistrictProductionPercent,
-            Always,
-            AddPercent(15),
-        )],
-        "fascism" => vec![strength(Always, 5), production(Always, 50)],
         "discipline" => vec![strength(CombatVsBarbarian, 5)],
         "urban_planning" => vec![flat(Always, Yields::whole(0, 1, 0, 0, 0, 0))],
         "god_king" => vec![flat(IsCapital, Yields::whole(0, 0, 1, 0, 0, 1))],

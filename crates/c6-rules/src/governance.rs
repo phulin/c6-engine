@@ -3,6 +3,7 @@
 mod bonuses;
 mod cards;
 mod early;
+mod governments;
 mod trade;
 use crate::*;
 use PolicySlotKind::*;
@@ -49,24 +50,7 @@ pub(super) fn populate(r: &mut Ruleset) {
             influence_threshold,
             envoys,
             favor,
-            modifiers: {
-                let mut m = effects(key);
-                // Government flat purchase bonuses are absent from legacy cards.
-                let discount = match key {
-                    "theocracy" => Some(Channel::FaithPurchaseDiscount),
-                    "democracy" => Some(Channel::PurchaseDiscountPercent),
-                    _ => None,
-                };
-                if let Some(channel) = discount {
-                    m.push(ModifierDef {
-                        target: TargetKind::City,
-                        channel,
-                        predicate: Predicate::Always,
-                        op: ModifierOp::AddPercent(15),
-                    });
-                }
-                m
-            },
+            modifiers: governments::active(key, &r.buildings, &r.districts),
         });
     };
     // Slot counts in military, economic, diplomatic, wildcard order.
@@ -208,7 +192,9 @@ pub(super) fn populate(r: &mut Ruleset) {
     let mut card = |key: &str, name: &str, slot, unlock: &str, obsolete: &[&str], restriction| {
         let kind = PolicyKind::new(r.policies.len() as u16);
         let modifiers = match &restriction {
-            PolicyRestriction::Legacy(g) => effects(&r.governments[g.index()].key),
+            PolicyRestriction::Legacy(g) => {
+                governments::legacy(&r.governments[g.index()].key, &r.buildings)
+            }
             _ => effects(key),
         };
         r.policies.push(PolicyDef {

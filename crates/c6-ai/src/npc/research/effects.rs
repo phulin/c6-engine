@@ -92,67 +92,12 @@ impl<'a> Effects<'a> {
             }
             output += whole(extra)
         }
-        for c in &self.cities {
-            if g.kind == ids.merchant_republic && self.applies(c, &Predicate::HasGovernor) {
-                output += self.city_yields(
-                    Yields {
-                        gold: 10,
-                        ..Yields::ZERO
-                    },
-                    Some(c.forecast.yields()),
-                    horizon,
-                );
-            } else if g.kind == ids.communism {
-                output += self.city_yields(
-                    Yields {
-                        science: 10,
-                        ..Yields::ZERO
-                    },
-                    Some(c.forecast.yields()),
-                    horizon,
-                );
-            } else if g.kind == ids.corporate_libertarianism {
-                output += self.city_yields(
-                    Yields {
-                        science: -10,
-                        ..Yields::ZERO
-                    },
-                    Some(c.forecast.yields()),
-                    horizon,
-                );
-                for district in [ids.commercial_hub, ids.encampment] {
-                    if self.applies(c, &Predicate::HasDistrict(district)) {
-                        output += self.city_yields(
-                            Yields {
-                                production: 10,
-                                ..Yields::ZERO
-                            },
-                            Some(c.forecast.yields()),
-                            horizon,
-                        );
-                    }
-                }
-            } else if g.kind == ids.digital_democracy {
-                output += whole(self.stream(i32::from(c.specialty) * 2 * ONE, horizon))
-            } else if g.kind == ids.monarchy {
-                for building in [ids.ancient_walls, ids.medieval_walls, ids.renaissance_walls] {
-                    if c.city.has_operating_building(building) {
-                        output += whole(value::Housing::forecast(v, c.forecast).value(
-                            1,
-                            self.discount,
-                            horizon,
-                        ));
-                        if building == ids.renaissance_walls {
-                            output += whole(self.stream(2 * 179, horizon))
-                        }
-                    }
-                }
-            }
-        }
-        // The negative strength ability belongs to the government,
-        // not to a selectable legacy policy.
+        // The per-district analyst uses the specialty count. City yields,
+        // housing, favor and ability grants use the ordinary rows below.
         if g.kind == ids.digital_democracy {
-            output += self.granted_strength(-3)
+            for c in &self.cities {
+                output += whole(self.stream(i32::from(c.specialty) * 2 * ONE, horizon))
+            }
         }
         for m in &g.modifiers {
             match (&m.channel, &m.op) {

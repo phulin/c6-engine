@@ -210,11 +210,20 @@ pub(crate) fn influence_income(
                 })
                 .count() as i32
         });
-    if disabled {
+    if disabled || p.cities.is_empty() {
         return;
     }
     let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus;
-    *world.player_mut(actor).unwrap().influence_points_mut() += points * 100;
+    // Monarchy also multiplies policy, building and alliance influence.
+    // Keep the half point in the same hundredths account as the threshold.
+    let percent = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::InfluencePercent,
+        &ctx,
+    );
+    *world.player_mut(actor).unwrap().influence_points_mut() += points * (100 + percent);
     check_envoys(rules, world, actor);
 }
 

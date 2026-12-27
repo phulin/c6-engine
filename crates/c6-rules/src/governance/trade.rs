@@ -74,9 +74,7 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
                         AddYields(y),
                     )
                 })
-                .chain(
-                    (key == "wisselbanken").then(|| effect(Player, AlliancePoints, Always, Add(1))),
-                )
+                .chain([effect(Player, AlliancePoints, Always, Add(1))])
                 .collect()
         }
         "letters_of_marque" => vec![

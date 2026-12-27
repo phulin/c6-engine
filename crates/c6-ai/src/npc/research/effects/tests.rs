@@ -87,6 +87,20 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         &contracts,
         &view.research_and_production().1,
     );
+    // Each selected modifier contributes once. The civic preview has no
+    // extra per-government copy of the active government rows.
+    for (gov, amount) in [(ids.communism, 10), (ids.corporate_libertarianism, -10)] {
+        let expected = military.city_yields(
+            Yields {
+                science: amount,
+                ..Yields::ZERO
+            },
+            Some(view.city_yields(view.player().capital)),
+            50,
+        );
+        assert_ne!(expected, 0);
+        assert_eq!(military.government(r.government(gov), 50), expected);
+    }
     let strength = |predicate| ModifierDef {
         target: c6_rules::TargetKind::Combat,
         channel: Channel::CombatStrength,

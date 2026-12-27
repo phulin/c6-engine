@@ -321,3 +321,41 @@ fn alliance_science_requires_same_or_already_known_research() {
         assert_eq!(extra(w, B), 10);
     });
 }
+
+#[test]
+fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
+    use c6_core::Yields;
+    let (r, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let (a, b) = pair(w, Alliance::Cultural, 0);
+        route(w, a, b);
+        let read = |w: &WorldMut<'_>| {
+            [a, b].map(|id| economy::trade::city_trade_route_yields(r, w.state(), id))
+        };
+        let before = read(w);
+        let base = alliances::points_per_turn(r, w.state(), A, B);
+        let democracy = r
+            .governments
+            .iter()
+            .find(|g| g.key == "democracy")
+            .unwrap()
+            .kind;
+        let legacy = r
+            .policies
+            .iter()
+            .find(|p| p.restriction == c6_rules::PolicyRestriction::Legacy(democracy))
+            .unwrap()
+            .kind;
+        w.player_mut(A).unwrap().set_government(democracy);
+        for use_card in [false, true] {
+            if use_card {
+                let mut p = w.player_mut(A).unwrap();
+                p.set_government(ids.chiefdom);
+                p.insert_government_legacy(democracy);
+                p.active_policies_mut().push(legacy);
+            }
+            assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);
+            assert_eq!(read(w), before.map(|y| y + Yields::whole(4, 4, 0, 0, 0, 0)));
+        }
+    });
+}
