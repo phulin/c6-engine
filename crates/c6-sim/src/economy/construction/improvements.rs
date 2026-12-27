@@ -385,6 +385,14 @@ pub fn apply_build_improvement(
         culture_bomb::trigger(rules, world, city, plot);
         reassign_citizens(rules, world, city);
     }
+    finish_tile_work(rules, world, builder_id);
+}
+
+pub(in crate::economy) fn finish_tile_work(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    builder_id: UnitId,
+) {
     // XP2 exhausts a combat builder's movement on its last charge.
     // Embarked builders and civilians are consumed.
     let unit = world.state().units().get(builder_id).unwrap();

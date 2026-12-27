@@ -802,7 +802,8 @@ pub fn apply_builder_action(
             world.set_resource(plan.plot, c6_core::ResourceKind::NONE)
         }
     }
-    let unit = world.state().units().get(plan.builder).unwrap();
+    // Only building a new improvement requests a full citizen reallocation.
+    // A harvest that grows the city assigns the new citizen through AddGrowth.
     if matches!(
         plan.action,
         BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
@@ -811,24 +812,11 @@ pub fn apply_builder_action(
             u.movement = MovementPoints::ZERO;
             u.acted_this_turn = true;
         });
-        if !plan.city.is_none() {
-            super::reassign_citizens(rules, world, plan.city);
-        }
         return None;
     }
-    if unit.charges == 1 && rules.unit(unit.kind).is_combat() {
-        world.edit_unit(plan.builder, |u| {
-            u.charges = 0;
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
-    } else {
-        super::consume_builder_charge(world, plan.builder);
-    }
-    if let Some(mut p) = world.player_mut(actor) {
-        p.change_gold(i64::from(plan.yields.gold));
-        p.change_faith(i64::from(plan.yields.faith));
-    }
+    // Both XP2 RemoveFeature and HarvestResource settle yields before
+    // spending the charge. A completed wonder can change the acting unit's
+    // live charges. The rainforest production row precedes its food row.
     let finished = if plan.yields.production > 0 {
         super::credit_production(rules, world, runtime, plan.city, plan.yields.production)
     } else {
@@ -837,6 +825,10 @@ pub fn apply_builder_action(
     if plan.yields.food > 0 {
         super::settlement::credit_food_with_rules(rules, world, plan.city, plan.yields.food);
     }
-    super::reassign_citizens(rules, world, plan.city);
+    if let Some(mut p) = world.player_mut(actor) {
+        p.change_gold(i64::from(plan.yields.gold));
+        p.change_faith(i64::from(plan.yields.faith));
+    }
+    super::finish_tile_work(rules, world, plan.builder);
     finished
 }
