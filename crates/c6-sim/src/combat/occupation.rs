@@ -150,9 +150,8 @@ impl Action {
             }
             w.remove_unit(other);
         }
-        w.edit_unit(id, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
+        // Both commands use FinishMoves. They preserve the eligibility set
+        // by movement earlier in the turn or by activation on this plot.
+        w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
     }
 }

@@ -1,7 +1,7 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
 use crate::progression;
-use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, UnitId};
+use c6_core::{BeliefId, CityId, PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,15 +193,7 @@ impl Simulator {
                     actor,
                     crate::progression::ages::Moment::First(c6_state::MomentKey::Inquisition),
                 );
-                if cost == 0 {
-                    world.remove_unit(apostle);
-                } else {
-                    world.edit_unit(apostle, |u| {
-                        u.charges -= cost;
-                        u.movement = MovementPoints::ZERO;
-                        u.acted_this_turn = true;
-                    });
-                }
+                progression::religion::spend_charges(&mut world, apostle, cost);
             }
             Plan::Evangelize(apostle, belief, rel) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

@@ -1,6 +1,6 @@
 //! Heathen Conversion acts on every primary-layer barbarian around the apostle.
 use crate::SimRuntime;
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
@@ -55,13 +55,5 @@ pub(crate) fn apply(
             crate::movement::ownership::Source::HeathenConversion,
         );
     }
-    if w.state().units().get(unit).unwrap().charges == 1 {
-        w.remove_unit(unit);
-    } else {
-        w.edit_unit(unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-            u.charges -= 1;
-        });
-    }
+    super::spend_charges(w, unit, 1);
 }

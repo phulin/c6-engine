@@ -626,3 +626,6 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
     );
     assert!(!can_launch(&sim, first) && !can_launch(&sim, second));
 }
+
+#[path = "religious_orders.rs"]
+mod religious_orders;

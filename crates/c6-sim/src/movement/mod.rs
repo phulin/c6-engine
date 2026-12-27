@@ -327,6 +327,30 @@ pub fn evaluate_step(
         false,
     )
 }
+
+fn movement_edge(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &c6_state::Unit,
+    from: PlotId,
+    to: PlotId,
+    dir: usize,
+    occupants: profile::Occupants,
+) -> profile::Edge {
+    use profile::{Edge, TileNav};
+    let b = state.board();
+    Edge {
+        from: TileNav::live(rules, state, from),
+        to: TileNav::live(rules, state, to),
+        dir,
+        owner: b.owner(to),
+        closed: !borders::can_enter(rules, state, unit.owner, b.owner(to)),
+        guarded: zoc::Site::live(rules, state, to)
+            .guarded(unit.owner, |host| state.is_at_war(unit.owner, host)),
+        occupants,
+    }
+}
+
 fn group_step(
     rules: &CompiledRules,
     state: &GameState,
@@ -340,7 +364,7 @@ fn group_step(
     tunnel: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
-    use profile::{Edge, Member, Occupants, TileNav};
+    use profile::{Member, Occupants};
     let b = state.board();
     let dir = if tunnel {
         if !infrastructure::connected(rules, state, unit.owner, from, to) {
@@ -366,16 +390,7 @@ fn group_step(
             );
         }
     }
-    let edge = Edge {
-        from: TileNav::live(rules, state, from),
-        to: TileNav::live(rules, state, to),
-        dir,
-        owner: b.owner(to),
-        closed: !borders::can_enter(rules, state, unit.owner, b.owner(to)),
-        guarded: zoc::Site::live(rules, state, to)
-            .guarded(unit.owner, |host| state.is_at_war(unit.owner, host)),
-        occupants,
-    };
+    let edge = movement_edge(rules, state, unit, from, to, dir, occupants);
     let mut step = if unit.escort.is_none() {
         Member::resolve(rules, state, unit)?.step(edge, embarked, allow_pass_through_friendly)?
     } else {
@@ -765,6 +780,24 @@ pub(crate) fn melee_approach(
         u.embarked,
         parked,
     )
+}
+
+/// TestAttackInto validates placement before resolving a religious defender.
+/// The rival occupies the destination but other layers do not block entry.
+pub(crate) fn religious_approach(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &c6_state::Unit,
+    target: PlotId,
+) -> bool {
+    let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
+        return false;
+    };
+    let Ok(member) = profile::Member::resolve(r, s, u) else {
+        return false;
+    };
+    let edge = movement_edge(r, s, u, u.plot, target, dir as usize, Default::default());
+    member.step(edge, u.embarked, false).is_ok()
 }
 
 /// Melee resolution computes movement cost before the defender is removed.

@@ -1,6 +1,6 @@
 //! Religious healing is local and follows religion, even across borders.
 use crate::SimRuntime;
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, training::Training};
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -41,19 +41,10 @@ pub(crate) fn targets(
 pub(crate) fn heal(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
     let healer = w.state().units().get(id).unwrap();
     let amount = r.unit(healer.kind).religious_heal;
-    let spent = healer.charges == 1;
     for t in targets {
         w.edit_unit(t, |u| u.hp = (u.hp + amount).min(Unit::MAX_HP));
     }
-    if spent {
-        w.remove_unit(id);
-    } else {
-        w.edit_unit(id, |u| {
-            u.charges -= 1;
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
-    }
+    super::spend_charges(w, id, 1);
 }
 
 // Each owner Guru grants the aura. Once granted, a nearby friendly

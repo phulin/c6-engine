@@ -528,7 +528,7 @@ pub(super) fn unit_strength_q8(
         // Defending terrain, feature, fort, fortification, and river crossing.
         if !embarked && def.domain == Domain::Land {
             total += defense_at(rules, state, defender_plot, observer);
-            total += i32::from(turns.min(Unit::MAX_FORTIFY_TURNS)) * 3;
+            total += fortification(turns);
         }
         if method == AttackMode::Melee
             && state.board().crosses_river(attacker_plot, defender_plot)
@@ -714,4 +714,8 @@ pub(super) fn matchup(
         }
     }
     total
+}
+
+pub(super) fn fortification(turns: u8) -> i32 {
+    i32::from(turns.min(Unit::MAX_FORTIFY_TURNS)) * 3
 }

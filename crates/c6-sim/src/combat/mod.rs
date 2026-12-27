@@ -114,19 +114,7 @@ pub fn resolve_target_on_plot(
 ) -> Option<CombatTarget> {
     let observer = state.players().get(actor)?;
     if mode == AttackMode::Theological {
-        return runtime
-            .units_at(plot)
-            .find(|&id| {
-                state.units().get(id).is_some_and(|u| {
-                    u.owner != actor
-                        && !state.same_team(actor, u.owner)
-                        && crate::visibility::sees_unit(rules, state, observer, u)
-                        && u.religion.is_some()
-                        && !u.embarked
-                        && rules.unit(u.kind).religious_strength > 0
-                })
-            })
-            .map(CombatTarget::Unit);
+        return theology::target(rules, state, runtime, actor, plot, None);
     }
     if let Some(target) = district::target(rules, state, actor, plot) {
         return Some(target);
@@ -304,7 +292,9 @@ pub(crate) fn prepare_attack_from(
         return Err(CombatError::CannotAttack);
     }
 
-    let target = if priority {
+    let target = if mode == AttackMode::Theological {
+        theology::target(rules, state, runtime, actor, target_plot, Some(unit))
+    } else if priority {
         priority::target(rules, state, runtime, unit, target_plot)
     } else if def.domain == Domain::Air {
         air::target(rules, state, runtime, unit, target_plot)
@@ -327,8 +317,8 @@ pub(crate) fn prepare_attack_from(
     if mode == AttackMode::Theological
         && let CombatTarget::Unit(id) = target
         && (unit.religion.is_none()
-            || unit.embarked
-            || state.units().get(id).unwrap().religion == unit.religion)
+            || unit.embarked && state.units().get(id).unwrap().embarked
+            || !crate::movement::religious_approach(rules, state, unit, target_plot))
     {
         return Err(CombatError::NoValidTarget);
     }

@@ -290,14 +290,55 @@ impl<'a> PlayerView<'a> {
         )
     }
 
-    pub fn can_religious_heal(&self, unit: UnitId) -> bool {
-        c6_sim::progression::religion::can_religious_heal(
+    /// A foreign unit's faith is visible only while the unit itself is visible.
+    pub fn unit_religion(&self, id: UnitId) -> Option<c6_core::ReligionId> {
+        let u = self.state.units().get(id)?;
+        if u.owner != self.actor
+            && !c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u)
+        {
+            return None;
+        }
+        u.religion
+    }
+
+    /// An Apostle retires when the quoted cost equals its remaining charges.
+    pub fn inquisition_cost(&self, apostle: UnitId) -> Option<u8> {
+        progression::religion::inquisition_cost(self.rules, self.state, self.actor, apostle).ok()
+    }
+
+    pub fn religious_healing(&self, unit: UnitId) -> impl Iterator<Item = (UnitId, i16)> + '_ {
+        progression::religion::religious_healing(
             self.rules,
             self.state,
             self.runtime,
             self.actor,
             unit,
         )
+    }
+
+    pub fn can_religious_heal(&self, unit: UnitId) -> bool {
+        self.religious_healing(unit).next().is_some()
+    }
+
+    /// Show the observable part of the conversion in execution order.
+    pub fn convertible_barbarians(&self, unit: UnitId) -> impl Iterator<Item = UnitId> + '_ {
+        progression::religion::conversion::targets(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+        )
+        .into_iter()
+        .filter(|&id| {
+            self.state.units().get(id).is_some_and(|u| {
+                c6_sim::visibility::sees_unit(self.rules, self.state, self.player, u)
+            })
+        })
+    }
+
+    pub fn can_convert_barbarians(&self, unit: UnitId) -> bool {
+        self.convertible_barbarians(unit).next().is_some()
     }
 
     pub fn can_jump(&self, unit: UnitId, to: PlotId) -> bool {

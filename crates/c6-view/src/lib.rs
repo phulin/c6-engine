@@ -540,21 +540,6 @@ impl<'a> PlayerView<'a> {
             .filter_map(|&cid| self.state.cities().get(cid).map(|c| (cid, c)))
     }
 
-    /// Only currently observed targets may advertise the action.
-    pub fn can_convert_barbarians(&self, unit: UnitId) -> bool {
-        let targets = c6_sim::progression::religion::conversion::targets(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            unit,
-        );
-        !targets.is_empty()
-            && self
-                .iter_visible_foreign_units()
-                .any(|u| targets.contains(&u.id))
-    }
-
     /// All currently visible foreign units (strictly fog-redacted).
     pub fn visible_foreign_units(&self) -> Vec<VisibleUnit> {
         self.iter_visible_foreign_units().collect()

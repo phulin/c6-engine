@@ -13,7 +13,30 @@ pub fn can_religious_heal(
     actor: PlayerId,
     unit: UnitId,
 ) -> bool {
-    guru::targets(rules, state, runtime, actor, unit).is_ok()
+    religious_healing(rules, state, runtime, actor, unit)
+        .next()
+        .is_some()
+}
+
+/// Visible targets and HP restored, including a wounded healer itself.
+pub fn religious_healing(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &crate::SimRuntime,
+    actor: PlayerId,
+    unit: UnitId,
+) -> impl Iterator<Item = (UnitId, i16)> {
+    let targets = guru::targets(rules, state, runtime, actor, unit).unwrap_or_default();
+    targets.into_iter().filter_map(move |id| {
+        let target = state.units().get(id)?;
+        if target.owner != actor
+            && !crate::visibility::sees_unit(rules, state, state.players().get(actor)?, target)
+        {
+            return None;
+        }
+        let amount = rules.unit(state.units().get(unit)?.kind).religious_heal;
+        Some((id, amount.min(c6_state::Unit::MAX_HP - target.hp)))
+    })
 }
 mod pressure;
 pub use pressure::settle_pressure;
@@ -405,7 +428,8 @@ pub fn can_launch_inquisition(
     inquisition_cost(rules, state, actor, id).is_ok()
 }
 
-pub(crate) fn inquisition_cost(
+/// Charges consumed by Launch Inquisition. Spending all charges retires the Apostle.
+pub fn inquisition_cost(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
@@ -433,7 +457,7 @@ pub(crate) fn inquisition_cost(
     if cost == 0 && u.charges < def.charges {
         return Err("apostle needs full base charges");
     }
-    Ok(if cost < u.charges { cost } else { 0 })
+    Ok(if cost == 0 { u.charges } else { cost })
 }
 
 pub(crate) fn spread_target(
@@ -585,17 +609,20 @@ pub fn apply_spread(
     {
         *player.gold_mut() += i64::from(gold) * 100;
     }
-    let mut remove = false;
-    world.edit_unit(unit_id, |u| {
-        u.charges = u.charges.saturating_sub(1);
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
-        if u.charges == 0 {
-            remove = true;
-        }
-    });
-    if remove {
-        world.remove_unit(unit_id);
+    spend_charges(world, unit_id, 1);
+}
+
+/// Religious operations finish movement without changing heal eligibility.
+/// Only an earlier move or attack prevents recovery at deactivation.
+pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
+    if world.state().units().get(id).unwrap().charges <= spent {
+        world.remove_unit(id);
+    } else {
+        crate::movement::orders::clear(world, id, true);
+        world.edit_unit(id, |u| {
+            u.charges -= spent;
+            u.movement = MovementPoints::ZERO;
+        });
     }
 }
 

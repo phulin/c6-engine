@@ -4,10 +4,49 @@ use c6_core::{EntityId, UnitId};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{GameState, Unit, WorldMut};
 
+/// Filter by carried faith before comparing base religious strength.
+/// Equal strengths keep arrival order. A plot-only query has no attacker.
+pub(super) fn target(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    actor: c6_core::PlayerId,
+    plot: c6_core::PlotId,
+    attacker: Option<&Unit>,
+) -> Option<super::CombatTarget> {
+    let observer = s.players().get(actor)?;
+    rt.units_at(plot)
+        .filter_map(|id| s.units().get(id))
+        .filter(|u| {
+            u.owner != actor
+                && !s.same_team(actor, u.owner)
+                && u.religion.is_some()
+                && r.unit(u.kind).religious_strength > 0
+                && attacker.is_none_or(|a| a.religion != u.religion)
+                && crate::visibility::sees_unit(r, s, observer, u)
+        })
+        .min_by_key(|u| std::cmp::Reverse(r.unit(u.kind).religious_strength))
+        .map(|u| super::CombatTarget::Unit(u.id))
+}
+
 /// Defensive terrain is determined by the city's territory and the
 /// strongest nearby Holy Site following this faith, even across borders.
-fn terrain(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
-    let Some(faith) = unit.religion else { return 0 };
+fn terrain(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &crate::SimRuntime,
+    unit: &Unit,
+) -> i32 {
+    // GetReligiousTerrainBonus reads the first religious occupant. It can
+    // differ from the selected defender on a temporarily crowded tile.
+    let Some(faith) = runtime
+        .units_at(unit.plot)
+        .filter_map(|id| state.units().get(id))
+        .find(|u| rules.unit(u.kind).religious_strength > 0)
+        .and_then(|u| u.religion)
+    else {
+        return 0;
+    };
     let board = state.board();
     let territory = board
         .city_owner(unit.plot)
@@ -59,7 +98,7 @@ pub(super) fn strength(
     let local = if attacking {
         0
     } else {
-        terrain(rules, state, unit)
+        terrain(rules, state, runtime, unit) + super::strength::fortification(unit.fortified_turns)
     };
     // Both flanking and support count the religious layer around the
     // defender by faith, regardless of ownership or Military Tradition.
@@ -158,7 +197,7 @@ pub(super) fn advance(
         to,
         cost: u.movement,
         parked: false,
-        next_embarked: false,
+        next_embarked: s.units().get(defender).unwrap().embarked,
         triggers_zoc: false,
         exit_cost: c6_core::MovementPoints::ZERO,
     };
