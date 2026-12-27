@@ -382,6 +382,9 @@ pub fn apply_build_improvement(
         }
     }
     if let Some(city) = world.state().board().city_owner(plot) {
+        if rules.improvement(kind).renewable_power > 0 {
+            crate::economy::power::free_source_changed(rules, world, city);
+        }
         culture_bomb::trigger(rules, world, city, plot);
         reassign_citizens(rules, world, city);
     }

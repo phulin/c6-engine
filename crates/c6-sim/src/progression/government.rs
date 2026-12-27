@@ -276,6 +276,7 @@ fn enact(
         wonder_slots: None,
     }
     .rebuild(r, w);
+    crate::economy::power::government_changed(r, w, actor);
     crate::diplomacy::check_envoys(r, w, actor);
     gossip::notify(w, Gossip::Government(gov), actor, None);
     let tier = r.government(gov).tier;

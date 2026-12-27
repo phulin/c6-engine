@@ -193,6 +193,27 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
     local * (100 + modifier.max(0)) / 100
 }
 
+/// XP2 ChangeFreePower recalculates the city immediately. First power can
+/// therefore be reported between dispatches, even with no buildings drawing
+/// power. Leave the previous dispatch intact so temporary supply is preserved.
+pub(crate) fn free_source_changed(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let Some(c) = w.state().cities().get(city) else {
+        return;
+    };
+    if !c.ever_generated_power && free_power(r, w.state(), c) > 0 {
+        gossip::notify(w, Gossip::Power(city), c.owner, None);
+        w.edit_city(city, |c| c.ever_generated_power = true);
+    }
+}
+
+pub(crate) fn government_changed(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    let cities = w.state().players().get(actor).unwrap().cities.len();
+    for i in 0..cities {
+        let city = w.state().players().get(actor).unwrap().cities[i];
+        free_source_changed(r, w, city);
+    }
+}
+
 /// Temporary plant deliveries persist until the next dispatch. Renewables
 /// and project power respond immediately to changes in the city.
 pub(super) fn covers(

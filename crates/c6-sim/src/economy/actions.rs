@@ -801,6 +801,14 @@ pub fn apply_builder_action(
         }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
+            if world
+                .state()
+                .board()
+                .improvement(plan.plot)
+                .is_some_and(|k| rules.improvement(k).renewable_power > 0)
+            {
+                super::power::free_source_changed(rules, world, plan.city);
+            }
             crate::progression::boosts::improvement(rules, world, plan.plot, false);
         }
         BuilderAction::RemoveImprovement => {

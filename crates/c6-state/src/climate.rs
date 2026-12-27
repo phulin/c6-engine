@@ -150,8 +150,19 @@ impl Climate {
         &mut self.accounts[player.index()]
     }
 
+    /// The climate, favor and competition components sample the same pair
+    /// of rounded cumulative footprints. Current-turn fuel rows cannot be
+    /// substituted here because they lose fractional upkeep and capture.
+    pub fn footprint_change(&self, player: PlayerId) -> i32 {
+        self.account(player).map_or(0, |a| a.current - a.previous)
+    }
+
+    pub fn accords_points(&self, player: PlayerId) -> i32 {
+        (self.worst_change - self.footprint_change(player)).max(0)
+    }
+
     pub fn favor_change(&self, player: PlayerId) -> i32 {
-        let change = self.account(player).map_or(0, |a| a.current - a.previous);
+        let change = self.footprint_change(player);
         ((self.average_change - change) / 3).clamp(-20, 0)
     }
 

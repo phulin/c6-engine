@@ -289,6 +289,7 @@ impl Simulator {
                 p.set_last_policy_change(Some(turn));
                 p.set_policy_slots(&policies);
                 movement::borders::policies(&self.rules, &mut world, actor);
+                crate::economy::power::government_changed(&self.rules, &mut world, actor);
             }
         }
     }

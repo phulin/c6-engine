@@ -359,7 +359,7 @@ pub(crate) fn create_building(
         let cost = world.state().game_speed().adjust(rules.building(kind).cost);
         crate::progression::instant_culture(rules, world, owner, cost * 10);
     }
-    world.add_city_building(city, kind);
+    commission(rules, world, city, kind);
     if new && d.work_slots > 0 {
         world.edit_city(city, |c| {
             c.venues.push(c6_state::works::Venue::Building(kind))
@@ -389,6 +389,23 @@ pub(crate) fn create_building(
     }
 }
 
+fn commission(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    kind: c6_core::BuildingKind,
+) {
+    world.add_city_building(city, kind);
+    if rules
+        .building(kind)
+        .modifiers
+        .iter()
+        .any(|m| m.channel == Channel::CityPower)
+    {
+        super::power::free_source_changed(rules, world, city);
+    }
+}
+
 pub(super) fn finish_funded(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -414,7 +431,7 @@ pub(super) fn finish_funded(
             });
             world.edit_city(city_id, |c| c.zoning.retain(|&site| site != id));
         }
-        ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
+        ProductionItem::RepairBuilding(kind) => commission(rules, world, city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
             // Provision suppresses payment at completion (including purchases).

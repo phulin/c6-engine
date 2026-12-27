@@ -23,6 +23,51 @@ pub struct CityPower {
     pub yields: Yields,
 }
 
+impl CityPower {
+    fn read(
+        r: &CompiledRules,
+        s: &GameState,
+        c: &c6_state::City,
+        free: u16,
+        yields: Yields,
+    ) -> Self {
+        let by_project = c.powered_by_project(r);
+        let required = c.required_power(r);
+        let temporary = c.temporary_power();
+        Self {
+            city: c.id,
+            required,
+            free,
+            temporary,
+            by_project,
+            missing: if by_project {
+                0
+            } else {
+                required.saturating_sub(temporary).saturating_sub(free)
+            },
+            reactor: s
+                .climate()
+                .disasters
+                .reactors
+                .iter()
+                .find(|site| site.city == c.id)
+                .copied(),
+            yields,
+        }
+    }
+
+    /// Live renewable sources and project status alongside the temporary
+    /// deliveries from the previous dispatch.
+    pub fn current(r: &CompiledRules, s: &GameState, city: CityId) -> Option<Self> {
+        let c = s.cities().get(city)?;
+        if s.players().get(c.owner)?.kind != PlayerKind::Major {
+            return None;
+        }
+        let free = super::free_power(r, s, c).max(0) as u16;
+        Some(Self::read(r, s, c, free, economy::city_yields(r, s, city)))
+    }
+}
+
 /// One activation at today's extraction rates. Stock is capped before
 /// collection, unit maintenance precedes production and the next queue
 /// entry takes effect before dispatch. Workers and population are held
@@ -37,6 +82,13 @@ pub struct PowerForecast {
     pub military_shortages: BitMask64,
     pub unit_emissions: i32,
     pub power_emissions: i32,
+    /// Cumulative owner footprint after this dispatch and any recapture.
+    /// Uses the same fractional fuel accounts as the round boundary.
+    pub owner_co2: i32,
+    /// Direct completion awards only. Relative CO2 scoring waits for
+    /// all other players' actions at the next world turn.
+    pub project_favor: i32,
+    pub project_accords_points: i32,
     /// Empire rates in hundredths. Gold includes maintenance and siphoning.
     pub net_yields: Yields,
 }
@@ -70,7 +122,8 @@ pub fn forecast(
                     return None;
                 }
             }
-            ProductionItem::Project(k) if r.project(k).plant.is_some() => {}
+            ProductionItem::Project(k)
+                if r.project(k).plant.is_some() || r.project(k).recapture.is_some() => {}
             _ => return None,
         }
     }
@@ -97,9 +150,13 @@ pub fn forecast(
         );
     }
     stockpile::trim(r, &mut w, actor);
+    crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
     economy::allocate_luxuries(r, &mut w, actor);
     military_upkeep(r, &mut w, actor);
+    // Local promotions become effective after collection, before construction
+    // and regional dispatch. Do not advance foreign turns or diplomacy.
+    w.advance_governors(actor);
     if let Some((city, item)) = order {
         if w.state().cities().get(city)?.active_order()?.item != item {
             return None;
@@ -117,28 +174,13 @@ pub fn forecast(
     let mut cities = Vec::with_capacity(p.cities.len());
     let budget = treasury::budget(r, ids, s, actor, |city, opening| {
         let c = s.cities().get(city).unwrap();
-        let by_project = c.powered_by_project(r);
-        let required = c.required_power(r);
-        cities.push(CityPower {
-            city,
-            required,
-            free: c.free_power_at_dispatch,
-            temporary: c.temporary_power(),
-            by_project,
-            missing: if by_project {
-                0
-            } else {
-                required.saturating_sub(c.power_supplied)
-            },
-            reactor: s
-                .climate()
-                .disasters
-                .reactors
-                .iter()
-                .find(|site| site.city == city)
-                .copied(),
-            yields: opening.yields,
-        });
+        cities.push(CityPower::read(
+            r,
+            s,
+            c,
+            c.free_power_at_dispatch,
+            opening.yields,
+        ));
     });
     let mut net_yields = budget.total.research();
     net_yields.gold = budget.gold.net() as i32;
@@ -147,7 +189,19 @@ pub fn forecast(
         net_yields.production += c.yields.production;
         net_yields.food += c.yields.food;
     }
+    let accords_score = |g: &GameState| {
+        g.congress()
+            .competition(c6_rules::CompetitionKind::ClimateAccords)
+            .and_then(|c| c.score(actor))
+            .unwrap_or(0)
+    };
     Some(PowerForecast {
+        owner_co2: s
+            .climate()
+            .account(actor)
+            .map_or(0, |a| a.co2(r, s.game_speed(), false)),
+        project_favor: p.diplomatic_favor - state.players().get(actor)?.diplomatic_favor,
+        project_accords_points: accords_score(s) - accords_score(state),
         cities,
         deliveries,
         fuel: p.power_fuel.clone(),

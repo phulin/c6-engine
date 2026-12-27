@@ -173,11 +173,7 @@ fn income(r: &CompiledRules, s: &GameState, kind: Kind, actor: PlayerId) -> i32 
     };
     match kind {
         Kind::NobelPeace => p.new_favor.max(0),
-        Kind::ClimateAccords => {
-            let c = s.climate();
-            let delta = c.account(actor).map_or(0, |a| a.current - a.previous);
-            (c.worst_change - delta).max(0)
-        }
+        Kind::ClimateAccords => s.climate().accords_points(actor),
         Kind::SpaceStation => {
             // Replacements count only in the absence of the base district.
             let mut campus = [0; 2];

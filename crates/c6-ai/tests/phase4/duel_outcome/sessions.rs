@@ -1,5 +1,7 @@
 //! Targeted emergencies require two *other* living majors. Targetless
 //! competitions can use both Duel seats. Stage incidents on the README map.
+#[path = "sessions/accords.rs"]
+mod accords;
 #[path = "sessions/competitions.rs"]
 mod competitions;
 use super::*;

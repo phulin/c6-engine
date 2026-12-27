@@ -42,9 +42,49 @@ pub enum FloodProtection {
     Protected { kind: BuildingKind },
 }
 
+/// Latest world-turn sample for the viewer. Fuel consumption this activation
+/// changes live CO2 before it affects competition scores and diplomatic favor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CarbonBalance {
+    pub live: i32,
+    pub sampled: i32,
+    pub previous: i32,
+    pub captured: i32,
+    pub average_change: i32,
+    pub worst_change: i32,
+    pub favor_change: i32,
+    /// Relative footprint points from the latest sample, excluding projects.
+    /// Absent outside an active competition or for nonparticipants.
+    pub accords_points: Option<i32>,
+}
+
 impl PlayerView<'_> {
+    pub fn carbon_balance(&self) -> CarbonBalance {
+        let c = self.state.climate();
+        let account = c.account(self.actor);
+        CarbonBalance {
+            live: self.player_co2(),
+            sampled: account.map_or(0, |a| a.current),
+            previous: account.map_or(0, |a| a.previous),
+            captured: account.map_or(0, |a| a.captured / 1000),
+            average_change: c.average_change,
+            worst_change: c.worst_change,
+            favor_change: c.favor_change(self.actor),
+            accords_points: self
+                .state
+                .congress()
+                .member(c6_rules::CompetitionKind::ClimateAccords, self.actor)
+                .then(|| c.accords_points(self.actor)),
+        }
+    }
+
+    pub fn city_power(&self, city: CityId) -> Option<c6_sim::economy::power::CityPower> {
+        self.own_city(city)?;
+        c6_sim::economy::power::CityPower::current(self.rules, self.state, city)
+    }
+
     /// One dispatch with current cities, ongoing projects and reservations.
-    /// Pass a legal power-related order to replace the front and simulate
+    /// Pass a legal power or recapture order to replace the front and simulate
     /// its completion before dispatch. See PowerForecast for timing details.
     pub fn power_forecast(
         &self,
