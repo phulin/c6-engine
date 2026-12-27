@@ -134,8 +134,8 @@ impl Evaluation<'_> {
 
     fn amenities(&self, amount: i32, turn: i32) -> i32 {
         whole(
-            value::amenity(self.v, self.c.id, amount, self.discount, self.horizon)
-                - value::amenity(self.v, self.c.id, amount, self.discount, turn),
+            value::amenity(self.forecast, amount, self.discount, self.horizon)
+                - value::amenity(self.forecast, amount, self.discount, turn),
         )
     }
 
@@ -229,19 +229,11 @@ impl Evaluation<'_> {
                 }
                 (Housing, Add(n), Predicate::HasGovernor) => {
                     let delta = i32::from(*n > 0);
-                    v.owned_cities()
-                        .filter(|(id, _)| v.player().governor_assignments.contains(id))
-                        .map(|(id, c)| {
-                            let h = if id == self.c.id {
-                                value::Housing::forecast(v, self.forecast)
-                            } else {
-                                value::Housing::new(
-                                    v,
-                                    c,
-                                    v.city_yields(id).food,
-                                    v.city_net_amenities(id).unwrap_or_default(),
-                                )
-                            };
+                    self.outputs
+                        .iter()
+                        .filter(|f| v.player().governor_assignments.contains(&f.city().id))
+                        .map(|&forecast| {
+                            let h = value::Housing::forecast(v, forecast);
                             whole(h.interval(delta, self.discount, turn, self.horizon))
                         })
                         .sum()
@@ -351,7 +343,9 @@ mod tests {
         }
         let m = Military::assess(&v, c, &[], prior);
         let (research, outputs) = Research::forecasts(&v);
-        let eval = Evaluation::new(&v, outputs[0], research, m, 256);
+        assert_eq!(outputs[0].yields(), v.city_yields(city));
+        assert_eq!(Some(outputs[0].net_amenities()), v.city_net_amenities(city));
+        let eval = Evaluation::new(&v, outputs[0], &outputs, research, m, 256);
         test(&eval);
     }
 
@@ -378,6 +372,7 @@ mod tests {
             let no_quotes = Evaluation::new(
                 eval.v,
                 eval.forecast,
+                eval.outputs,
                 eval.research,
                 eval.military.clone(),
                 0,
@@ -455,6 +450,7 @@ mod tests {
             let mut projected = Evaluation::new(
                 eval.v,
                 eval.forecast,
+                eval.outputs,
                 eval.research,
                 eval.military.clone(),
                 0,

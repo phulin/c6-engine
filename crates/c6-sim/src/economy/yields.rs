@@ -1,7 +1,7 @@
 //! Recurring yields, housing, amenities, district adjacency and citizen assignment.
 
 use super::trade;
-use crate::modifiers::{self, EvalContext};
+use crate::modifiers::{self, EvalContext, PlotSources};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind};
@@ -16,7 +16,7 @@ pub fn plot_yields(
     plot: PlotId,
     owner: Option<PlayerId>,
 ) -> Yields {
-    tile::<false>(rules, state, plot, owner)
+    tile::<false>(rules, state, plot, owner, None)
 }
 
 /// XP2 compares the full plot with its natural output. Plot modifiers
@@ -27,7 +27,17 @@ pub(crate) fn developed_yields(
     p: PlotId,
     actor: PlayerId,
 ) -> Yields {
-    tile::<false>(r, s, p, Some(actor)) - tile::<true>(r, s, p, Some(actor))
+    tile::<false>(r, s, p, Some(actor), None) - tile::<true>(r, s, p, Some(actor), None)
+}
+
+pub(super) fn prepared_plot(
+    rules: &CompiledRules,
+    state: &GameState,
+    plot: PlotId,
+    owner: PlayerId,
+    sources: Option<&PlotSources>,
+) -> Yields {
+    tile::<false>(rules, state, plot, Some(owner), sources)
 }
 
 fn tile<const NATURAL: bool>(
@@ -35,6 +45,7 @@ fn tile<const NATURAL: bool>(
     state: &GameState,
     plot: PlotId,
     owner: Option<PlayerId>,
+    sources: Option<&PlotSources>,
 ) -> Yields {
     if state.fallout(plot) > 0 {
         return Yields::ZERO;
@@ -186,7 +197,10 @@ fn tile<const NATURAL: bool>(
     if !NATURAL && let Some(player) = owner {
         let mut ctx = EvalContext::for_player(player);
         ctx.plot = Some(plot);
-        y += modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
+        y += match sources {
+            Some(rows) => rows.sum(rules, state, &ctx),
+            None => modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx),
+        };
     }
     if crate::disasters::drought_penalty(rules, state, plot) {
         y.food = (y.food - 100).max(0);
@@ -201,7 +215,9 @@ pub fn city_center_yields(
     plot: PlotId,
     owner: PlayerId,
 ) -> Yields {
-    let mut y = plot_yields(rules, state, plot, Some(owner));
+    center_minimum(plot_yields(rules, state, plot, Some(owner)))
+}
+fn center_minimum(mut y: Yields) -> Yields {
     if y.food < 200 {
         y.food = 200;
     }
@@ -488,7 +504,7 @@ pub(crate) fn opening_yields(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
 ) -> OpeningYields {
-    opening_for_workers(batch, city_id, None, None)
+    opening_for_item(batch, city_id, None)
 }
 
 /// GetProductionYield selects the requested item's production kind, even
@@ -499,27 +515,39 @@ pub fn production_yield(
     city: CityId,
     item: c6_state::ProductionItem,
 ) -> i32 {
-    opening_for_workers(
+    opening_for_item(
         &mut modifiers::YieldBatch::new(rules, state),
         city,
-        None,
         Some(item),
     )
     .yields
     .production
 }
 
-pub(super) fn opening_for_workers(
+fn opening_for_item(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
-    workers: Option<&[PlotId]>,
     item: Option<c6_state::ProductionItem>,
 ) -> OpeningYields {
     let (rules, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
         return OpeningYields::default();
     };
-    let mut y = city_center_yields(rules, state, city.plot, city.owner);
+    let sources = PlotSources::new(rules, state, city.owner, Some(city_id));
+    opening_for_workers(batch, city, &city.worked_plots, item, sources.as_ref())
+}
+
+pub(super) fn opening_for_workers(
+    batch: &mut modifiers::YieldBatch<'_>,
+    city: &c6_state::City,
+    workers: &[PlotId],
+    item: Option<c6_state::ProductionItem>,
+    sources: Option<&PlotSources>,
+) -> OpeningYields {
+    let city_id = city.id;
+    let (rules, state) = batch.snapshot();
+    let output = |p| prepared_plot(rules, state, p, city.owner, sources);
+    let mut y = center_minimum(output(city.plot));
 
     for &plot in &city.territory {
         if let Some(kind) = state.board().wonder(plot) {
@@ -527,9 +555,9 @@ pub(super) fn opening_for_workers(
         }
     }
     // Worked plots.
-    for &p in workers.unwrap_or(&city.worked_plots) {
+    for &p in workers {
         if p != city.plot {
-            y += plot_yields(rules, state, p, Some(city.owner));
+            y += output(p);
         }
     }
 

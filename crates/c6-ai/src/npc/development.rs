@@ -4,7 +4,8 @@ use c6_core::{BitMask128, CivicKind, TechKind, Yields};
 use c6_view::PlayerView;
 
 #[derive(Clone, Copy)]
-pub(crate) struct Research {
+pub(crate) struct Research<'a> {
+    costs: Option<&'a Costs>,
     rates: Yields,
 }
 #[derive(Clone, Copy)]
@@ -12,6 +13,31 @@ struct Node {
     cost: i32,
     accumulated: i32,
     prereqs: BitMask128,
+}
+
+// Only a full research ballot traverses the whole tree. Share its
+// observation-local costs across descendants and city bids.
+pub(super) struct Costs {
+    techs: Vec<Option<i32>>,
+    civics: Vec<Option<i32>>,
+}
+impl Costs {
+    pub(super) fn new(v: &PlayerView<'_>) -> Self {
+        Self {
+            techs: v
+                .rules()
+                .techs
+                .iter()
+                .map(|t| v.technology_cost(t.kind))
+                .collect(),
+            civics: v
+                .rules()
+                .civics
+                .iter()
+                .map(|c| v.civic_cost(c.kind))
+                .collect(),
+        }
+    }
 }
 
 fn estimate(
@@ -78,18 +104,32 @@ fn estimate(
     (total, next)
 }
 
-impl Research {
+impl Research<'_> {
+    pub(super) fn with_costs(self, costs: &Costs) -> Research<'_> {
+        Research {
+            rates: self.rates,
+            costs: Some(costs),
+        }
+    }
+
     pub(super) fn forecasts<'a>(
         v: &'a PlayerView<'_>,
     ) -> (Self, Vec<c6_view::ProductionForecast<'a>>) {
         let (rates, cities) = v.research_and_production();
-        (Self { rates }, cities)
+        (Self { rates, costs: None }, cities)
     }
     #[cfg(test)]
     pub(crate) fn new(v: &PlayerView<'_>) -> Self {
         Self {
             rates: v.research_yields(),
+            costs: None,
         }
+    }
+    pub(super) fn tech_cost(&self, v: &PlayerView<'_>, t: TechKind) -> Option<i32> {
+        self.costs.map_or_else(
+            || v.technology_cost(t),
+            |costs| costs.techs.get(t.index()).copied().flatten(),
+        )
     }
     pub(crate) fn tech_goal(&self, v: &PlayerView<'_>, t: TechKind) -> (i32, TechKind) {
         self.tech_estimate(v, t, true)
@@ -113,7 +153,7 @@ impl Research {
             |i| {
                 let t = TechKind::new(i as u16);
                 Some(Node {
-                    cost: v.technology_cost(t)?,
+                    cost: self.tech_cost(v, t)?,
                     accumulated: p.tech_progress[i] + p.science_overflow.max(0),
                     prereqs: v.technology_node(t)?.prereqs,
                 })
@@ -121,6 +161,12 @@ impl Research {
             include_delay,
         );
         (time, TechKind::new(next as u16))
+    }
+    pub(super) fn civic_cost(&self, v: &PlayerView<'_>, c: CivicKind) -> Option<i32> {
+        self.costs.map_or_else(
+            || v.civic_cost(c),
+            |costs| costs.civics.get(c.index()).copied().flatten(),
+        )
     }
     pub(crate) fn civic_goal(&self, v: &PlayerView<'_>, c: CivicKind) -> (i32, CivicKind) {
         self.civic_estimate(v, c, true)
@@ -144,7 +190,7 @@ impl Research {
             |i| {
                 let c = CivicKind::new(i as u16);
                 Some(Node {
-                    cost: v.civic_cost(c)?,
+                    cost: self.civic_cost(v, c)?,
                     accumulated: p.civic_progress[i] + p.culture_overflow,
                     prereqs: v.civic_node(c)?.prereqs,
                 })

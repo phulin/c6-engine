@@ -9,8 +9,9 @@ pub(in crate::npc) struct Evaluation<'a> {
     v: &'a PlayerView<'a>,
     c: &'a City,
     pub(super) military: Military,
-    forecast: c6_view::ProductionForecast<'a>,
-    research: Research,
+    pub(in crate::npc) forecast: c6_view::ProductionForecast<'a>,
+    outputs: &'a [c6_view::ProductionForecast<'a>],
+    research: Research<'a>,
     discount: i32,
     horizon: i32,
     production: i32,
@@ -21,7 +22,8 @@ impl<'a> Evaluation<'a> {
     pub fn new(
         v: &'a PlayerView<'a>,
         forecast: c6_view::ProductionForecast<'a>,
-        research: Research,
+        outputs: &'a [c6_view::ProductionForecast<'a>],
+        research: Research<'a>,
         military: Military,
         best_trade: i32,
     ) -> Self {
@@ -30,6 +32,7 @@ impl<'a> Evaluation<'a> {
             v,
             c: forecast.city(),
             research,
+            outputs,
             forecast,
             military,
             best_trade,
@@ -210,21 +213,20 @@ impl<'a> Evaluation<'a> {
         let v = self.v;
         let range = b.regional.as_ref().map_or(0, |g| u32::from(g.range));
         let cities = || {
-            v.owned_cities()
-                .filter(|(_, c)| v.distance(self.c.plot, c.plot) <= range)
+            self.outputs
+                .iter()
+                .copied()
+                .filter(|c| v.distance(self.c.plot, c.city().plot) <= range)
         };
         if b.amenities > 0 {
             let amenity = |city| {
-                value::amenity(v, city, 1, self.discount, self.horizon)
-                    - value::amenity(v, city, 1, self.discount, turn)
+                value::amenity(city, 1, self.discount, self.horizon)
+                    - value::amenity(city, 1, self.discount, turn)
             };
             pv += if range > 1 {
-                cities()
-                    .map(|(id, _)| amenity(id))
-                    .sum::<i32>()
-                    .min(50 * 256)
+                cities().map(amenity).sum::<i32>().min(50 * 256)
             } else {
-                amenity(self.c.id)
+                amenity(self.forecast)
             };
         } else if range >= 2 {
             if b.plant
@@ -234,7 +236,9 @@ impl<'a> Evaluation<'a> {
                 pv = 0;
             } else {
                 pv *= cities()
-                    .filter(|(id, c)| b.plant.is_none() || *id == self.c.id || !c.fully_powered(r))
+                    .filter(|f| {
+                        b.plant.is_none() || f.city().id == self.c.id || !f.city().fully_powered(r)
+                    })
                     .count() as i32;
             }
         }

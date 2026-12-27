@@ -2,12 +2,14 @@
 //! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
 
 mod conversions;
+mod plots;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
     TargetKind, UnitClass,
 };
 use c6_state::{GameState, PlayerKind};
+pub(crate) use plots::PlotSources;
 
 #[derive(Clone, Copy, Debug)]
 pub struct EvalContext {
@@ -265,11 +267,12 @@ pub(crate) fn active(
     m: &CompiledModifier,
 ) -> bool {
     let active = match m.source {
-        ModifierSource::Building(kind) if m.def.target == TargetKind::Plot => ctx
-            .plot
-            .and_then(|p| state.board().city_owner(p))
-            .and_then(|cid| state.cities().get(cid))
-            .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
+        ModifierSource::Building(_) if m.def.target == TargetKind::Plot => plots::source(
+            state,
+            ctx,
+            ctx.plot.and_then(|p| state.board().city_owner(p)),
+            m.source,
+        ),
         ModifierSource::Building(kind) if m.def.target == TargetKind::Player => {
             state.players().get(ctx.player).is_some_and(|p| {
                 p.cities.iter().any(|&id| {

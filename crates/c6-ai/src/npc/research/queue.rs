@@ -241,6 +241,53 @@ mod tests {
     }
 
     #[test]
+    fn shared_costs_match_individual_lookahead_with_current_research_and_hidden_nodes() {
+        use crate::npc::development::Costs;
+        let (r, ids) = stock_rules();
+        let (sim, me) = minor();
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        {
+            let mut w = state.world_mut(&mut log);
+            let mut p = w.player_mut(me).unwrap();
+            p.set_current_tech(Some(ids.writing));
+            p.set_current_civic(Some(ids.c_code_of_laws));
+            p.set_science_overflow(237);
+            p.set_culture_overflow(99);
+            w.set_world_era(c6_rules::Era::Medieval);
+        }
+        let sim = Simulator::from_snapshot(state);
+        let v = PlayerView::from_simulator(&sim, me).unwrap();
+        let costs = Costs::new(&v);
+        let base = Research::new(&v);
+        let shared = base.with_costs(&costs);
+        for t in &r.techs {
+            assert_eq!(shared.tech_cost(&v, t.kind), v.technology_cost(t.kind));
+        }
+        for c in &r.civics {
+            assert_eq!(shared.civic_cost(&v, c.kind), v.civic_cost(c.kind));
+        }
+        for delay in [false, true] {
+            for t in &r.techs {
+                assert_eq!(
+                    base.tech_estimate(&v, t.kind, delay),
+                    shared.tech_estimate(&v, t.kind, delay),
+                    "{:?}",
+                    t.kind
+                );
+            }
+            for c in &r.civics {
+                assert_eq!(
+                    base.civic_estimate(&v, c.kind, delay),
+                    shared.civic_estimate(&v, c.kind, delay),
+                    "{:?}",
+                    c.kind
+                );
+            }
+        }
+    }
+
+    #[test]
     fn military_score_preserves_prior_proposal_and_per_city_turns() {
         use crate::npc::production::Military;
         let (r, ids) = stock_rules();

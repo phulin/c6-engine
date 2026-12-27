@@ -100,7 +100,14 @@ pub(super) fn choose(
             *step = Fill(index);
         }
         let military = Military::assess(v, c, memory, prior_techs);
-        let eval = Evaluation::new(v, forecast, *research, military, budget.trade.best(v));
+        let eval = Evaluation::new(
+            v,
+            forecast,
+            outputs,
+            *research,
+            military,
+            budget.trade.best(v),
+        );
         if let Some(order) = city_order(v, c, *step, budget, eval, active) {
             if matches!(order, CityOrder::SetProduction { .. }) {
                 *step = Ordered(index);
@@ -529,7 +536,7 @@ pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
         } else if !expired.contains(&city)
             && let Some(g) = {
                 let (research, outputs) = inputs.get_or_insert_with(|| Research::forecasts(v));
-                district(v, outputs[i], *research, active.reservation(v, city), rng)
+                district(v, outputs, i, *research, active.reservation(v, city), rng)
             }
         {
             active.districts.push(g);
@@ -543,13 +550,15 @@ pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
 
 fn district(
     v: &PlayerView<'_>,
-    forecast: c6_view::ProductionForecast<'_>,
-    research: Research,
+    outputs: &[c6_view::ProductionForecast<'_>],
+    index: usize,
+    research: Research<'_>,
     worker: Option<(PlotId, i32)>,
     rng: &mut Rng,
 ) -> Option<DistrictGoal> {
+    let forecast = outputs[index];
     let c = forecast.city();
-    let eval = Evaluation::new(v, forecast, research, Military::default(), 0);
+    let eval = Evaluation::new(v, forecast, outputs, research, Military::default(), 0);
     let favored = v.player().city_state.map(|k| specialty(k.category()));
     let mut candidates: Vec<_> = v
         .rules()

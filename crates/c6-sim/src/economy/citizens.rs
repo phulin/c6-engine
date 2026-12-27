@@ -1,6 +1,6 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
-use crate::modifiers::YieldBatch;
+use crate::modifiers::{PlotSources, YieldBatch};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
@@ -45,7 +45,13 @@ pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option
     Some(jobs)
 }
 
-fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
+fn jobs(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    p: PlotId,
+    sources: Option<&PlotSources>,
+) -> Option<Jobs> {
     let b = s.board();
     if b.city_owner(p) != Some(c.id)
         || p == c.plot
@@ -60,7 +66,7 @@ fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     }
     let jobs = specialists(r, s, p).unwrap_or_else(|| Jobs {
         capacity: 1,
-        yields: super::plot_yields(r, s, p, Some(c.owner)),
+        yields: super::yields::prepared_plot(r, s, p, c.owner, sources),
     });
     let y = jobs.yields;
     (jobs.capacity > 0
@@ -146,6 +152,7 @@ pub fn managed_plots(
     id: CityId,
 ) -> Option<Vec<ManagedPlot>> {
     let city = s.cities().get(id).filter(|c| c.owner == actor)?;
+    let sources = PlotSources::new(r, s, actor, Some(id));
     Some(
         s.board()
             .geometry()
@@ -160,7 +167,7 @@ pub fn managed_plots(
                         yields: super::city_center_yields(r, s, plot, actor),
                     });
                 }
-                let slot = jobs(r, s, city, plot)?;
+                let slot = jobs(r, s, city, plot, sources.as_ref())?;
                 Some(ManagedPlot {
                     plot,
                     capacity: slot.capacity,
@@ -189,7 +196,7 @@ pub fn next_lock(
     {
         return None;
     }
-    let capacity = jobs(r, s, c, plot)?.capacity;
+    let capacity = jobs(r, s, c, plot, None)?.capacity;
     let here = count(&c.locked_plots, plot);
     let other = c.locked_plots.len() - here as usize;
     let available = (c.population as usize).saturating_sub(other);
@@ -298,13 +305,14 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
     let Some(c) = s.cities().get(id) else {
         return;
     };
+    let sources = PlotSources::new(r, s, c.owner, Some(id));
     let pop = c.population as usize;
     let focus = c.citizen_focus.masks();
     let mut locked = Vec::with_capacity(c.locked_plots.len().min(pop));
     let mut worked = Vec::with_capacity(pop.min(36));
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
     for plot in s.board().geometry().city_plots(c.plot) {
-        let Some(job) = jobs(r, s, c, plot) else {
+        let Some(job) = jobs(r, s, c, plot, sources.as_ref()) else {
             continue;
         };
         let forced = count(&c.locked_plots, plot).min(job.capacity);
@@ -330,10 +338,15 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
     }
     if worked.len() < pop && !slots.is_empty() {
         let available = pop - worked.len();
-        let food =
-            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), id, Some(&worked), None)
-                .yields
-                .food;
+        let food = super::yields::opening_for_workers(
+            &mut YieldBatch::new(r, s),
+            c,
+            &worked,
+            None,
+            sources.as_ref(),
+        )
+        .yields
+        .food;
         let needed = ((i32::from(c.population) * 200 - food) / 100).max(0);
         allocate(&mut worked, &slots, available, needed);
     }

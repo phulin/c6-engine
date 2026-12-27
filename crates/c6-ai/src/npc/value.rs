@@ -1,6 +1,6 @@
 //! XP2 AI value arithmetic. Monetary values and discount rates are Q8,
 //! while city and plot yields arrive from the view in hundredths.
-use c6_core::{CityId, PlotId, Yields};
+use c6_core::{PlotId, Yields};
 use c6_sim::BuilderAction;
 use c6_sim::economy;
 use c6_view::PlayerView;
@@ -49,20 +49,17 @@ pub(crate) fn income(initial: i32, discount: i32, turns: i32) -> i32 {
 }
 
 pub(crate) fn amenity(
-    v: &PlayerView<'_>,
-    city: CityId,
+    city: c6_view::ProductionForecast<'_>,
     delta: i32,
     discount: i32,
     turns: i32,
 ) -> i32 {
-    let Some(net) = v.city_net_amenities(city) else {
-        return 0;
-    };
+    let net = city.net_amenities();
     let before = economy::amenity_modifiers(net).1;
     let after = economy::amenity_modifiers(net + delta).1;
     let mut value = delta * ONE;
     if before != after {
-        let mut y = v.city_yields(city);
+        let mut y = city.yields();
         y.food = 0;
         let ratio = div(100 + after, 100 + before) - ONE;
         value = (((after - before) / 10) * ONE + mul(normalize(y), ratio)).max(value);

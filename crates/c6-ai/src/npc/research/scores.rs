@@ -25,8 +25,8 @@ impl<'a> Scores<'a> {
     pub fn new(
         v: &'a PlayerView<'a>,
         memory: &[Sighting],
-        research: Research,
-        outputs: &[c6_view::ProductionForecast<'a>],
+        research: Research<'a>,
+        outputs: &'a [c6_view::ProductionForecast<'a>],
         prior_techs: c6_core::BitMask128,
     ) -> Self {
         Self {
@@ -36,7 +36,7 @@ impl<'a> Scores<'a> {
                 .iter()
                 .map(|&forecast| {
                     let military = Military::assess(v, forecast.city(), memory, prior_techs);
-                    Evaluation::new(v, forecast, research, military, 0)
+                    Evaluation::new(v, forecast, outputs, research, military, 0)
                 })
                 .collect(),
         }
@@ -104,7 +104,7 @@ impl<'a> Scores<'a> {
                         .is_some_and(|m| m.resource == k && m.improvement.is_none())
                 })
             {
-                score += workers::resource(v, k, turns, 1)
+                score += workers::resource(v, k, turns, 1, self.cities.iter().map(|e| e.forecast))
             }
         }
         score

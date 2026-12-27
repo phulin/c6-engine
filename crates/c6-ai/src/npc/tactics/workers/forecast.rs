@@ -9,8 +9,9 @@ pub(super) struct Task {
     pub(super) value: i32,
 }
 
-struct Budget {
-    research: Research,
+struct Budget<'a> {
+    research: Research<'a>,
+    cities: Vec<c6_view::ProductionForecast<'a>>,
     discount: i32,
     turns: i32,
     charge: i32,
@@ -18,7 +19,13 @@ struct Budget {
     full_housing: i32,
 }
 
-pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, add: i32) -> i32 {
+pub(in crate::npc) fn resource<'a>(
+    v: &PlayerView<'_>,
+    k: ResourceKind,
+    start: i32,
+    add: i32,
+    cities: impl Iterator<Item = c6_view::ProductionForecast<'a>>,
+) -> i32 {
     let def = v.rules().resource(k);
     let discount = v.game_speed().inverse_q8(512);
     let turns = v.game_speed().adjust(100);
@@ -37,15 +44,15 @@ pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, 
             {
                 return (if add < 0 { -min } else { min }).min(200 * 256);
             }
-            let mut cities: Vec<_> = v.owned_cities().map(|(c, _)| c).collect();
-            cities.sort_by_key(|&id| v.city_net_amenities(id));
+            let mut cities: Vec<_> = cities.collect();
+            cities.sort_by_key(|c| c.net_amenities());
             if add < 0 {
                 cities.reverse()
             }
             let total: i32 = cities
                 .into_iter()
                 .take(def.amenities as usize)
-                .map(|c| amenity(v, c, 1, discount, turns) - amenity(v, c, 1, discount, start))
+                .map(|c| amenity(c, 1, discount, turns) - amenity(c, 1, discount, start))
                 .sum();
             total.max(min).min(200 * 256)
         }
@@ -92,15 +99,16 @@ pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, 
         _ => 0,
     }
 }
-impl Budget {
-    fn new(v: &PlayerView<'_>, city: CityId) -> Option<Self> {
+impl<'a> Budget<'a> {
+    fn new(v: &'a PlayerView<'_>, city: CityId) -> Option<Self> {
         let (research, cities) = Research::forecasts(v);
         let housing =
-            value::Housing::forecast(v, cities.into_iter().find(|c| c.city().id == city)?);
+            value::Housing::forecast(v, cities.iter().copied().find(|c| c.city().id == city)?);
         let discount = v.game_speed().inverse_q8(2 * 256);
         let turns = v.game_speed().adjust(100);
         Some(Self {
             research,
+            cities,
             discount,
             turns,
             charge: v.builder_charge_cost() * 256,
@@ -155,7 +163,7 @@ impl Budget {
                             self.turns,
                         )?;
                         if m.resource.is_some() {
-                            value -= resource(v, m.resource, start, -1)
+                            value -= resource(v, m.resource, start, -1, self.cities.iter().copied())
                         }
                     }
                 }
@@ -169,7 +177,7 @@ impl Budget {
             } else {
                 1
             };
-            value += resource(v, m.resource, start, add);
+            value += resource(v, m.resource, start, add, self.cities.iter().copied());
         }
         Some(Task {
             start,

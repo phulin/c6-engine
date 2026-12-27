@@ -25,6 +25,7 @@ fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
     let center = g.coord(c.plot);
     let column = i32::from(center.x) - i32::from(center.y) / 2;
     let mut best = i32::MAX;
+    let sources = modifiers::PlotSources::new(r, s, c.owner, None);
     // The synchronized draw indexes axial columns, then rows. Wrapped
     // offsets stay in order even on boards narrower than the diameter.
     for dx in -RANGE..=RANGE {
@@ -74,7 +75,7 @@ fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
             if b.natural_wonder(p).is_some() {
                 cost -= 105
             }
-            let output = super::plot_yields(r, s, p, Some(c.owner));
+            let output = super::yields::prepared_plot(r, s, p, c.owner, sources.as_ref());
             cost -= [
                 output.food,
                 output.production,

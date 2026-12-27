@@ -109,6 +109,8 @@ impl MinorSeat {
             self.preferences.activate(v);
         }
         let (research, outputs) = Research::forecasts(v);
+        let costs = super::development::Costs::new(v);
+        let research = research.with_costs(&costs);
         let scores = Scores::new(
             v,
             &self.observations,

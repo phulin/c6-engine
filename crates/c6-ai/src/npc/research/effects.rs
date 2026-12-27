@@ -208,7 +208,7 @@ impl<'a> Effects<'a> {
                         }
                         (DiplomaticFavor, Add(n)) => whole(self.stream(*n * 179, horizon)),
                         (Amenities, Add(n)) => {
-                            whole(value::amenity(v, c.city.id, *n, self.discount, horizon))
+                            whole(value::amenity(c.forecast, *n, self.discount, horizon))
                         }
                         // Policy housing uses the result of Amount > 0.
                         (Housing, Add(n)) => whole(value::Housing::forecast(v, c.forecast).value(
