@@ -103,7 +103,6 @@ impl NpcDriver {
         if opening {
             seat.activation = Activation::new(v.turn());
             seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
-            seat.savings.observe_opening(v);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
             }
@@ -115,6 +114,7 @@ impl NpcDriver {
             seat.controllers.sync_cities(v);
         }
         if v.player().kind == PlayerKind::CityState {
+            seat.observe_refits(v);
             seat.review_ownership(v);
             seat.check_assaults(v);
         } else if v.player().kind == PlayerKind::FreeCities {

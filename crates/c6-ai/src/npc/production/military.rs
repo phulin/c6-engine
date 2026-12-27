@@ -100,7 +100,9 @@ pub(super) fn upgrade(
     let (_, city) = v.owned_cities().next()?;
     let mut analysis = None;
     for (unit, u) in v.units_in_slot_order() {
-        let Some((target, price)) = v.upgrade_quote(unit) else {
+        // Military tests the upgrade manager. The command's additional
+        // movement check happens only after Economic debits its accounts.
+        let (Some(target), Some(price)) = (v.upgrade_target(unit), v.upgrade_terms(unit)) else {
             continue;
         };
         if !budget.can_upgrade(price) {
@@ -117,7 +119,8 @@ pub(super) fn upgrade(
     }
     let (unit, price) = best?;
     budget.upgrade(price);
-    Some(c6_sim::UnitOrder::UpgradeUnit { unit })
+    v.can_upgrade_unit(unit)
+        .then_some(c6_sim::UnitOrder::UpgradeUnit { unit })
 }
 
 impl Military {
@@ -381,9 +384,18 @@ impl Military {
             let d = v.rules().unit(k);
             if !eligible(k)
                 || d.resource_upkeep > 0
-                    && d.prereq_resource
-                        .and_then(|r| v.net_military_supply(r))
-                        .is_some_and(|net| net <= 0)
+                    && d.prereq_resource.is_some_and(|resource| {
+                        // Only a fresh GetBestUnitWith bid must leave a
+                        // surplus after both military and plant demand.
+                        let plants = v
+                            .player()
+                            .power_fuel
+                            .iter()
+                            .find(|(r, _)| *r == resource)
+                            .map_or(0, |&(_, amount)| amount);
+                        v.net_military_supply(resource)
+                            .is_some_and(|net| net <= plants)
+                    })
             {
                 continue;
             }
@@ -490,5 +502,47 @@ impl Military {
             value -= 128 * (d.maintenance - v.unit_maintenance_discount()).max(0);
         }
         Some(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fresh_reinforcement_requires_an_oil_surplus_but_retained_request_only_checks_stock() {
+        let (rules, ids) = c6_rules::stock_rules();
+        let tank = rules.units.iter().find(|d| d.key == "tank").unwrap();
+        let oil = rules.resource(ids.oil);
+        for (stock, demand, fresh, retained) in [
+            (1, 2, true, true),
+            (1, 3, false, true),
+            (1, 4, false, true),
+            (0, 0, false, false),
+        ] {
+            values::with_city(
+                |w, actor, city| {
+                    let center = w.state().cities().get(city).unwrap().plot;
+                    w.set_resource(center, ids.oil);
+                    let mut p = w.player_mut(actor).unwrap();
+                    p.insert_tech(oil.reveal_tech.unwrap());
+                    p.insert_tech(tank.prereq_tech.unwrap());
+                    p.strategic_stock_mut()[ids.oil.index()] = stock;
+                    p.power_fuel_mut().push((ids.oil, demand));
+                },
+                |eval| {
+                    let v = eval.v;
+                    assert_eq!(v.net_military_supply(ids.oil), Some(3));
+                    let choose = |previous| {
+                        eval.military
+                            .reinforcement(v, c6_core::PlayerId::new(1), previous, |k| {
+                                (k == tank.kind).then_some(false)
+                            })
+                    };
+                    assert_eq!(choose(None), fresh.then_some(tank.kind));
+                    assert_eq!(choose(Some(tank.kind)), retained.then_some(tank.kind));
+                    assert_eq!(eval.military.efficiencies(v, tank).1, 256);
+                },
+            );
+        }
     }
 }

@@ -21,6 +21,7 @@ pub(in crate::npc) struct Controllers {
     events: Vec<(usize, crate::npc::production::Event)>,
     // Free Cities run independent one-use trees on this same allocator.
     incidents: Vec<(u64, usize)>,
+    pub(in crate::npc) refits: Vec<usize>,
     ending_defenses: Vec<usize>,
     count: usize,
     free: Vec<usize>,
@@ -165,6 +166,7 @@ impl Controllers {
         for slot in 0..self.count {
             if !self.free.contains(&slot)
                 && !self.ending_defenses.contains(&slot)
+                && !self.refits.contains(&slot)
                 && !self.events.iter().any(|&(i, _)| i == slot)
                 && !self.incidents.iter().any(|&(_, i)| i == slot)
                 && !self.claims.iter().any(|c| c.slot == slot)

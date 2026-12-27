@@ -7,6 +7,7 @@ mod orders;
 pub(super) use orders::OrderGoal;
 use values::BuildingBids;
 mod refit;
+pub(super) use refit::Pass as RefitPass;
 mod savings;
 mod trade;
 mod values;

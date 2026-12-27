@@ -51,7 +51,7 @@ pub struct Activation {
     directed: Vec<UnitId>,
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
-    pub(super) raid_detach: Vec<UnitId>,
+    pub(super) recruit_detach: Vec<UnitId>,
     tribal_moves: progress::MovementBatch,
     // A raid phase has at most one Attack Units and one Attack City
     // node. Keep their cursors separate from interrupted travel.

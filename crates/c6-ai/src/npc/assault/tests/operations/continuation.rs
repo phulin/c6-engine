@@ -412,3 +412,59 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
 mod concurrent;
 
 mod staging;
+
+#[test]
+fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, city) = war(&start, actor);
+        let ids = sim.stock_ids();
+        let mut ram = UnitId::NONE;
+        let units = &sim.state().players().get(actor).unwrap().units;
+        let guard = units[1];
+        let mut sim = edit(&sim, |w| {
+            w.set_turn(sim.state().turn() + 1);
+            w.edit_city(city, |c| {
+                c.outer_max_hp = 100;
+                c.outer_hp = 100;
+            });
+            w.edit_unit(units[0], |u| u.kind = ids.archer);
+            let mut support = *sim.state().units().get(guard).unwrap();
+            support.kind = ids.battering_ram;
+            ram = w.spawn_unit(support);
+            w.link_escort(guard, ram);
+        });
+        let mut rng = sim.state().rng().policy;
+        let mut separated = false;
+        let mut paired = false;
+        for _ in 0..85 {
+            let mut copy = resume(&npc);
+            let mut seed = rng;
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            assert_eq!(cmd, copy.choose_from_simulator(&sim, &mut seed));
+            assert_eq!(npc.state(), copy.state());
+            assert_eq!(rng, seed);
+            match cmd {
+                Command::Movement(MovementOrder::BreakEscort { unit }) => {
+                    assert!(!separated);
+                    assert_eq!(unit, ram);
+                    let f = force(&npc, actor).unwrap();
+                    assert!(f.units.contains(&guard) && f.units.contains(&ram));
+                    separated = true;
+                }
+                Command::Movement(MovementOrder::Escort { charge, .. }) if charge == ram => {
+                    assert!(separated);
+                    paired = true;
+                }
+                Command::EndTurn => break,
+                _ => {}
+            }
+            sim.execute(actor, cmd).unwrap();
+        }
+        assert!(
+            separated && paired,
+            "{actor:?} {separated} {paired} {:?}",
+            force(&npc, actor)
+        );
+    }
+}

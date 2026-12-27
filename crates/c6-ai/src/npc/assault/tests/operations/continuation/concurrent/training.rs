@@ -489,3 +489,79 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     }
     assert_eq!(npc.state(), copy.state());
 }
+
+#[test]
+fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, war, _) = war(&start, actor);
+        let v = PlayerView::from_simulator(&war, actor).unwrap();
+        let seat = npc.state.seat_mut(actor);
+        seat.controllers.sync_cities(&v);
+        seat.observe_refits(&v);
+        let ids = war.stock_ids();
+        let home = v.own_city(v.player().capital).unwrap();
+        let mut slingers = Vec::new();
+        let mut sim = edit(&war, |w| {
+            let mut p = w.player_mut(actor).unwrap();
+            p.insert_tech(ids.archery);
+            p.set_gold(0);
+            drop(p);
+            // The Move Unit node checks reach before deletion executes.
+            // Start the free recruit at its goal to finish the tree now.
+            for (id, _) in v.owned_units().filter(|(_, u)| u.plot == home.plot) {
+                w.remove_unit(id);
+            }
+            let other = home
+                .territory
+                .iter()
+                .copied()
+                .find(|&p| {
+                    p != home.plot
+                        && war.state().board().is_passable_land(p)
+                        && !war.state().units().iter().any(|(_, u)| u.plot == p)
+                })
+                .unwrap();
+            for plot in [other, home.plot] {
+                let mut u = *v.owned_units().next().unwrap().1;
+                u.kind = ids.slinger;
+                u.plot = plot;
+                u.movement = MovementPoints::from_whole(2);
+                u.hp = 100;
+                slingers.push(w.spawn_unit(u));
+            }
+        });
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        seat.observe_refits(&v);
+        let upgrade = seat.controllers.refits[0];
+        seat.activation = crate::npc::Activation::new(v.turn());
+        seat.activation.progress = Progress::Economy(EconomicActivation::Defense);
+        let assault = seat.schedule_assaults(&v)[0];
+        assert!(upgrade < assault);
+        for op in &mut seat.operations {
+            if let NpcOperation::Assault(f) = op {
+                f.units.push(slingers[0]);
+            }
+        }
+        let mut rng = sim.state().rng().policy;
+        let first = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(
+            first,
+            Command::Unit(UnitOrder::Delete { unit: slingers[1] })
+        );
+        sim.execute(actor, first).unwrap();
+        let mut cold = resume(&npc);
+        let mut seed = rng;
+        let next = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(next, cold.choose_from_simulator(&sim, &mut seed));
+        assert_eq!(npc.state(), cold.state());
+        assert!(force(&npc, actor).unwrap().units.contains(&slingers[0]));
+        assert!(
+            npc.state().seats[actor.index()]
+                .controllers
+                .refits
+                .is_empty()
+        );
+        sim.execute(actor, next).unwrap();
+    }
+}

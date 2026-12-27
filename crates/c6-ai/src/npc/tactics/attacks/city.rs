@@ -23,6 +23,7 @@ pub(in crate::npc::tactics) struct Pass {
     nodes: Vec<Node>,
     members: Vec<UnitId>,
     retiring: Vec<UnitId>,
+    refit: Option<(usize, crate::npc::production::RefitPass)>,
 }
 
 impl Pass {
@@ -80,6 +81,36 @@ impl Pass {
 }
 
 impl Activation {
+    // Operation::ChooseForRecruiting returns land then naval winners,
+    // each sorted by ID. Manager assigns them individually. A linked
+    // partner assigned earlier counts even if it joined this same tree.
+    pub(in crate::npc) fn assign_recruits(
+        &mut self,
+        v: &PlayerView<'_>,
+        members: &[UnitId],
+        previous: usize,
+    ) {
+        let order = |id: UnitId| {
+            (
+                v.rules().unit(v.own_unit(id).unwrap().kind).domain == Domain::Sea,
+                id,
+            )
+        };
+        let mut exits = members[previous..]
+            .iter()
+            .copied()
+            .filter(|&id| {
+                v.own_unit(id).is_some_and(|u| u.escort.is_some())
+                    && v.formation_members(id).into_iter().flatten().any(|other| {
+                        members[..previous].contains(&other)
+                            || members[previous..].contains(&other) && order(other) < order(id)
+                    })
+            })
+            .collect::<Vec<_>>();
+        exits.sort_unstable_by_key(|&id| order(id));
+        self.recruit_detach.extend(exits);
+    }
+
     // Manager::CheckForDestroy comes after every tree at the current
     // priority has updated. A cancelled team's unprocessed members
     // become free for Tactical and Homeland only after that sweep.
@@ -99,10 +130,29 @@ impl MinorSeat {
     ) -> Option<Command> {
         if self.activation.assaults.slots.is_none() {
             let mut slots = self.schedule_assaults(v);
-            slots.reverse();
+            // Upgrade Units and both assault definitions have priority 3.
+            // All their actions precede priority-two emergency purchases.
+            slots.extend_from_slice(&self.controllers.refits);
+            slots.sort_unstable_by(|a, b| b.cmp(a));
             self.activation.assaults.slots = Some(slots);
         }
         loop {
+            if let Some((slot, pass)) = &mut self.activation.assaults.refit {
+                if let Some(cmd) = pass.choose(
+                    v,
+                    &mut self.savings,
+                    &mut self.activation.done,
+                    &self.operations,
+                    scratch,
+                    targets,
+                ) {
+                    return Some(cmd);
+                }
+                if !pass.running {
+                    self.controllers.refits.retain(|id| id != slot);
+                }
+                self.activation.assaults.refit = None;
+            }
             if let Some(key) = self.activation.assaults.active {
                 if TacticalOrder::for_mission(v, &self.operations, key).is_some() {
                     targets.observe(v);
@@ -124,6 +174,7 @@ impl MinorSeat {
                         }
                     }
                 }
+                self.activation.recruit_detach.clear();
                 self.activation.assaults.members.clear();
                 self.activation.assaults.active = None;
                 self.activation.assaults.nodes.clear();
@@ -138,6 +189,10 @@ impl MinorSeat {
                 return None;
             };
             targets.observe(v);
+            if self.controllers.refits.contains(&slot) {
+                self.activation.assaults.refit = Some((slot, Default::default()));
+                continue;
+            }
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
             self.begin_assault(v, targets, &mut q, slot);
             *scratch = q.into_scratch(None);
@@ -177,6 +232,7 @@ impl MinorSeat {
         let pass = &mut self.activation.assaults;
         pass.active = op.key();
         pass.members.clone_from(&f.units);
+        self.activation.recruit_detach.reverse();
         let mut contact = Vec::new();
         for domain in [Domain::Land, Domain::Sea] {
             if f.units.iter().any(|&id| {
@@ -206,6 +262,14 @@ impl MinorSeat {
         targets: &mut Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
+        while let Some(unit) = self.activation.recruit_detach.pop() {
+            if v.own_unit(unit).is_some_and(|u| u.escort.is_some())
+                && TacticalOrder::for_unit(v, &self.operations, unit)
+                    .is_some_and(|o| self.activation.assaults.owns(o))
+            {
+                return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+            }
+        }
         if let Some(cmd) = self.separate_recruits(v, &self.activation.assaults.members) {
             return Some(cmd);
         }

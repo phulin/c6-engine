@@ -3,6 +3,7 @@
 //! and any later purchases are separate units with separate lifetimes.
 use super::Savings;
 use crate::npc::tactics::{self, Targets};
+use crate::npc::{MinorSeat, NpcOperation};
 use c6_core::{PlotId, UnitId};
 use c6_rules::{DistrictRole, Domain};
 use c6_sim::{Command, MovementOrder, UnitOrder, movement::SpatialScratch};
@@ -13,7 +14,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Triggers {
     research: Option<u64>,
-    running: bool,
 }
 
 fn completed(v: &PlayerView<'_>) -> u64 {
@@ -23,19 +23,20 @@ fn completed(v: &PlayerView<'_>) -> u64 {
         + u64::from(p.repeated_civics)
 }
 
-impl Savings {
-    pub(in crate::npc) fn observe_opening(&mut self, v: &PlayerView<'_>) {
-        if v.player().kind == PlayerKind::CityState {
-            self.refits.research.get_or_insert_with(|| completed(v));
+impl MinorSeat {
+    // Manager::OnAiEvent creates one priority-three tree per gain.
+    // Allocate before the next CityBuild trigger can take the same slot.
+    pub(in crate::npc) fn observe_refits(&mut self, v: &PlayerView<'_>) {
+        if v.player().kind != PlayerKind::CityState {
+            return;
         }
-    }
-}
-
-impl Triggers {
-    pub(super) fn triggered(&mut self, v: &PlayerView<'_>) -> bool {
         let current = completed(v);
-        let previous = self.research.replace(current);
-        self.running || previous.is_some_and(|old| current > old)
+        if let Some(previous) = self.savings.refits.research.replace(current) {
+            for _ in previous..current {
+                let slot = self.controllers.create();
+                self.controllers.refits.push(slot);
+            }
+        }
     }
 }
 
@@ -44,6 +45,7 @@ pub(in crate::npc) struct Pass {
     recruits: Vec<(UnitId, Option<PlotId>)>,
     upgraded: usize,
     returned: usize,
+    pub(in crate::npc) running: bool,
 }
 
 fn goal(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
@@ -97,28 +99,32 @@ fn issue(v: &PlayerView<'_>, budget: &mut Savings, u: &Unit) -> Option<UnitOrder
 }
 
 impl Pass {
-    pub(super) fn choose(
+    pub(in crate::npc) fn choose(
         &mut self,
         v: &PlayerView<'_>,
         budget: &mut Savings,
         done: &mut Vec<UnitId>,
+        operations: &[NpcOperation],
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         if self.recruits.is_empty() {
             self.recruits.extend(
-                v.owned_units()
+                v.units_in_slot_order()
                     .filter(|(id, u)| {
                         !u.movement.is_zero()
                             && !done.contains(id)
+                            && !operations.iter().any(
+                                |op| matches!(op,NpcOperation::Assault(f) if f.units.contains(id)),
+                            )
                             && v.upgrade_target(*id).is_some()
                     })
                     .map(|(id, u)| (id, goal(v, u))),
             );
             // All nodes update before any command is executed. The move
             // node can keep the tree running into the following activation.
-            budget.refits.running = self.recruits.iter().any(|&(unit, to)| {
+            self.running = self.recruits.iter().any(|&(unit, to)| {
                 let Some(to) = to else { return false };
                 if v.own_unit(unit).is_some_and(|u| u.plot == to) {
                     return false;

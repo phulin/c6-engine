@@ -197,13 +197,24 @@ impl MinorSeat {
 // location and occupied positions. Ties favor fewer remaining moves,
 // then the first melee member in team order.
 impl Activation {
+    // MatchUnitsForFormation sees the result of recruitment before
+    // Execute visits the team. ExitFormation removes only its issuer.
+    fn single_after_assignment(&self, v: &PlayerView<'_>, u: &Unit) -> bool {
+        u.escort.is_none()
+            || self.recruit_detach.contains(&u.id)
+            || v.formation_members(u.id)
+                .into_iter()
+                .flatten()
+                .all(|id| id == u.id || self.recruit_detach.contains(&id))
+    }
+
     fn partner(&self, v: &PlayerView<'_>, units: &[UnitId], charge: &Unit) -> Option<(u32, Pair)> {
         units
             .iter()
             .filter_map(|&id| {
                 let guard = v.own_unit(id)?;
                 let d = v.rules().unit(guard.kind);
-                if guard.escort.is_some()
+                if !self.single_after_assignment(v, guard)
                     || d.formation != FormationClass::LandCombat
                     || d.promotion_class == c6_rules::UnitClass::Recon
                     || d.bombard > 0
@@ -239,7 +250,7 @@ impl Activation {
         let mut ready = true;
         let mut pairs = Vec::new();
         for charge in units.iter().filter_map(|&id| v.own_unit(id)).filter(|u| {
-            u.escort.is_none()
+            self.single_after_assignment(v, u)
                 && v.rules().unit(u.kind).promotion_class == c6_rules::UnitClass::Support
         }) {
             if let Some((turn, pair)) = self.partner(v, units, charge) {

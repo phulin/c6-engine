@@ -578,6 +578,7 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         offers.sort_unstable();
+        self.activation.recruit_detach.clear();
         let mut assigned = Vec::new();
         self.operations.retain_mut(|op| {
             let Assault(f) = op else { return true };
@@ -595,6 +596,7 @@ impl MinorSeat {
             f.advance_rallies(v);
             let previous = f.units.len();
             let mut ready = f.recruit(v, &mut pool, enemy, base);
+            self.activation.assign_recruits(v, &f.units, previous);
             if !offers.is_empty() {
                 ready = f.recruit(v, &mut offers, enemy, base);
             }
@@ -632,6 +634,7 @@ impl MinorSeat {
                     f.stage = AssaultStage::March(v.turn());
                     let assembled = f.units.len();
                     f.recruit(v, &mut pool, enemy, base);
+                    self.activation.assign_recruits(v, &f.units, assembled);
                     if !offers.is_empty() {
                         f.recruit(v, &mut offers, enemy, base);
                     }

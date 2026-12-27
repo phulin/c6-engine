@@ -100,7 +100,7 @@ impl MinorSeat {
             && !targets.jobs.contains(&active)
         {
             self.activation.active = None;
-            self.activation.raid_detach.clear();
+            self.activation.recruit_detach.clear();
             self.activation.replan();
         }
         // On a field change check exposed couriers before notification.
@@ -149,7 +149,7 @@ impl MinorSeat {
                     }
                 }
             }
-            self.activation.raid_detach.clear();
+            self.activation.recruit_detach.clear();
             self.activation.completed.push(job);
             self.activation.active = None;
             if running {
@@ -222,7 +222,7 @@ impl MinorSeat {
                     // A partial bid has no controller and breaks no links.
                     if recruits.len() == force.slots.iter().map(|s| usize::from(s.1)).sum::<usize>()
                     {
-                        self.activation.raid_detach = recruits
+                        self.activation.recruit_detach = recruits
                             .iter()
                             .rev()
                             .copied()
@@ -235,7 +235,7 @@ impl MinorSeat {
                         recruits,
                     }));
                 };
-                while let Some(unit) = self.activation.raid_detach.pop() {
+                while let Some(unit) = self.activation.recruit_detach.pop() {
                     if !assigned(v, id, unit) {
                         continue;
                     }
@@ -244,7 +244,7 @@ impl MinorSeat {
                         .flatten()
                         .any(|other| {
                             other != unit
-                                && !self.activation.raid_detach.contains(&other)
+                                && !self.activation.recruit_detach.contains(&other)
                                 && matches!(
                                     TacticalOrder::for_unit(v, &self.operations, other),
                                     Some(

@@ -3,6 +3,7 @@
 use super::*;
 use crate::npc::{MinorSeat, tactics::Progress};
 use c6_core::UnitId;
+use c6_state::income::TICK;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,8 +27,6 @@ pub(in crate::npc) enum EconomicActivation {
         ordered: bool,
     },
     CityEvents,
-    Submitted,
-    Refit(refit::Pass),
     Complete,
 }
 
@@ -190,9 +189,10 @@ impl MinorSeat {
             let next = match step {
                 Complete => return None,
                 Allocate => {
-                    let need = self
-                        .savings
-                        .allocate(v.player().gold, v.has_great_people_available());
+                    let need = self.savings.allocate(
+                        v.player().gold_precise() / TICK,
+                        v.has_great_people_available(),
+                    );
                     Contracts {
                         need,
                         pending: self.purchases(),
@@ -205,7 +205,12 @@ impl MinorSeat {
                         }
                         continue;
                     }
-                    Maintenance(*need)
+                    // Three turns of losses are compared to the treasury
+                    // after accepted requests have actually been paid.
+                    Maintenance(Savings::maintenance_needed(
+                        *need,
+                        v.player().gold_precise() / TICK,
+                    ))
                 }
                 Maintenance(need) => {
                     if *need > 0
@@ -400,25 +405,6 @@ impl MinorSeat {
                         .flat_map(|city| self.development.events(v, city))
                         .collect::<Vec<_>>();
                     self.controllers.finish_events(&active);
-                    Submitted
-                }
-                Submitted => {
-                    if self.savings.refits.triggered(v) {
-                        Refit(Default::default())
-                    } else {
-                        Complete
-                    }
-                }
-                Refit(pass) => {
-                    if let Some(cmd) = pass.choose(
-                        v,
-                        &mut self.savings,
-                        &mut self.activation.done,
-                        scratch,
-                        targets,
-                    ) {
-                        return Some(cmd);
-                    }
                     Complete
                 }
             };

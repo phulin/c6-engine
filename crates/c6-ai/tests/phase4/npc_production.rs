@@ -906,3 +906,84 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     );
     sim.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
+    let (_, i) = stock_rules();
+    let mut ready = UnitId::NONE;
+    let (mut sim, _) = minor(|w, _| {
+        let spent = spawn(w, C, i.slinger, 11);
+        ready = spawn(w, C, i.slinger, 12);
+        w.edit_unit(spent, |u| u.movement = c6_core::MovementPoints::ZERO);
+        let mut p = w.player_mut(C).unwrap();
+        p.insert_tech(i.archery);
+        p.set_gold(50_000);
+    });
+    let mut driver = NpcDriver::new();
+    let order = next(&sim, &mut driver);
+    assert!(matches!(
+        order,
+        Command::City(CityOrder::SetProduction { .. })
+    ));
+    sim.execute(C, order).unwrap();
+    let mut copy = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .can_upgrade_unit(ready)
+    );
+    let command = next(&sim, &mut driver);
+    assert_eq!(command, next(&sim, &mut copy));
+    assert_eq!(driver.state(), copy.state());
+    assert!(!matches!(
+        command,
+        Command::Unit(UnitOrder::UpgradeUnit { .. })
+    ));
+    sim.execute(C, command).unwrap();
+}
+
+#[test]
+fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
+    use c6_state::income::{CENT, TICK};
+    let (_, i) = stock_rules();
+    let (sim, city) = minor(|w, _| {
+        w.set_resource(plot(12), i.wheat);
+        w.player_mut(C).unwrap().set_gold(32_000);
+    });
+    let (prior, ai) = submitted(&sim, C);
+    let Command::City(CityOrder::PurchaseGold { item, .. }) = next(&prior, &mut ai.clone()) else {
+        panic!("expected the accepted combat unit request")
+    };
+    let price = PlayerView::from_simulator(&prior, C)
+        .unwrap()
+        .gold_purchase_cost(city, item)
+        .unwrap();
+    // B - price = 3 * (320 - B). The purchase leaves too little
+    // for the later worker request, even with the reserve.
+    let boundary = (3 * 32_000 + price) * CENT / 4;
+    for offset in [0, TICK] {
+        let mut s = prior.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.player_mut(C).unwrap().set_gold_precise(boundary - offset);
+        let archer = spawn(&mut w, C, i.archer, 12);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let mut driver = ai.clone();
+        let first = next(&sim, &mut driver);
+        assert_eq!(first, Command::City(CityOrder::PurchaseGold { city, item }));
+        sim.execute(C, first).unwrap();
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+        );
+        let cmd = next(&sim, &mut driver);
+        assert_eq!(cmd, next(&sim, &mut restored));
+        assert_eq!(driver.state(), restored.state());
+        assert_eq!(
+            cmd == Command::Unit(UnitOrder::Delete { unit: archer }),
+            offset == TICK
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
