@@ -388,3 +388,158 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         next = end;
     }
 }
+
+#[test]
+fn garrison_fortifies_through_ten_advantage_counting_each_local_enemy_once() {
+    let i = stock_rules().1;
+    for scout in [true, false] {
+        let (sim, guard) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 1);
+            found(w, B, 22);
+            found(w, C, 10);
+            w.set_active_player(C);
+            w.set_war(C, A, true);
+            let guard = spawn(w, C, i.spearman, 10);
+            spawn_at(w, C, i.warrior, PlotId::new(2 * 24 + 10));
+            spawn(w, A, i.catapult, 9);
+            if scout {
+                spawn(w, A, i.scout, 8);
+            }
+            guard
+        });
+        let (_, cmds) = replay(
+            MatchSnapshot {
+                state: sim.snapshot(),
+                npc_ai: Default::default(),
+                policy_rng: sim.state().rng().policy,
+            },
+            C,
+        );
+        // 25 + 20 against 25 + 10 or against 25 alone. Both members
+        // can attack the catapult, but its strength is counted just once.
+        assert_eq!(
+            cmds.contains(&Command::Movement(MovementOrder::FortifyUnit {
+                unit: guard
+            })),
+            scout,
+            "{cmds:?}"
+        );
+    }
+}
+
+#[test]
+fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priority() {
+    let i = stock_rules().1;
+    for (population, original, loans) in [(1, false, true), (1, true, false), (5, true, true)] {
+        let (sim, (capital, donor)) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 1);
+            found(w, B, 22);
+            let capital = found(w, C, 7);
+            let outpost = found(w, C, 16);
+            // At request priority four, a more valuable home can borrow.
+            // A second original capital with a population bonus wins
+            // the value comparison but cannot block priority five.
+            w.edit_city(outpost, |c| {
+                c.is_original_capital = original;
+                c.population = 9;
+            });
+            w.edit_city(capital, |c| c.population = population);
+            w.set_active_player(C);
+            w.set_war(C, A, true);
+            spawn(w, A, i.catapult, 6);
+            spawn(w, A, i.catapult, 17);
+            spawn(w, C, i.warrior, 7);
+            let donor = spawn(w, C, i.warrior, 16);
+            (capital, donor)
+        });
+        let mut prior = c6_ai::npc::NpcAiState::default();
+        prior.seat_mut(C).operations.push(Relief {
+            home_plot: plot(16),
+            threat: plot(17),
+            units: vec![donor],
+        });
+        let mut ai = NpcDriver::from_state(prior);
+        npc_order(&sim, &mut ai);
+        let expected = if loans { plot(7) } else { plot(16) };
+        let assigned = |ai: &NpcDriver| {
+            ai.state().seats[C.index()]
+                .operations
+                .iter()
+                .find_map(|o| match o {
+                    Garrison { home_plot, unit } if *unit == donor => Some(*home_plot),
+                    Relief {
+                        home_plot, units, ..
+                    } if units.contains(&donor) => Some(*home_plot),
+                    _ => None,
+                })
+        };
+        assert_eq!(assigned(&ai), Some(expected));
+        let mut state = sim.snapshot();
+        let turn = state.turn() + 1;
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_turn(turn);
+        w.edit_city(capital, |c| c.population = 5);
+        npc_order(&Simulator::from_snapshot(state.clone()), &mut ai);
+        assert_eq!(assigned(&ai), Some(expected));
+        let mut w = state.world_mut(&mut log);
+        w.set_turn(turn + 1);
+        w.transfer_city(capital, A);
+        npc_order(&Simulator::from_snapshot(state), &mut ai);
+        assert_eq!(assigned(&ai), Some(plot(16)));
+    }
+}
+
+#[test]
+fn two_trees_replay_an_outside_guard_swap_without_lending_the_archer() {
+    let i = stock_rules().1;
+    let (sim, (outside, first, second)) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 22);
+        found(w, C, 7);
+        found(w, C, 17);
+        w.set_active_player(C);
+        w.set_war(C, A, true);
+        spawn(w, A, i.catapult, 8);
+        spawn(w, A, i.catapult, 16);
+        let outside = spawn(w, C, i.archer, 7);
+        let first = spawn(w, C, i.warrior, 6);
+        spawn(w, C, i.warrior, 5);
+        spawn(w, C, i.warrior, 4);
+        let second = spawn(w, C, i.archer, 17);
+        (outside, first, second)
+    });
+    // The incumbent belongs to the second operation. It blocks placement
+    // but its ranged rating is absent from the first team's comparison.
+    let mut npc_ai = c6_ai::npc::NpcAiState::default();
+    npc_ai.seat_mut(C).operations.push(Relief {
+        home_plot: plot(17),
+        threat: plot(16),
+        units: vec![outside, second],
+    });
+    let (result, cmds) = replay(
+        MatchSnapshot {
+            state: sim.snapshot(),
+            npc_ai,
+            policy_rng: sim.state().rng().policy,
+        },
+        C,
+    );
+    let swap = Command::Movement(MovementOrder::SwapUnits {
+        first,
+        second: outside,
+    });
+    assert_eq!(
+        cmds.iter().filter(|&cmd| *cmd == swap).count(),
+        1,
+        "{cmds:?}"
+    );
+    let ops = &result.npc_ai.seats[C.index()].operations;
+    assert!(ops.iter().any(
+        |o| matches!(o,Relief{home_plot,units,..} if *home_plot==plot(17)&&units.contains(&outside))
+    ));
+    assert!(
+        ops.iter()
+            .any(|o| matches!(o,Garrison{home_plot,unit} if *home_plot==plot(7)&&*unit==first))
+    );
+}

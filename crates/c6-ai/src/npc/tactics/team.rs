@@ -151,6 +151,15 @@ pub(super) fn horizon(v: &PlayerView<'_>, u: &Unit) -> u32 {
 }
 
 pub(super) fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
+    contacts(v, targets, u, |_, _| true)
+}
+
+fn contacts(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    u: &Unit,
+    mut visit: impl FnMut(PlotId, Option<UnitId>) -> bool,
+) -> bool {
     let radius = horizon(v, u);
     if targets.enemies.iter().any(|e| {
         if v.distance(u.plot, e.plot) > radius {
@@ -158,11 +167,12 @@ pub(super) fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
         }
         let d = v.rules().unit(e.kind);
         d.on_primary_layer()
-            && if d.is_combat() {
+            && (if d.is_combat() {
                 v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
             } else {
                 targets.single_primary_target(v, e)
-            }
+            })
+            && visit(e.plot, Some(e.id))
     }) {
         return true;
     }
@@ -177,8 +187,9 @@ pub(super) fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
             return false;
         }
         let d = v.rules().district(m.district_kind);
-        d.defensible && m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0
-            || d.specialty && m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0
+        (d.defensible && m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0
+            || d.specialty && m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0)
+            && visit(p, None)
     })
 }
 
@@ -189,4 +200,63 @@ pub(super) fn nearby(v: &PlayerView<'_>, units: &[UnitId], target: PlotId) -> bo
         attacks::assault_fighter(v, member)
             && v.distance(member.plot, target) <= (member.movement.q8() / 256).max(2)
     })
+}
+
+/// FindBattleLinesAgainst counts every enemy once per team, even when
+/// unreachable. A friendly member contributes once if any target is in
+/// planner reach. Wounds and bombard do not modify either sum.
+#[derive(Default)]
+pub(super) struct LocalStrength {
+    targets: Vec<(PlotId, Option<UnitId>)>,
+    pub(super) advantage: i32,
+}
+
+impl LocalStrength {
+    pub(super) fn observe(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        u: &Unit,
+    ) -> bool {
+        let weapon = |id| {
+            v.observed_weapon(id, AttackMode::Melee)
+                .unwrap_or_default()
+                .max(
+                    v.observed_weapon(id, AttackMode::Ranged)
+                        .unwrap_or_default(),
+                )
+        };
+        let range = v
+            .attack_range(u.id, AttackMode::Ranged)
+            .or_else(|| v.attack_range(u.id, AttackMode::Bombard))
+            .unwrap_or_default();
+        let mut counted = false;
+        let mut nearby = false;
+        contacts(v, targets, u, |p, id| {
+            nearby = true;
+            if !self.targets.contains(&(p, id)) {
+                self.targets.push((p, id));
+                self.advantage -= id.map_or_else(
+                    || v.assault_site(p).map_or(0, |d| d.strike_strength),
+                    weapon,
+                );
+            }
+            if !counted {
+                counted = if range > 0 {
+                    q.can_reach_ring_with_moves(u.id, p, range)
+                } else {
+                    q.reach(u.id, 1).iter().any(|a| a.plot == p)
+                        || q.attack_positions(u.id, AttackMode::Melee, p)
+                            .iter()
+                            .any(|a| !a.next_turn)
+                };
+            }
+            false
+        });
+        if counted {
+            self.advantage += weapon(u.id);
+        }
+        nearby
+    }
 }

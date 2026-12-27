@@ -447,6 +447,35 @@ impl<'a> PlayerView<'a> {
         Some(d.housing + bonus)
     }
 
+    pub fn owned_identity_pressure_q8(&self, city: CityId) -> Option<i32> {
+        Some(diplomacy::loyalty::identity_pressure_q8(
+            self.rules,
+            self.state,
+            self.own_city(city)?,
+        ))
+    }
+
+    /// Completed and in-progress wonders known to this city's owner.
+    pub fn own_wonder_count(&self, city: CityId) -> usize {
+        let Some(c) = self.own_city(city) else {
+            return 0;
+        };
+        c.territory
+            .iter()
+            .filter(|&&p| {
+                self.state
+                    .board()
+                    .wonder(p)
+                    .is_some_and(|k| self.state.wonder_city(k) == Some(city))
+                    || self
+                        .state
+                        .board()
+                        .wonder_site(p)
+                        .is_some_and(|site| site.city == city)
+            })
+            .count()
+    }
+
     pub fn owns_wonder_in(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             c.owner == self.actor

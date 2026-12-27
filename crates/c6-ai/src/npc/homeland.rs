@@ -1,7 +1,7 @@
 //! Operations owned by city-states and Free Cities. Only the observer's
 //! sightings persist between turns. Targets are checked again before action.
 use super::{NpcOperation, NpcOperation::*};
-use c6_core::{PlayerId, PlotId, UnitId, UnitKind};
+use c6_core::{CityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Domain, MilitaryFormation, barbarians::RecruitTag};
 use c6_sim::MovementOrder;
 use c6_sim::movement::{SpatialQueries, SpatialScratch};
@@ -10,6 +10,7 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 mod defense;
+pub(super) use defense::Claim;
 mod retaliation;
 pub(super) use retaliation::KnownCity;
 
@@ -270,7 +271,7 @@ fn reserve_garrison(
     ops: &mut Vec<NpcOperation>,
     q: &mut SpatialQueries<'_>,
 ) {
-    let guard = available.iter().position(|u| u.plot == home_plot);
+    let mut guard = None;
     let (mut incumbent_melee, mut incumbent_ranged) = (0, 0);
     let (mut melee, mut ranged) = (0, 0);
     let mut best = None;
@@ -279,7 +280,8 @@ fn reserve_garrison(
         let strength = weapon(AttackMode::Melee);
         let shot = weapon(AttackMode::Ranged);
         let bombard = weapon(AttackMode::Bombard) - 5;
-        if Some(i) == guard {
+        if u.plot == home_plot {
+            guard = Some(i);
             incumbent_melee = strength;
             incumbent_ranged = shot.max(bombard);
             continue;
@@ -290,14 +292,15 @@ fn reserve_garrison(
         if !(direct || siege || stronger) || u.movement.is_zero() {
             continue;
         }
-        if let Some(j) = guard {
-            if swap_approach(v, q, u, available[j]).is_none() {
-                continue;
-            }
-        } else if !q
-            .reach(u.id, 1)
-            .iter()
-            .any(|a| a.can_stop && a.plot == home_plot)
+        // The planner admits transit through an occupied center. It
+        // checks the approach and reciprocal swap only during execution.
+        if !q.reach(u.id, 1).iter().any(|a| a.plot == home_plot)
+            && !v.owned_units().any(|(_, occupant)| {
+                occupant.plot == home_plot
+                    && v.rules().unit(occupant.kind).stack_bit()
+                        == v.rules().unit(u.kind).stack_bit()
+                    && swap_approach(v, q, u, occupant).is_some()
+            })
         {
             continue;
         }
@@ -331,12 +334,13 @@ pub(super) fn plan(
     ops: &mut Vec<NpcOperation>,
     memory: &mut Vec<Sighting>,
     defenses: &mut Vec<KnownCity>,
+    priorities: &mut Vec<Claim>,
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
     observe(v, memory, true);
     retaliation::observe_cities(v, defenses);
-    allocate(v, ops, memory, defenses, activation, scratch);
+    allocate(v, ops, memory, defenses, priorities, activation, scratch);
 }
 
 pub(super) fn allocate(
@@ -344,6 +348,7 @@ pub(super) fn allocate(
     ops: &mut Vec<NpcOperation>,
     memory: &[Sighting],
     defenses: &[KnownCity],
+    priorities: &mut Vec<Claim>,
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
@@ -353,10 +358,11 @@ pub(super) fn allocate(
         .map(|(_, c)| assess(v, c, memory))
         .collect();
     if homes.is_empty() {
+        priorities.clear();
         return;
     }
     let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-    homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
+
     let mut troops: Vec<_> = v
         .owned_units()
         .filter_map(|(_, u)| (!u.movement.is_zero() && activation.available(u.id)).then_some(u))
@@ -368,11 +374,13 @@ pub(super) fn allocate(
             memory,
             defenses,
             &previous,
+            priorities,
             &mut troops,
             ops,
             &mut q,
         );
     }
+    homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
     troops.retain(|u| {
         let d = v.rules().unit(u.kind);
         d.domain == Domain::Land && d.is_combat() && !u.embarked
@@ -448,83 +456,161 @@ pub(super) fn garrison_move(
     activation: &mut super::Activation,
 ) -> Option<MovementOrder> {
     loop {
-        let defense = matches!(activation.progress, super::tactics::Progress::Economy(_));
-        let cursor = if let super::tactics::Progress::Garrison(cursor) = &mut activation.progress {
-            cursor
-        } else {
-            &mut activation.defense.garrison
+        let super::tactics::Progress::Garrison(cursor) = &mut activation.progress else {
+            return None;
         };
         let op = ops.get(*cursor)?;
         *cursor += 1;
         let &Garrison { home_plot, unit } = op else {
             continue;
         };
-        let Some(u) = v.own_unit(unit) else {
-            continue;
-        };
-        if defense
-            != (v.player().kind == PlayerKind::CityState && NpcOperation::defender(ops, unit))
-        {
+        if v.player().kind == PlayerKind::CityState && NpcOperation::defender(ops, unit) {
             continue;
         }
-        if u.movement.is_zero()
-            || u.plot == home_plot
-            || !activation.available(unit)
-            || !v.owned_cities().any(|(_, c)| c.plot == home_plot)
-        {
-            continue;
+        if let Some(order) = place(v, ops, scratch, activation, home_plot, unit) {
+            return Some(order);
         }
-        if let Some((second, guard)) = v.owned_units().find(|(_, other)| {
-            other.plot == home_plot
-                && v.rules().unit(other.kind).stack_bit() == v.rules().unit(u.kind).stack_bit()
-        }) {
-            if v.can_swap_units(unit, second) {
-                activation.done.extend([unit, second]);
-                return Some(MovementOrder::SwapUnits {
-                    first: unit,
-                    second,
-                });
-            }
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            let stop = swap_approach(v, &mut q, u, guard);
-            *scratch = q.into_scratch(None);
-            if let Some(to) = stop {
-                activation.approach_garrison(v, ops, unit, to, guard);
-                return Some(MovementOrder::MoveTo {
-                    unit,
-                    destination: to,
-                });
-            }
-            continue;
+    }
+}
+
+/// Protection or another city's move may have changed which member is
+/// in the center. Revisit the controller's units in player order before
+/// consulting the plot for a guard assigned to a different controller.
+pub(super) fn station(
+    v: &PlayerView<'_>,
+    ops: &mut Vec<NpcOperation>,
+    scratch: &mut SpatialScratch,
+    activation: &mut super::Activation,
+    home: PlotId,
+    fortify: bool,
+) -> Option<MovementOrder> {
+    let old = ops.iter().find_map(|op| match op {
+        Garrison { home_plot, unit } if *home_plot == home => Some(*unit),
+        _ => None,
+    });
+    let units = ops.iter().find_map(|op| match op {
+        Relief {
+            home_plot, units, ..
+        } if *home_plot == home => Some(units),
+        _ => None,
+    })?;
+    let mut members = v
+        .owned_units()
+        .filter_map(|(id, u)| (Some(id) == old || units.contains(&id)).then_some(u))
+        .collect::<Vec<_>>();
+    if members.is_empty() {
+        return None;
+    }
+    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+    ops.retain(|op| !matches!(op,Garrison{home_plot,..} if *home_plot==home));
+    let index = ops.len();
+    reserve_garrison(v, home, &mut members, ops, &mut q);
+    *scratch = q.into_scratch(None);
+    let chosen = match ops.get(index) {
+        Some(Garrison { unit, .. }) => Some(*unit),
+        _ => None,
+    };
+    if let Some(Relief { units, .. }) = ops
+        .iter_mut()
+        .find(|op| matches!(op,Relief{home_plot,..} if *home_plot==home))
+    {
+        units.clear();
+        units.extend(members.iter().map(|u| u.id));
+    }
+    if let Some(unit) = chosen
+        && v.own_unit(unit)?.plot != home
+    {
+        return place(v, ops, scratch, activation, home, unit);
+    }
+    let unit = chosen.or_else(|| {
+        v.owned_units().find_map(|(id, u)| {
+            (u.plot == home
+                && v.rules().unit(u.kind).is_combat()
+                && v.rules().unit(u.kind).on_primary_layer())
+            .then_some(id)
+        })
+    })?;
+    let u = v.own_unit(unit)?;
+    if fortify
+        && v.rules().unit(u.kind).range == 0
+        && activation.available(unit)
+        && !u.movement.is_zero()
+    {
+        activation.done.push(unit);
+        if u.standing_order != c6_state::StandingOrder::Fortify && v.can_fortify(unit) {
+            return Some(MovementOrder::FortifyUnit { unit });
         }
-        // OperationGarrisonCity finishes a non-ranged unit's moves on
-        // arrival. An archer entering an empty city can still fire.
-        let finish = v.observed_weapon(unit, AttackMode::Ranged).unwrap_or(0) == 0;
-        if v.can_step(unit, home_plot) {
-            if finish {
-                activation.done.push(unit);
-            }
-            return Some(MovementOrder::MoveUnit {
-                unit,
-                to: home_plot,
+    }
+    None
+}
+
+fn place(
+    v: &PlayerView<'_>,
+    ops: &[NpcOperation],
+    scratch: &mut SpatialScratch,
+    activation: &mut super::Activation,
+    home_plot: PlotId,
+    unit: UnitId,
+) -> Option<MovementOrder> {
+    let u = v.own_unit(unit)?;
+    if u.movement.is_zero()
+        || u.plot == home_plot
+        || !activation.available(unit)
+        || !v.owned_cities().any(|(_, c)| c.plot == home_plot)
+    {
+        return None;
+    }
+    if let Some((second, guard)) = v.owned_units().find(|(_, other)| {
+        other.plot == home_plot
+            && v.rules().unit(other.kind).stack_bit() == v.rules().unit(u.kind).stack_bit()
+    }) {
+        if v.can_swap_units(unit, second) {
+            activation.done.extend([unit, second]);
+            return Some(MovementOrder::SwapUnits {
+                first: unit,
+                second,
             });
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let reachable = q
-            .reach(unit, 1)
-            .iter()
-            .any(|a| a.can_stop && a.plot == home_plot);
+        let stop = swap_approach(v, &mut q, u, guard);
         *scratch = q.into_scratch(None);
-        if reachable && v.can_queue_move_to(unit, home_plot) {
-            if finish {
-                activation.done.push(unit);
-            }
+        if let Some(to) = stop {
+            activation.approach_garrison(v, ops, unit, to, guard);
             return Some(MovementOrder::MoveTo {
                 unit,
-                destination: home_plot,
+                destination: to,
             });
         }
+        return None;
     }
+    // OperationGarrisonCity finishes a non-ranged unit's moves on
+    // arrival. An archer entering an empty city can still fire.
+    let finish = v.observed_weapon(unit, AttackMode::Ranged).unwrap_or(0) == 0;
+    if v.can_step(unit, home_plot) {
+        if finish {
+            activation.done.push(unit);
+        }
+        return Some(MovementOrder::MoveUnit {
+            unit,
+            to: home_plot,
+        });
+    }
+    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+    let reachable = q
+        .reach(unit, 1)
+        .iter()
+        .any(|a| a.can_stop && a.plot == home_plot);
+    *scratch = q.into_scratch(None);
+    if reachable && v.can_queue_move_to(unit, home_plot) {
+        if finish {
+            activation.done.push(unit);
+        }
+        return Some(MovementOrder::MoveTo {
+            unit,
+            destination: home_plot,
+        });
+    }
+    None
 }
 
 pub(super) fn mobilize(

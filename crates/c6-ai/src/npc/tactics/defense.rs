@@ -8,9 +8,16 @@ use crate::npc::{NpcOperation, homeland};
 pub(in crate::npc) struct Pass {
     previous: Option<Vec<NpcOperation>>,
     work: Vec<Task>,
-    teams: Vec<Vec<UnitId>>,
+    cities: Vec<CityDefense>,
     pub(super) movement: progress::MovementBatch,
-    pub(in crate::npc) garrison: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct CityDefense {
+    home: PlotId,
+    teams: Vec<Vec<UnitId>>,
+    fortify: bool,
+    stationed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,20 +95,30 @@ impl MinorSeat {
                 .collect::<Vec<_>>();
             let members = roster.iter().copied();
             targets.observe(v);
+            let mut city = CityDefense {
+                home,
+                teams: Vec::new(),
+                fortify: true,
+                stationed: false,
+            };
             for domain in [Domain::Land, Domain::Sea] {
+                let mut local = team::LocalStrength::default();
                 let mut contact = false;
                 let mut team = Vec::new();
                 for (id, u) in members
                     .clone()
                     .filter(|(_, u)| v.rules().unit(u.kind).domain == domain)
                 {
-                    contact |= !on_team(previous, home, id) || team::in_area(v, targets, u);
+                    contact |= local.observe(v, targets, q, u) || !on_team(previous, home, id);
                     team.push(id);
                 }
+                city.fortify &= local.advantage <= 10;
                 if contact {
-                    self.activation.defense.teams.push(team);
+                    city.teams.push(team);
                 }
             }
+            city.teams.reverse();
+            self.activation.defense.cities.push(city);
             if !members.clone().any(|(id, _)| on_team(previous, home, id)) {
                 continue;
             }
@@ -140,7 +157,7 @@ impl MinorSeat {
             }
         }
         self.activation.defense.work.reverse();
-        self.activation.defense.teams.reverse();
+        self.activation.defense.cities.reverse();
     }
 
     pub(in crate::npc) fn defend(
@@ -165,6 +182,7 @@ impl MinorSeat {
                     &mut self.operations,
                     &self.observations,
                     &self.defenses,
+                    &mut self.defense_priorities,
                     &self.activation,
                     scratch,
                 );
@@ -179,27 +197,57 @@ impl MinorSeat {
                 *scratch = q.into_scratch(None);
             }
         }
-        while let Some(task) = self.activation.defense.work.pop() {
-            if let Some(cmd) = self.protect_member(v, targets, scratch, task) {
-                return Some(cmd);
+        // Manager::DoTurnEnd executes a whole tree before the next
+        // city's tree. Retain the battle lines but re-read occupied plots
+        // and visible targets after each command.
+        while let Some(city) = self.activation.defense.cities.last() {
+            let home = city.home;
+            if v.owned_cities().any(|(_, c)| c.plot == home) {
+                while self
+                    .activation
+                    .defense
+                    .work
+                    .last()
+                    .is_some_and(|t| t.home == home)
+                {
+                    let task = self.activation.defense.work.pop().unwrap();
+                    if let Some(cmd) = self.protect_member(v, targets, scratch, task) {
+                        return Some(cmd);
+                    }
+                }
+                let city = self.activation.defense.cities.last_mut().unwrap();
+                if !city.stationed {
+                    city.stationed = true;
+                    let fortify = city.fortify;
+                    if let Some(order) = homeland::station(
+                        v,
+                        &mut self.operations,
+                        scratch,
+                        &mut self.activation,
+                        home,
+                        fortify,
+                    ) {
+                        return Some(Command::Movement(order));
+                    }
+                }
+                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+                let cmd = self.defense_orders(v, targets, &mut q, home);
+                *scratch = q.into_scratch(None);
+                if cmd.is_some() {
+                    return cmd;
+                }
+            } else {
+                self.activation
+                    .defense
+                    .work
+                    .retain(|task| task.home != home);
+                self.operations.retain(|op| !matches!(op,NpcOperation::Relief{home_plot,..}|NpcOperation::Garrison{home_plot,..} if *home_plot==home));
+                self.activation.volley = Default::default();
             }
+            self.activation.defense.cities.pop();
+            self.activation.defense.movement = Default::default();
         }
-        if let Some(order) =
-            homeland::garrison_move(v, &self.operations, scratch, &mut self.activation)
-        {
-            return Some(Command::Movement(order));
-        }
-        if !self
-            .operations
-            .iter()
-            .any(|o| matches!(o, NpcOperation::Relief { .. }))
-        {
-            return None;
-        }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let cmd = self.defense_orders(v, targets, &mut q);
-        *scratch = q.into_scratch(None);
-        cmd
+        None
     }
 
     fn defense_orders(
@@ -207,12 +255,13 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
+        home: PlotId,
     ) -> Option<Command> {
         targets.observe(v);
         if let Some(cmd) = self.fire(v, targets, q) {
             return Some(cmd);
         }
-        while let Some(team) = self.activation.defense.teams.pop() {
+        while let Some(team) = self.activation.defense.cities.last_mut()?.teams.pop() {
             if let Some(cmd) = self.defense_volley(v, targets, q, &team) {
                 return Some(cmd);
             }
@@ -220,13 +269,13 @@ impl MinorSeat {
         // Operation Move clears pending operations even on members
         // already in position. Later controllers cannot recruit the team.
         if let Some((unit, _)) = v.owned_units().find(|(id, u)| {
-            u.has_pending_operation() && self.defense_reserved(v, *id) && v.can_cancel(*id)
+            u.has_pending_operation() && on_team(&self.operations, home, *id) && v.can_cancel(*id)
         }) {
             return Some(Command::Movement(MovementOrder::Cancel { unit }));
         }
         if self.activation.defense.movement.orders.is_none() {
             self.activation.defense.movement.orders = Some(Vec::new());
-            self.deploy_defenders(v, q, &mut Vec::new(), &mut targets.influence);
+            self.deploy_defenders(v, home, q, &mut Vec::new(), &mut targets.influence);
             self.assign_steps(v);
             self.finish_batch();
         }
@@ -234,7 +283,7 @@ impl MinorSeat {
             return Some(cmd);
         }
         for (id, _) in v.owned_units() {
-            if self.activation.available(id) && self.defense_reserved(v, id) {
+            if self.activation.available(id) && on_team(&self.operations, home, id) {
                 self.activation.done.push(id);
             }
         }

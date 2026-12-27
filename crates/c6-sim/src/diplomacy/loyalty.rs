@@ -339,6 +339,12 @@ fn opening(rules: &CompiledRules, state: &GameState, city_id: CityId) -> economy
     economy::opening_yields(&mut YieldBatch::new(rules, state), city_id)
 }
 
+/// Identity pressure at an existing city, before local loyalty effects
+/// such as amenities, garrison, governors and envoy bonuses.
+pub fn identity_pressure_q8(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
+    pressure(rules, state, city, &mut [0; 64]).delta()
+}
+
 pub fn loyalty_per_turn_q8(
     rules: &CompiledRules,
     state: &GameState,
@@ -348,7 +354,7 @@ pub fn loyalty_per_turn_q8(
     let Some(c) = state.cities().get(city_id) else {
         return 0;
     };
-    pressure(rules, state, c, &mut [0; 64]).delta()
+    identity_pressure_q8(rules, state, c)
         + local(rules, state, runtime, c, opening(rules, state, city_id))
 }
 

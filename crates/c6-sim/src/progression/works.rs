@@ -180,7 +180,7 @@ fn art(work: &Work) -> Option<Artwork> {
     }
 }
 
-fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
+pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
     let Venue::Building(building) = venue else {
         return false;
     };

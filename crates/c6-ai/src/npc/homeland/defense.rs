@@ -2,8 +2,82 @@
 //! controller's own units. Naval and land teams meet their targets separately.
 use super::*;
 
+/// Both request inputs are set by CheckForThreat when starting a tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc) struct Claim {
+    city: CityId,
+    priority: i32,
+    value: i32,
+}
+
+/// CityValue for the defending minor's own city. Yield collection
+/// truncates each expected yield separately. Resources and works are
+/// discounted in Q8 before the final whole-point request comparison.
+fn city_value(v: &PlayerView<'_>, c: &City) -> i32 {
+    use crate::npc::{tactics::workers, value};
+    let y = v.city_yields(c.id);
+    let capital = if c.is_original_capital {
+        200
+    } else if c.id == v.player().capital {
+        100
+    } else {
+        0
+    };
+    let mut points = 450
+        + 50 * i32::from(c.population / 5)
+        + capital
+        + 80 * v.own_wonder_count(c.id) as i32
+        + 7 * (y.production / 100 + y.science / 100 + y.culture / 100);
+    // CalculateLoyaltyPerTurnAtPlot assumes the city already belongs
+    // to the evaluating player. The city-state identity term is +20.
+    let loyalty = 20 + (v.owned_identity_pressure_q8(c.id).unwrap() >> 8);
+    if loyalty <= -20 {
+        points = 0;
+    } else {
+        points += 10 * loyalty.min(5);
+        let mut penalty = loyalty;
+        while penalty < -5 {
+            points += 10 * penalty;
+            penalty += 5;
+        }
+    }
+    let mut total = points * 256;
+    for work in &c.works {
+        let (y, t) = work.kind.yield_and_tourism();
+        let themed = c6_sim::progression::works::themed(v.rules(), c, work.slot.venue);
+        let stream = (value::normalize(y) + 256 * t) * (1 + i32::from(themed));
+        total += value::income(
+            stream,
+            v.game_speed().inverse_q8(512),
+            v.game_speed().adjust(100),
+        );
+    }
+    let mut resources = Vec::new();
+    for p in v
+        .city_radius(c.id)
+        .filter(|&p| v.visible_owning_city(p) == Some(c.id))
+    {
+        if let Some(m) = v.remembered_plot(p)
+            && m.resource.is_some()
+            && m.improvement.is_some()
+            && !m.improvement_pillaged
+            && !resources.contains(&m.resource)
+        {
+            resources.push(m.resource);
+        }
+    }
+    if !resources.is_empty() {
+        let (_, cities) = v.income_and_production();
+        for k in resources {
+            total += workers::resource(v, k, 0, 1, cities.iter().copied());
+        }
+    }
+    total >> 8
+}
+
 struct Defense<'a> {
     home: PlotId,
+    claim: Claim,
     threat: PlotId,
     coastal: bool,
     required: i32,
@@ -11,6 +85,13 @@ struct Defense<'a> {
 }
 
 impl<'a> Defense<'a> {
+    fn recruit(&mut self, v: &PlayerView<'_>, troops: &mut Vec<&'a Unit>) {
+        self.reinforce(v, troops, Domain::Land);
+        if self.coastal {
+            self.reinforce(v, troops, Domain::Sea);
+        }
+    }
+
     fn reinforce(&mut self, v: &PlayerView<'_>, troops: &mut Vec<&'a Unit>, domain: Domain) {
         let leader = match domain {
             Domain::Land => v.stock_ids().great_general,
@@ -65,13 +146,31 @@ pub(super) fn allocate(
     army: &[Sighting],
     cities: &[KnownCity],
     previous: &[NpcOperation],
+    priorities: &mut Vec<Claim>,
     troops: &mut Vec<&Unit>,
     ops: &mut Vec<NpcOperation>,
     q: &mut SpatialQueries<'_>,
 ) {
     let mut defenses = Vec::new();
-    for h in homes {
-        let Some(threat) = h.threat else { continue };
+    // CityBuild starts one tree per threat. The manager visits trees
+    // in creation order. Recruit priority is set only at creation.
+    priorities.retain(|claim| {
+        homes
+            .iter()
+            .any(|h| h.city.id == claim.city && h.threat.is_some())
+    });
+    for h in homes.iter().filter(|h| h.threat.is_some()) {
+        if !priorities.iter().any(|claim| claim.city == h.city.id) {
+            priorities.push(Claim {
+                city: h.city.id,
+                priority: h.priority,
+                value: city_value(v, h.city),
+            });
+        }
+    }
+    for &claim in priorities.iter() {
+        let h = homes.iter().find(|h| h.city.id == claim.city).unwrap();
+        let threat = h.threat.unwrap();
         let home = h.city.plot;
         // A guard alone can be the entire operation. A routine garrison
         // without a Relief entry has no claim on the next defense team.
@@ -92,6 +191,7 @@ pub(super) fn allocate(
             + i32::from(v.player().highest_melee_strength);
         defenses.push(Defense {
             home,
+            claim,
             threat,
             coastal: v.coastal_city(h.city.id),
             required,
@@ -99,11 +199,31 @@ pub(super) fn allocate(
         });
     }
     // Reserve all continuing rosters before requesting unassigned units.
-    for mut team in defenses {
-        team.reinforce(v, troops, Domain::Land);
-        if team.coastal {
-            team.reinforce(v, troops, Domain::Sea);
+    for index in 0..defenses.len() {
+        let (before, tail) = defenses.split_at_mut(index);
+        let (team, after) = tail.split_first_mut().unwrap();
+        team.recruit(v, troops);
+        // Control::RecruitUnits requests loans only after exhausting
+        // free troops. ReleaseUnits compares with the donor's operation
+        // priority (4), not its city's recruitment priority.
+        if team.claim.priority >= 4 {
+            let mut offers = before
+                .iter()
+                .chain(after.iter())
+                .filter(|d| team.claim.priority > 4 || team.claim.value > d.claim.value)
+                .flat_map(|d| d.members.iter().copied())
+                .filter(|u| u.escort.is_none())
+                .collect::<Vec<_>>();
+            offers.sort_by_key(|u| u.id);
+            team.recruit(v, &mut offers);
+            for donor in before.iter_mut().chain(after.iter_mut()) {
+                donor
+                    .members
+                    .retain(|u| !team.members.iter().any(|m| m.id == u.id));
+            }
         }
+    }
+    for mut team in defenses {
         if team.members.is_empty() {
             continue;
         }

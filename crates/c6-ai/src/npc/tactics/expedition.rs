@@ -65,6 +65,7 @@ impl MinorSeat {
     pub(super) fn deploy_defenders(
         &mut self,
         v: &PlayerView<'_>,
+        home: PlotId,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
         influence: &mut Influence,
@@ -76,6 +77,9 @@ impl MinorSeat {
             else {
                 continue;
             };
+            if *home_plot != home {
+                continue;
+            }
             for domain in [Domain::Land, Domain::Sea] {
                 let members = units
                     .iter()
