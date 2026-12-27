@@ -474,7 +474,7 @@ impl Plan {
             {
                 let to = w.state().cities().get(city).unwrap().owner;
                 let from = if d.from == to { d.to } else { d.from };
-                settlement::ship(w, from, to, kind, amount);
+                settlement::ship(r, w, from, to, kind, amount);
             }
         }
         // GreatWork::PostEnact makes exactly one more attempt. A work

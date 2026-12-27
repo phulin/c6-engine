@@ -199,38 +199,60 @@ pub(crate) fn apply(
     }
 }
 
+/// Project the next grant. The current grant stays in Growth until the
+/// owner's resource activation, even after a tile swap or loss of a park.
 pub fn amenities(state: &GameState, city: CityId) -> i32 {
-    if state.parks().is_empty() {
-        return 0;
-    }
     let Some(c) = state.cities().get(city) else {
         return 0;
     };
-    let g = state.board().geometry();
-    let mut sum = 0;
+    awards(state, c.owner)
+        .into_iter()
+        .find(|&(id, _)| id == city)
+        .map_or(0, |(_, n)| i32::from(n))
+}
+
+fn awards(state: &GameState, owner: PlayerId) -> Vec<(CityId, u16)> {
+    let Some(player) = state.players().get(owner) else {
+        return vec![];
+    };
+    let mut grants: Vec<_> = player.cities_in_slot_order().map(|id| (id, 0)).collect();
+    let mut nearby = Vec::new();
     for park in state.parks() {
-        if park.city == city {
-            sum += 2;
-            continue;
-        }
-        let Some(host) = state.cities().get(park.city).filter(|h| h.owner == c.owner) else {
+        let Some(host) = grants.iter_mut().find(|(id, _)| *id == park.city) else {
             continue;
         };
+        host.1 += 2;
+        // ParkData starts at the southern tip. Each park starts a fresh
+        // distance sort from the player's recycled city slots.
         let base = park.plots[3];
-        let key = (g.distance(base, c.plot), city);
-        let closer = state
-            .cities()
-            .iter()
-            .filter(|(id, other)| {
-                *id != host.id
-                    && other.owner == c.owner
-                    && (g.distance(base, other.plot), *id) < key
-            })
-            .take(4)
-            .count();
-        if closer < 4 {
-            sum += 1
+        nearby.clear();
+        for (index, &(id, _)) in grants.iter().enumerate() {
+            if id != park.city {
+                let center = state.cities().get(id).unwrap().plot;
+                nearby.push((state.board().geometry().distance(base, center), index));
+            }
+        }
+        nearby.sort_unstable();
+        for &(_, i) in nearby.iter().take(4) {
+            grants[i].1 += 1;
         }
     }
-    sum
+    grants
+}
+
+pub(crate) fn settle(world: &mut WorldMut<'_>, owner: PlayerId) {
+    if world.state().parks().is_empty()
+        && world.state().players().get(owner).is_none_or(|p| {
+            p.cities
+                .iter()
+                .all(|&id| world.state().cities().get(id).unwrap().park_amenities == 0)
+        })
+    {
+        return;
+    }
+    for (city, amount) in awards(world.state(), owner) {
+        if world.state().cities().get(city).unwrap().park_amenities != amount {
+            world.edit_city(city, |c| c.park_amenities = amount);
+        }
+    }
 }

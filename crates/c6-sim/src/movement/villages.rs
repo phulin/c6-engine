@@ -232,6 +232,7 @@ fn apply(
             if let Some(resource) = resource {
                 w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
                     speed.adjust(i32::from(n));
+                crate::economy::allocate_luxuries(r, w, owner);
             }
         }
         Reward::Experience(n) => experience::change(w, required_unit().id, n),

@@ -214,6 +214,18 @@ pub enum NalandaReward {
     Granted,
 }
 
+/// Non-stockpiled resources at the last luxury distribution. A change in
+/// copies, even for an ordinary bonus resource, triggers a new distribution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllocationResource {
+    pub kind: ResourceKind,
+    pub owned: i32,
+    pub exported: i32,
+    pub imported: i32,
+    pub extra: i32,
+    pub resolution: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     #[serde(default)]
@@ -338,6 +350,7 @@ pub struct Player {
     #[serde(default)]
     pub tourism: TourismProgress,
     pub gp_bonuses: BitMask64,
+    pub allocation_resources: Vec<AllocationResource>,
     pub free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
     pub revealed_resources: BitMask64,
     /// Great Person points accrued per class (hundredths).
@@ -557,6 +570,7 @@ impl Player {
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
             gp_bonuses: BitMask64::EMPTY,
+            allocation_resources: Vec::new(),
             free_luxuries: Vec::new(),
             revealed_resources: BitMask64::EMPTY,
             gp_points: [0; GreatPersonClass::COUNT],
@@ -805,10 +819,11 @@ pub struct City {
     /// Reset on activation, independent of project completion or queue changes.
     pub used_project_charge: bool,
     pub citizen_focus: CitizenFocus,
-    /// Luxury amenities distributed to this city during economy reconciliation.
     #[serde(default)]
     pub weariness_amenities: u16,
     pub luxury_amenities: i16,
+    /// Refreshed after luxury distribution at the owner's resource activation.
+    pub park_amenities: u16,
     /// One-time entertainment grants for this instance of the city.
     pub wonder_amenities: u8,
     pub incoming_trade_bonuses: u8,

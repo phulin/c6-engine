@@ -119,7 +119,6 @@ pub(super) fn reward(
                     });
                 }
                 progression::boosts::empire_population(rules, world, owner, inspiration);
-                super::reconcile_luxury_amenities(rules, world);
             }
             AmenitiesFromLakes => {
                 // A permanent construction grant counts the wonder tile

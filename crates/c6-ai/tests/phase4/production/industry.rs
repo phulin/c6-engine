@@ -221,7 +221,11 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         );
         w.add_city_building(home, i.coal_plant);
         w.add_city_building(home, i.factory);
-        w.edit_city(near, |c| c.luxury_amenities = 1);
+        // The fuel debit redistributes actual copies before delivery.
+        w.player_mut(A)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((i.toys, 1));
         w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
         economy::power::settle(r, w, A);
         (home, near)

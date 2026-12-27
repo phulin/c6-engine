@@ -1,0 +1,394 @@
+//! Allocation callbacks, regional entertainment and Growth on seed one's Duel.
+use super::*;
+use crate::progression::parks;
+use c6_state::{
+    congress::{Resolution, Target},
+    diplomacy::{Deal, Payment, Terms},
+    works::Park,
+};
+
+fn checkpoint(s: &GameState) -> GameState {
+    let restored = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
+    assert_eq!(s, &restored);
+    restored
+}
+
+fn outpost(w: &mut WorldMut<'_>, origin: PlotId, min: u32) -> CityId {
+    let (r, i) = stock_rules();
+    let b = w.state().board();
+    let g = b.geometry();
+    let p = g
+        .neighborhood(origin, 18)
+        .find(|&p| {
+            g.distance(origin, p) >= min
+                && b.is_passable_land(p)
+                && b.owner(p).is_none()
+                && b.resource(p).is_none()
+                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+                && w.state()
+                    .cities()
+                    .iter()
+                    .all(|(_, c)| g.distance(c.plot, p) >= 4)
+        })
+        .unwrap();
+    let settler = spawn_unit(r, w, CHINA, i.settler, p, None);
+    lifecycle::apply_found_city(r, i, w, CHINA, settler, p, String::new())
+}
+
+fn grants(s: &GameState) -> Vec<i16> {
+    s.players()
+        .get(CHINA)
+        .unwrap()
+        .cities_in_slot_order()
+        .map(|id| s.cities().get(id).unwrap().luxury_amenities)
+        .collect()
+}
+
+#[test]
+fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), CHINA);
+    let p = w.state().cities().get(home).unwrap().plot;
+    let lost = outpost(&mut w, p, 4);
+    let tail = [(); 4].map(|_| outpost(&mut w, p, 4));
+    lifecycle::ownership::transfer(r, &mut w, lost, ROME, 100);
+    let replacement = outpost(&mut w, p, 4);
+    assert_eq!(
+        w.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .cities_in_slot_order()
+            .nth(1),
+        Some(replacement)
+    );
+    w.edit_city(home, |c| c.population = 5);
+    *w.player_mut(CHINA).unwrap().free_luxuries_mut() = vec![(i.jeans, 3), (i.toys, 1)];
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
+    assert_eq!(
+        w.state()
+            .cities()
+            .get(replacement)
+            .unwrap()
+            .luxury_amenities,
+        2
+    );
+    // A newly active local venue changes net happiness immediately.
+    // There is no ChangeResourceAmount until the city center connects stone.
+    w.add_city_building(replacement, building("arena"));
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
+    let mut s = checkpoint(w.state());
+    let mut w = s.world_mut(&mut log);
+    let plot = w.state().cities().get(tail[0]).unwrap().plot;
+    w.set_resource(plot, i.stone);
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [2, 0, 2, 2, 1, 1]);
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.perfume, 2));
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [3, 1, 3, 3, 2, 2]);
+}
+
+#[test]
+fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), CHINA);
+    let p = w.state().cities().get(home).unwrap().plot;
+    let other = found(&mut w, p, 5);
+    let from = PlayerId::new(2);
+    for (sender, receiver, n) in [(CHINA, ROME, 1), (from, CHINA, 2)] {
+        w.add_deal(Deal {
+            from: sender,
+            to: receiver,
+            active: true,
+            expires: 31,
+            terms: Terms {
+                give: Payment {
+                    resources: vec![(i.silk, n)],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        });
+    }
+    // The exporter lost its plantation but still gets two imported copies.
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [1, 1]);
+    let policy = |w: &mut WorldMut<'_>, support| {
+        w.edit_congress(|c| {
+            c.resolutions = vec![Resolution {
+                target: Target::Luxury(i.silk),
+                support,
+            }]
+        });
+        economy::reconcile_resource_changes(r, w);
+    };
+    policy(&mut w, true);
+    assert_eq!(grants(w.state()), [1, 1]);
+    let center = w.state().cities().get(other).unwrap().plot;
+    w.set_resource(center, i.silk);
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [4, 4]);
+    policy(&mut w, false);
+    assert_eq!(grants(w.state()), [0, 0]);
+    let s = checkpoint(w.state());
+    let count = economy::luxuries::supply(r, &s, s.players().get(CHINA).unwrap(), i.silk).unwrap();
+    assert_eq!(
+        (count.available(), count.imported, count.exported),
+        (0, 2, 1)
+    );
+}
+
+#[test]
+fn park_grant_follows_distribution_and_precedes_growth_and_unit_maintenance() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = w.state().cities().get(home).unwrap().plot;
+    let other = found(&mut w, p, 5);
+    let north = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(p, 3)
+        .find(|&q| {
+            parks::site(w.state(), q).is_some_and(|plots| {
+                plots.iter().all(|&site| {
+                    let b = w.state().board();
+                    b.owner(site).is_none_or(|owner| owner == CHINA) && b.district(site).is_none()
+                })
+            })
+        })
+        .unwrap();
+    let plots = parks::site(w.state(), north).unwrap();
+    for q in plots {
+        w.claim_plot_for_city(home, q);
+    }
+    w.create_park(Park {
+        city: home,
+        founder: CHINA,
+        plots,
+    });
+    assert_eq!(parks::amenities(w.state(), home), 2);
+    assert_eq!(economy::city_net_amenities(r, w.state(), home), 1);
+    let s = orders(s, &[]);
+    let f = replay(&s);
+    let before = &f.activation[0].before_production;
+    assert_eq!((before.park_amenities, before.amenities), (2, 3));
+    assert_eq!(f.cities[1].park_amenities, 1);
+    let mut s = checkpoint(&s);
+    let mut w = s.world_mut(&mut log);
+    parks::settle(&mut w, CHINA);
+    assert_eq!(economy::city_net_amenities(r, w.state(), other), 0);
+    lifecycle::ownership::transfer(r, &mut w, home, ROME, 50);
+    assert_eq!(w.state().cities().get(home).unwrap().park_amenities, 0);
+    assert_eq!(w.state().cities().get(other).unwrap().park_amenities, 1);
+    parks::settle(&mut w, CHINA);
+    assert_eq!(w.state().cities().get(other).unwrap().park_amenities, 0);
+    parks::settle(&mut w, ROME);
+    assert_eq!(w.state().cities().get(home).unwrap().park_amenities, 2);
+    assert!(
+        w.state()
+            .cities()
+            .get(other)
+            .unwrap()
+            .has_building(i.palace)
+    );
+}
+
+#[test]
+fn fuel_debit_sees_previous_deliveries_and_resets_yesterdays_stadium_power() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let ec = district(&mut w, home, i.entertainment_complex);
+    let origin = w.state().districts().get(ec).unwrap().plot;
+    district(&mut w, home, i.industrial_zone);
+    w.add_city_building(home, i.coal_plant);
+    w.add_city_building(home, building("stadium"));
+    w.edit_city(home, |c| c.population = 9);
+    for _ in 0..4 {
+        outpost(&mut w, origin, 8);
+    }
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.toys, 1));
+    for _ in 0..3 {
+        w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
+        power::settle(r, &mut w, CHINA);
+        assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
+        assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
+        economy::allocate_luxuries(r, &mut w, CHINA);
+        assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
+    }
+}
+
+#[test]
+fn damaged_entertainment_and_regional_wonders_follow_the_captured_host() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let center = w.state().cities().get(home).unwrap().plot;
+    let host = found(&mut w, center, 4);
+    let ec = district(&mut w, host, i.entertainment_complex);
+    district(
+        &mut w,
+        host,
+        r.building(building("hydroelectric_dam")).district,
+    );
+    let zoo = building("zoo");
+    let stadium = building("stadium");
+    let venue = w
+        .state()
+        .cities()
+        .get(host)
+        .unwrap()
+        .territory
+        .iter()
+        .copied()
+        .find(|&q| w.state().board().district(q).is_none())
+        .unwrap();
+    let colosseum = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "colosseum")
+        .unwrap()
+        .kind;
+    let net = |s: &GameState| economy::city_net_amenities(r, s, home);
+    let base = net(w.state());
+    w.complete_wonder(colosseum, host, venue);
+    for k in [zoo, stadium, building("hydroelectric_dam")] {
+        w.add_city_building(host, k);
+    }
+    w.edit_district(ec, |d| d.extra_regional_entertainment = 1);
+    assert_eq!(net(w.state()), base + 8);
+    w.pillage_building(host, zoo);
+    economy::wonders::set_damage(r, &mut w, venue, true);
+    lifecycle::ownership::transfer(r, &mut w, host, ROME, 50);
+    assert_eq!(net(w.state()), base);
+    lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
+    let mut s = checkpoint(w.state());
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(net(w.state()), base + 3);
+    for _ in 0..3 {
+        economy::wonders::set_damage(r, &mut w, venue, false);
+        w.add_city_building(host, zoo);
+        assert_eq!(net(w.state()), base + 6);
+        for _ in 0..2 {
+            economy::wonders::set_damage(r, &mut w, venue, true);
+            w.pillage_building(host, zoo);
+        }
+        assert_eq!(net(w.state()), base + 3);
+    }
+}
+
+#[test]
+fn unrest_and_revolt_stop_growth_and_reduce_yields_and_loyalty() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_city_building(home, i.granary);
+    let rt = SimRuntime::rebuild(w.state());
+    let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(r, s, &rt, home);
+    let base = loyalty(w.state());
+    let mut last = economy::city_yields(r, w.state(), home);
+    for deficit in [5, 7] {
+        w.edit_city(home, |c| c.weariness_amenities = deficit + 1);
+        let s = w.state();
+        let rate = economy::growth_forecast(r, s, home).unwrap();
+        assert!(rate.surplus_q8 > 0);
+        assert_eq!(rate.change_q8, 0);
+        assert_eq!(loyalty(s), base - 6 * 256);
+        let income = economy::city_yields(r, s, home);
+        assert_eq!(income.food, last.food);
+        assert!(income.production < last.production && income.science < last.science);
+        last = income;
+    }
+}
+
+#[test]
+fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let ec = district(&mut w, home, i.entertainment_complex);
+    let origin = w.state().districts().get(ec).unwrap().plot;
+    let near = found(&mut w, origin, 4);
+    district(&mut w, home, i.industrial_zone);
+    w.add_city_building(home, i.coal_plant);
+    w.add_city_building(home, building("stadium"));
+    // 2 coal power left after the stadium. The next city needs 3.
+    w.add_city_building(near, i.research_lab);
+    w.edit_city(home, |c| c.population = 9);
+    w.edit_city(near, |c| c.population = 5);
+    for _ in 0..3 {
+        outpost(&mut w, origin, 8);
+    }
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.toys, 1));
+    economy::allocate_luxuries(r, &mut w, CHINA);
+    assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
+    for fuel in [1, 2] {
+        w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = fuel;
+        power::settle(r, &mut w, CHINA);
+        assert_eq!(
+            w.state().cities().get(near).unwrap().temporary_power(),
+            if fuel == 1 { 2 } else { 3 }
+        );
+        assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
+    }
+}
+
+#[test]
+fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let center = w.state().cities().get(home).unwrap().plot;
+    w.edit_city(home, |c| c.population = 5);
+    for _ in 0..4 {
+        outpost(&mut w, center, 4);
+    }
+    let plots = parks::site(w.state(), center).unwrap();
+    w.create_park(Park {
+        founder: CHINA,
+        city: home,
+        plots,
+    });
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.toys, 1));
+    economy::allocate_luxuries(r, &mut w, CHINA);
+    parks::settle(&mut w, CHINA);
+    power::military_upkeep(r, &mut w, CHINA);
+    assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
+    spawn_unit(r, &mut w, CHINA, i.infantry, center, None);
+    power::military_upkeep(r, &mut w, CHINA);
+    assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
+}

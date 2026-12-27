@@ -17,6 +17,8 @@ use c6_state::{
 pub struct CityPower {
     pub city: CityId,
     pub amenities: i32,
+    pub luxury_amenities: i16,
+    pub park_amenities: u16,
     pub required: u16,
     pub free: u16,
     pub temporary: u16,
@@ -57,6 +59,8 @@ impl CityPower {
                 .find(|site| site.city == c.id)
                 .copied(),
             amenities: output.amenities,
+            luxury_amenities: c.luxury_amenities,
+            park_amenities: c.park_amenities,
             yields: output.yields,
         }
     }
@@ -338,6 +342,7 @@ fn project(
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
     economy::allocate_luxuries(r, &mut w, actor);
+    progression::parks::settle(&mut w, actor);
     military_upkeep(r, &mut w, actor);
     crate::diplomacy::influence::advance(r, &mut w, actor);
     progression::activate_era(r, &mut w, actor);
@@ -412,6 +417,9 @@ fn project(
             return None;
         }
         crate::lifecycle::ownership::rebel(r, &mut w, city, target)?;
+    }
+    if w.state().players().get(actor)?.cities.len() != activation.len() {
+        economy::settlement::refresh_supply(r, &mut w, actor);
     }
     let deliveries = dispatch(r, &mut w, actor, Some(extracted));
     check_projection(r, state, &w, actor, &mut checked)?;

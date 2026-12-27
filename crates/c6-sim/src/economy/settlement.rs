@@ -76,6 +76,7 @@ pub(super) fn through_borders(
     let mut step = production_and_growth(rules, world, runtime, city_id, opening, turn)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
+    let owner = c.owner;
     super::borders::activate(
         rules,
         world,
@@ -89,6 +90,7 @@ pub(super) fn through_borders(
     // live, post-growth yields that Culture just read. Completions always
     // refresh again in the engine after publishing unit arrivals.
     if world.state().cities().get(city_id)?.territory.len() != territory {
+        allocate(rules, world, owner, false);
         step.output = super::opening_yields(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
@@ -131,6 +133,8 @@ fn production_and_growth(
 ) -> Option<CityStep> {
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
+    let owner = city.owner;
+    let luxuries = city.luxury_amenities;
     let projects = city.project_yields_q8;
     let front = city.active_order().map(|o| o.item);
     if city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
@@ -153,12 +157,18 @@ fn production_and_growth(
         },
     );
 
+    if completed_item.is_some() {
+        // Connecting or repairing a resource changes allocations before
+        // this city's growth and the next city's production.
+        allocate(rules, world, owner, false);
+    }
     // Growth reads the live food yield after production. A completed
     // granary contributes food as well as housing on its first turn.
     // DoBuilds also replaces the previous activation's project credit,
     // even if the current order is still in progress.
     let c = world.state().cities().get(city_id)?;
     let growth = if completed_item.is_some()
+        || luxuries != c.luxury_amenities
         || projects != c.project_yields_q8
         || front != c.active_order().map(|o| o.item)
     {
@@ -189,8 +199,18 @@ fn production_and_growth(
     })
 }
 
-/// Reconcile luxury amenities for a player: each unique luxury covers the number of cities in its definition.
+/// Force distribution for all living players, including after scenario setup.
 pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+    distribute(rules, world, true);
+}
+
+/// General plot and diplomacy deltas can signal a change in supply. They
+/// do not, by themselves, redistribute the owner's existing allocations.
+pub(crate) fn reconcile_resource_changes(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+    distribute(rules, world, false);
+}
+
+fn distribute(rules: &CompiledRules, world: &mut WorldMut<'_>, force: bool) {
     let player_ids: Vec<PlayerId> = world
         .state()
         .players()
@@ -200,14 +220,22 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
         .collect();
 
     for pid in player_ids {
-        allocate_luxuries(rules, world, pid);
+        allocate(rules, world, pid, force);
     }
+}
+
+pub(crate) fn refresh_supply(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+    allocate(rules, world, pid, false);
+}
+
+pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+    allocate(rules, world, pid, true);
 }
 
 /// XP2 assigns the luxury with the highest amenity count first, ranking cities by
 /// net amenities between types. Additional copies of ordinary luxuries do
 /// not stack. The prior allocation is excluded from the initial ranking.
-pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, force: bool) {
     let Some(player) = world.state().players().get(pid) else {
         return;
     };
@@ -222,34 +250,55 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
         Channel::OwnedLuxuryAmenities,
         &EvalContext::for_player(pid),
     );
-    let available = super::luxuries::amenities(rules, world.state(), player);
-    let mut resources: Vec<_> = rules
+    let bonus = world
+        .state()
+        .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
+    let available = super::luxuries::gather(rules, world.state(), player, true);
+    let balances: Vec<_> = rules
         .resources
         .iter()
         .zip(available)
-        .filter_map(|(res, supply)| {
-            if !supply.provides_amenities() {
-                return None;
-            }
-            if res.class == c6_rules::ResourceClass::Bonus {
-                // One allocation per domestic type, irrespective of copies.
-                return Some((1, false));
-            }
-            let copies = match world
+        .filter(|(_, s)| *s != super::luxuries::Supply::default())
+        .map(|(res, s)| c6_state::entities::AllocationResource {
+            kind: res.kind,
+            owned: s.domestic - s.exported,
+            exported: s.exported,
+            imported: s.imported,
+            extra: if res.class == c6_rules::ResourceClass::Bonus {
+                i32::from(bonus)
+            } else {
+                extra
+            },
+            resolution: world
                 .state()
                 .congress()
-                .outcome(c6_state::congress::Target::Luxury(res.kind))
-            {
-                Some(false) => return None,
-                Some(true) => (supply.available() + supply.imported) as usize,
-                None => 1,
-            };
-            let amount = i32::from(res.amenities) * copies as i32
-                + if supply.available() > 0 { extra } else { 0 };
-            Some((amount.max(0) as usize, copies > 1))
+                .outcome(c6_state::congress::Target::Luxury(res.kind)),
         })
         .collect();
-    resources.sort_unstable_by_key(|&(n, _)| std::cmp::Reverse(n));
+    let changed = player.allocation_resources != balances;
+    if !force && !changed {
+        return;
+    }
+    let mut resources: Vec<_> = balances
+        .iter()
+        .filter_map(|b| {
+            if (b.owned <= 0 && b.imported <= 0) || b.resolution == Some(false) {
+                return None;
+            }
+            // ChangeResourceAmount debits the domestic account at export.
+            // A pillaged supplier can owe copies. The uncapped resolution
+            // multiplies by signed availability, unlike ordinary access.
+            let copies = if b.resolution == Some(true) {
+                b.owned + b.imported
+            } else {
+                1
+            };
+            let amount = i32::from(rules.resource(b.kind).amenities) * copies
+                + if b.owned > 0 { b.extra } else { 0 };
+            (amount > 0).then_some((amount as usize, copies > 1))
+        })
+        .collect();
+    resources.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
     let rank = resources
         .iter()
         .any(|&(n, repeat)| n < cities.len() || repeat);
@@ -265,6 +314,9 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
             Some((cid, net, 0i16, c.luxury_amenities))
         })
         .collect();
+    if changed {
+        *world.player_mut(pid).unwrap().allocation_resources_mut() = balances;
+    }
     if recipients.is_empty() {
         return;
     }

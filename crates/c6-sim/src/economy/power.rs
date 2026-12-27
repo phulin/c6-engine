@@ -87,6 +87,11 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
             );
         }
     }
+    // Unit maintenance calls ChangeResourceAmount even for an empty
+    // stockpile. This second allocation sees the newly applied park grants.
+    if requested.iter().any(|&n| n > 0) {
+        super::allocate_luxuries(rules, world, actor);
+    }
     if !needs_update {
         return;
     }
@@ -261,6 +266,8 @@ pub struct Delivery {
 
 struct Dispatch {
     loads: Vec<Load>,
+    /// Deliveries visible at the last ChangeResourceAmount callback.
+    before_conversion: Option<usize>,
     deliveries: Vec<Delivery>,
 }
 
@@ -339,6 +346,7 @@ fn evaluate(
     });
     let mut spent = [0; 64];
     let mut deliveries = Vec::new();
+    let mut before_conversion = None;
     for Station {
         host,
         plot,
@@ -349,9 +357,6 @@ fn evaluate(
     {
         let fuel = plant.fuel;
         let mut remaining = stock - spent[fuel.index()];
-        if remaining <= 0 {
-            continue;
-        }
         let mut extra = 0;
         // An exporting station need not have a local consumer. Within
         // range only the owner's cities participate, irrespective of borders.
@@ -360,12 +365,15 @@ fn evaluate(
             .into_iter()
             .chain((0..loads.len()).filter(|&i| Some(i) != local))
         {
-            if remaining == 0 && extra == 0 {
-                break;
-            }
             let load = &mut loads[i];
             if load.city != host && state.board().geometry().distance(plot, load.center) > range {
                 continue;
+            }
+            // XP2 spends the station's surplus first, then debits fuel
+            // before supplying the new power. A later eligible city still
+            // calls ChangeResourceAmount(0) if the fuel has run out.
+            if !load.project && load.demand - load.supplied > extra {
+                before_conversion = Some(deliveries.len());
             }
             let before = load.supplied;
             let stock_before = remaining;
@@ -382,7 +390,11 @@ fn evaluate(
         }
         spent[fuel.index()] = stock - remaining;
     }
-    Dispatch { loads, deliveries }
+    Dispatch {
+        loads,
+        deliveries,
+        before_conversion,
+    }
 }
 
 impl Load {
@@ -405,7 +417,11 @@ pub(crate) fn dispatch(
     if player.kind != c6_state::PlayerKind::Major {
         return Vec::new();
     }
-    let Dispatch { loads, deliveries } = evaluate(rules, world.state(), player, extraction);
+    let Dispatch {
+        loads,
+        deliveries,
+        before_conversion,
+    } = evaluate(rules, world.state(), player, extraction);
     if !player.power_fuel.is_empty() || !deliveries.is_empty() {
         let mut p = world.player_mut(actor).unwrap();
         p.power_fuel_mut().clear();
@@ -417,6 +433,25 @@ pub(crate) fn dispatch(
                 p.power_fuel_mut().push((d.fuel, d.units));
             }
         }
+    }
+    // Each conversion replaces the entire distribution. Only the final
+    // callback survives. Recreate that point after resetting temporary
+    // power and crediting preceding deliveries. A partial surplus used by
+    // the final consumer cannot turn on its powered entertainment yet.
+    if let Some(end) = before_conversion {
+        for load in &loads {
+            let supplied = load.free.min(load.demand)
+                + deliveries[..end]
+                    .iter()
+                    .filter(|d| d.city == load.city)
+                    .map(|d| d.power)
+                    .sum::<u16>();
+            world.edit_city(load.city, |c| {
+                c.free_power_at_dispatch = load.free;
+                c.power_supplied = supplied;
+            });
+        }
+        super::allocate_luxuries(rules, world, actor);
     }
     // Climate::ConsumeResource normalizes each destination's conversion
     // separately before truncation. Reused power is never billed twice.

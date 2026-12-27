@@ -190,6 +190,7 @@ pub fn apply_upgrade(
         }
     }
     if let Some((resource, amount)) = plan.resource {
+        super::allocate_luxuries(rules, world, actor);
         consume(rules, world, actor, resource, amount, Usage::Unit);
     }
     // XP2 destroys the old unit and creates its successor. Preserve the

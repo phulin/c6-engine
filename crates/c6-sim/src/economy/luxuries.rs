@@ -68,6 +68,7 @@ fn domestic(
                 .and_then(|d| s.districts().get(d))
                 .is_some_and(|d| d.completed && !d.pillaged);
             if district
+                || b.wonder(plot).is_some()
                 || b.improvement(plot) == Some(def.improvement_on(b.terrain(plot)))
                     && !b.is_improvement_pillaged(plot)
             {
@@ -81,16 +82,7 @@ pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply
     gather(r, s, p, false)
 }
 
-pub(super) fn amenities(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {
-    gather(
-        r,
-        s,
-        p,
-        s.has_city_state_bonus(p.id, c6_rules::CityState::BuenosAires),
-    )
-}
-
-fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
     let mut supply = [Supply::default(); 64];
     domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {

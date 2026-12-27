@@ -175,6 +175,7 @@ impl BuildRoute {
             w.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= 1;
             climate::consume(r, w, actor, resource, 1, Usage::Route);
         }
+        super::allocate_luxuries(r, w, actor);
         w.edit_unit(self.unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.acted_this_turn = true;

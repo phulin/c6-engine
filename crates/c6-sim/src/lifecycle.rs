@@ -173,6 +173,7 @@ pub fn apply_found_city(
         citizen_focus: CitizenFocus::Balanced,
         weariness_amenities: 0,
         luxury_amenities: 0,
+        park_amenities: 0,
         wonder_amenities: 0,
         incoming_trade_bonuses: 0,
         medici_bank: None,

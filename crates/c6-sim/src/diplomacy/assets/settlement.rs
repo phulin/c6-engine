@@ -55,7 +55,7 @@ impl Ledger {
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
             {
-                ship(w, from, to, kind, i32::from(n));
+                ship(r, w, from, to, kind, i32::from(n));
             }
             Item::Alliance => {
                 let shared = crate::visibility::allied_sight(r, w.state(), from, to);
@@ -117,6 +117,7 @@ impl Ledger {
 }
 
 pub(super) fn ship(
+    r: &c6_rules::CompiledRules,
     w: &mut WorldMut<'_>,
     from: PlayerId,
     to: PlayerId,
@@ -127,4 +128,7 @@ pub(super) fn ship(
     let stock = &mut payer.strategic_stock_mut()[kind.index()];
     *stock = (*stock - amount).max(0);
     w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
+    for owner in [from, to] {
+        crate::economy::allocate_luxuries(r, w, owner);
+    }
 }

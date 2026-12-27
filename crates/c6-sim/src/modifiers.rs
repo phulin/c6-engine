@@ -524,8 +524,8 @@ pub fn sum_i32(
             }
             ModifierOp::PerTechCompletion(k, pct) => total += tech_completions(state, ctx, k) * pct,
             ModifierOp::ParkAmenities => {
-                if let Some(city) = ctx.city {
-                    total += crate::progression::parks::amenities(state, city);
+                if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    total += i32::from(city.park_amenities);
                 }
             }
             ModifierOp::BankruptcyAmenities => {

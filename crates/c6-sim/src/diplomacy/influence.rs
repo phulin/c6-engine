@@ -188,6 +188,7 @@ pub(crate) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         && let Some(before) = posting
     {
         before.arrive(r, w, actor);
+        crate::economy::reconcile_resource_changes(r, w);
         return true;
     }
     false

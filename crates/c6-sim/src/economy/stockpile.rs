@@ -240,6 +240,7 @@ pub(super) fn spend(
             Usage::Project
         };
         consume(rules, world, owner, resource, amount, usage);
+        super::allocate_luxuries(rules, world, owner);
     }
 }
 
@@ -274,11 +275,19 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     }
     let cap = capacity(rules, w.state(), p);
     let held = reserved(p);
+    if p.strategic_stock
+        .iter()
+        .zip(held)
+        .all(|(&amount, reserved)| amount <= cap + reserved)
+    {
+        return;
+    }
     if let Some(mut player) = w.player_mut(actor) {
         for (amount, reserved) in player.strategic_stock_mut().iter_mut().zip(held) {
             *amount = (*amount).min(cap + reserved);
         }
     }
+    super::allocate_luxuries(rules, w, actor);
 }
 
 /// Each connected deposit supplies its owner even when no citizen is assigned.
@@ -328,6 +337,9 @@ pub(crate) fn collect(
             for (amount, gain) in player.strategic_stock_mut().iter_mut().zip(gains) {
                 *amount += gain;
             }
+        }
+        if id != actor {
+            super::allocate_luxuries(rules, world, id);
         }
     }
     extracted

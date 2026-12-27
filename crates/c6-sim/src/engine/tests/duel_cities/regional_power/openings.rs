@@ -301,5 +301,6 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     assert_eq!(forecast, predict(&s, Some((other, repair))));
 }
 
+mod amenities;
 mod budgets;
 mod identity;

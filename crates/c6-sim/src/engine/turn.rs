@@ -103,10 +103,10 @@ impl Simulator {
         if !self.reconciled || self.deltas.dirty().has(DirtyMask::AMENITIES) {
             diplomacy::influence::nalanda(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         }
-        // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
+        // 3. Check for supply changes before redistributing luxuries.
         if self.deltas.dirty().has(DirtyMask::AMENITIES) {
             let mut world = self.state.world_mut(&mut self.deltas);
-            economy::reconcile_luxury_amenities(&self.rules, &mut world);
+            economy::reconcile_resource_changes(&self.rules, &mut world);
         }
 
         // 4. Resolve arrival effects and sync new moves and removals.
@@ -167,7 +167,7 @@ impl Simulator {
             if !self.align_minor_changes(since, false, events) {
                 break;
             }
-            economy::reconcile_luxury_amenities(
+            economy::reconcile_resource_changes(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
             );
