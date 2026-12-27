@@ -275,6 +275,11 @@ pub enum GameEvent {
     PlayerEliminated {
         player: PlayerId,
     },
+    /// Private notice for a living major who already revealed this plot.
+    NewBarbarianCamp {
+        player: PlayerId,
+        plot: PlotId,
+    },
     CampCleared {
         player: PlayerId,
         plot: PlotId,

@@ -835,6 +835,7 @@ impl Simulator {
                 &mut self.deltas,
                 &mut self.runtime,
                 actor,
+                events,
             );
         }
 

@@ -57,7 +57,7 @@ pub(super) fn run(s: &mut GameState, n: usize) {
     let mut runtime = SimRuntime::rebuild(s);
     let mut deltas = DeltaLog::new();
     for _ in 0..n {
-        activate(r, ids, s, &mut deltas, &mut runtime, BARB);
+        activate(r, ids, s, &mut deltas, &mut runtime, BARB, &mut Vec::new());
         runtime.verify_matches_rebuild(s).unwrap();
     }
 }
@@ -441,4 +441,186 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
         .set_human_difficulty(Some(Chieftain));
     super::raids::return_raid(&mut w, ID);
     assert_eq!(w.state().tribes()[0].raided[0].difficulty, Chieftain);
+}
+
+#[test]
+fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions() {
+    let (r, ids) = stock_rules();
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let major = PlayerId::new(1);
+    let scout_plot = PlotId::new(126);
+    for kind in [ids.trader, ids.spy, ids.missionary] {
+        crate::world::spawn_unit(r, &mut w, major, kind, CAMP, None);
+    }
+    w.complete_wonder(
+        c6_core::WonderKind::new(0),
+        c6_core::CityId::NONE,
+        scout_plot,
+    );
+    run(&mut s, 1);
+    let tribe = &s.tribes()[0];
+    assert_eq!(s.units().get(tribe.defender).unwrap().plot, CAMP);
+    assert_eq!(s.units().get(tribe.scout).unwrap().plot, scout_plot);
+
+    let mut s = setup();
+    let mut w = s.world_mut(&mut log);
+    let fighter = crate::world::spawn_unit(r, &mut w, major, ids.fighter, CAMP, None);
+    w.base_aircraft(fighter, c6_state::air::Base::Airstrip(CAMP));
+    w.patrol(fighter, Some(scout_plot));
+    let other = PlotId::new(104);
+    crate::world::spawn_unit(r, &mut w, major, ids.builder, other, None);
+    run(&mut s, 1);
+    let tribe = &s.tribes()[0];
+    assert_eq!(s.units().get(tribe.defender).unwrap().plot, CAMP);
+    let scout = s.units().get(tribe.scout).unwrap().plot;
+    assert!(![CAMP, scout_plot, other].contains(&scout));
+    s.world_mut(&mut log).remove_camp(r, CAMP);
+    assert_eq!(s.tribes()[0].rampage_target, None);
+    let mut w = s.world_mut(&mut log);
+    w.place_camp(scout_plot, 2);
+    let patrol_tribe = w
+        .start_tribe(
+            scout_plot,
+            TribeName {
+                kind: TribeKind::Melee,
+                number: 2,
+            },
+        )
+        .unwrap();
+    w.remove_camp(r, scout_plot);
+    assert_eq!(s.tribes()[patrol_tribe.index()].rampage_target, Some(major));
+}
+
+#[test]
+fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let ocean = PlotId::new(126);
+    let coast = PlotId::new(128);
+    let distant = PlotId::new(129);
+    w.set_terrain(ocean, Terrain::Ocean, false);
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.set_terrain(distant, Terrain::Coast, false);
+    w.start_tribe(
+        CAMP,
+        TribeName {
+            kind: TribeKind::Naval,
+            number: 2,
+        },
+    )
+    .unwrap();
+    w.update_player_sight(BARB, |p, _, _| {
+        p.discovered.insert(distant.index());
+    });
+    w.edit_tribe(ID, |t| {
+        t.military_turns = 9;
+        t.scout_turns = 0;
+    });
+    run(&mut s, 1);
+    assert_eq!(s.units().len(), 0);
+    let mut w = s.world_mut(&mut log);
+    w.edit_tribe(ID, |t| t.military_turns = 9);
+    w.update_player_sight(BARB, |p, _, _| {
+        p.discovered.insert(coast.index());
+    });
+    run(&mut s, 1);
+    assert_eq!(s.units().len(), 1);
+    assert_eq!(s.units().iter().next().unwrap().1.plot, coast);
+}
+
+#[test]
+fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() {
+    use crate::GameEvent;
+    use c6_state::RememberedPlot;
+    let (r, ids) = stock_rules();
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.remove_camp(r, CAMP);
+    let major = PlayerId::new(1);
+    let old = RememberedPlot {
+        terrain: Terrain::Desert,
+        feature: Feature::Oasis,
+        navigation: RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON | 0xace,
+        ..Default::default()
+    };
+    let mut add = |kind| {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            kind,
+            240,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ))
+    };
+    let unknowing = add(PlayerKind::Major);
+    let dead = add(PlayerKind::Major);
+    let minor = add(PlayerKind::CityState);
+    let free = add(PlayerKind::FreeCities);
+    w.player_mut(dead).unwrap().set_alive(false);
+    for id in [major, dead, minor, free, BARB] {
+        w.update_player_sight(id, |p, _, _| {
+            p.visible.clear();
+            for i in 0..240 {
+                p.discovered.insert(i);
+            }
+            p.remembered.fill(old);
+        });
+    }
+    let mut runtime = SimRuntime::rebuild(&s);
+    log.clear();
+    let mut events = vec![];
+    activate(r, ids, &mut s, &mut log, &mut runtime, BARB, &mut events);
+    runtime.verify_matches_rebuild(&s).unwrap();
+    assert_eq!(s.camps().len(), 1);
+    let plot = s.camps()[0].plot;
+    assert_eq!(
+        events,
+        [GameEvent::NewBarbarianCamp {
+            player: major,
+            plot
+        }]
+    );
+    let recipient = s.players().get(major).unwrap();
+    assert!(!recipient.visible.contains(plot.index()));
+    let notified = RememberedPlot {
+        navigation: old.navigation | RememberedPlot::BARBARIAN_CAMP,
+        ..old
+    };
+    assert_eq!(recipient.remembered[plot.index()], notified);
+    for id in [dead, minor, free, BARB] {
+        assert_eq!(s.players().get(id).unwrap().remembered[plot.index()], old);
+    }
+    assert!(
+        !s.players()
+            .get(unknowing)
+            .unwrap()
+            .discovered
+            .contains(plot.index())
+    );
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    assert!(crate::visibility::snapshot_plot_for_player(r, &s, major, plot).has_camp());
+    let mut w = s.world_mut(&mut log);
+    w.remove_camp(r, plot);
+    let mut mask = c6_core::BitMask64::default();
+    mask.insert(major.index());
+    crate::visibility::refresh_memory(r, &mut w, mask, &[plot]);
+    assert_eq!(
+        w.state().players().get(major).unwrap().remembered[plot.index()],
+        notified
+    );
+    w.update_player_sight(major, |p, _, _| {
+        p.visible.insert(plot.index());
+    });
+    crate::visibility::refresh_memory(r, &mut w, mask, &[plot]);
+    let current = w.state().players().get(major).unwrap().remembered[plot.index()];
+    assert!(!current.has_camp());
+    assert_eq!(current.terrain, Terrain::Grassland);
 }

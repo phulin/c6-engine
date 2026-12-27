@@ -154,6 +154,34 @@ pub(super) fn alternate_for(
     member: &Member,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
+    // The XP2 no-range-limit search is capped at ten hexes.
+    alternate_within(r, s, u, member, 10, reject)
+}
+
+/// Validate a newly initialized unit on an empty primary layer. If terrain
+/// or access invalidates the candidate, XP2 allows a bounded alternate.
+pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<PlotId> {
+    let member = Member::resolve(r, s, u).ok()?;
+    let excluded = |p| !member.ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean;
+    if !excluded(u.plot) && permitted(r, s, u, &member, u.plot) {
+        return Some(u.plot);
+    }
+    alternate_within(r, s, u, &member, 2, |p| {
+        excluded(p)
+            || super::zoc::Site::live(r, s, p)
+                .guarded(u.owner, |host| s.is_at_war(u.owner, host))
+                .is_some()
+    })
+}
+
+fn alternate_within(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    member: &Member,
+    range: i32,
+    reject: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
     let owner = s.players().get(u.owner)?;
@@ -191,12 +219,11 @@ pub(super) fn alternate_for(
             }
         }
     }
-    // The XP2 no-range-limit search is capped at ten hexes.
     search_for(
         r,
         s,
         (u, member),
-        10,
+        range,
         &owner.discovered,
         |p| area.contains(p.index()),
         |p| p == u.plot || reject(p),

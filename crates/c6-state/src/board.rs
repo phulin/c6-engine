@@ -20,7 +20,7 @@ pub struct WonderSite {
 /// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedPlot {
-    /// Last seen river and cliff masks (six bits each), then district status.
+    /// Last seen river and cliff masks (six bits each), then district and camp status.
     #[serde(default)]
     pub navigation: u16,
     pub terrain: Terrain,
@@ -49,6 +49,12 @@ impl RememberedPlot {
 
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
     pub const NO_GARRISON: u16 = 1 << 13;
+
+    pub const BARBARIAN_CAMP: u16 = 1 << 14;
+
+    pub fn has_camp(self) -> bool {
+        self.navigation & Self::BARBARIAN_CAMP != 0
+    }
 
     pub fn edge_masks(self) -> (u8, u8) {
         (

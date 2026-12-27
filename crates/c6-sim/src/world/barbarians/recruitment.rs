@@ -1,9 +1,9 @@
 //! XP2 outposts without Clans mode. Each tribe gets one activation after
 //! shared research. The NPC driver chooses operations in c6-ai.
-use crate::SimRuntime;
-use c6_core::{PlayerId, PlotId, TribeId, UnitId};
+use crate::{GameEvent, SimRuntime};
+use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{
-    CompiledRules, Domain, FormationClass, StockIds, Terrain,
+    CompiledRules, Domain, FormationClass, StockIds,
     barbarians::{RecruitTag, TribeKind, TribeName},
 };
 use c6_state::{Board, DeltaLog, GameState, WorldMut};
@@ -106,6 +106,21 @@ struct Activation<'a> {
 }
 
 impl Activation<'_> {
+    fn occupied(&self, plot: PlotId) -> bool {
+        // Runtime links deployed aircraft at their base. Their actual
+        // primary-layer occupancy moves with the patrol.
+        self.state
+            .flights()
+            .iter()
+            .any(|flight| flight.patrol == Some(plot))
+            || self.runtime.units_at(plot).any(|id| {
+                self.state.units().get(id).is_some_and(|u| {
+                    self.rules.unit(u.kind).on_primary_layer()
+                        && crate::combat::air::position(self.rules, self.state, u) == plot
+                })
+            })
+    }
+
     fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {
         let p = self.state.players().get(self.owner)?;
         let unit = self
@@ -114,26 +129,32 @@ impl Activation<'_> {
             .best(self.rules, tag, p.techs, p.civics)?;
         let camp = self.state.tribes()[tribe.index()].camp;
         let board = self.state.board();
-        let ocean = self.rules.ocean_tech.is_some_and(|t| p.has_tech(t));
-        let plot = board.geometry().neighborhood(camp, range).find(|&plot| {
-            let passable = match unit.domain {
-                Domain::Sea => {
-                    board.is_navigable_water(plot)
-                        && (ocean || board.terrain(plot) != Terrain::Ocean)
-                }
-                Domain::Land => board.is_passable_land(plot),
-                Domain::Air => false,
-            };
-            passable && !board.has_structure(plot) && !self.runtime.has_any_unit(plot)
-        })?;
-        let id = super::super::spawn_unit(
+        // CreateUnits checks the primary layer and district before asking
+        // Placement for a legal destination. A wonder is not a district.
+        let mut recruit = super::super::fresh_unit(
             self.rules,
-            &mut self.state.world_mut(self.deltas),
+            self.state,
             self.owner,
             unit.kind,
-            plot,
+            camp,
             Some(tribe),
         );
+        recruit.plot = board
+            .geometry()
+            .neighborhood(camp, range)
+            .find_map(|plot| {
+                let passable = match unit.domain {
+                    Domain::Sea => board.is_navigable_water(plot),
+                    Domain::Land => board.is_passable_land(plot),
+                    Domain::Air => false,
+                };
+                if !passable || board.district(plot).is_some() || self.occupied(plot) {
+                    return None;
+                }
+                recruit.plot = plot;
+                crate::movement::placement::recruit_location(self.rules, self.state, &recruit)
+            })?;
+        let id = self.state.world_mut(self.deltas).spawn_unit(recruit);
         // A second recruit in this activation must see this occupant.
         self.runtime.sync_spatial(self.state, self.deltas);
         Some(id)
@@ -207,6 +228,25 @@ impl Activation<'_> {
     }
 }
 
+/// A notice discloses the camp alone. Never take a fresh terrain snapshot
+/// from a plot that the recipient cannot currently see.
+fn announce(world: &mut WorldMut<'_>, plot: PlotId, events: &mut Vec<GameEvent>) {
+    for index in 0..world.state().players().slot_count() {
+        let player = PlayerId::from_index(index);
+        let Some(p) = world.state().players().get(player) else {
+            continue;
+        };
+        if !p.alive || p.kind != c6_state::PlayerKind::Major || !p.discovered.contains(plot.index())
+        {
+            continue;
+        }
+        let mut memory = p.remembered[plot.index()];
+        memory.navigation |= c6_state::RememberedPlot::BARBARIAN_CAMP;
+        world.remember_plot(player, plot, memory);
+        events.push(GameEvent::NewBarbarianCamp { player, plot });
+    }
+}
+
 pub(crate) fn activate(
     rules: &CompiledRules,
     ids: StockIds,
@@ -214,6 +254,7 @@ pub(crate) fn activate(
     deltas: &mut DeltaLog,
     runtime: &mut SimRuntime,
     owner: PlayerId,
+    events: &mut Vec<GameEvent>,
 ) {
     super::share_research(rules, &mut state.world_mut(deltas), owner);
     runtime.sync_spatial(state, deltas);
@@ -249,6 +290,7 @@ pub(crate) fn activate(
         }
         w.place_camp(plot, w.state().turn());
         turn.initialize(plot, ids);
+        announce(&mut turn.state.world_mut(turn.deltas), plot, events);
     }
     turn.runtime.camp_map = Some(map);
     for i in 0..turn.state.camps().len() {

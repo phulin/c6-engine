@@ -28,7 +28,10 @@ fn score(s: &GameState, p: PlotId, human_min: u32) -> Option<u32> {
     let b = s.board();
     if !b.is_passable_land(p)
         || b.owner(p).is_some()
-        || b.has_structure(p)
+        || b.is_flooded(p)
+        || b.district(p).is_some()
+        || b.wonder(p).is_some()
+        || b.has_camp(p)
         || b.improvement(p).is_some()
         || b.has_goody(p)
         || b.natural_wonder(p).is_some()
@@ -367,5 +370,45 @@ mod tests {
         assert_eq!(s.camps().len(), 2);
         assert_eq!(s.tribes().len(), 3);
         assert!(!s.tribes()[0].alive);
+    }
+}
+
+#[cfg(test)]
+mod eligibility {
+    use super::*;
+    use crate::world::barbarians::scenarios::setup;
+    use c6_core::{CityId, NaturalWonderKind, WonderKind};
+    use c6_state::{DeltaLog, WonderSite, climate::Lowland};
+
+    #[test]
+    fn flooded_plots_and_even_passable_natural_wonders_cannot_host_camps() {
+        let mut state = setup();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let p = PlotId::new(60);
+        w.set_lowland(p, Lowland::OneMeter);
+        w.set_flooded(p, true);
+        assert_eq!(score(w.state(), p, 4), None);
+        w.set_flooded(p, false);
+        assert_eq!(score(w.state(), p, 4), Some(0));
+        let kind = c6_rules::natural::SITES
+            .iter()
+            .position(|(_, site)| !site.impassable)
+            .unwrap();
+        w.set_natural_wonder(p, NaturalWonderKind::new(kind as u16));
+        assert!(w.state().board().is_passable_land(p));
+        assert_eq!(score(w.state(), p, 4), None);
+        let other = PlotId::new(61);
+        let kind = WonderKind::new(0);
+        w.place_wonder_site(WonderSite {
+            kind,
+            city: CityId::NONE,
+            plot: other,
+            connections: [None; 2],
+        });
+        assert_eq!(score(w.state(), other, 4), Some(0));
+        w.take_wonder_site(other);
+        w.complete_wonder(kind, CityId::NONE, other);
+        assert_eq!(score(w.state(), other, 4), None);
     }
 }

@@ -188,6 +188,9 @@ fn snapshot(
     let district_kind = district.map_or(c6_core::DistrictKind::NONE, |d| d.kind);
     let (river, cliff) = b.edge_masks(plot);
     let mut navigation = river as u16 | ((cliff as u16) << 6);
+    if b.has_camp(plot) {
+        navigation |= RememberedPlot::BARBARIAN_CAMP;
+    }
     if district.is_some_and(|d| d.completed && !d.pillaged) {
         navigation |= RememberedPlot::DISTRICT_ACTIVE;
         if district.is_some_and(|d| d.max_hp <= 0 && rules.district(d.kind).defensible) {

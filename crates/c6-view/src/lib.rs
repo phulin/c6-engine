@@ -291,6 +291,17 @@ impl<'a> PlayerView<'a> {
         self.is_visible(plot) && self.state.board().has_camp(plot)
     }
 
+    /// Includes new camp notices and last sightings. Dispersal outside
+    /// the player's sight leaves this memory intact until another observation.
+    pub fn is_known_camp(&self, plot: PlotId) -> bool {
+        if self.is_visible(plot) {
+            self.is_visible_camp(plot)
+        } else {
+            self.remembered_plot(plot)
+                .is_some_and(RememberedPlot::has_camp)
+        }
+    }
+
     #[inline]
     pub fn is_visible_goody(&self, plot: PlotId) -> bool {
         self.is_visible(plot) && self.state.board().has_goody(plot)
