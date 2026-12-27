@@ -119,7 +119,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            if t.report.is_none() || !t.alive {
+            if t.report.is_none() {
                 continue;
             }
             let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) else {

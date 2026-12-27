@@ -282,6 +282,7 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
     let mut w = s.world_mut(&mut log);
     w.edit_tribe(ID, |t| {
         t.boldness = 10;
+        t.queue_checked = None;
         t.delivered.push(c6_state::ScoutReport {
             owner: PlayerId::new(1),
             city: c6_core::CityId::new(0),
@@ -647,11 +648,139 @@ fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activatio
         t.raided.extend([lost, lost]);
         t.delivered.extend([live, lost]);
     });
-    for (turn, assaults, raids) in [(2, 2, 2), (3, 1, 2), (4, 0, 2), (5, 0, 1), (6, 0, 1)] {
+    for (turn, assaults, raids) in [(2, 2, 2), (3, 1, 2), (4, 0, 2), (5, 0, 1), (6, 0, 0)] {
         s.world_mut(&mut log).set_turn(turn);
         run(&mut s, 1);
         let t = &s.tribes()[0];
         assert_eq!((t.raided.len(), t.delivered.len()), (assaults, raids));
         assert_eq!(t.raid_target(turn), (turn == 6).then_some(live));
+    }
+}
+
+#[test]
+fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
+    use c6_rules::Difficulty::*;
+    let mut s = reported(Prince);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(PlayerId::new(1))
+        .unwrap()
+        .set_computer_difficulty(Some(Deity));
+    w.edit_tribe(ID, |t| t.raid_score = 15);
+    run(&mut s, 1);
+    let t = &s.tribes()[0];
+    assert!(t.delivered.is_empty());
+    assert_eq!(t.raid_score, 0);
+    assert_eq!(t.muster.unwrap().target.difficulty, Deity);
+    let slot = t.expedition_sequence;
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    s.world_mut(&mut log).edit_tribe(ID, |t| {
+        t.boldness = 0;
+        t.raid_score += 5;
+    });
+    let needed = super::raids::deficits(stock_rules().0, &s, BARB, ID, &[]).unwrap();
+    assert_eq!(needed, [3, 2, 0, 0]);
+    super::raids::recruit(&mut s.world_mut(&mut log), ID, needed, vec![]);
+    let t = &s.tribes()[0];
+    assert_eq!((t.expedition_sequence, t.raid_score), (slot, 5));
+}
+
+#[test]
+fn activation_pops_only_an_invalid_opposite_component_while_a_tree_is_busy() {
+    for assault in [false, true] {
+        let mut s = reported(c6_rules::Difficulty::Prince);
+        let mut log = DeltaLog::new();
+        s.world_mut(&mut log).edit_tribe(ID, |t| {
+            t.boldness = 30;
+            let target = t.delivered.pop().unwrap();
+            let invalid = c6_state::ScoutReport {
+                city: c6_core::CityId::NONE,
+                ..target
+            };
+            t.delivered.extend([target, invalid]);
+            t.raided.extend([target, invalid]);
+            t.muster = Some(c6_state::Muster {
+                target,
+                assault,
+                started: 1,
+            });
+        });
+        for turn in [2, 3] {
+            s.world_mut(&mut log).set_turn(turn);
+            run(&mut s, 1);
+            let t = &s.tribes()[0];
+            assert_eq!(t.muster.unwrap().assault, assault);
+            assert_eq!(t.raided.len(), if assault { 2 } else { 1 });
+            assert_eq!(t.delivered.len(), if assault { 1 } else { 2 });
+        }
+    }
+}
+
+#[test]
+fn combat_boldness_cannot_reopen_an_activation_lookup() {
+    let mut s = reported(c6_rules::Difficulty::Prince);
+    let mut log = DeltaLog::new();
+    s.world_mut(&mut log).edit_tribe(ID, |t| t.boldness = 7);
+    run(&mut s, 1);
+    s.world_mut(&mut log).edit_tribe(ID, |t| t.boldness += 15);
+    assert!(s.tribes()[0].raid_target(s.turn()).is_none());
+    let turn = s.turn() + 1;
+    s.world_mut(&mut log).set_turn(turn);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[0].muster.unwrap().started, turn);
+}
+
+#[test]
+fn skipped_controller_does_not_start_the_spawn_change_or_recruitment_limiter() {
+    let mut s = reported(c6_rules::Difficulty::Prince);
+    let mut log = DeltaLog::new();
+    run(&mut s, 1);
+    let turn = s.turn() + 12;
+    s.world_mut(&mut log).set_turn(turn);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[0].military_turns, 3);
+    let mut w = s.world_mut(&mut log);
+    super::raids::recruit(&mut w, ID, [2, 1, 0, 0], vec![]);
+    assert_eq!(w.state().tribes()[0].muster.unwrap().started, turn);
+    w.set_turn(turn + 1);
+    run(&mut s, 1);
+    assert_eq!(s.tribes()[0].needed, [1, 1, 0, 0]);
+}
+
+#[test]
+fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
+    let (r, ids) = stock_rules();
+    for busy in [false, true] {
+        let mut s = setup();
+        run(&mut s, 1);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let owner = PlayerId::new(1);
+        let plot = PlotId::new(153);
+        let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, plot, None);
+        let city =
+            crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, plot, "City".into());
+        let turn = w.state().turn();
+        w.edit_tribe(ID, |t| {
+            t.boldness = 20;
+            t.last_recruit = busy.then_some(turn);
+            t.report = Some(c6_state::ScoutReport {
+                city,
+                owner,
+                plot,
+                difficulty: c6_rules::Difficulty::Prince,
+            });
+        });
+        let scout = w.state().tribes()[0].scout;
+        w.remove_camp(r, CAMP);
+        w.set_turn(turn + 1);
+        assert_eq!(super::raids::delivery(w.state(), BARB, scout), Some(ID));
+        super::raids::deliver(&mut w, ID);
+        w.set_turn(turn + 2);
+        let t = &w.state().tribes()[0];
+        assert!(!t.can_report(turn + 2));
+        assert_eq!(t.delivered.len(), usize::from(busy));
+        assert_eq!(t.muster.is_some(), !busy);
+        assert_eq!(super::raids::delivery(w.state(), BARB, scout), None);
     }
 }

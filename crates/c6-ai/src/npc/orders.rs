@@ -128,7 +128,7 @@ impl<'a> TacticalOrder<'a> {
     }
     fn expedition(tribe: TribeId, t: &'a Tribe, v: &PlayerView<'_>) -> Option<Self> {
         let e = t.expedition.as_ref()?;
-        (t.alive && !e.members.is_empty()).then_some(RaidCity {
+        (!e.members.is_empty()).then_some(RaidCity {
             tribe,
             target_city: e.target.city,
             target_plot: e.target.plot,
@@ -164,7 +164,7 @@ impl<'a> TacticalOrder<'a> {
                     home_plot: u.plot,
                 });
         };
-        let t = v.own_tribe(tribe).filter(|t| t.alive)?;
+        let t = v.own_tribe(tribe)?;
         // A sea scout can belong to an expedition. Reporting takes
         // temporary precedence and delivery immediately restores its role.
         if (t.scout != id || t.report.is_none())
@@ -173,7 +173,7 @@ impl<'a> TacticalOrder<'a> {
         {
             return Some(order);
         }
-        if t.scout == id {
+        if t.scout == id && (t.alive || t.report.is_some()) {
             return Some(Scout {
                 tribe,
                 unit: id,
@@ -181,7 +181,7 @@ impl<'a> TacticalOrder<'a> {
                 report: t.report.map(|r| (r.city, r.plot)),
             });
         }
-        Some(DefendHome {
+        t.alive.then_some(DefendHome {
             tribe: Some(tribe),
             home_plot: t.camp,
         })

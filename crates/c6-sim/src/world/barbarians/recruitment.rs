@@ -184,7 +184,11 @@ impl Activation<'_> {
                 .unwrap_or_default(),
             !tribe.assembling_assault(self.state.turn()),
         );
-        let interval = if tribe.muster.is_some() {
+        // Spawn Change executes when the recruitment node first runs.
+        let interval = if tribe
+            .muster
+            .is_some_and(|m| tribe.last_recruit.is_some_and(|turn| turn >= m.started))
+        {
             force.interval
         } else {
             name.kind.interval()
@@ -211,16 +215,16 @@ impl Activation<'_> {
                 scout = self.spawn(id, name.kind.scout(), 2).unwrap_or(UnitId::NONE);
             }
         }
-        let turn = self.state.turn();
-        self.state.world_mut(self.deltas).edit_tribe(id, |t| {
+        let mut w = self.state.world_mut(self.deltas);
+        w.edit_tribe(id, |t| {
             t.boldness += 2;
-            t.discard_missing_target(turn);
             t.needed = needed;
             t.scout = scout;
             t.scout_turns = scout_turns;
             t.military_count = military_count;
             t.military_turns = military_turns;
         });
+        super::raids::activate_queue(&mut w, id);
     }
 }
 

@@ -209,7 +209,20 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             if turn >= 60 && checkpoint.is_none() {
                 checkpoint = Some(bincode::serialize(&runner.snapshot()).unwrap());
             }
-            assert!(t.alive && s.board().has_camp(t.camp));
+            // Dispersal ends the camp's activation, but does not tear
+            // down its operation. A replacement camp has a distinct ID.
+            let camp = s
+                .camps()
+                .iter()
+                .find(|c| c.tribe == Some(TribeId::new(i as u32)));
+            assert_eq!(camp.map(|c| c.plot), t.alive.then_some(t.camp));
+            if t.alive {
+                assert!(s.board().has_camp(t.camp));
+            } else {
+                assert!(t.defender.is_none());
+                assert_eq!(t.needed, [0; 4]);
+                assert!(t.raid_target(turn).is_none());
+            }
             assert_eq!(s.cities().get(e.target.city).unwrap().owner, e.target.owner);
             for (slot, &uid) in e.members.iter().enumerate() {
                 assert!(!e.members[..slot].contains(&uid));

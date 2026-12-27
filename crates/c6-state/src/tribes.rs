@@ -25,14 +25,12 @@ pub struct Tribe {
     pub expedition_sequence: u64,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,
-    /// An invalid component still consumes the activation's queue lookup.
-    /// A new scout notice can start a raid independently later that turn.
-    pub discarded_target: Option<u32>,
+    /// The camp examines one queued component per activation. Later combat
+    /// can change boldness, but only a courier may trigger another lookup.
+    pub queue_checked: Option<u32>,
     /// The scout controller is released at the next activation, not when
     /// Notify Owner delivers its report.
     pub last_delivery: Option<u32>,
-    /// A successful Notify Owner, distinct from losing a courier's target.
-    pub notified_raid: Option<(u32, CityId)>,
     #[serde(default)]
     pub muster: Option<Muster>,
     #[serde(default)]
@@ -141,8 +139,7 @@ impl Tribe {
         let Some(e) = &self.expedition else {
             return false;
         };
-        self.alive
-            && u.hp > 0
+        u.hp > 0
             && !u.movement.is_zero()
             && e.members.contains(&u.id)
             && !(self.scout == u.id && self.report.is_some())
@@ -162,75 +159,64 @@ impl Tribe {
                 >= crate::Unit::MAX_HP * if e.assault { 66 } else { 33 }
     }
 
-    fn fresh_notice(&self, turn: u32) -> bool {
-        self.delivered
-            .last()
-            .is_some_and(|r| self.notified_raid == Some((turn, r.city)))
-    }
-
-    /// OnTurnActivate examines only the newest component after the
-    /// boldness test. Missing cities consume that attempt, with no
-    /// fallthrough from the invasion queue to the raid queue.
-    pub fn discard_missing_target(&mut self, turn: u32) {
-        if !self.alive
-            || self.expedition.is_some()
-            || self.muster.is_some()
-            || self.last_recruit == Some(turn)
-            || self.discarded_target == Some(turn)
-        {
-            return;
-        }
-        let queue = if !self.raided.is_empty() {
-            if self.boldness < 25 {
-                return;
-            }
-            &mut self.raided
+    /// Both XP2 start routines reject either military handle. The
+    /// activation lookup, however, tests only the handle for that queue.
+    /// A missing component is popped before trying to start the tree.
+    pub fn queued_assault(&self) -> Option<bool> {
+        let active = self
+            .muster
+            .map(|m| m.assault)
+            .or_else(|| self.expedition.as_ref().map(|e| e.assault));
+        if !self.raided.is_empty() && active != Some(true) {
+            (self.boldness >= 25).then_some(true)
+        } else if !self.delivered.is_empty() && active != Some(false) {
+            (self.boldness >= self.name.raid_boldness()).then_some(false)
         } else {
-            if self.boldness < self.name.raid_boldness() {
-                return;
-            }
-            &mut self.delivered
-        };
-        if queue.last().is_some_and(|r| r.city.is_none()) {
-            queue.pop();
-            self.discarded_target = Some(turn);
+            None
         }
     }
 
-    pub fn assembling_assault(&self, turn: u32) -> bool {
-        self.muster.map_or_else(
-            || {
-                // OnTurnActivate checks the assault queue first. When it
-                // cannot start one, Notify Owner may still launch a fresh
-                // raid directly from a scout's report later in that turn.
-                !self.raided.is_empty()
-                    && !((self.boldness < 25 || self.discarded_target == Some(turn))
-                        && self.fresh_notice(turn))
-            },
-            |m| m.assault,
-        )
+    // A dispersed tribe never runs OnTurnActivate again. A tree that
+    // closed since its last activation therefore retains its handle.
+    fn released(&self, closed: Option<u32>, turn: u32) -> bool {
+        closed.is_none_or(|last| {
+            if self.alive {
+                last != turn
+            } else {
+                self.queue_checked.is_some_and(|checked| checked > last)
+            }
+        })
+    }
+
+    pub fn can_launch(&self, turn: u32) -> bool {
+        self.muster.is_none() && self.expedition.is_none() && self.released(self.last_recruit, turn)
+    }
+
+    pub fn can_report(&self, turn: u32) -> bool {
+        self.report.is_none() && self.released(self.last_delivery, turn)
+    }
+
+    pub fn assembling_assault(&self, _turn: u32) -> bool {
+        self.muster
+            .map_or_else(|| self.queued_assault() == Some(true), |m| m.assault)
     }
 
     pub fn raid_target(&self, turn: u32) -> Option<ScoutReport> {
-        if !self.alive || self.expedition.is_some() || self.last_recruit == Some(turn) {
+        if self.expedition.is_some() || self.last_recruit == Some(turn) {
             return None;
         }
         if let Some(m) = self.muster {
             return Some(m.target);
         }
-        if self.discarded_target == Some(turn) && !self.fresh_notice(turn) {
+        // A snapshot can be taken before the camp's activation.
+        if !self.alive || self.queue_checked == Some(turn) {
             return None;
         }
-        if self.assembling_assault(turn) {
-            return self
-                .raided
-                .last()
-                .copied()
-                .filter(|r| self.boldness >= 25 && r.city.is_some());
-        }
-        if self.boldness < self.name.raid_boldness() {
-            return None;
-        }
-        self.delivered.last().copied().filter(|r| r.city.is_some())
+        let queue = if self.queued_assault()? {
+            &self.raided
+        } else {
+            &self.delivered
+        };
+        queue.last().copied().filter(|r| r.city.is_some())
     }
 }

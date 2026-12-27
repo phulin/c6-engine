@@ -274,11 +274,7 @@ pub(crate) fn scout_discoveries(
     let Some(id) = u.tribe else {
         return;
     };
-    if !s
-        .tribes()
-        .get(id.index())
-        .is_some_and(|t| t.alive && t.scout == unit)
-    {
+    if !s.tribes().get(id.index()).is_some_and(|t| t.scout == unit) {
         return;
     }
     let Some(observer) = s.players().get(u.owner) else {

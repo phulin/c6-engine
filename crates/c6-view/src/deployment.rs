@@ -23,7 +23,7 @@ impl PlayerView<'_> {
             PlayerKind::Barbarian => {
                 let t = self.own_tribe(unit.tribe?)?;
                 let e = t.expedition.as_ref()?;
-                if !t.alive || t.scout == id && t.report.is_some() || !e.members.contains(&id) {
+                if t.scout == id && t.report.is_some() || !e.members.contains(&id) {
                     return None;
                 }
                 match e.progress {

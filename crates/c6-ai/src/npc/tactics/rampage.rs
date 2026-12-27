@@ -6,7 +6,8 @@ use c6_sim::CombatOrder;
 fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
     let tribe = v.own_tribe(u.tribe?)?;
     let owner = tribe.rampage_target?;
-    (!tribe.alive && v.is_at_war(owner)).then_some(owner)
+    (!tribe.alive && v.is_at_war(owner) && TacticalOrder::for_unit(v, &[], u.id).is_none())
+        .then_some(owner)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

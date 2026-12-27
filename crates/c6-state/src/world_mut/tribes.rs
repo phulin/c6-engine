@@ -137,12 +137,9 @@ impl WorldMut<'_> {
             }
             t.alive = false;
             t.rampage_target = occupant.or(t.rampage_target);
-            t.report = None;
-            t.delivered.clear();
-            t.notified_raid = None;
-            t.raided.clear();
-            t.expedition = None;
-            t.muster = None;
+            // OnImprovementDestroyed retires the outpost, without
+            // resetting its trees. Existing controllers keep the original
+            // rally plot and roster. The lost camp can no longer spawn.
             t.needed = [0; 4];
             t.defender = UnitId::NONE;
             self.deltas.push(Delta::TribeChanged {
@@ -176,9 +173,8 @@ impl WorldMut<'_> {
             report_sequence: 0,
             expedition_sequence: 0,
             delivered: Vec::new(),
-            discarded_target: None,
+            queue_checked: None,
             last_delivery: None,
-            notified_raid: None,
             muster: None,
             needed: [0; 4],
             last_recruit: None,
@@ -202,21 +198,21 @@ impl WorldMut<'_> {
             let mut changed = false;
             if t.report.is_some_and(|r| r.city == city) {
                 t.report = None;
-                if during_activation {
+                if during_activation || !t.alive {
                     t.last_delivery = Some(self.state.turn);
                 }
                 changed = true;
             }
             if t.muster.is_some_and(|m| m.target.city == city) {
                 t.muster = None;
-                if during_activation {
+                if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
                 }
                 changed = true;
             }
             if t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
                 t.expedition = None;
-                if during_activation {
+                if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
                 }
                 changed = true;
@@ -233,10 +229,6 @@ impl WorldMut<'_> {
                     t.delivered.pop();
                 }
                 t.last_recruit = Some(self.state.turn);
-                changed = true;
-            }
-            if t.notified_raid.is_some_and(|(_, target)| target == city) {
-                t.notified_raid = None;
                 changed = true;
             }
             // Component IDs include the owner. Invalidate each occurrence
@@ -275,7 +267,7 @@ impl WorldMut<'_> {
             changed |= count != e.members.len();
             if e.members.is_empty() {
                 t.expedition = None;
-                if during_activation {
+                if during_activation || !t.alive {
                     t.last_recruit = Some(self.state.turn);
                 }
             }

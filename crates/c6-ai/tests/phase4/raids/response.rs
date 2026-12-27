@@ -235,3 +235,92 @@ fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
         );
     }
 }
+
+#[test]
+fn notice_commits_the_raid_before_a_boldness_change_and_keeps_the_invasion_queued() {
+    let (mut sim, (tribe, scout, old, new)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let old = found(w, A, 2);
+        let new = found(w, B, 22);
+        let (tribe, scout) = camp(w, 12, 13);
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 20;
+            t.raid_score = 10;
+            t.raided.push(report(A, old, 2));
+            t.report = Some(report(B, new, 22));
+        });
+        (tribe, scout, old, new)
+    });
+    let mut driver = NpcDriver::new();
+    let delivery = Command::Raid(RaidOrder::DeliverScoutReport { scout });
+    assert_eq!(replay(&sim, &mut driver), delivery);
+    sim.execute(C, delivery.clone()).unwrap();
+    assert!(sim.validate(C, &delivery).is_err());
+    let t = &sim.state().tribes()[0];
+    assert_eq!(t.muster.unwrap().target.city, new);
+    assert_eq!(t.raid_score, 0);
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_tribe(tribe, |t| t.boldness += 15);
+    let mut sim = resume(state);
+    let muster = Command::Raid(RaidOrder::MusterRaid {
+        tribe,
+        recruits: vec![],
+    });
+    assert_eq!(replay(&sim, &mut driver), muster);
+    sim.execute(C, muster.clone()).unwrap();
+    assert!(sim.validate(C, &muster).is_err());
+    let t = &sim.state().tribes()[0];
+    assert_eq!(t.raided[0].city, old);
+    assert_eq!(t.muster.unwrap().target.city, new);
+    assert!(!t.muster.unwrap().assault);
+}
+
+#[test]
+fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_assault() {
+    use c6_ai::npc::{RaidPhase, TacticalOrder};
+    let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 2);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 12, 13);
+        let unit = spawn(w, C, stock_rules().1.warrior, 4);
+        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 35;
+            t.expedition = Some(Expedition {
+                target: report(A, city, 2),
+                assault: false,
+                members: vec![unit],
+                progress: ExpeditionProgress::Recruited,
+            });
+        });
+        assert!(w.remove_camp(stock_rules().0, plot(12)));
+        camp(w, 12, 11);
+        (tribe, unit)
+    });
+    let mut driver = NpcDriver::new();
+    let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe });
+    assert_eq!(replay(&sim, &mut driver), advance);
+    sim.execute(C, advance.clone()).unwrap();
+    assert!(sim.validate(C, &advance).is_err());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_tribe(tribe, |t| t.raid_score = 10);
+    w.move_unit(unit, plot(12));
+    let mut sim = resume(state);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(TacticalOrder::for_unit(&v,&[],unit),
+        Some(TacticalOrder::RaidCity {tribe:id,phase:RaidPhase::Return,..}) if id==tribe));
+    let back = Command::Raid(RaidOrder::ReturnRaid { tribe });
+    assert_eq!(replay(&sim, &mut driver), back);
+    sim.execute(C, back.clone()).unwrap();
+    assert!(sim.validate(C, &back).is_err());
+    let t = &sim.state().tribes()[0];
+    assert_eq!(t.raided.len(), 1);
+    assert!(t.raid_target(sim.state().turn() + 1).is_none());
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(TacticalOrder::for_unit(&v, &[], unit), None);
+}

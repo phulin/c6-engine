@@ -274,10 +274,20 @@ impl<'a> PlayerView<'a> {
     pub fn own_tribes(
         &self,
     ) -> impl DoubleEndedIterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
-        self.own_camp_records().iter().filter_map(|camp| {
-            let id = camp.tribe?;
-            Some((id, self.own_tribe(id)?))
-        })
+        // The outpost list excludes dispersed tribes whose existing
+        // operations still own units. Keep their original tribe IDs.
+        let tribes = if self.player.kind == PlayerKind::Barbarian {
+            self.state.tribes()
+        } else {
+            &[]
+        };
+        tribes
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                t.alive || t.report.is_some() || t.muster.is_some() || t.expedition.is_some()
+            })
+            .map(|(i, t)| (c6_core::TribeId::from_index(i), t))
     }
 
     pub fn expedition_at_objective(&self, id: c6_core::TribeId) -> bool {

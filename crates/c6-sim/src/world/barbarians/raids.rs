@@ -26,16 +26,13 @@ impl Sightings {
         // The manager throttles sightings by the plot owner's handicap.
         // The initial scouting trigger uses Prince for a computer opponent.
         let difficulty = player.difficulty().unwrap_or_default();
+        let t = &s.tribes()[id.index()];
         let first = self.targets.insert(owner.index());
         if (first || c6_rules::barbarians::raid_delay(difficulty) == 0)
             && player.kind == PlayerKind::Major
             && self.report.is_none()
-            && s.tribes()[id.index()].report.is_none()
-            && !s
-                .barbarian_captures()
-                .iter()
-                .any(|e| e.captor == s.tribes()[id.index()].scout)
-            && s.tribes()[id.index()].last_delivery != Some(s.turn())
+            && t.can_report(s.turn())
+            && !s.barbarian_captures().iter().any(|e| e.captor == t.scout)
             && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
         {
             self.report = Some(ScoutReport {
@@ -75,7 +72,6 @@ pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<
     let t = s.tribes().get(id.index())?;
     (u.owner == actor
         && s.players().get(actor)?.kind == PlayerKind::Barbarian
-        && t.alive
         && t.scout == scout
         && t.report.is_some()
         && t.last_delivery != Some(s.turn())
@@ -92,29 +88,81 @@ fn refresh_target(s: &GameState, mut report: ScoutReport) -> ScoutReport {
     report
 }
 
-pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
-    let s = w.state();
-    let turn = s.turn();
-    let report = s.tribes()[id.index()]
-        .report
-        .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner))
-        .map(|r| refresh_target(s, r));
+/// Commit the trigger before any controller can change boldness, earn
+/// pillage points, or deliver a second target. Recruitment runs later.
+fn launch(w: &mut WorldMut<'_>, id: TribeId, target: ScoutReport, assault: bool) {
+    let started = w.state().turn();
     w.edit_tribe(id, |t| {
-        t.report = None;
-        t.last_delivery = Some(turn);
-        if let Some(report) = report {
-            // OnTurnActivate has already started the older operation.
-            // Its Recruit node can run *after* the courier's Notify Owner
-            // at the same priority. Keep the old city at the head until
-            // MusterRaid consumes it, and the new report next in line.
-            if t.muster.is_none() && t.raid_target(turn).is_some() && !t.assembling_assault(turn) {
-                t.delivered.insert(t.delivered.len() - 1, report);
-            } else {
-                t.notified_raid = Some((turn, report.city));
-                t.delivered.push(report);
+        if !assault {
+            t.raid_score = 0;
+        }
+        t.muster = Some(c6_state::Muster {
+            target,
+            started,
+            assault,
+        });
+    });
+    let kind = if assault {
+        Gossip::Invasion(target.city)
+    } else {
+        Gossip::Raid(target.city)
+    };
+    gossip::notify(w, kind, target.owner, None);
+}
+
+pub(super) fn activate_queue(w: &mut WorldMut<'_>, id: TribeId) {
+    let turn = w.state().turn();
+    let t = &w.state().tribes()[id.index()];
+    if !t.alive || t.queue_checked == Some(turn) {
+        return;
+    }
+    let mut start = None;
+    w.edit_tribe(id, |t| {
+        t.queue_checked = Some(turn);
+        let Some(assault) = t.queued_assault() else {
+            return;
+        };
+        let idle = t.can_launch(turn);
+        let queue = if assault {
+            &mut t.raided
+        } else {
+            &mut t.delivered
+        };
+        if let Some(&target) = queue.last() {
+            if target.city.is_none() {
+                queue.pop();
+            } else if idle {
+                queue.pop();
+                start = Some((target, assault));
             }
         }
     });
+    if let Some((target, assault)) = start {
+        launch(w, id, refresh_target(w.state(), target), assault);
+    }
+}
+
+pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
+    activate_queue(w, id);
+    let s = w.state();
+    let turn = s.turn();
+    let t = &s.tribes()[id.index()];
+    let report = t
+        .report
+        .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner))
+        .map(|r| refresh_target(s, r));
+    let ready = t.can_launch(turn) && t.boldness >= t.name.raid_boldness();
+    w.edit_tribe(id, |t| {
+        t.report = None;
+        t.last_delivery = Some(turn);
+    });
+    if let Some(report) = report {
+        if ready {
+            launch(w, id, report, false);
+        } else {
+            w.edit_tribe(id, |t| t.delivered.push(report));
+        }
+    }
 }
 
 pub(crate) fn deficits(
@@ -159,28 +207,15 @@ pub(crate) fn deficits(
 pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], members: Vec<UnitId>) {
     let turn = w.state().turn();
     let speed = w.state().game_speed();
-    let mut start = None;
+    activate_queue(w, id);
     w.edit_tribe(id, |t| {
+        let Some(mut m) = t.muster.take() else { return };
+        // TurnLimitDecorator stores the first update, which can follow
+        // the launch if the controller did not run in that activation.
+        if t.last_recruit.is_none_or(|last| last < m.started) {
+            m.started = turn;
+        }
         t.last_recruit = Some(turn);
-        let Some(m) = t.muster.take().or_else(|| {
-            let assault = t.assembling_assault(turn);
-            let target = if assault {
-                t.raided.pop()?
-            } else {
-                let target = t.delivered.pop()?;
-                t.notified_raid = None;
-                t.raid_score = 0;
-                target
-            };
-            start = Some((target, assault));
-            Some(c6_state::Muster {
-                target,
-                started: turn,
-                assault,
-            })
-        }) else {
-            return;
-        };
         if needed == [0; 4] && !members.is_empty() {
             t.expedition = Some(c6_state::Expedition {
                 target: m.target,
@@ -189,7 +224,9 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
                 progress: ExpeditionProgress::Recruited,
             });
         } else {
-            t.needed = needed;
+            if t.alive {
+                t.needed = needed;
+            }
             // The limiter evaluates recruitment before expiry. Restoring
             // the ordinary rate does not clear an outstanding spawn order.
             let limit = if m.assault { 15 } else { 10 };
@@ -198,14 +235,6 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
             }
         }
     });
-    if let Some((target, assault)) = start {
-        let kind = if assault {
-            Gossip::Invasion(target.city)
-        } else {
-            Gossip::Raid(target.city)
-        };
-        gossip::notify(w, kind, target.owner, None);
-    }
 }
 
 /// A protected ship outside friendly waters leaves its operation.
@@ -256,7 +285,7 @@ pub(crate) fn advance(
 ) -> Option<ExpeditionProgress> {
     let t = s.tribes().get(id.index())?;
     let e = t.expedition.as_ref()?;
-    if !t.alive || s.players().get(actor)?.kind != PlayerKind::Barbarian {
+    if s.players().get(actor)?.kind != PlayerKind::Barbarian {
         return None;
     }
     match e.progress {
@@ -318,11 +347,10 @@ pub fn rallied(r: &c6_rules::CompiledRules, s: &GameState, actor: PlayerId, id: 
         return false;
     };
     let Some(e) = &t.expedition else { return false };
-    if !t.alive
-        || !s
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
+    if !s
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.kind == PlayerKind::Barbarian)
     {
         return false;
     }
