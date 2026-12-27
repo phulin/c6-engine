@@ -69,21 +69,35 @@ fn cheapest_trade_path_can_start_away_from_the_target() {
 
 #[test]
 fn equal_trade_exits_follow_registration_order_and_repair() {
-    for (sources, reopen, exit) in [
-        ([3, 8, 58], false, 34),
-        ([3, 58, 8], false, 9),
-        ([3, 8, 58], true, 9),
+    for (sources, reopen, found_after, exit) in [
+        ([3, 8, 58], false, false, 34),
+        ([3, 58, 8], false, false, 9),
+        ([3, 8, 58], true, false, 9),
+        // Founding on 2 annexes and re-registers the unowned entrance on 3.
+        ([3, 8, 58], false, true, 9),
     ] {
         let (mut sim, (_, dest, t)) = scenario(&[PlayerKind::Major; 2], |w| {
-            range(w, [2, 9, 10, 34], &sources);
+            if found_after {
+                range(w, [2, 9, 10, 34], &sources);
+                return setup(w, 10);
+            }
+            range(w, [2, 9, 10, 34], &[]);
+            let trip = setup(w, 10);
+            for x in sources {
+                w.set_improvement(plot(x), stock_rules().1.mountain_tunnel);
+            }
             if reopen {
                 w.set_improvement_pillaged(plot(8), true);
                 w.set_improvement_pillaged(plot(8), false);
             }
-            setup(w, 10)
+            trip
         });
         send(&mut sim, t, dest);
-        assert_eq!(itinerary(&sim), [2, exit, 10].map(plot));
+        assert_eq!(
+            itinerary(&sim),
+            [2, exit, 10].map(plot),
+            "{sources:?} {reopen} {found_after}"
+        );
     }
 }
 
