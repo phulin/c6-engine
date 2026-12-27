@@ -14,8 +14,8 @@ pub(in crate::movement) fn commanders<'a>(
         )
         .enumerate()
         .flat_map(move |(index, m)| {
-            crate::progression::great_people::military::commanders(r, state, m)
-                .map(move |source| (index, source, 2))
+            crate::progression::great_people::military::commanders(r, state, m, view.observer())
+                .map(move |(plot, linked)| (index, (!linked).then_some(plot), 2))
                 .chain(
                     crate::progression::religion::guru::sources(r, state, m)
                         .filter(move |source| {

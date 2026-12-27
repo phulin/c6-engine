@@ -294,6 +294,8 @@ mod field_orders;
 #[path = "combat/fortified_duel.rs"]
 mod fortified_duel;
 
+#[path = "combat/duel_fire.rs"]
+mod duel_fire;
 #[path = "combat/duel_promotions.rs"]
 mod duel_promotions;
 

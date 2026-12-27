@@ -562,7 +562,7 @@ pub(super) fn unit_strength_q8(
         }
     }
 
-    if crate::progression::great_people::military::commanded(
+    if crate::progression::great_people::military::commanded_from(
         rules,
         state,
         unit,
@@ -571,6 +571,7 @@ pub(super) fn unit_strength_q8(
         } else {
             unit.plot
         },
+        observer,
     ) {
         total += 5;
     }

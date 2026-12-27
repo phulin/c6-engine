@@ -12,7 +12,8 @@ pub(crate) fn commanders<'a>(
     r: &CompiledRules,
     s: &'a GameState,
     u: &Unit,
-) -> impl Iterator<Item = Option<PlotId>> + 'a {
+    observer: Option<PlayerId>,
+) -> impl Iterator<Item = (PlotId, bool)> + 'a {
     use UnitClass::*;
     let def = r.unit(u.kind);
     let class = match def.promotion_class {
@@ -38,12 +39,32 @@ pub(crate) fn commanders<'a>(
         (source.owner == owner
             && Some(person.class) == class
             && (era as u8).wrapping_sub(person.era as u8) <= 1)
-            .then_some((escort.is_none() || escort != source.escort).then_some(source.plot))
+            .then_some((source.plot, escort.is_some() && escort == source.escort))
+            .filter(|_| {
+                observer
+                    .and_then(|id| s.players().get(id))
+                    .is_none_or(|p| p.id == owner || p.visible.contains(source.plot.index()))
+            })
     })
 }
 
 pub(crate) fn commanded(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    commanders(r, s, u).any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 2))
+    commanded_from(r, s, u, plot, None)
+}
+
+/// A partial placement may leave even a linked commander behind. Only
+/// projection to a different stop reunites the formation.
+pub(crate) fn commanded_from(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    plot: PlotId,
+    observer: Option<PlayerId>,
+) -> bool {
+    commanders(r, s, u, observer).any(|(p, linked)| {
+        (linked && s.units().get(u.id).is_some_and(|live| live.plot != plot))
+            || s.board().geometry().distance(p, plot) <= 2
+    })
 }
 
 pub(super) fn barbarians<'a>(

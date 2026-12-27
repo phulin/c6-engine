@@ -184,15 +184,9 @@ fn best_target(
         .map(|u| CombatTarget::Unit(u.id))
 }
 
-/// XP2 tests the unit's maximum moves at the firing hex, independently
-/// of how many movement points have already been spent.
-pub fn can_attack_after_moving(rules: &CompiledRules, state: &GameState, unit: &Unit) -> bool {
-    let def = rules.unit(unit.kind);
-    def.flags.can_attack_after_moving
-        || crate::movement::allowance(rules, state, unit, unit.plot, unit.embarked)
-            > MovementPoints::from_whole(u32::from(def.base_movement))
-        || modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::AttackAfterMoving)
-}
+mod readiness;
+pub use readiness::can_attack_after_moving;
+pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
     if rules.unit(u.kind).flags.theological_attack {
@@ -227,30 +221,6 @@ pub fn prepare_unit_attack(
         target_plot,
         Approach::Formation,
     )
-}
-
-pub(crate) fn check_attack_readiness(
-    rules: &CompiledRules,
-    state: &GameState,
-    unit: &Unit,
-    mode: AttackMode,
-) -> Result<(), CombatError> {
-    if unit.hp <= 0 || unit.attacks_remaining == 0 || unit.movement.is_zero() {
-        return Err(CombatError::CannotAttack);
-    }
-    let def = rules.unit(unit.kind);
-    // AirAttack uses the aircraft's current position. An ownership
-    // transfer may have left it unpaired, which only prevents deployment.
-    if !def.supports_attack_mode(mode) {
-        return Err(CombatError::UnsupportedMode);
-    }
-    if matches!(mode, AttackMode::Bombard | AttackMode::Ranged)
-        && unit.has_moved
-        && !can_attack_after_moving(rules, state, unit)
-    {
-        return Err(CombatError::CannotAttack);
-    }
-    Ok(())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

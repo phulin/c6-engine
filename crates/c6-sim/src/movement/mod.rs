@@ -77,7 +77,7 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
     let Some(u) = state.units().get(unit_id) else {
         return MovementPoints::ZERO;
     };
-    formation_allowance(rules, state, u, u.embarked)
+    formation_allowance(rules, state, u, u.embarked, NavView::Actual)
 }
 
 fn formation_allowance(
@@ -85,13 +85,14 @@ fn formation_allowance(
     state: &GameState,
     u: &c6_state::Unit,
     embarked: bool,
+    view: NavView,
 ) -> MovementPoints {
     let water = if naval_lead(rules, u) {
         !profile::TileNav::live(rules, state, u.plot).land()
     } else {
         embarked
     };
-    formation_moves(rules, state, u, water, false)
+    formation_moves(rules, state, u, water, false, view)
 }
 
 fn naval_lead(r: &CompiledRules, u: &c6_state::Unit) -> bool {
@@ -108,14 +109,16 @@ fn formation_moves(
     u: &c6_state::Unit,
     water: bool,
     parked: bool,
+    view: NavView,
 ) -> MovementPoints {
     let moves = |v: &c6_state::Unit| {
-        allowance(
+        allowance_in(
             r,
             s,
             v,
             u.plot,
             water && r.unit(v.kind).domain == Domain::Land,
+            view,
         )
     };
     if u.escort.is_none() {
@@ -166,6 +169,17 @@ pub(crate) fn allowance(
     plot: PlotId,
     embarked: bool,
 ) -> MovementPoints {
+    allowance_in(rules, state, u, plot, embarked, NavView::Actual)
+}
+
+pub(crate) fn allowance_in(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+    plot: PlotId,
+    embarked: bool,
+    view: NavView,
+) -> MovementPoints {
     let unit_id = u.id;
     let def = rules.unit(u.kind);
     let base = if embarked {
@@ -173,7 +187,17 @@ pub(crate) fn allowance(
     } else {
         def.base_movement as u32
     };
-    let ctx = EvalContext::for_unit(u.owner, unit_id, plot);
+    let mut ctx = EvalContext::for_unit(u.owner, unit_id, plot);
+    let owner = view
+        .observer()
+        .and_then(|id| state.players().get(id))
+        .filter(|p| !p.visible.contains(plot.index()))
+        .map_or_else(
+            || state.board().owner(plot),
+            |p| p.remembered[plot.index()].owner(),
+        );
+    ctx.friendly_territory = Some(owner == Some(u.owner));
+    ctx.enemy_territory = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
     let bonus = modifiers::sum_i32(
         rules,
         state,
@@ -181,13 +205,16 @@ pub(crate) fn allowance(
         Channel::MovementAllowance,
         &ctx,
     );
-    let commander = crate::progression::great_people::military::commanded(rules, state, u, plot)
-        || crate::progression::religion::guru::guided(rules, state, u, plot);
+    let commander = crate::progression::great_people::military::commanded_from(
+        rules,
+        state,
+        u,
+        plot,
+        view.observer(),
+    ) || crate::progression::religion::guru::guided(rules, state, u, plot);
     MovementPoints::from_whole(base).add_signed_whole(
         bonus
-            + state
-                .congress()
-                .emergency_movement(u.owner, state.board().owner(plot))
+            + state.congress().emergency_movement(u.owner, owner)
             + i32::from(commander)
             + state.unit_grants(unit_id).training.movement(),
     )
@@ -445,7 +472,7 @@ fn transition_exit(
         (unit.embarked, step.next_embarked)
     };
     if to_water != from_water && !step.triggers_zoc && step.cost < available {
-        available - formation_moves(rules, state, unit, to_water, parked)
+        available - formation_moves(rules, state, unit, to_water, parked, NavView::Actual)
     } else {
         MovementPoints::ZERO
     }

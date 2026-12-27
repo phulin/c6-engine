@@ -20,15 +20,17 @@ impl Start {
         r: &CompiledRules,
         state: &GameState,
         mut cursor: Unit,
+        view: NavView,
     ) -> Self {
         cursor.exit_cost = Mp::ZERO;
         if cursor.escort.is_some() {
             cursor.movement =
-                crate::movement::formation_allowance(r, state, &cursor, cursor.embarked);
+                crate::movement::formation_allowance(r, state, &cursor, cursor.embarked, view);
             cursor.movement_start = cursor.movement;
         }
-        let land_remaining = crate::movement::escorts::landing(r, state, &cursor)
-            .map(|land| crate::movement::formation_moves(r, state, &land, land.embarked, true));
+        let land_remaining = crate::movement::escorts::landing(r, state, &cursor).map(|land| {
+            crate::movement::formation_moves(r, state, &land, land.embarked, true, view)
+        });
         Self {
             cursor,
             land_remaining,

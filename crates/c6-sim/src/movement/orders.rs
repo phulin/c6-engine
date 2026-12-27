@@ -124,13 +124,23 @@ pub fn observed_crowded(
     rt: &crate::SimRuntime,
     u: &Unit,
 ) -> bool {
-    let Some(viewer) = s.players().get(u.owner) else {
+    crowded_for(r, s, rt, u, u.owner)
+}
+
+pub(super) fn crowded_for(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    u: &Unit,
+    observer: PlayerId,
+) -> bool {
+    let Some(viewer) = s.players().get(observer) else {
         return false;
     };
     crowded_with(r, s, u, || {
         rt.units_at(u.plot).filter(|&id| {
             s.units().get(id).is_some_and(|other| {
-                other.owner == u.owner || crate::visibility::sees_unit(r, s, viewer, other)
+                other.owner == observer || crate::visibility::sees_unit(r, s, viewer, other)
             })
         })
     })

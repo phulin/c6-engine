@@ -45,7 +45,14 @@ impl SpatialQueries<'_> {
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
-            u.movement = super::super::allowance(r, s, unit, u.plot, u.embarked);
+            u.movement = super::super::allowance_in(
+                r,
+                s,
+                unit,
+                u.plot,
+                u.embarked,
+                NavView::Observed(actor),
+            );
             u.movement_start = u.movement;
             let mobile = d.domain != Domain::Air && self.threat_origins(&u, true);
             let raid =
