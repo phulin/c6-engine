@@ -719,7 +719,7 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
     let monasticism = card("monasticism");
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
-        found(w, B, 20);
+        spawn(w, B, ids.settler, 20);
         w.set_world_era(Era::Classical);
         let mut p = w.player_mut(A).unwrap();
         p.ages_mut().age = Age::Dark;
@@ -756,8 +756,19 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         // Monarchy applies its +50% after Charismatic Leader.
         (2, 550, 2)
     );
-    progression::credit_culture(r, &mut w, A, 1_000_000);
-    let p = w.state().players().get(A).unwrap();
+    assert_eq!(
+        progression::credit_culture(r, &mut w, A, 1_000_000),
+        Some(civic("ideology"))
+    );
+    // The civic marks the card obsolete. The next culture phase removes it.
+    assert_eq!(
+        w.state().players().get(A).unwrap().active_policies,
+        [leader, monasticism]
+    );
+    w.set_active_player(B);
+    let mut resumed = Simulator::from_snapshot(state).with_runtime_verification(true);
+    resumed.execute(B, Command::EndTurn).unwrap();
+    let p = resumed.state().players().get(A).unwrap();
     assert_eq!(p.active_policies, [monasticism]);
     assert!(!progression::policy_available(
         p,

@@ -171,17 +171,21 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
     issue(&mut sim, Wake { unit });
     issue(&mut sim, RestRepair { unit });
     let mut snapshot = sim.snapshot();
-    *snapshot
-        .world_mut(&mut DeltaLog::new())
-        .player_mut(A)
-        .unwrap()
-        .active_policies_mut() = vec![
-        r.policies
+    {
+        let mut log = DeltaLog::new();
+        let mut world = snapshot.world_mut(&mut log);
+        world.set_world_era(c6_rules::Era::Classical);
+        let mut player = world.player_mut(A).unwrap();
+        player.ages_mut().age = c6_rules::Age::Dark;
+        player.insert_civic(ids.c_political_philosophy);
+        player.set_government(ids.oligarchy);
+        let valor = r
+            .policies
             .iter()
             .find(|d| d.key == "twilight_valor")
-            .unwrap()
-            .kind,
-    ];
+            .unwrap();
+        player.active_policies_mut().push(valor.kind);
+    }
     let mut resumed = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
     next(&mut resumed);
     assert!(view(&resumed).ready_to_move(unit));
