@@ -8,6 +8,11 @@ use c6_state::diplomacy::FirstMeetingStage::*;
 fn center(s: &GameState, player: PlayerId) -> PlotId {
     s.cities().get(capital(s, player)).unwrap().plot
 }
+fn outpost(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) -> CityId {
+    let (rules, ids) = stock_rules();
+    let settler = spawn_unit(rules, w, owner, ids.settler, plot, None);
+    lifecycle::apply_found_city(rules, ids, w, owner, settler, plot, String::new())
+}
 fn respond(
     sender: PlayerId,
     stage: c6_state::diplomacy::FirstMeetingStage,
@@ -244,21 +249,8 @@ fn tied_nearest_cities_favor_second_player_and_the_saved_location_survives_loss(
     let (mut sim, at) = field();
     let mut w = sim.state.world_mut(&mut sim.deltas);
     human(&mut w, ROME);
-    let mut foreign = CityId::NONE;
-    for (player, offset) in [(ROME, -3), (CHINA, 3)] {
-        let mut city = w
-            .state()
-            .cities()
-            .get(capital(w.state(), player))
-            .unwrap()
-            .clone();
-        city.plot = shift(at, offset);
-        city.territory.clear();
-        let id = w.insert_city(city);
-        if player == CHINA {
-            foreign = id;
-        }
-    }
+    outpost(&mut w, ROME, shift(at, -3));
+    let foreign = outpost(&mut w, CHINA, shift(at, 3));
     let r = stock_rules().0;
     contact(r, &mut w, ROME, CHINA, at);
     assert_eq!(pending(w.state(), ROME), Some((CHINA, NearRecipient)));
@@ -282,15 +274,7 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
         let mut w = sim.state.world_mut(&mut sim.deltas);
         human(&mut w, ROME);
         for (owner, location) in [(ROME, shift(at, -4)), (CHINA, shift(at, 6))] {
-            let mut city = w
-                .state()
-                .cities()
-                .get(capital(w.state(), owner))
-                .unwrap()
-                .clone();
-            city.plot = location;
-            city.territory.clear();
-            let id = w.insert_city(city);
+            let id = outpost(&mut w, owner, location);
             if territory && owner == ROME {
                 w.claim_plot_for_city(id, at);
             }
