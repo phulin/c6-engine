@@ -207,7 +207,7 @@ fn evaluate(
             if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
                 || !melee
                 || v.player().kind == PlayerKind::FreeCities
-                || occupation::trade_layer(v, targets, t.unit.plot)
+                || targets.traders.contains(&t.unit.plot)
             {
                 return None;
             }
@@ -329,6 +329,9 @@ impl MinorSeat {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
+        if let Some(cmd) = self.next_occupation(v, targets, q) {
+            return Some(cmd);
+        }
         if let Some(cmd) =
             self.activation
                 .volley

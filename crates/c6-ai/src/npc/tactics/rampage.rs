@@ -168,7 +168,7 @@ fn objective(
         None => None,
     };
     let traders = || units().filter(|e| v.rules().unit(e.kind).flags.is_trader);
-    if traders().next().is_some() {
+    if targets.traders.contains(&p) {
         return traders()
             .find(|e| e.owner == owner && v.visible_occupation_target(e.id).is_some())
             .map(|e| Objective::Occupy(e.id));

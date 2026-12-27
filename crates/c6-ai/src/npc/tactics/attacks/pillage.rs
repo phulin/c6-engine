@@ -41,14 +41,13 @@ pub(in crate::npc::tactics) fn site(
         return None;
     }
     if v.is_visible(p)
-        && targets.enemies.iter().any(|other| {
-            other.plot == p && {
-                let d = v.rules().unit(other.kind);
-                d.on_primary_layer()
-                    || d.flags.is_trader
-                    || d.class == c6_rules::UnitClass::Religious
-            }
-        })
+        && (targets.traders.contains(&p)
+            || targets.enemies.iter().any(|other| {
+                other.plot == p && {
+                    let d = v.rules().unit(other.kind);
+                    d.on_primary_layer() || d.class == c6_rules::UnitClass::Religious
+                }
+            }))
     {
         return None;
     }
@@ -73,39 +72,37 @@ impl MinorSeat {
     pub(super) fn loot(
         &mut self,
         v: &PlayerView<'_>,
-        targets: &Targets,
+        targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
         tier: Priority,
     ) -> Option<Command> {
         if v.player().kind != PlayerKind::Barbarian || v.turn() < 1 || tier <= Priority::Plunder {
             return None;
         }
-        let units = v
-            .owned_units()
-            .filter(|(id, u)| {
-                self.activation.available(*id)
-                    && eligible_unit(
-                        v,
-                        u,
-                        TacticalOrder::for_unit(v, &self.operations, *id).as_ref(),
-                    )
-            })
-            .collect::<Vec<_>>();
-        if units.is_empty() {
-            return None;
+        if targets.loot.is_none() {
+            targets.loot = Some(
+                v.player()
+                    .discovered
+                    .iter_ones()
+                    .filter_map(|i| {
+                        let p = PlotId::new(i as u32);
+                        Some((p, site(v, targets, p)?))
+                    })
+                    .collect(),
+            );
         }
-        let sites = v
-            .player()
-            .discovered
-            .iter_ones()
-            .filter_map(|i| {
-                let p = PlotId::new(i as u32);
-                Some((p, site(v, targets, p)?))
-            })
-            .collect::<Vec<_>>();
+        let sites = targets.loot.as_deref()?;
         if sites.is_empty() {
             return None;
         }
+        let units = v.owned_units().filter(|(id, u)| {
+            self.activation.available(*id)
+                && eligible_unit(
+                    v,
+                    u,
+                    TacticalOrder::for_unit(v, &self.operations, *id).as_ref(),
+                )
+        });
         // A source contributes one reach result for the entire target list.
         // Keep target order first, then the unit manager's order for ties.
         let mut candidates = Vec::new();
@@ -115,7 +112,7 @@ impl MinorSeat {
             let turns = if naval { 2 } else { 1 };
             let reach = q.reach(unit, turns);
             let start = v.remembered_plot(u.plot);
-            for &(p, kind) in &sites {
+            for &(p, kind) in sites {
                 if naval
                     && v.remembered_plot(p).is_some_and(|m| !m.terrain.is_water())
                     && !self.activation.field_orders.coastal.contains(&(unit, p))
@@ -226,7 +223,7 @@ impl MinorSeat {
                 def.formation == formation
                     && def.on_primary_layer()
                     && !def.is_combat()
-                    && !occupation::trade_layer(v, targets, e.plot)
+                    && !targets.traders.contains(&e.plot)
                     && v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
                     && v.iter_visible_foreign_units()
                         .filter(|other| {
@@ -237,46 +234,62 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         unguarded.sort_by_key(|e| e.plot.index());
-        for e in unguarded {
-            for (id, u) in v.owned_units() {
-                let def = v.rules().unit(u.kind);
-                if !self.activation.available(id)
-                    || !eligible_unit(
-                        v,
-                        u,
-                        TacticalOrder::for_unit(v, &self.operations, id).as_ref(),
-                    )
-                    || !def.can_capture_on_entry()
-                    || self
+        if unguarded.is_empty() {
+            return None;
+        }
+        // Preserve target order while sharing one reach query across
+        // candidates. Later sources only compete for an earlier target.
+        let mut best = None;
+        let mut end = unguarded.len();
+        for (id, u) in v.owned_units() {
+            if end == 0 {
+                break;
+            }
+            let def = v.rules().unit(u.kind);
+            if !self.activation.available(id)
+                || !def.can_capture_on_entry()
+                || support && def.range == 0 && v.in_defensible_district(id)
+                || !eligible_unit(
+                    v,
+                    u,
+                    TacticalOrder::for_unit(v, &self.operations, id).as_ref(),
+                )
+            {
+                continue;
+            }
+            let reach = q.reach(id, 2);
+            let options = unguarded[..end]
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| {
+                    !self
                         .activation
                         .field_orders
                         .approaches
                         .contains(&(id, e.id))
-                    || support && def.range == 0 && v.in_defensible_district(id)
-                {
-                    continue;
+                        && reach.iter().any(|a| a.plot == e.plot && a.can_stop)
+                })
+                .collect::<Vec<_>>();
+            for (k, (index, e)) in options.into_iter().enumerate() {
+                if k > 0 {
+                    q.reach(id, 2);
                 }
-                if !q
-                    .reach(id, 2)
-                    .iter()
-                    .any(|a| a.plot == e.plot && a.can_stop)
-                {
-                    continue;
-                }
-                let Some(cmd) = q
+                if let Some(cmd) = q
                     .take_path_to(id, e.plot)
-                    .and_then(|path| super::super::movement(v, u, path))
-                else {
-                    continue;
-                };
-                if def.ranged == 0 && def.bombard == 0 {
-                    self.activation.done.push(id);
-                } else {
-                    self.activation.field_orders.approaches.push((id, e.id));
+                    .and_then(|p| super::super::movement(v, u, p))
+                {
+                    end = index;
+                    best = Some((id, e.id, def.ranged == 0 && def.bombard == 0, cmd));
+                    break;
                 }
-                return Some(cmd);
             }
         }
-        None
+        let (id, target, finish, cmd) = best?;
+        if finish {
+            self.activation.done.push(id);
+        } else {
+            self.activation.field_orders.approaches.push((id, target));
+        }
+        Some(cmd)
     }
 }

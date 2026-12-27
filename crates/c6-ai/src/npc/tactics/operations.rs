@@ -102,7 +102,7 @@ impl MinorSeat {
                     || def.bombard > 0
                     || u.escort.is_some()
                     || !self.activation.available(unit)
-                    || best.is_some_and(|(p, _, _)| p <= u.plot)
+                    || best.as_ref().is_some_and(|(p, _, _)| *p <= u.plot)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),
                         Some(Scout { .. })
@@ -121,25 +121,33 @@ impl MinorSeat {
                     }) else {
                         continue;
                     };
-                    Some(a.plot)
+                    let to = a.plot;
+                    let Some(cmd) = q
+                        .take_path_to(unit, to)
+                        .and_then(|path| movement(v, u, path))
+                    else {
+                        continue;
+                    };
+                    Some((to, cmd))
                 } else {
                     None
                 };
                 best = Some((u.plot, unit, shift));
             }
             if let Some((plot, unit, shift)) = best {
-                if let Some(to) = shift {
-                    if !v.can_step(unit, to) {
-                        continue;
-                    }
-                    self.activation.queue(PendingStep::CoastalRaid {
-                        unit: PendingActor::for_unit(v, &self.operations, unit),
-                        from: to,
-                        plot,
-                    });
-                    return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
-                }
+                // OperationPillageCity processes its actor before the move,
+                // even if the raid itself subsequently fails.
                 self.activation.done.push(unit);
+                if let Some((to, cmd)) = shift {
+                    if PendingStep::destination(&cmd) == Some(to) {
+                        self.activation.queue(PendingStep::CoastalRaid {
+                            unit: PendingActor::for_unit(v, &self.operations, unit),
+                            from: to,
+                            plot,
+                        });
+                    }
+                    return Some(cmd);
+                }
                 return Some(Command::Combat(CombatOrder::Pillage { unit }));
             }
         }
@@ -164,10 +172,11 @@ fn pillage_target(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
     // target at this location in the XP2 target list.
     m.improvement.is_some()
         && !m.improvement_pillaged
+        && !targets.traders.contains(&u.plot)
         && !targets.enemies.iter().any(|e| {
             e.plot == u.plot && {
                 let d = v.rules().unit(e.kind);
-                d.flags.is_trader || d.class == c6_rules::UnitClass::Religious
+                d.class == c6_rules::UnitClass::Religious
             }
         })
 }

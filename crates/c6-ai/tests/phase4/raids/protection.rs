@@ -175,6 +175,10 @@ fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_res
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(5), Terrain::Coast, false);
         w.set_improvement(plot(4), ids.fishing_boats);
+        // Even with a second objective at the arrival tile the processed
+        // ship must not be assigned another pillage after its raid fails.
+        w.claim_plot_for_city(city, plot(5));
+        w.set_improvement(plot(5), ids.fishing_boats);
         let unit = spawn(w, C, ship, 4);
         operation(w, unit, city, false);
         unit
@@ -193,7 +197,7 @@ fn coastal_raider_moves_off_the_target_then_rechecks_the_original_plot_after_res
     assert_eq!(next, choose(&resume(sim.snapshot()), &mut restored));
     assert!(!matches!(
         next,
-        Command::Combat(CombatOrder::CoastalRaid { .. })
+        Command::Combat(CombatOrder::CoastalRaid { .. } | CombatOrder::Pillage { .. })
     ));
     assert!(!sim.state().board().is_improvement_pillaged(plot(4)));
 }

@@ -201,3 +201,95 @@ fn district_reply_uses_the_projected_battery_position() {
             .is_none()
     );
 }
+
+#[test]
+fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
+    let ids = stock_rules().1;
+    for owner in [None, Some(B), Some(C)] {
+        let (sim, unit) = scenario(MINOR, |w| {
+            let home = found(w, A, 2);
+            found(w, B, 21);
+            w.set_war(C, A, true);
+            let faith = crate::layers::religion(w, A, home);
+            let target = spawn(w, A, ids.missionary, 9);
+            w.edit_unit(target, |u| u.religion = Some(faith));
+            if let Some(player) = owner {
+                spawn(w, player, ids.trader, 9);
+            }
+            w.set_active_player(C);
+            spawn(w, C, ids.warrior, 9)
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(v.can_condemn_heretic(unit));
+        let cmd = npc_order(&sim, &mut NpcDriver::new());
+        assert_eq!(
+            cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            owner.is_none(),
+            "{cmd:?}"
+        );
+    }
+}
+
+#[test]
+fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    let ids = stock_rules().1;
+    for partner in [false, true] {
+        let (mut sim, (guard, field)) = scenario(BARBS, |w| {
+            let home = found(w, A, 2);
+            found(w, B, 21);
+            let faith = crate::layers::religion(w, A, home);
+            w.place_camp(plot(10), 1);
+            let tribe = w
+                .start_tribe(
+                    plot(10),
+                    TribeName {
+                        kind: TribeKind::Melee,
+                        number: 1,
+                    },
+                )
+                .unwrap();
+            let guard = spawn(w, C, ids.warrior, 10);
+            w.edit_unit(guard, |u| u.tribe = Some(tribe));
+            w.edit_tribe(tribe, |t| t.defender = guard);
+            for x in [9, 13] {
+                let missionary = spawn(w, A, ids.missionary, x);
+                w.edit_unit(missionary, |u| u.religion = Some(faith));
+            }
+            let field = partner.then(|| spawn(w, C, ids.archer, 12));
+            w.set_active_player(C);
+            (guard, field)
+        });
+        let mut ai = NpcDriver::new();
+        let Some(field) = field else {
+            assert_ne!(
+                npc_order(&sim, &mut ai),
+                Command::Movement(MovementOrder::MoveUnit {
+                    unit: guard,
+                    to: plot(9)
+                })
+            );
+            continue;
+        };
+        for expected in [
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: field,
+                to: plot(13),
+            }),
+            Command::Combat(CombatOrder::CondemnHeretic { unit: field }),
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: guard,
+                to: plot(9),
+            }),
+            Command::Combat(CombatOrder::CondemnHeretic { unit: guard }),
+        ] {
+            let mut restored = resume(&ai);
+            let copy = Simulator::from_snapshot(sim.snapshot());
+            let cmd = npc_order(&sim, &mut ai);
+            assert_eq!(cmd, expected);
+            assert_eq!(npc_order(&copy, &mut restored), cmd);
+            assert_eq!(restored.state(), ai.state());
+            sim.execute(C, cmd).unwrap();
+        }
+    }
+}

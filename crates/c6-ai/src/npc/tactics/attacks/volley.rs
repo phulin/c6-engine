@@ -36,6 +36,7 @@ impl From<&Shot> for Aim {
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct Volley {
     pub(super) siege: assault::Deployment,
+    pub(super) occupations: Vec<occupation::Order>,
     moves: Vec<Aim>,
     fire: Vec<Aim>,
 }
@@ -202,28 +203,46 @@ fn assign(v: &PlayerView<'_>, mut shots: Vec<Shot>, tier: Priority) -> Vec<Shot>
             v.distance(s.start, s.origin),
         )
     });
+    assign_positions(
+        shots,
+        |s| s.unit,
+        |s| s.origin,
+        |s| s.attack.target_plot,
+        value,
+    )
+}
+
+// Both military attacks and religious occupations allocate one unit per
+// staging plot and one plot per unit, in target and source order.
+pub(super) fn assign_positions<T: Copy>(
+    mut shots: Vec<T>,
+    unit: impl Fn(&T) -> UnitId,
+    origin: impl Fn(&T) -> PlotId,
+    target: impl Fn(&T) -> PlotId,
+    value: impl Fn(&T, &[T]) -> i32,
+) -> Vec<T> {
     let mut positions = Vec::new();
     for shot in &shots {
-        if !positions.contains(&shot.origin) {
-            positions.push(shot.origin)
+        if !positions.contains(&origin(shot)) {
+            positions.push(origin(shot))
         }
     }
-    shots.sort_by_key(|s| s.unit.index());
-    let mut selected: Vec<Shot> = Vec::new();
+    shots.sort_by_key(|s| unit(s).index());
+    let mut selected: Vec<T> = Vec::new();
     for position in positions {
         let mut best = None;
         let mut gain = 0;
-        for choices in shots.chunk_by(|a, b| a.unit == b.unit) {
+        for choices in shots.chunk_by(|a, b| unit(a) == unit(b)) {
             let Some(option) = choices
                 .iter()
-                .filter(|s| s.origin == position)
-                .max_by_key(|s| (value(s, &selected), Reverse(s.attack.target_plot.index())))
+                .filter(|s| origin(s) == position)
+                .max_by_key(|s| (value(s, &selected), Reverse(target(s).index())))
             else {
                 continue;
             };
             let old = selected
                 .iter()
-                .find(|s| s.unit == option.unit)
+                .find(|s| unit(s) == unit(option))
                 .map_or(0, |s| value(s, &selected));
             let change = value(option, &selected) - old;
             if change > gain {
@@ -232,7 +251,7 @@ fn assign(v: &PlayerView<'_>, mut shots: Vec<Shot>, tier: Priority) -> Vec<Shot>
             }
         }
         if let Some(shot) = best {
-            selected.retain(|s| s.unit != shot.unit);
+            selected.retain(|s| unit(s) != unit(&shot));
             selected.push(shot);
         }
     }

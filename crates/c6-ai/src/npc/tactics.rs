@@ -86,6 +86,8 @@ pub(super) struct Targets {
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
+    traders: Vec<PlotId>,
+    loot: Option<Vec<(PlotId, attacks::PillageSite)>>,
     nearest: Vec<u32>,
     influence: Vec<u16>,
 }
@@ -107,9 +109,20 @@ impl Targets {
         let mut changed = self.shape != shape;
         self.shape = shape;
         let mut count = 0;
-        // Religious enemies can be targets even during peace.
+        // Occupied trade layers suppress targets below them, even when
+        // the trader belongs to a friendly or neutral player.
+        self.loot = None;
+        self.traders.clear();
+        self.traders.extend(
+            v.owned_units()
+                .filter(|(_, u)| v.rules().unit(u.kind).flags.is_trader)
+                .map(|(_, u)| u.plot),
+        );
         self.enemies.clear();
         let units = v.iter_visible_foreign_units().map(|u| {
+            if v.rules().unit(u.kind).flags.is_trader {
+                self.traders.push(u.plot);
+            }
             if v.is_at_war(u.owner) {
                 self.enemies.push(u);
             }
