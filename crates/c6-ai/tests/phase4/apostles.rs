@@ -298,6 +298,10 @@ fn chaplain_and_medic_stack_for_regular_units_but_apostles_use_holy_site_faith()
             + economy::district_adjacency_yields(r, sim.state(), ids.holy_site, plot(3)).faith)
             / 100;
         end(&mut sim, A);
+        for unit in [warrior, chaplain, patient, far] {
+            assert_eq!(sim.state().units().get(unit).unwrap().hp, 12);
+        }
+        end(&mut sim, B);
         let hp = |unit| sim.state().units().get(unit).unwrap().hp;
         assert_eq!(hp(warrior), if turns == 5 { 100 } else { 72 });
         for id in [chaplain, patient] {

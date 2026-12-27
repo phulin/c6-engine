@@ -155,6 +155,10 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
     assert_eq!(sim.state().units().get(foreign).unwrap().hp, 100);
     assert_eq!(sim.state().units().get(civilian).unwrap().hp, 10);
     next(&mut sim, B);
+    for (id, hp) in [(guru, 60), (inq, 10), (apostle, 10), (missionary, 50)] {
+        assert_eq!(sim.state().units().get(id).unwrap().hp, hp);
+    }
+    next(&mut sim, A);
     for (id, hp) in [(guru, 60), (inq, 10), (apostle, 10)] {
         assert!(sim.state().units().get(id).unwrap().hp > hp);
     }

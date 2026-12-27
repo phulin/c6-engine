@@ -133,7 +133,13 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                     distance += speed;
                     assert_eq!(distance, now);
                     accelerated |= speed > 1;
-                    assert_eq!(state.victory().is_some(), distance >= 50);
+                    assert_eq!(
+                        state.victory().is_some(),
+                        distance >= 50,
+                        "turn {}: {:?} after {distance} light-years",
+                        state.turn(),
+                        state.victory()
+                    );
                 }
                 _ => {}
             }
@@ -328,7 +334,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 Building(i.research_lab),
                 Unit(i.builder),
             ] {
-                if item == Unit(i.trader) && (city != capital || p.cities.len() < 3) {
+                if item == Unit(i.trader) && (city != capital || p.cities.len() < 2) {
                     continue;
                 }
                 if item == Unit(i.builder)
@@ -401,6 +407,8 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let rome = v.actor() == ROME;
     let capital = p.capital;
     let opts = v.producible_items(city);
+    let fund_research =
+        rome && city != capital && v.own_city(city)?.buildings.contains(i.market.index());
     let count = p.cities.len()
         + v.owned_units().filter(|(_, u)| u.kind == i.settler).count()
         + v.owned_cities()
@@ -433,7 +441,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             845
         }
-        Unit(k) if k == i.trader && city == capital && count >= 3 => 830,
+        Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 830,
         Building(k) if k == i.monument => 920,
         District { kind, plot } if kind == i.campus => {
             850 + v.district_site_yields(kind, plot).unwrap().science / 100
@@ -460,7 +468,15 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         }
         Building(k) if r.building(k).key == "stock_exchange" => 739,
         Building(k) if [i.market, i.bank].contains(&k) => 740,
-        Project(k) if r.project(k).key == "campus_research_grants" => 500,
+        // Put the satellite cities on research after they have a Market.
+        // Reserve the capital for the industrial buildings and space missions.
+        Project(k) if r.project(k).key == "campus_research_grants" => {
+            if fund_research {
+                745
+            } else {
+                500
+            }
+        }
         Unit(k) if k == i.builder => 100,
         _ => 0,
     };
