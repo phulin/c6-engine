@@ -10,6 +10,9 @@ use c6_sim::{
 use c6_sim::{Command, MapProfile, MatchConfig, Simulator};
 use c6_view::PlayerView;
 
+#[path = "invariants/duel.rs"]
+mod duel;
+
 fn make_runner(seed: u64, verify_runtime: bool) -> MatchRunner {
     let cfg = MatchConfig {
         seed,

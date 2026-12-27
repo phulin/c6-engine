@@ -19,6 +19,10 @@ Compare commands/s as well as turns/s. Changes to map generation, AI or the rule
 
 ## Start a match
 
+Run the [complete duel](crates/c6-ai/examples/duel.rs) with `cargo run -p c6-ai --example duel`. Trajan and Qin Shi Huang play on Duel Pangaea with gameplay and map seeds set to 1. The example prints both city-state draws, the winning leader, victory type, turn and command count. It stops on any rejected order or forced end of turn. If no one wins during the 500 playable turns, the game awards score victory at the next activation.
+
+To pause after turn 60 and take a checkpoint, use the same setup with runtime verification enabled.
+
 ```rust
 use c6_ai::stock_heuristic_runner;
 use c6_rules::Leader;

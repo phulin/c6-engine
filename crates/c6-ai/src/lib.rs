@@ -134,33 +134,15 @@ impl MatchRunner {
 
     /// Run until game finishes or `max_turns` is reached.
     pub fn run_until(&mut self, max_turns: u32) -> Result<MatchStats, CommandError> {
-        self.drive(
-            max_turns,
-            #[cfg(feature = "command-census")]
-            |_, _, _, _| {},
-        )
+        self.run_until_observed(max_turns, |_, _, _, _| {})
     }
 
-    /// Benchmark hook. Called before each attempted command. The final
+    /// As `run_until`, calling `observe` before each attempted command. The final
     /// argument marks EndTurn forced by the activation limit.
-    #[cfg(feature = "command-census")]
     pub fn run_until_observed(
         &mut self,
         max_turns: u32,
-        observe: impl FnMut(c6_core::PlayerId, PlayerKind, &Command, bool),
-    ) -> Result<MatchStats, CommandError> {
-        self.drive(max_turns, observe)
-    }
-
-    fn drive(
-        &mut self,
-        max_turns: u32,
-        #[cfg(feature = "command-census")] mut observe: impl FnMut(
-            c6_core::PlayerId,
-            PlayerKind,
-            &Command,
-            bool,
-        ),
+        mut observe: impl FnMut(c6_core::PlayerId, PlayerKind, &Command, bool),
     ) -> Result<MatchStats, CommandError> {
         let mut commands_executed = 0u64;
         let mut safety_per_turn = 0u32;
@@ -207,18 +189,9 @@ impl MatchRunner {
                 }
             };
 
-            #[cfg(feature = "command-census")]
             observe(actor, kind, &cmd, forced);
-            match self.sim.execute(actor, cmd) {
-                Ok(_) => {
-                    commands_executed += 1;
-                }
-                Err(e) => {
-                    // Fallback: if a heuristic/NPC non-EndTurn command was rejected,
-                    // retry EndTurn only if no obligations remain; otherwise propagate.
-                    return Err(e);
-                }
-            }
+            self.sim.execute(actor, cmd)?;
+            commands_executed += 1;
         }
 
         Ok(MatchStats {
