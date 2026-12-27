@@ -175,14 +175,9 @@ fn a_melee_follow_up_requires_movement_after_entering_the_target_zone() {
         );
         sim.execute(C, movement).unwrap();
         let cmd = choose(&sim, &mut ai);
-        if stops {
-            assert_eq!(
-                sim.state().units().get(scout).unwrap().movement,
-                MovementPoints::ZERO
-            );
-            assert_eq!(cmd, Command::EndTurn);
-            continue;
-        }
+        let moved = sim.state().units().get(scout).unwrap();
+        assert_eq!(moved.moved_into_zoc, stops);
+        assert_eq!(moved.movement, MovementPoints::from_whole(2));
         assert_eq!(
             cmd,
             Command::Combat(CombatOrder::Attack {

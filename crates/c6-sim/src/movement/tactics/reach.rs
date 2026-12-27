@@ -30,7 +30,7 @@ impl<'a> ReachPlan<'_, 'a> {
         let q = &mut self.q;
         let u = self.unit;
         if self.start.is_none() {
-            self.start = search::Start::new(q.rules, q.state, u);
+            self.start = search::Start::new(q.rules, q.state, u, NavView::Observed(q.actor));
         }
         let Some(start) = self.start.as_mut() else {
             return 0;

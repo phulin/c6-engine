@@ -89,7 +89,14 @@ impl SpatialQueries<'_> {
                         .or_else(|| paths.transit(plot))
                         .map_or(MovementPoints::ZERO, |a| a.exit_cost)
                 };
-                let delay = at.movement.is_zero()
+                // Occupation still requires a step, unlike a melee attack.
+                let locked = if plot == u.plot {
+                    u.moved_into_zoc
+                } else {
+                    paths.arrival(plot).is_some_and(|a| a.remaining.is_zero())
+                };
+                let delay = locked
+                    || at.movement.is_zero()
                     || (at.movement < step.cost + exit
                         && (plot != u.plot || u.has_moved || u.movement != u.movement_start));
                 if delay && (turn > 0 || plot == u.plot) {

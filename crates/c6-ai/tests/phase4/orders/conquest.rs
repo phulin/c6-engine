@@ -161,6 +161,9 @@ fn coastal_city_admits_the_ship_and_a_saved_reinforcement_cannot_stack_on_the_wi
         let unit = embarked(w, i.swordsman);
         w.link_escort(ship, unit);
         let follower = spawn(w, A, i.warrior, 8);
+        // Reserve the final attack for the ship. The follower must spend
+        // its last action on the approach to leave a pending order.
+        w.edit_unit(follower, |u| u.movement = MovementPoints::ONE);
         (ship, unit, follower, city)
     });
     let destination = plot(6);

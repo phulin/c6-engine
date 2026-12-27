@@ -68,6 +68,7 @@ fn main() {
             movement: mp,
             movement_start: mp,
             has_moved: false,
+            moved_into_zoc: false,
             attacks_remaining: 1,
             charges: 0,
             xp: 0,

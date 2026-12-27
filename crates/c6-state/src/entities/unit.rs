@@ -20,6 +20,8 @@ pub struct Unit {
     #[serde(default)]
     pub escort: Option<c6_core::EscortId>,
     pub has_moved: bool,
+    /// The formation may still attack but cannot take another movement step.
+    pub moved_into_zoc: bool,
     pub attacks_remaining: u8,
     pub charges: u8,
     pub xp: u16,

@@ -9,6 +9,27 @@ pub fn prepare_jump(
     id: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, &'static str> {
+    plan(r, s, rt, actor, id, to, false)
+}
+pub fn can_jump(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+    to: PlotId,
+) -> bool {
+    plan(r, s, rt, actor, id, to, true).is_ok()
+}
+fn plan(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+    to: PlotId,
+    observed: bool,
+) -> Result<StepPlan, &'static str> {
     let u = s
         .units()
         .get(id)
@@ -29,7 +50,7 @@ pub fn prepare_jump(
     {
         return Err("jump target outside visible range");
     }
-    landing(r, s, rt, u, to, false, false)
+    landing(r, s, rt, u, to, false, observed)
 }
 
 /// Jump and Paradrop check only the first unit on the layer. Airlift

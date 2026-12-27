@@ -170,7 +170,7 @@ impl SpatialQueries<'_> {
                 let through = crate::visibility::through_features(self.rules, self.state, u);
                 let melee = if mode == AttackMode::Melee {
                     let Some(member) =
-                        crate::movement::profile::Melee::new(self.rules, self.state, u)
+                        crate::movement::profile::Melee::in_view(self.rules, self.state, u, view)
                     else {
                         continue;
                     };

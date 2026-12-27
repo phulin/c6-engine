@@ -215,7 +215,11 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
         assert_group(&sim, &units);
         for id in units {
             let u = view(&sim).own_unit(id).unwrap();
-            assert_eq!((u.plot, u.embarked, u.movement), (p.beach, false, Mp::ZERO));
+            assert_eq!(
+                (u.plot, u.embarked, u.moved_into_zoc),
+                (p.beach, false, true)
+            );
+            assert!(!view(&sim).can_step(id, p.sea));
             assert!(view(&sim).spatial_queries().in_enemy_zone_of_control(id));
         }
     }

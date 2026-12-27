@@ -33,6 +33,7 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
         movement: mp,
         movement_start: mp,
         has_moved: false,
+        moved_into_zoc: false,
         attacks_remaining: 1,
         charges: def.charges,
         xp: 0,

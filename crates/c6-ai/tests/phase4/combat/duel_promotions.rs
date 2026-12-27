@@ -47,6 +47,12 @@ fn restore(s: &GameState) -> Simulator {
     sim
 }
 pub(super) fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T) -> (Simulator, T) {
+    duel_on(setup, |_, _| true)
+}
+fn duel_on<T>(
+    setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T,
+    accept: impl Fn(&Board, [PlotId; 3]) -> bool,
+) -> (Simulator, T) {
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -60,6 +66,9 @@ pub(super) fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T) -
             let m = g.neighbor(p, Direction::East)?;
             let q = g.neighbor(m, Direction::East)?;
             let row = [p, m, q];
+            if !accept(b, row) {
+                return None;
+            }
             row.iter()
                 .all(|&x| {
                     b.is_passable_land(x)
@@ -566,3 +575,5 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
         }
     }
 }
+#[path = "duel_promotions/contact.rs"]
+mod contact;

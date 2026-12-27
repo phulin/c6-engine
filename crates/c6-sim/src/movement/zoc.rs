@@ -84,6 +84,7 @@ pub(super) fn at(
     mover: &Unit,
     domain: Domain,
     to: PlotId,
+    arrival: bool,
 ) -> bool {
     at_layer(
         r,
@@ -93,6 +94,7 @@ pub(super) fn at(
         (r.unit(mover.kind).layer_mask(), mover.religion),
         domain,
         to,
+        (arrival || mover.plot == to).then_some(mover),
     )
 }
 
@@ -112,6 +114,7 @@ pub(crate) fn military(
         (c6_rules::UnitDef::PRIMARY, None),
         domain,
         to,
+        None,
     )
 }
 
@@ -123,6 +126,7 @@ fn at_layer(
     (layer, religion): (u8, Option<c6_core::ReligionId>),
     domain: Domain,
     to: PlotId,
+    arriving: Option<&Unit>,
 ) -> bool {
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
@@ -143,6 +147,17 @@ fn at_layer(
         }
         if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
             let def = r.unit(u.kind);
+            // Placement updates the first ring before IsInZOC runs. At
+            // this point the published mask still covers the departure.
+            let detected = || {
+                s.players()
+                    .get(actor)
+                    .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))
+                    || arriving.is_some_and(|m| {
+                        crate::visibility::foreign_visible_with_detection(r, u)
+                            && crate::visibility::sight_range(r, s, m) > 0
+                    })
+            };
             u.owner != actor
                 && def.layer_mask() == layer
                 && def.domain == domain
@@ -151,12 +166,49 @@ fn at_layer(
                 } else {
                     s.is_at_war(actor, u.owner) && projects(r, s, u)
                 })
-                && s.players()
-                    .get(actor)
-                    .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))
+                && detected()
         }) {
             return true;
         }
     }
     false
+}
+
+/// Unit::Manager::DestroyUnit rechecks locked formations on the six
+/// neighboring plots of the same layer. Another controller can keep the
+/// formation pinned. Ordinary sight losses do not release a lock.
+pub(crate) fn release_after_removal(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    rt: &SimRuntime,
+) {
+    let count = w.pending_changes().pending_sight().len();
+    for i in 0..count {
+        let log = w.pending_changes();
+        let c6_state::Delta::UnitRemoved { id, owner, plot } = log.pending_sight()[i] else {
+            continue;
+        };
+        let Some((kind, _)) = log.departed_sight(id, owner) else {
+            continue;
+        };
+        let layer = r.unit(kind).layer_mask();
+        for p in w.state().board().geometry().neighbors_raw(plot) {
+            if p.is_none() {
+                continue;
+            }
+            for other in rt.units_at(p) {
+                let s = w.state();
+                let Some(u) = s.units().get(other) else {
+                    continue;
+                };
+                if u.moved_into_zoc
+                    && u.plot == p
+                    && r.unit(u.kind).layer_mask() == layer
+                    && !super::is_in_enemy_zoc(r, s, rt, other, p, u.embarked)
+                {
+                    w.edit_unit(other, |u| u.moved_into_zoc = false);
+                }
+            }
+        }
+    }
 }

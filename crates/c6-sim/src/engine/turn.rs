@@ -234,6 +234,11 @@ impl Simulator {
         // the final footprints, without replaying earlier moves.
         let mut touched = BitMask64::EMPTY;
         while !self.deltas.pending_sight().is_empty() {
+            crate::movement::zoc::release_after_removal(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                &self.runtime,
+            );
             let (dirty, memory) =
                 self.runtime
                     .sight_updates_with_rules(&self.rules, &self.state, &self.deltas);

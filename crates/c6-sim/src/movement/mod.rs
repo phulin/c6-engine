@@ -11,7 +11,7 @@ pub mod airlift;
 mod frontier;
 mod jump;
 pub mod orders;
-pub use jump::prepare_jump;
+pub use jump::{can_jump, prepare_jump};
 pub mod infrastructure;
 pub(crate) mod navigation;
 pub(crate) mod ownership;
@@ -125,9 +125,7 @@ fn formation_moves(
         return moves(u);
     }
     let mut budget = escorts::Budget::new();
-    for id in s
-        .escort_group(u.id)
-        .members()
+    for id in escorts::members(r, s, u, view)
         .filter(|id| !parked || r.unit(s.units().get(*id).unwrap().kind).domain != Domain::Sea)
     {
         let v = s.units().get(id).unwrap();
@@ -265,7 +263,16 @@ pub fn is_in_enemy_zoc(
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
-    group_zoc(rules, state, runtime, unit_id, dest, next_embarked, false)
+    group_zoc(
+        rules,
+        state,
+        runtime,
+        unit_id,
+        dest,
+        next_embarked,
+        false,
+        false,
+    )
 }
 fn group_zoc(
     rules: &CompiledRules,
@@ -275,6 +282,7 @@ fn group_zoc(
     dest: PlotId,
     next_embarked: bool,
     parked: bool,
+    arrival: bool,
 ) -> bool {
     let Some(u) = state.units().get(unit_id) else {
         return false;
@@ -312,7 +320,7 @@ fn group_zoc(
     } else {
         def.domain
     };
-    zoc::at(rules, state, runtime, u, domain, dest)
+    zoc::at(rules, state, runtime, u, domain, dest, arrival)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`
@@ -352,6 +360,7 @@ pub fn evaluate_step(
         allow_pass_through_friendly,
         parked,
         false,
+        true,
     )
 }
 
@@ -389,6 +398,7 @@ fn group_step(
     allow_pass_through_friendly: bool,
     parked: bool,
     tunnel: bool,
+    arrival: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     use profile::{Member, Occupants};
@@ -436,6 +446,7 @@ fn group_step(
         to,
         step.next_embarked,
         parked,
+        arrival,
     );
     Ok(step)
 }
@@ -590,6 +601,7 @@ pub(crate) fn prepare_from(
         pass,
         parked,
         tunnel,
+        false,
     )?;
     step.cost = step.cost + unit.exit_cost;
     let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement, parked);
@@ -659,17 +671,16 @@ pub(crate) fn resolve_step(
     let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
-    if plan.triggers_zoc
-        && !is_in_enemy_zoc(
-            rules,
-            world.state(),
-            runtime,
-            plan.unit,
-            plan.to,
-            plan.next_embarked,
-        )
-    {
-        plan.triggers_zoc = false;
+    let charged_control = plan.triggers_zoc;
+    plan.triggers_zoc = is_in_enemy_zoc(
+        rules,
+        world.state(),
+        runtime,
+        plan.unit,
+        plan.to,
+        plan.next_embarked,
+    );
+    if charged_control && !plan.triggers_zoc {
         let step = StepCost {
             cost: plan.cost,
             triggers_zoc: false,
@@ -685,7 +696,17 @@ pub(crate) fn resolve_step(
             plan.parked,
         );
     }
-    spend_move(rules, world, plan, charge_formation);
+    let attack_capable = world.state().escort_group(plan.unit).members().any(|id| {
+        let d = rules.unit(world.state().units().get(id).unwrap().kind);
+        d.is_combat() || d.flags.theological_attack
+    });
+    spend_move(
+        rules,
+        world,
+        plan,
+        charge_formation,
+        charged_control && !attack_capable,
+    );
     let mut outcome = StepOutcome {
         captured_civilians,
         ..Default::default()
@@ -697,7 +718,19 @@ pub(crate) fn resolve_step(
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     enter_plot(rules, world, plan);
-    spend_move(rules, world, plan, true);
+    // Combat advances pay MovementCost directly. They do not run the
+    // formation MoveTo operation or acquire a new movement lock.
+    let exhaust = plan.triggers_zoc;
+    spend_move(
+        rules,
+        world,
+        StepPlan {
+            triggers_zoc: false,
+            ..plan
+        },
+        true,
+        exhaust,
+    );
 }
 
 fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
@@ -716,6 +749,7 @@ fn spend_move(
     world: &mut WorldMut<'_>,
     plan: StepPlan,
     charge_formation: bool,
+    exhaust: bool,
 ) {
     let group = world.state().escort_group(plan.unit);
     let arrival = world
@@ -727,7 +761,11 @@ fn spend_move(
         .map(|_| profile::TileNav::live(rules, world.state(), plan.to));
     let turns = placement::fortification(rules, world.state(), plan.to);
     let spend = |u: &mut c6_state::Unit| {
-        if plan.triggers_zoc || plan.cost >= u.movement {
+        // Combat formations pay the ordinary step cost even when control
+        // prevents another step. Noncombat formations pay the known zone's
+        // hard minimum. A newly detected source cannot change the price.
+        u.moved_into_zoc = plan.triggers_zoc && charge_formation;
+        if exhaust || plan.cost >= u.movement {
             u.movement = MovementPoints::ZERO;
         } else {
             u.movement = u.movement.spend(plan.cost);

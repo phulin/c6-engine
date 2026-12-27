@@ -68,7 +68,7 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
                 paths.results.clone()
             };
             let mut expected = collect(Target::Reach(1));
-            expected.retain(|a| !a.remaining.is_zero());
+            expected.retain(|a| a.unit_remaining.is_some_and(|v| !v.is_zero()));
             assert_eq!(
                 collect(Target::AttackReach),
                 expected,

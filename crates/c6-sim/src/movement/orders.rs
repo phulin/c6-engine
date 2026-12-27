@@ -332,8 +332,11 @@ pub(crate) fn rest_repair(u: &mut Unit) {
 pub fn ready_to_move(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     s.units().get(id).is_some_and(|u| u.owner == actor)
         && s.escort_group(id).members().all(|member| {
-            interruptible(s, actor, member)
-                .is_some_and(|u| !u.movement.is_zero() && u.standing_order == StandingOrder::None)
+            interruptible(s, actor, member).is_some_and(|u| {
+                !u.moved_into_zoc
+                    && !u.movement.is_zero()
+                    && u.standing_order == StandingOrder::None
+            })
         })
 }
 

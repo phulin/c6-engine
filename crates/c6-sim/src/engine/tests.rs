@@ -150,6 +150,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             movement: mp,
             movement_start: mp,
             has_moved: false,
+            moved_into_zoc: false,
             attacks_remaining: 1,
             charges: 0,
             xp: 0,

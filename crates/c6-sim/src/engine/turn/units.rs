@@ -77,6 +77,7 @@ impl Simulator {
             u.movement_start = max_mp;
             u.exit_cost = MovementPoints::ZERO;
             u.has_moved = false;
+            u.moved_into_zoc = false;
             u.attacks_remaining = attacks;
             u.acted_this_turn = false;
             u.eligible_to_heal = eligible;

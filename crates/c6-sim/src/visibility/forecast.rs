@@ -24,6 +24,9 @@ pub fn projected_sight(
         return;
     }
     let range = sight_range(r, s, u);
+    if range == 0 {
+        return;
+    }
     if r.unit(u.kind).flags.unobstructed_view {
         for (tile, _) in b.geometry().in_radius(origin, range) {
             visit(tile);
@@ -31,9 +34,6 @@ pub fn projected_sight(
         return;
     }
     visit(origin);
-    if range == 0 {
-        return;
-    }
     for n in b
         .geometry()
         .neighbors_raw(origin)

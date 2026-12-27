@@ -80,6 +80,7 @@ pub(crate) fn destination(
     let player = s.players().get(u.owner)?;
     let d = r.unit(u.kind);
     if player.human_difficulty.is_none()
+        || u.moved_into_zoc
         || u.hp <= 0
         || u.escort.is_some()
         || u.can_promote()
@@ -112,7 +113,10 @@ pub(crate) fn destination(
                 .storms
                 .iter()
                 .any(|storm| storm.active && weather.history[storm.history].current == p)
-            || rt.units_at(p).next().is_some()
+            || rt
+                .units_at(p)
+                .filter_map(|id| s.units().get(id))
+                .any(|other| visibility::sees_unit(r, s, player, other))
         {
             continue;
         }
@@ -187,7 +191,10 @@ pub(crate) fn destination(
             }
             let dist = b.geometry().distance(u.plot, p);
             if dist >= distance
-                || rt.units_at(p).next().is_some()
+                || rt
+                    .units_at(p)
+                    .filter_map(|id| s.units().get(id))
+                    .any(|other| visibility::sees_unit(r, s, player, other))
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
                 || !placement::permitted(r, s, u, &m, p)
             {

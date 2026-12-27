@@ -256,10 +256,21 @@ pub(super) struct Melee {
 }
 impl Melee {
     pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+        Self::in_view(r, s, u, super::NavView::Actual)
+    }
+    pub fn in_view(
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        view: super::NavView,
+    ) -> Option<Self> {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut partners = [None; CAPACITY - 1];
         if u.escort.is_some() {
-            for (slot, id) in partners.iter_mut().zip(s.escort_group(u.id).others(u.id)) {
+            for (slot, id) in partners
+                .iter_mut()
+                .zip(super::escorts::members(r, s, u, view).filter(|&id| id != u.id))
+            {
                 *slot = Some(Member::resolve(r, s, s.units().get(id)?).ok()?);
             }
         }
@@ -549,6 +560,14 @@ pub(super) struct UnitMoveProfile {
 
 impl UnitMoveProfile {
     pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+        Self::in_view(r, s, u, super::NavView::Actual)
+    }
+    pub fn in_view(
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        view: super::NavView,
+    ) -> Option<Self> {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
@@ -556,7 +575,7 @@ impl UnitMoveProfile {
         let mut escort = [None; CAPACITY - 1];
 
         for (index, id) in std::iter::once(u.id)
-            .chain(s.escort_group(u.id).others(u.id))
+            .chain(super::escorts::members(r, s, u, view).filter(|&id| id != u.id))
             .enumerate()
         {
             let member = s.units().get(id)?;

@@ -42,7 +42,14 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
 
 #[test]
 fn automatic_continuation_does_not_attack_a_visible_target() {
-    let (mut sim, (unit, enemy)) = encounter(stock_rules().1.warrior, 7);
+    // Exhaust the attacker's individual balance on approach. A ZoC
+    // movement lock alone would still allow a same-turn attack.
+    let (initial, (unit, enemy)) = encounter(stock_rules().1.warrior, 7);
+    let mut state = initial.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     issue(
         &mut sim,
         AttackMove {

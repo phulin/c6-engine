@@ -23,14 +23,16 @@ impl Start {
         view: NavView,
     ) -> Self {
         cursor.exit_cost = Mp::ZERO;
+        cursor.moved_into_zoc = false;
         if cursor.escort.is_some() {
             cursor.movement =
                 crate::movement::formation_allowance(r, state, &cursor, cursor.embarked, view);
             cursor.movement_start = cursor.movement;
         }
-        let land_remaining = crate::movement::escorts::landing(r, state, &cursor).map(|land| {
-            crate::movement::formation_moves(r, state, &land, land.embarked, true, view)
-        });
+        let land_remaining =
+            crate::movement::escorts::landing_in(r, state, &cursor, view).map(|land| {
+                crate::movement::formation_moves(r, state, &land, land.embarked, true, view)
+            });
         Self {
             cursor,
             land_remaining,
@@ -39,9 +41,14 @@ impl Start {
         }
     }
 
-    pub(in crate::movement) fn new(r: &CompiledRules, state: &GameState, u: &Unit) -> Option<Self> {
-        let cursor = crate::movement::formation_cursor(r, state, *u).ok()?;
-        let land = crate::movement::escorts::landing(r, state, u);
+    pub(in crate::movement) fn new(
+        r: &CompiledRules,
+        state: &GameState,
+        u: &Unit,
+        view: NavView,
+    ) -> Option<Self> {
+        let cursor = crate::movement::escorts::cursor_in(r, state, *u, view).ok()?;
+        let land = crate::movement::escorts::landing_in(r, state, u, view);
         Some(Self {
             cursor,
             land_remaining: land.map(|m| m.movement),
@@ -60,7 +67,7 @@ impl Start {
         view: NavView,
     ) -> Option<&Refill> {
         if self.refill.is_none() {
-            let profile = UnitMoveProfile::new(r, state, u)?;
+            let profile = UnitMoveProfile::in_view(r, state, u, view)?;
             let landing = profile.without_ships().map(Box::new);
             let commanders: Vec<_> = commanders(r, state, u, view).collect();
             let maximum = profile

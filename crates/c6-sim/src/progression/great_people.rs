@@ -713,6 +713,7 @@ fn grant(
         movement: if depleted { MovementPoints::ZERO } else { mp },
         movement_start: mp,
         has_moved: false,
+        moved_into_zoc: false,
         attacks_remaining: 0,
         charges,
         xp: 0,

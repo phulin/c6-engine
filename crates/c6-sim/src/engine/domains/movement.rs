@@ -360,26 +360,20 @@ impl Simulator {
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {
-                    movement::move_and_spend(&self.rules, &mut world, step);
-                    let cleared_camp = crate::world::barbarians::enter_camp(
-                        &self.rules,
-                        &mut world,
-                        step.to,
-                        step.unit,
-                    );
+                    let result = movement::apply_step(&self.rules, &mut world, &self.runtime, step);
                     world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
                     events.push(GameEvent::UnitMoved {
                         unit: step.unit,
                         from: step.from,
                         to: step.to,
                     });
-                    if movement::villages::enter(&self.rules, &mut world, step.to, step.unit) {
+                    if result.claimed_village {
                         events.push(GameEvent::VillageClaimed {
                             player: actor,
                             plot: step.to,
                         });
                     }
-                    if cleared_camp {
+                    if result.cleared_camp {
                         events.push(GameEvent::CampCleared {
                             player: actor,
                             plot: step.to,

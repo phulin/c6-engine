@@ -323,3 +323,53 @@ fn robot_can_fire_embarked_and_capture_by_melee_on_land() {
         );
     }
 }
+
+#[test]
+fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
+    let (r, ids) = stock_rules();
+    let (sim, robot) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 5);
+        found(w, B, 20);
+        research(w, A, "cybernetics");
+        let robot = train(w, home, kind());
+        let guard = spawn(w, B, ids.scout, 7);
+        w.edit_unit(guard, |u| {
+            u.promotions.insert(
+                r.promotions
+                    .iter()
+                    .find(|p| p.key == "camouflage")
+                    .unwrap()
+                    .kind
+                    .index(),
+            );
+        });
+        w.set_war(A, B, true);
+        robot
+    });
+    let mut state = sim.snapshot();
+    let mp = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .movement_allowance(robot)
+        .unwrap();
+    state.world_mut(&mut DeltaLog::new()).edit_unit(robot, |u| {
+        u.movement = mp;
+        u.movement_start = mp;
+    });
+    let mut sim = Simulator::from_snapshot(state);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.is_visible(plot(7)));
+    assert!(view.visible_field_target(plot(7)).is_none());
+    assert!(view.can_jump(robot, plot(7)));
+    let before = sim.snapshot();
+    assert!(
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::Jump {
+                unit: robot,
+                to: plot(7)
+            })
+        )
+        .is_err()
+    );
+    assert_eq!(&before, sim.state());
+}

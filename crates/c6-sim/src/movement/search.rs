@@ -470,6 +470,13 @@ impl Query<'_> {
         } else {
             a.remaining
         };
+        // The final attack is dispatched before the formation tests its
+        // movement lock. It uses the attacker's individual balance.
+        let attack = ORDERED
+            && self.projection.is_some_and(|p| p.attack)
+            && self.goal == Some(to)
+            && !tunnel
+            && (edge.guarded == Some(true) || edge.occupants.enemy(active.formations));
         let now = !a.remaining.is_zero() && !available.is_zero() && (available >= cost || full);
         // Formation movement checks the arrival turn for the blocker
         // exemption, unlike the departure turn used by danger checks.
@@ -500,12 +507,17 @@ impl Query<'_> {
                 turn,
                 remaining,
                 unit_remaining: if SOLO {
-                    Some(remaining)
+                    Some(if step.triggers_zoc && active.lead.projects_attack {
+                        mp - cost
+                    } else {
+                        remaining
+                    })
                 } else if split && self.profile.naval_lead() {
                     None
                 } else {
                     a.unit_remaining.map(|balance| {
-                        if step.triggers_zoc {
+                        if step.triggers_zoc && !active.moving_members().any(|m| m.projects_attack)
+                        {
                             return Mp::ZERO;
                         }
                         let pool = if turn == a.turn {
@@ -536,6 +548,11 @@ impl Query<'_> {
                 },
             }
         };
+        if attack && !now && a.can_stop && a.unit_remaining.is_some_and(|v| !v.is_zero()) {
+            let pool = a.unit_remaining.unwrap();
+            accept(arrive(a.turn, pool, cost), cost.min(pool));
+            return;
+        }
         if now {
             let next = arrive(a.turn, available, cost);
             // A last formation MP can still leave the attacker ready.
@@ -626,7 +643,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     let prepared = if let Some(start) = prepared {
         start
     } else {
-        let Some(start) = Start::new(r, state, u) else {
+        let Some(start) = Start::new(r, state, u, view) else {
             return false;
         };
         current = start;

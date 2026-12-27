@@ -547,7 +547,7 @@ impl<'a> SpatialQueries<'a> {
                     other,
                 ) {
                     preview.embarked = step.next_embarked;
-                    preview.movement = if step.triggers_zoc || step.cost >= u.movement {
+                    preview.movement = if step.cost >= u.movement {
                         MovementPoints::ZERO
                     } else {
                         u.movement.spend(step.cost)

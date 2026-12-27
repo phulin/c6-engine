@@ -499,6 +499,7 @@ pub(crate) fn fresh_unit(
         movement: mp,
         movement_start: mp,
         has_moved: false,
+        moved_into_zoc: false,
         attacks_remaining: if def.is_combat() { 1 } else { 0 },
         // PlayerUnits effects fire at creation, before a captured civilian
         // restores its remaining charges. No city participated in this grant.

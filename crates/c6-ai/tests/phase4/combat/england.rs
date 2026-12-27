@@ -233,6 +233,11 @@ fn naval_raiders_and_longships_ignore_control_in_search_and_execution() {
             MovementPoints::from_whole(u32::from(def.base_movement) - 1)
         };
         assert_eq!(path[0].remaining, expected, "{}", def.key);
+        let action_balance = path[0].unit_remaining.unwrap();
+        assert_eq!(
+            action_balance,
+            MovementPoints::from_whole(u32::from(def.base_movement) - 1)
+        );
         sim.execute(
             A,
             Command::Movement(MovementOrder::MoveUnit {
@@ -243,7 +248,7 @@ fn naval_raiders_and_longships_ignore_control_in_search_and_execution() {
         .unwrap();
         assert_eq!(
             sim.state().units().get(a).unwrap().movement,
-            expected,
+            action_balance,
             "{}",
             def.key
         );

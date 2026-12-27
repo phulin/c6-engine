@@ -67,7 +67,7 @@ impl SpatialQueries<'_> {
                 }
             };
             let melee = if range == 0 && mobile {
-                super::super::profile::Melee::new(r, s, &u)
+                super::super::profile::Melee::in_view(r, s, &u, NavView::Observed(actor))
             } else {
                 None
             };

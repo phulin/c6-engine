@@ -7,9 +7,8 @@ pub(in crate::movement) fn commanders<'a>(
 ) -> impl Iterator<Item = (usize, Option<PlotId>, u32)> + 'a {
     std::iter::once(u)
         .chain(
-            state
-                .escort_group(u.id)
-                .others(u.id)
+            crate::movement::escorts::members(r, state, u, view)
+                .filter(move |&id| id != u.id)
                 .filter_map(move |id| state.units().get(id)),
         )
         .enumerate()

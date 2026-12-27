@@ -164,6 +164,7 @@ impl Simulator {
                 return;
             };
             if u.owner != actor
+                || u.moved_into_zoc
                 || u.movement.is_zero()
                 || u.standing_order != StandingOrder::AutomateExploration
             {
@@ -240,6 +241,28 @@ impl Simulator {
                 break;
             };
             if self.state.formation_plot(&cursor) == destination {
+                complete = true;
+                break;
+            }
+            // The operation tests its final attack before HasMovedIntoZOC.
+            if attacking
+                && cursor.moved_into_zoc
+                && !cursor.movement.is_zero()
+                && self
+                    .state
+                    .board()
+                    .geometry()
+                    .is_adjacent(cursor.plot, destination)
+                && let Ok(plan) = self.prepare_combat(
+                    actor,
+                    &super::CombatOrder::Attack {
+                        attacker: unit,
+                        plot: destination,
+                        mode: self.attack_mode(&cursor),
+                    },
+                )
+            {
+                self.apply_combat(actor, plan, events);
                 complete = true;
                 break;
             }

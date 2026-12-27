@@ -388,7 +388,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_jump(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::prepare_jump(self.rules, self.state, self.runtime, self.actor, unit, to).is_ok()
+        movement::can_jump(self.rules, self.state, self.runtime, self.actor, unit, to)
     }
 
     pub fn legal_step_moves(&self, unit: UnitId) -> Vec<PlotId> {

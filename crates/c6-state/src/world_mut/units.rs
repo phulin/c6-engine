@@ -108,6 +108,7 @@ impl WorldMut<'_> {
             };
             if old != new_owner {
                 self.deltas.depart(u);
+                u.moved_into_zoc = false;
             }
             u.owner = new_owner;
             (old, u.plot, tribe)

@@ -90,33 +90,82 @@ fn movement_remaining(r: &CompiledRules, s: &GameState, u: &Unit) -> Mp {
 pub(crate) fn formation_cursor(
     r: &CompiledRules,
     s: &GameState,
+    unit: Unit,
+) -> Result<Unit, MoveError> {
+    cursor_in(r, s, unit, super::NavView::Actual)
+}
+
+/// A visible ship may have a concealed land escort, or vice versa.
+/// Project only members that the observer can identify.
+pub(super) fn members<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    u: &Unit,
+    view: super::NavView,
+) -> impl Iterator<Item = UnitId> + 'a {
+    let viewer = view.observer().filter(|&v| v != u.owner);
+    let id = u.id;
+    s.escort_group(id).members().filter(move |&m| {
+        m == id
+            || viewer.is_none_or(|v| {
+                s.players()
+                    .get(v)
+                    .zip(s.units().get(m))
+                    .is_some_and(|(p, m)| crate::visibility::sees_unit(r, s, p, m))
+            })
+    })
+}
+
+pub(super) fn cursor_in(
+    r: &CompiledRules,
+    s: &GameState,
     mut unit: Unit,
+    view: super::NavView,
 ) -> Result<Unit, MoveError> {
     if unit.escort.is_none() {
-        unit.movement = movement_remaining(r, s, &unit);
+        unit.movement = if unit.moved_into_zoc {
+            Mp::ZERO
+        } else {
+            movement_remaining(r, s, &unit)
+        };
         return Ok(unit);
     }
-    unit.plot = s.formation_plot(&unit);
+    if view.observer().is_none_or(|p| p == unit.owner) {
+        unit.plot = s.formation_plot(&unit);
+    }
     let mut remaining = Budget::new();
     let mut start = Budget::new();
-    for id in s.escort_group(unit.id).members() {
+    for id in members(r, s, &unit, view) {
         let member = s.units().get(id).ok_or(MoveError::InvalidEscort)?;
         if member.escort != unit.escort || member.owner != unit.owner {
             return Err(MoveError::InvalidEscort);
         }
         let shares = shares_mobility(r, s, member);
+        unit.moved_into_zoc |= member.moved_into_zoc;
         remaining.add(movement_remaining(r, s, member), shares);
         start.add(member.movement_start, shares);
         unit.has_moved |= member.has_moved || member.movement != member.movement_start;
         unit.exit_cost = unit.exit_cost.max(member.exit_cost);
     }
-    unit.movement = remaining.get();
+    unit.movement = if unit.moved_into_zoc {
+        Mp::ZERO
+    } else {
+        remaining.get()
+    };
     unit.movement_start = start.get();
     Ok(unit)
 }
 
 /// Prepare a detached land cursor without editing the live formation.
 pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<Unit> {
+    landing_in(r, s, unit, super::NavView::Actual)
+}
+pub(super) fn landing_in(
+    r: &CompiledRules,
+    s: &GameState,
+    unit: &Unit,
+    view: super::NavView,
+) -> Option<Unit> {
     unit.escort?;
     let mut ship = false;
     let mut leader = None;
@@ -124,7 +173,7 @@ pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<U
     let mut start = Budget::new();
     let mut exit = Mp::ZERO;
     let mut moved = false;
-    for id in s.escort_group(unit.id).members() {
+    for id in members(r, s, &unit, view) {
         let m = s.units().get(id)?;
         if r.unit(m.kind).domain == Domain::Sea {
             ship = true;
@@ -140,7 +189,11 @@ pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<U
         exit = exit.max(m.exit_cost);
     }
     let mut land = leader?;
-    land.plot = s.formation_plot(&land);
+    if view.observer().is_none_or(|p| p == unit.owner) {
+        land.plot = s.formation_plot(&land);
+    } else {
+        land.plot = unit.plot;
+    }
     land.movement = remaining.get();
     land.movement_start = start.get();
     land.has_moved = moved;

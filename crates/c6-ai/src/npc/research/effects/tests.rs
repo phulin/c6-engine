@@ -20,6 +20,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         movement: mp,
         movement_start: mp,
         has_moved: false,
+        moved_into_zoc: false,
         attacks_remaining: 1,
         charges: def.charges,
         xp: 0,

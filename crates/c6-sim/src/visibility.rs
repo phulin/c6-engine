@@ -216,10 +216,10 @@ fn unit_sight(
 ) {
     // XP2 enumerates each ring clockwise starting one step northeast
     // of the previous northwest corner. Order matters for introductions.
-    visit(origin.index(), true);
     if sight == 0 {
         return;
     }
+    visit(origin.index(), true);
     for p in board.geometry().neighbors_raw(origin) {
         if p.is_some() {
             visit(p.index(), true);
@@ -420,18 +420,18 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
     if !p.visible.contains(i) {
         return false;
     }
-    if p.id == u.owner || p.detection.contains(i) {
-        return true;
-    }
-    let concealed = r.unit(u.kind).flags.concealed
-        || crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::Concealed);
-    !concealed
-        || s.unit_grants(u.id).concealment_forfeited
-        || (p.detection.is_empty()
-            && p.units
-                .iter()
-                .filter_map(|&id| s.units().get(id))
-                .any(|d| s.board().geometry().distance(d.plot, u.plot) <= 1))
+    p.id == u.owner
+        || (foreign_visible_with_detection(r, u)
+            && (p.detection.contains(i)
+                || s.unit_grants(u.id).concealment_forfeited
+                || !(r.unit(u.kind).flags.concealed
+                    || crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::Concealed))))
+}
+
+/// XP2's TeamVisibility flag is exclusive to the spy. Even the first
+/// ring of a detector cannot reveal another owner's spy.
+pub(crate) fn foreign_visible_with_detection(r: &CompiledRules, u: &c6_state::Unit) -> bool {
+    !r.unit(u.kind).flags.spy
 }
 
 pub(crate) fn allied_sight(
@@ -594,6 +594,7 @@ fn add_sources(
             .spies
             .iter()
             .flatten()
+            .filter(|spy| spy.on_map())
             .filter_map(|spy| crate::espionage::post_plot(rules, state, spy.station?))
         {
             unit_sight(

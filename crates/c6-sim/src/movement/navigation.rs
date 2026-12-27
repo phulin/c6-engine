@@ -357,11 +357,9 @@ impl Navigation {
             if u.owner == actor
                 || u.hp <= 0
                 || (!religious && (!enemy || !zoc::projects(r, s, u)))
-                || (observer.is_none()
-                    && !s
-                        .players()
-                        .get(actor)
-                        .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u)))
+                // An actual arrival adds first-ring detection. Observed
+                // searches already filtered the roster before projection.
+                || !crate::visibility::foreign_visible_with_detection(r,u)
             {
                 return;
             }
