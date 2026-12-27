@@ -421,7 +421,8 @@ impl Activation {
                         (n, self.count)
                     };
                     for _ in 0..reps {
-                        if let Some(tech) = progression::credit_science(r, w, actor, amount * 100) {
+                        if let Some(tech) = progression::instant_science(r, w, actor, amount * 100)
+                        {
                             events.push(GameEvent::TechCompleted {
                                 player: actor,
                                 tech,

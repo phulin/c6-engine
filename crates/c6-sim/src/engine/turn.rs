@@ -763,6 +763,8 @@ impl Simulator {
                 events,
             );
             self.publish_claim(events);
+            let mut world = self.state.world_mut(&mut self.deltas);
+            progression::activate_era(&self.rules, &mut world, actor);
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
             // 5. Settle production, growth and citizen assignments before loyalty.

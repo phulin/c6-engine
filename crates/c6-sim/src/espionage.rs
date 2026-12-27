@@ -356,7 +356,7 @@ fn counter_yield(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerI
     if science > 0 {
         let amount =
             world.state().game_speed().adjust_q8(science * 256) * (1 + i32::from(rank)) * 100 / 256;
-        crate::progression::credit_science(rules, world, owner, amount);
+        crate::progression::instant_science(rules, world, owner, amount);
     }
 }
 

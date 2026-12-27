@@ -138,10 +138,8 @@ fn only_applied_civic_progress_counts_for_domestic_tourists() {
         Some(civic)
     );
     let p = w.state().players().get(A).unwrap();
-    assert_eq!(
-        p.lifetime_culture,
-        i64::from(p.civic_progress[civic.index()])
-    );
+    assert_eq!(p.civic_progress[civic.index()], 0);
+    assert_eq!(p.lifetime_culture, i64::from(rules.civic(civic).cost * 100));
     assert!(p.culture_overflow > 0);
 }
 

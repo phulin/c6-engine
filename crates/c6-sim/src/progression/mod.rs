@@ -25,18 +25,27 @@ use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, WorldMut};
 
-fn advance_era(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    era: c6_rules::Era,
-) {
-    if world
-        .state()
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.era < era)
-    {
+/// Player::Eras samples both trees once, after empire yields and before cities.
+/// A discovery later in the turn counts for historic moments immediately but
+/// only affects era-dependent effects and roads on the next activation.
+pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(p) = world.state().players().get(actor) else {
+        return;
+    };
+    let era = rules
+        .techs
+        .iter()
+        .filter(|t| t.era > p.era && p.has_tech(t.kind))
+        .map(|t| t.era)
+        .chain(
+            rules
+                .civics
+                .iter()
+                .filter(|c| c.era > p.era && p.has_civic(c.kind))
+                .map(|c| c.era),
+        )
+        .max();
+    if let Some(era) = era {
         world.player_mut(actor).unwrap().set_era(era);
         crate::economy::routes::upgrade(rules, world, actor, era);
     }
@@ -252,32 +261,22 @@ pub fn boost_tech(
         &crate::modifiers::EvalContext::for_player(actor),
     );
     let boost = boosts::amount(cost, rules.boost_percent, extra);
-    let mut p = world.player_mut(actor).unwrap();
-    p.tech_boosts_mut().insert(tech.index());
-    let slot = &mut p.tech_progress_mut()[tech.index()];
-    *slot = (*slot + boost).min(cost);
-    let completed = *slot >= cost;
-    if completed {
-        record_tech(&mut p, def);
-        p.set_district_discounts(None);
-        if p.current_tech == Some(tech) {
-            p.set_current_tech(None);
-        }
-        advance_era(rules, world, actor, def.era);
-    }
+    world
+        .player_mut(actor)
+        .unwrap()
+        .tech_boosts_mut()
+        .insert(tech.index());
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
-    if completed {
-        crate::economy::district_cost::refresh_all(rules, world, actor);
-        gossip::research(world, actor, def.era, Gossip::Technology(tech));
-        ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
-        share_tech(world, actor, tech, cost);
-        crate::traits::researched(rules, world, actor, tech);
-        teammate_boosts(world, actor, |world, other| {
-            boost_tech(rules, world, other, tech);
-        });
-        boosts::researched(rules, world, actor, tech);
-    }
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
+    let before = world.state().players().get(actor).unwrap().tech_progress[tech.index()];
+    set_science(
+        rules,
+        world,
+        actor,
+        tech,
+        before.saturating_add(boost).min(cost),
+        cost,
+    );
     true
 }
 
@@ -314,51 +313,27 @@ pub fn boost_civic(
         .filter(|&(k, _)| k == civic)
         .map_or(rules.boost_percent, |(_, percent)| percent);
     let boost = boosts::amount(cost, percent, extra);
-    let mut p = world.player_mut(actor).unwrap();
-    p.civic_boosts_mut().insert(civic.index());
-    let before = p.civic_progress[civic.index()];
-    let progress = before.saturating_add(boost).min(cost);
-    p.civic_progress_mut()[civic.index()] = progress;
-    *p.lifetime_culture_mut() += i64::from((progress - before).max(0));
-    if progress >= cost {
-        record_civic(rules, &mut p, def);
-        p.set_district_discounts(None);
-        if p.current_civic == Some(civic) {
-            p.set_current_civic(None);
-        }
-    }
-    let completed = p.civics.contains(civic.index());
-    if completed {
-        advance_era(rules, world, actor, def.era);
-    }
+    world
+        .player_mut(actor)
+        .unwrap()
+        .civic_boosts_mut()
+        .insert(civic.index());
     crate::diplomacy::quests::complete(
         rules,
         world,
         actor,
         c6_state::quests::Quest::Inspiration(civic),
     );
-    if progress > before {
-        culture::refresh_departures(world, actor);
-    }
-    if completed {
-        gossip::research(world, actor, def.era, Gossip::Civic(civic));
-        ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
-        share_civic(world, actor, civic, cost);
-        archaeology::reveal(rules, world, actor, civic);
-        teammate_boosts(world, actor, |world, other| {
-            boost_civic(rules, world, other, civic);
-        });
-        boosts::cultured(rules, world, actor, civic);
-        crate::economy::district_cost::refresh_all(rules, world, actor);
-        expire_policies(rules, world, actor);
-        if def.enables_embassies {
-            crate::diplomacy::missions::expire(world, actor);
-        }
-        if def.enforces_borders {
-            crate::movement::borders::enforce(rules, world, actor);
-        }
-    }
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
+    let before = world.state().players().get(actor).unwrap().civic_progress[civic.index()];
+    set_culture(
+        rules,
+        world,
+        actor,
+        civic,
+        before.saturating_add(boost).min(cost),
+        cost,
+    );
     true
 }
 
@@ -395,135 +370,207 @@ pub(crate) fn grant_technology(
     owner: PlayerId,
     kind: TechKind,
 ) {
-    let t = rules.tech(kind);
-    let total = technology_cost(w.state(), t);
-    let mut p = w.player_mut(owner).unwrap();
-    let cost = total - p.tech_progress[t.kind.index()];
-    let (old, overflow) = (p.current_tech, p.science_overflow);
-    p.set_current_tech(Some(t.kind));
-    p.set_science_overflow(0);
-    credit_science(rules, w, owner, cost.max(1));
-    let mut p = w.player_mut(owner).unwrap();
-    p.set_current_tech(old.filter(|&k| k != t.kind));
-    p.set_science_overflow(overflow);
+    if !w.state().players().get(owner).unwrap().has_tech(kind) {
+        let cost = technology_cost(w.state(), rules.tech(kind));
+        set_science(rules, w, owner, kind, cost, cost);
+    }
 }
 
-/// Credit turn science to `actor`'s active tech. Returns `Some(completed_tech)`.
+pub(crate) fn grant_civic(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    kind: CivicKind,
+) {
+    if !w.state().players().get(owner).unwrap().has_civic(kind) {
+        let cost = civic_cost(w.state(), rules.civic(kind));
+        set_culture(rules, w, owner, kind, cost, cost);
+    }
+}
+
+/// Opening yields draw down the previous overflow even on a zero-yield turn.
+/// Instant rewards only replace the bank if they overshoot the current cost.
+#[derive(Clone, Copy)]
+enum Income {
+    Opening(i32),
+    Instant(i32),
+}
+impl Income {
+    fn change(self, bank: &mut i32) -> i32 {
+        match self {
+            Self::Opening(n) => n.saturating_add(std::mem::take(bank)),
+            Self::Instant(n) => n,
+        }
+    }
+}
+
 pub fn credit_science(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    science_hundredths: i32,
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    amount: i32,
 ) -> Option<TechKind> {
-    if science_hundredths <= 0 {
-        return None;
-    }
-    let current = world.state().players().get(actor)?.current_tech;
-    let Some(tech) = current else {
-        if let Some(mut p) = world.player_mut(actor) {
-            p.set_science_overflow(p.science_overflow.saturating_add(science_hundredths));
-        }
-        return None;
-    };
-    let def = rules.tech(tech);
-    let cost = technology_cost(world.state(), def);
-    let mut completed = false;
-    if let Some(mut p) = world.player_mut(actor) {
-        let gain = science_hundredths + std::mem::take(p.science_overflow_mut());
-        let prog = &mut p.tech_progress_mut()[tech.index()];
-        *prog = prog.saturating_add(gain);
-        if *prog >= cost {
-            let overflow = *prog - cost;
-            *prog = if def.repeatable { 0 } else { cost };
-            p.set_science_overflow(overflow);
-            record_tech(&mut p, def);
-            p.set_district_discounts(None);
-            p.set_current_tech(None);
-            completed = true;
-        }
-    }
-    if completed {
-        advance_era(rules, world, actor, def.era);
-        gossip::research(world, actor, def.era, Gossip::Technology(tech));
-        ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
-        share_tech(world, actor, tech, cost);
-        crate::economy::district_cost::refresh_all(rules, world, actor);
-        crate::traits::researched(rules, world, actor, tech);
-        teammate_boosts(world, actor, |world, other| {
-            boost_tech(rules, world, other, tech);
-        });
-        boosts::researched(rules, world, actor, tech);
-        Some(tech)
-    } else {
-        None
-    }
+    science(r, w, id, Income::Opening(amount))
 }
 
-/// Credit turn culture to `actor`'s active civic. Returns `Some(completed_civic)`.
-pub fn credit_culture(
+pub(crate) fn instant_science(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    amount: i32,
+) -> Option<TechKind> {
+    science(r, w, id, Income::Instant(amount))
+}
+
+fn science(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    income: Income,
+) -> Option<TechKind> {
+    let mut p = w.player_mut(id)?;
+    let gain = income.change(p.science_overflow_mut());
+    let Some(tech) = p
+        .current_tech
+        .filter(|&k| !p.has_tech(k) || r.tech(k).repeatable)
+    else {
+        p.set_science_overflow(p.science_overflow.saturating_add(gain));
+        return None;
+    };
+    let progress = p.tech_progress[tech.index()].saturating_add(gain);
+    let cost = technology_cost(w.state(), r.tech(tech));
+    if progress > cost {
+        w.player_mut(id)
+            .unwrap()
+            .set_science_overflow(progress - cost);
+    }
+    set_science(r, w, id, tech, progress, cost)
+}
+
+fn set_science(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
-    culture_hundredths: i32,
-) -> Option<CivicKind> {
-    if culture_hundredths < 0
-        || (culture_hundredths == 0 && world.state().players().get(actor)?.culture_overflow == 0)
-    {
+    tech: TechKind,
+    progress: i32,
+    cost: i32,
+) -> Option<TechKind> {
+    let mut p = world.player_mut(actor)?;
+    if progress < cost {
+        p.tech_progress_mut()[tech.index()] = progress;
         return None;
     }
-    let current = world.state().players().get(actor)?.current_civic;
-    let Some(civic) = current else {
-        if let Some(mut p) = world.player_mut(actor) {
-            p.set_culture_overflow(p.culture_overflow.saturating_add(culture_hundredths));
-        }
+    let def = rules.tech(tech);
+    p.tech_progress_mut()[tech.index()] = 0;
+    record_tech(&mut p, def);
+    p.set_district_discounts(None);
+    if p.current_tech == Some(tech) {
+        p.set_current_tech(None);
+    }
+    gossip::research(world, actor, def.era, Gossip::Technology(tech));
+    ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
+    share_tech(world, actor, tech, cost);
+    crate::economy::district_cost::refresh_all(rules, world, actor);
+    crate::traits::researched(rules, world, actor, tech);
+    teammate_boosts(world, actor, |world, other| {
+        boost_tech(rules, world, other, tech);
+    });
+    boosts::researched(rules, world, actor, tech);
+    Some(tech)
+}
+
+pub fn credit_culture(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    amount: i32,
+) -> Option<CivicKind> {
+    culture_income(r, w, id, Income::Opening(amount))
+}
+
+pub(crate) fn instant_culture(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    amount: i32,
+) -> Option<CivicKind> {
+    culture_income(r, w, id, Income::Instant(amount))
+}
+
+fn culture_income(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    income: Income,
+) -> Option<CivicKind> {
+    let mut p = w.player_mut(id)?;
+    let gain = income.change(p.culture_overflow_mut());
+    let Some(civic) = p
+        .current_civic
+        .filter(|&k| !p.has_civic(k) || r.civic(k).repeatable)
+    else {
+        p.set_culture_overflow(p.culture_overflow.saturating_add(gain));
         return None;
     };
-    let def = rules.civic(civic);
-    let cost = civic_cost(world.state(), def);
-    let mut completed = false;
-    if let Some(mut p) = world.player_mut(actor) {
-        let gain = culture_hundredths.saturating_add(std::mem::take(p.culture_overflow_mut()));
-        // Only the positive change to capped civic progress creates tourists.
-        let remaining = (cost - p.civic_progress[civic.index()]).max(0);
-        *p.lifetime_culture_mut() += i64::from(gain.min(remaining));
-        let prog = &mut p.civic_progress_mut()[civic.index()];
-        *prog = prog.saturating_add(gain);
-        if *prog >= cost {
-            let overflow = *prog - cost;
-            *prog = if def.repeatable { 0 } else { cost };
-            p.set_culture_overflow(overflow);
-            record_civic(rules, &mut p, def);
-            p.set_district_discounts(None);
-            p.set_current_civic(None);
+    let progress = p.civic_progress[civic.index()].saturating_add(gain);
+    let cost = civic_cost(w.state(), r.civic(civic));
+    if progress > cost {
+        w.player_mut(id)
+            .unwrap()
+            .set_culture_overflow(progress - cost);
+    }
+    set_culture(r, w, id, civic, progress, cost)
+}
 
-            completed = true;
-        }
+fn set_culture(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    civic: CivicKind,
+    progress: i32,
+    cost: i32,
+) -> Option<CivicKind> {
+    let mut p = world.player_mut(actor)?;
+    let applied = progress
+        .min(cost)
+        .saturating_sub(p.civic_progress[civic.index()]);
+    if applied > 0 {
+        *p.lifetime_culture_mut() += i64::from(applied);
     }
-    if completed {
-        advance_era(rules, world, actor, def.era);
-    }
-    culture::refresh_departures(world, actor);
-    if completed {
-        gossip::research(world, actor, def.era, Gossip::Civic(civic));
-        ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
-        share_civic(world, actor, civic, cost);
-        archaeology::reveal(rules, world, actor, civic);
-        teammate_boosts(world, actor, |world, other| {
-            boost_civic(rules, world, other, civic);
-        });
-        boosts::cultured(rules, world, actor, civic);
-        crate::economy::district_cost::refresh_all(rules, world, actor);
-        expire_policies(rules, world, actor);
-        if def.enables_embassies {
-            crate::diplomacy::missions::expire(world, actor);
+    let def = rules.civic(civic);
+    if progress >= cost {
+        p.civic_progress_mut()[civic.index()] = 0;
+        record_civic(rules, &mut p, def);
+        p.set_district_discounts(None);
+        if p.current_civic == Some(civic) {
+            p.set_current_civic(None);
         }
-        if def.enforces_borders {
-            crate::movement::borders::enforce(rules, world, actor);
-        }
-        Some(civic)
     } else {
-        None
+        p.civic_progress_mut()[civic.index()] = progress;
     }
+    if applied > 0 {
+        culture::refresh_departures(world, actor);
+    }
+    if progress < cost {
+        return None;
+    }
+    gossip::research(world, actor, def.era, Gossip::Civic(civic));
+    ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
+    share_civic(world, actor, civic, cost);
+    archaeology::reveal(rules, world, actor, civic);
+    teammate_boosts(world, actor, |world, other| {
+        boost_civic(rules, world, other, civic);
+    });
+    boosts::cultured(rules, world, actor, civic);
+    crate::economy::district_cost::refresh_all(rules, world, actor);
+    expire_policies(rules, world, actor);
+    if def.enables_embassies {
+        crate::diplomacy::missions::expire(world, actor);
+    }
+    if def.enforces_borders {
+        crate::movement::borders::enforce(rules, world, actor);
+    }
+    Some(civic)
 }
 
 /// Unit, class and prerequisite validation for both the view and execution.
@@ -628,3 +675,6 @@ fn teammate_boosts(
         }
     }
 }
+
+#[cfg(test)]
+mod duel;

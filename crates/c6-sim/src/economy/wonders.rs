@@ -176,19 +176,7 @@ fn grant_research(
         pool.sort_unstable_by_key(|c| c.collection_index);
         for _ in 0..usize::from(count).min(pool.len()) {
             let c = pool.remove(w.gameplay_rng().draw_index(pool.len()));
-            if w.state().players().get(owner).unwrap().has_civic(c.kind) {
-                continue;
-            }
-            let total = progression::civic_cost(w.state(), c);
-            let mut p = w.player_mut(owner).unwrap();
-            let cost = total - p.civic_progress[c.kind.index()];
-            let (old, overflow) = (p.current_civic, p.culture_overflow);
-            p.set_current_civic(Some(c.kind));
-            p.set_culture_overflow(0);
-            progression::credit_culture(r, w, owner, cost.max(1));
-            let mut p = w.player_mut(owner).unwrap();
-            p.set_current_civic(old.filter(|&k| k != c.kind));
-            p.set_culture_overflow(overflow);
+            progression::grant_civic(r, w, owner, c.kind);
         }
     } else {
         progression::grant_random_technologies(r, w, owner, count, |_| {});

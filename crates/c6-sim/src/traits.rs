@@ -450,7 +450,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         }
                     }
                     RewardYield::Culture => {
-                        crate::progression::credit_culture(rules, w, owner, amount);
+                        crate::progression::instant_culture(rules, w, owner, amount);
                     }
                     RewardYield::Faith => {
                         if let Some(mut p) = w.player_mut(owner) {

@@ -97,7 +97,8 @@ fn free_research_preserves_overflow_and_credits_granted_civic_progress() {
         (
             200,
             300,
-            123 + p.civic_progress.iter().map(|&v| i64::from(v)).sum::<i64>()
+            123 + i64::from(stock_rules().0.civic(stock_rules().1.c_code_of_laws).cost * 100)
+                + p.civic_progress.iter().map(|&v| i64::from(v)).sum::<i64>()
         )
     );
 }

@@ -488,7 +488,7 @@ fn award(
         PlunderKind::Gold => *world.player_mut(actor)?.gold_mut() += i64::from(gain),
         PlunderKind::Faith => *world.player_mut(actor)?.faith_mut() += i64::from(gain),
         PlunderKind::Science => {
-            return crate::progression::credit_science(rules, world, actor, gain).map(|tech| {
+            return crate::progression::instant_science(rules, world, actor, gain).map(|tech| {
                 crate::GameEvent::TechCompleted {
                     player: actor,
                     tech,
@@ -496,7 +496,7 @@ fn award(
             });
         }
         PlunderKind::Culture => {
-            return crate::progression::credit_culture(rules, world, actor, gain).map(|civic| {
+            return crate::progression::instant_culture(rules, world, actor, gain).map(|civic| {
                 crate::GameEvent::CivicCompleted {
                     player: actor,
                     civic,

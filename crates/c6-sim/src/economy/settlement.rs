@@ -338,7 +338,7 @@ fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c
     );
     if pct > 0 {
         let cost = w.state().game_speed().adjust(def.cost);
-        crate::progression::credit_science(r, w, owner, cost * pct);
+        crate::progression::instant_science(r, w, owner, cost * pct);
     }
 }
 

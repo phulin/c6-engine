@@ -272,7 +272,7 @@ pub(crate) fn create_building(
             .has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya)
     {
         let cost = world.state().game_speed().adjust(rules.building(kind).cost);
-        crate::progression::credit_culture(rules, world, owner, cost * 10);
+        crate::progression::instant_culture(rules, world, owner, cost * 10);
     }
     world.add_city_building(city, kind);
     if changed {

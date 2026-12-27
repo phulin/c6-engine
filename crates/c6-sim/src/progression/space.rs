@@ -61,7 +61,7 @@ pub(crate) fn complete(
             )
             .science;
             science = science * (100 + pct) / 100;
-            super::credit_culture(rules, world, owner, science.saturating_mul(10));
+            super::instant_culture(rules, world, owner, science.saturating_mul(10));
         }
         SpaceProject::MarsColony | SpaceProject::Expedition => {}
     }

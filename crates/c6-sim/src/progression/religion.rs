@@ -462,7 +462,7 @@ pub fn apply_spread(
             .has_city_state_bonus(owner, c6_rules::CityState::Fez)
     {
         let science = world.state().game_speed().adjust(20 * population);
-        super::credit_science(rules, world, owner, science * 100);
+        super::instant_science(rules, world, owner, science * 100);
     }
     if converted == Some(religion)
         && gold > 0

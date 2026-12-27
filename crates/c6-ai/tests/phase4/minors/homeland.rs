@@ -356,9 +356,8 @@ fn odd_living_major_quorum_assigns_one_point_short_without_completing_or_boostin
                 0
             );
             complete(w, B);
-            let a = w.state().players().get(A).unwrap();
-            let science = a.tech_progress[t.index()] - 100;
-            let culture = a.civic_progress[k.index()] - 100;
+            let science = r.tech(t).cost * 100 - 100;
+            let culture = r.civic(k).cost * 100 - 100;
             for id in [minor, free] {
                 let p = w.state().players().get(id).unwrap();
                 assert_eq!(p.tech_progress[t.index()], science);

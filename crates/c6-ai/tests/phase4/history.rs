@@ -36,6 +36,7 @@ fn first_research_is_independent_by_tree_and_item_era_even_when_backfilling() {
             assert_eq!(score(w.state(), A), expected);
             assert_eq!(score(w.state(), B), expected / 2);
         }
+        progression::activate_era(r, w, A);
         assert_eq!(w.state().players().get(A).unwrap().era, Future);
     });
 }
