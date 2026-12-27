@@ -512,6 +512,7 @@ pub(crate) struct OpeningYields {
     pub amenities: i32,
     pub production_q8: i64,
     pub culture_q8: i64,
+    pub science_q8: i64,
     pub overflow_cap_q8: i64,
 }
 
@@ -792,6 +793,11 @@ pub(super) fn opening_for_workers(
         ticks(flat) + ticks(population) + project,
         extra.culture + non_food_pct,
     );
+    let project = i64::from(city.project_yields_q8[c6_rules::ProjectYield::Science as usize]);
+    let science_q8 = rate(
+        ticks(y.science - (project * 100 / 256) as i32) + project,
+        extra.science + non_food_pct,
+    );
     if non_food_pct != 0 || extra != Yields::ZERO {
         y.food = apply(y.food, extra.food);
         y.production = apply(y.production, extra.production + non_food_pct);
@@ -806,6 +812,7 @@ pub(super) fn opening_for_workers(
         amenities,
         production_q8,
         culture_q8,
+        science_q8,
         overflow_cap_q8,
     }
 }

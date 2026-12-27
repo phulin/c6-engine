@@ -359,7 +359,8 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
             speed,
             |w| {
                 found(w, A, 2);
-                found(w, B, 10);
+                let city = found(w, B, 10);
+                w.edit_city(city, |c| c.orbital_speed = 1);
                 found(w, C, 20);
                 c6_sim::progression::great_people::initialize(stock_rules().0, w);
                 w.retire_person(C, Legacy::FreePersonPoints);

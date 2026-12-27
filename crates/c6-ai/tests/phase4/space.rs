@@ -88,7 +88,7 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
 }
 
 #[test]
-fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport() {
+fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage() {
     let (r, ids) = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = spaceport(w, A, 3);
@@ -106,7 +106,8 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
     let ground = Project(ids.terrestrial_laser);
     let orbital = Project(ids.lagrange_laser);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
-    w.player_mut(A).unwrap().space_mut().space_stage = 4;
+    w.player_mut(A).unwrap().space_mut().space_stage = 3;
+    economy::complete_item(r, &mut w, sim.runtime(), city, Project(ids.exoplanet));
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
     w.player_mut(A).unwrap().strategic_stock_mut()[ids.aluminum.index()] = 50;
     economy::can_produce(r, w.state(), city, orbital).unwrap();
@@ -130,19 +131,21 @@ fn repeatable_stations_consume_aluminum_and_depend_on_live_power_and_spaceport()
     assert_eq!(speed(&w), 4);
     let d = w.state().board().district(plot(4)).unwrap();
     w.edit_district(d, |d| d.pillaged = true);
-    assert_eq!(speed(&w), 2);
+    assert!(economy::can_produce(r, w.state(), city, ground).is_err());
+    assert_eq!(speed(&w), 4);
     w.edit_district(d, |d| d.pillaged = false);
     economy::power::settle(r, &mut w, A);
     assert_eq!(speed(&w), 2);
 }
 
 #[test]
-fn science_victory_at_destination_survives_a_checkpoint_and_caps_overshoot() {
+fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() {
     let (sim, _) = scenario(
         &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
         |w| {
             found(w, A, 2);
-            spaceport(w, B, 10);
+            let port = spaceport(w, B, 10);
+            w.edit_city(port, |c| c.orbital_speed = 3);
             found(w, C, 20);
             let mut p = w.player_mut(B).unwrap();
             p.space_mut().space_stage = 4;
@@ -160,7 +163,7 @@ fn science_victory_at_destination_survives_a_checkpoint_and_caps_overshoot() {
         let report = host.execute(A, Command::EndTurn).unwrap();
         assert!(report.events.contains(&GameEvent::ExpeditionAdvanced {
             player: B,
-            distance: SpaceProject::DISTANCE,
+            distance: SpaceProject::DISTANCE + 2,
             speed: 3
         }));
         let v = host.state().victory().unwrap();
@@ -184,4 +187,127 @@ fn world_first_is_per_mission_and_counts_eliminated_rivals() {
         economy::complete_item(r, w, &rt, a, Project(ids.moon_landing));
         assert_eq!((score(w, A), score(w, B)), (6, 6));
     });
+}
+
+#[test]
+fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_cities() {
+    let (r, i) = stock_rules();
+    let (mut sim, (target, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = spaceport(w, A, 2);
+        let other = spaceport(w, B, 18);
+        let target = spaceport(w, B, 9);
+        let rt = SimRuntime::rebuild(w.state());
+        for (owner, city) in [(A, home), (B, target)] {
+            w.player_mut(owner).unwrap().space_mut().space_stage = 3;
+            economy::complete_item(r, w, &rt, city, Project(i.exoplanet));
+        }
+        let mut p = w.player_mut(B).unwrap();
+        p.space_mut().expedition_distance = 24;
+        p.strategic_stock_mut()[i.aluminum.index()] = 60;
+        p.insert_tech(r.project(i.terrestrial_laser).prereq_tech.unwrap());
+        for city in [target, other] {
+            economy::complete_item(r, w, &rt, city, Project(i.lagrange_laser));
+        }
+        economy::complete_item(r, w, &rt, target, Project(i.terrestrial_laser));
+        w.edit_city(target, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (target, spawn(w, A, i.warrior, 8))
+    });
+    let speed = |s: &Simulator, p| PlayerView::from_simulator(s, p).unwrap().expedition_speed();
+    assert_eq!((speed(&sim, A), speed(&sim, B)), (1, 3));
+    attack(&mut sim, attacker, 9);
+    let snapshot = bincode::serialize(sim.state()).unwrap();
+    let mut sim = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
+        .with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::City(CityOrder::ResolveCapture {
+            city: target,
+            disposition: Choice::Keep,
+        }),
+    )
+    .unwrap();
+    let city = sim.state().cities().get(target).unwrap();
+    assert_eq!(
+        (
+            city.owner,
+            city.orbital_speed,
+            city.terrestrial_lasers,
+            city.power_demand
+        ),
+        (A, 0, 0, 0)
+    );
+    assert_eq!((speed(&sim, A), speed(&sim, B)), (1, 1));
+    let p = sim.state().players().get(B).unwrap();
+    assert_eq!((p.space.space_stage, p.space.expedition_distance), (4, 24));
+    economy::can_produce(r, sim.state(), p.capital, Project(i.terrestrial_laser)).unwrap();
+}
+
+#[test]
+fn moon_landing_multiplies_before_converting_science_to_whole_culture() {
+    let (r, i) = stock_rules();
+    let (_, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = spaceport(w, A, 2);
+        found(w, B, 15);
+        let before = w.state().players().get(A).unwrap().culture_overflow;
+        w.player_mut(A).unwrap().space_mut().space_stage = 1;
+        w.player_mut(A).unwrap().set_science_overflow(11000);
+        // 26 ticks is just over one tenth of a point.
+        w.edit_city(city, |c| {
+            c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 26
+        });
+        let rate = economy::city_yields(r, w.state(), city).science;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, Project(i.moon_landing));
+        assert_eq!(
+            w.state().players().get(A).unwrap().culture_overflow - before,
+            rate / 10 * 100
+        );
+    });
+}
+
+#[path = "space/duel.rs"]
+mod duel;
+
+#[test]
+fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
+    let (r, i) = stock_rules();
+    let item = |x| District {
+        kind: i.spaceport,
+        plot: plot(x),
+    };
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 19);
+        assert!(economy::can_produce(r, w.state(), city, item(4)).is_err());
+        w.player_mut(A).unwrap().insert_tech(i.rocketry);
+        w.set_terrain(plot(2), Terrain::Grassland, true);
+        assert!(economy::can_produce(r, w.state(), city, item(2)).is_err());
+        city
+    });
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetProduction {
+            city,
+            item: item(4),
+        }),
+    )
+    .unwrap();
+    let site = sim.state().board().district(plot(4)).unwrap();
+    assert_eq!(
+        sim.state().districts().get(site).unwrap().construction_cost,
+        1800
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let project = Project(i.earth_satellite);
+    assert!(economy::can_produce(r, w.state(), city, project).is_err());
+    assert_eq!(
+        economy::credit_production(r, &mut w, sim.runtime(), city, 180000),
+        Some(item(4))
+    );
+    economy::can_produce(r, w.state(), city, project).unwrap();
+    w.edit_district(site, |d| d.pillaged = true);
+    assert!(economy::can_produce(r, w.state(), city, project).is_err());
 }

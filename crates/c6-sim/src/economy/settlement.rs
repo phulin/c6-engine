@@ -238,6 +238,28 @@ pub fn credit_production(
     apply_production(rules, world, runtime, city_id, Credit::Yield(gain))
 }
 
+/// GrantProductionInCity has KeepOverflow=false for the stock Great
+/// Person rushes. Cap the new overflow inside AddProgress so completion
+/// hooks and subsequent orders never see the excess.
+pub(crate) fn grant_production(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    amount: i32,
+) -> Option<ProductionItem> {
+    apply_production(
+        rules,
+        world,
+        runtime,
+        city_id,
+        Credit::Turn {
+            production_q8: i64::from(amount) * 256,
+            overflow_cap_q8: 0,
+        },
+    )
+}
+
 fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
     // Queued orders may become illegal after pillage, capture, obsolescence or a rival wonder.
     while let Some(order) = world

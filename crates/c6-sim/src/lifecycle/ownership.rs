@@ -198,6 +198,11 @@ fn transfer_with_identity(
         c.worked_plots.clear();
         c.luxury_amenities = 0;
         c.weariness_amenities = 0;
+        // The old city object is destroyed on transfer. Its nonpermanent
+        // project modifiers disappear, including terrestrial power demand.
+        c.orbital_speed = 0;
+        c.terrestrial_lasers = 0;
+        c.power_demand = c.required_power(rules);
         c.project_yields_q8 = [0; 4];
         c.used_project_charge = false;
         c.strikes_remaining = 0;

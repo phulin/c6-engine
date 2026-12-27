@@ -37,6 +37,8 @@ pub enum Legacy {
     BattleshipCoal,
     SubmarineOil,
     TankOil,
+    AdditionalRocketEngineering,
+    AdditionalSpaceEngineering,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -544,7 +546,19 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         add(
             City,
             SpaceProductionPercent,
+            Retired(AdditionalRocketEngineering),
+            AddPercent(20),
+        ),
+        add(
+            City,
+            SpaceProductionPercent,
             Retired(SpaceEngineering),
+            AddPercent(100),
+        ),
+        add(
+            City,
+            SpaceProductionPercent,
+            Retired(AdditionalSpaceEngineering),
             AddPercent(100),
         ),
         add(Player, DiplomaticVisibility, Retired(Journalism), Add(1)),

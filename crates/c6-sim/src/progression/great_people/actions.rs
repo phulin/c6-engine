@@ -376,7 +376,21 @@ impl Activation {
                         .push((k, n));
                     economy::allocate_luxuries(r, w, actor);
                 }
-                Retire(legacy) => w.retire_person(actor, legacy),
+                Retire(legacy) => {
+                    use c6_rules::great_people::actions::Legacy::*;
+                    // A Mausoleum charge attaches another independent copy
+                    // of the space production modifier on activation.
+                    let bonus = match legacy {
+                        RocketEngineering if p.gp_bonuses.contains(legacy as usize) => {
+                            AdditionalRocketEngineering
+                        }
+                        SpaceEngineering if p.gp_bonuses.contains(legacy as usize) => {
+                            AdditionalSpaceEngineering
+                        }
+                        _ => legacy,
+                    };
+                    w.retire_person(actor, bonus);
+                }
                 Technologies(n) => super::military::technologies(r, w, actor, n, events),
                 Relic => progression::works::relic(r, w, actor, self.unit),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
@@ -432,13 +446,7 @@ impl Activation {
                 }
                 Production(n) => {
                     let city = self.city.unwrap();
-                    if let Some(item) =
-                        economy::credit_production(r, w, rt, city, speed.adjust(n) * 100)
-                    {
-                        w.edit_city(city, |c| {
-                            c.production_overflow = 0;
-                            c.overflow_fraction = 0;
-                        });
+                    if let Some(item) = economy::grant_production(r, w, rt, city, speed.adjust(n)) {
                         events.push(GameEvent::ProductionCompleted { city, item });
                     }
                 }

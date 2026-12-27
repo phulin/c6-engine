@@ -380,6 +380,7 @@ fn a_passive_conversion_precedes_expedition_arrival_in_the_same_activation() {
             let target = found(w, C, 9);
             let f = faith(w, B, holy);
             w.edit_city(target, |c| c.add_religion_pressure(f, 46));
+            w.edit_city(holy, |c| c.orbital_speed = 1);
             let mut actor = w.player_mut(B).unwrap();
             actor.space_mut().space_stage = 4;
             actor.space_mut().expedition_distance = 49;

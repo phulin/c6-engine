@@ -409,3 +409,29 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
         [r.building(ids.research_lab).power_demand, 0]
     );
 }
+
+#[test]
+fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
+    use c6_rules::great_people::actions::Legacy;
+    let (r, i) = stock_rules();
+    let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(r.project(i.exoplanet).prereq_tech.unwrap());
+        p.space_mut().space_stage = 3;
+        w.retire_person(A, Legacy::RocketEngineering);
+        w.edit_city(c, |c| c.production_overflow = 100);
+    });
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetProduction {
+            city,
+            item: ProductionItem::Project(i.exoplanet),
+        }),
+    )
+    .unwrap();
+    activate(&mut sim, unit);
+    let c = sim.state().cities().get(city).unwrap();
+    let q = c.active_order().unwrap();
+    assert_eq!(q.progress * 64 + i32::from(q.fraction), 1501 * 307 * 25);
+    assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
+}

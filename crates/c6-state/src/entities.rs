@@ -184,6 +184,7 @@ pub struct Arsenal {
 pub struct SpaceProgress {
     pub space_stage: u8,
     pub expedition_distance: u16,
+    /// Lifetime orbital projects advanced, including lost launch cities.
     pub lagrange_lasers: u16,
 }
 
@@ -731,6 +732,9 @@ pub struct City {
     pub free_power_at_dispatch: u16,
     #[serde(default)]
     pub terrestrial_lasers: u16,
+    /// Unconditional science VP per activation from this city's expedition
+    /// and orbital laser completion modifiers.
+    pub orbital_speed: u16,
     /// City garrison HP (`0..=200`).
     pub hp: i16,
     pub max_hp: i16,

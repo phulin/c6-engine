@@ -141,3 +141,57 @@ fn captured_wonder_transfers_charges_to_existing_engineers_and_raze_retracts_the
     .unwrap();
     assert_eq!(sim.state().units().get(a).unwrap().charges, 1);
 }
+
+#[test]
+fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision() {
+    use c6_rules::{DistrictRole, great_people::actions::Legacy};
+    let (r, i) = stock_rules();
+    for (key, role, bonus) in [
+        ("robert_goddard", DistrictRole::IndustrialZone, 51),
+        ("wernher_von_braun", DistrictRole::Spaceport, 256),
+    ] {
+        let (mut sim, city, unit) = actions::setup(key, Some(role), |w, city| {
+            w.complete_wonder(mausoleum(), city, plot(1));
+            w.retire_person(A, Legacy::SpaceProduction);
+            w.player_mut(A).unwrap().insert_tech(i.rocketry);
+            if role != DistrictRole::Spaceport {
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    w,
+                    &rt,
+                    city,
+                    ProductionItem::District {
+                        kind: i.spaceport,
+                        plot: PlotId::new(98),
+                    },
+                );
+            }
+        });
+        sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+            .unwrap();
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new())
+            .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        actions::activate(&mut sim, unit);
+        let item = ProductionItem::Project(i.earth_satellite);
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            .unwrap();
+        let mut s = sim.snapshot();
+        economy::credit_production(
+            r,
+            &mut s.world_mut(&mut DeltaLog::new()),
+            sim.runtime(),
+            city,
+            25600,
+        );
+        let order = s.cities().get(city).unwrap().active_order();
+        if bonus == 256 {
+            assert!(order.is_none());
+            assert_eq!(s.players().get(A).unwrap().space.space_stage, 1);
+        } else {
+            assert_eq!(order.unwrap().progress, (512 + 2 * bonus) * 100);
+        }
+    }
+}
