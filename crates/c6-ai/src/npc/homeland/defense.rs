@@ -4,10 +4,44 @@ use super::*;
 
 /// Both request inputs are set by CheckForThreat when starting a tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc) struct Claim {
+struct Claim {
+    slot: usize,
     city: CityId,
     priority: i32,
     value: i32,
+}
+
+// City Defense and assault trees share the manager's physical slots.
+// CheckForDestroy visits a priority in ascending order, releasing slots
+// onto a stack. A change of target keeps the same tree.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc) struct Controllers {
+    claims: Vec<Claim>,
+    count: usize,
+    free: Vec<usize>,
+}
+
+impl Controllers {
+    pub(in crate::npc) fn create(&mut self) -> usize {
+        self.free.pop().unwrap_or_else(|| {
+            let slot = self.count;
+            self.count += 1;
+            slot
+        })
+    }
+
+    pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
+        for slot in 0..self.count {
+            if !self.free.contains(&slot)
+                && !self.claims.iter().any(|c| c.slot == slot)
+                && !ops
+                    .iter()
+                    .any(|op| matches!(op, Assault(f) if f.slot == slot))
+            {
+                self.free.push(slot);
+            }
+        }
+    }
 }
 
 /// CityValue for the defending minor's own city. Yield collection
@@ -146,7 +180,7 @@ pub(super) fn allocate(
     army: &[Sighting],
     cities: &[KnownCity],
     previous: &[NpcOperation],
-    priorities: &mut Vec<Claim>,
+    priorities: &mut Controllers,
     troops: &mut Vec<&Unit>,
     ops: &mut Vec<NpcOperation>,
     q: &mut SpatialQueries<'_>,
@@ -166,22 +200,26 @@ pub(super) fn allocate(
         .collect::<Vec<_>>();
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
-    // in creation order. Recruit priority is set only at creation.
-    priorities.retain(|claim| {
+    // in slot order. Recruit priority is set only at creation.
+    let mut priorities_vec = std::mem::take(&mut priorities.claims);
+    priorities_vec.retain(|claim| {
         homes
             .iter()
             .any(|h| h.city.id == claim.city && h.threat.is_some())
     });
     for h in homes.iter().filter(|h| h.threat.is_some()) {
-        if !priorities.iter().any(|claim| claim.city == h.city.id) {
-            priorities.push(Claim {
+        if !priorities_vec.iter().any(|claim| claim.city == h.city.id) {
+            priorities_vec.push(Claim {
+                slot: priorities.create(),
                 city: h.city.id,
                 priority: h.priority,
                 value: city_value(v, h.city),
             });
         }
     }
-    for &claim in priorities.iter() {
+    priorities_vec.sort_by_key(|c| c.slot);
+    priorities.claims = priorities_vec;
+    for &claim in &priorities.claims {
         let h = homes.iter().find(|h| h.city.id == claim.city).unwrap();
         let threat = h.threat.unwrap();
         let home = h.city.plot;
@@ -213,16 +251,16 @@ pub(super) fn allocate(
     }
     // Reserve all continuing rosters before requesting unassigned units.
     for index in 0..defenses.len() {
-        let (before, tail) = defenses.split_at_mut(index);
+        let tail = &mut defenses[index..];
         let (team, after) = tail.split_first_mut().unwrap();
         team.recruit(v, troops);
         // Control::RecruitUnits requests loans only after exhausting
         // free troops. ReleaseUnits compares with the donor's operation
         // priority (4), not its city's recruitment priority.
         if team.claim.priority >= 3 {
-            let mut offers = before
+            // Earlier trees have already processed every remaining unit.
+            let mut offers = after
                 .iter()
-                .chain(after.iter())
                 .filter(|d| {
                     team.claim.priority > 4
                         || team.claim.priority == 4 && team.claim.value > d.claim.value
@@ -247,7 +285,7 @@ pub(super) fn allocate(
                 f.units
                     .retain(|id| !team.members.iter().any(|m| m.id == *id));
             }
-            for donor in before.iter_mut().chain(after.iter_mut()) {
+            for donor in after {
                 donor
                     .members
                     .retain(|u| !team.members.iter().any(|m| m.id == u.id));
@@ -261,7 +299,7 @@ pub(super) fn allocate(
         }
         // GetMyUnits visits the owner's unit list, independent of distance.
         team.members
-            .sort_by_key(|u| v.player().units.iter().position(|id| *id == u.id));
+            .sort_by_key(|u| v.player().units_in_slot_order().position(|id| id == u.id));
         reserve_garrison(v, team.home, &mut team.members, ops, q);
         ops.push(Relief {
             home_plot: team.home,

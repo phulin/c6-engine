@@ -1,5 +1,7 @@
 //! Coordinate visible targets and occupied or reachable firing positions.
 //! Each order is checked again against the observer's current view.
+mod city;
+pub(super) use city::Pass as AssaultPass;
 mod assault;
 mod camps;
 mod raiders;
@@ -19,7 +21,7 @@ use c6_view::{AttackOption, VisibleThreat};
 pub(super) use volley::Volley;
 
 pub(in crate::npc) fn defensive_strike(v: &PlayerView<'_>) -> Option<Command> {
-    for (city, c) in v.owned_cities() {
+    for (city, c) in v.cities_in_slot_order() {
         if let Some(target) = strike_target(v, Site::City(city), v.iter_legal_city_strikes(city)) {
             return Some(Command::Combat(CombatOrder::CityStrike { city, target }));
         }
@@ -278,7 +280,10 @@ fn evaluate(
                     .units
                     .iter()
                     .filter_map(|&id| v.own_unit(id))
-                    .filter(|m| assault_fighter(v, m))
+                    .filter(|m| {
+                        v.rules().unit(u.kind).domain == v.rules().unit(m.kind).domain
+                            && assault_fighter(v, m)
+                    })
                     .nth(1)
                     .is_none(),
                 Some(RaidCity { units, .. } | FreeCityAssault { units, .. }) => units
@@ -554,162 +559,6 @@ impl MinorSeat {
 }
 
 impl MinorSeat {
-    /// Priority three follows City Defense and runs before field orders.
-    /// Resuming a movement command must not run recruitment or siege again.
-    pub(in crate::npc) fn attack_cities(
-        &mut self,
-        v: &PlayerView<'_>,
-        targets: &mut Targets,
-        scratch: &mut SpatialScratch,
-    ) -> Option<Command> {
-        if !self.activation.assaults_started {
-            self.activation.assaults_started = true;
-            if self
-                .operations
-                .iter()
-                .any(|o| matches!(o, NpcOperation::Assault(_)))
-            {
-                self.find_battle_lines(v, targets, scratch);
-            }
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            targets.observe(v);
-            self.prepare_assault_protection(v, targets, &mut q);
-            self.muster(v, &mut q);
-            *scratch = q.into_scratch(None);
-        }
-        if !self
-            .operations
-            .iter()
-            .any(|o| matches!(o, NpcOperation::Assault(_)))
-        {
-            return None;
-        }
-        targets.observe(v);
-        if let Some(cmd) = self.protect_assaults(v, targets, scratch) {
-            return Some(cmd);
-        }
-        if self.activation.movement().orders.is_none() {
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            let command = self
-                .fire(v, targets, &mut q)
-                .or_else(|| self.attack_districts(v, targets, &mut q, true))
-                .or_else(|| self.assault_units(v, targets, &mut q))
-                .or_else(|| self.siege_formations(v, &mut q))
-                .or_else(|| self.operation_pillage(v, targets, &mut q, false))
-                .or_else(|| {
-                    self.activation.volley.siege.next(
-                        v,
-                        &self.operations,
-                        &mut q,
-                        None,
-                        &self.activation.done,
-                    )
-                })
-                .or_else(|| self.attack_districts(v, targets, &mut q, false))
-                .or_else(|| self.operation_pillage(v, targets, &mut q, true))
-                .or_else(|| {
-                    v.owned_units().find_map(|(id, u)| {
-                        (u.has_pending_operation()
-                            && v.can_cancel(id)
-                            && matches!(
-                                TacticalOrder::for_unit(v, &self.operations, id),
-                                Some(CityAssault(_))
-                            ))
-                        .then_some(Command::Movement(MovementOrder::Cancel { unit: id }))
-                    })
-                });
-            if command.is_none() {
-                self.routes.prune(v);
-                self.activation.movement().orders = Some(Vec::new());
-                self.plan_expeditions(v, &mut q, &mut Vec::new(), &mut targets.influence);
-                self.assign_steps(v);
-                self.finish_batch();
-            }
-            *scratch = q.into_scratch(None);
-            if command.is_some() {
-                return command;
-            }
-        }
-        if let Some(cmd) = self.next_move(v) {
-            return Some(cmd);
-        }
-        for op in &self.operations {
-            if let NpcOperation::Assault(f) = op {
-                for &id in &f.units {
-                    if self.activation.available(id) {
-                        self.activation.done.push(id)
-                    }
-                }
-            }
-        }
-        None
-    }
-
-    fn attack_districts(
-        &mut self,
-        v: &PlayerView<'_>,
-        targets: &Targets,
-        q: &mut SpatialQueries<'_>,
-        alpha: bool,
-    ) -> Option<Command> {
-        for op in TacticalOrder::groups(v, &self.operations) {
-            let CityAssault(f) = op else { continue };
-            if f.stage != crate::npc::AssaultStage::Attack {
-                continue;
-            }
-            if alpha && !self.alpha_ready(v, q, f) {
-                continue;
-            }
-            let shots = self.district_shots(v, targets, q, f);
-            if !shots.is_empty() {
-                self.activation.volley.plan_raid(v, shots);
-                return self.activation.volley.next(
-                    v,
-                    &self.activation.battle,
-                    targets,
-                    &self.operations,
-                    q,
-                    &mut self.activation.done,
-                );
-            }
-        }
-        None
-    }
-
-    fn district_shots(
-        &self,
-        v: &PlayerView<'_>,
-        targets: &Targets,
-        q: &mut SpatialQueries<'_>,
-        f: &crate::npc::AssaultForce,
-    ) -> Vec<Shot> {
-        let mut shots = Vec::new();
-        for &id in &f.units {
-            let Some(u) = v.own_unit(id) else { continue };
-            if !self.activation.available(id)
-                || u.movement.is_zero()
-                || u.attacks_remaining == 0
-                || !v.rules().unit(u.kind).is_combat()
-            {
-                continue;
-            }
-            let mut tier = Priority::Low;
-            volley::collect(
-                v,
-                &self.activation.battle,
-                targets,
-                q,
-                u,
-                &self.operations,
-                &mut shots,
-                &mut tier,
-                volley::Scope::Districts,
-            );
-        }
-
-        shots
-    }
-
     // CanAlphaStrikeCity considers planner positions before the attack
     // node filters unfavorable exchanges. Each member contributes once.
     pub(super) fn alpha_ready(

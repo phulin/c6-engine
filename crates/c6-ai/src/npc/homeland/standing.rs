@@ -15,15 +15,15 @@ impl StandingArmy {
             (city.is_none() || v.own_city(city).is_some()) && v.own_unit(id).is_some()
         });
         let strength = |id| v.observed_weapon(id, AttackMode::Melee).unwrap_or_default();
-        for (city, c) in v.owned_cities() {
+        for (city, c) in v.cities_in_slot_order() {
             // Stock standing army number is one for both minor draws.
             // A population drop alone does not discharge existing defenders.
             let wanted = c.population.isqrt() as usize;
             let mut defenders = v
-                .owned_units()
+                .units_in_slot_order()
                 .filter_map(|(id, _)| self.0.contains(&(city, id)).then_some(id))
                 .collect::<Vec<_>>();
-            for (id, u) in v.owned_units() {
+            for (id, u) in v.units_in_slot_order() {
                 let d = v.rules().unit(u.kind);
                 if self.contains(id)
                     || NpcOperation::defender(previous, id)
@@ -79,7 +79,7 @@ impl StandingArmy {
         troops: &[&Unit],
         ops: &mut Vec<NpcOperation>,
     ) {
-        for (city, c) in v.owned_cities() {
+        for (city, c) in v.cities_in_slot_order() {
             let units = troops
                 .iter()
                 .filter_map(|u| {

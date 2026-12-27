@@ -219,6 +219,13 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_delete(self.rules, self.state, self.actor, unit)
     }
 
+    /// Cities in local component order, including reused vacancies.
+    pub fn cities_in_slot_order(&self) -> impl Iterator<Item = (CityId, &'a City)> + '_ {
+        self.player
+            .cities_in_slot_order()
+            .filter_map(|id| self.own_city(id).map(|c| (id, c)))
+    }
+
     /// Recruitment and tactical passes scan live local slots, including
     /// replacements that took over an earlier vacancy.
     pub fn units_in_slot_order(&self) -> impl Iterator<Item = (UnitId, &'a Unit)> + '_ {

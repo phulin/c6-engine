@@ -95,7 +95,7 @@ pub struct MinorSeat {
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,
     standing: homeland::StandingArmy,
-    defense_priorities: Vec<homeland::Claim>,
+    controllers: homeland::Controllers,
     pub savings: production::Savings,
     pub captives: Vec<Captive>,
     schedule: schedule::Schedule,
@@ -158,7 +158,7 @@ impl MinorSeat {
                 &mut self.operations,
                 &mut self.observations,
                 &mut self.defenses,
-                &mut self.defense_priorities,
+                &mut self.controllers,
                 &self.activation,
                 scratch,
             );

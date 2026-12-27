@@ -177,6 +177,9 @@ impl MinorSeat {
         for order in TacticalOrder::groups(v, &self.operations) {
             let (phase, goal, units) = match order {
                 CityAssault(f) => {
+                    if !self.activation.assaults.owns(order) {
+                        continue;
+                    }
                     let goal = if f.locked() {
                         f.proposal.plot
                     } else {

@@ -38,6 +38,10 @@ enum Action {
 }
 
 impl Pass {
+    pub(super) fn reset_orders(&mut self) {
+        self.work.clear();
+        self.movement = Default::default();
+    }
     pub(in crate::npc) fn remember(&mut self, ops: &[NpcOperation]) {
         self.previous = Some(
             ops.iter()
@@ -76,6 +80,35 @@ fn unescorted_land(v: &PlayerView<'_>, u: &Unit) -> bool {
 }
 
 impl MinorSeat {
+    // A pre-existing formation cannot move members controlled by
+    // different trees. ExitFormation acts on the recruit, never the donor.
+    pub(super) fn separate_recruits(
+        &self,
+        v: &PlayerView<'_>,
+        members: &[UnitId],
+    ) -> Option<Command> {
+        for &unit in members {
+            if v.own_unit(unit).is_none_or(|u| u.escort.is_none()) {
+                continue;
+            }
+            if v.formation_members(unit)
+                .into_iter()
+                .flatten()
+                .any(|other| {
+                    !members.contains(&other)
+                        && (self.defense_reserved(v, other)
+                            || matches!(
+                                TacticalOrder::for_unit(v, &self.operations, other),
+                                Some(CityAssault(_))
+                            ))
+                })
+            {
+                return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+            }
+        }
+        None
+    }
+
     fn prepare_defense(
         &mut self,
         v: &PlayerView<'_>,
@@ -91,7 +124,7 @@ impl MinorSeat {
                 continue;
             };
             let roster = v
-                .owned_units()
+                .units_in_slot_order()
                 .filter(|(id, _)| on_team(&self.operations, home, *id))
                 .collect::<Vec<_>>();
             let members = roster.iter().copied();
@@ -186,7 +219,7 @@ impl MinorSeat {
                     &mut self.operations,
                     &self.observations,
                     &self.defenses,
-                    &mut self.defense_priorities,
+                    &mut self.controllers,
                     &self.activation,
                     scratch,
                 );
@@ -201,12 +234,19 @@ impl MinorSeat {
                 *scratch = q.into_scratch(None);
             }
         }
-        // Manager::DoTurnEnd executes a whole tree before the next
+        // Manager::DoTurn executes a whole tree before the next
         // city's tree. Retain the battle lines but re-read occupied plots
         // and visible targets after each command.
         while let Some(city) = self.activation.defense.cities.last() {
             let home = city.home;
             if v.owned_cities().any(|(_, c)| c.plot == home) {
+                let members = v
+                    .units_in_slot_order()
+                    .filter_map(|(id, _)| on_team(&self.operations, home, id).then_some(id))
+                    .collect::<Vec<_>>();
+                if let Some(cmd) = self.separate_recruits(v, &members) {
+                    return Some(cmd);
+                }
                 while self
                     .activation
                     .defense
@@ -273,7 +313,7 @@ impl MinorSeat {
         }
         // Operation Move clears pending operations even on members
         // already in position. Later controllers cannot recruit the team.
-        if let Some((unit, _)) = v.owned_units().find(|(id, u)| {
+        if let Some((unit, _)) = v.units_in_slot_order().find(|(id, u)| {
             u.has_pending_operation() && on_team(&self.operations, home, *id) && v.can_cancel(*id)
         }) {
             return Some(Command::Movement(MovementOrder::Cancel { unit }));
@@ -287,7 +327,7 @@ impl MinorSeat {
         if let Some(cmd) = self.next_move(v) {
             return Some(cmd);
         }
-        for (id, _) in v.owned_units() {
+        for (id, _) in v.units_in_slot_order() {
             if self.activation.available(id) && on_team(&self.operations, home, id) {
                 self.activation.done.push(id);
             }
@@ -302,12 +342,19 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
+        previous: &[UnitId],
     ) {
         for op in &self.operations {
             let NpcOperation::Assault(f) = op else {
                 continue;
             };
-            if self.alpha_ready(v, q, f) {
+            if !self.activation.assaults.owns(CityAssault(f))
+                || !previous.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+                    wounded(u, true)
+                        || team::in_area(v, targets, u) && protection::endangered(v, targets, u, q)
+                        || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0
+                })
+            {
                 continue;
             }
             let home = f.proposal.plot;

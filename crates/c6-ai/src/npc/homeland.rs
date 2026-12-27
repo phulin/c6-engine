@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 mod defense;
 mod standing;
-pub(super) use defense::Claim;
+pub(super) use defense::Controllers;
 pub(super) use standing::StandingArmy;
 mod retaliation;
 pub(super) use retaliation::KnownCity;
@@ -104,7 +104,7 @@ pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>, activation
             );
         }
     }
-    for (id, u) in v.owned_units() {
+    for (id, u) in v.units_in_slot_order() {
         let d = v.rules().unit(u.kind);
         if d.on_primary_layer() {
             remember(
@@ -297,7 +297,7 @@ fn reserve_garrison(
         // The planner admits transit through an occupied center. It
         // checks the approach and reciprocal swap only during execution.
         if !q.reach(u.id, 1).iter().any(|a| a.plot == home_plot)
-            && !v.owned_units().any(|(_, occupant)| {
+            && !v.units_in_slot_order().any(|(_, occupant)| {
                 occupant.plot == home_plot
                     && v.rules().unit(occupant.kind).stack_bit()
                         == v.rules().unit(u.kind).stack_bit()
@@ -337,7 +337,7 @@ pub(super) fn plan(
     ops: &mut Vec<NpcOperation>,
     memory: &mut Vec<Sighting>,
     defenses: &mut Vec<KnownCity>,
-    priorities: &mut Vec<Claim>,
+    priorities: &mut Controllers,
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
@@ -354,23 +354,23 @@ pub(super) fn allocate(
     ops: &mut Vec<NpcOperation>,
     memory: &[Sighting],
     defenses: &[KnownCity],
-    priorities: &mut Vec<Claim>,
+    priorities: &mut Controllers,
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
     let previous = std::mem::take(ops);
     let mut homes: Vec<_> = v
-        .owned_cities()
+        .cities_in_slot_order()
         .map(|(_, c)| assess(v, c, memory))
         .collect();
     if homes.is_empty() {
-        priorities.clear();
+        *priorities = Controllers::default();
         return;
     }
     let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
 
     let mut troops: Vec<_> = v
-        .owned_units()
+        .units_in_slot_order()
         .filter_map(|(_, u)| (!u.movement.is_zero() && activation.available(u.id)).then_some(u))
         .collect();
     if v.player().kind == PlayerKind::CityState {
@@ -500,7 +500,7 @@ pub(super) fn station(
         _ => None,
     })?;
     let mut members = v
-        .owned_units()
+        .units_in_slot_order()
         .filter_map(|(id, u)| (Some(id) == old || units.contains(&id)).then_some(u))
         .collect::<Vec<_>>();
     if members.is_empty() {
@@ -522,7 +522,7 @@ pub(super) fn station(
         units.clear();
         units.extend(members.iter().map(|u| u.id));
     }
-    let incumbent = v.owned_units().find_map(|(id, u)| {
+    let incumbent = v.units_in_slot_order().find_map(|(id, u)| {
         (u.plot == home
             && v.rules().unit(u.kind).is_combat()
             && v.rules().unit(u.kind).on_primary_layer())
@@ -563,11 +563,11 @@ fn place(
     if u.movement.is_zero()
         || u.plot == home_plot
         || !activation.available(unit)
-        || !v.owned_cities().any(|(_, c)| c.plot == home_plot)
+        || !v.cities_in_slot_order().any(|(_, c)| c.plot == home_plot)
     {
         return None;
     }
-    if let Some((second, guard)) = v.owned_units().find(|(_, other)| {
+    if let Some((second, guard)) = v.units_in_slot_order().find(|(_, other)| {
         other.plot == home_plot
             && v.rules().unit(other.kind).stack_bit() == v.rules().unit(u.kind).stack_bit()
     }) {

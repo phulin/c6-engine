@@ -57,7 +57,7 @@ impl Stages {
                 ],
             },
             PlayerKind::CityState => Self {
-                opening: &[Pillage, Siege, Support],
+                opening: &[Support],
                 contests: &[
                     Shelter(Priority::MinorSafety),
                     Capture(Priority::Capture),
@@ -103,10 +103,14 @@ impl MinorSeat {
         if assault {
             self.raid_attacks(v, targets, q, Pass::AssaultMarch)
                 .or_else(|| {
-                    self.activation
-                        .volley
-                        .siege
-                        .next(v, &self.operations, q, Some(tribe), &[])
+                    self.activation.volley.siege.next(
+                        v,
+                        &self.operations,
+                        q,
+                        Some(tribe),
+                        &[],
+                        None,
+                    )
                 })
                 .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
                 .or_else(|| self.operation_pillage(v, targets, q, true))
@@ -142,6 +146,7 @@ impl MinorSeat {
                     q,
                     None,
                     &self.activation.done,
+                    None,
                 ),
                 Opening::Support => self.support(v, q),
             };

@@ -63,6 +63,7 @@ impl Deployment {
         q: &mut SpatialQueries<'_>,
         tribe: Option<c6_core::TribeId>,
         processed: &[UnitId],
+        mission: Option<Mission>,
     ) -> Option<Command> {
         if !self.initialized {
             self.initialized = true;
@@ -71,6 +72,9 @@ impl Deployment {
                     continue;
                 }
                 let Some(idx) = op.key() else { continue };
+                if matches!(op, CityAssault(_)) && Some(idx) != mission {
+                    continue;
+                }
                 let Some((goal, members)) = siege(&op) else {
                     continue;
                 };
@@ -79,6 +83,17 @@ impl Deployment {
                 }
                 let Some(site) = v.assault_site(goal) else {
                     continue;
+                };
+                let roster;
+                let members = if matches!(op, CityAssault(_)) {
+                    roster = v
+                        .player()
+                        .units_in_slot_order()
+                        .filter(|id| members.contains(id))
+                        .collect::<Vec<_>>();
+                    roster.as_slice()
+                } else {
+                    members
                 };
                 self.pending
                     .extend(members.iter().rev().map(|&id| (idx, Task::Fire(id))));
@@ -120,7 +135,14 @@ impl Deployment {
                 Task::Surround => {
                     let ring = Ring::new(v, goal);
                     if v.visible_siege(goal) != Some(true) {
-                        let active = members.iter().copied().filter(assigned).collect::<Vec<_>>();
+                        let active = if matches!(idx, Mission::Assault(..)) {
+                            v.player()
+                                .units_in_slot_order()
+                                .filter(assigned)
+                                .collect::<Vec<_>>()
+                        } else {
+                            members.iter().copied().filter(assigned).collect::<Vec<_>>()
+                        };
                         let moves = ring.assign(v, q, &active);
                         self.pending.extend(
                             moves

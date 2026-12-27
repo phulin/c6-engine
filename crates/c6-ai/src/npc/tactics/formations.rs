@@ -20,6 +20,9 @@ pub(super) struct Assignments {
 }
 
 impl Assignments {
+    pub(super) fn clear_siege(&mut self) {
+        self.siege.clear();
+    }
     pub(super) fn linked(&self, id: UnitId) -> bool {
         self.processed.contains(&id)
     }
@@ -239,6 +242,11 @@ impl Activation {
                 ));
             }
         }
+        self.formations.siege.sort_by_key(|(_, pair)| {
+            v.player()
+                .units_in_slot_order()
+                .position(|id| id == pair.mover || id == pair.target)
+        });
         ready
     }
 }

@@ -125,7 +125,14 @@ fn allocate(npc: &mut NpcDriver, sim: &Simulator, blocked: &[UnitId]) {
     seat.activation = crate::npc::Activation::new(v.turn());
     seat.activation.done.extend_from_slice(blocked);
     seat.plan(&v, &mut Default::default());
-    seat.muster(&v, &mut v.spatial_queries_with_scratch(Default::default()));
+    for slot in seat.schedule_assaults(&v) {
+        seat.muster(
+            &v,
+            &mut v.spatial_queries_with_scratch(Default::default()),
+            slot,
+        );
+    }
+    seat.controllers.finish(&seat.operations);
 }
 
 #[test]

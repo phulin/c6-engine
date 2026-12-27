@@ -49,7 +49,7 @@ pub struct Activation {
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
     tribal_moves: progress::MovementBatch,
-    assaults_started: bool,
+    assaults: attacks::AssaultPass,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
     pub(super) defense: defense::Pass,
@@ -305,6 +305,10 @@ impl MinorSeat {
                 && TacticalOrder::for_unit(v, &self.operations, unit).and_then(|o| o.key())
                     != assignment
             {
+                if matches!(self.activation.progress, Progress::Economy(_)) {
+                    // Operation Move keeps the other members' orders.
+                    continue;
+                }
                 self.activation.replan();
                 return None;
             }

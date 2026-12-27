@@ -84,6 +84,7 @@ pub(super) enum Scope<'a> {
     Field(&'a mut Recruitment),
     Nearby,
     Defense(&'a [UnitId]),
+    Assault(&'a [UnitId]),
     Districts,
 }
 
@@ -99,11 +100,12 @@ pub(super) fn collect(
     mut scope: Scope<'_>,
 ) {
     let defense = matches!(scope, Scope::Defense(_));
-    let units_only = matches!(scope, Scope::Nearby | Scope::Defense(_));
+    let units_only = matches!(scope, Scope::Nearby | Scope::Defense(_) | Scope::Assault(_));
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
     let raid = matches!(order, Some(RaidCity { .. }));
+    let full_team = raid || matches!(order, Some(CityAssault(_)));
     let cities_only = matches!(scope, Scope::Districts)
         || !units_only
             && (order.and_then(nearby_group).is_some()
@@ -153,7 +155,7 @@ pub(super) fn collect(
             })
             .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
         for (p, expect) in units.chain(sites.map(|p| (p, None))) {
-            if let Scope::Defense(team) = &scope
+            if let Scope::Defense(team) | Scope::Assault(team) = &scope
                 && !super::defense_nearby(v, team, p)
             {
                 continue;
@@ -191,7 +193,7 @@ pub(super) fn collect(
                 let Some(shot) = evaluate(v, targets, u, order, attack, origin, defense) else {
                     continue;
                 };
-                if !raid && shot.priority > *tier {
+                if !full_team && shot.priority > *tier {
                     continue;
                 }
                 if pos.next_turn && origin == u.plot
@@ -210,7 +212,7 @@ pub(super) fn collect(
                 {
                     continue;
                 }
-                if !shot.guard && expedition && !raid {
+                if !shot.guard && expedition && !full_team {
                     *tier = shot.priority;
                 }
                 shots.push(Shot {

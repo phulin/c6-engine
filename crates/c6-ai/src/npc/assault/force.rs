@@ -16,6 +16,7 @@ pub enum AssaultStage {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssaultForce {
+    pub(in crate::npc) slot: usize,
     pub proposal: AssaultProposal,
     pub home: CityId,
     pub units: Vec<UnitId>,
@@ -325,6 +326,7 @@ impl AssaultForce {
                     d.domain == Domain::Sea && d.is_combat()
                 })
                 .collect::<Vec<_>>();
+            // The naval team receives the ID-sorted remainder of the land pool.
             ships.sort_by_key(|&id| (distance(&id), id));
             for id in ships {
                 if power >= naval {
@@ -453,7 +455,7 @@ impl MinorSeat {
         });
     }
 
-    pub(in crate::npc) fn muster(&mut self, v: &PlayerView<'_>, q: &mut SpatialQueries<'_>) {
+    pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
         use NpcOperation::*;
         self.check_assaults(v);
         self.development.assaults.clear();
@@ -489,6 +491,7 @@ impl MinorSeat {
             && let Some((home, _)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
         {
             let mut force = AssaultForce {
+                slot: self.controllers.create(),
                 proposal: p,
                 home,
                 units: Vec::new(),
@@ -504,11 +507,30 @@ impl MinorSeat {
                 self.operations.push(Assault(force))
             }
         }
-        if !self.operations.iter().any(|o| matches!(o, Assault(_))) {
-            return;
-        }
+        let mut slots = self
+            .operations
+            .iter_mut()
+            .filter_map(|o| {
+                let Assault(f) = o else { return None };
+                if f.backup.is_some_and(|b| reserved.contains(&b.plot)) {
+                    f.backup = None;
+                }
+                Some(f.slot)
+            })
+            .collect::<Vec<_>>();
+        slots.sort_unstable();
+        slots
+    }
+
+    pub(in crate::npc) fn muster(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        slot: usize,
+    ) {
+        use NpcOperation::*;
         let mut pool =
-            v.owned_units()
+            v.units_in_slot_order()
                 .filter_map(|(id, u)| {
                     (self.activation.available(id)
                         && !v.player().unit_obsolete(v.rules().unit(u.kind))
@@ -518,13 +540,38 @@ impl MinorSeat {
                     .then_some(id)
                 })
                 .collect::<Vec<_>>();
+        // ReleaseUnits offers unprocessed singles from lower-valued,
+        // unlocked peers at the same request priority, after free units.
+        let Some(value) = self.operations.iter().find_map(|op| match op {
+            Assault(f) if f.slot == slot => Some(f.proposal.value_q8 >> 8),
+            _ => None,
+        }) else {
+            return;
+        };
+        let mut offers = self
+            .operations
+            .iter()
+            .filter_map(|op| match op {
+                Assault(f) if !f.locked() && f.proposal.value_q8 >> 8 < value => Some(&f.units),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .filter(|&id| {
+                self.activation.available(id)
+                    && v.own_unit(id).is_some_and(|u| {
+                        u.escort.is_none() && !v.player().unit_obsolete(v.rules().unit(u.kind))
+                    })
+            })
+            .collect::<Vec<_>>();
+        offers.sort_unstable();
         let mut assigned = Vec::new();
         self.operations.retain_mut(|op| {
             let Assault(f) = op else { return true };
-            let p = f.proposal;
-            if f.backup.is_some_and(|b| reserved.contains(&b.plot)) {
-                f.backup = None;
+            if f.slot != slot {
+                return true;
             }
+            let p = f.proposal;
             let Some(report) = self.city_targets.report(p) else {
                 return false;
             };
@@ -533,7 +580,10 @@ impl MinorSeat {
                 .resistance(v, p, &self.observations, report.peak);
             let base = i32::from(v.player().highest_melee_strength).min(report.peak);
             let previous = f.units.len();
-            let ready = f.recruit(v, &mut pool, enemy, base, report.coastal);
+            let mut ready = f.recruit(v, &mut pool, enemy, base, report.coastal);
+            if !offers.is_empty() {
+                ready = f.recruit(v, &mut offers, enemy, base, report.coastal);
+            }
             let land = |id: &UnitId| {
                 v.own_unit(*id)
                     .filter(|u| v.rules().unit(u.kind).domain == Domain::Land)
@@ -563,6 +613,9 @@ impl MinorSeat {
                     f.stage = AssaultStage::March(v.turn());
                     f.request = None;
                     f.recruit(v, &mut pool, enemy, base, report.coastal);
+                    if !offers.is_empty() {
+                        f.recruit(v, &mut offers, enemy, base, report.coastal);
+                    }
                 }
             }
             if let AssaultStage::March(start) = f.stage {
@@ -588,6 +641,10 @@ impl MinorSeat {
         });
         self.standing.release(&assigned);
         self.operations.retain_mut(|op| match op {
+            Assault(other) if other.slot != slot => {
+                other.units.retain(|id| !assigned.contains(id));
+                true
+            }
             DefendHome { units, .. } => {
                 units.retain(|id| !assigned.contains(id));
                 !units.is_empty()

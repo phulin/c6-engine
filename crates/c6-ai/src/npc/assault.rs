@@ -272,7 +272,7 @@ impl CityTargets {
     fn connect(&mut self, sim: &Simulator, v: &PlayerView<'_>) {
         let s = sim.state();
         self.paths.retain(|p| v.own_city(p.origin).is_some());
-        for (origin, _) in v.owned_cities() {
+        for (origin, _) in v.cities_in_slot_order() {
             let i = self
                 .paths
                 .iter()
@@ -400,7 +400,7 @@ impl CityTargets {
                     continue;
                 };
                 if origins.is_empty() {
-                    for (_, home) in v.owned_cities() {
+                    for (_, home) in v.cities_in_slot_order() {
                         origins.push((home.plot, land_area(s, home.plot)));
                     }
                 }

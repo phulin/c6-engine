@@ -99,9 +99,7 @@ impl MinorSeat {
                 } if phase.pillages() && matches!(phase, RaidPhase::Siege) == siege => {
                     (target_city, units)
                 }
-                CityAssault(f)
-                    if f.locked() && (!siege || f.stage == crate::npc::AssaultStage::Attack) =>
-                {
+                CityAssault(f) if self.activation.assaults.owns(op) && f.locked() => {
                     (f.proposal.target, f.units.as_slice())
                 }
                 FreeCityAssault {
@@ -111,6 +109,13 @@ impl MinorSeat {
                     ..
                 } => (target_city, units),
                 _ => continue,
+            };
+            // Only the first attack-branch pillage explicitly disables
+            // improvements. The march and final nodes use both defaults.
+            let district_only = if free {
+                Some(!siege)
+            } else {
+                self.activation.assaults.district_only().then_some(true)
             };
             // Targets are recorded in ascending plot order. Only team
             // members standing on that plot can qualify. No map scan.
@@ -128,7 +133,7 @@ impl MinorSeat {
                         Some(Scout { .. })
                     )
                     || v.visible_owning_city(u.plot) != Some(city)
-                    || !pillage_target(v, targets, u, (free || matches!(op, CityAssault(f) if f.stage==crate::npc::AssaultStage::Attack)).then_some(!siege))
+                    || !pillage_target(v, targets, u, district_only)
                     || !v.can_pillage(unit)
                 {
                     continue;
