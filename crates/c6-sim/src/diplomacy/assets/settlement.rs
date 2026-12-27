@@ -36,13 +36,21 @@ impl Ledger {
         let to = d.partner(from).unwrap();
         match item {
             Item::Gold(n) => {
+                // The manager checked the whole bundle before enactment. Gold and
+                // favor transfers also cap the debit at the live item balance.
+                let n = n.min(deals::tradable_gold(w.state().players().get(from).unwrap()));
                 let cents = i64::from(n) * 100;
                 w.player_mut(from).unwrap().change_gold(-cents);
                 w.player_mut(to).unwrap().change_gold(cents);
             }
             Item::Favor(n) => {
+                let n = n.min(deals::tradable_favor(
+                    w.state().players().get(from).unwrap(),
+                ));
                 *w.player_mut(from).unwrap().diplomatic_favor_mut() -= i32::from(n);
-                *w.player_mut(to).unwrap().diplomatic_favor_mut() += i32::from(n);
+                let mut recipient = w.player_mut(to).unwrap();
+                let balance = recipient.diplomatic_favor_mut();
+                *balance = balance.wrapping_add(i32::from(n)).max(0);
             }
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>

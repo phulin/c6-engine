@@ -1,0 +1,317 @@
+//! Stock XP2 working deal panel, submission and enactment on the opening map.
+use super::duel_shipments::{change, check, pending, view};
+use super::*;
+use c6_rules::{Alliance::Research, Leader};
+use c6_state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
+
+fn duel() -> Simulator {
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let (r, i) = stock_rules();
+    change(&sim, A, |w| {
+        w.set_met(A, B);
+        for id in [A, B] {
+            let settler = w
+                .state()
+                .units()
+                .iter()
+                .find(|(_, u)| u.owner == id && u.kind == i.settler)
+                .unwrap()
+                .0;
+            let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
+            lifecycle::apply_found_city(r, i, w, id, settler, plot, String::new());
+            let mut p = w.player_mut(id).unwrap();
+            p.set_gold_precise(11 * 6400 - c6_state::income::TICK);
+            p.set_diplomatic_favor(31);
+            p.insert_civic(i.c_early_empire);
+            p.insert_civic(i.c_civil_service);
+        }
+    })
+}
+
+fn pay(gold: u32, gold_per_turn: u16, favor: u16) -> Payment {
+    Payment {
+        gold,
+        gold_per_turn,
+        favor,
+        ..Default::default()
+    }
+}
+
+fn offer(terms: Terms) -> deals::Order {
+    Offer { to: B, terms }
+}
+
+#[test]
+fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
+    let mut s = duel();
+    let q = view(&s, A).deal_assets(B, A).unwrap();
+    assert_eq!(q, view(&s, B).deal_assets(B, A).unwrap());
+    assert_eq!((q.gold, q.favor, q.open_borders), (10, 31, true));
+    assert!(q.gold_per_turn > 0);
+    assert!(view(&s, C).deal_assets(B, A).is_none());
+    let n = q.gold_per_turn;
+    let bundle = |request| Terms {
+        give: pay(10, 1, 0),
+        request,
+        ..Default::default()
+    };
+    for request in [pay(11, n, 31), pay(10, n + 1, 31), pay(10, n, 32)] {
+        check(&mut s, offer(bundle(request)), false);
+    }
+    check(&mut s, offer(bundle(pay(10, n, 31))), true);
+    assert_eq!(view(&s, A).deal_assets(B, A).unwrap(), q);
+    assert!(view(&s, C).iter_deals().next().is_none());
+    let first = pending(&s);
+    let mut s = change(&s, B, |w| w.player_mut(A).unwrap().set_gold(999));
+    check(&mut s, Accept { from: A }, false);
+    let counter = |request| Counter {
+        proposal: first.clone(),
+        terms: Terms {
+            give: pay(10, n, 0),
+            request,
+            ..Default::default()
+        },
+    };
+    let a = view(&s, B).deal_assets(A, B).unwrap().gold_per_turn;
+    for request in [pay(10, 1, 31), pay(9, a + 1, 31), pay(9, 1, 32)] {
+        check(&mut s, counter(request), false);
+    }
+    check(&mut s, counter(pay(9, 1, 31)), true);
+    let mut s = change(&s, A, |_| {});
+    let reply = pending(&s);
+    check(&mut s, AcceptOffer { proposal: first }, false);
+    check(&mut s, AcceptOffer { proposal: reply }, true);
+    assert_eq!(view(&s, A).player().gold, 1099);
+    assert_eq!(
+        view(&s, B).player().gold_precise(),
+        10 * 6400 - c6_state::income::TICK
+    );
+    assert_eq!(view(&s, B).player().diplomatic_favor, 62);
+    assert_eq!(view(&s, A).deal_assets(B, A).unwrap().gold_per_turn, 1);
+    assert_eq!(
+        view(&s, B).deal_assets(A, B).unwrap().gold_per_turn,
+        a + n - 1
+    );
+    assert_eq!(view(&s, A).iter_deals().count(), 1);
+}
+
+#[test]
+fn promise_spending_invalidates_pending_favor_until_refunded() {
+    let mut s = change(&duel(), A, |w| {
+        w.set_promise(
+            A,
+            B,
+            Settlement,
+            PromiseStatus {
+                incursion: Some(w.state().turn()),
+                ..Default::default()
+            },
+        );
+    });
+    check(
+        &mut s,
+        offer(Terms {
+            give: pay(0, 1, 31),
+            request: pay(3, 0, 0),
+            ..Default::default()
+        }),
+        true,
+    );
+    s.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::RequestPromise {
+            target: B,
+            kind: Settlement,
+        }),
+    )
+    .unwrap();
+    let mut s = change(&s, B, |_| {});
+    assert_eq!(view(&s, B).deal_assets(A, B).unwrap().favor, 1);
+    let accept = AcceptOffer {
+        proposal: pending(&s),
+    };
+    check(&mut s, accept.clone(), false);
+    for agreed in [true, false] {
+        let mut branch = change(&s, B, |_| {});
+        branch
+            .execute(
+                B,
+                Command::Diplomacy(DiplomacyOrder::AnswerPromise {
+                    requester: A,
+                    kind: Settlement,
+                    accept: agreed,
+                }),
+            )
+            .unwrap();
+        check(&mut branch, accept.clone(), !agreed);
+        assert_eq!(
+            view(&branch, A).player().diplomatic_favor,
+            i32::from(agreed)
+        );
+    }
+}
+
+#[test]
+fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
+    let mut s = duel();
+    let q = view(&s, A).demand_assets(B).unwrap();
+    assert_eq!((q.gold, q.favor, q.open_borders), (0, 0, false));
+    for request in [pay(1, 1, 0), pay(0, 1, 1), pay(0, q.gold_per_turn + 1, 0)] {
+        check(&mut s, Demand { to: B, request }, false);
+    }
+    check(
+        &mut s,
+        Demand {
+            to: B,
+            request: pay(0, q.gold_per_turn, 0),
+        },
+        true,
+    );
+    assert!(view(&s, A).demand_assets(B).is_none());
+    let mut s = change(&s, B, |_| {});
+    let proposal = pending(&s);
+    check(
+        &mut s,
+        Counter {
+            proposal,
+            terms: Terms {
+                give: pay(0, 1, 0),
+                ..Default::default()
+            },
+        },
+        false,
+    );
+    check(&mut s, Accept { from: A }, true);
+    assert_eq!(view(&s, A).deal_assets(B, A).unwrap().gold_per_turn, 0);
+    // A saved demand can contain manager-level items absent from the picker.
+    let mut loaded = change(&duel(), B, |w| {
+        w.add_deal(Deal {
+            from: A,
+            to: B,
+            active: false,
+            expires: 3,
+            terms: Terms {
+                demand: true,
+                request: pay(10, 0, 31),
+                ..Default::default()
+            },
+        })
+    });
+    let mut short = change(&loaded, B, |w| w.player_mut(B).unwrap().set_gold(999));
+    check(&mut short, Accept { from: A }, false);
+    check(&mut loaded, Accept { from: A }, true);
+    assert_eq!(view(&loaded, A).player().diplomatic_favor, 62);
+    assert_eq!(view(&loaded, A).player().gold, 2099);
+}
+
+#[test]
+fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
+    let mut s = change(&duel(), A, |w| {
+        w.set_war(A, B, true);
+        w.set_turn(11);
+    });
+    assert!(view(&s, A).demand_assets(B).is_none());
+    let mut terms = view(&s, A).peace_terms(B).unwrap();
+    terms.give = pay(5, 1, 0);
+    terms.request = pay(11, 1, 31);
+    check(&mut s, offer(terms.clone()), false);
+    terms.request.gold = 10;
+    check(&mut s, offer(terms), true);
+    let mut s = change(&s, B, |_| {});
+    let mut short = change(&s, B, |w| w.player_mut(B).unwrap().set_diplomatic_favor(30));
+    check(&mut short, Accept { from: A }, false);
+    assert!(short.state().is_at_war(A, B));
+    check(&mut s, Accept { from: A }, true);
+    assert!(!s.state().is_at_war(A, B));
+    assert_eq!(view(&s, A).player().diplomatic_favor, 62);
+    assert_eq!(
+        view(&s, A).demand_opinion_of_me(B),
+        Some(Default::default())
+    );
+}
+
+#[test]
+fn friendship_and_renewal_are_standalone_and_cannot_replace_a_bargain() {
+    let mut s = duel();
+    let friendship = Terms {
+        friendship: true,
+        ..Default::default()
+    };
+    let payment = pay(3, 1, 2);
+    check(
+        &mut s,
+        offer(Terms {
+            give: payment.clone(),
+            ..friendship.clone()
+        }),
+        false,
+    );
+    check(&mut s, offer(friendship), true);
+    let mut s = change(&s, B, |_| {});
+    let proposal = pending(&s);
+    check(
+        &mut s,
+        Counter {
+            proposal,
+            terms: Terms {
+                request: payment.clone(),
+                ..Default::default()
+            },
+        },
+        false,
+    );
+    check(&mut s, Accept { from: A }, true);
+    let mut s = change(&s, A, |_| {});
+    let alliance = Terms {
+        alliance: Some(Research),
+        ..Default::default()
+    };
+    let bundle = Terms {
+        give: payment,
+        ..alliance.clone()
+    };
+    check(&mut s, offer(bundle.clone()), true);
+    let mut s = change(&s, B, |_| {});
+    check(&mut s, Accept { from: A }, true);
+    let mut s = change(&s, A, |w| w.set_turn(30));
+    check(&mut s, offer(bundle), false);
+    check(&mut s, offer(alliance), true);
+    let proposal = pending(&s);
+    assert_eq!(proposal.expires, 31);
+    let mut late = change(&s, B, |w| w.set_turn(31));
+    check(
+        &mut late,
+        AcceptOffer {
+            proposal: proposal.clone(),
+        },
+        false,
+    );
+    let mut s = change(&s, B, |_| {});
+    check(
+        &mut s,
+        Counter {
+            proposal,
+            terms: Terms {
+                give: pay(1, 0, 0),
+                ..Default::default()
+            },
+        },
+        false,
+    );
+    let before = view(&s, A).deal_assets(A, B).unwrap();
+    check(&mut s, Accept { from: A }, true);
+    assert_eq!(view(&s, A).deal_assets(A, B).unwrap(), before);
+    assert!(
+        view(&s, A)
+            .iter_deals()
+            .any(|d| d.terms.give.gold_per_turn == 1 && d.expires == 31)
+    );
+    assert!(
+        view(&s, A)
+            .iter_deals()
+            .any(|d| d.terms.alliance == Some(Research) && d.expires == 60)
+    );
+}

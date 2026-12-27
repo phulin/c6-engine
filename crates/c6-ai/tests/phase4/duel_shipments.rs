@@ -4,11 +4,15 @@ use c6_core::ResourceKind;
 use c6_rules::Leader;
 use c6_state::diplomacy::{Deal, Exchange};
 
-fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
+pub(super) fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(s, actor).unwrap()
 }
 
-fn change(s: &Simulator, actor: PlayerId, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+pub(super) fn change(
+    s: &Simulator,
+    actor: PlayerId,
+    edit: impl FnOnce(&mut WorldMut<'_>),
+) -> Simulator {
     let mut state = s.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -37,7 +41,7 @@ fn duel() -> Simulator {
     })
 }
 
-fn pending(sim: &Simulator) -> Box<Deal> {
+pub(super) fn pending(sim: &Simulator) -> Box<Deal> {
     Box::new(
         view(sim, A)
             .iter_deals()
@@ -54,7 +58,7 @@ fn payment(resources: &[(ResourceKind, u16)]) -> Payment {
     }
 }
 
-fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
+pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
     let actor = sim.state().active_player();
     let before = sim.snapshot();
     assert_eq!(view(sim, actor).can_order_deal(order.clone()), legal);

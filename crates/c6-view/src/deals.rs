@@ -222,6 +222,11 @@ impl<'a> PlayerView<'a> {
 /// needs compatible receiving slots after accounting for the other items.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DealAssets {
+    /// Independent whole-unit limits before any other item is enacted.
+    pub gold: u32,
+    pub gold_per_turn: u16,
+    pub favor: u16,
+    pub open_borders: bool,
     /// Maximum amounts for direct shipments before adding cities.
     pub resources: Vec<(c6_core::ResourceKind, u16)>,
     pub cities: Vec<c6_core::CityId>,
@@ -230,6 +235,19 @@ pub struct DealAssets {
 }
 
 impl PlayerView<'_> {
+    /// Items the observer can request when initiating tribute.
+    pub fn demand_assets(&self, target: PlayerId) -> Option<DealAssets> {
+        if !self.can_demand(target) {
+            return None;
+        }
+        Some(DealAssets {
+            gold: 0,
+            favor: 0,
+            open_borders: false,
+            ..self.deal_assets(target, self.actor)?
+        })
+    }
+
     /// The observer must be one of the two parties. Only the receiving
     /// player's own captured agents are eligible for release.
     pub fn deal_assets(&self, from: PlayerId, to: PlayerId) -> Option<DealAssets> {
@@ -260,6 +278,16 @@ impl PlayerView<'_> {
             .collect();
         let captives = recipient.captives_held_by(from).collect();
         Some(DealAssets {
+            gold: diplomacy::deals::tradable_gold(payer),
+            gold_per_turn: economy::treasury::tradable_income(
+                self.rules,
+                self.stock_ids,
+                self.state,
+                from,
+            )
+            .min(u32::from(u16::MAX)) as u16,
+            favor: diplomacy::deals::tradable_favor(payer),
+            open_borders: self.can_trade_borders(from, to),
             resources: diplomacy::deals::tradable_resources(
                 self.rules, self.state, payer, recipient,
             ),

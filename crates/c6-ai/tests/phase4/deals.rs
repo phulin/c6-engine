@@ -1,5 +1,7 @@
 #[path = "demands.rs"]
 mod demands;
+#[path = "duel_consideration.rs"]
+mod duel_consideration;
 #[path = "duel_payments.rs"]
 mod duel_payments;
 #[path = "duel_shipments.rs"]

@@ -27,9 +27,9 @@ fn reject(sim: &mut Simulator, actor: PlayerId, cmd: Command) {
     assert!(sim.execute(actor, cmd).is_err());
     assert_eq!(&old, sim.state());
 }
-fn gold(amount: u32) -> Payment {
+fn recurring(amount: u16) -> Payment {
     Payment {
-        gold: amount,
+        gold_per_turn: amount,
         ..Default::default()
     }
 }
@@ -62,14 +62,14 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
         A,
         offer(Terms {
             demand: true,
-            request: gold(1),
-            give: gold(1),
+            request: recurring(1),
+            give: recurring(1),
             ..Default::default()
         }),
     );
     let mut war = grant(&sim, A, |w| w.set_war(A, B, true));
     assert!(!view(&war, A).can_demand(B));
-    reject(&mut war, A, demand(gold(1)));
+    reject(&mut war, A, demand(recurring(1)));
     let mut friends = switch(&sim, A);
     friends
         .execute(
@@ -84,14 +84,14 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
     friends.execute(B, accept()).unwrap();
     assert!(!view(&friends, A).can_demand(B));
     let mut friends = switch(&friends, A);
-    reject(&mut friends, A, demand(gold(2)));
+    reject(&mut friends, A, demand(recurring(2)));
     sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::Denounce { target: B }),
     )
     .unwrap();
     assert!(view(&sim, A).can_demand(B));
-    sim.execute(A, demand(gold(1))).unwrap();
+    sim.execute(A, demand(recurring(1))).unwrap();
     assert!(!view(&sim, B).can_demand(A));
     let mut sim = switch(&sim, B);
     sim.execute(B, Command::Deal(Decline { from: A })).unwrap();
@@ -105,7 +105,6 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
 fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     let (s, _) = partners();
     let mut sim = grant(&s, A, |w| {
-        w.player_mut(B).unwrap().set_gold(10_000);
         w.set_met(A, C);
         w.set_met(B, C);
     });
@@ -150,7 +149,11 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         }),
     )
     .unwrap();
-    let ask = demand(gold(3));
+    let iron = sim.stock_ids().iron;
+    let ask = demand(Payment {
+        resources: vec![(iron, 3)],
+        ..Default::default()
+    });
     let wire = bincode::serialize(&ask).unwrap();
     assert_eq!(bincode::deserialize::<Command>(&wire).unwrap(), ask);
     sim.execute(A, ask.clone()).unwrap();
@@ -163,8 +166,8 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     let mut sim = reload(&sim, B, 2);
     sim.execute(B, accept()).unwrap();
     assert!(sim.state().diplomacy().deals().is_empty());
-    assert_eq!(view(&sim, A).player().gold, 10_300);
-    assert_eq!(view(&sim, B).player().gold, 9_700);
+    assert_eq!(view(&sim, A).player().strategic_amount(iron), 3);
+    assert_eq!(view(&sim, B).player().strategic_amount(iron), 17);
     let check = |s: &Simulator, value, turns_since_change| {
         let expected = DemandOpinion {
             value,
@@ -256,13 +259,9 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     let income = view(&sim, A).tradable_gold_per_turn() as u16;
     let received = view(&sim, B).tradable_gold_per_turn();
     assert!(income > 0);
-    let pay = |n| Payment {
-        gold_per_turn: n,
-        ..Default::default()
-    };
     let proposal = |n| {
         offer(Terms {
-            give: pay(n),
+            give: recurring(n),
             ..Default::default()
         })
     };
@@ -281,8 +280,12 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     );
     let mut sim = switch(&sim, A);
     reject(&mut sim, A, proposal(1));
-    sim.execute(A, demand(pay(u16::MAX))).unwrap();
-    let mut sim = switch(&sim, B);
+    reject(&mut sim, A, demand(recurring(u16::MAX)));
+    let available = view(&sim, B).tradable_gold_per_turn() as u16;
+    sim.execute(A, demand(recurring(available))).unwrap();
+    let mut sim = grant(&sim, B, |w| {
+        spawn(w, B, stock_rules().1.swordsman, 11);
+    });
     reject(&mut sim, B, accept());
     assert_eq!(
         view(&sim, A).demand_opinion_of_me(B),

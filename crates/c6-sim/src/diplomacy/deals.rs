@@ -92,6 +92,16 @@ pub fn can_trade_borders(ids: StockIds, state: &GameState, from: PlayerId, to: P
         && relations.get(to, from).history.denounced_on.is_none()
 }
 
+/// Whole units available before enacting any item of a working deal.
+/// Pending offers do not reserve balances. Promise requests already debit favor.
+pub fn tradable_gold(player: &c6_state::Player) -> u32 {
+    (player.gold / 100).clamp(0, i64::from(u32::MAX)) as u32
+}
+
+pub fn tradable_favor(player: &c6_state::Player) -> u16 {
+    player.diplomatic_favor.clamp(0, i32::from(u16::MAX)) as u16
+}
+
 fn check_payment(
     rules: &CompiledRules,
     ids: StockIds,
@@ -100,23 +110,19 @@ fn check_payment(
     to: PlayerId,
     terms: &Terms,
     payment: &Payment,
-    actor: PlayerId,
     accepting: bool,
 ) -> Result<(), &'static str> {
     let payer = state.players().get(from).ok_or("unknown player")?;
     let payee = state.players().get(to).ok_or("unknown player")?;
-    let check_balance = accepting || actor == from;
     if payment.open_borders && !can_trade_borders(ids, state, from, to) {
         return Err("border treaty unavailable");
     }
-    if check_balance
-        && ((payment.gold > 0 && payer.gold < i64::from(payment.gold) * 100)
-            || (payment.favor > 0 && payer.diplomatic_favor < i32::from(payment.favor)))
-    {
+    // SendWorkingDeal and EnactWorkingDeal validate every item on both
+    // sides. A reciprocal payment cannot finance another item in this deal.
+    if payment.gold > tradable_gold(payer) || payment.favor > tradable_favor(payer) {
         return Err("insufficient gold or favor");
     }
-    if check_balance
-        && payment.gold_per_turn > 0
+    if payment.gold_per_turn > 0
         && u32::from(payment.gold_per_turn)
             > crate::economy::treasury::tradable_income(rules, ids, state, from)
     {
@@ -213,17 +219,36 @@ pub(crate) fn prepare(
             if proposal.terms.demand || terms.demand {
                 return Err("tribute demands cannot be countered");
             }
+            // DeclareFriend and RenewAlliance use standalone statement responses.
+            if proposal.terms.friendship
+                || terms.friendship
+                || ((proposal.terms.alliance.is_some() || terms.alliance.is_some())
+                    && state.diplomacy().get(actor, proposal.from).alliance)
+            {
+                return Err("standalone diplomatic statements cannot be countered");
+            }
             propose(proposal.from, terms, Some(index))?
         }
-        Order::Demand { to, request } => propose(
-            to,
-            Terms {
-                request,
-                demand: true,
-                ..Default::default()
-            },
-            None,
-        )?,
+        Order::Demand { to, request } => {
+            // The XP2 demand panel omits lump sums, favor and agreements.
+            // Already submitted items go through the manager's normal validation.
+            if request.gold > 0
+                || request.favor > 0
+                || request.open_borders
+                || request.third_party_war.is_some()
+            {
+                return Err("item unavailable for tribute");
+            }
+            propose(
+                to,
+                Terms {
+                    request,
+                    demand: true,
+                    ..Default::default()
+                },
+                None,
+            )?
+        }
         Order::Offer { to, terms } => {
             if terms.demand {
                 return Err("use the demand order for tribute");
@@ -281,13 +306,7 @@ pub(crate) fn prepare(
     if !rel.met || rel.at_war != terms.peace.is_some() || *terms == Terms::default() {
         return Err("empty deal or unavailable partner");
     }
-    if terms.demand
-        && (!eligible(state, from, to)
-            || terms.request == Payment::default()
-            || terms.request.favor > 0
-            || terms.request.open_borders
-            || terms.request.third_party_war.is_some())
-    {
+    if terms.demand && (!eligible(state, from, to) || terms.request == Payment::default()) {
         return Err("unavailable tribute demand");
     }
     if terms.give.favor != 0 && terms.request.favor != 0 {
@@ -310,6 +329,15 @@ pub(crate) fn prepare(
     {
         return Err("active denouncement");
     }
+    if terms.friendship
+        && *terms
+            != (Terms {
+                friendship: true,
+                ..Default::default()
+            })
+    {
+        return Err("friendship is a standalone declaration");
+    }
     if terms.friendship && rel.friendship {
         return Err("already friends");
     }
@@ -318,19 +346,23 @@ pub(crate) fn prepare(
             return Err("alliance requires friendship");
         }
         if rel.alliance {
-            if !terms.exchange_order.is_empty()
-                || terms.joint_war.is_some()
-                || terms.give != Payment::default()
-                || terms.request != Payment::default()
-                || !deals.iter().any(|d| {
-                    d.active
-                        && d.between(from, to)
-                        && d.terms.alliance == Some(kind)
-                        && d.expires <= state.turn() + 5
+            if *terms
+                != (Terms {
+                    alliance: Some(kind),
+                    ..Default::default()
                 })
             {
+                return Err("alliance renewal is a standalone statement");
+            }
+            let current = deals
+                .iter()
+                .find(|d| d.active && d.between(from, to) && d.terms.alliance == Some(kind))
+                .ok_or("no matching alliance")?;
+            if !(1..=5).contains(&current.expires.saturating_sub(state.turn())) {
                 return Err("only the current alliance can be renewed in its final five turns");
             }
+            // A renewal must never turn into a new alliance after expiry.
+            plan.deal.expires = plan.deal.expires.min(current.expires);
             return Ok(plan);
         }
         for id in [from, to] {
@@ -357,7 +389,6 @@ pub(crate) fn prepare(
         to,
         terms,
         &terms.give,
-        actor,
         plan.status == Status::Accepted,
     )?;
     check_payment(
@@ -368,7 +399,6 @@ pub(crate) fn prepare(
         from,
         terms,
         &terms.request,
-        actor,
         plan.status == Status::Accepted,
     )?;
     super::agreements::validate(rules, ids, state, &plan.deal)?;
