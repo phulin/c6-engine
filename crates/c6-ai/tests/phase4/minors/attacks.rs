@@ -277,3 +277,25 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().units().get(passenger).unwrap().hp, 1);
 }
+
+#[test]
+fn civilian_capture_beyond_one_step_uses_the_attack_enabled_destination() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, victim)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        (spawn(w, C, ids.warrior, 10), spawn(w, A, ids.builder, 8))
+    });
+    let cmd = npc_order(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: plot(8)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().units().get(victim).is_none());
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(8));
+}

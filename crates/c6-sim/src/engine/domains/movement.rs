@@ -72,6 +72,11 @@ pub enum MovementOrder {
     RestRepair {
         unit: UnitId,
     },
+    /// MoveTo with XP2's attack flag. Starting in fog strips permission.
+    AttackMove {
+        unit: UnitId,
+        destination: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -84,6 +89,7 @@ pub(in crate::engine) enum Plan {
         unit: UnitId,
         destination: PlotId,
         steps: Vec<c6_state::game::Waypoint>,
+        allow_attack: bool,
     },
     Fortify(UnitId),
     Skip(UnitId),
@@ -190,7 +196,8 @@ impl Simulator {
                 *unit,
                 *to,
             )?)),
-            MovementOrder::MoveTo { unit, destination }
+            MovementOrder::AttackMove { unit, destination }
+            | MovementOrder::MoveTo { unit, destination }
             | MovementOrder::MoveVia {
                 unit, destination, ..
             } => {
@@ -227,6 +234,14 @@ impl Simulator {
                     steps.reverse();
                 }
                 Ok(Plan::MoveTo {
+                    allow_attack: matches!(command, MovementOrder::AttackMove { .. })
+                        && self
+                            .state
+                            .players()
+                            .get(actor)
+                            .unwrap()
+                            .visible
+                            .contains(destination.index()),
                     steps,
                     unit: *unit,
                     destination: *destination,
@@ -358,6 +373,7 @@ impl Simulator {
                 }
             }
             Plan::MoveTo {
+                allow_attack,
                 unit,
                 destination,
                 steps,
@@ -368,18 +384,18 @@ impl Simulator {
                         u.standing_order = if u.movement.is_zero() {
                             StandingOrder::HeldMoveTo {
                                 destination,
-                                allow_attack: false,
+                                allow_attack,
                             }
                         } else {
                             StandingOrder::MoveTo {
                                 destination,
-                                allow_attack: false,
+                                allow_attack,
                             }
                         };
                     });
                     world.set_waypoints(unit, steps);
                 }
-                self.advance_unit_move_to(actor, unit, events);
+                self.advance_unit_move_to(actor, unit, false, events);
             }
             Plan::Wake(unit) | Plan::Cancel(unit) => {
                 movement::orders::clear(

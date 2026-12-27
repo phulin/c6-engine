@@ -233,6 +233,7 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
+    Attack(PlotId),
     Projected(PlotId, Option<(&'a [u16], bool)>),
     Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
@@ -596,8 +597,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Projected(p, _) | Target::Explore(p, ..) => {
+        Target::Attack(p) | Target::Projected(p, _) | Target::Explore(p, ..) => {
             let (explore, avoid_hostile, future) = match target {
+                Target::Attack(_) => (false, false, false),
                 Target::Projected(_, exposure) => {
                     avoid = exposure;
                     (false, false, true)
@@ -615,6 +617,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 return false;
             };
             projection = Some(Projection {
+                attack: matches!(target, Target::Attack(_)),
                 visible: &player.visible,
                 origin: start,
                 future,

@@ -3,7 +3,15 @@
 use super::{GameEvent, Simulator};
 use crate::movement::{self, MoveError, NavView, StepPlan};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_rules::AttackMode;
 use c6_state::{StandingOrder, Unit, game::Waypoint};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RouteOrder {
+    Move,
+    Attack,
+    Explore,
+}
 
 impl Simulator {
     fn prepare_segment(&self, unit: Unit, steps: &[Waypoint], segment: &mut Vec<StepPlan>) -> bool {
@@ -69,18 +77,76 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         unit: UnitId,
+        resumed: bool,
         events: &mut Vec<GameEvent>,
     ) {
         let Some(u) = self.state.units().get(unit) else {
             return;
         };
-        let StandingOrder::MoveTo { destination, .. } = u.standing_order else {
+        let StandingOrder::MoveTo {
+            destination,
+            allow_attack,
+        } = u.standing_order
+        else {
             return;
         };
         if u.owner != actor {
             return;
         }
-        self.follow_route(actor, unit, destination, false, events);
+        let u = *u;
+        let mut w = self.state.world_mut(&mut self.deltas);
+        if !resumed && !u.movement.is_zero() {
+            // On its initial update MoveTo clears every other member's
+            // queue and wakes them, even if this request finds no path.
+            for other in w.state().escort_group(unit).others(unit) {
+                movement::orders::clear(&mut w, other, true);
+            }
+        }
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        let order = if allow_attack {
+            let visible = self
+                .state
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(destination.index());
+            if resumed && visible && self.move_attack_target(&u, destination) {
+                // Processing automatic moves cannot initiate combat.
+                movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);
+                return;
+            }
+            if visible {
+                RouteOrder::Attack
+            } else {
+                RouteOrder::Move
+            }
+        } else {
+            RouteOrder::Move
+        };
+        self.follow_route(actor, unit, destination, order, events);
+    }
+
+    fn attack_mode(&self, u: &Unit) -> AttackMode {
+        if self.rules.unit(u.kind).religious_strength > 0 {
+            AttackMode::Theological
+        } else {
+            AttackMode::Melee
+        }
+    }
+
+    fn move_attack_target(&self, u: &Unit, goal: PlotId) -> bool {
+        let mode = self.attack_mode(u);
+        crate::combat::check_attack_readiness(&self.rules, &self.state, u, mode).is_ok()
+            && crate::combat::resolve_target_on_plot(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                u.owner,
+                mode,
+                goal,
+            )
+            .is_some()
     }
 
     pub(super) fn advance_exploration(
@@ -134,7 +200,7 @@ impl Simulator {
                 return;
             };
             forbidden.push(from);
-            self.follow_route(actor, unit, target, true, events);
+            self.follow_route(actor, unit, target, RouteOrder::Explore, events);
             if self.state.units().get(unit).is_some_and(|u| u.plot == from) {
                 self.state
                     .world_mut(&mut self.deltas)
@@ -149,9 +215,11 @@ impl Simulator {
         actor: PlayerId,
         unit: UnitId,
         destination: PlotId,
-        exploring: bool,
+        order: RouteOrder,
         events: &mut Vec<GameEvent>,
     ) {
+        let exploring = order == RouteOrder::Explore;
+        let attacking = order == RouteOrder::Attack;
         let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
@@ -198,14 +266,18 @@ impl Simulator {
                 }
                 let turn = self.state.turn();
                 let mut query;
-                let path = if exploring {
+                let path = if exploring || attacking {
                     query = movement::SpatialQueries::new(
                         &self.rules,
                         &self.state,
                         &self.runtime,
                         actor,
                     );
-                    query.exploration_route(unit, destination, true, true)
+                    if attacking {
+                        query.attack_route(unit, destination)
+                    } else {
+                        query.exploration_route(unit, destination, true, true)
+                    }
                 } else {
                     let view = NavView::Explore(actor, self.rules.unit(cursor.kind).domain);
                     movement::route(
@@ -231,6 +303,22 @@ impl Simulator {
             if steps.last().is_some_and(|p| p.turn > self.state.turn()) {
                 break;
             }
+            if attacking
+                && steps
+                    .last()
+                    .is_some_and(|p| p.plot == destination && !p.tunnel)
+            {
+                let attack = super::CombatOrder::Attack {
+                    attacker: unit,
+                    plot: destination,
+                    mode: self.attack_mode(&cursor),
+                };
+                if let Ok(plan) = self.prepare_combat(actor, &attack) {
+                    self.apply_combat(actor, plan, events);
+                    complete = true;
+                    break;
+                }
+            }
             if !self.prepare_segment(cursor, &steps, &mut segment) {
                 // A changed occupant, ZoC or previously unseen obstacle can
                 // invalidate the next leg. Retry once from the last legal stop.
@@ -253,7 +341,7 @@ impl Simulator {
                     self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
                         u.standing_order = StandingOrder::MoveTo {
                             destination,
-                            allow_attack: false,
+                            allow_attack: attacking,
                         }
                     });
                 }

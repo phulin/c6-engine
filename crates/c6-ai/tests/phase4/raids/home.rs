@@ -394,10 +394,20 @@ fn travel_review_finds_a_new_civilian_mine_or_vacated_stop_for_a_different_unit(
         );
         assert_eq!(rng, other_rng);
         assert_eq!(driver.state(), cold.state());
-        assert!(
-            matches!(reaction,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==horse),
-            "{site_x} {civilian} {reaction:?}"
-        );
+        if civilian {
+            assert_eq!(
+                reaction,
+                Command::Movement(MovementOrder::AttackMove {
+                    unit: horse,
+                    destination: plot(site_x)
+                })
+            );
+        } else {
+            assert!(
+                matches!(reaction,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==horse),
+                "{site_x} {civilian} {reaction:?}"
+            );
+        }
         sim.execute(C, reaction).unwrap();
         assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(site_x));
     }

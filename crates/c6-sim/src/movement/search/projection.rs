@@ -1,5 +1,5 @@
-//! Movement flag 0x1000. A projected obstruction can be crossed only
-//! after this activation. Keep real terrain costs, borders and control.
+//! Formation movement permits projected obstructions after turn one
+//! (0x1000) or an attackable opponent on the final edge (0x10).
 use super::*;
 use crate::movement::StepCost;
 
@@ -7,6 +7,7 @@ use crate::movement::StepCost;
 pub(super) struct Projection<'a> {
     pub origin: PlotId,
     pub future: bool,
+    pub attack: bool,
     pub visible: &'a c6_core::BitSet,
 }
 impl Projection<'_> {
@@ -36,7 +37,7 @@ impl Projection<'_> {
         }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
-        if !self.future
+        if !(self.future || self.attack && q.goal == Some(to) && dir != 6)
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
@@ -57,6 +58,6 @@ impl Projection<'_> {
         edge.occupants.without_enemy();
         let mut step = profile.step(edge, embarked)?;
         step.triggers_zoc = q.nav.in_control_zone(profile, to, step.next_embarked);
-        Some((step, true))
+        Some((step, !self.attack))
     }
 }

@@ -963,7 +963,9 @@ impl Simulator {
         // Continue the active player's queued movement operations.
         for uid in units {
             match self.state.units().get(uid).map(|u| u.standing_order) {
-                Some(StandingOrder::MoveTo { .. }) => self.advance_unit_move_to(actor, uid, events),
+                Some(StandingOrder::MoveTo { .. }) => {
+                    self.advance_unit_move_to(actor, uid, true, events)
+                }
                 Some(StandingOrder::AutomateExploration) => {
                     self.advance_exploration(actor, uid, events)
                 }

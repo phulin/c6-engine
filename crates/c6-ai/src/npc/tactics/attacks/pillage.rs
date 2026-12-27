@@ -371,11 +371,18 @@ impl MinorSeat {
                 if !q.arrival(e.plot).is_some_and(|a| a.can_stop) || !q.can_begin_path(e.plot) {
                     continue;
                 }
-                let Some(command) = plan
-                    .take_path_to(e.plot)
-                    .and_then(|p| super::super::movement(v, u, p))
-                else {
-                    break;
+                // PlotCivilianAttackMoves requests the target with 0x10.
+                // An adjacent legal capture is already a single entry step.
+                let command = if v.can_step(id, e.plot) {
+                    Command::Movement(MovementOrder::MoveUnit {
+                        unit: id,
+                        to: e.plot,
+                    })
+                } else {
+                    Command::Movement(MovementOrder::AttackMove {
+                        unit: id,
+                        destination: e.plot,
+                    })
                 };
                 best = Some(Capture {
                     unit: id,

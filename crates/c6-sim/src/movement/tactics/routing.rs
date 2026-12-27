@@ -170,6 +170,17 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
+    /// Attack-enabled MoveTo. Only the visible destination can be entered
+    /// through a hostile formation. The final edge still needs a live attack.
+    pub fn attack_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
+        let player = self.state.players().get(self.actor)?;
+        if goal.index() >= self.state.board().plot_count() || !player.visible.contains(goal.index())
+        {
+            return None;
+        }
+        self.route_with_policy(unit, Target::Attack(goal))
+    }
+
     /// Formation exploration (0x40). Unknown terrain uses the actor's
     /// exploration assumptions, never the actual tiles.
     pub fn exploration_route(

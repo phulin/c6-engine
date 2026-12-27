@@ -95,6 +95,9 @@ impl PendingStep {
         match cmd {
             Command::Movement(
                 MovementOrder::MoveUnit { to, .. }
+                | MovementOrder::AttackMove {
+                    destination: to, ..
+                }
                 | MovementOrder::MoveVia {
                     destination: to, ..
                 },

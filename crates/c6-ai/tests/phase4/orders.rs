@@ -288,3 +288,6 @@ mod explore;
 
 #[path = "orders/repair.rs"]
 mod repair;
+
+#[path = "orders/attack_move.rs"]
+mod attack_move;
