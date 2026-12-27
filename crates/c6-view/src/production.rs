@@ -362,6 +362,28 @@ impl<'a> PlayerView<'a> {
         Some(d)
     }
 
+    /// Current district output before contributions from its buildings.
+    pub fn own_district_yields(&self, id: c6_core::DistrictId) -> Option<Yields> {
+        use c6_sim::modifiers::{self, EvalContext};
+        let d = self.own_district(id)?;
+        if !d.completed || d.pillaged {
+            return Some(Yields::ZERO);
+        }
+        let mut ctx = EvalContext::for_city(self.actor, d.city);
+        ctx.plot = Some(d.plot);
+        let pct = modifiers::sum_i32(
+            self.rules,
+            self.state,
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::DistrictAdjacencyPercent,
+            &ctx,
+        );
+        Some(
+            self.district_site_yields(d.kind, d.plot)?
+                .scale_percent(pct),
+        )
+    }
+
     fn production_city(&self, city: CityId, item: ProductionItem) -> Option<&'a City> {
         let c = self
             .state
@@ -403,6 +425,25 @@ impl<'a> PlayerView<'a> {
             c,
             item,
             self.city_yields(city).production,
+        )
+    }
+
+    /// Unit construction forecast including a prospective production bonus.
+    pub fn unit_turns_with_bonus(
+        &self,
+        city: CityId,
+        unit: c6_core::UnitKind,
+        percent: u8,
+    ) -> Option<i32> {
+        let item = ProductionItem::Unit(unit);
+        let c = self.production_city(city, item)?;
+        economy::production_turns_with_bonus(
+            self.rules,
+            self.state,
+            c,
+            item,
+            self.city_yields(city).production,
+            percent,
         )
     }
 

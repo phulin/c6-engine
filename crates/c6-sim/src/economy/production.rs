@@ -105,7 +105,21 @@ pub fn production_turns(
     item: ProductionItem,
     production_hundredths: i32,
 ) -> Option<i32> {
-    let rate = value(production_hundredths, 0) / TICK * multiplier(rules, state, city, item) / ONE;
+    production_turns_with_bonus(rules, state, city, item, production_hundredths, 0)
+}
+
+/// The optional preview bonus adds to the production multiplier before
+/// rounding the output. Existing investment and overflow stay unchanged.
+pub fn production_turns_with_bonus(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    production_hundredths: i32,
+    bonus_percent: u8,
+) -> Option<i32> {
+    let boosted = multiplier(rules, state, city, item) + i64::from(bonus_percent) * ONE / 100;
+    let rate = value(production_hundredths, 0) / TICK * boosted / ONE;
     if rate <= 0 {
         return None;
     }

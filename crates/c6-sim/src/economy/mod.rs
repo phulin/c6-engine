@@ -24,7 +24,7 @@ pub use placement::{
 };
 pub mod power;
 mod production;
-pub use production::production_turns;
+pub use production::{production_turns, production_turns_with_bonus};
 pub mod queue;
 mod regional;
 pub mod routes;

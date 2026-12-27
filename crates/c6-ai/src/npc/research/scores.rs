@@ -129,7 +129,7 @@ impl Scores {
         }
         score
     }
-    pub fn solo(&self, v: &PlayerView<'_>, goal: Goal, turns: i32) -> i32 {
+    pub fn solo(&self, v: &PlayerView<'_>, goal: Goal, turns: i32, previews: &Previews) -> i32 {
         let tech = matches!(goal, Goal::Tech(_));
         if turns > self.horizon || !tech && turns == self.horizon {
             return -9999 * ONE;
@@ -154,22 +154,13 @@ impl Scores {
             Goal::Civic(c) => {
                 let d = r.civic(c);
                 let mut base = self.stream(5 * ONE, turns);
-                // Government favor is valued on the activation horizon.
-                let govt = |favor: i32| self.stream(favor * 179, 0);
-                let current = r
-                    .governments
-                    .get(v.player().government.index())
-                    .map_or(0, |g| govt(g.favor));
-                for g in r.governments.iter().filter(|g| g.prereq_civic == Some(c)) {
-                    let candidate = govt(g.favor);
-                    base += (candidate - current).max(candidate / 2);
-                }
+                base += previews.governments(v, c);
                 base *= (era - d.era as i32).max(1);
                 if d.unlocks_formation.is_some() {
                     base += 100 * ONE
                 }
                 // The policy contribution has a floor even for an empty list.
-                base + 20 * ONE
+                base + previews.policies(v, c)
             }
         };
         for d in &r.units {

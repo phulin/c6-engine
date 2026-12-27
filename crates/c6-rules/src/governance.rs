@@ -212,6 +212,18 @@ pub(super) fn populate(r: &mut Ruleset) {
             _ => effects(key),
         };
         r.policies.push(PolicyDef {
+            requires_available_person: match key {
+                "strategos" | "military_organization" => Some(GreatPersonClass::General),
+                "inspiration" => Some(GreatPersonClass::Scientist),
+                "revelation" => Some(GreatPersonClass::Prophet),
+                "literary_tradition" => Some(GreatPersonClass::Writer),
+                "navigation" => Some(GreatPersonClass::Admiral),
+                "traveling_merchants" | "laissez_faire" => Some(GreatPersonClass::Merchant),
+                "invention" => Some(GreatPersonClass::Engineer),
+                "frescoes" => Some(GreatPersonClass::Artist),
+                "symphonies" => Some(GreatPersonClass::Musician),
+                _ => None,
+            },
             kind,
             key: key.into(),
             name: name.into(),

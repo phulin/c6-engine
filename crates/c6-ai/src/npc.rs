@@ -83,6 +83,8 @@ impl NpcAiState {
 pub struct MinorSeat {
     pub operations: Vec<NpcOperation>,
     pub observations: Vec<Sighting>,
+    previews: research::Previews,
+    preferences: research::Preferences,
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,
     pub savings: production::Savings,

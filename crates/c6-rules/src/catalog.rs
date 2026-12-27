@@ -239,6 +239,12 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         .find(|d| d.key == "ancient_walls")
         .unwrap()
         .kind;
+    let renaissance_walls = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "renaissance_walls")
+        .unwrap()
+        .kind;
     let medieval_walls = r
         .buildings
         .iter()
@@ -417,6 +423,11 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     crate::governance::populate(&mut r);
     let government = |key: &str| r.governments.iter().find(|g| g.key == key).unwrap().kind;
     let chiefdom = government("chiefdom");
+    let merchant_republic = government("merchant_republic");
+    let monarchy = government("monarchy");
+    let communism = government("communism");
+    let corporate_libertarianism = government("corporate_libertarianism");
+    let digital_democracy = government("digital_democracy");
     let autocracy = government("autocracy");
     let oligarchy = government("oligarchy");
     let classical_republic = government("classical_republic");
@@ -784,6 +795,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         water_mill,
         ancient_walls,
         medieval_walls,
+        renaissance_walls,
         library,
         university,
         shrine,
@@ -904,6 +916,11 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         autocracy,
         oligarchy,
         classical_republic,
+        merchant_republic,
+        monarchy,
+        communism,
+        corporate_libertarianism,
+        digital_democracy,
         stonehenge,
         pyramids,
         oracle,

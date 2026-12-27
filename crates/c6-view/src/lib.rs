@@ -950,5 +950,6 @@ impl<'a> PlayerView<'a> {
     }
 }
 
+mod settled;
 mod tactics;
 pub use tactics::VisibleThreat;

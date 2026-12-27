@@ -222,3 +222,25 @@ fn deactivation_observes_a_new_unit_without_aging_the_opening_report() {
         (plot(11), 0)
     );
 }
+
+#[test]
+fn unit_preview_adds_to_production_rate_without_changing_the_queue() {
+    let (_, ids) = stock_rules();
+    let (sim, city) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        w.set_active_player(C);
+        city
+    });
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let base = view
+        .production_turns(city, c6_state::ProductionItem::Unit(ids.builder))
+        .unwrap();
+    assert_eq!(view.unit_turns_with_bonus(city, ids.builder, 0), Some(base));
+    assert!(view.unit_turns_with_bonus(city, ids.builder, 30).unwrap() < base);
+    assert!(view.own_city(city).unwrap().queue.is_empty());
+    let foreign = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(foreign.unit_turns_with_bonus(city, ids.builder, 30), None);
+    assert_eq!(foreign.settled_island_status(), None);
+}

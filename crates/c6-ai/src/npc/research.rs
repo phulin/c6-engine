@@ -4,7 +4,12 @@ use super::{MinorSeat, development::Research};
 use c6_core::{BitMask128, CivicKind, Rng, TechKind};
 use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;
+mod effects;
+mod preferences;
+mod previews;
 mod scores;
+pub(super) use preferences::Preferences;
+pub(super) use previews::Previews;
 use scores::{Goal, Scores};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -98,8 +103,8 @@ impl MinorSeat {
             return None;
         }
         let technology = self.activation.research == Track::Technology;
-        if !technology && p.current_civic.is_some() {
-            return None;
+        if technology {
+            self.preferences.activate(v);
         }
         let research = Research::new(v);
         let scores = Scores::new(v, &self.observations, research);
@@ -118,7 +123,7 @@ impl MinorSeat {
                 .map(|(tech, bid)| (Some(tech), None, bid)),
         );
         for science in [true, false] {
-            if (science && !technology) || (!science && p.current_civic.is_some()) {
+            if science && !technology {
                 continue;
             }
             self.activation.research = if science {
@@ -159,7 +164,7 @@ impl MinorSeat {
                 // one as a leaf can displace a real prerequisite chain.
                 let turns = if prereqs.is_some() { turns } else { 0 };
                 let solo = if turns > 0 {
-                    scores.solo(v, goal, turns)
+                    scores.solo(v, goal, turns, &self.previews)
                 } else {
                     0
                 };
@@ -174,7 +179,28 @@ impl MinorSeat {
                     leaf: false,
                 });
             }
+            if !science {
+                // Policy analysts read the just-computed solo civic values.
+                // Their results do not affect the current civic priority.
+                let effects = effects::Effects::new(v);
+                self.previews.refresh(
+                    v,
+                    |c| rows[c.index()].solo,
+                    |g, horizon| effects.government(g, horizon),
+                    |p, horizon| effects.policy(&p.modifiers, horizon),
+                );
+                if p.current_civic.is_some() {
+                    return None;
+                }
+            }
             aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
+            if science {
+                for row in &mut rows {
+                    if row.turns > 0 && self.preferences.favors(v, r.techs[row.id].kind) {
+                        row.full = (row.full * 3) >> 1;
+                    }
+                }
+            }
             for &(tech, civic, bid) in &requests {
                 let index = if science {
                     tech.map(|t| t.index())

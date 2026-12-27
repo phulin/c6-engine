@@ -635,6 +635,8 @@ pub enum PolicyRestriction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PolicyDef {
+    #[serde(default)]
+    pub requires_available_person: Option<GreatPersonClass>,
     pub restriction: PolicyRestriction,
     pub alternate_obsolete_civic: Option<CivicKind>,
     pub kind: PolicyKind,
