@@ -65,6 +65,11 @@ impl<'a> WorldMut<'a> {
         self.state
     }
 
+    /// Sight publication may lag placements within the same command.
+    pub fn pending_changes(&self) -> &DeltaLog {
+        self.deltas
+    }
+
     #[inline]
     pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
         self.deltas.push(Delta::GameplayRngAccessed);
@@ -481,6 +486,17 @@ impl<'a> WorldMut<'a> {
             .city_reports
             .retain(|r| r.city != city_id);
         self.state.board.canal_centers.retain(|&p| p != plot);
+        // DestroyAll releases the last district first. Restoration creates
+        // the center first and takes the most recently vacated local slot.
+        let districts = &self.state.cities.get(city_id).unwrap().districts;
+        let old = self.state.players.get_mut(old_owner).unwrap();
+        for &id in districts.iter().rev() {
+            old.detach_district(id);
+        }
+        let recipient = self.state.players.get_mut(new_owner).unwrap();
+        for &id in districts {
+            recipient.attach_district(id);
+        }
         self.transfer_reactor(city_id);
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
@@ -565,6 +581,10 @@ impl<'a> WorldMut<'a> {
                 }
                 self.deltas.push(Delta::PlotChanged { plot: p });
             }
+        }
+        let owner = self.state.players.get_mut(city.owner).unwrap();
+        for &id in city.districts.iter().rev() {
+            owner.detach_district(id);
         }
         for &did in &city.districts {
             self.remove_district(did);

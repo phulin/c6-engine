@@ -611,3 +611,50 @@ mod veterans;
 
 #[path = "duel/batteries.rs"]
 mod batteries;
+
+#[test]
+fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint() {
+    let i = stock_rules().1;
+    let (mut sim, (guard, support, plane, base)) = duel(|w, rome, qin| {
+        w.set_turn(321);
+        let border = |city| {
+            let s = w.state();
+            let c = s.cities().get(city).unwrap();
+            c.territory
+                .iter()
+                .copied()
+                .find(|&p| p != c.plot && s.board().is_passable_land(p))
+                .unwrap()
+        };
+        let visit = border(qin);
+        let patrol = border(rome);
+        let guard = spawn_at(w, A, i.infantry, visit);
+        let support = spawn_at(w, A, i.military_engineer, visit);
+        w.link_escort(guard, support);
+        let base = Base::Center(qin);
+        let plane = plane(w, B, i.fighter, base);
+        w.patrol(plane, Some(patrol));
+        (guard, support, plane, base)
+    });
+    sim.execute(
+        A,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::MakePeace { target: B }),
+    )
+    .unwrap();
+    let mut other = checkpoint(&sim);
+    for game in [&mut sim, &mut other] {
+        super::super::pacts::accept_peace(game, A, B);
+        let s = game.state();
+        let flight = s.flight(plane).unwrap();
+        assert_eq!((flight.base, flight.patrol), (base, None));
+        assert_ne!(s.board().owner(s.units().get(plane).unwrap().plot), Some(A));
+        let to = s.units().get(guard).unwrap().plot;
+        assert_ne!(s.board().owner(to), Some(B));
+        assert_eq!(s.units().get(support).unwrap().plot, to);
+        assert_eq!(
+            s.escort_group(guard).members().collect::<Vec<_>>(),
+            [guard, support]
+        );
+    }
+    assert_eq!(sim.state(), other.state());
+}

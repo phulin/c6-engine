@@ -74,7 +74,7 @@ pub fn can_finish_moves(r: &CompiledRules, s: &GameState, actor: PlayerId, id: U
 // XP2 AreTheSameType excludes air on the owner's side. Another peaceful
 // player's units count regardless of class (Instance::IsCargo is false,
 // including for aircraft paired with a carrier).
-fn friendly_slot(r: &CompiledRules, s: &GameState, u: &Unit, other: &Unit) -> bool {
+pub(crate) fn friendly_slot(r: &CompiledRules, s: &GameState, u: &Unit, other: &Unit) -> bool {
     let d = r.unit(u.kind);
     let b = r.unit(other.kind);
     if b.flags.is_trader || b.flags.spy || s.is_at_war(u.owner, other.owner) {

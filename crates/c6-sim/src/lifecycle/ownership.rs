@@ -377,15 +377,9 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
         let open = |&p: &PlotId| {
             s.board().terrain(p).is_water()
                 && !s.units().iter().any(|(_, u)| {
-                    if u.plot != p || s.is_at_war(ship.owner, u.owner) {
-                        return false;
-                    }
-                    let d = rules.unit(u.kind);
-                    d.on_primary_layer()
-                        && d.domain != Domain::Air
-                        && (u.owner != ship.owner
-                            || (d.domain == Domain::Sea
-                                && d.formation == rules.unit(ship.kind).formation))
+                    u.plot == p
+                        && rules.unit(u.kind).on_primary_layer()
+                        && movement::orders::friendly_slot(rules, s, ship, u)
                 })
         };
         let destination = s
@@ -396,7 +390,9 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
             .find(open);
         match destination {
             Some(to) if movement::placement::valid_at(rules, s, ship, to) => {
-                world.move_unit(id, to)
+                let turns = movement::placement::fortification(rules, s, to);
+                world.move_one(id, to);
+                world.edit_unit(id, |u| u.fortified_turns = turns);
             }
             Some(_) => (),
             None => {

@@ -6,7 +6,7 @@ use c6_core::{BitSet, MovementPoints, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
-pub(super) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
+pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
     defenses(r, s, to, None).1
 }
 
@@ -55,8 +55,16 @@ pub(super) fn relocate_prefix(
     let turns = fortification(r, s, to);
     w.place_formation_prefix(id, to, count);
     for member in group.members().take(count) {
+        let u = w.state().units().get(member).unwrap();
+        let embarked = water && r.unit(u.kind).domain == Domain::Land;
+        // EmbarkedStateChange clamps each unit independently. A change
+        // of domain cannot restore spent movement or debit a step cost.
+        let cap = (u.embarked != embarked).then(|| super::allowance(r, w.state(), u, to, embarked));
         w.edit_unit(member, |u| {
-            u.embarked = water && r.unit(u.kind).domain == Domain::Land;
+            u.embarked = embarked;
+            if let Some(cap) = cap {
+                u.movement = u.movement.min(cap);
+            }
             u.fortified_turns = turns;
             if prefix.is_none() {
                 u.standing_order = StandingOrder::None;
@@ -72,16 +80,17 @@ pub(crate) fn alternate_for_member(
     s: &GameState,
     u: &Unit,
     plot: PlotId,
+    seen: &BitSet,
     exclude: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
     let mut single = *u;
     single.plot = plot;
     single.escort = None;
-    let ocean = Member::resolve(r, s, u).is_ok_and(|m| m.ocean);
-    alternate(r, s, &single, |p| {
+    let m = Member::resolve(r, s, &single).ok()?;
+    alternate_within(r, s, &single, &m, 10, seen, |p| {
         p == plot
             || exclude(p)
-            || !ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean
+            || !m.ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean
             || super::zoc::Site::live(r, s, p)
                 .guarded(u.owner, |host| s.is_at_war(u.owner, host))
                 .is_some()
@@ -97,7 +106,14 @@ pub(crate) fn place_valid_prefix(r: &CompiledRules, w: &mut WorldMut<'_>, id: Un
         .members()
         .take_while(|&m| valid_at(r, s, s.units().get(m).unwrap(), to))
         .count();
+    let group = s.escort_group(id);
     relocate_prefix(r, w, id, to, Some(accepted));
+    for member in group.members().take(accepted) {
+        crate::visibility::scout_discoveries(r, w, member);
+    }
+    if accepted > 0 {
+        crate::world::activate_site(r, w, to, Some(group.first()));
+    }
 }
 
 /// Trade::Manager::OnCityDestroyed, after route cancellation. A Trader
@@ -161,16 +177,6 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
 
 /// Return the best revealed alternative. A territory callback can veto
 /// a candidate even if the normal border rules would admit the unit.
-pub(crate) fn alternate(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    reject: impl Fn(PlotId) -> bool,
-) -> Option<PlotId> {
-    let member = Member::resolve(r, s, u).ok()?;
-    alternate_for(r, s, u, &member, reject)
-}
-
 pub(super) fn alternate_for(
     r: &CompiledRules,
     s: &GameState,
@@ -179,7 +185,15 @@ pub(super) fn alternate_for(
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
     // The XP2 no-range-limit search is capped at ten hexes.
-    alternate_within(r, s, u, member, 10, reject)
+    alternate_within(
+        r,
+        s,
+        u,
+        member,
+        10,
+        &s.players().get(u.owner)?.discovered,
+        reject,
+    )
 }
 
 /// Validate a newly initialized unit on an empty primary layer. If terrain
@@ -190,12 +204,20 @@ pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Op
     if !excluded(u.plot) && permitted(r, s, u, &member, u.plot) {
         return Some(u.plot);
     }
-    alternate_within(r, s, u, &member, 2, |p| {
-        excluded(p)
-            || super::zoc::Site::live(r, s, p)
-                .guarded(u.owner, |host| s.is_at_war(u.owner, host))
-                .is_some()
-    })
+    alternate_within(
+        r,
+        s,
+        u,
+        &member,
+        2,
+        &s.players().get(u.owner)?.discovered,
+        |p| {
+            excluded(p)
+                || super::zoc::Site::live(r, s, p)
+                    .guarded(u.owner, |host| s.is_at_war(u.owner, host))
+                    .is_some()
+        },
+    )
 }
 
 fn alternate_within(
@@ -204,11 +226,11 @@ fn alternate_within(
     u: &Unit,
     member: &Member,
     range: i32,
+    seen: &BitSet,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
-    let owner = s.players().get(u.owner)?;
     let def = r.unit(u.kind);
     let mut seed = u.plot;
     if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
@@ -236,7 +258,7 @@ fn alternate_within(
         s,
         (u, member),
         range,
-        &owner.discovered,
+        seen,
         |p| area.contains(p.index()),
         |p| p == u.plot || reject(p),
     )

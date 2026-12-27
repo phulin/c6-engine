@@ -175,6 +175,55 @@ pub(super) fn occupants(
     }
 }
 
+fn placement_source(
+    r: &CompiledRules,
+    s: &GameState,
+    log: &c6_state::DeltaLog,
+    id: UnitId,
+    owner: PlayerId,
+    plot: PlotId,
+) -> Source {
+    let mut u = if let Some(u) = s.units().get(id).filter(|u| u.owner == owner) {
+        *u
+    } else {
+        let (kind, promotions) = log.departed_sight(id, owner).expect("departed source");
+        let mut u = crate::world::fresh_unit(r, s, owner, kind, plot, None);
+        u.id = id;
+        u.promotions = promotions;
+        u
+    };
+    u.plot = plot;
+    Source::resolve(r, s, &u)
+}
+
+/// Set updates map sight before the next placement searches. Include those
+/// discoveries without publishing contacts or mutating the observer's fog
+/// before the usual command boundary. Spawns have separate initialization.
+pub(crate) fn placement_discoveries<'a>(
+    r: &CompiledRules,
+    w: &'a WorldMut<'_>,
+    observer: PlayerId,
+) -> std::borrow::Cow<'a, BitSet> {
+    let s = w.state();
+    let log = w.pending_changes();
+    let mut seen = std::borrow::Cow::Borrowed(&s.players().get(observer).unwrap().discovered);
+    for &d in log.pending_sight() {
+        let Delta::UnitMoved { id, owner, to, .. } = d else {
+            continue;
+        };
+        if owner != observer && !shares_with(r, s, owner).contains(observer.index()) {
+            continue;
+        }
+        let source = placement_source(r, s, log, id, owner, to);
+        source.visit(r, s.board(), s.districts(), |i, _| {
+            if !seen.contains(i) {
+                seen.to_mut().insert(i);
+            }
+        });
+    }
+    seen
+}
+
 /// Preserve every placement, including transient sources. A lone change
 /// needs no replay and can use the usual incremental or rebuild path.
 pub(crate) fn stage(
@@ -210,19 +259,7 @@ pub(crate) fn stage(
         if !s.players().get(owner).is_some_and(|p| p.alive) {
             continue;
         }
-        let source = |plot| {
-            let mut u = if let Some(u) = s.units().get(id).filter(|u| u.owner == owner) {
-                *u
-            } else {
-                let (kind, promotions) = log.departed_sight(id, owner).expect("departed source");
-                let mut u = crate::world::fresh_unit(r, s, owner, kind, plot, None);
-                u.id = id;
-                u.promotions = promotions;
-                u
-            };
-            u.plot = plot;
-            Source::resolve(r, s, &u)
-        };
+        let source = |plot| placement_source(r, s, log, id, owner, plot);
         let before = from.map(|p| {
             if incremental && !changes.iter().any(|ch| ch.id == id) {
                 rt.unit_sight[id.index()].expect("validated source")

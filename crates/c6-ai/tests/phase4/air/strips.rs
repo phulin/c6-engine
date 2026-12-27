@@ -426,3 +426,6 @@ fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
     assert_eq!((f.base, f.patrol), (Base::Carrier(carrier), None));
     assert_eq!(u.movement, u.movement_start);
 }
+
+#[path = "strips/displacement.rs"]
+mod displacement;

@@ -209,6 +209,11 @@ impl WorldMut<'_> {
             city.districts.push(id);
             city.owner
         };
+        self.state
+            .players
+            .get_mut(owner)
+            .unwrap()
+            .attach_district(id);
         self.deltas.push(Delta::DistrictChanged {
             id,
             city: city_id,
@@ -234,8 +239,34 @@ impl WorldMut<'_> {
         }
     }
 
+    /// Transfer recreates only surviving districts. Return the tentative
+    /// local slots in reverse order and allocate again in city list order
+    /// so an unfinished or destroyed site never consumes a vacancy.
+    pub fn discard_transferred_districts(&mut self, city: CityId, discarded: &[DistrictId]) {
+        if discarded.is_empty() {
+            return;
+        }
+        let c = self.state.cities.get(city).unwrap();
+        let p = self.state.players.get_mut(c.owner).unwrap();
+        for &id in c.districts.iter().rev() {
+            p.detach_district(id);
+        }
+        for &id in discarded {
+            self.remove_district_inner(id, false);
+        }
+        let c = self.state.cities.get(city).unwrap();
+        let p = self.state.players.get_mut(c.owner).unwrap();
+        for &id in &c.districts {
+            p.attach_district(id);
+        }
+    }
+
     /// Remove an old site from all three ownership indexes on transfer.
     pub fn remove_district(&mut self, id: DistrictId) {
+        self.remove_district_inner(id, true);
+    }
+
+    fn remove_district_inner(&mut self, id: DistrictId, release_slot: bool) {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
@@ -258,6 +289,13 @@ impl WorldMut<'_> {
             self.state.board.district[d.plot.index()] = DistrictId::NONE;
         }
         if let Some(c) = self.state.cities.get_mut(d.city) {
+            if release_slot {
+                self.state
+                    .players
+                    .get_mut(c.owner)
+                    .unwrap()
+                    .detach_district(id);
+            }
             c.districts.retain(|&did| did != id);
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);

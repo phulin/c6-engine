@@ -285,3 +285,31 @@ fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_uni
         assert!(!c.building_eras.iter().any(|&(k, _)| k == old));
     }
 }
+
+#[test]
+fn district_slots_reuse_vacancies_and_skip_incomplete_sites_on_transfer() {
+    let i = stock_rules().1;
+    let (sim, city) = conquer(|w, id| {
+        let home = w.state().players().get(A).unwrap().capital;
+        let vacancy = insert(w, home, i.campus, plot(3), true);
+        insert(w, home, i.holy_site, plot(1), true);
+        w.remove_district(vacancy);
+        insert(w, id, i.holy_site, plot(9), false);
+        insert(w, id, district("aerodrome"), PlotId::new(2 * 24 + 8), true);
+    });
+    let s = sim.state();
+    let p = s.players().get(A).unwrap();
+    let sites = &s.cities().get(city).unwrap().districts;
+    assert_eq!(sites.len(), 2);
+    assert_eq!(p.district_slot(sites[0]), Some(1));
+    assert_eq!(p.district_slot(sites[1]), Some(3));
+    assert_eq!(p.districts_in_slot_order().count(), 4);
+    assert_eq!(
+        s.players()
+            .get(B)
+            .unwrap()
+            .districts_in_slot_order()
+            .count(),
+        0
+    );
+}

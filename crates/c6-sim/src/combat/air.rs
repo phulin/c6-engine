@@ -184,13 +184,16 @@ pub(crate) fn carrier_moved(
     carrier: UnitId,
     destination: PlotId,
 ) {
-    for i in 0..w.state().flights().len() {
+    let patrols: Vec<_> = w
+        .state()
+        .flights()
+        .iter()
+        .copied()
+        .filter(|f| f.base == Base::Carrier(carrier) && f.patrol.is_some())
+        .collect();
+    for f in patrols {
         let s = w.state();
-        let f = s.flights()[i];
-        if f.base != Base::Carrier(carrier) {
-            continue;
-        }
-        let Some(plot) = f.patrol else { continue };
+        let plot = f.patrol.unwrap();
         let u = s.units().get(f.unit).unwrap();
         let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
         if s.board().geometry().distance(plot, destination) > range {

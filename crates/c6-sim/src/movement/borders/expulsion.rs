@@ -60,9 +60,10 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     }
     // Rank for the first invalid member alone. An unplaceable member
     // prevents checking the rest, even if the group has a different captain.
-    let Some(to) =
-        placement::alternate_for_member(r, s, first, plot, |p| cause.excludes(r, s, first, p))
-    else {
+    let seen = crate::visibility::units::placement_discoveries(r, w, first.owner);
+    let Some(to) = placement::alternate_for_member(r, s, first, plot, &seen, |p| {
+        cause.excludes(r, s, first, p)
+    }) else {
         if cause.lethal() {
             crate::lifecycle::destroy_unit(r, w, id);
         }
@@ -78,6 +79,9 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
             w.move_unit(id, to);
             w.base_aircraft(id, base);
         }
+        crate::world::activate_site(r, w, to, Some(id));
+        let turns = placement::fortification(r, w.state(), to);
+        w.edit_unit(id, |u| u.fortified_turns = turns);
     } else {
         placement::place_valid_prefix(r, w, id, to);
     }

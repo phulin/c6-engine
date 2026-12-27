@@ -33,7 +33,9 @@ impl WorldMut<'_> {
         self.move_one(id, to);
     }
 
-    pub(super) fn move_one(&mut self, id: UnitId, to: PlotId) {
+    /// Place just this member, preserving the formation even if the
+    /// other members stay at the old location.
+    pub fn move_one(&mut self, id: UnitId, to: PlotId) {
         let (owner, from) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let from = u.plot;

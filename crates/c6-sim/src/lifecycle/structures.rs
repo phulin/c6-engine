@@ -26,6 +26,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         return;
     };
     let owner = c.owner;
+    let mut discarded = Vec::new();
     let mut kept = c6_core::BitMask64::EMPTY;
     for id in c.districts.clone() {
         let Some(d) = w.state().districts().get(id).copied() else {
@@ -72,9 +73,10 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                 d.strikes_remaining = 0;
             });
         } else {
-            w.remove_district(id);
+            discarded.push(id);
         }
     }
+    w.discard_transferred_districts(city, &discarded);
 }
 
 fn building(

@@ -110,14 +110,15 @@ fn destinations<'a>(
     let districts = (!occupied(r, s, u.owner, origin))
         .then_some(())
         .into_iter()
-        .flat_map(move |_| s.districts().iter())
-        .filter_map(move |(_, d)| match r.district(d.kind).role {
+        .flat_map(move |_| player.districts_in_slot_order())
+        .filter_map(move |id| s.districts().get(id))
+        .filter_map(move |d| match r.district(d.kind).role {
             DistrictRole::Center => Some(Base::Center(d.city)),
             DistrictRole::Aerodrome => Some(Base::Aerodrome(d.id)),
             _ => None,
         });
-    let carriers = player.units.iter().copied().map(Base::Carrier);
-    let strips = map.in_radius(origin, range).filter_map(move |(p, _)| {
+    let carriers = player.units_in_slot_order().map(Base::Carrier);
+    let strips = map.neighborhood(origin, range as u16).filter_map(move |p| {
         let base = Base::Airstrip(p);
         (player.visible.contains(p.index())
             && is_strip(r, s, u.owner, p)
@@ -174,15 +175,21 @@ pub(crate) fn evacuate_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
                 .map(|f| f.unit),
         );
     }
-    for &p in &c.territory {
-        if is_strip(r, s, c.owner, p) {
-            children.extend(
-                s.flights()
-                    .iter()
-                    .filter(|f| f.base == Base::Airstrip(p))
-                    .map(|f| f.unit),
-            );
-        }
+    // Cities::Destroy visits purchased plots in descending map order.
+    let mut strips: Vec<_> = c
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| is_strip(r, s, c.owner, p))
+        .collect();
+    strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
+    for p in strips {
+        children.extend(
+            s.flights()
+                .iter()
+                .filter(|f| f.base == Base::Airstrip(p))
+                .map(|f| f.unit),
+        );
     }
     for id in children {
         evacuate(r, w, id, Some(city))
@@ -231,15 +238,21 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             disabled.push((f.base, f.unit))
         }
     }
+    let slot = |id| {
+        s.players()
+            .get(actor)
+            .and_then(|p| p.district_slot(id))
+            .unwrap_or(usize::MAX)
+    };
     disabled.sort_by_key(|&(base, _)| match base {
         Base::Center(id) => (
             0,
             s.cities()
                 .get(id)
                 .and_then(|c| s.board().district(c.plot))
-                .map_or(0, |d| d.index()),
+                .map_or(0, slot),
         ),
-        Base::Aerodrome(id) => (0, id.index()),
+        Base::Aerodrome(id) => (0, slot(id)),
         Base::Airstrip(p) => (
             1,
             s.board()
@@ -297,10 +310,19 @@ pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: b
     let Some(u) = s.units().get(id) else { return };
     if let Some(f) = s.flight(id)
         && let Base::Carrier(carrier) = f.base
-        && s.units().get(carrier).is_some()
+        && let Some(parent) = s.units().get(carrier)
     {
-        w.patrol(id, None);
-        w.edit_unit(id, |u| u.standing_order = StandingOrder::None);
+        // ExpelFromPlot uses a validated Set for a carrier child. When
+        // even its parent is stranded, the child wakes at its own plot.
+        let to = parent.plot;
+        if crate::movement::placement::valid_at(r, s, u, to) {
+            w.patrol(id, None);
+            let turns = crate::movement::placement::fortification(r, w.state(), to);
+            w.edit_unit(id, |u| u.fortified_turns = turns);
+        } else {
+            w.base_aircraft(id, f.base);
+        }
+        crate::movement::orders::clear(w, id, true);
     } else if let Some((base, destination)) = destination(r, s, u, position(r, s, u), None) {
         super::apply(
             w,

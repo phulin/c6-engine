@@ -527,9 +527,14 @@ impl Simulator {
                 continue;
             }
             let from = u.plot;
-            let Some(to) =
-                movement::placement::alternate_for_member(&self.rules, s, u, from, |_| false)
-            else {
+            let Some(to) = movement::placement::alternate_for_member(
+                &self.rules,
+                s,
+                u,
+                from,
+                &s.players().get(actor).unwrap().discovered,
+                |_| false,
+            ) else {
                 stranded.push(unit);
                 continue;
             };

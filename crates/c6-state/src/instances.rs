@@ -2,7 +2,7 @@
 //! death removes the entity immediately, but the owner's slot stays occupied
 //! until the end-of-round pass reaches it. Reuse the last vacancy first.
 use crate::{GameState, Player};
-use c6_core::{PlayerId, UnitId, UnitKind};
+use c6_core::{DistrictId, PlayerId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,8 @@ pub(crate) struct Instances {
     slots: Vec<Slot>,
     vacancies: Vec<usize>,
     away: Vec<u16>,
+    districts: Vec<DistrictId>,
+    vacant_districts: Vec<usize>,
 }
 
 impl Instances {
@@ -84,6 +86,38 @@ impl UnitTurnEnd {
 }
 
 impl Player {
+    /// Player::Districts owns a separate list. Transferred sites get new
+    /// local slots even when the simulator retains their global IDs.
+    pub fn districts_in_slot_order(&self) -> impl Iterator<Item = DistrictId> + '_ {
+        self.instances
+            .districts
+            .iter()
+            .copied()
+            .filter(|id| id.is_some())
+    }
+
+    pub fn district_slot(&self, id: DistrictId) -> Option<usize> {
+        self.instances
+            .districts
+            .iter()
+            .position(|&d| d == id && d.is_some())
+    }
+
+    pub(crate) fn attach_district(&mut self, id: DistrictId) {
+        let list = &mut self.instances;
+        if let Some(i) = list.vacant_districts.pop() {
+            list.districts[i] = id;
+        } else {
+            list.districts.push(id);
+        }
+    }
+
+    pub(crate) fn detach_district(&mut self, id: DistrictId) {
+        let i = self.district_slot(id).expect("owned district");
+        self.instances.districts[i] = DistrictId::NONE;
+        self.instances.vacant_districts.push(i);
+    }
+
     /// Units::DoTurnActivate visits delayed slots until the end-turn
     /// sweep, including units lost to bankruptcy during this activation.
     pub fn delayed_fuel_consumers(&self) -> impl Iterator<Item = UnitKind> + '_ {

@@ -5,9 +5,15 @@ use c6_core::{PlotId, UnitId};
 impl WorldMut<'_> {
     pub fn base_aircraft(&mut self, unit: UnitId, base: Base) {
         let owner = self.state.units.get(unit).unwrap().owner;
-        if let Some(flight) = self.state.flights.iter_mut().find(|f| f.unit == unit) {
-            flight.base = base;
-            flight.patrol = None;
+        if let Some(i) = self.state.flights.iter().position(|f| f.unit == unit) {
+            // MoveChild appends to the receiving parent's list. Returning
+            // from a patrol to the same parent keeps the original order.
+            self.state.flights[i].patrol = None;
+            if self.state.flights[i].base != base {
+                let mut flight = self.state.flights.remove(i);
+                flight.base = base;
+                self.state.flights.push(flight);
+            }
         } else {
             self.state.flights.push(Flight {
                 unit,
@@ -40,7 +46,7 @@ impl WorldMut<'_> {
 
     pub(super) fn destroy_base(&mut self, base: Base) {
         while let Some(i) = self.state.flights.iter().position(|f| f.base == base) {
-            let flight = self.state.flights.swap_remove(i);
+            let flight = self.state.flights.remove(i);
             self.delay_unit_death(flight.unit);
         }
     }
