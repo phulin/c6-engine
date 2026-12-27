@@ -1,7 +1,8 @@
-//! Local unit slots are independent of stable simulation IDs. XP2 walks
-//! occupied slots in increasing order and reuses the last vacancy first.
-use crate::Player;
-use c6_core::UnitId;
+//! Stable entity IDs and local unit slots have different lifetimes. Delayed
+//! death removes the entity immediately, but the owner's slot stays occupied
+//! until the end-of-round pass reaches it. Reuse the last vacancy first.
+use crate::{GameState, Player};
+use c6_core::{PlayerId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -10,9 +11,19 @@ pub enum UnitInstance {
     Spy(u16),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Slot {
+    Live(UnitInstance),
+    // Treasury::DisbandUnit still sees the type and promotions on a
+    // subsequent scan, even though this unit has already lost its cargo.
+    Delayed(UnitKind, u32),
+    DepartedSpy(u32),
+    Vacant,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Instances {
-    slots: Vec<Option<UnitInstance>>,
+    slots: Vec<Slot>,
     vacancies: Vec<usize>,
     away: Vec<u16>,
 }
@@ -20,32 +31,85 @@ pub(crate) struct Instances {
 impl Instances {
     fn add(&mut self, member: UnitInstance) {
         if let Some(index) = self.vacancies.pop() {
-            self.slots[index] = Some(member);
+            self.slots[index] = Slot::Live(member);
         } else {
-            self.slots.push(Some(member));
+            self.slots.push(Slot::Live(member));
         }
     }
 
-    fn remove(&mut self, member: UnitInstance) {
-        let index = self
-            .slots
-            .iter()
-            .position(|&entry| entry == Some(member))
-            .unwrap();
-        self.slots[index] = None;
+    fn release(&mut self, index: usize) {
+        self.slots[index] = Slot::Vacant;
         self.vacancies.push(index);
     }
 }
 
+/// Transient cursor for Units::DoEndTurn. Only vacancies collected before
+/// visiting the current unit are released at the end of this pass. Fatal
+/// radiation on that unit therefore reserves its slot for another round.
+pub struct UnitTurnEnd {
+    pub(crate) owner: PlayerId,
+    cursor: usize,
+    collected: Vec<usize>,
+}
+
+impl UnitTurnEnd {
+    pub fn next_unit(&mut self, state: &GameState) -> Option<UnitId> {
+        let slots = &state.players().get(self.owner)?.instances.slots;
+        while let Some(&slot) = slots.get(self.cursor) {
+            let index = self.cursor;
+            self.cursor += 1;
+            match slot {
+                Slot::Live(UnitInstance::Unit(id)) => return Some(id),
+                Slot::Delayed(..) | Slot::DepartedSpy(_) => self.collected.push(index),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    pub(crate) fn finish(self, player: &mut Player) -> bool {
+        if self.collected.is_empty() {
+            return false;
+        }
+        for i in self.collected {
+            if matches!(
+                player.instances.slots[i],
+                Slot::Delayed(..) | Slot::DepartedSpy(_)
+            ) {
+                player.instances.release(i);
+            }
+        }
+        true
+    }
+}
+
 impl Player {
+    pub fn unit_turn_end(&self) -> UnitTurnEnd {
+        UnitTurnEnd {
+            owner: self.id,
+            cursor: 0,
+            collected: Vec::new(),
+        }
+    }
+
     pub(crate) fn attach_unit(&mut self, id: UnitId) {
         self.units.push(id);
         self.instances.add(UnitInstance::Unit(id));
     }
 
-    pub(crate) fn detach_unit(&mut self, id: UnitId) {
+    pub(crate) fn detach_unit(&mut self, id: UnitId, pending: Option<(UnitKind, u32)>) {
         self.units.retain(|&uid| uid != id);
-        self.instances.remove(UnitInstance::Unit(id));
+        let index = self
+            .instances
+            .slots
+            .iter()
+            .position(|&entry| entry == Slot::Live(UnitInstance::Unit(id)))
+            .expect("unit has a local slot");
+        if let Some((kind, promotions)) = pending {
+            self.instances.slots[index] = Slot::Delayed(kind, promotions);
+        } else {
+            self.instances.release(index);
+        }
     }
 
     /// The slot number is a cursor for passes whose callbacks can change
@@ -56,11 +120,50 @@ impl Player {
             .iter()
             .enumerate()
             .skip(start)
-            .find_map(|(i, &member)| Some((i, member?)))
+            .find_map(|(i, &slot)| {
+                if let Slot::Live(member) = slot {
+                    Some((i, member))
+                } else {
+                    None
+                }
+            })
     }
 
     pub fn unit_instances(&self) -> impl Iterator<Item = UnitInstance> + '_ {
-        self.instances.slots.iter().flatten().copied()
+        self.instances.slots.iter().filter_map(|&slot| match slot {
+            Slot::Live(member) => Some(member),
+            _ => None,
+        })
+    }
+
+    pub fn units_in_slot_order(&self) -> impl Iterator<Item = UnitId> + '_ {
+        self.unit_instances().filter_map(|member| match member {
+            UnitInstance::Unit(id) => Some(id),
+            UnitInstance::Spy(_) => None,
+        })
+    }
+
+    pub fn disband_candidates<'a>(
+        &'a self,
+        state: &'a GameState,
+        spy: Option<UnitKind>,
+    ) -> impl Iterator<Item = (Option<UnitInstance>, UnitKind, u32)> + 'a {
+        self.instances
+            .slots
+            .iter()
+            .filter_map(move |&slot| match slot {
+                Slot::Live(UnitInstance::Unit(id)) => {
+                    let u = state.units().get(id)?;
+                    Some((Some(UnitInstance::Unit(id)), u.kind, u.promotions.count()))
+                }
+                Slot::Live(UnitInstance::Spy(i)) => {
+                    let agent = self.espionage.spies[i as usize]?;
+                    Some((Some(UnitInstance::Spy(i)), spy?, agent.promotions.count()))
+                }
+                Slot::Delayed(kind, promotions) => Some((None, kind, promotions)),
+                Slot::DepartedSpy(promotions) => Some((None, spy?, promotions)),
+                _ => None,
+            })
     }
 
     /// Travel and capture remove the unit. Return creates a fresh instance
@@ -69,7 +172,15 @@ impl Player {
         &self.instances.away
     }
 
-    pub(crate) fn sync_spy_instances(&mut self) {
+    pub(crate) fn spy_promotion_counts(&self) -> Vec<u32> {
+        self.espionage
+            .spies
+            .iter()
+            .map(|s| s.map_or(0, |a| a.promotions.count()))
+            .collect()
+    }
+
+    pub(crate) fn sync_spy_instances(&mut self, prior_promotions: &[u32]) {
         let spies = &self.espionage.spies;
         let slots = &mut self.instances;
         slots.away.retain(|&i| {
@@ -77,14 +188,13 @@ impl Player {
                 .get(i as usize)
                 .is_some_and(|s| s.is_some_and(|a| !a.on_map()))
         });
-        for (index, entry) in slots.slots.iter_mut().enumerate() {
-            if let Some(UnitInstance::Spy(i)) = *entry
+        for entry in &mut slots.slots {
+            if let Slot::Live(UnitInstance::Spy(i)) = *entry
                 && !spies
                     .get(i as usize)
                     .is_some_and(|s| s.is_some_and(|a| a.on_map()))
             {
-                *entry = None;
-                slots.vacancies.push(index);
+                *entry = Slot::DepartedSpy(prior_promotions[i as usize]);
             }
         }
         for (index, spy) in spies.iter().enumerate() {
@@ -92,7 +202,7 @@ impl Player {
             let i = u16::try_from(index).expect("spy roster index");
             if spy.on_map() {
                 let member = UnitInstance::Spy(i);
-                if !slots.slots.contains(&Some(member)) {
+                if !slots.slots.contains(&Slot::Live(member)) {
                     slots.add(member);
                 }
             } else if !slots.away.contains(&i) {

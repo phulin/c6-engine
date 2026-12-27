@@ -530,7 +530,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
                     .filter(|created| created.person == id.person)
                     .count();
             if remaining == 0 {
-                world.remove_unit(creator);
+                world.delay_unit_death(creator);
             } else {
                 world.edit_unit(creator, |u| {
                     u.charges = remaining as u8;

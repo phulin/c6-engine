@@ -68,6 +68,9 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         sim.execute(actor, dispatch_to(1, minor)).unwrap();
         sim.execute(actor, dispatch_to(0, city)).unwrap();
         assert_eq!(view(&sim, actor).player().off_map_spies(), &[1, 0]);
+        // The departure slots are collected in ascending order at round
+        // end. Return creates the first traveler in the highest such slot.
+        until(&mut sim, 2, actor);
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut log);
         w.set_turn(10);
@@ -90,7 +93,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        assert_eq!(spies, [1, 0]);
+        assert_eq!(spies, [0, 1]);
         sim.execute(actor, operate(Mission::GainSources)).unwrap();
         sim.execute(actor, Command::Espionage(Order::Recall { spy: 1 }))
             .unwrap();
@@ -105,7 +108,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         let mut state = sim.snapshot();
         state.world_mut(&mut log).set_turn(30);
         let (_, events) = replay(state, actor);
-        assert_eq!(sequence(&events), [1, 0]);
+        assert_eq!(sequence(&events), [0, 1]);
     }
 }
 

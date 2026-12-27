@@ -318,7 +318,18 @@ pub(crate) fn destroy_unit(
     world: &mut WorldMut<'_>,
     id: UnitId,
 ) -> Option<c6_state::Unit> {
-    let unit = world.remove_unit(id)?;
+    let unit = world.delay_unit_death(id)?;
+    check_last_settler(rules, world, &unit);
+    Some(unit)
+}
+
+pub(crate) fn delete_unit(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId) {
+    if let Some(unit) = world.remove_unit(id) {
+        check_last_settler(rules, world, &unit);
+    }
+}
+
+fn check_last_settler(rules: &CompiledRules, world: &mut WorldMut<'_>, unit: &c6_state::Unit) {
     if rules.unit(unit.kind).flags.can_found_city
         && let Some(p) = world.state().players().get(unit.owner)
         && p.alive
@@ -326,7 +337,6 @@ pub(crate) fn destroy_unit(
     {
         lose_seat(rules, world, unit.owner, p.kind == PlayerKind::Major);
     }
-    Some(unit)
 }
 
 /// Cities::Destroy marks the outgoing city for delayed death before
@@ -361,7 +371,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     // Remove all remaining units of the defeated player.
     let units = p.units.clone();
     for uid in units {
-        world.remove_unit(uid);
+        world.delay_unit_death(uid);
     }
     crate::diplomacy::influence::destroyed(world, pid);
     world.edit_quests(|q| q.cancel_for(pid));

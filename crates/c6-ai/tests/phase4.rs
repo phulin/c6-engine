@@ -102,6 +102,33 @@ fn scenario_at_speed<T>(
     )
 }
 
+/// In recovery fixtures A has deactivated. Complete the other fresh
+/// seats before checking radiation, healing or garrison health.
+fn finish_recovery_round(sim: &mut Simulator) {
+    let ids = stock_rules().1;
+    let turn = sim.state().turn();
+    while sim.state().turn() == turn {
+        let actor = sim.state().active_player();
+        for obligation in sim.obligations(actor) {
+            let command = match obligation {
+                Obligation::ChooseTech => {
+                    Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining })
+                }
+                Obligation::ChooseCivic => Command::Progression(ProgressionOrder::ChooseCivic {
+                    civic: ids.c_code_of_laws,
+                }),
+                Obligation::ChooseProduction(city) => Command::City(CityOrder::SetProduction {
+                    city,
+                    item: c6_state::ProductionItem::Unit(ids.warrior),
+                }),
+                other => panic!("unexpected obligation {other:?}"),
+            };
+            sim.execute(actor, command).unwrap();
+        }
+        sim.execute(actor, Command::EndTurn).unwrap();
+    }
+}
+
 fn attack(sim: &mut Simulator, unit: UnitId, x: u32) {
     sim.execute(
         A,

@@ -153,7 +153,7 @@ impl Plan {
                 });
             }
             Target::Destroy(id) => {
-                w.remove_unit(id);
+                w.delay_unit_death(id);
             }
             Target::Retreat(dest) => {
                 if let Some(transfer) = dest {

@@ -1,0 +1,206 @@
+//! Placement and removal of units in both the world and the owner roster.
+use super::{Base, Delta, WorldMut};
+use crate::{Unit, UnitTurnEnd};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
+
+impl WorldMut<'_> {
+    pub fn spawn_unit(&mut self, mut unit: Unit) -> UnitId {
+        let id = UnitId::from_index(self.state.units.slot_count());
+        unit.id = id;
+        let owner = unit.owner;
+        let plot = unit.plot;
+        let inserted = self.state.units.insert(unit);
+        self.state.placements.arrive(id);
+        debug_assert_eq!(id, inserted);
+        if let Some(p) = self.state.players.get_mut(owner) {
+            p.attach_unit(id);
+            self.state.had_units.insert(owner.index());
+        }
+        self.deltas.push(Delta::UnitSpawned { id, owner, plot });
+        id
+    }
+
+    /// Only new replacement units carry capture provenance.
+    pub fn record_capture(&mut self, id: UnitId, previous: PlayerId) {
+        if let Some(u) = self.state.units.get(id) {
+            self.state.placements.captured_from.push((id, previous));
+            self.deltas.push(Delta::UnitChanged { id, owner: u.owner });
+        }
+    }
+
+    pub fn move_unit(&mut self, id: UnitId, to: PlotId) {
+        self.break_escort(id);
+        self.move_one(id, to);
+    }
+
+    pub(super) fn move_one(&mut self, id: UnitId, to: PlotId) {
+        let (owner, from) = {
+            let u = self.state.units.get_mut(id).expect("live unit");
+            let from = u.plot;
+            u.plot = to;
+            (u.owner, from)
+        };
+        if from != to {
+            if !self.state.waypoints.is_empty() {
+                self.take_waypoints(id);
+            }
+            self.state.placements.arrive(id);
+            self.deltas.push(Delta::UnitMoved {
+                id,
+                owner,
+                from,
+                to,
+            });
+        }
+    }
+
+    /// Mutate transient unit fields (HP, movement, attacks, orders) without changing plot/owner.
+    #[inline]
+    pub fn edit_unit(&mut self, id: UnitId, f: impl FnOnce(&mut Unit)) {
+        if let Some(u) = self.state.units.get_mut(id) {
+            let old_plot = u.plot;
+            let old_owner = u.owner;
+            let old_kind = u.kind;
+            let old_order = u.standing_order;
+            let old_promotions = u.promotions;
+            f(u);
+            if u.hp >= Unit::MAX_HP
+                && matches!(
+                    u.standing_order,
+                    crate::StandingOrder::FortifyUntilHealed | crate::StandingOrder::HeldHeal
+                )
+            {
+                u.standing_order = crate::StandingOrder::None;
+            }
+            if old_kind != u.kind || old_promotions != u.promotions {
+                self.deltas.push(Delta::SightChanged { owner: old_owner });
+            }
+            debug_assert_eq!(u.plot, old_plot, "use WorldMut::move_unit to change plot");
+            debug_assert_eq!(
+                u.owner, old_owner,
+                "use WorldMut::transfer_unit to change owner"
+            );
+            self.deltas.push(Delta::UnitChanged {
+                id,
+                owner: old_owner,
+            });
+            if old_order != u.standing_order
+                && !self.state.waypoints.is_empty()
+                && !matches!((old_order,u.standing_order),
+                    (crate::StandingOrder::HeldMoveTo{destination:a,..},crate::StandingOrder::MoveTo{destination:b,..}) if a==b)
+            {
+                self.take_waypoints(id);
+            }
+        }
+    }
+
+    pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
+        self.break_escort(id);
+        let (old_owner, plot, tribe) = {
+            let u = self.state.units.get_mut(id).expect("live unit");
+            let old = u.owner;
+            let tribe = if old != new_owner {
+                u.tribe.take()
+            } else {
+                None
+            };
+            u.owner = new_owner;
+            (old, u.plot, tribe)
+        };
+        if let Some(tribe) = tribe {
+            self.leave_tribe(tribe, id);
+        }
+        if old_owner != new_owner {
+            self.detach_levy(id);
+            self.forget_capture(id);
+            self.clear_unit_grants(id);
+            self.take_waypoints(id);
+            self.destroy_base(Base::Carrier(id));
+            if let Some(old_p) = self.state.players.get_mut(old_owner) {
+                old_p.detach_unit(id, None);
+                old_p.tourism.bands.retain(|b| b.unit != id);
+            }
+            if let Some(new_p) = self.state.players.get_mut(new_owner) {
+                new_p.attach_unit(id);
+                self.state.had_units.insert(new_owner.index());
+            }
+            self.deltas.push(Delta::UnitRemoved {
+                id,
+                owner: old_owner,
+                plot,
+            });
+            self.state.placements.arrive(id);
+            self.deltas.push(Delta::UnitSpawned {
+                id,
+                owner: new_owner,
+                plot,
+            });
+        }
+    }
+
+    /// Immediate destruction, including the voluntary Delete command.
+    pub fn remove_unit(&mut self, id: UnitId) -> Option<Unit> {
+        let unit = self.remove_from_play(id, false)?;
+        self.detach_levy(id);
+        Some(unit)
+    }
+
+    pub fn delay_unit_death(&mut self, id: UnitId) -> Option<Unit> {
+        let unit = self.remove_for_replacement(id)?;
+        self.detach_levy(id);
+        Some(unit)
+    }
+
+    pub fn finish_unit_turn(&mut self, pass: UnitTurnEnd) {
+        let player = pass.owner;
+        if let Some(p) = self.state.players.get_mut(player)
+            && pass.finish(p)
+        {
+            self.deltas.push(Delta::PlayerChanged { player });
+        }
+    }
+
+    /// Only a same-owner upgrade carries a levy contract to the new ID.
+    pub fn remove_for_replacement(&mut self, id: UnitId) -> Option<Unit> {
+        self.remove_from_play(id, true)
+    }
+
+    fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
+        self.break_escort(id);
+        let unit = self.state.units.remove(id)?;
+        self.clear_unit_grants(id);
+        self.release_archaeologist(id);
+        self.forget_capture(id);
+        self.state
+            .placements
+            .captured_from
+            .retain(|(u, _)| *u != id);
+        // Plunder, disbanding and destruction all end the Trader's route.
+        let route = self
+            .state
+            .trade_routes
+            .iter()
+            .find_map(|(rid, r)| (r.trader_unit == id).then_some(rid));
+        if let Some(rid) = route {
+            self.remove_trade_route(rid);
+        }
+        if let Some(tribe) = unit.tribe {
+            self.leave_tribe(tribe, id);
+        }
+        self.take_waypoints(id);
+        if !self.state.flights.is_empty() {
+            self.state.flights.retain(|f| f.unit != id);
+            self.destroy_base(Base::Carrier(id));
+        }
+        if let Some(p) = self.state.players.get_mut(unit.owner) {
+            p.detach_unit(id, delayed.then_some((unit.kind, unit.promotions.count())));
+            p.tourism.bands.retain(|b| b.unit != id);
+        }
+        self.deltas.push(Delta::UnitRemoved {
+            id,
+            owner: unit.owner,
+            plot: unit.plot,
+        });
+        Some(unit)
+    }
+}

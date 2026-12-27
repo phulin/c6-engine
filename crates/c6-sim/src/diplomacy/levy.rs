@@ -14,7 +14,7 @@ fn troops<'a>(
         .players()
         .get(city_state)
         .into_iter()
-        .flat_map(|p| p.units.iter().copied())
+        .flat_map(|p| p.units_in_slot_order())
         .filter(move |&id| {
             state.units().get(id).is_some_and(|unit| {
                 let def = rules.unit(unit.kind);
@@ -121,7 +121,7 @@ fn recall(
         .players()
         .get(levy.commander)
         .into_iter()
-        .flat_map(|p| p.units.iter().copied())
+        .flat_map(|p| p.units_in_slot_order())
         .filter(|id| levy.units.contains(id))
         .collect();
     for id in units {
@@ -134,7 +134,7 @@ fn recall(
             if living {
                 change(rules, world, id, levy.city_state, Source::Recall);
             } else {
-                world.remove_unit(id);
+                world.delay_unit_death(id);
             }
         }
     }

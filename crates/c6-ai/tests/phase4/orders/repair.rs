@@ -127,6 +127,7 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
         );
     }
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     for (unit, _, hp) in units {
         assert_eq!(view(&sim).own_unit(unit).unwrap().hp, hp, "{unit:?}");
     }
@@ -151,6 +152,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             issue(&mut sim, RestRepair { unit });
         }
         sim.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut sim);
         assert_eq!(
             view(&sim).own_unit(unit).unwrap().hp,
             if access { 90 } else { 70 }

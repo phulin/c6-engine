@@ -148,6 +148,7 @@ fn promotion_keeps_prior_healing_eligibility_and_releases_the_next_threshold() {
         assert!(sim.validate(A, &cmd).is_err());
         let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
         restored.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut restored);
         assert_eq!(restored.state().units().get(a).unwrap().hp, end_hp);
     }
 }
@@ -281,6 +282,7 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
     .unwrap();
     assert_eq!(sim.state().units().get(a).unwrap().fortified_turns, 0);
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     assert_eq!(sim.state().units().get(a).unwrap().hp, wounded);
 }
 

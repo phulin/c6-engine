@@ -319,6 +319,7 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
         Yields::whole(0, 0, 0, appeal / 2, 2, 0)
     );
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     assert_eq!(
         units.map(|id| sim.state().units().get(id).unwrap().hp),
         [55, 40, 40]

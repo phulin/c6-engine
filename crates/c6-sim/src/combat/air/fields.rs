@@ -145,7 +145,7 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
             },
         );
     } else {
-        w.remove_unit(unit);
+        w.delay_unit_death(unit);
     }
 }
 
@@ -298,6 +298,6 @@ pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: b
             },
         );
     } else if kill {
-        w.remove_unit(id);
+        w.delay_unit_death(id);
     }
 }

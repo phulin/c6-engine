@@ -334,6 +334,10 @@ pub enum GameEvent {
         total: u32,
         dedication: Option<c6_rules::Dedication>,
     },
+    SpyDisbanded {
+        player: PlayerId,
+        spy: u16,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

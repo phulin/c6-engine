@@ -8,7 +8,7 @@ use c6_state::{
     GameState,
     income::{CENT, TICK},
 };
-use c6_state::{Unit, WorldMut};
+use c6_state::{Unit, UnitInstance, WorldMut};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
     ((rules.unit(u.kind).maintenance * u.formation.cost_percent() + 50) / 100 - discount).max(0)
@@ -79,6 +79,10 @@ pub(crate) fn settle_precise(
         deficit,
         amenity_loss: penalty,
     });
+    if disbands == 0 {
+        return;
+    }
+    let spy = rules.units.iter().find(|u| u.flags.spy).map(|u| u.kind);
     for _ in 0..disbands {
         let state = world.state();
         // DisbandUnit tracks two independent minima in roster order.
@@ -87,35 +91,46 @@ pub(crate) fn settle_precise(
         let mut children = usize::MAX;
         let mut promotions = u32::MAX;
         let mut candidate = None;
-        for unit in state
+        // Delayed destruction leaves a candidate in the native list.
+        // If it wins again nothing changes, so further rescans are identical.
+        for (unit, kind, earned) in state
             .players()
             .get(actor)
             .unwrap()
-            .units
-            .iter()
-            .filter_map(|&id| state.units().get(id))
-            .filter(|u| rules.unit(u.kind).maintenance > discount)
+            .disband_candidates(state, spy)
         {
-            let aboard = state
-                .flights()
-                .iter()
-                .filter(|f| f.base == c6_state::air::Base::Carrier(unit.id))
-                .count();
-            let earned = unit.promotions.count();
+            if rules.unit(kind).maintenance <= discount {
+                continue;
+            }
+            let aboard = if let Some(UnitInstance::Unit(id)) = unit {
+                state
+                    .flights()
+                    .iter()
+                    .filter(|f| f.base == c6_state::air::Base::Carrier(id))
+                    .count()
+            } else {
+                0
+            };
             if aboard < children || earned < promotions {
-                candidate = Some(unit.id);
+                candidate = unit;
                 children = children.min(aboard);
                 promotions = promotions.min(earned);
             }
         }
-        let Some(id) = candidate else {
-            break;
-        };
-        world.remove_unit(id);
-        events.push(GameEvent::UnitDisbanded {
-            player: actor,
-            unit: id,
-        });
+        match candidate {
+            Some(UnitInstance::Unit(unit)) => {
+                world.delay_unit_death(unit);
+                events.push(GameEvent::UnitDisbanded {
+                    player: actor,
+                    unit,
+                });
+            }
+            Some(UnitInstance::Spy(spy)) => {
+                world.edit_spies(actor, |roster| roster[spy as usize] = None);
+                events.push(GameEvent::SpyDisbanded { player: actor, spy });
+            }
+            None => break,
+        }
     }
 }
 

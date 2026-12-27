@@ -182,6 +182,7 @@ fn depredation_spends_individual_moves_but_only_prior_movement_blocks_recovery()
             MovementPoints::from_whole(if moved { 1 } else { 2 })
         );
         sim.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut sim);
         assert_eq!(
             view(&sim).own_unit(horse).unwrap().hp,
             if moved { 60 } else { 70 }
@@ -241,6 +242,7 @@ fn a_stalled_district_attack_costs_escort_recovery_but_a_unit_attack_does_not() 
         attack(&mut sim, guard, 6);
         assert_eq!(view(&sim).own_unit(builder).unwrap().plot, plot(5));
         sim.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut sim);
         assert_eq!(
             view(&sim).own_unit(builder).unwrap().hp,
             if district { 70 } else { 80 }

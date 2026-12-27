@@ -212,7 +212,7 @@ pub(crate) fn evangelize(
     apostle: UnitId,
     belief: BeliefId,
 ) {
-    world.remove_unit(apostle);
+    world.delay_unit_death(apostle);
     world.edit_religion(id, |rel| choose_secondary(rules, rel, belief));
     let complete = |rel: &Religion| {
         rel.founder_belief.is_some()
@@ -379,7 +379,7 @@ pub(crate) fn found(
 ) -> ReligionId {
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     super::great_people::activated(rules, world, prophet_id);
-    world.remove_unit(prophet_id);
+    world.delay_unit_death(prophet_id);
     let mut religion = Religion {
         id: ReligionId::NONE,
         founder: actor,
@@ -616,7 +616,7 @@ pub fn apply_spread(
 /// Only an earlier move or attack prevents recovery at deactivation.
 pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
     if world.state().units().get(id).unwrap().charges <= spent {
-        world.remove_unit(id);
+        world.delay_unit_death(id);
     } else {
         crate::movement::orders::clear(world, id, true);
         world.edit_unit(id, |u| {

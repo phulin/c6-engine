@@ -148,7 +148,7 @@ impl Action {
                     });
                 }
             }
-            w.remove_unit(other);
+            w.delay_unit_death(other);
         }
         // Both commands use FinishMoves. They preserve the eligibility set
         // by movement earlier in the turn or by activation on this plot.

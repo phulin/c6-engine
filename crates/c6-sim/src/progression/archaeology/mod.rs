@@ -243,7 +243,7 @@ pub(crate) fn choose(
             .find(|v| v.city == a.city)
             .map(|v| v.unit)
         {
-            w.remove_unit(unit);
+            w.delay_unit_death(unit);
         }
     }
     work

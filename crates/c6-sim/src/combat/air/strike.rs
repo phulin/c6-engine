@@ -44,7 +44,7 @@ impl Exchange {
             );
             if world.state().units().get(id).unwrap().hp <= 0 {
                 crate::traits::kill(rules, world, attacker, id);
-                world.remove_unit(id);
+                world.delay_unit_death(id);
             }
         }
     }

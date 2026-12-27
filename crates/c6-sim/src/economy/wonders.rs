@@ -271,7 +271,7 @@ pub(crate) fn change_existing(
             let delta = if gained { amount } else { -amount };
             let n = (i32::from(u.charges) + delta).clamp(0, 255) as u8;
             if n == 0 && def.melee == 0 {
-                w.remove_unit(id);
+                w.delay_unit_death(id);
             } else {
                 w.edit_unit(id, |u| u.charges = n);
             }

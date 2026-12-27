@@ -41,7 +41,7 @@ impl WorldMut<'_> {
     pub(super) fn destroy_base(&mut self, base: Base) {
         while let Some(i) = self.state.flights.iter().position(|f| f.base == base) {
             let flight = self.state.flights.swap_remove(i);
-            self.remove_unit(flight.unit);
+            self.delay_unit_death(flight.unit);
         }
     }
 

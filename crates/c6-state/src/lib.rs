@@ -23,7 +23,7 @@ pub mod income;
 mod instances;
 pub mod intelligence;
 mod orders;
-pub use instances::UnitInstance;
+pub use instances::{UnitInstance, UnitTurnEnd};
 pub mod quests;
 mod religion;
 pub mod research;

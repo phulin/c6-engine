@@ -236,6 +236,8 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
             p.set_current_tech(Some(ids.rocketry));
             p.set_current_civic(Some(stock_rules().0.civics.last().unwrap().kind));
         }
+        // The round wraps through taxation before this fixture reads HP.
+        w.player_mut(A).unwrap().set_gold(100000);
         let soldier = spawn(w, A, ids.warrior, 4);
         let robot = spawn(w, A, kind("giant_death_robot"), 5);
         let doomed = spawn(w, A, ids.builder, 6);
@@ -246,6 +248,7 @@ fn exposure_prevents_healing_and_applies_resistance_before_damage() {
         (soldier, robot, doomed)
     });
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     let units = sim.state().units();
     assert_eq!(units.get(soldier).unwrap().hp, 20);
     assert_eq!(units.get(robot).unwrap().hp, 40);

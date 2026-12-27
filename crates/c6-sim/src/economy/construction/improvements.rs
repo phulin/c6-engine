@@ -418,6 +418,6 @@ pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
         }
     });
     if remove {
-        world.remove_unit(builder_id);
+        world.delay_unit_death(builder_id);
     }
 }

@@ -306,7 +306,7 @@ impl Simulator {
             Plan::NameUnit(unit, name) => self.name_unit(actor, unit, name),
             Plan::Delete(unit) => {
                 // A voluntary deletion grants neither salvage nor kill credit.
-                crate::lifecycle::destroy_unit(
+                crate::lifecycle::delete_unit(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
                     unit,

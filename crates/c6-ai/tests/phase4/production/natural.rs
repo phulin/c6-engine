@@ -225,6 +225,7 @@ fn adjacent_land_healing_and_construction_multipliers_apply_at_settlement() {
     credit(&mut sim, city, 100);
     assert_eq!(work(&sim, city), (150, 0));
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     assert_eq!(sim.state().units().get(unit).unwrap().hp, 100);
 }
 

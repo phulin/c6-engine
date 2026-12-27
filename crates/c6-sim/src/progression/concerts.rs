@@ -299,7 +299,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         crate::progression::ages::Moment::First(c6_state::MomentKey::TourismBomb),
     );
     if retired {
-        w.remove_unit(unit);
+        w.delay_unit_death(unit);
     } else {
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;

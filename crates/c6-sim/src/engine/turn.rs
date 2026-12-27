@@ -288,12 +288,8 @@ impl Simulator {
         }
     }
 
-    /// End current player's activation (healing, round wrap, advance to next living player).
+    /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        if let Some(mut p) = self.state.world_mut(&mut self.deltas).player_mut(actor) {
-            p.set_policy_unlocked_this_turn(false);
-            p.set_government_review(c6_state::GovernmentReview::None);
-        }
         diplomacy::intelligence::deactivate(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
@@ -305,7 +301,6 @@ impl Simulator {
             actor,
         );
         self.state.world_mut(&mut self.deltas).clear_contacts(actor);
-        self.settle_deactivation_healing(actor);
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
             return;
@@ -338,6 +333,10 @@ impl Simulator {
         };
 
         if wrapped {
+            self.finish_world_turn(events);
+            if self.state.phase() == Phase::Finished {
+                return;
+            }
             self.begin_world_turn(events);
             if self.state.phase() == Phase::Finished {
                 return;
@@ -397,28 +396,44 @@ impl Simulator {
         }
     }
 
-    fn settle_deactivation_healing(&mut self, actor: PlayerId) {
-        if self
-            .state
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
-        {
-            return;
-        }
-        let human = self
-            .state
-            .players()
-            .get(actor)
-            .unwrap()
-            .human_difficulty
-            .is_some();
-        let mut cursor = 0;
-        while let Some((slot, instance)) = self.next_instance(actor, cursor) {
-            cursor = slot + 1;
-            let c6_state::UnitInstance::Unit(uid) = instance else {
+    /// Game::Processor ends the outgoing turn once, in player ID order.
+    /// An attack by a later seat therefore precedes the defender's healing.
+    fn finish_world_turn(&mut self, events: &mut Vec<GameEvent>) {
+        for index in 0..self.state.players().slot_count() {
+            let actor = PlayerId::from_index(index);
+            if !self.state.players().get(actor).is_some_and(|p| p.alive) {
                 continue;
-            };
+            }
+            self.finish_unit_turn(actor);
+            self.heal_cities(actor);
+            // DoCulture resets the review target on activation. Only the
+            // civic-completed flag expires here, after the city pass.
+            if self
+                .state
+                .players()
+                .get(actor)
+                .unwrap()
+                .policy_unlocked_this_turn
+            {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .player_mut(actor)
+                    .unwrap()
+                    .set_policy_unlocked_this_turn(false);
+            }
+        }
+        self.settle_after_action(events);
+    }
+
+    fn finish_unit_turn(&mut self, actor: PlayerId) {
+        let player = self.state.players().get(actor).unwrap();
+        let human = player.human_difficulty.is_some();
+        let barbarian = player.kind == PlayerKind::Barbarian;
+        let mut pass = player.unit_turn_end();
+        while let Some(uid) = pass.next_unit(&self.state) {
+            if barbarian {
+                continue;
+            }
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
             if self.state.units().get(uid).is_some_and(|u| {
@@ -469,6 +484,12 @@ impl Simulator {
             }
         }
 
+        self.state
+            .world_mut(&mut self.deltas)
+            .finish_unit_turn(pass);
+    }
+
+    fn heal_cities(&mut self, actor: PlayerId) {
         // Garrison healing is per district. Outer defenses are repaired
         // separately, and neither a siege nor fallout permits recovery.
         let mut heal = Vec::new();

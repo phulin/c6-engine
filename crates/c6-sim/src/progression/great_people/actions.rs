@@ -444,7 +444,7 @@ impl Activation {
         }
         super::activated(r, w, self.unit);
         if expended {
-            w.remove_unit(self.unit);
+            w.delay_unit_death(self.unit);
         } else {
             w.edit_unit(self.unit, |u| {
                 u.movement = MovementPoints::ZERO;

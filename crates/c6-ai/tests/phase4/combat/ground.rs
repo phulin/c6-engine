@@ -282,6 +282,7 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
             None
         );
         sim.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut sim);
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(
             c.hp,

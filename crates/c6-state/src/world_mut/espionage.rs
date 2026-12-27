@@ -172,8 +172,9 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
+        let previous = p.spy_promotion_counts();
         update(&mut p.espionage.spies);
-        p.sync_spy_instances();
+        p.sync_spy_instances(&previous);
         self.deltas.push(Delta::EspionageChanged { player });
     }
 
@@ -182,6 +183,7 @@ impl WorldMut<'_> {
     fn displace_spies(&mut self, mut affected: impl FnMut(PlayerId, Station) -> bool) {
         for (id, player) in self.state.players.iter_mut() {
             let mut changed = false;
+            let previous = player.spy_promotion_counts();
             for entry in &mut player.espionage.spies {
                 let Some(agent) = entry.as_mut() else {
                     continue;
@@ -207,7 +209,7 @@ impl WorldMut<'_> {
                 }
             }
             if changed {
-                player.sync_spy_instances();
+                player.sync_spy_instances(&previous);
                 self.deltas.push(Delta::EspionageChanged { player: id });
             }
         }

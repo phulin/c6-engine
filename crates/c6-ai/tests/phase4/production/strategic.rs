@@ -76,6 +76,7 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
         });
         set(&mut sim, city, Train(ids.swordsman));
         sim.execute(A, Command::EndTurn).unwrap();
+        crate::finish_recovery_round(&mut sim);
         assert_eq!(sim.state().units().get(unit).unwrap().hp, hp);
     }
 }

@@ -18,7 +18,7 @@ impl WorldMut<'_> {
             .map(|a| a.unit)
         {
             self.release_archaeologist(unit);
-            self.remove_unit(unit);
+            self.delay_unit_death(unit);
         }
     }
 

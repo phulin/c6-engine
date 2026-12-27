@@ -139,7 +139,7 @@ pub(super) fn resolve(
             exchange.apply_support(rules, world, id, support.interceptor, strike.target);
             crate::combat::spend_attack(rules, world, id);
             if result.launcher_destroyed {
-                world.remove_unit(id);
+                world.delay_unit_death(id);
             } else if rules
                 .unit(world.state().units().get(id).unwrap().kind)
                 .domain

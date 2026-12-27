@@ -176,6 +176,8 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
     let (r, i) = stock_rules();
     let (mut sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, _, _) = super::super::trade::setup(w, 18);
+        // The round wraps through taxation before this fixture reads HP.
+        w.player_mut(A).unwrap().set_gold(100000);
         let mut units = vec![];
         for (kind, x, key, acted, hp) in [
             (i.galley, 3, "auxiliary_ships", false, 70),
@@ -209,6 +211,7 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
         units
     });
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     for (u, key, hp) in units {
         assert_eq!(sim.state().units().get(u).unwrap().hp, hp, "{key}");
     }

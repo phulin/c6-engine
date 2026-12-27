@@ -1,4 +1,4 @@
-//! End-of-activation healing. Religious units use a separate health modifier
+//! End-of-round healing. Religious units use a separate health modifier
 //! group and never inherit ordinary unit auras or territory base rates.
 use crate::modifiers::{self, EvalContext};
 use crate::movement::borders::{Territory, territory};

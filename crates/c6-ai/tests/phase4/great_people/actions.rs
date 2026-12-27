@@ -436,6 +436,7 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
         ] {
             sim.execute(A, command).unwrap();
         }
+        crate::finish_recovery_round(&mut sim);
         let hp = |x| {
             sim.state()
                 .units()

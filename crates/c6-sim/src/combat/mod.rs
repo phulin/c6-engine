@@ -779,7 +779,7 @@ pub fn apply_unit_attack(
                 if let Some(defender) = opponent {
                     world.record_contact(defender, plan.attacker)
                 }
-                world.remove_unit(plan.attacker);
+                world.delay_unit_death(plan.attacker);
                 attacker_killed = true;
             }
         }
@@ -857,7 +857,7 @@ pub fn apply_unit_attack(
                         plan.attacker,
                     );
                 }
-                world.remove_unit(plan.attacker);
+                world.delay_unit_death(plan.attacker);
                 attacker_killed = true;
             }
             if nums.pillaged

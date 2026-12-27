@@ -96,7 +96,7 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
     w.edit_city(city, |c| force = c.identity.independent.take());
     for id in force.unwrap().roster {
         if w.state().units().get(id).is_some_and(|u| u.owner == owner) {
-            w.remove_unit(id);
+            w.delay_unit_death(id);
         }
     }
 }

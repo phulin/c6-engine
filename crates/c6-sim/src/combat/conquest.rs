@@ -149,7 +149,7 @@ fn clear_garrison(
             if def.religious_strength > 0 {
                 super::theology::condemn(r, w, &u);
             }
-            w.remove_unit(id);
+            w.delay_unit_death(id);
         }
     }
 }

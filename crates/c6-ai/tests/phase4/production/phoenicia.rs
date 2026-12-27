@@ -232,6 +232,7 @@ fn cothon_heals_ships_on_other_tiles_of_its_city_only() {
         })
     });
     sim.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut sim);
     assert_eq!(
         ships.map(|id| sim.state().units().get(id).unwrap().hp),
         [100, 30, 30]

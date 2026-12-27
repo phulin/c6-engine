@@ -189,7 +189,7 @@ pub(crate) fn apply(
     // DesignatePark consumes only civilians on their final park charge.
     let u = world.state().units().get(unit).unwrap();
     if u.charges == 1 && rules.unit(u.kind).formation == c6_rules::FormationClass::Civilian {
-        world.remove_unit(unit);
+        world.delay_unit_death(unit);
     } else {
         world.edit_unit(unit, |u| {
             u.charges -= 1;

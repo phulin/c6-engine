@@ -556,7 +556,7 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
 }
 
 #[test]
-fn hold_expires_at_deactivation_even_without_healing_except_for_fortified_ai() {
+fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     use crate::MovementOrder;
     use c6_state::StandingOrder;
     let (r, ids) = stock_rules();
@@ -582,6 +582,12 @@ fn hold_expires_at_deactivation_even_without_healing_except_for_fortified_ai() {
             .unwrap();
     }
     let (sim, _) = activate(sim.snapshot(), CHINA);
+    assert_eq!(sim.state().units().get(ready).unwrap().hp, 60);
+    assert_eq!(
+        sim.state().units().get(ready).unwrap().standing_order,
+        StandingOrder::Skip
+    );
+    let (sim, _) = activate(sim.snapshot(), ROME);
     let unit = |id| sim.state().units().get(id).unwrap();
     assert_eq!(unit(spent).hp, 60);
     assert!(unit(ready).hp > 60 && unit(sentry).hp > 60);
@@ -589,3 +595,4 @@ fn hold_expires_at_deactivation_even_without_healing_except_for_fortified_ai() {
     assert_eq!(unit(spent).standing_order, StandingOrder::None);
     assert_eq!(unit(sentry).standing_order, StandingOrder::Skip);
 }
+mod deaths;
