@@ -165,7 +165,8 @@ impl Simulator {
             DiplomacyOrder::Levy { city_state } => {
                 let cost = diplomacy::levy::cost(&self.rules, &self.state, actor, *city_state)
                     .ok_or_else(|| CommandError::Rule("levy unavailable".into()))?;
-                if player.gold <= cost {
+                // CanLevyMilitary is strict even at a single Q8 tick above cost.
+                if player.gold_precise() <= cost * c6_state::income::CENT {
                     return Err(CommandError::Rule("insufficient gold".into()));
                 }
                 Ok(Plan::Levy(*city_state, cost))
