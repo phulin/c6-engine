@@ -1,0 +1,301 @@
+use super::*;
+use crate::progression::{credit_culture, culture::*, works};
+use c6_core::PlotId;
+use c6_rules::{
+    GreatPersonClass, WorkKind,
+    great_people::{IndividualId, individuals},
+    works::{Artwork, Collection, Object},
+};
+use c6_state::{
+    VictoryKind,
+    great_people::Past,
+    works::{Venue, Work},
+};
+
+fn checkpoint(s: &GameState) -> Simulator {
+    let state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
+    assert_eq!(s, &state);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -> Work {
+    let (r, _) = stock_rules();
+    let kind = r.great_people_units[person.definition().unwrap().class as usize].unwrap();
+    let creator = spawn_unit(r, w, CHINA, kind, plot, None);
+    let turn = w.state().turn();
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            turn,
+            person,
+            recipient: Some((CHINA, creator)),
+        })
+    });
+    let work = works::creation(r, w.state(), CHINA, creator).unwrap();
+    let order = works::Order::Create {
+        creator,
+        slot: work.slot,
+    };
+    works::validate(r, w.state(), CHINA, order).unwrap();
+    works::apply(r, w, order);
+    assert!(
+        w.state()
+            .cities()
+            .get(work.slot.city)
+            .unwrap()
+            .works
+            .contains(&work)
+    );
+    w.remove_unit(creator);
+    work
+}
+
+fn writer(w: &mut WorldMut<'_>, city: CityId) -> Work {
+    let plot = w.state().cities().get(city).unwrap().plot;
+    let person = individuals()
+        .find(|(_, p)| p.class == GreatPersonClass::Writer)
+        .unwrap()
+        .0;
+    create(w, plot, person)
+}
+
+#[test]
+fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major_start() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let work = writer(&mut w, city);
+    assert_eq!(work.slot.venue, Venue::Building(ids.palace));
+    settle_tourism(r, &mut w, CHINA);
+    let q = w.state().players().get(CHINA).unwrap();
+    assert_eq!(q.cumulative_tourism[0], 0);
+    assert_eq!(q.tourism.locations[0].lifetime, 2);
+    w.set_met(ROME, CHINA);
+    w.set_open_borders(ROME, CHINA, true);
+    let mut roman = w.player_mut(ROME).unwrap();
+    roman.set_lifetime_culture(9_999);
+    roman.set_current_civic(Some(ids.c_code_of_laws));
+    credit_culture(r, &mut w, ROME, 1);
+    assert_eq!(domestic_tourists(w.state(), ROME), 1);
+    let mut q = w.player_mut(CHINA).unwrap();
+    q.cumulative_tourism_mut()[0] = 397;
+    q.tourism_mut().from.resize(2, Default::default());
+    q.tourism_mut().from[0].fraction_q8 = 128;
+    let mut sim = checkpoint(&s);
+    sim.finish_activation(ROME, &mut Vec::new());
+    let state = sim.state();
+    let q = state.players().get(CHINA).unwrap();
+    assert_eq!(q.cumulative_tourism[0], 400);
+    assert_eq!(q.tourism.from[0].fraction_q8, 0);
+    let site = q.tourism.locations[0];
+    assert_eq!(
+        (site.plot, site.lifetime, site.visitors),
+        (state.cities().get(city).unwrap().plot, 4, 1)
+    );
+    assert_eq!(domestic_tourists(state, ROME), 0);
+    assert_eq!(visiting_tourists(state, CHINA), 1);
+    assert!(q.tourism.dominant_over.contains(ROME.index()));
+    assert!(state.victory().is_none());
+    let mut sim = checkpoint(state);
+    for _ in 0..sim.state().players().slot_count() {
+        let actor = sim.state().active_player();
+        assert!(sim.state().victory().is_none());
+        sim.finish_activation(actor, &mut Vec::new());
+        if sim.state().active_player() == ROME {
+            break;
+        }
+    }
+    let victory = sim.state().victory().unwrap();
+    assert_eq!(
+        (victory.kind, victory.winner),
+        (VictoryKind::Culture, CHINA)
+    );
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}
+
+fn theater(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
+    let (r, ids) = stock_rules();
+    let c = w.state().cities().get(city).unwrap();
+    let mut d = *w.state().districts().get(c.districts[0]).unwrap();
+    d.kind = ids.theater_square;
+    d.plot = c
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| p != c.plot && w.state().board().is_passable_land(p))
+        .unwrap();
+    w.insert_district(d);
+    economy::create_building(r, w, city, ids.amphitheater);
+    d.plot
+}
+
+#[test]
+fn capture_keeps_themed_museum_and_rehouses_palace_writing_by_collection_age() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let plot = w.state().cities().get(city).unwrap().plot;
+    let site = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(plot, 6)
+        .find(|&p| {
+            let b = w.state().board();
+            b.geometry().distance(plot, p) >= 4
+                && b.is_passable_land(p)
+                && b.natural_wonder(p).is_none()
+                && b.owner(p).is_none()
+                && !b.has_camp(p)
+                && !b.has_goody(p)
+        })
+        .unwrap();
+    let settler = spawn_unit(r, &mut w, CHINA, ids.settler, site, None);
+    let successor =
+        lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, site, String::new());
+    let new_theater = theater(&mut w, successor);
+    let original = writer(&mut w, city);
+    let old_theater = theater(&mut w, city);
+    let museum = r
+        .buildings
+        .iter()
+        .find(|b| b.collection == Collection::Dedicated(WorkKind::Art))
+        .unwrap()
+        .kind;
+    economy::create_building(r, &mut w, city, museum);
+    for (person, _) in individuals()
+        .filter(|(p, _)| p.works().first() == Some(&Object::Art(Artwork::Religious)))
+        .take(3)
+    {
+        let work = create(&mut w, old_theater, person);
+        assert_eq!(work.slot.venue, Venue::Building(museum));
+    }
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 14);
+    settle_tourism(r, &mut w, CHINA);
+    w.set_met(ROME, CHINA);
+    w.set_war(ROME, CHINA, true);
+    capture(&mut w, city, ROME);
+    let relocated = w.state().cities().get(successor).unwrap().works[0];
+    assert_eq!(relocated.authorship, original.authorship);
+    assert_eq!(relocated.slot.venue, Venue::Building(ids.amphitheater));
+    let museum_city = w.state().cities().get(city).unwrap();
+    assert_eq!(museum_city.works.len(), 3);
+    assert_eq!(
+        works::owner_output(r, w.state(), museum_city).0.culture,
+        1800
+    );
+    assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 12);
+    for actor in [ROME, CHINA] {
+        settle_tourism(r, &mut w, actor);
+    }
+    let sim = checkpoint(&s);
+    let history = |owner, plot| {
+        sim.state()
+            .players()
+            .get(owner)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .find(|l| l.plot == plot)
+            .unwrap()
+            .lifetime
+    };
+    assert_eq!(history(ROME, old_theater), 12);
+    assert_eq!(history(CHINA, old_theater), 12);
+    assert_eq!(history(CHINA, new_theater), 2);
+    assert_eq!(history(CHINA, plot), 2);
+}
+
+#[test]
+fn district_and_collection_round_separately_before_plot_distribution() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    writer(&mut w, city);
+    economy::create_building(r, &mut w, city, ids.ancient_walls);
+    economy::create_building(r, &mut w, city, ids.medieval_walls);
+    let conservation = r
+        .civics
+        .iter()
+        .find(|c| c.key == "conservation")
+        .unwrap()
+        .kind;
+    w.set_met(ROME, CHINA);
+    w.player_mut(ROME).unwrap().set_lifetime_culture(200_000);
+    let mut p = w.player_mut(CHINA).unwrap();
+    p.insert_civic(conservation);
+    p.insert_tech(ids.computers);
+    p.cumulative_tourism_mut()[0] = 1994;
+    settle_tourism(r, &mut w, CHINA);
+    let q = w.state().players().get(CHINA).unwrap();
+    // The Palace and walls share one plot, but 2 * 1.25 and 3 * 1.25 round separately.
+    assert_eq!(q.cumulative_tourism[0], 2000);
+    assert_eq!(q.tourism.locations.len(), 1);
+    assert_eq!(
+        (
+            q.tourism.locations[0].lifetime,
+            q.tourism.locations[0].visitors
+        ),
+        (5, 5)
+    );
+    w.player_mut(CHINA).unwrap().insert_tech(ids.printing);
+    settle_tourism(r, &mut w, CHINA);
+    let q = w.state().players().get(CHINA).unwrap();
+    assert_eq!(q.cumulative_tourism[0], 2008);
+    assert_eq!(q.tourism.locations[0].lifetime, 13);
+}
+
+#[test]
+fn alliance_share_samples_at_application_and_preserves_q8_carry() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let destination = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    writer(&mut w, city);
+    w.set_met(ROME, CHINA);
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        active: true,
+        expires: 31,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Cultural),
+            ..Default::default()
+        },
+    });
+    w.set_alliance_points(ROME, CHINA, 960);
+    w.add_trade_route(c6_state::TradeRoute {
+        owner: CHINA,
+        origin: city,
+        destination,
+        path: vec![],
+        turns_remaining: 10,
+        started_turn: 1,
+        trader_unit: c6_core::UnitId::NONE,
+    });
+    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [0]);
+    settle_tourism(r, &mut w, ROME);
+    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [102]);
+    w.player_mut(CHINA).unwrap().insert_tech(ids.printing);
+    assert_eq!(
+        trade_tourism_q8(r, checkpoint(w.state()).state(), ROME),
+        [102]
+    );
+    settle_tourism(r, &mut w, ROME);
+    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [204]);
+    let p = w.state().players().get(ROME).unwrap();
+    assert_eq!(
+        (p.cumulative_tourism[1], p.tourism.from[1].fraction_q8),
+        (1, 50)
+    );
+    assert!(p.tourism.locations.is_empty());
+}

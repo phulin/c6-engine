@@ -113,6 +113,11 @@ pub(super) fn finish(
         )
     });
     w.complete_wonder(kind, city, plot);
+    if rules.wonder(kind).work_slots > 0 {
+        w.edit_city(city, |c| {
+            c.venues.push(c6_state::works::Venue::Wonder(kind))
+        });
+    }
     if let Some(layout) = old {
         layout.rebuild(rules, w);
     }

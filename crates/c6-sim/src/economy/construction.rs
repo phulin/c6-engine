@@ -311,6 +311,11 @@ pub(crate) fn create_building(
         crate::progression::instant_culture(rules, world, owner, cost * 10);
     }
     world.add_city_building(city, kind);
+    if new && d.work_slots > 0 {
+        world.edit_city(city, |c| {
+            c.venues.push(c6_state::works::Venue::Building(kind))
+        });
+    }
     if changed {
         queue::activate_front(rules, world, city);
     }

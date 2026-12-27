@@ -95,3 +95,31 @@ pub struct Band {
     pub sales: i32,
     pub played: Vec<c6_core::PlotId>,
 }
+
+/// XP2 recomputes visits from each civilization when the destination
+/// applies tourism. Other destinations keep their previous count until then.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TourismFlow {
+    pub fraction_q8: u8,
+    pub visitors: i32,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TourismProgress {
+    /// Player-owned history, retained when a plot changes hands.
+    pub locations: Vec<TourismLocation>,
+    /// Sampled by ApplyTourism, reused between activations by ComputeTourismOn.
+    pub alliance_q8: i64,
+    #[serde(default)]
+    pub bands: Vec<crate::works::Band>,
+    pub from: Vec<TourismFlow>,
+    pub departed: i32,
+    pub dominant_over: c6_core::BitMask64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TourismLocation {
+    pub plot: c6_core::PlotId,
+    pub lifetime: i32,
+    pub visitors: i32,
+}

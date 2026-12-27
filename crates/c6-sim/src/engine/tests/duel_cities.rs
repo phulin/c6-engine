@@ -574,3 +574,5 @@ fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
 }
 
 mod allegiance;
+
+mod tourism;

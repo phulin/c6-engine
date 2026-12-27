@@ -351,7 +351,10 @@ impl Activation {
                 Trader => economy::construction::grant_unit(r, w, Some(rt), city(), ids.trader),
                 BankSlots => {
                     let bank = replacement(ids.bank);
-                    w.edit_city(city(), |c| c.medici_bank = Some(bank));
+                    w.edit_city(city(), |c| {
+                        c.medici_bank = Some(bank);
+                        c.venues.push(c6_state::works::Venue::Building(bank));
+                    });
                 }
                 GrantLuxury(..) | CopyResource => {
                     let (k, n) = match effect {

@@ -187,22 +187,7 @@ pub struct SpaceProgress {
     pub lagrange_lasers: u16,
 }
 
-/// XP2 recomputes visits from each civilization when the destination
-/// applies tourism. Other destinations keep their previous count until then.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TourismFlow {
-    pub fraction_q8: u8,
-    pub visitors: i32,
-}
-
-#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TourismProgress {
-    #[serde(default)]
-    pub bands: Vec<crate::works::Band>,
-    pub from: Vec<TourismFlow>,
-    pub departed: i32,
-    pub dominant_over: BitMask64,
-}
+pub use crate::works::{TourismFlow, TourismLocation, TourismProgress};
 
 /// Successful village and meteor draws, independent of rewards that could be applied.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,6 +682,8 @@ pub struct City {
     pub siphoned_gold: i32,
     #[serde(default)]
     pub works: Vec<crate::works::Work>,
+    /// Great Work collections in slot creation order across buildings and wonders.
+    pub venues: Vec<crate::works::Venue>,
     pub id: CityId,
     pub owner: PlayerId,
     pub original_owner: PlayerId,

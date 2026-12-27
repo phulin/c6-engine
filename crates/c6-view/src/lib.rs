@@ -374,6 +374,16 @@ impl<'a> PlayerView<'a> {
         progression::culture::domestic_tourists(self.state, self.actor)
     }
 
+    /// Last distribution on this player's own lifetime tourism map.
+    pub fn tourists_at(&self, plot: PlotId) -> i32 {
+        self.player
+            .tourism
+            .locations
+            .iter()
+            .find(|l| l.plot == plot)
+            .map_or(0, |l| l.visitors)
+    }
+
     pub fn visiting_tourists(&self) -> i64 {
         progression::culture::visiting_tourists(self.state, self.actor)
     }

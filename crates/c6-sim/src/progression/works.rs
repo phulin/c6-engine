@@ -25,12 +25,13 @@ pub fn output(city: &City) -> (Yields, i32) {
         None,
         |_| false,
         |_| (Yields::ZERO, 0),
+        |_, _| {},
     );
     (y, t + relics)
 }
 
 pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Yields, i32) {
-    let (y, t, relics) = split_output(rules, state, city);
+    let (y, t, relics) = split_output(rules, state, city, |_, _| {});
     (y, t + relics)
 }
 
@@ -38,6 +39,7 @@ pub(super) fn split_output(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
+    record: impl FnMut(Venue, i32),
 ) -> (Yields, i32, i32) {
     if city.works.is_empty() {
         return (Yields::ZERO, 0, 0);
@@ -90,6 +92,7 @@ pub(super) fn split_output(
             };
             (flat, percent)
         },
+        record,
     )
 }
 
@@ -131,20 +134,29 @@ fn auto_eligible(r: &CompiledRules, c: &City, venue: Venue) -> bool {
     capacity(r, c, venue) >= minimum && full(r, c, venue)
 }
 
-fn venues<'a>(
+pub(super) fn venues<'a>(
     r: &'a CompiledRules,
     s: &'a GameState,
     c: &'a City,
 ) -> impl Iterator<Item = Venue> + 'a {
-    c.buildings
+    // AddGreatWorkSlots appends on completion. A captured capital can
+    // therefore have older collections ahead of its newly added Palace.
+    let unregistered = c
+        .buildings
         .iter_ones()
+        .filter(|&i| r.buildings[i].work_slots > 0 || c.medici_bank == Some(r.buildings[i].kind))
         .map(|i| Venue::Building(r.buildings[i].kind))
         .chain(
             r.wonders
                 .iter()
                 .filter(move |d| d.work_slots > 0 && s.wonder_city(d.kind) == Some(c.id))
                 .map(|d| Venue::Wonder(d.kind)),
-        )
+        );
+    // Low-level state construction may have placed structures directly.
+    c.venues
+        .iter()
+        .copied()
+        .chain(unregistered.filter(|v| !c.venues.contains(v)))
 }
 
 pub fn city_slots<'a>(
@@ -267,6 +279,7 @@ fn output_with_theme(
     congress: Option<&c6_state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
     bonus: impl Fn(WorkKind) -> (Yields, i32),
+    mut record: impl FnMut(Venue, i32),
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
     let mut yields = Yields::ZERO;
@@ -298,7 +311,7 @@ fn output_with_theme(
                 (Venue::Building(b), Collection::Open) if rules.building(b).palace => (1, 1),
                 _ => (0, 0),
             };
-            y.culture = culture * 100;
+            y.culture = culture * 100 + flat.culture;
             t = tourism;
         }
         if let Some(c) = congress
@@ -311,6 +324,7 @@ fn output_with_theme(
             }
         }
         t = t * scale / 100;
+        record(work.slot.venue, t);
         yields += y;
         if work.kind == WorkKind::Relic {
             religious += t;
@@ -394,7 +408,10 @@ pub fn creation(
         let at_plot = match slot.venue {
             Venue::Building(kind) => district.is_some_and(|d| {
                 let required = r.building(kind).district;
-                required == d.kind || r.district(d.kind).replaces == Some(required)
+                c.building_plot(kind).map_or_else(
+                    || required == d.kind || r.district(d.kind).replaces == Some(required),
+                    |plot| plot == unit.plot,
+                )
             }),
             Venue::Wonder(kind) => wonder == Some(kind),
         };

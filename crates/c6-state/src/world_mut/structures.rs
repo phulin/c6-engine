@@ -95,6 +95,8 @@ impl WorldMut<'_> {
         };
         if city.buildings.remove(kind.index()) {
             city.building_plots.retain(|&(k, _)| k != kind);
+            city.venues
+                .retain(|&v| v != crate::works::Venue::Building(kind));
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {

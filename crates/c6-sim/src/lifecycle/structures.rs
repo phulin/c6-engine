@@ -139,7 +139,10 @@ pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
     };
     w.remove_city_building(from, palace);
     w.add_city_building(to, palace);
-    w.edit_city(to, |c| c.building_plots.push((palace, c.plot)));
+    w.edit_city(to, |c| {
+        c.building_plots.push((palace, c.plot));
+        c.venues.push(c6_state::works::Venue::Building(palace));
+    });
     relocate(r, w, from, palace, &[to]);
 
     // The native governor lookup uses the former capital, not the destination.
@@ -227,6 +230,11 @@ pub(super) fn transfer(
                 w.edit_city(city, |c| c.building_plots.push((replacement, plot)));
             }
             w.add_city_building(city, replacement);
+            if rules.building(replacement).work_slots > 0 {
+                w.edit_city(city, |c| {
+                    c.venues.push(c6_state::works::Venue::Building(replacement))
+                });
+            }
         }
         if w.state()
             .cities()
