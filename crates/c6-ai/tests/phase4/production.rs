@@ -210,6 +210,7 @@ fn repairing_a_holy_site_uses_hojos_district_multiplier() {
         w.player_mut(A)
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Hojo));
+        w.player_mut(A).unwrap().insert_tech(ids.astrology);
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             rules,

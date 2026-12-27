@@ -44,7 +44,10 @@ pub fn prepare(
     let city = s.cities().get(district.city)?;
     let order = city.active_order()?;
     // XP2 compares types, even when the city has several sites of the same kind.
-    if !matches!(order.item,ProductionItem::District{kind,..} if kind==d.kind) {
+    if city.owner != actor
+        || s.board().city_owner(u.plot) != Some(city.id)
+        || super::zoning::kind(s, order.item) != Some(d.kind)
+    {
         return None;
     }
     let mut percent = modifiers::sum_i32(
@@ -61,7 +64,7 @@ pub fn prepare(
         city: district.city,
         unit,
         project: false,
-        cost: order.cost / 100,
+        cost: super::district_cost::price(r, s, actor, d.kind, u.plot),
         percent,
     })
 }
@@ -79,15 +82,20 @@ pub fn prepare_building(
     }
     let city = s.cities().get(district.city)?;
     let item = city.active_order()?.item;
-    let ProductionItem::Building(kind) = item else {
+    let (ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind)) = item else {
         return None;
     };
     let percent = i32::from(r.building(kind).engineer_charge_percent);
-    (percent > 0 && city.building_plot(kind) == Some(u.plot)).then(|| Contribution {
+    (percent > 0
+        && city.owner == actor
+        && s.board().city_owner(u.plot) == Some(city.id)
+        && city.building_plot(kind) == Some(u.plot))
+    .then(|| Contribution {
         city: city.id,
         unit,
         project: false,
-        cost: super::city_production_cost_hundredths(r, s, city, item) / 100,
+        cost: super::city_production_cost_hundredths(r, s, city, ProductionItem::Building(kind))
+            / 100,
         percent,
     })
 }

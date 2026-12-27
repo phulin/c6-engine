@@ -95,7 +95,8 @@ pub(super) fn price(
     kind: DistrictKind,
     plot: PlotId,
 ) -> i32 {
-    if plot.index() < state.board().plot_count()
+    if !rules.district(kind).repeatable
+        && plot.index() < state.board().plot_count()
         && let Some(id) = state.board().district(plot)
         && let Some(d) = state.districts().get(id)
         && d.kind == kind

@@ -282,29 +282,34 @@ pub fn production_turns_q8(
     if rate <= 0 {
         return None;
     }
-    let invested = city
-        .queue
-        .iter()
-        .chain(&city.suspended)
-        .find(|q| q.item.shares_progress(item) && q.has_progress())
-        .map(|q| value(q.progress, q.fraction))
-        .or_else(|| {
-            let site = match item {
-                ProductionItem::District { kind, plot } => {
-                    let site = state
-                        .districts()
-                        .get(state.board().district(plot.into_option()?)?)?;
-                    if site.kind != kind {
-                        return None;
-                    }
-                    site
-                }
-                ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
-                _ => return None,
-            };
-            (site.city == city.id).then(|| value(site.suspended_progress, site.suspended_fraction))
-        })
-        .unwrap_or(0);
+    let invested =
+        if let Some((progress, fraction)) = super::zoning::forecast(rules, state, city, item) {
+            value(progress, fraction)
+        } else {
+            city.queue
+                .iter()
+                .chain(&city.suspended)
+                .find(|q| q.item.shares_progress(item) && q.has_progress())
+                .map(|q| value(q.progress, q.fraction))
+                .or_else(|| {
+                    let site = match item {
+                        ProductionItem::District { kind, plot } => {
+                            let site = state
+                                .districts()
+                                .get(state.board().district(plot.into_option()?)?)?;
+                            if site.kind != kind {
+                                return None;
+                            }
+                            site
+                        }
+                        ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
+                        _ => return None,
+                    };
+                    (site.city == city.id)
+                        .then(|| value(site.suspended_progress, site.suspended_fraction))
+                })
+                .unwrap_or(0)
+        };
     let cost = super::city_production_cost_hundredths(rules, state, city, item);
     let done = (invested + value(city.production_overflow, city.overflow_fraction)) / TICK;
     let left = value(cost, 0) / TICK - done;
@@ -491,5 +496,12 @@ pub(super) fn invest(
             };
         }
     });
-    completed.then_some(item)
+    if completed {
+        let (progress, fraction) = split(progress + credit);
+        Some(super::zoning::completion(
+            w, id, item, cost, progress, fraction,
+        ))
+    } else {
+        None
+    }
 }

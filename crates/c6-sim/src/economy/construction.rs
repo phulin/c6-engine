@@ -83,13 +83,28 @@ pub(super) fn check_item(
                 .get(id)
                 .filter(|d| d.city == city_id && d.pillaged)
                 .ok_or("no pillaged district in this city")?;
+            if state.board().district(d.plot) != Some(id)
+                || state.board().city_owner(d.plot) != Some(city_id)
+                || state.board().owner(d.plot) != Some(city.owner)
+            {
+                return Err("district no longer belongs to this city");
+            }
+            // XP2 Build::Start calls public CanZone even for existing
+            // districts. Capturing a site doesn't grant its unlock.
+            if check == OrderCheck::New {
+                if rules.district(d.kind).role != c6_rules::DistrictRole::Center {
+                    super::sites::unlocked(rules, player, d.kind)?;
+                }
+                super::zoning::check_existing(rules, state, city, d.kind)?;
+            }
             if state.board().is_flooded(d.plot) {
                 return Err("district flooded");
             }
             if state.fallout(d.plot) > 0 {
                 return Err("contaminated district");
             }
-            if check != OrderCheck::Continuing
+            if check == OrderCheck::Front
+                && !rules.district(d.kind).repeatable
                 && super::wonder_sites::occupied(rules, state, city.owner, d.plot)
             {
                 return Err("district occupied by enemy");
@@ -387,7 +402,18 @@ pub(super) fn finish_funded(
     let owner = city.owner;
 
     match item {
-        ProductionItem::RepairDistrict(id) => world.edit_district(id, |d| d.pillaged = false),
+        ProductionItem::RepairDistrict(id) => {
+            let d = world.state().districts().get(id)?;
+            if world.state().fallout(d.plot) > 0 {
+                world.set_fallout(d.plot, 0);
+            }
+            world.edit_district(id, |d| {
+                d.pillaged = false;
+                d.suspended_progress = 0;
+                d.suspended_fraction = 0;
+            });
+            world.edit_city(city_id, |c| c.zoning.retain(|&site| site != id));
+        }
         ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
@@ -452,6 +478,9 @@ pub(super) fn finish_funded(
         ProductionItem::District { kind, plot } => {
             let id = queue::reserve_district(rules, world, city_id, kind, plot);
             let original = !world.state().districts().get(id).unwrap().completed;
+            if rules.district(kind).repeatable {
+                super::zoning::clear(world, city_id, kind);
+            }
             world.edit_district(id, |d| {
                 d.completed = true;
                 d.suspended_progress = 0;

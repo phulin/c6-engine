@@ -133,6 +133,7 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     for p in [farm, campus] {
         climate::coast::claim(r, &mut w, city, p);
     }
+    w.player_mut(ROME).unwrap().insert_tech(ids.writing);
     w.set_improvement(farm, ids.farm);
     w.set_route(farm, RouteTier::Railroad);
     let rt = SimRuntime::rebuild(w.state());

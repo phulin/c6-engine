@@ -119,7 +119,13 @@ fn production_cost(
     match item {
         ProductionItem::RepairDistrict(id) => state.districts().get(id).map_or(0, |d| {
             let cost = super::super::district_cost::price(rules, state, player_id, d.kind, d.plot);
-            super::super::district_cost::repair(cost)
+            if super::super::zoning::tracked(rules, d.kind)
+                && let Some(c) = state.cities().get(d.city)
+            {
+                super::super::zoning::quote(state, c, d.kind, item, cost).cost
+            } else {
+                super::super::district_cost::repair(cost)
+            }
         }),
         ProductionItem::RepairBuilding(kind) => super::super::district_cost::repair(
             state

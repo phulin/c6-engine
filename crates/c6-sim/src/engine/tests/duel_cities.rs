@@ -595,4 +595,5 @@ mod trade_routes;
 mod artifact_sites;
 mod boost_chains;
 mod harvest;
+mod military_engineering;
 mod war_recovery;

@@ -761,6 +761,8 @@ pub struct City {
     pub worked_plots: Vec<PlotId>,
     pub locked_plots: Vec<PlotId>,
     pub districts: Vec<DistrictId>,
+    /// Zoning sites for repeatable districts and center repairs, even at zero progress.
+    pub zoning: Vec<DistrictId>,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
     /// Current world era at construction or repair. Ancient is implicit.

@@ -37,7 +37,7 @@ pub(super) fn unlocked(
     if def.unique && !player.unique_districts.contains(kind.index()) {
         return Err("unique district unavailable");
     }
-    if def.cost == 0 {
+    if def.role == c6_rules::DistrictRole::Center {
         return Err("cannot construct city center");
     }
     if let Some(t) = def.prereq_tech
@@ -135,6 +135,9 @@ pub(super) fn district(
         return Err("protected national park");
     }
     unlocked(rules, player, kind)?;
+    if check == OrderCheck::New {
+        super::zoning::check_existing(rules, state, city, kind)?;
+    }
     for d in city
         .districts
         .iter()
@@ -145,15 +148,6 @@ pub(super) fn district(
         }
         if d.kind != kind {
             continue;
-        }
-        // Public CanZone checks the existing district before testing a
-        // placement. OnNewFrontDistrict instead accepts an unfinished
-        // one-per-city site. Enemy occupation interrupts it at progress.
-        if check == OrderCheck::New
-            && (state.fallout(d.plot) > 0
-                || super::wonder_sites::occupied(rules, state, player.id, d.plot))
-        {
-            return Err("district contaminated or occupied by enemy");
         }
         if d.completed {
             if !def.repeatable {
@@ -354,7 +348,7 @@ pub fn district_sites<'a>(
     rules
         .districts
         .iter()
-        .filter(|d| d.cost > 0)
+        .filter(|d| d.role != c6_rules::DistrictRole::Center)
         .filter_map(move |d| {
             let kind = d.kind;
             let plot = district(rules, state, city, player, kind, None, OrderCheck::New).ok()?;

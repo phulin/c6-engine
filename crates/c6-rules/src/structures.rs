@@ -321,7 +321,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             person_points,prereq_tech,prereq_civic,modifiers:Vec::new(),
         });
     };
-    district("city_center", "City Center", Start, DistrictRole::Center, PlunderKind::None, false, true, false, false, 0, 0, 0, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
+    district("city_center", "City Center", Start, DistrictRole::Center, PlunderKind::None, false, true, false, false, 54, 0, 0, Yields::ZERO, Yields::whole(1, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), None);
     district("campus", "Campus", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
     district("holy_site", "Holy Site", Tech("astrology"), DistrictRole::HolySite, PlunderKind::Faith, true, false, false, false, 54, 1, 0, Yields::whole(0, 0, 0, 0, 0, 2), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 0, 0, 1), Some(GreatPersonClass::Prophet));
     district("commercial_hub", "Commercial Hub", Tech("currency"), DistrictRole::CommercialHub, PlunderKind::Gold, true, false, false, false, 54, 0, 0, Yields::whole(0, 0, 4, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 0, 3, 0, 0, 0), Some(GreatPersonClass::Merchant));

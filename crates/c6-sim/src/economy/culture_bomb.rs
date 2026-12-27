@@ -86,7 +86,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             if d.completed {
                 continue;
             }
-            advance = super::queue::lose_site(r, w, d);
+            advance = super::district_loss::by_type(r, w, d);
         } else if improvement.is_some() {
             w.set_improvement(p, ImprovementKind::NONE);
         }

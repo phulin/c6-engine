@@ -32,6 +32,15 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             continue;
         };
         if rules.district(d.kind).role == DistrictRole::Center {
+            // Transfer creates a new center through Placement::Set.
+            // Only its defense damage is copied, unlike the other sites.
+            crate::economy::routes::automatic(rules, w, owner, d.plot);
+            w.edit_district(id, |d| {
+                d.pillaged = false;
+                d.construction_cost = 0;
+                d.suspended_progress = 0;
+                d.suspended_fraction = 0;
+            });
             continue;
         }
         let replacement = w
@@ -43,6 +52,10 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
             kept.insert(kind.index());
+            // Restoration calls SetPillaged(false) for undamaged districts.
+            if !d.pillaged && w.state().fallout(d.plot) > 0 {
+                w.set_fallout(d.plot, 0);
+            }
             w.edit_district(id, |d| {
                 d.kind = kind;
                 d.suspended_progress = 0;

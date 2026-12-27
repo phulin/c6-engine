@@ -189,6 +189,7 @@ impl WorldMut<'_> {
         }
         if let Some(c) = self.state.cities.get_mut(d.city) {
             c.districts.retain(|&did| did != id);
+            c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
             self.deltas.push(Delta::DistrictChanged {
                 id,

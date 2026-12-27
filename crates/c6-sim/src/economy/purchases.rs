@@ -123,7 +123,10 @@ pub(crate) fn purchase(
         return;
     }
     if let Some(order) = interrupted {
-        queue::suspend(w, city, order);
+        // CreateDistrict resets the purchased type's entire progress account.
+        if super::zoning::kind(w.state(), order.item) != super::zoning::kind(w.state(), item) {
+            queue::suspend(w, city, order);
+        }
     }
     let mut advance = false;
     w.edit_city(city, |c| {

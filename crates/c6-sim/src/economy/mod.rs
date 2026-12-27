@@ -16,6 +16,7 @@ pub mod construction;
 mod culture_bomb;
 pub(crate) mod defenses;
 pub mod district_charge;
+pub(crate) mod district_loss;
 pub(crate) mod purchases;
 pub use purchases::faith_district_cost;
 pub(crate) use purchases::purchase;
@@ -39,6 +40,7 @@ mod sites;
 pub mod stockpile;
 pub mod trade;
 pub mod treasury;
+mod zoning;
 pub use sites::{
     DistrictCapacity, district_capacity, district_limit_allows, district_sites, wonder_plots,
     wonder_sites,

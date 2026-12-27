@@ -320,6 +320,12 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             );
             let d = w.state().board().district(plot(13)).unwrap();
             w.transfer_city(city, A);
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(r.district(kind).prereq_tech.unwrap());
+            // Isolate the category bonus with an explicit unique unlock.
+            if kind == replacement {
+                p.unique_districts_mut().insert(kind.index());
+            }
             w.edit_district(d, |site| site.pillaged = true);
             city
         });

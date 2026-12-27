@@ -17,6 +17,9 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 .unwrap()
                 .kind;
             w.set_met(A, B);
+            w.player_mut(B)
+                .unwrap()
+                .insert_civic(rules.district(kind).prereq_civic.unwrap());
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 rules,

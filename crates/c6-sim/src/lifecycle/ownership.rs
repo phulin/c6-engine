@@ -213,6 +213,7 @@ fn transfer_with_identity(
         c.free_power_at_dispatch = 0;
         c.queue.clear();
         c.suspended.clear();
+        c.zoning.clear();
         c.building_plots
             .retain(|(k, _)| c.buildings.contains(k.index()));
         c.overflow_fraction = 0;

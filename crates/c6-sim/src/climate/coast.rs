@@ -1,8 +1,8 @@
 //! Flood barriers apply to the owning city, including plots outside work range.
 //! Water damage is reversible until the second event for that elevation.
 use crate::economy;
-use c6_core::{CityId, DistrictId, ImprovementKind, PlotId, ResourceKind, RouteTier};
-use c6_rules::{CompiledRules, Feature, Mission, Terrain};
+use c6_core::{CityId, ImprovementKind, PlotId, ResourceKind, RouteTier};
+use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{City, GameState, ProductionItem, WorldMut};
 
 pub(crate) fn multiplier(s: &GameState, city: &City) -> i32 {
@@ -140,7 +140,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     if w.state().board().improvement(p).is_some() {
         w.set_improvement(p, ImprovementKind::NONE);
     } else if let Some(id) = w.state().board().district(p) {
-        destroy_district(r, w, id);
+        economy::district_loss::submerged(r, w, id);
     }
     // XP2 hosts a completed wonder on an internal district. Removing
     // that district strips the building and its ongoing effects. One-time
@@ -178,84 +178,5 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         .is_some_and(|k| !r.resource(k).sea_resource)
     {
         w.set_resource(p, ResourceKind::NONE);
-    }
-}
-
-fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
-    let Some(d) = w.state().districts().get(id).copied() else {
-        return;
-    };
-    let def = r.district(d.kind);
-    let linked = |kind| d.kind == kind || def.replaces == Some(kind);
-    let owner = w.state().cities().get(d.city).unwrap().owner;
-    abort_missions(r, w, d.city, id);
-    let city = w.state().cities().get(d.city).unwrap();
-    let mut affected = c6_core::BitMask128::default();
-    for b in &r.buildings {
-        if linked(b.district) && city.building_plot(b.kind).is_none_or(|p| p == d.plot) {
-            affected.insert(b.kind.index());
-        }
-    }
-    for building in r
-        .buildings
-        .iter()
-        .filter(|b| affected.contains(b.kind.index()))
-    {
-        if w.state()
-            .cities()
-            .get(d.city)
-            .unwrap()
-            .has_building(building.kind)
-        {
-            if building.government_tier > 0 {
-                crate::progression::government::lose_legacy(r, w, owner, building.government_tier);
-            }
-            w.remove_city_building(d.city, building.kind);
-            w.edit_works(d.city, |works| {
-                works.retain(|work| {
-                    work.slot.venue != c6_state::works::Venue::Building(building.kind)
-                })
-            });
-        }
-    }
-    let keep = |o: &c6_state::ProductionOrder| match o.item {
-        ProductionItem::District { kind, .. } => d.completed || kind != d.kind,
-        ProductionItem::RepairDistrict(site) => site != id,
-        ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
-            !affected.contains(b.index())
-        }
-        _ => true,
-    };
-    let changed = economy::queue::retain_orders(w, d.city, keep);
-    w.remove_district(id);
-    economy::district_cost::refresh_all(r, w, owner);
-    if changed {
-        economy::queue::activate_front(r, w, d.city);
-    }
-}
-
-fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
-    let mut abort = Vec::new();
-    for (player, owner) in w.state().players().iter() {
-        for (i, spy) in owner.espionage.spies.iter().enumerate() {
-            let Some(station) = spy.and_then(|s| s.station).filter(|s| s.city == city) else {
-                continue;
-            };
-            let Some(job) = station.assignment else {
-                continue;
-            };
-            if job.mission == Mission::GuardDistrict(id)
-                || crate::espionage::mission_site(r, w.state(), city, job.mission) == Some(id)
-            {
-                abort.push((player, i));
-            }
-        }
-    }
-    for (player, i) in abort {
-        w.edit_spies(player, |spies| {
-            if let Some(station) = spies[i].as_mut().and_then(|s| s.station.as_mut()) {
-                station.assignment = None;
-            }
-        });
     }
 }

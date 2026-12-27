@@ -75,20 +75,6 @@ pub(super) fn reserve_district(
     id
 }
 
-// BuildQueue::JustRemoveDistrict removes zoning orders of this type.
-// A plan on a plot with no district has no reservation to destroy.
-pub(super) fn lose_site(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
-    debug_assert!(!d.completed);
-    let owner = w.state().cities().get(d.city).unwrap().owner;
-    w.remove_district(d.id);
-    super::district_cost::refresh_type(r, w, owner, d.kind);
-    retain_orders(w, d.city, |o| match o.item {
-        ProductionItem::District { kind, .. } => kind != d.kind,
-        ProductionItem::RepairDistrict(id) => id != d.id,
-        _ => true,
-    })
-}
-
 /// Manager::RemoveOnePerRiverDistrictFromCities. Another player's dam
 /// may have started on the same river. Completion ends the race even
 /// when that city's construction is suspended.
@@ -118,7 +104,7 @@ pub(super) fn finish_dam(
         .collect();
     for id in rivals {
         if let Some(d) = w.state().districts().get(id).copied() {
-            if lose_site(r, w, d) {
+            if super::district_loss::by_type(r, w, d) {
                 activate_front(r, w, d.city);
             }
             super::reassign_citizens(r, w, d.city);
@@ -140,6 +126,18 @@ fn site(world: &WorldMut<'_>, city: CityId, item: ProductionItem) -> Option<Dist
 }
 
 pub(crate) fn suspend(world: &mut WorldMut<'_>, city: CityId, order: ProductionOrder) {
+    if let Some(id) = site(world, city, order.item)
+        && world
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .zoning
+            .contains(&id)
+    {
+        super::zoning::pause(world, id, order);
+        return;
+    }
     if !order.has_progress() {
         return;
     }
@@ -224,9 +222,18 @@ pub(crate) fn place_order(
             .get(id)
             .is_some_and(|d| d.suspended_progress != 0 || d.suspended_fraction != 0)
     {
+        let s = world.state();
+        let c = s.cities().get(city).unwrap();
+        let d = s.districts().get(id).unwrap();
+        if c.zoning.contains(&id) {
+            order = super::zoning::quote(s, c, d.kind, order.item, d.construction_cost);
+        } else {
+            order.progress = d.suspended_progress;
+            order.fraction = d.suspended_fraction;
+        }
         world.edit_district(id, |d| {
-            order.progress = std::mem::take(&mut d.suspended_progress);
-            order.fraction = std::mem::take(&mut d.suspended_fraction);
+            d.suspended_progress = 0;
+            d.suspended_fraction = 0;
         });
     }
     world.edit_city(city, |c| {
@@ -342,6 +349,12 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                     }
                 }
                 _ => {}
+            }
+            if let Some(id) = site(w, city, order.item)
+                && super::zoning::tracked(rules, w.state().districts().get(id).unwrap().kind)
+            {
+                super::zoning::activate(rules, w, city, id);
+                return;
             }
             // Waiting orders only carry quotes. Price the new front
             // after placement, using the locked district price if any.

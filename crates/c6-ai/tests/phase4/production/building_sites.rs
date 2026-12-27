@@ -110,6 +110,9 @@ fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
         let (mut sim, city) = setup(|w, city| {
             w.set_river(plot(2), Direction::East);
             w.player_mut(A).unwrap().set_leader(Some(leader));
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(r.district(kind).prereq_tech.unwrap());
             district(w, city, kind, 3);
             let id = w.state().board().district(plot(3)).unwrap();
             w.edit_district(id, |d| d.pillaged = true);
