@@ -123,7 +123,7 @@ impl Action {
                     } else {
                         0
                     };
-                    theology::condemn(r, w, &target);
+                    theology::condemn(r, w, actor, &target);
                     if favor > 0
                         && let Some(mut p) = w.player_mut(actor)
                     {

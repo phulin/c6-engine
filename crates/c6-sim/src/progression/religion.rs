@@ -368,7 +368,6 @@ pub(crate) fn found(
     founder_belief: BeliefId,
     follower_belief: BeliefId,
 ) -> ReligionId {
-    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
     super::great_people::activated(rules, world, prophet_id);
     world.delay_unit_death(prophet_id);
     let mut religion = Religion {
@@ -382,21 +381,24 @@ pub(crate) fn found(
     };
     choose_secondary(rules, &mut religion, founder_belief);
     let id = world.register_religion(religion);
-    gossip::notify(world, Gossip::ReligionFounded(id), actor, None);
-    if let Some(b) = &rules.boosts {
-        super::boost_civic(rules, world, actor, b.religion);
-    }
-    // Founding applies to every qualifying city owned by the founder.
-    for i in 0..world
+    // Game::FoundReligion converts in local slot order before publishing
+    // OnReligionFounded. Conversion moments and boosts can fire in the loop.
+    let cities = world
         .state()
         .players()
         .get(actor)
-        .map_or(0, |p| p.cities.len())
-    {
-        let city = world.state().players().get(actor).unwrap().cities[i];
+        .unwrap()
+        .cities_in_slot_order()
+        .collect::<Vec<_>>();
+    for city in cities {
         if city == holy_city || has_holy_site(rules, world.state(), city) {
             benefits::change(rules, world, city, |c| c.apply_founding_pressure(id));
         }
+    }
+    super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
+    gossip::notify(world, Gossip::ReligionFounded(id), actor, None);
+    if let Some(b) = &rules.boosts {
+        super::boost_civic(rules, world, actor, b.religion);
     }
     id
 }
@@ -583,9 +585,7 @@ pub fn apply_spread(
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
     let spread = spread_effect(rules, world.state(), unit, city, religion);
     let population = i32::from(city.population);
-    let previous = crate::diplomacy::statements::majority(city);
-    let converted = benefits::change(rules, world, city_id, spread);
-    crate::diplomacy::statements::active_spread(world, city_id, owner, previous);
+    let converted = benefits::attributed_change(rules, world, city_id, owner, spread);
     if converted == Some(religion)
         && world
             .state()

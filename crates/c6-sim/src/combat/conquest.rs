@@ -146,7 +146,8 @@ fn clear_garrison(
             crate::movement::capture::resolve(r, w, attacker, id, offlimits);
         } else {
             if def.religious_strength > 0 {
-                super::theology::condemn(r, w, &u);
+                let actor = w.state().units().get(attacker).unwrap().owner;
+                super::theology::condemn(r, w, actor, &u);
             }
             w.delay_unit_death(id);
         }

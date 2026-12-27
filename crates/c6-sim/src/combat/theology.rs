@@ -1,6 +1,6 @@
 //! Religious combat uses the normal damage rolls and an independent strength stat.
 use super::modifiers;
-use c6_core::{EntityId, UnitId};
+use c6_core::{EntityId, PlayerId, UnitId};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -237,20 +237,27 @@ pub(super) fn victory(
         .or(player.religion)
         .or_else(|| crate::progression::culture::majority_religion(s, player));
     let center = victor.plot;
+    let actor = victor.owner;
     if mode == AttackMode::Theological && modifiers::has_ability(rules, s, &loser, RuleFlag::Martyr)
     {
         crate::progression::works::relic(rules, world, loser.owner, loser.id);
     }
-    spread(rules, world, gain, &loser, center, 250);
+    spread(rules, world, actor, gain, &loser, center, 250);
 }
 
-pub(super) fn condemn(rules: &CompiledRules, world: &mut WorldMut<'_>, loser: &Unit) {
-    spread(rules, world, None, loser, loser.plot, 125);
+pub(super) fn condemn(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    loser: &Unit,
+) {
+    spread(rules, world, actor, None, loser, loser.plot, 125);
 }
 
 fn spread(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
+    actor: PlayerId,
     gain: Option<c6_core::ReligionId>,
     loser: &Unit,
     center: c6_core::PlotId,
@@ -264,39 +271,12 @@ fn spread(
             c6_rules::RuleFlag::MonasticIsolation,
         )
     });
-    if loss.is_none() && gain.is_none() {
-        return;
-    }
-    // City conversion can claim victory immediately. Follow player order
-    // and each player's city order, including after ownership changes.
-    for i in 0..world.state().players().slot_count() {
-        let owner = c6_core::PlayerId::from_index(i);
-        let Some(p) = world.state().players().get(owner) else {
-            continue;
-        };
-        for id in p.cities_in_slot_order().collect::<Vec<_>>() {
-            let Some(city) = world.state().cities().get(id) else {
-                continue;
-            };
-            if world.state().board().geometry().distance(center, city.plot) > 6 {
-                continue;
-            }
-            use crate::progression::religion::benefits::{
-                combat_pressure_allowed, protected_religion,
-            };
-            let protected = protected_religion(world.state(), city);
-            let gain = gain.filter(|&faith| combat_pressure_allowed(world.state(), city, faith));
-            // Pressure loss can initiate a third religion before the victor's gain.
-            if let Some(loss) = loss.filter(|&faith| Some(faith) != protected) {
-                crate::progression::religion::benefits::change(rules, world, id, |c| {
-                    c.remove_pressure_q8(loss, amount * 256)
-                });
-            }
-            if let Some(gain) = gain {
-                crate::progression::religion::benefits::change(rules, world, id, |c| {
-                    c.add_religion_pressure(gain, amount)
-                });
-            }
-        }
-    }
+    crate::progression::religion::benefits::nearby_pressure(
+        rules,
+        world,
+        center,
+        gain,
+        loss.map(|faith| (faith, actor)),
+        amount,
+    );
 }

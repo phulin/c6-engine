@@ -138,7 +138,7 @@ pub(crate) fn majority(city: &City) -> (Option<ReligionId>, u16) {
     (id, city.followers(id.unwrap_or(ReligionId::NONE)))
 }
 
-/// Called by the spread operation only. Passive pressure has no responsible player.
+/// Direct spreads and combat pressure removal carry a responsible player.
 pub(crate) fn active_spread(
     w: &mut WorldMut<'_>,
     city: CityId,

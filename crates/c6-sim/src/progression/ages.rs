@@ -190,7 +190,7 @@ pub(crate) fn record_with_rules(
         Moment::Pantheon => 2,
         Moment::WartimeConversion | Moment::CompleteBeliefs { world_first: false } => 3,
         Moment::HolyCityConversion | Moment::CompleteBeliefs { world_first: true } => 4,
-        Moment::Religion if world.state().religions().is_empty() => 3,
+        Moment::Religion if world.state().religions().len() == 1 => 3,
         Moment::Religion => 2,
         Moment::Wonder(era) => 3 + u32::from(era >= world.state().world_era()),
         Moment::SettledNearRival | Moment::SettledHarshTerrain => 1,

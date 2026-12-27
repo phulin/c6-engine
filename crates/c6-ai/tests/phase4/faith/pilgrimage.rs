@@ -631,3 +631,6 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
 mod campaigns;
 #[path = "religious_orders.rs"]
 mod religious_orders;
+
+#[path = "transitions.rs"]
+mod transitions;

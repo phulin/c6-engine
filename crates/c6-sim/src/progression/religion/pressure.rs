@@ -161,7 +161,7 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
             continue;
         }
         let plot = source.plot;
-        let base = local_pressure(rules, s, source, holy);
+        let mut base = local_pressure(rules, s, source, holy);
         if !trade.is_empty() {
             route_pressure(rules, s, from, |dest, outgoing, modifier| {
                 trade[dest.index()].include(outgoing, modifier)
@@ -185,7 +185,17 @@ pub fn settle_pressure(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: Playe
                 amount += route.total();
             }
             if amount > 0 && !blocked(s, target, faith, actor) {
+                let minor = s
+                    .players()
+                    .get(target.owner)
+                    .is_some_and(|p| p.kind == PlayerKind::CityState);
                 benefits::change(rules, w, to, |c| c.add_pressure_q8(faith, amount));
+                // An envoy earned here can grant or remove Jerusalem's
+                // Holy Site multiplier before the very next destination.
+                if minor {
+                    let s = w.state();
+                    base = local_pressure(rules, s, s.cities().get(from).unwrap(), holy);
+                }
             }
         }
     }
