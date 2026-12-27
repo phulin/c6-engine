@@ -233,6 +233,9 @@ pub(super) fn permitted(
 ) -> bool {
     let b = s.board();
     let def = r.unit(u.kind);
+    if def.flags.spy && b.district(p).is_none() {
+        return false;
+    }
     if b.owner(p)
         .is_some_and(|id| member.blocked_by.contains(id.index()))
         || (!borders::exempt(def, s, u.id) && !borders::can_enter(r, s, u.owner, b.owner(p)))
@@ -272,7 +275,10 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
         let occupied = r.unit(other.kind);
         occupied.layer_mask() == def.layer_mask()
             && (other.owner != u.owner
-                || occupied.domain == def.domain && occupied.formation == def.formation)
+                || occupied.domain == def.domain
+                    && def.domain != Domain::Air
+                    && !def.flags.is_trader
+                    && occupied.formation == def.formation)
     }) {
         return false;
     }
@@ -295,7 +301,8 @@ pub(super) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
         && !s.units().iter().any(|(_, v)| {
             v.owner != u.owner
                 && crate::combat::air::position(r, s, v) == p
-                && r.unit(v.kind).on_primary_layer()
+                && !r.unit(v.kind).flags.spy
+                && r.unit(v.kind).layer_mask() == r.unit(u.kind).layer_mask()
         })
 }
 

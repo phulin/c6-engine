@@ -206,7 +206,7 @@ pub fn apply_found_city(
             crate::world::activate_annexed_plot(rules, world, claimed);
         }
     }
-    crate::world::activate_annexed_plot(rules, world, plot);
+    crate::combat::air::annexed(rules, world, plot);
 
     crate::economy::routes::automatic(rules, world, actor, plot);
     world.insert_district(District {
@@ -231,6 +231,7 @@ pub fn apply_found_city(
     });
 
     economy::borders::founding(rules, world, city_id);
+    crate::world::activate_site(rules, world, plot, None);
     crate::world::founding(rules, ids, world, actor, city_id);
     if is_first_city {
         world.add_city_building(city_id, ids.palace);
@@ -251,6 +252,7 @@ pub fn apply_found_city(
     crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     economy::reassign_citizens(rules, world, city_id);
+    crate::movement::borders::center(rules, world, plot);
     city_id
 }
 

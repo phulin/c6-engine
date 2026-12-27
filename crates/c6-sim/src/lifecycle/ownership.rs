@@ -132,6 +132,8 @@ pub(crate) fn transfer(
     super::free_cities::disband(world, city);
     world.edit_city(city, |c| c.identity = Default::default());
     transfer_with_identity(rules, world, city, recipient, loyalty);
+    let center = world.state().cities().get(city).unwrap().plot;
+    movement::borders::transfer_center(rules, world, center);
 }
 
 fn transfer_with_identity(
@@ -164,6 +166,8 @@ fn transfer_with_identity(
     }
     economy::stockpile::remove_front(rules, world, city);
     world.transfer_city(city, recipient);
+    let center = world.state().cities().get(city).unwrap().plot;
+    movement::borders::center(rules, world, center);
     if let Some(layouts) = layouts {
         for layout in layouts {
             layout.rebuild(rules, world);
@@ -357,10 +361,12 @@ fn change_allegiance(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
         .is_some_and(|p| p.kind == PlayerKind::FreeCities)
         .then(|| super::free_cities::inherit(rules, world.state(), city));
     transfer_with_identity(rules, world, city, to, 100);
+    movement::borders::transferred(rules, world, city, true);
+    let center = world.state().cities().get(city).unwrap().plot;
+    movement::borders::transfer_center(rules, world, center);
     if let Some(roster) = roster {
         super::free_cities::establish(rules, world, city, roster);
     }
-    movement::borders::transferred(rules, world, city, true);
     economy::reassign_citizens(rules, world, city);
 }
 

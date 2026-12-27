@@ -270,7 +270,7 @@ fn city_transfer_evacuates_the_lost_airstrip_before_the_owner_changes() {
 }
 
 #[test]
-fn expulsion_checks_the_patrol_location_and_carrier_recall_preserves_movement() {
+fn war_displaces_the_patrol_without_rebasing_or_charging_movement() {
     let ids = stock_rules().1;
     for carrier in [false, true] {
         let (mut sim, (plane, base)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -295,8 +295,12 @@ fn expulsion_checks_the_patrol_location_and_carrier_recall_preserves_movement() 
         .unwrap();
         let s = sim.state();
         let f = s.flight(plane).unwrap();
-        assert_eq!((f.base, f.patrol), (base, None));
-        assert_eq!(s.units().get(plane).unwrap().movement.is_zero(), !carrier);
+        assert_eq!(f.base, base);
+        let to = f.patrol.unwrap();
+        assert_eq!(s.board().geometry().distance(plot(8), to), 1);
+        assert_ne!(s.board().owner(to), Some(B));
+        let u = s.units().get(plane).unwrap();
+        assert_eq!(u.movement, u.movement_start);
     }
 }
 
@@ -390,4 +394,34 @@ fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
             !patrol
         );
     }
+}
+
+#[test]
+fn a_carrier_recalls_its_child_when_an_annexed_patrol_site_becomes_invalid() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, plane, carrier)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 10);
+        w.player_mut(A).unwrap().set_gold(50000);
+        w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+        w.set_terrain(plot(6), Terrain::Coast, false);
+        let carrier = spawn(w, B, ids.aircraft_carrier, 6);
+        let plane = spawn(w, B, ids.fighter, 6);
+        w.base_aircraft(plane, Base::Carrier(carrier));
+        w.patrol(plane, Some(plot(4)));
+        (city, plane, carrier)
+    });
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchasePlot {
+            city,
+            plot: plot(4),
+        }),
+    )
+    .unwrap();
+    let s = sim.state();
+    let f = s.flight(plane).unwrap();
+    let u = s.units().get(plane).unwrap();
+    assert_eq!((f.base, f.patrol), (Base::Carrier(carrier), None));
+    assert_eq!(u.movement, u.movement_start);
 }

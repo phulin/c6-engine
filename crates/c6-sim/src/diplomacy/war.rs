@@ -34,6 +34,14 @@ fn pairs(
     })
 }
 
+pub(crate) fn teams_friendly(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
+    s.same_team(actor, target)
+        || pairs(s, actor, target).any(|(x, y)| {
+            let relation = s.diplomacy().get(x, y);
+            relation.friendship || relation.alliance || relation.permanent_alliance
+        })
+}
+
 pub(super) fn eligible(
     s: &GameState,
     actor: PlayerId,
@@ -56,12 +64,7 @@ pub(super) fn eligible(
     let rel = s.diplomacy().get(actor, target);
     // The issuer alone must meet the cause and cooldown requirements,
     // but a single friendly pair bars war between the entire teams.
-    if s.same_team(actor, target)
-        || pairs(s, actor, target).any(|(x, y)| {
-            let relation = s.diplomacy().get(x, y);
-            relation.friendship || relation.alliance || relation.permanent_alliance
-        })
-    {
+    if teams_friendly(s, actor, target) {
         return Err("active friendship or alliance");
     }
     if s.turn() < rel.peace_until {

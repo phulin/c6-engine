@@ -495,3 +495,47 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         );
     }
 }
+
+#[test]
+fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
+    let ids = stock_rules().1;
+    for enforce in [false, true] {
+        let (mut sim, (city, guard)) = scenario(
+            &[
+                PlayerKind::CityState,
+                PlayerKind::FreeCities,
+                PlayerKind::Major,
+                PlayerKind::Major,
+            ],
+            |w| {
+                found(w, A, 21);
+                let city = found(w, B, 10);
+                w.edit_city(city, |c| c.loyalty = 1);
+                let rival = found(w, C, 6);
+                w.edit_city(rival, |c| c.population = 25);
+                found(w, D, 18);
+                w.set_met(B, C);
+                w.set_met(C, D);
+                if enforce {
+                    w.player_mut(C).unwrap().insert_civic(ids.c_early_empire);
+                }
+                let guard = spawn(w, D, ids.warrior, 11);
+                w.edit_unit(guard, |u| u.standing_order = StandingOrder::Sleep);
+                (city, guard)
+            },
+        );
+        sim.execute(A, Command::EndTurn).unwrap();
+        let s = sim.state();
+        assert_eq!(s.cities().get(city).unwrap().owner, C);
+        let u = s.units().get(guard).unwrap();
+        assert_eq!(u.plot != plot(11), enforce);
+        assert_eq!(
+            u.standing_order,
+            if enforce {
+                StandingOrder::None
+            } else {
+                StandingOrder::Sleep
+            }
+        );
+    }
+}

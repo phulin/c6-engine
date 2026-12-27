@@ -369,7 +369,16 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     use c6_state::diplomacy::{CitySettlement, WarCause};
     let ids = stock_rules().1;
-    for stranded in [false, true] {
+    // A friendship lifts only the return-specific prohibition. The
+    // recipient can still enforce borders unless a separate grant exists.
+    for (stranded, friend, closed, access) in [
+        (false, false, false, false),
+        (true, false, false, false),
+        (true, true, false, false),
+        (true, true, true, false),
+        (true, true, true, true),
+        (true, false, true, true),
+    ] {
         let (mut sim, (city, guest, priest)) = scenario(&[MAJOR; 3], |w| {
             found(w, A, 2);
             found(w, B, 6);
@@ -378,6 +387,24 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
             w.set_met(A, C);
             w.set_met(B, C);
             w.begin_war(A, B, WarCause::Formal);
+            if friend {
+                w.add_deal(Deal {
+                    from: B,
+                    to: C,
+                    active: true,
+                    expires: 30,
+                    terms: Terms {
+                        friendship: true,
+                        ..Default::default()
+                    },
+                });
+            }
+            if closed {
+                enforce(w, B);
+            }
+            if access {
+                w.set_open_borders(B, C, true);
+            }
             w.edit_city(city, |c| {
                 c.occupied = true;
                 c.owner_before_occupation = Some(B);
@@ -410,7 +437,14 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
         let mut sim = reload(&sim, B, 12);
         sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
         assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
-        assert_eq!(sim.state().units().get(guest).is_none(), stranded);
+        let tolerated = friend && (!closed || access);
+        assert_eq!(
+            sim.state().units().get(guest).is_none(),
+            stranded && !tolerated
+        );
+        if tolerated {
+            assert_eq!(sim.state().units().get(guest).unwrap().plot, plot(12));
+        }
         if !stranded {
             assert!(!foreign(sim.state(), guest, B));
         }
@@ -478,4 +512,89 @@ fn early_empire_respects_the_permanent_hostility_of_barbarians() {
     );
     assert_eq!(state.units().get(unit).unwrap().plot, plot(3));
     assert!(c6_sim::movement::can_enter_territory(&state, B, Some(A)));
+}
+
+#[test]
+fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
+    let ids = stock_rules().1;
+    for stranded in [false, true] {
+        let (mut sim, (settler, priest)) = scenario(&[MAJOR; 2], |w| {
+            found(w, B, 22);
+            let settler = spawn(w, A, ids.settler, 5);
+            let priest = spawn(w, B, ids.missionary, 5);
+            w.edit_unit(priest, |u| u.standing_order = StandingOrder::Sleep);
+            if stranded {
+                for p in w
+                    .state()
+                    .board()
+                    .geometry()
+                    .in_radius(plot(5), 10)
+                    .skip(1)
+                    .map(|(p, _)| p)
+                    .collect::<Vec<_>>()
+                {
+                    w.set_terrain(p, Terrain::Mountain, false);
+                }
+            }
+            (settler, priest)
+        });
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::FoundCity {
+                settler,
+                name: "Frontier".into(),
+            }),
+        )
+        .unwrap();
+        let u = sim.state().units().get(priest);
+        assert_eq!(u.is_none(), stranded);
+        if let Some(u) = u {
+            assert_eq!(sim.state().board().geometry().distance(u.plot, plot(5)), 1);
+            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.movement, u.movement_start);
+        }
+    }
+}
+
+#[test]
+fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
+    let (r, ids) = stock_rules();
+    for peace in [false, true] {
+        let (mut sim, (guard, ship)) = scenario(&[MAJOR; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 10);
+            w.set_met(A, B);
+            if peace {
+                w.set_war(A, B, true);
+                w.set_turn(12);
+            }
+            w.player_mut(A).unwrap().insert_tech(r.embark_tech.unwrap());
+            w.set_terrain(plot(11), Terrain::Coast, false);
+            let guard = spawn(w, A, ids.warrior, 11);
+            w.edit_unit(guard, |u| {
+                u.embarked = true;
+                u.standing_order = StandingOrder::Sleep;
+            });
+            let ship = spawn(w, A, ids.galley, 11);
+            w.link_escort(guard, ship);
+            (guard, ship)
+        });
+        let cmd = if peace {
+            DiplomacyOrder::MakePeace { target: B }
+        } else {
+            DiplomacyOrder::DeclareWar { target: B }
+        };
+        sim.execute(A, Command::Diplomacy(cmd)).unwrap();
+        let s = sim.state();
+        assert!(!foreign(s, guard, B));
+        assert_eq!(s.units().get(ship).unwrap().plot, plot(11));
+        let u = s.units().get(guard).unwrap();
+        assert!(!u.embarked);
+        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(s.formation_plot(s.units().get(ship).unwrap()), u.plot);
+        assert_eq!(
+            s.escort_group(guard).members().collect::<Vec<_>>(),
+            [guard, ship]
+        );
+    }
 }
