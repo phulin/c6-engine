@@ -726,6 +726,9 @@ pub struct City {
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,
+    /// Local generation at dispatch, including unused power. Only the
+    /// remaining supplied load came from temporary fuel conversions.
+    pub free_power_at_dispatch: u16,
     #[serde(default)]
     pub terrestrial_lasers: u16,
     /// City garrison HP (`0..=200`).
@@ -827,29 +830,9 @@ impl City {
         };
         rules.projects.get(kind.index())?.activity.as_ref()
     }
-
-    pub fn powered_by_project(&self, rules: &c6_rules::CompiledRules) -> bool {
-        self.district_activity(rules)
-            .is_some_and(|a| a.fully_powered)
-    }
-
-    /// Buildings can be completed or pillaged after the last fuel dispatch.
-    pub fn required_power(&self, rules: &c6_rules::CompiledRules) -> u16 {
-        let lasers = self
-            .terrestrial_lasers
-            .saturating_mul(c6_rules::SpaceProject::LASER_POWER);
-        self.buildings
-            .iter_ones()
-            .filter(|&i| !self.pillaged_buildings.contains(i))
-            .fold(lasers, |load, i| {
-                load.saturating_add(rules.buildings[i].power_demand)
-            })
-    }
-
-    pub fn fully_powered(&self, rules: &c6_rules::CompiledRules) -> bool {
-        self.powered_by_project(rules) || self.power_supplied >= self.required_power(rules)
-    }
 }
+
+mod power;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
@@ -908,7 +891,7 @@ pub struct Unit {
     pub fortified_turns: u8,
     pub embarked: bool,
     /// Combat strength lost to this unit's fuel deficit at activation.
-    pub fuel_penalty: u8,
+    pub fuel_penalty: i32,
     pub standing_order: StandingOrder,
     pub acted_this_turn: bool,
     /// Religion carried by religious units (Missionary/Apostle).

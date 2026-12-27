@@ -94,7 +94,7 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
             continue;
         };
         if c.terrestrial_lasers > 0
-            && c.fully_powered(rules)
+            && crate::economy::power::fully_powered(rules, state, c)
             && c.districts
                 .iter()
                 .filter_map(|&d| state.districts().get(d))

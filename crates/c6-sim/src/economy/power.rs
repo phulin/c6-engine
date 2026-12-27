@@ -8,9 +8,9 @@ use c6_state::WorldMut;
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.
-fn reduction(deficit: i32, demand: i32) -> u8 {
+fn reduction(deficit: i32, demand: i32) -> i32 {
     let percent = i64::from(deficit) * 100 / i64::from(demand);
-    ((percent * 256 / 100) * 20 / 256) as u8
+    ((percent * 256 / 100) * 20 / 256) as i32
 }
 
 pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
@@ -28,7 +28,7 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
         let Some(unit) = world.state().units().get(id) else {
             continue;
         };
-        needs_update |= unit.fuel_penalty != 0;
+        needs_update |= unit.fuel_penalty > 0;
         let def = rules.unit(unit.kind);
         if let Some(res) = def.prereq_resource
             && def.resource_upkeep > 0
@@ -37,7 +37,8 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
             demand[res.index()] += def.resource_upkeep as i32;
         }
     }
-    let mut penalties = [0u8; 64];
+    let mut penalties = [0i32; 64];
+    let requested = demand;
     {
         let Some(mut player) = world.player_mut(actor) else {
             return;
@@ -52,7 +53,10 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
             if needed == 0 {
                 continue;
             }
-            let paid = needed.min((*stock - held[i]).max(0));
+            // XP2 deducts signed availability, even if the hold exceeds
+            // current stock. This restores the hold, increases the deficit
+            // beyond 100%, and emits no CO2 for a negative payment.
+            let paid = needed.min(*stock - held[i]);
             *stock -= paid;
             demand[i] = paid;
             if paid < needed {
@@ -92,8 +96,8 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
         let def = rules.unit(unit.kind);
         let penalty = def
             .prereq_resource
-            .filter(|_| def.resource_upkeep > 0)
-            .map_or(0, |k| penalties[k.index()]);
+            .filter(|k| def.resource_upkeep > 0 && requested[k.index()] > 0)
+            .map_or(unit.fuel_penalty, |k| penalties[k.index()]);
         if penalty != unit.fuel_penalty {
             world.edit_unit(unit.id, |u| u.fuel_penalty = penalty);
         }
@@ -113,7 +117,7 @@ struct Load {
     center: c6_core::PlotId,
     demand: u16,
     supplied: u16,
-    first_free: bool,
+    free: u16,
     industrialist: bool,
     project: bool,
 }
@@ -186,6 +190,30 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
     local * (100 + modifier.max(0)) / 100
 }
 
+/// Temporary plant deliveries persist until the next dispatch. Renewables
+/// and project power respond immediately to changes in the city.
+pub(super) fn covers(
+    r: &CompiledRules,
+    s: &c6_state::GameState,
+    c: &c6_state::City,
+    demand: u16,
+) -> bool {
+    c.powered_by_project(r)
+        || c.temporary_power() >= demand
+        || s.players()
+            .get(c.owner)
+            .is_some_and(|p| p.kind != c6_state::PlayerKind::Major)
+        || free_power(r, s, c) >= i32::from(demand - c.temporary_power())
+}
+
+pub(crate) fn fully_powered(
+    r: &CompiledRules,
+    s: &c6_state::GameState,
+    c: &c6_state::City,
+) -> bool {
+    covers(r, s, c, c.required_power(r))
+}
+
 pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     military_upkeep(rules, world, actor);
     dispatch(rules, world, actor);
@@ -241,11 +269,8 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
         }
         // Even a city without consumers can generate its first free power.
         let idle = demand == 0 && c.power_demand == 0;
-        if idle && c.ever_generated_power {
-            continue;
-        }
         let free = free_power(rules, state, c);
-        if idle && free <= 0 {
+        if idle && free <= 0 && c.free_power_at_dispatch == 0 {
             continue;
         }
         let local = free.clamp(0, i32::from(demand)) as u16;
@@ -254,7 +279,7 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
             center: c.plot,
             demand,
             supplied: local,
-            first_free: free > 0 && !c.ever_generated_power,
+            free: free.max(0) as u16,
             industrialist: player
                 .has_established_promotion(city, c6_rules::GovernorPromotion::Industrialist),
             project: c.powered_by_project(rules),
@@ -345,14 +370,13 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
         );
     }
     for load in loads {
-        let first = load.first_free
-            || (load.supplied > 0
-                && !world
-                    .state()
-                    .cities()
-                    .get(load.city)
-                    .unwrap()
-                    .ever_generated_power);
+        let first = (load.free > 0 || load.supplied > 0)
+            && !world
+                .state()
+                .cities()
+                .get(load.city)
+                .unwrap()
+                .ever_generated_power;
         if first {
             gossip::notify(world, Gossip::Power(load.city), actor, None);
         }
@@ -360,6 +384,7 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
             c.ever_generated_power |= first;
             c.power_demand = load.demand;
             c.power_supplied = load.supplied;
+            c.free_power_at_dispatch = load.free;
         });
     }
 }

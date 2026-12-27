@@ -336,13 +336,13 @@ pub(super) fn unit_strength_q8(
             total += per_luxury * owned as i32;
         }
     }
-    if unit.fuel_penalty != 0
+    if unit.fuel_penalty > 0
         && state
             .players()
             .get(unit.owner)
             .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
     {
-        total -= i32::from(unit.fuel_penalty);
+        total -= unit.fuel_penalty;
     }
     // The displayed health penalty rounds independently. Damage uses
     // the full fixed-point difference, including both units' wounds.

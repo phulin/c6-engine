@@ -31,7 +31,13 @@ pub(super) fn policy_percent(
 
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
-fn base(r: &CompiledRules, s: &GameState, ctx: &EvalContext, b: &BuildingDef) -> Yields {
+fn base(
+    r: &CompiledRules,
+    s: &GameState,
+    ctx: &EvalContext,
+    b: &BuildingDef,
+    powered: Option<bool>,
+) -> Yields {
     let mut base = b.yields;
     for m in &b.modifiers {
         if m.channel == YieldFlat
@@ -41,7 +47,10 @@ fn base(r: &CompiledRules, s: &GameState, ctx: &EvalContext, b: &BuildingDef) ->
                 Predicate::CityPowered | Predicate::Retired(_) | Predicate::Always
             )
             && let ModifierOp::AddYields(v) = m.op
-            && modifiers::predicate_matches(r, s, ctx, &m.predicate)
+            && match (m.predicate == Predicate::CityPowered, powered) {
+                (true, Some(value)) => value,
+                _ => modifiers::predicate_matches(r, s, ctx, &m.predicate),
+            }
         {
             base += v;
         }
@@ -56,7 +65,10 @@ pub(super) fn policy_bonus(
     b: &BuildingDef,
     percent: i32,
 ) -> Yields {
-    let y = base(r, s, ctx, b);
+    multiply(r, b, base(r, s, ctx, b, None), percent)
+}
+
+fn multiply(r: &CompiledRules, b: &BuildingDef, y: Yields, percent: i32) -> Yields {
     let mut bonus = Yields::ZERO;
     match r.district(b.district).role {
         Campus => bonus.science = y.science * percent / 100,
@@ -84,9 +96,18 @@ pub fn building_output(
     let local = modifiers::sum_yields(r, s, City, LocalYieldPercent, &ctx);
     let pct =
         flat(YieldPercent, &ctx) + super::amenity_modifiers(super::city_net_amenities(r, s, id)).1;
-    let mut y = base(r, s, &ctx, b);
+    // No new fuel conversion takes place in a preview. Add the load
+    // exactly once, including when repairing a pillaged building.
+    let demand = c
+        .required_power(r)
+        .saturating_add(if c.has_operating_building(kind) {
+            0
+        } else {
+            b.power_demand
+        });
+    let powered = b.power_demand > 0 && crate::economy::power::covers(r, s, c, demand);
     let role = r.district(b.district).role;
-    if let Some(d) = c
+    let district = c
         .districts
         .iter()
         .filter_map(|&id| s.districts().get(id))
@@ -94,13 +115,18 @@ pub fn building_output(
             d.completed
                 && !d.pillaged
                 && (d.kind == b.district || r.district(d.kind).replaces == Some(b.district))
-        })
-    {
+        });
+    let mut y = if b.regional.is_some() {
+        crate::economy::regional::output(r, s, c, b, district, true, powered)
+    } else {
+        base(r, s, &ctx, b, Some(powered))
+    };
+    if let Some(d) = district {
         ctx.plot = Some(d.plot);
         let raw = crate::economy::district_adjacency_yields(r, s, d.kind, d.plot);
         let boost = policy_percent(r, s, ctx, role, raw);
         if boost != 0 {
-            y += policy_bonus(r, s, &ctx, b, boost);
+            y += multiply(r, b, y, boost);
         }
         if let Some(copy) = &b.district_copy {
             let adj = raw.scale_percent(flat(DistrictAdjacencyPercent, &ctx))

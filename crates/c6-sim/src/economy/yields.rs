@@ -454,7 +454,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
             let def = &rules.buildings[bi];
             if def.regional.is_none() {
                 supply += def.amenities;
-                if def.powered_amenities != 0 && city.fully_powered(rules) {
+                if def.powered_amenities != 0 && super::power::fully_powered(rules, state, city) {
                     supply += def.powered_amenities;
                 }
             }

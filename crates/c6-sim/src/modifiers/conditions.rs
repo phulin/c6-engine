@@ -605,7 +605,7 @@ pub fn predicate_matches(
         Predicate::CityPowered => ctx
             .city
             .and_then(|id| state.cities().get(id))
-            .is_some_and(|c| c.fully_powered(rules)),
+            .is_some_and(|c| crate::economy::power::fully_powered(rules, state, c)),
         Predicate::Formation(rank) => ctx
             .unit
             .and_then(|id| state.units().get(id))

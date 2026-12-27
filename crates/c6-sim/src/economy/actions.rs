@@ -135,16 +135,20 @@ pub fn upgrade_terms(
     }
     let resource = if let Some(rk) = new_def.prereq_resource
         && player.kind != c6_state::PlayerKind::CityState
-        && new_def.resource_cost > 0
-        && old_def.prereq_resource != Some(rk)
     {
         // Unit::Upgrade truncates the discounted levy amount first.
         // A levy can reduce it to zero. Only positive amounts are then
         // subject to the ordinary discount and minimum of one.
-        let cost = super::stockpile::unit_resource_cost(state, new_def)
-            * unit.formation.resource_multiplier()
-            * levy_rate
-            / 256;
+        // Even a same-resource upgrade compares its zero cost against
+        // signed availability. A negative balance fails that comparison.
+        let cost = if old_def.prereq_resource == Some(rk) {
+            0
+        } else {
+            super::stockpile::unit_resource_cost(state, new_def)
+                * unit.formation.resource_multiplier()
+                * levy_rate
+                / 256
+        };
         let need = cost
             - cost
                 * (upgrade_discount(

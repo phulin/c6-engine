@@ -60,7 +60,13 @@ pub fn settle(
     });
     for _ in 0..disbands {
         let state = world.state();
-        let Some(id) = state
+        // DisbandUnit tracks two independent minima in roster order.
+        // Improving either record replaces the candidate, even if the
+        // other metric is worse. A formation is one unit, not cargo.
+        let mut children = usize::MAX;
+        let mut promotions = u32::MAX;
+        let mut candidate = None;
+        for unit in state
             .players()
             .get(actor)
             .unwrap()
@@ -68,9 +74,20 @@ pub fn settle(
             .iter()
             .filter_map(|&id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).maintenance > discount)
-            .min_by_key(|u| u.promotions.count())
-            .map(|u| u.id)
-        else {
+        {
+            let aboard = state
+                .flights()
+                .iter()
+                .filter(|f| f.base == c6_state::air::Base::Carrier(unit.id))
+                .count();
+            let earned = unit.promotions.count();
+            if aboard < children || earned < promotions {
+                candidate = Some(unit.id);
+                children = children.min(aboard);
+                promotions = promotions.min(earned);
+            }
+        }
+        let Some(id) = candidate else {
             break;
         };
         world.remove_unit(id);

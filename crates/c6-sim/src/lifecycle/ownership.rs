@@ -202,6 +202,7 @@ fn transfer_with_identity(
         c.used_project_charge = false;
         c.strikes_remaining = 0;
         c.power_supplied = 0;
+        c.free_power_at_dispatch = 0;
         c.queue.clear();
         c.suspended.clear();
         c.building_plots

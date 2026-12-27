@@ -51,7 +51,6 @@ fn sources(
                 .find(|d| d.kind == b.district || r.district(d.kind).replaces == Some(b.district));
             if let Some(d) = district {
                 if !d.completed
-                    || d.pillaged
                     || s.board().geometry().distance(d.plot, dest.plot)
                         > u32::from(regional.range) + extra_range(s, source.owner, d)
                 {
@@ -69,7 +68,7 @@ pub(super) fn amenities(r: &CompiledRules, s: &GameState, dest: &City) -> i32 {
     let mut best = [0; Group::COUNT];
     sources(r, s, dest, true, |city, b, regional, d| {
         let mut n = b.amenities + d.map_or(0, |d| i32::from(d.extra_regional_entertainment));
-        if b.powered_amenities != 0 && city.fully_powered(r) {
+        if b.powered_amenities != 0 && super::power::fully_powered(r, s, city) {
             n += b.powered_amenities;
         }
         let entry = &mut best[regional.group as usize];
@@ -85,38 +84,13 @@ pub(super) fn yields(r: &CompiledRules, s: &GameState, dest: &City, plant_copy: 
     let mut best = [Yields::ZERO; Group::COUNT];
     let stack = owner.has_established_promotion(dest.id, Promotion::VerticalIntegration);
     sources(r, s, dest, false, |source, b, regional, d| {
-        let mut y = b.yields;
-        if regional.powered_yields.production > 0 && source.fully_powered(r) {
-            y += regional.powered_yields;
-            y.production += 100
-                * modifiers::sum_i32(
-                    r,
-                    s,
-                    TargetKind::City,
-                    Channel::PoweredRegionalProduction,
-                    &EvalContext::for_city(dest.owner, dest.id),
-                );
+        let local = source.id == dest.id;
+        let powered =
+            regional.powered_yields != Yields::ZERO && super::power::fully_powered(r, s, source);
+        let mut y = output(r, s, dest, b, d, local, powered);
+        if local && b.district_copy.is_some() {
+            y.production += plant_copy;
         }
-        if source.id == dest.id {
-            // Only the host gets GetYieldChange. Its result competes
-            // against incoming power plants before applying stacking.
-            if b.district_copy.is_some() {
-                y.production += plant_copy;
-            }
-            if b.plant.is_some()
-                && owner.has_established_promotion(dest.id, Promotion::Industrialist)
-            {
-                y.production += 200;
-            }
-            if matches!(regional.group, Group::Factory | Group::ElectronicsFactory)
-                && owner
-                    .gp_bonuses
-                    .contains(Legacy::FactoryProduction as usize)
-            {
-                y.production += 200;
-            }
-        }
-        y.production += 100 * d.map_or(0, |d| i32::from(d.extra_regional_production));
         let entry = &mut best[regional.group as usize];
         entry.production = if stack {
             entry.production + y.production
@@ -130,4 +104,46 @@ pub(super) fn yields(r: &CompiledRules, s: &GameState, dest: &City, plant_copy: 
         entry.faith = entry.faith.max(y.faith);
     });
     best.into_iter().fold(Yields::ZERO, |sum, y| sum + y)
+}
+
+/// One source's yield before resolving overlapping regional effects.
+pub(super) fn output(
+    r: &CompiledRules,
+    s: &GameState,
+    dest: &City,
+    b: &BuildingDef,
+    d: Option<&District>,
+    local: bool,
+    powered: bool,
+) -> Yields {
+    let regional = b.regional.as_ref().unwrap();
+    let mut y = b.yields;
+    if regional.powered_yields.production > 0 && powered {
+        y += regional.powered_yields;
+        y.production += 100
+            * modifiers::sum_i32(
+                r,
+                s,
+                TargetKind::City,
+                Channel::PoweredRegionalProduction,
+                &EvalContext::for_city(dest.owner, dest.id),
+            );
+    }
+    if local {
+        // Only the host gets GetYieldChange. Its result competes
+        // against incoming power plants before applying stacking.
+        let owner = s.players().get(dest.owner).unwrap();
+        if b.plant.is_some() && owner.has_established_promotion(dest.id, Promotion::Industrialist) {
+            y.production += 200;
+        }
+        if matches!(regional.group, Group::Factory | Group::ElectronicsFactory)
+            && owner
+                .gp_bonuses
+                .contains(Legacy::FactoryProduction as usize)
+        {
+            y.production += 200;
+        }
+    }
+    y.production += 100 * d.map_or(0, |d| i32::from(d.extra_regional_production));
+    y
 }

@@ -143,6 +143,7 @@ pub fn apply_found_city(
         power_demand: 0,
         terrestrial_lasers: 0,
         power_supplied: 0,
+        free_power_at_dispatch: 0,
         hp: 200,
         max_hp: 200,
         outer_hp: outer,
