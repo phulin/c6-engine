@@ -157,12 +157,14 @@ fn begin(
     // following its suzerain can be the opponent's first contact with it.
     // Survey its capital and draw the quest before begin_war cancels it.
     progression::boosts::met(rules, w, a, b);
-    let influence = w
-        .state()
-        .players()
-        .get(b)
-        .filter(|p| p.kind == PlayerKind::CityState)
-        .map(|_| super::influence::Influence::before(w.state(), b, a));
+    // IndividualDeclareWarOn removes visitors on both sides. Only a
+    // directly attacked host also blocks and clears the real delegation.
+    let influence = [(a, b), (b, a)].into_iter().find_map(|(sender, host)| {
+        let s = w.state();
+        (s.players().get(host)?.kind == PlayerKind::CityState
+            && s.players().get(sender)?.kind == PlayerKind::Major)
+            .then(|| (sender, super::influence::Influence::before(s, host, sender)))
+    });
     let reneged = w
         .state()
         .diplomacy()
@@ -180,8 +182,8 @@ fn begin(
     // XP2 installs the emergency listener before player diplomacy listeners.
     // This declaration's own grievances are still pending at the aid check.
     super::congress::emergency::war(w, a, b, cause);
-    if let Some(before) = influence {
-        before.resolve(rules, w, a);
+    if let Some((sender, before)) = influence {
+        before.resolve(rules, w, sender);
     }
     if !matches!(
         cause,

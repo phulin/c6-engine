@@ -189,6 +189,10 @@ impl WorldMut<'_> {
         self.set_occupation_claim(owner, prior, occupied);
     }
 
+    pub fn report_patronage_war(&mut self, a: PlayerId, b: PlayerId, declared: bool) {
+        self.deltas.push(Delta::PatronageWar { a, b, declared });
+    }
+
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
         if at_war {
             self.begin_war(a, b, WarCause::Formal);

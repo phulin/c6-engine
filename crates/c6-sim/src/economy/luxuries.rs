@@ -21,7 +21,7 @@ impl Supply {
 
 /// Amani copies only while established in a city belonging to an eligible
 /// minor. The copy is independent of the ordinary suzerain transfer.
-pub(super) fn copies_from(
+pub(crate) fn copies_from(
     s: &GameState,
     p: &Player,
     minor: &Player,

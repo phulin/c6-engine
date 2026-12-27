@@ -88,7 +88,7 @@ impl PlayerView<'_> {
     /// the front and complete it on the host city's production step. The
     /// forecast separates opening income, each city's production and the
     /// rates after dispatch. Includes research, taxation, disbands and
-    /// policy expiry, domestic religious spread and loyalty. Unknown
+    /// policy expiry, observed religious spread, governors and loyalty. Unknown
     /// pressure, border draws or resource reveals preclude a forecast.
     /// See PowerForecast for which other turn components are held fixed.
     pub fn power_forecast(

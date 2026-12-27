@@ -423,3 +423,4 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     assert!(envoy < boost);
     assert_eq!(s.effective_envoys(A, M), 1);
 }
+mod projection;

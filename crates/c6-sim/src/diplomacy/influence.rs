@@ -1,8 +1,8 @@
 //! XP2 compares influence before and after each change to real or virtual
-//! envoy counts, including multipliers. Recall itself remains in levy settlement.
+//! envoy counts, including multipliers. Each change settles before the next.
 use crate::progression::ages::{Moment, record_with_rules as record};
 use c6_core::{CityId, EntityId, PlayerId};
-use c6_rules::{CompiledRules, GovernorKind};
+use c6_rules::{CompiledRules, GovernorKind, GovernorPromotion};
 use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
 
 pub(crate) struct Influence {
@@ -10,12 +10,22 @@ pub(crate) struct Influence {
     previous: Option<PlayerId>,
     tokens: i32,
     sent: u16,
+    affluence: bool,
 }
+
+fn affluence(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {
+    let Some((p, host)) = s.players().get(actor).zip(s.players().get(minor)) else {
+        return false;
+    };
+    crate::economy::luxuries::copies_from(s, p, host, GovernorPromotion::Affluence)
+}
+
 impl Influence {
     pub(crate) fn before(s: &GameState, minor: PlayerId, actor: PlayerId) -> Self {
         Self {
             minor,
             previous: s.suzerain(minor),
+            affluence: affluence(s, actor, minor),
             tokens: s.effective_envoys(actor, minor),
             sent: s.diplomacy().get(actor, minor).envoys_sent,
         }
@@ -37,12 +47,39 @@ impl Influence {
         Self::posting(s, city, actor)
     }
 
+    /// Establishment attaches Messenger before Puppeteer (including on
+    /// same-turn returns). Each attachment emits its own token signal.
+    /// A tie can end a levy before the second attachment takes the lead.
+    pub(crate) fn arrive(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+        let index = GovernorKind::Amani as usize;
+        let multiplier = GovernorPromotion::Puppeteer.bit();
+        if w.state()
+            .players()
+            .get(actor)
+            .and_then(|p| p.ambassador())
+            .is_some_and(|(_, n)| n == 2)
+            && self.tokens == i32::from(self.sent)
+        {
+            // Only the established effect is staged. Restore the earned
+            // title even if a nested declaration forces the governor out.
+            let minor = self.minor;
+            w.edit_governors(actor, |g, _| g.earned[index] &= !multiplier);
+            self.resolve(r, w, actor);
+            let before = Self::before(w.state(), minor, actor);
+            w.edit_governors(actor, |g, _| g.earned[index] |= multiplier);
+            before.resolve(r, w, actor);
+        } else {
+            self.resolve(r, w, actor);
+        }
+    }
+
     pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
         let Self {
             minor,
             previous,
             tokens,
             sent,
+            affluence: copied,
         } = self;
         let s = w.state();
         if !s
@@ -60,31 +97,62 @@ impl Influence {
         // count change, even on token loss. Virtual postings and changes
         // to the Puppeteer multiplier dispatch no religious pressure.
         let real_change = s.diplomacy().get(actor, minor).envoys_sent != sent;
-        let gained = s.effective_envoys(actor, minor) > tokens;
-        // UpdateSuzerain shares sight before applying the sender's
-        // religious pressure. A nested conversion quest can change the
-        // lead again and dispatches its own sight update.
-        if let Some(patron) = s.suzerain(minor).filter(|&p| Some(p) != previous) {
-            crate::visibility::grant_map(r, w, minor, patron);
+        let effective = s.effective_envoys(actor, minor);
+        // A promotion or a forced departure can change imports even
+        // while another delegation retains the lead.
+        if copied != affluence(s, actor, minor) {
+            crate::economy::allocate_luxuries(r, w, actor);
+        }
+        let s = w.state();
+        if !real_change && effective == tokens {
+            return;
+        }
+        let canceled = s
+            .diplomacy()
+            .levies()
+            .iter()
+            .any(|l| l.city_state == minor && Some(l.commander) == previous);
+        // UpdateSuzerain precedes Papal Primacy and the token signal.
+        // Even a short-lived tie ends the old levy and inherited wars.
+        // In particular the conversion quest can award the next real
+        // token recursively, before the first grant returns.
+        let patron = s.suzerain(minor);
+        if patron != previous {
+            let mut reports = Vec::new();
+            super::war::align_minors(r, w, &mut reports);
+            for event in reports {
+                match event {
+                    crate::GameEvent::WarDeclared { aggressor, target } => {
+                        w.report_patronage_war(aggressor, target, true)
+                    }
+                    crate::GameEvent::PeaceMade { a, b } => w.report_patronage_war(a, b, false),
+                    _ => unreachable!("minor alignment reports only war transitions"),
+                }
+            }
+            if let Some(patron) = patron {
+                crate::visibility::grant_map(r, w, minor, patron);
+            }
+            for id in previous.into_iter().chain(patron) {
+                crate::economy::allocate_luxuries(r, w, id);
+            }
         }
         if real_change {
             crate::progression::religion::benefits::on_envoy(r, w, actor, minor);
         }
-        if gained {
+        if effective > tokens {
             crate::economy::borders::influence(r, w, minor);
+        }
+        // CityStateInfluence listens to each signal, including a virtual
+        // delegation or a withdrawal leaving its sender tied for first.
+        if w.state().effective_envoys(actor, minor) >= w.state().most_envoys(minor) {
+            use super::intelligence::gossip::{Gossip, notify};
+            notify(w, Gossip::Influence, actor, Some(minor));
         }
         let s = w.state();
         let current = s.suzerain(minor);
         if current == previous {
             return;
         }
-        // Changing suzerain also ends an existing levy, before the normal
-        // reconciliation code returns surviving units to their owner.
-        let canceled = s
-            .diplomacy()
-            .levies()
-            .iter()
-            .any(|l| l.city_state == minor && Some(l.commander) == previous);
         let key = MomentKey::FirstSuzerain(minor);
         if !s.history().iter().any(|&(_, k)| k == key) {
             if previous.is_none() && current == Some(actor) {
@@ -106,6 +174,23 @@ impl Influence {
             }
         }
     }
+}
+
+/// Shared by live turns and owner projections. Stockpiling precedes
+/// establishment. Affluence can still change amenities for production.
+pub(crate) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+    let p = w.state().players().get(actor).unwrap();
+    if !p.governors.need_tick(&p.governor_assignments) {
+        return false;
+    }
+    let posting = Influence::ambassador(w.state(), actor);
+    if w.advance_governors(actor)
+        && let Some(before) = posting
+    {
+        before.arrive(r, w, actor);
+        return true;
+    }
+    false
 }
 
 /// XP2 clears current tokens in both directions on defeat. The historical

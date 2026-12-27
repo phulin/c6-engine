@@ -210,12 +210,7 @@ impl Simulator {
                     .get(actor)
                     .unwrap()
                     .has_governor(governor);
-                let previous = Influence::ambassador(world.state(), actor);
-                let posting = Influence::posting(world.state(), city, actor);
-                diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
-                for before in previous.into_iter().chain(posting) {
-                    before.resolve(&self.rules, &mut world, actor);
-                }
+                diplomacy::loyalty::assign_governor(&self.rules, &mut world, actor, governor, city);
                 if appointed {
                     progression::ages::record_with_rules(
                         &self.rules,

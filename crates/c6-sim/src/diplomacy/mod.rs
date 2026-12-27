@@ -142,16 +142,6 @@ fn grant_envoy(
         }
     }
     influence::grant(rules, world, actor, city_state, 1);
-    let s = world.state();
-    let lead = s.effective_envoys(actor, city_state);
-    if lead >= s.most_envoys(city_state) {
-        intelligence::gossip::notify(
-            world,
-            intelligence::gossip::Gossip::Influence,
-            actor,
-            Some(city_state),
-        );
-    }
 }
 
 /// Stock rules convenience entry point.

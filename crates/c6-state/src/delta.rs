@@ -66,6 +66,12 @@ pub enum Delta {
         reward: c6_rules::boosts::Reward,
     },
     ResearchCompleted(ResearchCompletion),
+    /// War reports from nested influence callbacks without an engine event sink.
+    PatronageWar {
+        a: PlayerId,
+        b: PlayerId,
+        declared: bool,
+    },
     EraScoreAwarded {
         player: PlayerId,
         points: u32,
@@ -244,7 +250,9 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::ResearchCompleted(_) | Delta::EraScoreAwarded { .. } => {
+            Delta::ResearchCompleted(_)
+            | Delta::EraScoreAwarded { .. }
+            | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
             Delta::MeteorClaimed { .. }
@@ -325,7 +333,9 @@ impl DeltaLog {
         self.entries[start..].iter().copied().filter(|d| {
             matches!(
                 d,
-                Delta::ResearchCompleted(_) | Delta::EraScoreAwarded { .. }
+                Delta::ResearchCompleted(_)
+                    | Delta::EraScoreAwarded { .. }
+                    | Delta::PatronageWar { .. }
             )
         })
     }

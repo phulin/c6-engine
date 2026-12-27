@@ -30,6 +30,19 @@ pub(in crate::engine) fn report_progress(
                 total,
                 dedication,
             },
+            Delta::PatronageWar {
+                a,
+                b,
+                declared: true,
+            } => GameEvent::WarDeclared {
+                aggressor: a,
+                target: b,
+            },
+            Delta::PatronageWar {
+                a,
+                b,
+                declared: false,
+            } => GameEvent::PeaceMade { a, b },
             _ => unreachable!(),
         });
     }
@@ -142,6 +155,7 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) -> [i32; 64] {
         let mut sight_changed;
+        let start = self.deltas.entries().len();
         let extracted = {
             let mut world = self.state.world_mut(&mut self.deltas);
             progression::religion::settle_pressure(&self.rules, &mut world, actor);
@@ -173,33 +187,20 @@ impl Simulator {
             economy::power::military_upkeep(&self.rules, &mut world, actor);
             // Governors establish after empire income and stockpiling,
             // in time for this activation's individual city turns.
-            if world
-                .state()
-                .players()
-                .get(actor)
-                .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
-            {
-                let influence = diplomacy::influence::Influence::ambassador(world.state(), actor);
-                if world.advance_governors(actor)
-                    && let Some(before) = influence
-                {
-                    sight_changed = true;
-                    before.resolve(&self.rules, &mut world, actor);
-                    diplomacy::war::align_minors(&self.rules, &mut world, events);
-                    diplomacy::levy::settle_with_rules(&self.rules, &mut world);
-                    // A new suzerain or Affluence can change imports
-                    // immediately, after the normal resource allocation.
-                    economy::reconcile_luxury_amenities(&self.rules, &mut world);
-                }
-            }
+            sight_changed |= diplomacy::influence::advance(&self.rules, &mut world, actor);
             extracted
         };
-        if sight_changed {
+        // A conversion or a quest can shift patronage before Governors,
+        // even if no governor or spy arrives this turn.
+        if sight_changed
+            || self.deltas.entries()[start..]
+                .iter()
+                .any(|d| matches!(d, c6_state::Delta::DiplomacyChanged { .. }))
+        {
             // Preserve what was seen on arrival even if a later operation
             // or city transfer removes the source this turn.
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            self.publish_sight();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_contact_effects(events);
         }
         extracted
     }

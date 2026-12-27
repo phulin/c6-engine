@@ -376,7 +376,7 @@ pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
         * s.players()
             .iter()
             .filter(|(_, p)| p.alive && p.kind == PlayerKind::CityState)
-            .map(|(minor, _)| i64::from(s.diplomacy().get(actor, minor).envoys_sent))
+            .map(|(minor, _)| i64::from(s.effective_envoys(actor, minor)))
             .sum::<i64>()
 }
 

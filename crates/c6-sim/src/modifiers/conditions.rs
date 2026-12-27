@@ -484,6 +484,16 @@ pub fn predicate_matches(
             .is_some_and(|(city, p)| {
                 p.governor_assignments[*g as usize] == city && p.is_established(*g)
             }),
+        // Local Informants attaches to the assigned city, including a
+        // foreign host. SubjectStackLimit=1 even with several visitors.
+        Predicate::EstablishedPromotion(title @ c6_rules::GovernorPromotion::LocalInformants) => {
+            ctx.city.is_some_and(|city| {
+                state
+                    .players()
+                    .iter()
+                    .any(|(_, p)| p.alive && p.has_established_promotion(city, *title))
+            })
+        }
         Predicate::EstablishedPromotion(title) => ctx
             .city
             .zip(state.players().get(ctx.player))

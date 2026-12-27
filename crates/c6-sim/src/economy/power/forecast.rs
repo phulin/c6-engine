@@ -126,11 +126,11 @@ pub struct OpeningSettlement {
 /// population and assignments advance in order. An explicit power order
 /// is assumed funded on its production step. Other orders earn normal credit.
 /// Owner payments and imports expire after tax on their due date.
-/// Includes isolated domestic spread, loyalty, deferred rebellions and
-/// visible cached cultural claims. No intervening turns, foreign religious
-/// activity, random era boosts, wonder annexations or aging. Private
-/// spread inputs, replacement border draws, new resource types and random
-/// rewards make the forecast unavailable.
+/// Includes observed founder spread, governor establishment, loyalty and
+/// deferred rebellions alongside visible cached cultural claims. Excludes
+/// intervening turns, foreign activations, random era boosts, wonder
+/// annexations and aging. Private inputs, replacement border draws, new
+/// resource types and random rewards make the forecast unavailable.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
     pub opening: OpeningSettlement,
@@ -339,15 +339,7 @@ fn project(
     let extracted = stockpile::collect(r, &mut w, actor);
     economy::allocate_luxuries(r, &mut w, actor);
     military_upkeep(r, &mut w, actor);
-    // Local promotions become effective after collection, before construction
-    // and regional dispatch. Do not advance foreign turns or diplomacy.
-    if w.advance_governors(actor)
-        && crate::diplomacy::influence::Influence::ambassador(w.state(), actor).is_some()
-    {
-        // Establishment at a minor can align wars, change sight and
-        // recompute imports using another player's private resources.
-        return None;
-    }
+    crate::diplomacy::influence::advance(r, &mut w, actor);
     progression::activate_era(r, &mut w, actor);
     let favor = w.state().players().get(actor)?.diplomatic_favor;
     let mut activation = Vec::with_capacity(roster.len());
@@ -481,9 +473,28 @@ fn check_projection(
     let changes = w.pending_changes().entries();
     let mut moved = false;
     for delta in &changes[*checked..] {
-        match delta {
+        match *delta {
             Delta::GameplayRngAccessed | Delta::MapRngAccessed | Delta::PolicyRngAccessed => {
                 return None;
+            }
+            Delta::DiplomacyChanged { a, b } if a == actor || b == actor => {
+                let minor = if a == actor { b } else { a };
+                let host = before.players().get(minor)?;
+                if host.kind == PlayerKind::CityState {
+                    let owner = before.players().get(actor)?;
+                    // The met city-state panel discloses totals and imports.
+                    // A new patron also receives the minor's private survey
+                    // and contacts. Never ask what is in that survey.
+                    if !before.diplomacy().has_met(actor, minor)
+                        || !owner
+                            .visible
+                            .contains(before.cities().get(host.capital)?.plot.index())
+                        || (before.suzerain(minor) != w.state().suzerain(minor)
+                            && owner.visible.iter_ones().count() != before.board().plot_count())
+                    {
+                        return None;
+                    }
+                }
             }
             Delta::UnitSpawned { .. }
             | Delta::UnitRemoved { .. }

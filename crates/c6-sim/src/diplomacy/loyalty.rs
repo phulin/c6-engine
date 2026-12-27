@@ -49,7 +49,36 @@ pub fn apply_assign_governor(
     governor: GovernorKind,
     city: CityId,
 ) {
+    assign_governor(c6_rules::stock_rules().0, world, actor, governor, city);
+}
+
+pub(crate) fn assign_governor(
+    r: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    governor: GovernorKind,
+    city: CityId,
+) {
+    use super::influence::Influence;
+    // Unassign the visitor before applying any retained time on site.
+    // Imports from the former host end before a new posting takes effect.
+    if governor == GovernorKind::Amani
+        && let Some(before) = Influence::ambassador(world.state(), actor)
+    {
+        let site = world
+            .state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .governor_assignments[governor as usize];
+        world.unassign_governor(actor, site);
+        before.resolve(r, world, actor);
+    }
+    let posting = Influence::posting(world.state(), city, actor);
     world.assign_governor(actor, governor, city);
+    if let Some(before) = posting {
+        before.arrive(r, world, actor);
+    }
 }
 
 /// True if `city_id` has any assigned Governor.
