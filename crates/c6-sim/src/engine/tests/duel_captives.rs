@@ -161,11 +161,26 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
             .position(|d| matches!(d,Delta::UnitSpawned{id,..} if *id == replacement))
             .unwrap();
         assert!(lost < spawned);
-        let order = Command::Movement(MovementOrder::MoveTo {
+        // A visible settler blocks an ordinary weighted MoveTo. Use
+        // explicit entry to exercise the same edge as apply_step above.
+        let mut route = restore(sim.state());
+        route
+            .execute(
+                ROME,
+                Command::Movement(MovementOrder::MoveTo {
+                    unit: mover,
+                    destination: TO,
+                }),
+            )
+            .unwrap();
+        assert_eq!(route.state().units().get(mover).unwrap().plot, FROM);
+        assert_eq!(route.state().units().get(founder).unwrap().owner, victim);
+        let order = Command::Movement(MovementOrder::MoveUnit {
             unit: mover,
-            destination: TO,
+            to: TO,
         });
         let report = sim.execute(ROME, order.clone()).unwrap();
+        assert_eq!(sim.state().units().get(mover).unwrap().plot, TO);
         assert_eq!(replay.execute(ROME, order).unwrap(), report);
         assert_eq!(sim.state(), replay.state());
         assert_eq!(

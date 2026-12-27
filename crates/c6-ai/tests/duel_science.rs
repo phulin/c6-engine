@@ -291,9 +291,9 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         for (city, c) in v.owned_cities() {
             let focus = c6_state::CitizenFocus::Science;
             if city != capital
-                && (c.population >= 7 || launch_site.is_some() && c.population >= 4)
+                && (c.population >= 7 || c.has_building(i.university) && c.population >= 4)
                 && c.citizen_focus != focus
-                && c.has_building(i.university)
+                && c.has_building(i.library)
             {
                 return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
             }
@@ -466,6 +466,9 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let opts = v.producible_items(city);
     let town = v.own_city(city)?;
     let fund_research = rome && city != capital && town.has_building(i.market);
+    // Once labs are unlocked, keep satellite campuses funding the
+    // remaining technologies throughout spaceport construction.
+    let launch_research = fund_research && p.has_tech(i.chemistry);
     let count = p.cities.len()
         + v.owned_units().filter(|(_, u)| u.kind == i.settler).count()
         + v.owned_cities()
@@ -562,7 +565,15 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         // Put the satellite cities on research after they have a Market.
         // Reserve the capital for the industrial buildings and space missions.
         Project(k) if r.project(k).key == "campus_research_grants" => {
-            if fund_research {
+            if launch_research {
+                // Fund Future technologies while the capital builds its
+                // missions, retaining a small crew for the Royal Society.
+                if v.owned_units().filter(|(_, u)| u.kind == i.builder).count() >= 2 {
+                    837
+                } else {
+                    830
+                }
+            } else if fund_research {
                 745
             } else {
                 500
