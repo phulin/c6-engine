@@ -328,7 +328,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 Building(i.research_lab),
                 Unit(i.builder),
             ] {
-                if item == Unit(i.trader) && (city != capital || p.cities.len() < 6) {
+                if item == Unit(i.trader) && (city != capital || p.cities.len() < 3) {
                     continue;
                 }
                 if item == Unit(i.builder)
@@ -355,14 +355,14 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
 fn cards(v: &PlayerView) -> Command {
     let keys = [
         "international_space_agency",
+        "integrated_space_cell",
+        "five_year_plan",
+        "natural_philosophy",
+        "rationalism",
         "collectivization",
         "triangular_trade",
         "ecommerce",
-        "rationalism",
-        "integrated_space_cell",
-        "five_year_plan",
         "urban_planning",
-        "natural_philosophy",
         "colonization",
         "charismatic_leader",
         "discipline",
@@ -391,7 +391,7 @@ fn cards(v: &PlayerView) -> Command {
     Command::Progression(ProgressionOrder::SetPolicies { policies })
 }
 
-// Establish four cities, then prioritize Campuses and finish the expansion.
+// Establish three cities, then prioritize Campuses and finish the expansion.
 // Rome hosts Pingala and the Spaceport. Other cities supply domestic trade
 // routes and, once the Royal Society opens, builders for the launch projects.
 fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<Command> {
@@ -414,7 +414,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         Unit(k)
             if k == i.settler && rome && count < SITES.len() && (city == capital || count >= 3) =>
         {
-            if count < 4 {
+            if count < 3 {
                 940
             } else {
                 790
@@ -433,7 +433,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             845
         }
-        Unit(k) if k == i.trader && city == capital && count >= 7 => 830,
+        Unit(k) if k == i.trader && city == capital && count >= 3 => 830,
         Building(k) if k == i.monument => 920,
         District { kind, plot } if kind == i.campus => {
             850 + v.district_site_yields(kind, plot).unwrap().science / 100
@@ -483,11 +483,20 @@ fn units(
             continue;
         }
         acted.push(unit);
-        if u.kind == i.trader && v.idle_trader_origin(unit).is_some() {
+        if u.kind == i.trader
+            && let Some(origin) = v.idle_trader_origin(unit)
+        {
+            // Prefer domestic routes that help the capital build its Spaceport.
             if let Some(destination) = v
                 .legal_trade_destinations(unit)
                 .into_iter()
-                .find(|&id| v.own_city(id).is_some())
+                .filter(|&id| v.own_city(id).is_some())
+                .max_by_key(|&id| {
+                    v.trade_offer(origin, id, &[]).map(|offer| {
+                        let y = offer.dispatched;
+                        (y.production, y.food)
+                    })
+                })
             {
                 return Some(Command::Unit(UnitOrder::EstablishTradeRoute {
                     trader: unit,

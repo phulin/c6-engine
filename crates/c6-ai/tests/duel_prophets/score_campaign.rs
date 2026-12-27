@@ -44,7 +44,13 @@ impl Policy for Capital {
                             .find(|x| matches!(x, District { kind, .. } if *kind == i.campus))
                     })
                     .or_else(|| v.iter_city_projects(city).next())
-                    .unwrap();
+                    // A raider on the Holy Site can block both repairs and
+                    // Prayers before the capital has room for a Campus.
+                    .or_else(|| {
+                        v.iter_city_construction(city)
+                            .find(|x| matches!(x, Unit(k) if v.rules().unit(*k).is_combat()))
+                    })
+                    .expect("capital needs a legal investment or a defender");
                 Command::City(CityOrder::SetProduction { city, item })
             }
             Some(_) => HeuristicPolicy::new().choose_command(v, rng),
