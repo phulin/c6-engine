@@ -84,10 +84,11 @@ impl PlayerView<'_> {
     }
 
     /// One dispatch after all current queues, growth and citizen assignment.
-    /// Pass a legal regional building, power or recapture order to replace
-    /// the front and complete it on the host city's production step. The
-    /// forecast separates opening income, each city's production and the
-    /// rates after dispatch. Includes research, taxation, disbands and
+    /// Pass a legal regional building, power, recapture, expedition or
+    /// laser order to replace the front and finish on the host city's
+    /// production step. The forecast separates opening income and travel
+    /// from each city's production and the rates after dispatch.
+    /// Includes research, taxation, disbands and
     /// policy expiry, observed religious spread, governors and loyalty. Unknown
     /// pressure, border draws or resource reveals preclude a forecast.
     /// See PowerForecast for which other turn components are held fixed.

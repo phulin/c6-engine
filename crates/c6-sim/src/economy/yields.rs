@@ -643,7 +643,7 @@ pub(super) fn opening_for_workers(
         {
             let mut ctx = EvalContext::for_city(city.owner, city_id);
             ctx.plot = Some(d.plot);
-            let (raw, mut adj) = if d.pillaged {
+            let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
             } else {
                 districts::output(batch, d, ctx)
@@ -684,17 +684,6 @@ pub(super) fn opening_for_workers(
                         }
                     }
                 }
-            }
-            if adj.production != 0 {
-                adj.production += adj.production
-                    * modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::City,
-                        Channel::DistrictProductionYieldPercent,
-                        &ctx,
-                    )
-                    / 100;
             }
             y += adj;
         }

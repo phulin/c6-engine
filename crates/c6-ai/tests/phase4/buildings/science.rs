@@ -1,0 +1,234 @@
+use super::*;
+use c6_rules::{GreatPersonClass, Leader};
+use c6_state::ProductionItem::{Project, RepairDistrict};
+
+fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
+    let r = stock_rules().0;
+    *w.player_mut(A).unwrap().active_policies_mut() = keys
+        .iter()
+        .map(|key| r.policies.iter().find(|p| p.key == *key).unwrap().kind)
+        .collect();
+}
+
+#[test]
+fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
+    let (r, i) = stock_rules();
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A).unwrap().set_leader(Some(Leader::Trajan));
+        let city = found(w, A, 4);
+        let host = found(w, A, 11);
+        found(w, B, 18);
+        let machu = r
+            .wonders
+            .iter()
+            .find(|k| k.key == "machu_picchu")
+            .unwrap()
+            .kind;
+        for x in [6, 12] {
+            w.set_terrain(plot(x), Terrain::Mountain, false);
+        }
+        w.complete_wonder(machu, host, plot(12));
+        city
+    });
+    let check = |sim: &Simulator, amount| {
+        let v = PlayerView::from_simulator(sim, A).unwrap();
+        let raw = |kind| v.district_site_yields(kind, plot(5)).unwrap();
+        assert_eq!(raw(i.industrial_zone).production, amount);
+        assert_eq!(raw(i.commercial_hub).gold, amount);
+        assert_eq!(raw(i.theater_square).culture, amount);
+        assert_eq!(raw(i.campus).science, 100);
+        assert_eq!(raw(i.campus).production, 0);
+    };
+    check(&sim, 100);
+    let mut s = sim.snapshot();
+    for damage in [true, false] {
+        s.world_mut(&mut DeltaLog::new())
+            .set_wonder_pillaged(plot(12), damage);
+        check(
+            &Simulator::from_snapshot(s.clone()),
+            if damage { 0 } else { 100 },
+        );
+    }
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    complete(
+        &mut w,
+        city,
+        District {
+            kind: i.industrial_zone,
+            plot: plot(5),
+        },
+    );
+    let id = s.board().district(plot(5)).unwrap();
+    let sim = Simulator::from_snapshot(s);
+    check(&sim, 100);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .own_district_yields(id)
+            .unwrap()
+            .production,
+        100
+    );
+}
+
+#[test]
+fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 4);
+        found(w, B, 18);
+        complete(
+            w,
+            city,
+            District {
+                kind: i.industrial_zone,
+                plot: plot(5),
+            },
+        );
+        complete(
+            w,
+            city,
+            District {
+                kind: i.holy_site,
+                plot: plot(3),
+            },
+        );
+        w.set_improvement(plot(6), i.quarry);
+        w.set_terrain(plot(2), Terrain::Mountain, false);
+        w.edit_age(A, |p| p.age = c6_rules::Age::Dark);
+        let prophet = spawn(w, A, i.great_prophet, 3);
+        c6_sim::progression::religion::apply_found_religion(
+            w,
+            A,
+            prophet,
+            city,
+            i.belief_tithe,
+            i.belief_work_ethic,
+        );
+        let iz = w.state().board().district(plot(5)).unwrap();
+        let holy = w.state().board().district(plot(3)).unwrap();
+        let output = |w: &WorldMut<'_>, id| economy::district_output(r, w.state(), id).unwrap();
+        let city_prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
+        for (keys, production, faith) in [
+            (&["collectivism"][..], 200, 100),
+            (
+                &["collectivism", "five_year_plan", "scripture"][..],
+                300,
+                200,
+            ),
+            (&["craftsmen", "collectivism"][..], 300, 100),
+        ] {
+            cards(w, keys);
+            assert_eq!(output(w, iz).production, production);
+            let mirror = output(w, holy);
+            assert_eq!((mirror.faith, mirror.production), (faith, faith));
+            let before = city_prod(w);
+            assert_eq!(
+                economy::building_output(r, w.state(), city, i.coal_plant)
+                    .unwrap()
+                    .production,
+                production
+            );
+            w.add_city_building(city, i.coal_plant);
+            assert_eq!(city_prod(w) - before, production);
+            w.pillage_building(city, i.coal_plant);
+            assert_eq!(city_prod(w), before);
+            w.edit_district(iz, |d| d.pillaged = true);
+            assert_eq!(city_prod(w), before - production);
+            complete(w, city, RepairDistrict(iz));
+            complete(w, city, ProductionItem::RepairBuilding(i.coal_plant));
+            assert_eq!(city_prod(w), before + production);
+            w.remove_city_building(city, i.coal_plant);
+        }
+    });
+}
+
+#[test]
+fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_specialists() {
+    let (r, i) = stock_rules();
+    let grants = Project(
+        r.projects
+            .iter()
+            .find(|p| p.key == "campus_research_grants")
+            .unwrap()
+            .kind,
+    );
+    let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(Leader::QinShiHuang));
+        let city = found(w, A, 4);
+        let home = found(w, A, 11);
+        found(w, B, 18);
+        let society = building("gov_science");
+        complete(
+            w,
+            home,
+            District {
+                kind: r.building(society).district,
+                plot: plot(12),
+            },
+        );
+        complete(w, home, Building(society));
+        complete(
+            w,
+            city,
+            District {
+                kind: i.campus,
+                plot: plot(5),
+            },
+        );
+        for k in [i.library, i.university, i.research_lab] {
+            complete(w, city, Building(k));
+        }
+        w.edit_city(city, |c| {
+            c.population = 2;
+            c.worked_plots = vec![plot(5); 2];
+            c.locked_plots = c.worked_plots.clone();
+        });
+        w.pillage_building(city, i.research_lab);
+        economy::reassign_citizens(r, w, city);
+        (city, spawn(w, A, i.builder, 5))
+    });
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetProduction { city, item: grants }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    let saved = bincode::serialize(&state).unwrap();
+    let mut live = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
+        .with_runtime_verification(true);
+    for sim in [&mut live, &mut replay] {
+        let v = PlayerView::from_simulator(sim, A).unwrap();
+        let jobs = v.managed_plots(city).unwrap();
+        let job = jobs.iter().find(|j| j.plot == plot(5)).unwrap();
+        assert_eq!((job.capacity, job.yields.science), (2, 300));
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(c.locked_plots, [plot(5); 2]);
+        let price = c.queue[0].cost / 100;
+        let charges = i32::from(sim.state().units().get(unit).unwrap().charges);
+        let progress = v.game_progress_percent();
+        let points =
+            sim.state().players().get(A).unwrap().gp_points[GreatPersonClass::Scientist as usize];
+        sim.execute(A, Command::Unit(UnitOrder::ProjectProduction { unit }))
+            .unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.used_project_charge && c.queue.is_empty());
+        assert_eq!(
+            c.project_yields_q8[c6_rules::ProjectYield::Science as usize],
+            price * 256 * 2 * charges / 100 * 38 / 256
+        );
+        assert_eq!(
+            sim.state().players().get(A).unwrap().gp_points[GreatPersonClass::Scientist as usize]
+                - points,
+            100 * (10 + 70 * progress / 100)
+        );
+    }
+    assert!(live.state() == replay.state());
+}

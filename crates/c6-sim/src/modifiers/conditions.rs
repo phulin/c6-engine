@@ -692,11 +692,19 @@ pub fn predicate_matches(
                         })
                 })
         }
-        Predicate::DistrictRole(role) => ctx
-            .plot
-            .and_then(|p| state.board().district(p))
-            .and_then(|id| state.districts().get(id))
-            .is_some_and(|d| rules.district(d.kind).role == *role),
+        Predicate::DistrictRole(role) => ctx.plot.is_some_and(|plot| {
+            let kind = match ctx.production {
+                Some(c6_state::ProductionItem::District { kind, plot: site }) if site == plot => {
+                    Some(kind)
+                }
+                _ => state
+                    .board()
+                    .district(plot)
+                    .and_then(|id| state.districts().get(id))
+                    .map(|d| d.kind),
+            };
+            kind.is_some_and(|k| rules.district(k).role == *role)
+        }),
         Predicate::FollowsFoundedReligion | Predicate::ForeignCityFollowingReligion => ctx
             .combat
             .filter(|c| {

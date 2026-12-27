@@ -138,6 +138,10 @@ pub struct OpeningSettlement {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
     pub opening: OpeningSettlement,
+    /// Light-years credited before city production, with the selected queue active.
+    pub opening_expedition_speed: u16,
+    /// Live light-years per turn after production, transfers and fuel dispatch.
+    pub expedition_speed: u16,
     /// Gross rates sampled separately at science, tax, culture and faith.
     pub opening_income_q8: economy::IncomeQ8,
     /// Opening gold after maintenance and siphoning in 1/6400 units.
@@ -274,7 +278,14 @@ fn project(
                 }
             }
             ProductionItem::Project(k)
-                if r.project(k).plant.is_some()
+                if matches!(
+                    r.project(k).space,
+                    Some(
+                        c6_rules::SpaceProject::Expedition
+                            | c6_rules::SpaceProject::LagrangeLaser(_)
+                            | c6_rules::SpaceProject::TerrestrialLaser
+                    )
+                ) || r.project(k).plant.is_some()
                     || r.project(k).recapture.is_some()
                     || r.project(k)
                         .activity
@@ -353,6 +364,9 @@ fn project(
     progression::parks::settle(&mut w, actor);
     military_upkeep(r, &mut w, actor);
     crate::diplomacy::influence::advance(r, &mut w, actor);
+    // Player Stats samples the existing stations before cities build any
+    // new ones. Logistics can power a station until its own completion.
+    let opening_expedition_speed = progression::space::speed(r, w.state(), actor);
     progression::activate_era(r, &mut w, actor);
     let favor = w.state().players().get(actor)?.diplomatic_favor;
     let mut activation = Vec::with_capacity(roster.len());
@@ -454,6 +468,8 @@ fn project(
     Some((
         PowerForecast {
             opening,
+            opening_expedition_speed,
+            expedition_speed: progression::space::speed(r, s, actor),
             opening_income_q8: statement.gross,
             opening_net_gold_precise: statement.net_precise,
             gold_budget: budget.gold,

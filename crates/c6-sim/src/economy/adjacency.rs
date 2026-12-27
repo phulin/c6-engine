@@ -23,6 +23,12 @@ pub fn district_adjacency_yields(
     if let (Some(id), Some(city)) = (owner, b.city_owner(plot)) {
         let mut ctx = EvalContext::for_city(id, city);
         ctx.plot = Some(plot);
+        // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
+        // district, including an empty plot before construction begins.
+        ctx.production = Some(c6_state::ProductionItem::District {
+            kind: district_kind,
+            plot,
+        });
         y = modifiers::sum_yields(
             rules,
             state,
