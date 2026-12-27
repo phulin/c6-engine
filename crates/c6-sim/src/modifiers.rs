@@ -22,6 +22,8 @@ pub struct EvalContext {
     pub plot: Option<PlotId>,
     /// Hypothetical turn start for movement planning, including remembered borders.
     pub friendly_territory: Option<bool>,
+    /// Restrict local unit auras when evaluating a proposed tactical position.
+    pub aura_observer: Option<PlayerId>,
     pub enemy_territory: Option<bool>,
     pub adjacency: i32,
     pub work: Option<c6_rules::WorkKind>,
@@ -62,6 +64,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
             work: None,
@@ -80,6 +83,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
             work: None,
@@ -98,6 +102,7 @@ impl EvalContext {
             unit: Some(unit),
             plot: Some(plot),
             friendly_territory: None,
+            aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
             work: None,

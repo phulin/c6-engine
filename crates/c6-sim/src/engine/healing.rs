@@ -48,21 +48,9 @@ pub(crate) fn holy_site_faith(
     city: &c6_state::City,
 ) -> i32 {
     let plot = district.plot;
-    let mut ctx = EvalContext::for_city(city.owner, district.city);
-    ctx.plot = Some(plot);
-    let mut faith = 0;
-    if !district.pillaged {
-        let pct = modifiers::sum_i32(
-            r,
-            s,
-            TargetKind::City,
-            Channel::DistrictAdjacencyPercent,
-            &ctx,
-        );
-        faith = economy::district_adjacency_yields(r, s, district.kind, plot)
-            .scale_percent(pct)
-            .faith;
-    }
+    // GetYieldIncludingBuildings starts with the operating district's
+    // complete output, including direct changes outside adjacency.
+    let mut faith = economy::yields::district_output(r, s, district.id).map_or(0, |y| y.faith);
     for i in city.buildings.iter_ones() {
         let building = &r.buildings[i];
         if !city.pillaged_buildings.contains(i)

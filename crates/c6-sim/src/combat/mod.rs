@@ -23,6 +23,7 @@ pub mod formations;
 pub mod occupation;
 pub mod strikes;
 mod theology;
+pub use theology::projected_target;
 pub mod weapons;
 pub use strikes::apply_city_strike;
 
@@ -343,7 +344,7 @@ pub(crate) fn prepare_attack_from(
         && let CombatTarget::Unit(id) = target
         && (unit.religion.is_none()
             || unit.embarked && state.units().get(id).unwrap().embarked
-            || !crate::movement::religious_approach(rules, state, unit, target_plot))
+            || crate::movement::religious_approach(rules, state, unit, target_plot).is_none())
     {
         return Err(CombatError::NoValidTarget);
     }
@@ -737,13 +738,13 @@ pub fn apply_unit_attack(
             }
             // Post-combat strength rewards use the primary combat pair, even
             // when the lethal damage came from an interceptor.
+            if plan.mode == AttackMode::Theological && atk_remaining_hp > 0 {
+                theology::approach(rules, world, runtime, plan.attacker, def_id);
+            }
             if atk_remaining_hp <= 0 {
                 theology::victory(rules, world, def_id, plan.attacker, plan.mode);
                 experience::kill_points(rules, world, def_id, plan.attacker);
             } else if def_remaining_hp <= 0 {
-                if plan.mode == AttackMode::Theological {
-                    theology::advance(rules, world, runtime, plan.attacker, def_id);
-                }
                 theology::victory(rules, world, plan.attacker, def_id, plan.mode);
                 experience::kill_points(rules, world, plan.attacker, def_id);
             }

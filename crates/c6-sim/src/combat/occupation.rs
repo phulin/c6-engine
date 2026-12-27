@@ -123,6 +123,7 @@ impl Action {
                     } else {
                         0
                     };
+                    w.delay_unit_death(other);
                     theology::condemn(r, w, actor, &target);
                     if favor > 0
                         && let Some(mut p) = w.player_mut(actor)
@@ -141,6 +142,7 @@ impl Action {
                     if let Some(mut p) = w.player_mut(actor) {
                         p.change_gold(100 * i64::from(gold));
                     }
+                    w.delay_unit_death(other);
                     events.push(GameEvent::TraderPlundered {
                         unit: id,
                         trader: other,
@@ -148,7 +150,6 @@ impl Action {
                     });
                 }
             }
-            w.delay_unit_death(other);
         }
         // Both commands use FinishMoves. They preserve the eligibility set
         // by movement earlier in the turn or by activation on this plot.

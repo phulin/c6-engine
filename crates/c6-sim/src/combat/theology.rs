@@ -1,6 +1,6 @@
 //! Religious combat uses the normal damage rolls and an independent strength stat.
 use super::modifiers;
-use c6_core::{EntityId, PlayerId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -29,6 +29,19 @@ pub(super) fn target(
         .map(|u| super::CombatTarget::Unit(u.id))
 }
 
+/// A hypothetical exchange ignores range and movement but still selects
+/// a visible religious rival of the attacking unit's carried faith.
+pub fn projected_target(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    unit: &Unit,
+    plot: PlotId,
+) -> Option<super::CombatTarget> {
+    unit.religion?;
+    target(r, s, rt, unit.owner, plot, Some(unit))
+}
+
 /// Defensive terrain is determined by the city's territory and the
 /// strongest nearby Holy Site following this faith, even across borders.
 fn terrain(
@@ -36,20 +49,30 @@ fn terrain(
     state: &GameState,
     runtime: &crate::SimRuntime,
     unit: &Unit,
+    plot: PlotId,
+    viewer: Option<&c6_state::Player>,
 ) -> i32 {
     // GetReligiousTerrainBonus reads the first religious occupant. It can
     // differ from the selected defender on a temporarily crowded tile.
+    // A projected arrival is last in stack order. A hidden occupant
+    // cannot supply the first faith for that comparison.
     let Some(faith) = runtime
-        .units_at(unit.plot)
+        .units_at(plot)
         .filter_map(|id| state.units().get(id))
-        .find(|u| rules.unit(u.kind).religious_strength > 0)
-        .and_then(|u| u.religion)
+        .find(|u| {
+            rules.unit(u.kind).religious_strength > 0
+                && viewer.is_none_or(|p| {
+                    u.owner == p.id || crate::visibility::sees_unit(rules, state, p, u)
+                })
+        })
+        .map_or(unit.religion, |u| u.religion)
     else {
         return 0;
     };
     let board = state.board();
     let territory = board
-        .city_owner(unit.plot)
+        .city_owner(plot)
+        .filter(|_| viewer.is_none_or(|p| p.visible.contains(plot.index())))
         .and_then(|id| state.cities().get(id))
         .filter(|c| c.majority_religion() == Some(faith))
         .map_or(0, |c| {
@@ -65,10 +88,11 @@ fn terrain(
         });
     let site = board
         .geometry()
-        .neighbors_raw(unit.plot)
+        .neighbors_raw(plot)
         .into_iter()
         .filter_map(c6_core::PlotId::into_option)
-        .chain(std::iter::once(unit.plot))
+        .chain(std::iter::once(plot))
+        .filter(|p| viewer.is_none_or(|v| v.visible.contains(p.index())))
         .filter_map(|plot| {
             let district = state.districts().get(board.district(plot)?)?;
             if !district.completed
@@ -90,15 +114,26 @@ pub(super) fn strength(
     state: &GameState,
     runtime: &crate::SimRuntime,
     unit: &Unit,
-    defender_plot: c6_core::PlotId,
+    attacker_plot: PlotId,
+    defender_plot: PlotId,
     attacking: bool,
     observer: Option<c6_core::PlayerId>,
 ) -> i32 {
     let base = rules.unit(unit.kind).religious_strength as i32;
+    let viewer = observer.and_then(|id| state.players().get(id));
+    let memory = viewer
+        .filter(|p| !p.visible.contains(defender_plot.index()))
+        .map(|p| p.remembered[defender_plot.index()]);
     let local = if attacking {
         0
     } else {
-        terrain(rules, state, runtime, unit) + super::strength::fortification(unit.fortified_turns)
+        let turns = if unit.plot == defender_plot {
+            unit.fortified_turns
+        } else {
+            crate::movement::placement::defenses(rules, state, defender_plot, memory).1
+        };
+        terrain(rules, state, runtime, unit, defender_plot, viewer)
+            + super::strength::fortification(turns)
     };
     // Both flanking and support count the religious layer around the
     // defender by faith, regardless of ownership or Military Tradition.
@@ -114,11 +149,9 @@ pub(super) fn strength(
             u.id != unit.id
                 && u.religion == unit.religion
                 && rules.unit(u.kind).layer_mask() == c6_rules::UnitDef::RELIGIOUS
-                && observer
-                    .and_then(|id| state.players().get(id))
-                    .is_none_or(|p| {
-                        p.id == u.owner || crate::visibility::sees_unit(rules, state, p, u)
-                    })
+                && viewer.is_none_or(|p| {
+                    p.id == u.owner || crate::visibility::sees_unit(rules, state, p, u)
+                })
         })
         .count() as i32;
     // Grand Inquisitor checks the owning city's majority on the defense
@@ -126,6 +159,7 @@ pub(super) fn strength(
     let city_bonus = state
         .board()
         .city_owner(defender_plot)
+        .filter(|_| memory.is_none())
         .and_then(|id| {
             let city = state.cities().get(id)?;
             (city.majority_religion()? == unit.religion?).then(|| {
@@ -151,6 +185,19 @@ pub(super) fn strength(
     } else {
         0
     };
+    // The territorial ability reads the battle tile on both sides.
+    // Guru guidance instead follows the combatant's own position.
+    let plot = if attacking {
+        attacker_plot
+    } else {
+        defender_plot
+    };
+    let mut ctx = modifiers::EvalContext::for_unit(unit.owner, unit.id, plot);
+    ctx.aura_observer = observer;
+    ctx.friendly_territory = Some(
+        memory.map_or_else(|| state.board().owner(defender_plot), |m| m.owner())
+            == Some(unit.owner),
+    );
     (base
         + city_bonus
         + congress
@@ -161,7 +208,7 @@ pub(super) fn strength(
             state,
             c6_rules::TargetKind::Unit,
             Channel::TheologicalStrength,
-            &modifiers::EvalContext::for_unit(unit.owner, unit.id, defender_plot),
+            &ctx,
         ))
     .max(1)
 }
@@ -169,7 +216,7 @@ pub(super) fn strength(
 /// ResolveReligiousUnitVsUnitCombat places the winner before the pressure
 /// pulse. A second defender on any layer (including a military escort)
 /// prevents entry. No civilian capture occurs on the religious layer.
-pub(super) fn advance(
+pub(super) fn approach(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     rt: &crate::SimRuntime,
@@ -179,7 +226,10 @@ pub(super) fn advance(
     let s = w.state();
     let u = s.units().get(attacker).unwrap();
     let to = s.units().get(defender).unwrap().plot;
-    if super::district::target(r, s, u.owner, to).is_some()
+    let edge =
+        crate::movement::religious_approach(r, s, u, to).expect("validated religious approach");
+    if s.units().get(defender).unwrap().hp > 0
+        || super::district::target(r, s, u.owner, to).is_some()
         || rt
             .units_at(to)
             .filter(|id| *id != defender)
@@ -189,15 +239,20 @@ pub(super) fn advance(
                 d.is_combat() || d.religious_strength > 0
             })
     {
+        // Even when the formation stays put, ChangeMovesRemaining
+        // precedes FinishMoves and consumes every member's recovery.
+        for id in s.escort_group(attacker).members() {
+            super::advance::charge(r, w, id, edge.cost);
+        }
         return;
     }
     let step = crate::movement::StepPlan {
         unit: attacker,
         from: u.plot,
         to,
-        cost: u.movement,
+        cost: edge.cost,
         parked: false,
-        next_embarked: s.units().get(defender).unwrap().embarked,
+        next_embarked: edge.next_embarked,
         triggers_zoc: false,
         exit_cost: c6_core::MovementPoints::ZERO,
     };

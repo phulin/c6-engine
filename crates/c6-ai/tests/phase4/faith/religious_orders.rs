@@ -447,3 +447,6 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
 
 #[path = "ordination.rs"]
 mod ordination;
+
+#[path = "theological_frontier.rs"]
+mod theological_frontier;

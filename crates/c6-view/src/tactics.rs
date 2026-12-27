@@ -713,22 +713,35 @@ impl PlayerView<'_> {
         opponent: UnitId,
         origin: PlotId,
     ) -> Option<CombatForecast> {
-        self.own_unit(unit)?;
+        let defender = self.own_unit(unit)?;
         if origin.index() >= self.plot_count() || !self.is_discovered(origin) {
             return None;
         }
         let enemy = self.state.units().get(opponent)?;
         let def = self.rules.unit(enemy.kind);
-        if !self.is_at_war(enemy.owner)
+        if self.state.same_team(self.actor, enemy.owner)
             || !c6_sim::visibility::sees_unit(self.rules, self.state, self.player, enemy)
             || def.domain == c6_rules::Domain::Air
-            || !def.is_combat()
         {
             return None;
         }
-        let mode = [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
-            .into_iter()
-            .find(|&m| def.supports_attack_mode(m))?;
+        let mode = if self.rules.unit(defender.kind).religious_strength > 0 {
+            if !def.flags.theological_attack
+                || defender.religion.is_none()
+                || enemy.religion.is_none()
+                || defender.religion == enemy.religion
+            {
+                return None;
+            }
+            AttackMode::Theological
+        } else {
+            if !self.is_at_war(enemy.owner) || !def.is_combat() {
+                return None;
+            }
+            [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
+                .into_iter()
+                .find(|&m| def.supports_attack_mode(m))?
+        };
         Some(combat::forecast_counter(
             self.rules,
             self.state,
@@ -782,13 +795,17 @@ impl PlayerView<'_> {
     ) -> Option<AttackOption> {
         let u = self.own_unit(unit)?;
         let def = self.rules.unit(u.kind);
-        if !def.supports_attack_mode(mode)
-            || def.domain == c6_rules::Domain::Air
-            || mode == AttackMode::Theological
-        {
+        if !def.supports_attack_mode(mode) || def.domain == c6_rules::Domain::Air {
             return None;
         }
-        let target = self.visible_target(mode, plot)?;
+        let target = if mode == AttackMode::Theological {
+            if plot.index() >= self.plot_count() {
+                return None;
+            }
+            combat::projected_target(self.rules, self.state, self.runtime, u, plot)?
+        } else {
+            self.visible_target(mode, plot)?
+        };
         let target_hp = match target {
             combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
             combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
@@ -808,7 +825,11 @@ impl PlayerView<'_> {
             target_hp,
             mode,
             target_plot: plot,
-            forecast: combat::forecast_attack(self.rules, self.state, self.runtime, plan),
+            forecast: if mode == AttackMode::Theological {
+                combat::forecast_counter(self.rules, self.state, self.runtime, plan, self.actor)
+            } else {
+                combat::forecast_attack(self.rules, self.state, self.runtime, plan)
+            },
         })
     }
 }

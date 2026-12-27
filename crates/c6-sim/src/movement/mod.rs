@@ -888,15 +888,19 @@ pub(crate) fn religious_approach(
     s: &GameState,
     u: &c6_state::Unit,
     target: PlotId,
-) -> bool {
-    let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
-        return false;
-    };
-    let Ok(member) = profile::Member::resolve(r, s, u) else {
-        return false;
-    };
+) -> Option<StepCost> {
+    let dir = s.board().geometry().direction_between(u.plot, target)?;
     let edge = movement_edge(r, s, u, u.plot, target, dir as usize, Default::default());
-    member.step(edge, u.embarked, false).is_ok()
+    if u.escort.is_some() {
+        profile::UnitMoveProfile::new(r, s, u)?
+            .checked_step(edge, u.embarked, false)
+            .ok()
+    } else {
+        profile::Member::resolve(r, s, u)
+            .ok()?
+            .step(edge, u.embarked, false)
+            .ok()
+    }
 }
 
 /// Melee resolution computes movement cost before the defender is removed.

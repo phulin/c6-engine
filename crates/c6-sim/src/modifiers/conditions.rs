@@ -151,7 +151,15 @@ pub fn predicate_matches(
         Predicate::GuidedReligiousUnit => ctx
             .unit
             .and_then(|id| state.units().get(id))
-            .is_some_and(|u| crate::progression::religion::guru::guided(rules, state, u, u.plot)),
+            .is_some_and(|u| {
+                crate::progression::religion::guru::guided_in(
+                    rules,
+                    state,
+                    u,
+                    ctx.plot.unwrap_or(u.plot),
+                    ctx.aura_observer,
+                )
+            }),
         Predicate::ReligiousUnit => ctx
             .unit
             .and_then(|id| state.units().get(id))

@@ -309,6 +309,7 @@ pub(super) fn unit_strength_q8(
                 state,
                 runtime,
                 unit,
+                attacker_plot,
                 defender_plot,
                 attacking,
                 observer,
@@ -436,6 +437,7 @@ pub(super) fn unit_strength_q8(
     });
     let eval_ctx = EvalContext {
         friendly_territory: None,
+        aura_observer: observer,
         enemy_territory: None,
         adjacency: 0,
         work: None,

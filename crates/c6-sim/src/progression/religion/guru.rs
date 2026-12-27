@@ -1,6 +1,6 @@
 //! Religious healing is local and follows religion, even across borders.
 use crate::SimRuntime;
-use c6_core::{PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, training::Training};
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -16,10 +16,16 @@ pub(crate) fn targets(
     if u.owner != actor || def.religious_heal <= 0 || u.charges == 0 || u.movement.is_zero() {
         return Err("unit cannot use religious healing");
     }
-    let targets: Vec<_> = s
-        .board()
-        .geometry()
-        .neighborhood(u.plot, 1)
+    // GetHealTargets visits the current layer first and then each
+    // adjacent plot in direction order, preserving arrival order per plot.
+    let targets: Vec<_> = std::iter::once(u.plot)
+        .chain(
+            s.board()
+                .geometry()
+                .neighbors_raw(u.plot)
+                .into_iter()
+                .filter_map(PlotId::into_option),
+        )
         .flat_map(|p| rt.units_at(p))
         .filter(|&target| {
             s.units().get(target).is_some_and(|t| {
@@ -78,9 +84,6 @@ pub(crate) fn sources<'a>(
             let travels = other.id == id || (escort.is_some() && escort == other.escort);
             Some((!travels).then_some(other.plot))
         })
-}
-pub(crate) fn guided(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    guided_in(r, s, u, plot, None)
 }
 pub(crate) fn observed_sources<'a>(
     r: &'a CompiledRules,

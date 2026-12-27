@@ -111,19 +111,7 @@ impl Advance {
             // A captured combat prize stops placement only after the
             // formation has paid for its approach.
             if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
-                let eligible = crate::engine::healing::after_action(
-                    r,
-                    w.state(),
-                    w.state().units().get(id).unwrap(),
-                );
-                w.edit_unit(id, |u| {
-                    u.eligible_to_heal = eligible;
-                    u.acted_this_turn = true;
-                    u.movement = u.movement.spend(self.cost);
-                    // HasMoved includes a melee approach that spent movement
-                    // without taking the destination.
-                    u.has_moved |= u.movement < u.movement_start;
-                });
+                charge(r, w, id, self.cost);
             }
         }
         false
@@ -184,4 +172,23 @@ pub(super) fn civilian(
         claimed_village,
         city_captured: None,
     }
+}
+
+/// An approach without placement still changes the unit's movement.
+pub(super) fn charge(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: c6_core::UnitId,
+    cost: MovementPoints,
+) {
+    let eligible =
+        crate::engine::healing::after_action(r, w.state(), w.state().units().get(id).unwrap());
+    w.edit_unit(id, |u| {
+        u.eligible_to_heal = eligible;
+        u.acted_this_turn = true;
+        u.movement = u.movement.spend(cost);
+        // HasMoved includes an approach that spent movement
+        // without taking the destination.
+        u.has_moved |= u.movement < u.movement_start;
+    });
 }
