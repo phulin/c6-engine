@@ -54,25 +54,16 @@ pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, prev
     let city = s.cities().get(id).unwrap();
     let plot = city.plot;
     let target = city.owner;
-    let kind = match s.players().get(previous).unwrap().kind {
-        PlayerKind::Major
-            if major(s, target)
-                && !s.congress().emergencies.iter().any(|e| {
-                    e.key.target == previous && e.accepting_scores() && e.score(target).is_some()
-                })
-                && ranking::leads(r, s, target) =>
-        {
-            Some(Kind::Military)
-        }
-        PlayerKind::CityState
-            if city.is_original_capital
-                && city.original_owner == previous
-                && s.players().get(previous).unwrap().cities.is_empty() =>
-        {
-            Some(Kind::CityState)
-        }
-        _ => None,
-    };
+    // GetPlayersEmergencies includes pending discussions and completed
+    // incidents until their lockout expires, even before a vote is cast.
+    let military = s.players().get(previous).unwrap().kind == PlayerKind::Major
+        && major(s, target)
+        && !s
+            .congress()
+            .emergencies
+            .iter()
+            .any(|e| e.key.target == previous && e.score(target).is_some())
+        && ranking::leads(r, s, target);
     if s.congress()
         .emergencies
         .iter()
@@ -80,7 +71,7 @@ pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, prev
     {
         w.edit_congress(|c| {
             for e in &mut c.emergencies {
-                if e.accepting_scores()
+                if e.stage == Stage::Active
                     && e.key.target == previous
                     && e.objective == Some(plot)
                     && matches!(e.key.kind, Kind::Military | Kind::Betrayal | Kind::Nuclear)
@@ -90,8 +81,56 @@ pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, prev
             }
         });
     }
-    if let Some(kind) = kind {
-        qualify(w, EmergencyKey { kind, target }, Some(plot), Some(previous))
+    if military {
+        qualify(
+            w,
+            EmergencyKey {
+                kind: Kind::Military,
+                target,
+            },
+            Some(plot),
+            Some(previous),
+        )
+    }
+}
+
+// OnLastCityOccupied is a Keep decision. The occupation predecessor can
+// differ from the player defeated in the most recent combat.
+pub(crate) fn last_occupied(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
+    let s = w.state();
+    let city = s.cities().get(id).unwrap();
+    if city.is_original_capital
+        && city.original_owner == previous
+        && s.players()
+            .get(previous)
+            .is_some_and(|p| p.kind == PlayerKind::CityState)
+    {
+        qualify(
+            w,
+            EmergencyKey {
+                kind: Kind::CityState,
+                target: city.owner,
+            },
+            Some(city.plot),
+            Some(previous),
+        )
+    }
+}
+
+// Liberation completes the objective even if the target regains the city
+// before the next DoTurn checks its owner.
+pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
+    let matches = |e: &Emergency| {
+        e.stage == Stage::Active && e.key.kind == Kind::CityState && e.objective == Some(plot)
+    };
+    if w.state().congress().emergencies.iter().any(matches) {
+        w.edit_congress(|c| {
+            for e in &mut c.emergencies {
+                if matches(e) {
+                    e.success = true;
+                }
+            }
+        })
     }
 }
 
@@ -160,7 +199,7 @@ pub(super) fn activate(
     let target = e.key.target;
     let members = e.entrants.clone();
     for (i, p) in members.iter().enumerate() {
-        for q in &members[..i] {
+        for q in &members[i + 1..] {
             war::peace(r, w, p.player, q.player, events)
         }
     }
@@ -199,6 +238,10 @@ pub(super) fn access(r: &CompiledRules, w: &mut WorldMut<'_>) {
     }
 }
 
+pub(super) fn religious_goals(s: &GameState) -> u32 {
+    s.game_speed().half(Kind::Religious.duration() as i32) as u32 / 2 + 1
+}
+
 pub(super) fn goal(s: &GameState, e: &Emergency) -> (bool, bool) {
     if !major(s, e.key.target) {
         return (true, false);
@@ -207,14 +250,16 @@ pub(super) fn goal(s: &GameState, e: &Emergency) -> (bool, bool) {
         return (false, true);
     }
     let Some(plot) = e.objective else {
-        return (false, false);
+        // FillEmergency leaves an empty (completed) goal list when an
+        // armed target has no capital. Aid always has one unfilled goal.
+        return (e.key.kind.armed(), false);
     };
     let Some((_, city)) = s.city_at_plot(plot) else {
         return (true, false);
     };
     (
         if e.key.kind == Kind::Religious {
-            e.progress >= 16
+            u32::from(e.progress) >= religious_goals(s)
         } else {
             e.success || city.owner != e.key.target
         },
@@ -279,27 +324,39 @@ pub(super) fn reward(
     success: bool,
 ) {
     use crate::progression::ages::{Moment, record_with_rules};
+    if !success && key.kind == Kind::Religious {
+        let sources = w
+            .state()
+            .players()
+            .get(key.target)
+            .unwrap()
+            .cities_in_slot_order()
+            .collect::<Vec<_>>();
+        burst(r, w, key.target, &members, sources);
+    }
     if success {
-        for m in &members {
-            // EmergencyEndedMomentDispatcher awards every surviving
-            // member. Only modifier rewards require a nonzero score.
-            record_with_rules(r, w, m.player, Moment::EmergencyMember);
-            if m.score > 0 {
-                let mut p = w.player_mut(m.player).unwrap();
-                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(100));
-                drop(p);
-                if key.kind == Kind::Religious {
-                    crate::progression::works::relic(r, w, m.player, UnitId::NONE)
-                }
+        for m in members.iter().filter(|m| m.score != 0) {
+            if key.kind == Kind::Religious {
+                crate::progression::works::relic(r, w, m.player, UnitId::NONE)
             }
+            let mut p = w.player_mut(m.player).unwrap();
+            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(100));
         }
     } else {
-        record_with_rules(r, w, key.target, Moment::EmergencyTarget);
         let mut p = w.player_mut(key.target).unwrap();
         p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(200));
     }
-    if !success && key.kind == Kind::Religious {
-        burst(r, w, key.target, &members);
+    if key.kind.armed() {
+        access(r, w);
+    }
+    // OnEmergencyEnded follows modifier application and border closure.
+    // All surviving winners receive the moment, even with zero score.
+    if success {
+        for m in &members {
+            record_with_rules(r, w, m.player, Moment::EmergencyMember);
+        }
+    } else {
+        record_with_rules(r, w, key.target, Moment::EmergencyTarget);
     }
     w.edit_congress(|c| {
         c.emergency_rewards.push(EmergencyReward {
@@ -323,9 +380,26 @@ pub(crate) fn envoy_gold(s: &GameState, actor: PlayerId) -> i64 {
             .sum::<i64>()
 }
 
+// EmergencyCities keeps observing new settlements after the incident
+// expires. Only the new target city becomes a source. Transfers are ignored.
+pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
+    for i in 0..w.state().congress().emergency_rewards.len() {
+        let reward = &w.state().congress().emergency_rewards[i];
+        if !reward.success && reward.key.kind == Kind::Religious && reward.key.target == owner {
+            burst(r, w, owner, &reward.members.clone(), [city]);
+        }
+    }
+}
+
 // GrantReligiousPressureVersusEmergencyMembers is attached to every target
 // city. Overlapping nine-tile radii each apply a separate pressure change.
-fn burst(r: &CompiledRules, w: &mut WorldMut<'_>, target: PlayerId, members: &[Entrant]) {
+fn burst(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    target: PlayerId,
+    members: &[Entrant],
+    sources: impl IntoIterator<Item = CityId>,
+) {
     use crate::progression::religion::benefits;
     let s = w.state();
     let p = s.players().get(target).unwrap();
@@ -334,11 +408,10 @@ fn burst(r: &CompiledRules, w: &mut WorldMut<'_>, target: PlayerId, members: &[E
         .iter()
         .filter_map(|m| s.players().get(m.player)?.religion)
         .collect::<Vec<_>>();
-    let sources = p.cities.clone();
     let cities = s
         .players()
         .iter()
-        .flat_map(|(_, p)| p.cities.iter().copied())
+        .flat_map(|(_, p)| p.cities_in_slot_order())
         .collect::<Vec<_>>();
     for source in sources {
         let Some(plot) = w.state().cities().get(source).map(|c| c.plot) else {
@@ -352,7 +425,9 @@ fn burst(r: &CompiledRules, w: &mut WorldMut<'_>, target: PlayerId, members: &[E
             {
                 benefits::change(r, w, city, |c| c.add_religion_pressure(faith, 250));
                 for &other in &religions {
-                    benefits::change(r, w, city, |c| c.remove_pressure_q8(other, 250 * 256));
+                    benefits::attributed_change(r, w, city, target, |c| {
+                        c.remove_pressure_q8(other, 250 * 256)
+                    });
                 }
             }
         }

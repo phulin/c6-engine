@@ -115,7 +115,7 @@ pub(crate) fn nearby_pressure(
     }
 }
 
-pub(super) fn attributed_change(
+pub(crate) fn attributed_change(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,

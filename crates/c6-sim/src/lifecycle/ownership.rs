@@ -297,6 +297,10 @@ pub(crate) fn resolve(
                 let occupied = claim && s.is_at_war(c.owner, previous);
                 if claim {
                     world.set_occupation_claim(actor, previous, true);
+                } else {
+                    crate::diplomacy::congress::emergency::hostile::last_occupied(
+                        world, city, previous,
+                    );
                 }
                 conquest::capture(rules, world, city, previous, false);
                 world.edit_city(city, |c| {

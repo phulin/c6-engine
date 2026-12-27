@@ -254,6 +254,7 @@ pub fn apply_found_city(
     crate::progression::boosts::population(rules, world, city_id);
     crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
+    crate::diplomacy::congress::emergency::hostile::founded(rules, world, actor, city_id);
     economy::reassign_citizens(rules, world, city_id);
     crate::movement::borders::center(rules, world, plot);
     city_id

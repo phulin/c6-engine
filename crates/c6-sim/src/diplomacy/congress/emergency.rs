@@ -85,7 +85,8 @@ pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId, c
     if !matches!(
         cause,
         WarCause::DefensivePact | WarCause::Emergency | WarCause::Suzerain(_)
-    ) && w.state().diplomacy().get(aggressor, target).alliance_points >= 320
+    ) && w.state().diplomacy().get(aggressor, target).alliance_points
+        >= w.state().game_speed().adjust(320)
     {
         qualify(
             w,
@@ -304,18 +305,21 @@ pub(crate) fn settle(
         return;
     }
     let turn = w.state().turn();
-    let mut expired = false;
-    let mut access = false;
-    // Activation can declare wars and append discussions. Only process
-    // emergencies present when the turn began.
-    for index in 0..w.state().congress().emergencies.len() {
+    // New wars and pressure bursts can append discussions. Process only
+    // the original roster, releasing each lockout in dispatch order.
+    let mut expired = 0;
+    for original in 0..w.state().congress().emergencies.len() {
+        let index = original - expired;
         let s = w.state();
         let e = &s.congress().emergencies[index];
         if e.stage == Stage::Proposed {
             continue;
         }
         if turn >= e.end + e.key.kind.lockout() {
-            expired = true;
+            w.edit_congress(|c| {
+                c.emergencies.remove(index);
+            });
+            expired += 1;
             continue;
         }
         if !e.accepting_scores() {
@@ -355,8 +359,8 @@ pub(crate) fn settle(
             });
             events.push(GameEvent::EmergencyStarted(key));
             if key.kind.armed() {
-                access = true;
                 hostile::activate(rules, ids, w, index, events);
+                hostile::access(rules, w);
             }
             continue;
         }
@@ -374,7 +378,6 @@ pub(crate) fn settle(
 
             e.success = success;
         });
-        events.push(GameEvent::EmergencyCompleted(key));
         let entrants = w.state().congress().emergencies[index].entrants.clone();
         if key.kind.aid() {
             for member in &entrants {
@@ -386,21 +389,9 @@ pub(crate) fn settle(
                 super::rewards::aid(w, &entrants)
             }
         } else {
-            access |= key.kind.armed();
             hostile::reward(rules, w, key, entrants, success);
         }
-    }
-    if expired {
-        w.edit_congress(|c| {
-            c.emergencies.retain(|e| {
-                e.stage == Stage::Proposed
-                    || e.accepting_scores()
-                    || turn < e.end + e.key.kind.lockout()
-            })
-        })
-    }
-    if access {
-        hostile::access(rules, w)
+        events.push(GameEvent::EmergencyCompleted(key));
     }
     let s = w.state();
     let mut updates = Vec::new();
@@ -417,7 +408,10 @@ pub(crate) fn settle(
         {
             let converted =
                 city.majority_religion() != s.players().get(e.key.target).unwrap().religion;
-            if converted || 16u32.saturating_sub(e.progress.into()) > e.end.saturating_sub(turn) {
+            if converted
+                || hostile::religious_goals(s).saturating_sub(e.progress.into())
+                    > e.end.saturating_sub(turn)
+            {
                 religious.push((i, converted))
             }
         }

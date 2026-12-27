@@ -202,6 +202,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
     let minor = w.state().players().get(recipient).unwrap().kind == PlayerKind::CityState;
     let restore_envoys = minor && c.is_original_capital && recipient == c.original_owner;
     let foreign = c.original_owner != actor;
+    super::congress::emergency::hostile::liberated(w, c.plot);
     let turn = w.state().turn();
     w.player_mut(actor)
         .unwrap()

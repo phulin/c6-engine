@@ -272,11 +272,26 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
         };
         refresh(&mut w);
         let mut sim = restore(&state);
-        sim.execute(A, command).unwrap();
+        let mut replay = restore(&state);
+        let saved = bincode::serialize(&command).unwrap();
+        let result = sim.execute(A, command).unwrap();
+        assert_eq!(
+            replay
+                .execute(A, bincode::deserialize(&saved).unwrap())
+                .unwrap(),
+            result
+        );
+        assert_eq!(replay.state(), sim.state());
         let mut state = sim.snapshot();
         if kind == EmergencyKind::Nuclear {
             assert!(state.fallout(target) > 0);
+            assert!(state.victory().is_none());
         } else {
+            assert_eq!(
+                state.victory().map(|v| (v.winner, v.kind)),
+                Some((A, VictoryKind::Religion))
+            );
+            assert_eq!(state.diplomacy().get(B, A).history.converted_on, Some(120));
             assert_eq!(
                 state.cities().get(city).unwrap().majority_religion(),
                 state.players().get(A).unwrap().religion

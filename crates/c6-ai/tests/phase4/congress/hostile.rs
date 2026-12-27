@@ -157,6 +157,27 @@ fn city_state_loss_invites_even_former_envoys() {
         spawn(w, A, stock_rules().1.warrior, 7)
     });
     attack(&mut sim, unit, 8);
+    assert!(sim.state().congress().emergencies.is_empty());
+    let city = sim.state().pending_capture().unwrap().city;
+    let mut razed = branch(&sim, A, |_| {});
+    razed
+        .execute(
+            A,
+            Command::City(CityOrder::ResolveCapture {
+                city,
+                disposition: Choice::Raze,
+            }),
+        )
+        .unwrap();
+    assert!(razed.state().congress().emergencies.is_empty());
+    sim.execute(
+        A,
+        Command::City(CityOrder::ResolveCapture {
+            city,
+            disposition: Choice::Keep,
+        }),
+    )
+    .unwrap();
     let e = sim
         .state()
         .congress()
@@ -431,3 +452,6 @@ fn returned_objective_closes_the_incident_even_on_special_session_cooldown() {
             .is_none()
     );
 }
+
+#[path = "hostile/outcomes.rs"]
+mod outcomes;

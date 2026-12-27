@@ -49,7 +49,7 @@ impl EmergencyReward {
         self.members.iter().any(|e| e.player == id)
     }
     pub fn scored(&self, id: PlayerId) -> bool {
-        self.members.iter().any(|e| e.player == id && e.score > 0)
+        self.members.iter().any(|e| e.player == id && e.score != 0)
     }
 }
 
