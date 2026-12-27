@@ -4,7 +4,12 @@ use super::{CityId, CompiledRules, GameState, PlotId, ProductionItem, WorldMut};
 use c6_core::BuildingKind;
 use c6_state::{City, Player};
 
-fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
+pub(in crate::economy) fn district<'a>(
+    r: &CompiledRules,
+    s: &'a GameState,
+    c: &City,
+    k: BuildingKind,
+) -> Option<&'a c6_state::District> {
     let site = c.building_plot(k);
     let required = r.building(k).district;
     c.districts
@@ -15,7 +20,10 @@ fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<P
                 && site.is_none_or(|p| p == d.plot)
                 && (d.kind == required || r.district(d.kind).replaces == Some(required))
         })
-        .map(|d| d.plot)
+}
+
+fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
+    district(r, s, c, k).map(|d| d.plot)
 }
 
 /// CanConstruct reports delayed prerequisites separately from a permanent

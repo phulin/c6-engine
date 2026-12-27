@@ -243,3 +243,6 @@ fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
         }
     });
 }
+
+#[path = "dispatch/operations.rs"]
+mod operations;

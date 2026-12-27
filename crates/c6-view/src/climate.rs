@@ -2,6 +2,23 @@
 use super::{CityId, PlayerView, PlotId};
 
 impl PlayerView<'_> {
+    /// One dispatch with current cities, ongoing projects and reservations.
+    /// Pass a legal power-related order to replace the front and simulate
+    /// its completion before dispatch. See PowerForecast for timing details.
+    pub fn power_forecast(
+        &self,
+        order: Option<(CityId, c6_state::ProductionItem)>,
+    ) -> Option<c6_sim::economy::power::PowerForecast> {
+        c6_sim::economy::power::forecast(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.runtime,
+            self.actor,
+            order,
+        )
+    }
+
     /// Turn of initial ignition. Unseen plots never expose burning or regrowth.
     pub fn fire_started(&self, plot: PlotId) -> Option<u32> {
         if !self.is_visible(plot) || !self.state.board().feature(plot).fire_affected() {

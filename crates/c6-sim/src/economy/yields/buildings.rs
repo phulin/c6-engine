@@ -107,15 +107,8 @@ pub fn building_output(
         });
     let powered = b.power_demand > 0 && crate::economy::power::covers(r, s, c, demand);
     let role = r.district(b.district).role;
-    let district = c
-        .districts
-        .iter()
-        .filter_map(|&id| s.districts().get(id))
-        .find(|d| {
-            d.completed
-                && !d.pillaged
-                && (d.kind == b.district || r.district(d.kind).replaces == Some(b.district))
-        });
+    let district =
+        crate::economy::construction::buildings::district(r, s, c, kind).filter(|d| !d.pillaged);
     let mut y = if b.regional.is_some() {
         crate::economy::regional::output(r, s, c, b, district, true, powered)
     } else {

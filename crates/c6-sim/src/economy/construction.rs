@@ -253,6 +253,15 @@ pub(super) fn complete_immediate(
     if !stockpile::can_purchase(rules, world.state(), player, city_id, item) {
         return None;
     }
+    // Immediate project grants bypass queue checks. A conversion still
+    // needs its source and an allowed target. Climate Accords access can
+    // expire independently of the city's production order.
+    if let ProductionItem::Project(k) = item
+        && rules.projects.get(k.index())?.plant.is_some()
+        && can_produce(rules, world.state(), city_id, item).is_err()
+    {
+        return None;
+    }
     if let ProductionItem::Project(k) = item
         && let Some(mission) = rules.project(k).space
         && crate::progression::space::can_launch(player, mission).is_err()

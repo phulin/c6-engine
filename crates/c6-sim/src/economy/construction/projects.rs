@@ -23,16 +23,11 @@ pub(super) fn register(
     building: BuildingKind,
 ) {
     let state = world.state();
-    let district = rules.building(building).district;
-    let Some(plant) = state.cities().get(city).and_then(|c| {
-        c.districts
-            .iter()
-            .filter_map(|&id| state.districts().get(id))
-            .find(|d| {
-                d.completed
-                    && (d.kind == district || rules.district(d.kind).replaces == Some(district))
-            })
-    }) else {
+    let Some(plant) = state
+        .cities()
+        .get(city)
+        .and_then(|c| super::buildings::district(rules, state, c, building))
+    else {
         return;
     };
     let plot = plant.plot;
@@ -124,13 +119,11 @@ pub(super) fn finish(
                     .disasters
                     .reactors
                     .iter()
-                    .position(|r| r.city == city_id)
+                    .position(|r| r.city == city_id && r.building == building)
                 {
                     world.edit_climate(|c| c.disasters.reactors[i].age = 0);
-                } else {
-                    register(rules, world, city_id, building);
+                    world.add_city_building(city_id, building);
                 }
-                world.add_city_building(city_id, building);
             }
             PlantProject::Convert { consume, create } => {
                 for kind in consume {

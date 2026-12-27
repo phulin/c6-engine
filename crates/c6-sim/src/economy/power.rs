@@ -2,9 +2,12 @@
 //! leftover generation can supply other eligible cities during this activation.
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{BitMask64, PlayerId};
+use c6_core::{BitMask64, CityId, PlayerId, ResourceKind};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
+
+mod forecast;
+pub use forecast::*;
 
 // XP2 Units::DoTurnActivate truncates to a whole percentage before
 // converting it to Q8 and scaling by UNIT_MAX_STR_REDUCTION_INSUFFICIENT_RESOURCES.
@@ -216,23 +219,33 @@ pub(crate) fn fully_powered(
 
 pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     military_upkeep(rules, world, actor);
-    dispatch(rules, world, actor);
+    dispatch(rules, world, actor, None);
 }
 
-pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let Some(player) = world.state().players().get(actor) else {
-        return;
-    };
-    if player.kind != c6_state::PlayerKind::Major {
-        return;
-    }
+/// One delivery in XP2 conversion order. A zero fuel charge indicates
+/// that this city received only the plant's unused generation.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct Delivery {
+    pub host: CityId,
+    pub city: CityId,
+    pub fuel: ResourceKind,
+    pub units: i32,
+    pub power: u16,
+}
+
+struct Dispatch {
+    loads: Vec<Load>,
+    deliveries: Vec<Delivery>,
+}
+
+fn evaluate(
+    rules: &CompiledRules,
+    state: &c6_state::GameState,
+    player: &c6_state::Player,
+    mut extraction: Option<[i32; 64]>,
+) -> Dispatch {
+    let actor = player.id;
     let held = super::stockpile::reserved(player);
-    let clear_demand = !player.power_fuel.is_empty();
-    if clear_demand && let Some(mut p) = world.player_mut(actor) {
-        p.power_fuel_mut().clear();
-    }
-    let state = world.state();
-    let player = state.players().get(actor).unwrap();
     let mut plants = Vec::new();
     let mut loads = Vec::new();
     for &city in &player.cities {
@@ -245,15 +258,8 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
         {
             let b = &rules.buildings[i];
             if let Some(plant) = &b.plant
-                && let Some(site) = c
-                    .districts
-                    .iter()
-                    .filter_map(|&id| state.districts().get(id))
-                    .find(|d| {
-                        d.completed
-                            && (d.kind == b.district
-                                || rules.district(d.kind).replaces == Some(b.district))
-                    })
+                && let Some(site) =
+                    super::construction::buildings::district(rules, state, c, b.kind)
             {
                 let amount = player.strategic_amount(plant.fuel) - held[plant.fuel.index()];
                 if amount > 0 {
@@ -285,9 +291,9 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
             project: c.powered_by_project(rules),
         });
     }
-    // XP2 sorts fuel types, then iterates plants in city order. Retrieve map
-    // extraction only when equal-output fuels also tie in available stock.
-    let mut extraction = None;
+    // The stable sort retains city order within a fuel. Standalone
+    // settlement has no opening extraction counters and reads current
+    // rates only when output and available quantities tie.
     plants.sort_by(|a, b| {
         b.plant
             .output_per_fuel
@@ -305,63 +311,95 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
                     .then_with(|| right.cmp(&left))
             })
     });
-    let mut generated = false;
+    let mut spent = [0; 64];
+    let mut deliveries = Vec::new();
     for Station {
-        host: city,
+        host,
         plot,
         plant,
         range,
-        ..
+        stock,
     } in plants
     {
-        let available = world
-            .state()
-            .players()
-            .get(actor)
-            .unwrap()
-            .strategic_amount(plant.fuel)
-            - held[plant.fuel.index()];
-        if available <= 0 {
+        let fuel = plant.fuel;
+        let mut remaining = stock - spent[fuel.index()];
+        if remaining <= 0 {
             continue;
         }
-        let mut remaining = available;
         let mut extra = 0;
-        if let Some(local) = loads.iter_mut().find(|l| l.city == city) {
-            local.serve(plant.output_per_fuel, &mut remaining, &mut extra);
-        }
-        for nearby in &mut loads {
+        // An exporting station need not have a local consumer. Within
+        // range only the owner's cities participate, irrespective of borders.
+        let local = loads.iter().position(|l| l.city == host);
+        for i in local
+            .into_iter()
+            .chain((0..loads.len()).filter(|&i| Some(i) != local))
+        {
             if remaining == 0 && extra == 0 {
                 break;
             }
-            if nearby.city != city
-                && world
-                    .state()
-                    .board()
-                    .geometry()
-                    .distance(plot, nearby.center)
-                    <= range
-            {
-                nearby.serve(plant.output_per_fuel, &mut remaining, &mut extra);
+            let load = &mut loads[i];
+            if load.city != host && state.board().geometry().distance(plot, load.center) > range {
+                continue;
+            }
+            let before = load.supplied;
+            let stock_before = remaining;
+            load.serve(plant.output_per_fuel, &mut remaining, &mut extra);
+            if load.supplied > before {
+                deliveries.push(Delivery {
+                    host,
+                    city: load.city,
+                    fuel,
+                    units: stock_before - remaining,
+                    power: load.supplied - before,
+                });
             }
         }
-        let used = available - remaining;
-        if used > 0 {
-            let mut p = world.player_mut(actor).unwrap();
-            p.strategic_stock_mut()[plant.fuel.index()] -= used;
-            if let Some((_, n)) = p
-                .power_fuel_mut()
-                .iter_mut()
-                .find(|(r, _)| *r == plant.fuel)
-            {
-                *n += used;
+        spent[fuel.index()] = stock - remaining;
+    }
+    Dispatch { loads, deliveries }
+}
+
+impl Load {
+    fn apply(&self, c: &mut c6_state::City) {
+        c.power_demand = self.demand;
+        c.power_supplied = self.supplied;
+        c.free_power_at_dispatch = self.free;
+    }
+}
+
+pub(crate) fn dispatch(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    extraction: Option<[i32; 64]>,
+) -> Vec<Delivery> {
+    let Some(player) = world.state().players().get(actor) else {
+        return Vec::new();
+    };
+    if player.kind != c6_state::PlayerKind::Major {
+        return Vec::new();
+    }
+    let Dispatch { loads, deliveries } = evaluate(rules, world.state(), player, extraction);
+    if !player.power_fuel.is_empty() || !deliveries.is_empty() {
+        let mut p = world.player_mut(actor).unwrap();
+        p.power_fuel_mut().clear();
+        for d in deliveries.iter().filter(|d| d.units > 0) {
+            p.strategic_stock_mut()[d.fuel.index()] -= d.units;
+            if let Some((_, n)) = p.power_fuel_mut().last_mut().filter(|(r, _)| *r == d.fuel) {
+                *n += d.units;
             } else {
-                p.power_fuel_mut().push((plant.fuel, used));
+                p.power_fuel_mut().push((d.fuel, d.units));
             }
-            generated = true;
-            consume(rules, world, actor, plant.fuel, used, Usage::Power);
         }
     }
-    if generated {
+    // Climate::ConsumeResource normalizes each destination's conversion
+    // separately before truncation. Reused power is never billed twice.
+    for d in &deliveries {
+        if d.units > 0 {
+            consume(rules, world, actor, d.fuel, d.units, Usage::Power);
+        }
+    }
+    if !deliveries.is_empty() {
         crate::progression::ages::record_with_rules(
             rules,
             world,
@@ -382,9 +420,8 @@ pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: P
         }
         world.edit_city(load.city, |c| {
             c.ever_generated_power |= first;
-            c.power_demand = load.demand;
-            c.power_supplied = load.supplied;
-            c.free_power_at_dispatch = load.free;
+            load.apply(c);
         });
     }
+    deliveries
 }

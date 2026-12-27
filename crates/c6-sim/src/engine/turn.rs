@@ -662,7 +662,7 @@ impl Simulator {
             self.opening_income(actor, &mut cities, events);
 
             // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
-            {
+            let extracted = {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::influence_income(&self.rules, &mut world, actor);
                 progression::religion::settle_pressure(&self.rules, &mut world, actor);
@@ -673,10 +673,11 @@ impl Simulator {
                     actor,
                 );
                 crate::climate::reset_consumption(&mut world, actor);
-                economy::collect_strategic_resources(&self.rules, &mut world, actor);
+                let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
                 economy::allocate_luxuries(&self.rules, &mut world, actor);
                 economy::power::military_upkeep(&self.rules, &mut world, actor);
-            }
+                extracted
+            };
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
@@ -747,6 +748,7 @@ impl Simulator {
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
+                Some(extracted),
             );
             self.runtime.scratch.opening = cities;
             if player_kind == PlayerKind::FreeCities {

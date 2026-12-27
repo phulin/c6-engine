@@ -287,13 +287,24 @@ pub fn collect_strategic_resources(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) {
+    collect(rules, world, actor);
+}
+
+/// Dispatch breaks ties with what was actually extracted at the opening.
+/// Later production and ownership changes cannot alter that counter.
+pub(crate) fn collect(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) -> [i32; 64] {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
-        return;
+        return [0; 64];
     };
-    let gains = accumulation(rules, state, player);
+    let extracted = extraction(rules, state, player);
+    let gains = with_grants(rules, state, player, extracted);
     if !gains.iter().any(|&n| n > 0) {
-        return;
+        return extracted;
     }
     let mut recipients = c6_core::BitMask64::EMPTY;
     let mut destination = actor;
@@ -319,11 +330,20 @@ pub fn collect_strategic_resources(
             }
         }
     }
+    extracted
 }
 
 pub fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+    with_grants(rules, state, player, extraction(rules, state, player))
+}
+
+fn with_grants(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    mut gains: [i32; 64],
+) -> [i32; 64] {
     let actor = player.id;
-    let mut gains = extraction(rules, state, player);
     if state.has_city_state_bonus(actor, c6_rules::CityState::Hattusa) {
         // Districts can extract stock, but Hattusa checks intact improvements
         // on visible local resources. Existing stock and imports do not count.

@@ -44,19 +44,14 @@ fn sources(
             if !entertainment && b.yields == Yields::ZERO && b.plant.is_none() {
                 continue;
             }
-            let district = source
-                .districts
-                .iter()
-                .filter_map(|&id| s.districts().get(id))
-                .find(|d| d.kind == b.district || r.district(d.kind).replaces == Some(b.district));
+            let district = super::construction::buildings::district(r, s, source, b.kind);
             if let Some(d) = district {
-                if !d.completed
-                    || s.board().geometry().distance(d.plot, dest.plot)
-                        > u32::from(regional.range) + extra_range(s, source.owner, d)
+                if s.board().geometry().distance(d.plot, dest.plot)
+                    > u32::from(regional.range) + extra_range(s, source.owner, d)
                 {
                     continue;
                 }
-            } else if source.id != dest.id {
+            } else if source.id != dest.id || source.building_plot(b.kind).is_some() {
                 continue;
             }
             visit(source, b, regional, district);
