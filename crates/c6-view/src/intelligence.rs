@@ -1,7 +1,7 @@
 //! Player-private diplomatic intelligence. No unfiltered incident queue
 //! or foreign observation records are exposed to the observer.
 use crate::PlayerView;
-use c6_core::{CityId, PlayerId, PlotId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_state::intelligence::{Contact, Report, Visibility};
 
 impl<'a> PlayerView<'a> {
@@ -36,6 +36,177 @@ impl<'a> PlayerView<'a> {
                 && plot.owner() == Some(minor)
                 && plot.district_kind == self.stock_ids.city_center)
                 .then_some((PlotId::new(i as u32), plot.district_city?))
+        })
+    }
+}
+
+use c6_core::{BuildingKind, DistrictKind, ProjectKind, ReligionId, UnitKind, WonderKind};
+use c6_rules::{GovernorKind, MilitaryFormation};
+use c6_sim::economy;
+use c6_state::{City, PlayerKind, ProductionItem};
+
+/// XP2 city banners show a posting at Limited, its identity at Open and
+/// establishment at Secret. Foreign ambassadors in a city-state share an icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GovernorIntelligence {
+    pub owner: PlayerId,
+    pub governor: Option<GovernorKind>,
+    /// Zero once established. No timer is disclosed below Secret.
+    pub turns_remaining: Option<u8>,
+}
+
+/// Only the active definition is visible. District references, placement
+/// coordinates, repair orders and the rest of the queue stay private.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProductionType {
+    Unit(UnitKind, MilitaryFormation),
+    Building(BuildingKind),
+    District(DistrictKind),
+    Wonder(WonderKind),
+    Project(ProjectKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObservedProduction {
+    pub kind: ProductionType,
+    pub turns_remaining: Option<i32>,
+}
+
+/// Information available through a foreign city's espionage overview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CityIntelligence {
+    pub production: Option<ObservedProduction>,
+    pub population: u16,
+    pub housing: i32,
+    pub net_amenities: i32,
+    pub loyalty: i16,
+    pub power_demand: u16,
+    pub power_supplied: u16,
+    pub districts: Vec<DistrictKind>,
+    pub buildings: Vec<BuildingKind>,
+    pub wonders: Vec<WonderKind>,
+    pub trading_posts: Vec<PlayerId>,
+    pub followers: Vec<(ReligionId, u16)>,
+}
+
+impl PlayerView<'_> {
+    /// A revealed banner is accessible in fog. A discovered tile alone
+    /// is insufficient, including a city founded after the last survey.
+    fn foreign_banner(&self, id: CityId) -> Option<&City> {
+        let city = self.state.cities().get(id)?;
+        let known = self.remembered_plot(city.plot)?;
+        (city.owner != self.actor
+            && self.player.alive
+            && self.player.kind == PlayerKind::Major
+            && self.has_met(city.owner)
+            && known.district_kind == self.stock_ids.city_center
+            && known.district_city == Some(id)
+            && known.owner() == Some(city.owner))
+        .then_some(city)
+    }
+
+    /// Foreign postings are gated by access to the governor's civilization,
+    /// which can differ from the city's owner for an ambassador.
+    pub fn foreign_governors(&self, id: CityId) -> impl Iterator<Item = GovernorIntelligence> + '_ {
+        let city = self.foreign_banner(id);
+        self.state.players().iter().filter_map(move |(owner, p)| {
+            let city = city?;
+            let g = p.governor_at(id)?;
+            let access = self.diplomatic_visibility(owner)?;
+            if owner == self.actor || access == 0 {
+                return None;
+            }
+            let turns_remaining = (access >= 3).then(|| {
+                let elapsed = p
+                    .governors
+                    .sites
+                    .iter()
+                    .find_map(|&(posted, at, turns)| (posted == g && at == id).then_some(turns))
+                    .unwrap_or_default();
+                g.turns_to_establish().saturating_sub(elapsed)
+            });
+            Some(GovernorIntelligence {
+                owner,
+                governor: (access >= 2 && city.owner == owner).then_some(g),
+                turns_remaining,
+            })
+        })
+    }
+
+    fn observed_production(&self, city: &City) -> Option<ObservedProduction> {
+        let item = city.queue.first()?.item;
+        let kind = match item {
+            ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
+                ProductionType::Building(k)
+            }
+            ProductionItem::District { kind, .. } => ProductionType::District(kind),
+            ProductionItem::RepairDistrict(id) => {
+                ProductionType::District(self.state.districts().get(id)?.kind)
+            }
+            ProductionItem::Wonder { kind, .. } => ProductionType::Wonder(kind),
+            ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
+                ProductionType::Unit(k, item.rank())
+            }
+            ProductionItem::Project(k) => ProductionType::Project(k),
+        };
+        Some(ObservedProduction {
+            kind,
+            turns_remaining: economy::forecast_turns(self.rules, self.state, city, item, 0),
+        })
+    }
+
+    /// Visibilities_XP2 grants Secret access to the current capital and
+    /// Top Secret access to all known cities. This grants no plot sight.
+    pub fn city_intelligence(&self, id: CityId) -> Option<CityIntelligence> {
+        let c = self.foreign_banner(id)?;
+        let owner = self.state.players().get(c.owner)?;
+        match self.diplomatic_visibility(c.owner)? {
+            4 => (),
+            3 if owner.capital == id => (),
+            _ => return None,
+        }
+        Some(CityIntelligence {
+            production: self.observed_production(c),
+            population: c.population,
+            housing: economy::city_housing(self.rules, self.state, id),
+            net_amenities: economy::city_net_amenities(self.rules, self.state, id),
+            loyalty: c.loyalty,
+            power_demand: c.power_demand,
+            power_supplied: c.power_supplied,
+            districts: c
+                .districts
+                .iter()
+                .filter_map(|&did| {
+                    let d = self.state.districts().get(did)?;
+                    d.completed.then_some(d.kind)
+                })
+                .collect(),
+            buildings: self
+                .rules
+                .buildings
+                .iter()
+                .filter_map(|b| c.buildings.contains(b.kind.index()).then_some(b.kind))
+                .collect(),
+            wonders: self
+                .rules
+                .wonders
+                .iter()
+                .filter_map(|w| (self.state.wonder_city(w.kind) == Some(id)).then_some(w.kind))
+                .collect(),
+            trading_posts: c
+                .trading_posts
+                .iter_ones()
+                .map(PlayerId::from_index)
+                .filter(|&p| p == self.actor || self.has_met(p))
+                .collect(),
+            followers: c
+                .faiths
+                .iter()
+                .filter_map(|f| {
+                    let count = c.followers(f.religion);
+                    (f.religion.is_some() && count > 0).then_some((f.religion, count))
+                })
+                .collect(),
         })
     }
 }

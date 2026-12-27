@@ -369,3 +369,6 @@ mod prisoners;
 
 #[path = "duel_intelligence/assignment_orders.rs"]
 mod assignment_orders;
+
+#[path = "duel_intelligence/city_access.rs"]
+mod city_access;

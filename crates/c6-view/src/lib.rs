@@ -11,6 +11,9 @@ mod deployment;
 pub use deployment::DeploymentRegion;
 mod espionage;
 mod intelligence;
+pub use intelligence::{
+    CityIntelligence, GovernorIntelligence, ObservedProduction, ProductionType,
+};
 mod names;
 mod production;
 pub use production::ProductionForecast;
