@@ -42,6 +42,9 @@ impl PlayerView<'_> {
             .find_map(|(id, c)| (c.plot == u.plot).then_some(id))
     }
 
+    /// Final dispatch eligibility. An observed route must also satisfy
+    /// MakeTradeRoute's live CanStartRoute check. This returns only the
+    /// public operation verdict. Planning and prices use trade_offer.
     pub fn can_send_trader_to(
         &self,
         trader: UnitId,

@@ -303,3 +303,89 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
     assert_ne!(choose(&restricted, &mut NpcDriver::new()), send);
     assert!(restricted.validate(C, &send).is_err());
 }
+
+#[test]
+fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
+    let ids = stock_rules().1;
+    let (mut sim, (origin, dest, t)) = scenario(MINOR, |w| {
+        for i in 0..192 {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+        for x in (1..=5).chain(12..=22) {
+            w.set_terrain(plot(x), Terrain::Grassland, false);
+        }
+        for x in [6, 11] {
+            w.set_improvement(plot(x), ids.mountain_tunnel);
+        }
+        let dest = found(w, A, 16);
+        found(w, B, 22);
+        let origin = found(w, C, 2);
+        spawn(w, C, ids.warrior, 15);
+        let t = spawn(w, C, ids.trader, 2);
+        activate(w, 1);
+        (origin, dest, t)
+    });
+    let mut stale = edit(&sim, 0, |w| w.set_improvement_pillaged(plot(11), true));
+    let quote = |s: &Simulator| {
+        let v = PlayerView::from_simulator(s, C).unwrap();
+        assert!(!v.is_visible(plot(11)));
+        let o = v.trade_offer(origin, dest, &[]).unwrap();
+        (o.forecast, o.dispatched, o.received, o.connected_by_road)
+    };
+    assert_eq!(quote(&sim), quote(&stale));
+    let cmd = Command::Unit(UnitOrder::EstablishTradeRoute {
+        trader: t,
+        destination: dest,
+    });
+    let mut ai = NpcDriver::new();
+    assert_eq!(choose(&sim, &mut ai), cmd);
+    sim.execute(C, cmd.clone()).unwrap();
+    assert_eq!(
+        sim.state().trade_routes().iter().next().unwrap().1.path,
+        [2, 3, 4, 5, 12, 13, 14, 15, 16].map(plot)
+    );
+    assert!(stale.validate(C, &cmd).is_err());
+    let mut blocked = NpcDriver::new();
+    for _ in 0..32 {
+        let step = choose(&stale, &mut blocked);
+        assert_ne!(step, cmd);
+        stale.execute(C, step).unwrap();
+        if stale.state().active_player() != C {
+            return;
+        }
+    }
+    panic!("unavailable trade route stalled the minor activation");
+}
+
+#[test]
+fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
+    let ids = stock_rules().1;
+    let (sim, (origin, dest)) = scenario(MINOR, |w| {
+        let dest = found(w, A, 8);
+        found(w, B, 22);
+        let origin = found(w, C, 2);
+        spawn(w, C, ids.warrior, 9);
+        for x in 3..=8 {
+            let p = plot(x + 24);
+            w.set_route(p, c6_core::RouteTier::Railroad);
+            w.set_route_pillaged(p, x != 3);
+            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+            w.remember_plot(C, p, m);
+        }
+        activate(w, 1);
+        (origin, dest)
+    });
+    let bytes = serde_json::to_vec(&sim.snapshot()).unwrap();
+    let reload = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
+    let repaired = edit(&reload, 0, |w| w.set_route_pillaged(plot(29), false));
+    for s in [&sim, &reload, &repaired] {
+        let v = PlayerView::from_simulator(s, C).unwrap();
+        assert!(!v.is_visible(plot(29)));
+        let m = v.remembered_plot(plot(29)).unwrap();
+        assert_eq!(m.route, c6_core::RouteTier::None);
+        assert_eq!(m.route_tier(), c6_core::RouteTier::Railroad);
+        // The eight-plot detour has one usable rail for 2/8 more gold.
+        let offer = v.trade_offer(origin, dest, &[]).unwrap();
+        assert_eq!(offer.dispatched.gold - offer.forecast.gold, 75);
+    }
+}

@@ -27,7 +27,10 @@ pub struct RememberedPlot {
     pub feature: Feature,
     pub hills: bool,
     pub improvement_pillaged: bool,
+    /// Currently usable tier. A pillaged road contributes no movement discount.
     pub route: RouteTier,
+    /// Last seen disabled tier, used only by trade path cost.
+    pub pillaged_route: RouteTier,
     pub owner_slot: u8, // u8::MAX == NONE
     pub resource: ResourceKind,
     pub improvement: ImprovementKind,
@@ -36,6 +39,14 @@ pub struct RememberedPlot {
 }
 
 impl RememberedPlot {
+    pub fn route_tier(self) -> RouteTier {
+        if self.route == RouteTier::None {
+            self.pillaged_route
+        } else {
+            self.route
+        }
+    }
+
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
     pub const NO_GARRISON: u16 = 1 << 13;
 

@@ -155,9 +155,13 @@ pub fn legal_destinations(
         return Vec::new();
     };
     let mut search = path::Search::new(rules, state, actor, origin);
+    // FindPotentialRouteDestinations walks the alive player list, then
+    // each player's own city roster. Global city creation order differs.
     state
-        .cities()
-        .ids()
+        .players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind != c6_state::PlayerKind::Barbarian)
+        .flat_map(|(_, p)| p.cities.iter().copied())
         .filter(|&dest| search.find(dest).is_ok())
         .collect()
 }
@@ -368,7 +372,7 @@ pub fn offer(
                     if player.visible.contains(p.index()) {
                         state.board().route_tier(p) != c6_core::RouteTier::None
                     } else {
-                        player.remembered[p.index()].route != c6_core::RouteTier::None
+                        player.remembered[p.index()].route_tier() != c6_core::RouteTier::None
                     }
                 })
         });

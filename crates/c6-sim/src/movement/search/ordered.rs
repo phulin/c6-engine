@@ -39,23 +39,8 @@ impl Queue {
         node.open = true;
         let key = node.key();
         self.nodes.push(node);
-        let mut i = self.open.len();
-        if let (Some(&tail), Some(&head)) = (self.open.first(), self.open.last()) {
-            let front = self.nodes[head as usize];
-            let back = self.nodes[tail as usize];
-            // A search from the near end stops at the first equal key.
-            // Equal distances start from the front.
-            if key > back.key() {
-                i = 0;
-            } else if key >= front.key() {
-                let from_tail =
-                    (back.total.abs_diff(key.0) as f32) < (front.total.abs_diff(key.0) as f32);
-                i = self.open.partition_point(|&j| {
-                    let other = self.nodes[j as usize].key();
-                    if from_tail { other > key } else { other >= key }
-                });
-            }
-        }
+        let i =
+            crate::movement::queue::insertion(&self.open, key, |&j| self.nodes[j as usize].key());
         self.open.insert(i, id);
         id
     }
@@ -69,10 +54,9 @@ impl Queue {
         }
         // Decrease-key moves only past strictly larger totals.
         let i = self.open.iter().position(|&n| n == id).unwrap();
-        let j = i
-            + 1
-            + self.open[i + 1..].partition_point(|&n| self.nodes[n as usize].total > node.total);
-        self.open[i..j].rotate_left(1);
+        crate::movement::queue::decrease(&mut self.open, i, node.total, |&n| {
+            self.nodes[n as usize].total
+        });
     }
     fn pop(&mut self) -> Option<(u32, Node)> {
         let id = self.open.pop()?;

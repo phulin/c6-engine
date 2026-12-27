@@ -1,5 +1,34 @@
 //! Reusable open sets. Entries reference immutable search labels, so a later
 //! improvement cannot alter a previously recorded path.
+/// XP2 inserts from whichever end of the open list has a closer
+/// total score. At equal distance the cheaper end wins. This governs
+/// whether a newly inserted equal key precedes an older one.
+pub(crate) fn insertion<T>(open: &[T], key: (u32, u32), score: impl Fn(&T) -> (u32, u32)) -> usize {
+    let (Some(tail), Some(head)) = (open.first(), open.last()) else {
+        return 0;
+    };
+    let back = score(tail);
+    let front = score(head);
+    if key > back {
+        return 0;
+    }
+    if key < front {
+        return open.len();
+    }
+    let from_tail = (back.0.abs_diff(key.0) as f32) < (front.0.abs_diff(key.0) as f32);
+    open.partition_point(|entry| {
+        let other = score(entry);
+        if from_tail { other > key } else { other >= key }
+    })
+}
+
+/// Decreasing a key passes strictly larger totals only. In particular
+/// this preserves earlier equal-cost arrivals during a route improvement.
+pub(crate) fn decrease<T>(open: &mut [T], index: usize, total: u32, score: impl Fn(&T) -> u32) {
+    let end = index + 1 + open[index + 1..].partition_point(|node| score(node) > total);
+    open[index..end].rotate_left(1);
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct Heap(Vec<(u64, u32)>);
 

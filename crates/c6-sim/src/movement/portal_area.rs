@@ -3,7 +3,7 @@
 use c6_core::{BitSet, HexGeometry, PlotId};
 
 #[derive(Clone, Copy)]
-pub(super) enum Terrain {
+pub(crate) enum Terrain {
     Entrance,
     Barrier { mountain: bool, tunnel: bool },
     Other,
@@ -50,6 +50,94 @@ pub(super) fn exits(
     }
     entrances.sort_unstable();
     entrances.dedup();
+}
+
+/// The same ordered links serve movement and trade. The caller supplies
+/// terrain from the appropriate observation and its own exit eligibility.
+/// Trade can traverse a link in one leg, just as a formation crosses it in
+/// a single step. Neither search moves onto the mountain improvement.
+#[derive(Default, Clone, Debug)]
+pub(crate) struct Links {
+    seen: BitSet,
+    pending: Vec<PlotId>,
+    entrances: Vec<PlotId>,
+    pub(super) rows: Vec<Vec<PlotId>>,
+}
+
+impl Links {
+    pub(crate) fn exits(&self, p: PlotId) -> &[PlotId] {
+        self.rows.get(p.index()).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn build(
+        &mut self,
+        r: &c6_rules::CompiledRules,
+        b: &c6_state::Board,
+        sources: impl Iterator<Item = PlotId>,
+        visible: Option<&BitSet>,
+        inspect: impl Fn(PlotId) -> Terrain,
+        allowed: impl Fn(PlotId) -> bool,
+    ) -> u32 {
+        let g = b.geometry();
+        let mut sources = sources.peekable();
+        if sources.peek().is_none() {
+            self.rows.clear();
+            return 0;
+        }
+        if self.seen.len() != b.plot_count() {
+            self.seen = BitSet::new(b.plot_count());
+        } else {
+            self.seen.clear();
+        }
+        self.rows.resize_with(b.plot_count(), Vec::new);
+        for row in &mut self.rows {
+            row.clear();
+        }
+        let changes = || {
+            b.mountain_changes().filter(|&(p, k, _)| {
+                visible.is_none_or(|bits| bits.contains(p.index())) && r.improvement(k).tunnel
+            })
+        };
+        let mut max_span = 0;
+        let mut areas = Vec::new();
+        for start in sources.chain(changes().map(|(p, _, _)| p)) {
+            if !matches!(inspect(start), Terrain::Barrier { mountain: true, .. }) {
+                continue;
+            }
+            exits(
+                g,
+                start,
+                &mut self.seen,
+                &mut self.pending,
+                &mut self.entrances,
+                &inspect,
+            );
+            areas.extend(self.pending.iter().map(|&p| (p, start)));
+            for &p in &self.entrances {
+                for &n in &self.entrances {
+                    if n != p
+                        && !g.is_adjacent(p, n)
+                        && allowed(n)
+                        && !self.rows[p.index()].contains(&n)
+                    {
+                        self.rows[p.index()].push(n);
+                        max_span = max_span.max(g.distance(p, n));
+                    }
+                }
+            }
+        }
+        order(
+            g,
+            changes().map(|(p, _, on)| (p, on)),
+            &areas,
+            |p| {
+                visible.is_none_or(|bits| bits.contains(p.index()))
+                    && matches!(inspect(p), Terrain::Entrance)
+            },
+            &mut self.rows,
+        );
+        max_span
+    }
 }
 
 struct Entrance {

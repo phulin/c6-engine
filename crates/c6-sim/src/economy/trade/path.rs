@@ -2,7 +2,11 @@
 //! movement points, military occupation, and open borders.
 use super::{LAND_TRADE_RANGE, SEA_TRADE_RANGE};
 use crate::movement::infrastructure::dual_domain;
-use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
+use crate::movement::{
+    portal_area::{Links, Terrain as Part},
+    queue,
+};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
 
@@ -19,7 +23,6 @@ struct Tile {
     station: Option<CityId>,
     known_post: bool,
     cost: u32,
-    tunnel: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -44,7 +47,8 @@ pub(super) struct Search<'a> {
     restrict_land: bool,
     posts: Option<&'a [PlotId]>,
     labels: Vec<Label>,
-    open: Vec<((u32, u32), PlotId)>,
+    open: Vec<(u32, PlotId)>,
+    portals: Option<Links>,
     result: Vec<PlotId>,
 }
 
@@ -85,6 +89,7 @@ impl<'a> Search<'a> {
             posts: None,
             labels: Vec::new(),
             open: Vec::new(),
+            portals: None,
             result: Vec::new(),
         }
     }
@@ -157,7 +162,7 @@ impl<'a> Search<'a> {
     fn revealed(&self, p: PlotId) -> bool {
         (self.posts.is_none() && self.player.kind != PlayerKind::Major)
             || self.player.discovered.contains(p.index())
-            || self.state.board().owner(p) == Some(self.player.id)
+            || (self.posts.is_none() && self.state.board().owner(p) == Some(self.player.id))
     }
 
     fn tile(&self, p: PlotId) -> Option<Tile> {
@@ -167,12 +172,7 @@ impl<'a> Search<'a> {
         let b = self.state.board();
         let memory = self.memory(p);
         let t = memory.map_or_else(|| b.terrain(p), |m| m.terrain);
-        let tunnel = t == Terrain::Mountain;
-        if memory.map_or_else(
-            || b.blocked_feature(p),
-            |m| m.feature == c6_rules::Feature::Ice || b.landmark(p).is_some_and(|s| s.impassable),
-        ) || (tunnel && !self.entrance(p))
-        {
+        if t == Terrain::Mountain || self.impassable(p, memory) {
             return None;
         }
         let (station, center, dual) = if let Some(m) = memory {
@@ -233,8 +233,8 @@ impl<'a> Search<'a> {
         };
         // Trade::Movement checks the stored route even when pillaged.
         // Transportation efficiency separately excludes disabled tracks.
-        let route = memory.map_or_else(|| b.route_tier(p), |m| m.route);
-        let surcharge = if center || tunnel || domain == Domain::Both {
+        let route = memory.map_or_else(|| b.route_tier(p), |m| m.route_tier());
+        let surcharge = if center || domain == Domain::Both {
             0
         } else if route == RouteTier::Railroad {
             10
@@ -257,8 +257,15 @@ impl<'a> Search<'a> {
             station,
             known_post: memory.is_some() && self.posts.is_some_and(|posts| posts.contains(&p)),
             cost: 100 + surcharge,
-            tunnel,
         })
+    }
+
+    fn impassable(&self, p: PlotId, memory: Option<c6_state::RememberedPlot>) -> bool {
+        let b = self.state.board();
+        memory.map_or_else(
+            || b.blocked_feature(p),
+            |m| m.feature == c6_rules::Feature::Ice || b.landmark(p).is_some_and(|s| s.impassable),
+        )
     }
 
     fn entrance(&self, p: PlotId) -> bool {
@@ -273,32 +280,46 @@ impl<'a> Search<'a> {
             && !b.is_improvement_pillaged(p)
     }
 
-    fn exits(&self, start: PlotId) -> Vec<PlotId> {
+    fn portal_links(&self) -> Links {
         let b = self.state.board();
-        let mut seen = BitSet::new(b.plot_count());
-        let mut stack = vec![start];
-        let mut exits = Vec::new();
-        while let Some(p) = stack.pop() {
-            if !seen.insert(p.index()) {
-                continue;
+        let visible = self.posts.map(|_| &self.player.visible);
+        let mut links = Links::default();
+        // A live route may bridge an undiscovered range to a known exit.
+        // A forecast instead needs evidence for the whole connection.
+        let terrain = |p: PlotId| {
+            if visible.is_some() && !self.revealed(p) {
+                return Part::Other;
             }
-            if p != start && self.entrance(p) {
-                exits.push(p);
+            let memory = self.memory(p);
+            let t = memory.map_or_else(|| b.terrain(p), |m| m.terrain);
+            if t.is_water() {
+                Part::Other
+            } else if t == Terrain::Mountain || self.impassable(p, memory) {
+                Part::Barrier {
+                    mountain: t == Terrain::Mountain,
+                    tunnel: self.entrance(p),
+                }
+            } else {
+                Part::Entrance
             }
-            stack.extend(
-                b.geometry()
-                    .neighbors_raw(p)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .filter(|n| {
-                        self.revealed(*n)
-                            && self.memory(*n).map_or_else(|| b.terrain(*n), |m| m.terrain)
-                                == Terrain::Mountain
-                            && !seen.contains(n.index())
-                    }),
-            );
+        };
+        if visible.is_some() {
+            let sources = self
+                .player
+                .discovered
+                .iter_ones()
+                .map(PlotId::from_index)
+                .filter(|&p| self.entrance(p));
+            links.build(self.rules, b, sources, visible, terrain, |p| {
+                self.revealed(p)
+            });
+        } else {
+            let sources = b.mountain_changes().filter_map(|(p, kind, active)| {
+                (active && self.rules.improvement(kind).tunnel && self.entrance(p)).then_some(p)
+            });
+            links.build(self.rules, b, sources, None, terrain, |p| self.revealed(p));
         }
-        exits
+        links
     }
 
     pub(super) fn trace(
@@ -336,7 +357,13 @@ impl<'a> Search<'a> {
             remaining: land,
             parent: PlotId::NONE,
         };
-        self.open.push(((100 * g.distance(start, goal), 0), start));
+        if self.portals.is_none() {
+            self.portals = Some(self.portal_links());
+        }
+        let portals = self.portals.as_ref().unwrap();
+        // Trade::Movement installs a null heuristic. A portal can make a
+        // geographically longer approach much cheaper than the direct path.
+        self.open.push((0, start));
         while let Some((_, p)) = self.open.pop() {
             if p == goal {
                 let mut cursor = goal;
@@ -358,16 +385,11 @@ impl<'a> Search<'a> {
                                     super::active_post(self.state, c, self.player.id)
                                 })
                     });
-            let exits = if src.tunnel {
-                self.exits(p)
-            } else {
-                Vec::new()
-            };
             for n in g
                 .neighbors_raw(p)
                 .into_iter()
                 .filter_map(PlotId::into_option)
-                .chain(exits)
+                .chain(portals.exits(p).iter().copied())
             {
                 let old = self.labels[n.index()].cost;
                 if prev.cost + 100 >= old {
@@ -394,10 +416,10 @@ impl<'a> Search<'a> {
                     continue;
                 }
                 let amount = if refill {
-                    if dst.domain == Domain::Land {
-                        land
-                    } else {
-                        self.sea_range
+                    match dst.domain {
+                        Domain::Land => land,
+                        Domain::Water => self.sea_range,
+                        Domain::Both => land.max(self.sea_range),
                     }
                 } else if src.station == Some(destination) {
                     3
@@ -423,31 +445,25 @@ impl<'a> Search<'a> {
                     remaining,
                     parent: p,
                 };
-                let total = cost + 100 * g.distance(n, goal);
-                self.enqueue(n, total, cost, old);
+                Self::enqueue(&mut self.open, n, cost, old);
             }
         }
         Err("no trade path within range")
     }
 
-    // Keep the cheapest entry at the back. XP2 inserts a new equal key
-    // from the end nearest its total score (Pathfinder::Instance::AddToOpen).
-    fn enqueue(&mut self, n: PlotId, total: u32, cost: u32, old: u32) {
-        if old != u32::MAX
-            && let Some(i) = self.open.iter().position(|&(_, p)| n == p)
-        {
-            self.open.remove(i);
+    fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
+        if old != u32::MAX {
+            // Non-negative edge costs and a null heuristic guarantee the
+            // cheaper predecessor was visited before this node closed.
+            let index = open
+                .iter()
+                .position(|&(_, p)| p == plot)
+                .expect("improved open plot");
+            open[index].0 = cost;
+            queue::decrease(open, index, cost, |e| e.0);
+        } else {
+            let index = queue::insertion(open, (cost, cost), |&(c, _)| (c, c));
+            open.insert(index, (cost, plot));
         }
-        let key = (total, cost);
-        let from_high = match (self.open.first(), self.open.last()) {
-            (Some(&((high, _), _)), Some(&((low, _), _))) => {
-                total.abs_diff(high) < total.abs_diff(low)
-            }
-            _ => false,
-        };
-        let index = self
-            .open
-            .partition_point(|&(k, _)| k > key || (!from_high && k == key));
-        self.open.insert(index, (key, n));
     }
 }

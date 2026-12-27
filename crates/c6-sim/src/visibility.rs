@@ -204,6 +204,11 @@ fn snapshot(
         hills: b.is_hills(plot),
         improvement_pillaged: b.is_improvement_pillaged(plot),
         route: b.route(plot),
+        pillaged_route: if b.is_route_pillaged(plot) {
+            b.route_tier(plot)
+        } else {
+            c6_core::RouteTier::None
+        },
         owner_slot,
         resource,
         improvement: b

@@ -244,7 +244,7 @@ fn sea_and_portal_bonuses_are_capped_at_district_gold() {
         if !water {
             assert_eq!(
                 sim.state().trade_routes().iter().next().unwrap().1.path,
-                [plot(2), plot(3), plot(11), plot(12)]
+                [plot(2), plot(12)]
             );
         }
         assert_eq!(income(&sim, start).gold, 600);
@@ -607,3 +607,5 @@ fn speed_adjusts_route_base_and_era_extension_before_rounding_to_complete_circui
 
 #[path = "trade/leaders.rs"]
 mod leader_trade;
+#[path = "trade/portals.rs"]
+mod portals;

@@ -46,11 +46,9 @@ pub(crate) struct Navigation {
     land: Components,
     sea: Components,
     pending: Vec<PlotId>,
-    seen: BitSet,
-    entrances: Vec<PlotId>,
     war: BitMask64,
     open: BitMask64,
-    portals: Vec<Vec<PlotId>>,
+    portals: super::portal_area::Links,
     terrain_min: u32,
     max_span: u32,
     land_span: Vec<u32>,
@@ -220,7 +218,7 @@ impl Navigation {
                 || self.sea_zoc != fresh.sea_zoc
                 || self.site_zoc != fresh.site_zoc
                 || self.religious_zoc != fresh.religious_zoc
-                || self.portals != fresh.portals
+                || self.portals.rows != fresh.portals.rows
                 || self.open != fresh.open
                 || self.war != fresh.war
                 || self.max_span != fresh.max_span)
@@ -309,7 +307,7 @@ impl Navigation {
             return Some(());
         }
         // Portal destinations depend on the observer and border access.
-        if !self.portals.is_empty() {
+        if !self.portals.rows.is_empty() {
             self.land.invalidate();
             self.land_span.clear();
         }
@@ -424,7 +422,7 @@ impl Navigation {
                 observer.map(|p| &p.visible),
             );
         } else {
-            self.portals.clear();
+            self.portals.rows.clear();
         }
         Some(())
     }
@@ -436,83 +434,30 @@ impl Navigation {
         discovered: &BitSet,
         visible: Option<&BitSet>,
     ) {
-        let g = s.board().geometry();
-        let mut seen = std::mem::take(&mut self.seen);
-        if seen.len() != self.tiles.len() {
-            seen = BitSet::new(self.tiles.len());
-        } else {
-            seen.clear();
-        }
-        self.portals.resize_with(self.tiles.len(), Vec::new);
-        for exits in &mut self.portals {
-            exits.clear();
-        }
-        let mut entrances = std::mem::take(&mut self.entrances);
-        use super::portal_area::{self, Terrain as Part};
-        let observed = self.view != Some(NavView::Actual);
-        let changes = || {
-            s.board().mountain_changes().filter(|&(p, k, _)| {
-                visible.is_none_or(|set| set.contains(p.index())) && r.improvement(k).tunnel
-            })
-        };
-        let mut areas = Vec::new();
-        for start in self
-            .sources
-            .iter()
-            .copied()
-            .filter(|p| self.sites[p.index()].tunnel)
-            .chain(changes().map(|(p, _, _)| p))
-        {
-            if !self.tiles[start.index()].mountain() {
-                continue;
-            }
-            portal_area::exits(
-                g,
-                start,
-                &mut seen,
-                &mut self.pending,
-                &mut entrances,
-                |p| {
-                    let tile = self.tiles[p.index()];
-                    if tile.water() || observed && !discovered.contains(p.index()) {
-                        Part::Other
-                    } else if tile.blocked() {
-                        Part::Barrier {
-                            mountain: tile.mountain(),
-                            tunnel: self.sites[p.index()].tunnel,
-                        }
-                    } else {
-                        Part::Entrance
-                    }
-                },
-            );
-            areas.extend(self.pending.iter().map(|&p| (p, start)));
-            for &p in &entrances {
-                for &n in &entrances {
-                    if n != p && !g.is_adjacent(p, n) && discovered.contains(n.index()) {
-                        if !self.portals[p.index()].contains(&n) {
-                            self.portals[p.index()].push(n);
-                        }
-                        self.max_span = self.max_span.max(g.distance(p, n));
-                    }
-                }
-            }
-        }
-        self.pending.clear();
-        portal_area::order(
-            g,
-            changes().map(|(p, _, on)| (p, on)),
-            &areas,
+        use super::portal_area::Terrain as Part;
+        self.max_span = self.portals.build(
+            r,
+            s.board(),
+            self.sources
+                .iter()
+                .copied()
+                .filter(|p| self.sites[p.index()].tunnel),
+            visible,
             |p| {
                 let tile = self.tiles[p.index()];
-                visible.is_none_or(|set| set.contains(p.index()))
-                    && !tile.water()
-                    && !tile.blocked()
+                if tile.water() || visible.is_some() && !discovered.contains(p.index()) {
+                    Part::Other
+                } else if tile.blocked() {
+                    Part::Barrier {
+                        mountain: tile.mountain(),
+                        tunnel: self.sites[p.index()].tunnel,
+                    }
+                } else {
+                    Part::Entrance
+                }
             },
-            &mut self.portals,
+            |p| discovered.contains(p.index()),
         );
-        self.entrances = entrances;
-        self.seen = seen;
     }
     fn allowed(&self, p: PlotId) -> bool {
         self.sites[p.index()]
@@ -550,7 +495,7 @@ impl Navigation {
             x
         }
         let mut parent: Vec<u32> = (0..=self.tiles.len() as u32).collect();
-        for (i, exits) in self.portals.iter().enumerate() {
+        for (i, exits) in self.portals.rows.iter().enumerate() {
             if self.land.labels[i] == 0 {
                 continue;
             }
@@ -564,7 +509,7 @@ impl Navigation {
             *label = root(&mut parent, *label);
         }
         self.land_span.resize(parent.len(), 0);
-        for (i, exits) in self.portals.iter().enumerate() {
+        for (i, exits) in self.portals.rows.iter().enumerate() {
             let span = &mut self.land_span[self.land.labels[i] as usize];
             for &p in exits {
                 *span = (*span).max(g.distance(PlotId::from_index(i), p));
@@ -719,7 +664,7 @@ impl Navigation {
         self.max_span != 0
     }
     pub(super) fn portals(&self, p: PlotId) -> &[PlotId] {
-        self.portals.get(p.index()).map_or(&[], Vec::as_slice)
+        self.portals.exits(p)
     }
     #[inline]
     pub(super) fn tile(&self, p: PlotId) -> TileNav {
