@@ -42,8 +42,9 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             .set_city_state(Some(CityState::Lahore));
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
+        // Purchase quotes require a legal training site and unlocked units.
+        w.set_terrain(plot(1), Terrain::Coast, false);
         w.player_mut(A).unwrap().set_gold(6400);
-        // Price the bomber at an eligible base so the assertion isolates the discount.
         let kind = r
             .districts
             .iter()
@@ -73,6 +74,20 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         .unwrap()
         .kind;
     assert_eq!(view.faith_unit_cost(city, nihang), Some(8000));
+    assert_eq!(view.gold_purchase_cost(city, Train(i.battering_ram)), None);
+    // Record the progression-scaled faith price before unlocking the gold purchases.
+    let mut state = sim.snapshot();
+    {
+        let mut log = DeltaLog::new();
+        let mut world = state.world_mut(&mut log);
+        let mut player = world.player_mut(A).unwrap();
+        for kind in [i.battering_ram, i.galley, i.bomber] {
+            player.insert_tech(r.unit(kind).prereq_tech.unwrap());
+        }
+    }
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.faith_unit_cost(city, nihang), Some(8500));
     for (k, percent) in [
         (i.warrior, 40),
         (i.battering_ram, 40),
@@ -84,7 +99,9 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         let price = full * percent / 100;
         assert_eq!(
             view.gold_purchase_cost(city, Train(k)),
-            Some((price - price % 5) * 100)
+            Some((price - price % 5) * 100),
+            "price for {}",
+            r.unit(k).key
         );
     }
     sim.execute(
