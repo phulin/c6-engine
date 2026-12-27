@@ -112,5 +112,6 @@ pub(super) fn reinforce(
         }
         u.embarked = embarked;
     });
+    crate::combat::history::trained(r, w, new);
     economy::construction::record_training(r, w, owner, def.kind);
 }

@@ -24,6 +24,7 @@ mod tribes;
 mod units;
 mod victory;
 mod war;
+mod war_history;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
@@ -475,6 +476,10 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.state
+            .diplomacy
+            .city_reports
+            .retain(|r| r.city != city_id);
         self.state.board.canal_centers.retain(|&p| p != plot);
         self.transfer_reactor(city_id);
         self.cancel_tribe_targets(city_id);
@@ -532,6 +537,10 @@ impl<'a> WorldMut<'a> {
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;
+        self.state
+            .diplomacy
+            .city_reports
+            .retain(|r| r.city != city_id);
         self.state.board.canal_centers.retain(|&p| p != city.plot);
         self.remove_reactors(|r| r.city == city_id);
         self.state.parks.retain(|p| p.city != city_id);

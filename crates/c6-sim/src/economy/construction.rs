@@ -663,16 +663,8 @@ pub(crate) fn record_training(
     {
         gossip::notify(world, Gossip::Trained(kind), owner, None);
     }
-    let melee =
-        def.melee + crate::combat::melee_base_bonus(rules, world.state(), owner, def) as i16;
     if let Some(mut p) = world.player_mut(owner) {
         p.record_training(kind);
-        if def.can_form_military_formation() && melee > p.highest_melee_strength {
-            p.set_highest_melee_strength(melee);
-        }
-        if def.can_form_military_formation() && def.ranged > p.highest_ranged_strength {
-            p.set_highest_ranged_strength(def.ranged);
-        }
     }
     // A purchase or a completed copy raises the live price in every
     // city, including another city's already funded order.

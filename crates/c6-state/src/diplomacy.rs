@@ -159,6 +159,10 @@ pub struct Relation {
     #[serde(default)]
     pub weariness: i32,
     pub peace_until: u32,
+    /// Directional combat history. Peace leaves the score to decay on
+    /// this player's activations. A new declaration clears both sides.
+    pub war_score_q8: i32,
+    pub war_initialized: bool,
     pub war_declared_turn: u32,
     #[serde(default)]
     pub initiated_war: Option<WarCause>,
@@ -171,6 +175,7 @@ pub struct Relation {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    pub(crate) city_reports: Vec<CityReport>,
     /// Keep warning history sparse, separate from the hot relation matrix.
     #[serde(default)]
     warnings: Vec<(PlayerId, PlayerId, PromiseKind, PromiseStatus)>,
@@ -191,6 +196,16 @@ pub struct Levy {
     pub commander: PlayerId,
     pub expires: u32,
     pub units: Vec<c6_core::UnitId>,
+}
+
+/// Private observation for the district combat signal. Only the resulting
+/// tally is exposed to the observer. Ownership changes invalidate the ID.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CityReport {
+    pub observer: PlayerId,
+    pub city: c6_core::CityId,
+    pub base: i32,
+    pub wonders: BitMask64,
 }
 
 impl Relation {
@@ -341,6 +356,7 @@ impl DiplomacyMatrix {
         );
         Self {
             deals: Vec::new(),
+            city_reports: Vec::new(),
             warnings: Vec::new(),
             levies: Vec::new(),
             stride: player_count,
@@ -452,6 +468,11 @@ impl DiplomacyMatrix {
             .or_else(|| self.get(b, a).initiated_war)
     }
 
+    pub(crate) fn change_war_score(&mut self, a: PlayerId, b: PlayerId, delta: i32) {
+        let index = self.idx(a, b);
+        self.cells[index].war_score_q8 += delta;
+    }
+
     pub(crate) fn set_war(
         &mut self,
         a: PlayerId,
@@ -473,6 +494,12 @@ impl DiplomacyMatrix {
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
+            if !self.war_masks[a.index()].contains(b.index()) {
+                self.cells[ab].war_initialized = true;
+                self.cells[ba].war_initialized = true;
+                self.cells[ab].war_score_q8 = 0;
+                self.cells[ba].war_score_q8 = 0;
+            }
             self.cells[ab].peace_until = 0;
             self.cells[ba].peace_until = 0;
             self.cells[ab].representation = Representation::None;

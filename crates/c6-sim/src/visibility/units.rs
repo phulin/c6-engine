@@ -300,6 +300,7 @@ pub(crate) fn publish(
         for i in viewers.iter_ones() {
             let paths = &mut rt.sight_paths[i];
             let mut order = [0usize; 64];
+            let mut districts_seen = Vec::new();
             let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
             world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
                 // Add before removing this unit’s old footprint. Other units
@@ -324,6 +325,11 @@ pub(crate) fn publish(
                                 order[src.owner.index()],
                             );
                             p.visible.insert(i);
+                            if src.owner == p.id
+                                && let Some(d) = b.district(PlotId::from_index(i))
+                            {
+                                districts_seen.push(d);
+                            }
                             if let Some(found) = &mut discoveries {
                                 let plot = PlotId::from_index(i);
                                 if src.owner == p.id {
@@ -363,6 +369,9 @@ pub(crate) fn publish(
                 PlayerId::from_index(i),
                 &changes[index + 1..],
             );
+            for district in districts_seen {
+                crate::combat::history::revealed(rules, world, PlayerId::from_index(i), district);
+            }
             if let Some(found) = discoveries {
                 found.finish(rules, world, PlayerId::from_index(i));
             }

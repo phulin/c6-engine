@@ -665,6 +665,11 @@ impl Simulator {
 
             let extracted = self.activate_components(actor, events);
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
+            crate::combat::history::snapshot(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
             self.publish_claim(events);
@@ -798,6 +803,11 @@ impl Simulator {
 
         lifecycle::ownership::queue_accession(&mut self.state.world_mut(&mut self.deltas), actor);
         self.settle_after_action(events);
+        crate::combat::history::survey(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+            actor,
+        );
         if player_kind == PlayerKind::Major {
             crate::espionage::survey(
                 &self.rules,

@@ -267,6 +267,7 @@ pub(crate) fn apply(
             owner,
             world.state().units().get(plan.target).unwrap().owner,
         );
+        super::history::loss(rules, world, plan.target, owner);
         crate::progression::boosts::kill(rules, world, owner, None, Some(plan.target), true);
         crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);
         crate::lifecycle::destroy_unit(rules, world, plan.target);

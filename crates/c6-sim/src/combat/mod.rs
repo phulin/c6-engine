@@ -10,6 +10,7 @@ mod capture;
 pub use capture::CapturePreview;
 mod conquest;
 mod experience;
+pub(crate) mod history;
 pub use experience::{influence_strength, weapon_strength};
 mod observation;
 pub(crate) use observation::Reach;
@@ -714,6 +715,11 @@ pub fn apply_unit_attack(
                 plan.target_plot,
             );
 
+            if atk_remaining_hp <= 0 {
+                history::loss(rules, world, plan.attacker, opponent.unwrap());
+            } else if def_remaining_hp <= 0 {
+                history::loss(rules, world, def_id, attacker_owner);
+            }
             if def_remaining_hp <= 0 {
                 crate::progression::ages::military::killed(rules, world, plan.attacker, def_id);
                 crate::progression::boosts::kill(
@@ -872,6 +878,7 @@ pub fn apply_unit_attack(
             }
             if atk_hp_after <= 0 {
                 if let Some(owner) = opponent {
+                    history::loss(rules, world, plan.attacker, owner);
                     crate::progression::boosts::kill(
                         rules,
                         world,
@@ -911,6 +918,18 @@ pub fn apply_unit_attack(
                         .unit(world.state().units().get(plan.attacker).unwrap().kind)
                         .domain
                         != Domain::Sea;
+            }
+            // The old city's destruction signal runs before OnCombatOccurred.
+            // A transfer or razing has already invalidated its observations.
+            if !attacker_killed {
+                let city = match plan.target {
+                    CombatTarget::City(id) => Some(id),
+                    CombatTarget::District(id) => world.state().districts().get(id).map(|d| d.city),
+                    _ => None,
+                };
+                if let Some(city) = city {
+                    world.record_district_attack(attacker_owner, city, defeated);
+                }
             }
         }
     }

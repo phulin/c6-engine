@@ -316,6 +316,8 @@ pub struct Player {
     pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]
     pub shortages: BitMask64,
+    /// HP-weighted land force on the most recent Stats activation.
+    pub land_military_strength: i32,
     pub highest_melee_strength: i16,
     pub highest_ranged_strength: i16,
     pub envoys_available: u16,
@@ -541,6 +543,7 @@ impl Player {
             strategic_reservations: Vec::new(),
             shortages: BitMask64::EMPTY,
             // Ancient EraStartRows initialize the trained strength records.
+            land_military_strength: 0,
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,
             envoys_available: 0,

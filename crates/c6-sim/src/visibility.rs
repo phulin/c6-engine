@@ -511,7 +511,8 @@ fn rebuild_paths(
     detection: &mut BitSet,
     sources: Option<&mut [Option<units::Source>]>,
     mut contacts: Option<&mut contacts::Batch>,
-) -> Option<Discoveries> {
+) -> (Option<Discoveries>, Vec<c6_core::DistrictId>) {
+    let mut districts_seen = Vec::new();
     let mut discoveries = sources
         .as_ref()
         .and_then(|_| Discoveries::start(state, player.id));
@@ -527,6 +528,11 @@ fn rebuild_paths(
                 && let Some(batch) = &mut contacts
             {
                 batch.view(donor, source, i, order[donor.index()]);
+                if unit.is_some()
+                    && let Some(d) = state.board().district(PlotId::from_index(i))
+                {
+                    districts_seen.push(d);
+                }
             }
             if let Some(found) = &mut discoveries
                 && paths[i].visible == 0
@@ -565,7 +571,7 @@ fn rebuild_paths(
             }
         }
     }
-    discoveries
+    (discoveries, districts_seen)
 }
 
 fn add_sources(
@@ -685,7 +691,7 @@ pub(crate) fn refresh_changed(
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
-        let discoveries = rebuild_paths(
+        let (discoveries, districts_seen) = rebuild_paths(
             rules,
             world.state(),
             player,
@@ -728,6 +734,9 @@ pub(crate) fn refresh_changed(
             p.visible.clear();
             p.visible.union_with(visible);
         });
+        for district in districts_seen {
+            crate::combat::history::revealed(rules, world, pid, district);
+        }
         if let Some(found) = discoveries {
             found.finish(rules, world, pid);
         }

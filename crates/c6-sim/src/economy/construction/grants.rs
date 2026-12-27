@@ -280,6 +280,7 @@ fn grant_at_origin(
     }
     // UnitConstructed runs after initialization for each copy, including
     // free city grants and the second ship from naval production.
+    crate::combat::history::trained(rules, world, unit);
     record_training(rules, world, owner, kind);
     Some(unit)
 }

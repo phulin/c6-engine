@@ -1,6 +1,11 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    /// This seat's tally against one known opponent, in 1/256 points.
+    pub fn current_war_score_q8(&self, other: PlayerId) -> i32 {
+        self.relation(other).map_or(0, |r| r.war_score_q8)
+    }
+
     /// Defensive sites seen now. A visible city banner does not expose
     /// outlying districts still hidden by fog.
     pub fn visible_city_defenses(
@@ -889,4 +894,29 @@ impl PlayerView<'_> {
 
 fn combatant_visible(v: &PlayerView<'_>, u: &Unit) -> bool {
     v.is_at_war(u.owner) && c6_sim::visibility::sees_unit(v.rules, v.state, v.player, u)
+}
+
+#[test]
+fn war_history_exposes_only_the_observers_direction_after_contact() {
+    use c6_rules::Leader;
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let [a, b] = [0, 1].map(PlayerId::new);
+    let mut w = s.world_mut(&mut log);
+    w.change_war_score_q8(a, b, 17);
+    w.change_war_score_q8(b, a, -24);
+    let observe = |s: &GameState, actor, other| {
+        let sim = Simulator::from_snapshot(s.clone());
+        PlayerView::from_simulator(&sim, actor)
+            .unwrap()
+            .current_war_score_q8(other)
+    };
+    assert_eq!(observe(w.state(), a, b), 0);
+    w.set_met(a, b);
+    assert_eq!(observe(w.state(), a, b), 17);
+    assert_eq!(observe(w.state(), b, a), -24);
 }
