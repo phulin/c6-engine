@@ -78,6 +78,59 @@ fn writing(s: &GameState) {
 }
 
 #[test]
+fn continuous_sight_of_a_border_change_waits_for_a_fresh_view() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let observer = spawn_unit(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        ROME,
+        ids.warrior,
+        shift(at, 2),
+        None,
+    );
+    publish(&mut sim);
+    assert!(
+        sim.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .visible
+            .contains(at.index())
+    );
+    let c = capital(&sim.state, CHINA);
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .claim_plot_for_city(c, at);
+    publish(&mut sim);
+    assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        game.state
+            .world_mut(&mut game.deltas)
+            .move_unit(observer, shift(at, 3));
+        publish(game);
+        assert!(!game.state.diplomacy().has_met(ROME, CHINA));
+        assert!(
+            !game
+                .state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .visible
+                .contains(at.index())
+        );
+        game.state
+            .world_mut(&mut game.deltas)
+            .move_unit(observer, shift(at, 2));
+        publish(game);
+        assert!(game.state.diplomacy().has_met(ROME, CHINA));
+        writing(&game.state);
+    }
+    assert_eq!(sim.state, cold.state);
+}
+
+#[test]
 fn hidden_source_needs_a_new_transition_even_after_the_human_surveys_it() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();

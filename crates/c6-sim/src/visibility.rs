@@ -737,6 +737,35 @@ pub(crate) fn refresh_changed(
         .finish(rules, world, player_mask);
 }
 
+/// ViewPlot runs when sight is gained. Another player's border can expand
+/// into uninterrupted sight without introducing its new owner.
+pub(crate) fn verify_territory_contacts(state: &GameState, before: &[(PlayerId, BitSet)]) {
+    for (viewer, previous) in before {
+        let Some(p) = state.players().get(*viewer).filter(|p| p.alive) else {
+            continue;
+        };
+        for i in p.visible.difference(previous) {
+            let plot = PlotId::from_index(i);
+            if let Some(owner) = state.board().owner(plot) {
+                verify_contact(state, *viewer, owner, plot);
+            }
+        }
+    }
+}
+
+fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: PlotId) {
+    assert!(
+        owner == viewer
+            || !state
+                .players()
+                .get(owner)
+                .is_some_and(|p| p.alive && p.human_difficulty.is_none())
+            || state.diplomacy().has_met(viewer, owner),
+        "missed contact on turn {}: {viewer:?} sees {owner:?} at {plot:?}",
+        state.turn(),
+    );
+}
+
 /// Cross-check both the cached path multiplicities and the published view.
 pub(crate) fn verify_sight(
     rules: &CompiledRules,
@@ -780,20 +809,11 @@ pub(crate) fn verify_sight(
         for j in expected.iter_ones() {
             assert!(player.discovered.contains(j));
             let plot = PlotId::from_index(j);
-            for owner in state.board().owner(plot).into_iter().chain(
-                runtime
-                    .units_at(plot)
-                    .filter_map(|id| state.units().get(id).map(|u| u.owner)),
-            ) {
-                assert!(
-                    owner == pid
-                        || !state
-                            .players()
-                            .get(owner)
-                            .is_some_and(|p| p.alive && p.human_difficulty.is_none())
-                        || state.diplomacy().has_met(pid, owner),
-                    "missed contact"
-                );
+            // UnitMoved also checks stationary observers, even without a sight gain.
+            for id in runtime.units_at(plot) {
+                if let Some(unit) = state.units().get(id) {
+                    verify_contact(state, pid, unit.owner, plot);
+                }
             }
             assert_eq!(
                 player.remembered[j],

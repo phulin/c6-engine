@@ -230,7 +230,22 @@ impl Simulator {
                 break;
             }
             touched.0 |= dirty.0 | memory.0;
+            let before = self.verify_runtime.then(|| {
+                dirty
+                    .iter_ones()
+                    .filter_map(|i| {
+                        let id = PlayerId::from_index(i);
+                        self.state
+                            .players()
+                            .get(id)
+                            .map(|p| (id, p.visible.clone()))
+                    })
+                    .collect::<Vec<_>>()
+            });
             self.publish_sight_batch(dirty, memory);
+            if let Some(before) = before {
+                visibility::verify_territory_contacts(&self.state, &before);
+            }
         }
         if self.verify_runtime && !touched.is_empty() {
             visibility::verify_sight(&self.rules, &self.state, &self.runtime, touched);

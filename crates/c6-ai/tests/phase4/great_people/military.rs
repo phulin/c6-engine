@@ -316,6 +316,10 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     w.record_capture(near, B);
     let far = spawn(&mut w, C, ids.slinger, 5);
     let other = spawn(&mut w, B, ids.warrior, 2);
+    // Publish the staged arrivals before taking the pre-activation snapshot.
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    assert!(w.state().diplomacy().has_met(A, B));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     activate(&mut sim, gp);
     let s = sim.state();
