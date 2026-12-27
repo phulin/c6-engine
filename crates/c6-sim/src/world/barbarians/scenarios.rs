@@ -624,3 +624,34 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     assert!(!current.has_camp());
     assert_eq!(current.terrain, Terrain::Grassland);
 }
+
+#[test]
+fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activation() {
+    use c6_core::CityId;
+    use c6_state::ScoutReport;
+    let mut s = setup();
+    run(&mut s, 1);
+    let lost = ScoutReport {
+        owner: PlayerId::new(1),
+        city: CityId::NONE,
+        plot: PlotId::new(18),
+        difficulty: c6_rules::Difficulty::Prince,
+    };
+    let live = ScoutReport {
+        city: CityId::new(7),
+        ..lost
+    };
+    let mut log = DeltaLog::new();
+    s.world_mut(&mut log).edit_tribe(ID, |t| {
+        t.boldness = 21;
+        t.raided.extend([lost, lost]);
+        t.delivered.extend([live, lost]);
+    });
+    for (turn, assaults, raids) in [(2, 2, 2), (3, 1, 2), (4, 0, 2), (5, 0, 1), (6, 0, 1)] {
+        s.world_mut(&mut log).set_turn(turn);
+        run(&mut s, 1);
+        let t = &s.tribes()[0];
+        assert_eq!((t.raided.len(), t.delivered.len()), (assaults, raids));
+        assert_eq!(t.raid_target(turn), (turn == 6).then_some(live));
+    }
+}

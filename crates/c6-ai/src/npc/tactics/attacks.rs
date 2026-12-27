@@ -358,6 +358,13 @@ fn eligible(
     target: CombatTarget,
     plot: PlotId,
 ) -> bool {
+    if matches!(
+        order,
+        Some(RaidCity { .. } | CityAssault(_) | FreeCityAssault { .. })
+    ) && !battle.collected(v, target, plot)
+    {
+        return false;
+    }
     match order {
         Some(
             EscortCaptive { .. }
@@ -459,7 +466,7 @@ impl MinorSeat {
                 volley::Scope::Defense(members),
             );
         }
-        self.activation.battle.retain_targets(&mut shots);
+        self.activation.battle.retain_targets(v, &mut shots);
         shots.retain(|s| s.origin == s.start || !self.standing.contains(s.unit));
         self.activation.volley.plan_raid(v, shots);
         self.fire(v, targets, q)

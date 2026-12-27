@@ -452,3 +452,40 @@ fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
             .is_some()
     );
 }
+
+#[test]
+fn offscreen_component_loss_between_orders_cancels_both_duel_minors_without_a_resurvey() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, id) = war(&start, actor);
+        allocate(&mut npc, &sim, &[]);
+        let site = force(&npc, actor).unwrap().proposal.plot;
+        for retaken in [false, true] {
+            let changed = edit(&sim, |w| {
+                if retaken {
+                    w.transfer_city(id, QIN);
+                    w.transfer_city(id, ROME);
+                } else {
+                    w.remove_city(id);
+                }
+                w.update_player_sight(actor, |vis, _, _| {
+                    vis.visible.remove(site.index());
+                });
+            });
+            let mut copy = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+            );
+            let v = PlayerView::from_simulator(&changed, actor).unwrap();
+            assert!(!v.is_visible(site));
+            let reports = observe(&mut copy, &changed);
+            assert!(reports.reports.iter().all(|r| r.key.city != id));
+            assert!(reports.proposal().is_none());
+            assert!(!reports.connected(Key {
+                city: id,
+                owner: ROME
+            }));
+            copy.state.seat_mut(actor).check_assaults(&v);
+            assert!(force(&copy, actor).is_none());
+        }
+    }
+}

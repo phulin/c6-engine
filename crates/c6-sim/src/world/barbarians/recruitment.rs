@@ -211,8 +211,10 @@ impl Activation<'_> {
                 scout = self.spawn(id, name.kind.scout(), 2).unwrap_or(UnitId::NONE);
             }
         }
+        let turn = self.state.turn();
         self.state.world_mut(self.deltas).edit_tribe(id, |t| {
             t.boldness += 2;
+            t.discard_missing_target(turn);
             t.needed = needed;
             t.scout = scout;
             t.scout_turns = scout_turns;

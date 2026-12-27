@@ -176,6 +176,7 @@ impl WorldMut<'_> {
             report_sequence: 0,
             expedition_sequence: 0,
             delivered: Vec::new(),
+            discarded_target: None,
             last_delivery: None,
             notified_raid: None,
             muster: None,
@@ -220,16 +221,34 @@ impl WorldMut<'_> {
                 }
                 changed = true;
             }
+            // A selected tree consumes its queue entry on activation,
+            // even if the city is lost before its first recruitment order.
+            if during_activation
+                && t.raid_target(self.state.turn)
+                    .is_some_and(|r| r.city == city)
+            {
+                if t.assembling_assault(self.state.turn) {
+                    t.raided.pop();
+                } else {
+                    t.delivered.pop();
+                }
+                t.last_recruit = Some(self.state.turn);
+                changed = true;
+            }
             if t.notified_raid.is_some_and(|(_, target)| target == city) {
                 t.notified_raid = None;
                 changed = true;
             }
-            let raided = t.raided.len();
-            t.raided.retain(|r| r.city != city);
-            changed |= raided != t.raided.len();
-            let before = t.delivered.len();
-            t.delivered.retain(|r| r.city != city);
-            if changed || before != t.delivered.len() {
+            // Component IDs include the owner. Invalidate each occurrence
+            // permanently, even if the same player later retakes this city.
+            // Keep its place until the camp actually examines that slot.
+            for queued in t.raided.iter_mut().chain(&mut t.delivered) {
+                if queued.city == city {
+                    queued.city = CityId::NONE;
+                    changed = true;
+                }
+            }
+            if changed {
                 self.deltas.push(Delta::TribeChanged {
                     tribe: TribeId::from_index(i),
                 });

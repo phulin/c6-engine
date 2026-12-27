@@ -34,48 +34,84 @@ impl Team {
 /// New recruits bypass the contact gate and have no prior exposure.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct BattleLines {
-    targets: Option<Vec<UnitId>>,
+    war_starts: u32,
+    targets: Vec<(UnitId, PlayerId)>,
+    districts: Vec<(CombatTarget, PlayerId)>,
     quiet: Vec<Team>,
     endangered: Vec<(TribeId, UnitId)>,
 }
 
 impl BattleLines {
-    pub(super) fn targeted(&self, id: UnitId) -> bool {
+    pub(super) fn targeted(&self, v: &PlayerView<'_>, id: UnitId) -> bool {
         self.targets
-            .as_ref()
-            .is_none_or(|known| known.contains(&id))
+            .iter()
+            .find(|(unit, _)| *unit == id)
+            .is_some_and(|&(_, owner)| v.visible_threat(id).is_some_and(|t| t.unit.owner == owner))
     }
-    pub(super) fn retain_targets(&self, shots: &mut Vec<attacks::Shot>) {
-        if let Some(known) = &self.targets {
-            shots.retain(|s| !matches!(s.target, CombatTarget::Unit(id) if !known.contains(&id)));
+    pub(super) fn retain_targets(&self, v: &PlayerView<'_>, shots: &mut Vec<attacks::Shot>) {
+        shots.retain(|s| !matches!(s.target, CombatTarget::Unit(id) if !self.targeted(v, id)));
+    }
+
+    pub(super) fn collected(&self, v: &PlayerView<'_>, target: CombatTarget, plot: PlotId) -> bool {
+        match target {
+            CombatTarget::Unit(id) => self.targeted(v, id),
+            _ => v
+                .remembered_plot(plot)
+                .and_then(|m| m.owner())
+                .is_some_and(|owner| self.districts.contains(&(target, owner))),
         }
     }
 }
 impl MinorSeat {
+    pub(in crate::npc) fn war_started(&self, v: &PlayerView<'_>) -> bool {
+        self.activation.battle.war_starts != v.war_starts()
+    }
+
     // Targets::RevealedPlot updates district knowledge only. A move
-    // changes legal positions and sight but cannot add unit targets.
-    pub(in crate::npc) fn collect_city_targets(
+    // changes legal positions and sight but cannot add operation targets.
+    pub(in crate::npc) fn collect_operation_targets(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
     ) {
         targets.observe(v);
-        self.activation.battle.targets = Some(
-            targets
-                .enemies
-                .iter()
-                .filter_map(|e| {
-                    let d = v.rules().unit(e.kind);
-                    (d.on_primary_layer()
-                        && if d.is_combat() {
-                            v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
-                        } else {
-                            targets.single_primary_target(v, e)
-                        })
-                    .then_some(e.id)
+        let lines = &mut self.activation.battle;
+        lines.war_starts = v.war_starts();
+        lines.targets.clear();
+        lines.quiet.clear();
+        lines.endangered.clear();
+        lines.districts.clear();
+        let released = v.player().kind != c6_state::PlayerKind::Barbarian || v.turn() >= 1;
+        lines.targets.extend(targets.enemies.iter().filter_map(|e| {
+            if !released
+                && v.remembered_plot(e.plot)?
+                    .owner()
+                    .is_some_and(|o| o != v.actor())
+            {
+                return None;
+            }
+            let d = v.rules().unit(e.kind);
+            (d.on_primary_layer()
+                && if d.is_combat() {
+                    v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
+                } else {
+                    targets.single_primary_target(v, e)
                 })
-                .collect(),
-        );
+            .then_some((e.id, e.owner))
+        }));
+        if released {
+            for index in v.player().visible.iter_ones() {
+                let plot = PlotId::new(index as _);
+                if let Some(m) = v.remembered_plot(plot)
+                    && m.district_kind.is_some()
+                    && let Some(owner) = m.owner()
+                    && v.is_at_war(owner)
+                    && let Some(site) = v.assault_site(plot)
+                {
+                    lines.districts.push((site.target, owner));
+                }
+            }
+        }
     }
 }
 impl BattleLines {
@@ -91,9 +127,8 @@ impl BattleLines {
 }
 
 impl MinorSeat {
-    /// Targets::WarStarted can also trigger WarUpdateOps during a turn.
-    /// Both operation owners here are always hostile. Meeting another
-    /// player does not declare war or start a new operation assessment.
+    /// WarUpdateOps reassesses continuing operations from the new target
+    /// list. A first meeting with a permanently hostile seat skips this.
     pub(in crate::npc) fn find_battle_lines(
         &mut self,
         v: &PlayerView<'_>,

@@ -19,6 +19,7 @@ pub struct AssaultForce {
     pub(in crate::npc) slot: usize,
     pub proposal: AssaultProposal,
     pub home: CityId,
+    home_generation: u32,
     pub units: Vec<UnitId>,
     pub stage: AssaultStage,
     pub(in crate::npc) request: Option<UnitKind>,
@@ -124,7 +125,8 @@ impl AssaultForce {
     pub(in crate::npc) fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
         let p = self.proposal;
         if !v.is_at_war(p.enemy)
-            || v.own_city(self.home).is_none()
+            || v.own_city(self.home)
+                .is_none_or(|c| c.ownership_generation != self.home_generation)
             || v.own_city(p.target).is_some()
             || v.is_visible(p.plot)
                 && !v
@@ -392,9 +394,12 @@ impl AssaultForce {
 
 impl CityTargets {
     fn report(&self, p: AssaultProposal) -> Option<&Report> {
-        self.reports
-            .iter()
-            .find(|r| r.key.owner == p.enemy && r.key.city == p.target && r.plot == p.plot)
+        self.reports.iter().find(|r| {
+            r.key.owner == p.enemy
+                && r.key.city == p.target
+                && r.generation == p.generation
+                && r.plot == p.plot
+        })
     }
     fn resistance(
         &self,
@@ -439,6 +444,7 @@ impl MinorSeat {
             selected.push(f.proposal.plot);
             true
         });
+        self.activation.defense.review_assaults(&self.operations);
         self.review_training(v);
     }
 
@@ -475,12 +481,13 @@ impl MinorSeat {
             && let Some(p) = self.city_targets.proposal()
             && reserved.len() < limit
             && !reserved.contains(&p.plot)
-            && let Some((home, _)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
+            && let Some((home, city)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
         {
             let mut force = AssaultForce {
                 slot: self.controllers.create(),
                 proposal: p,
                 home,
+                home_generation: city.ownership_generation,
                 units: Vec::new(),
                 stage: AssaultStage::Assemble,
                 request: None,

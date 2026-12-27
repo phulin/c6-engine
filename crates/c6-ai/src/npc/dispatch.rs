@@ -94,14 +94,10 @@ impl NpcDriver {
         let incidents =
             (v.player().kind == PlayerKind::FreeCities).then(|| self.state.threatened_incidents(v));
         let seat = self.state.seat_mut(v.actor());
-        if seat.activation.turn != Some(v.turn()) {
+        let opening = seat.activation.turn != Some(v.turn());
+        if opening {
             seat.activation = Activation::new(v.turn());
-            if matches!(
-                v.player().kind,
-                PlayerKind::FreeCities | PlayerKind::CityState
-            ) {
-                seat.collect_city_targets(v, &mut self.targets);
-            }
+            seat.collect_operation_targets(v, &mut self.targets);
             seat.savings.observe_opening(v);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
@@ -125,6 +121,12 @@ impl NpcDriver {
         } else {
             &mut self.spatial
         };
+        if !opening && seat.war_started(v) {
+            seat.collect_operation_targets(v, &mut self.targets);
+            seat.find_battle_lines(v, &mut self.targets, scratch);
+            seat.update_defense_contacts(v, &self.targets);
+            seat.activation.review = Review::Field;
+        }
         let decision = seat
             .interrupt(v, rng, scratch, &mut self.targets)
             .unwrap_or_else(|| Decision::Issue(seat.dispatch(v, rng, scratch, &mut self.targets)));

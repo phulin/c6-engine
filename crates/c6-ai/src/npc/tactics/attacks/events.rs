@@ -49,7 +49,7 @@ impl MinorSeat {
                 .filter(|c| c.ownership_generation == generation)
             {
                 if let Event::Attack(id, _) = event {
-                    let known = |id: &UnitId| self.activation.battle.targeted(*id);
+                    let known = |id: &UnitId| self.activation.battle.targeted(v, *id);
                     while let Some(&district) = city.districts.get(pass.district) {
                         pass.district += 1;
                         let Some(d) = v.own_district(district) else {

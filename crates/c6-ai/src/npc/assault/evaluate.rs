@@ -15,6 +15,7 @@ pub enum AssaultType {
 pub struct AssaultProposal {
     pub enemy: PlayerId,
     pub target: CityId,
+    pub(super) generation: u32,
     pub plot: PlotId,
     pub rally: PlotId,
     pub operation: AssaultType,
@@ -332,6 +333,7 @@ impl CityTargets {
                         let proposal = AssaultProposal {
                             enemy: id,
                             target: target.key.city,
+                            generation: target.generation,
                             plot: target.plot,
                             rally,
                             operation,

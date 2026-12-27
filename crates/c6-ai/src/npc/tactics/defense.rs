@@ -15,7 +15,7 @@ pub(in crate::npc) struct Pass {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct CityDefense {
     home: PlotId,
-    teams: Vec<Vec<UnitId>>,
+    teams: Vec<(Vec<UnitId>, bool)>,
     fortify: bool,
     stationed: bool,
 }
@@ -61,6 +61,31 @@ impl Pass {
                 {
                     f.request = None;
                     return !failed;
+                }
+                true
+            });
+        }
+    }
+
+    // The preview may have lent members to a defense. Keep the original
+    // roster, but do not restore cancelled or superseded objectives when
+    // the actual recruitment pass starts.
+    pub(in crate::npc) fn review_assaults(&mut self, ops: &[NpcOperation]) {
+        if let Some(previous) = &mut self.previous {
+            previous.retain_mut(|op| {
+                let NpcOperation::Assault(old) = op else {
+                    return true;
+                };
+                let Some(live) = ops.iter().find_map(|op| match op {
+                    NpcOperation::Assault(f) if f.slot == old.slot => Some(f),
+                    _ => None,
+                }) else {
+                    return false;
+                };
+                if old.proposal != live.proposal {
+                    let members = std::mem::take(&mut old.units);
+                    old.clone_from(live);
+                    old.units = members;
                 }
                 true
             });
@@ -145,6 +170,24 @@ impl MinorSeat {
         None
     }
 
+    // WarUpdateOps revisits the roster without running recruitment or
+    // rewinding completed teams. Quiet teams still awaiting their attack
+    // node can now participate.
+    pub(in crate::npc) fn update_defense_contacts(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+    ) {
+        for city in &mut self.activation.defense.cities {
+            for (members, contact) in &mut city.teams {
+                *contact = members
+                    .iter()
+                    .filter_map(|&id| v.own_unit(id))
+                    .any(|u| team::in_area(v, targets, u));
+            }
+        }
+    }
+
     fn prepare_defense(
         &mut self,
         v: &PlayerView<'_>,
@@ -183,8 +226,8 @@ impl MinorSeat {
                     team.push(id);
                 }
                 city.fortify &= local.advantage <= 10;
-                if contact {
-                    city.teams.push(team);
+                if !team.is_empty() {
+                    city.teams.push((team, contact));
                 }
             }
             city.teams.reverse();
@@ -342,8 +385,8 @@ impl MinorSeat {
         if let Some(cmd) = self.fire(v, targets, q) {
             return Some(cmd);
         }
-        while let Some(team) = self.activation.defense.cities.last_mut()?.teams.pop() {
-            if let Some(cmd) = self.defense_volley(v, targets, q, &team) {
+        while let Some((team, contact)) = self.activation.defense.cities.last_mut()?.teams.pop() {
+            if contact && let Some(cmd) = self.defense_volley(v, targets, q, &team) {
                 return Some(cmd);
             }
         }

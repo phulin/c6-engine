@@ -49,6 +49,7 @@ impl From<&Work> for KnownWork {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Report {
     key: Key,
+    generation: u32,
     plot: PlotId,
     observed: u32,
     coastal: bool,
@@ -67,6 +68,7 @@ struct Report {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Connections {
     origin: CityId,
+    generation: u32,
     connected: Vec<Key>,
     failed: Vec<Key>,
 }
@@ -98,6 +100,7 @@ impl NpcDriver {
         }
         let seat = self.state.seat_mut(v.actor());
         let targets = &mut seat.city_targets;
+        targets.retire_components(s, v);
         if targets.turn == Some(s.turn()) {
             return;
         }
@@ -151,19 +154,44 @@ impl CityTargets {
         self.paths.iter().any(|p| p.connected.contains(&key))
     }
 
+    // Targets::CityDestroyed retires a city when any of its districts
+    // has been revealed. In particular, a hidden center can lose its
+    // component between orders. Never survey the replacement here.
+    fn retire_components(&mut self, s: &GameState, v: &PlayerView<'_>) {
+        self.reports.retain(|r| {
+            let known_district = r.district_seen.is_some() || v.is_discovered(r.plot);
+            if (!known_district
+                || s.cities().get(r.key.city).is_some_and(|c| {
+                    c.owner == r.key.owner
+                        && c.plot == r.plot
+                        && c.ownership_generation == r.generation
+                }))
+                && s.players().get(r.key.owner).is_some_and(|p| p.alive)
+            {
+                return true;
+            }
+            for paths in &mut self.paths {
+                paths.connected.retain(|k| *k != r.key);
+                paths.failed.retain(|k| *k != r.key);
+            }
+            if self
+                .proposal
+                .is_some_and(|p| p.target == r.key.city && p.enemy == r.key.owner)
+            {
+                self.proposal = None;
+            }
+            false
+        });
+        self.paths.retain(|p| {
+            v.own_city(p.origin)
+                .is_some_and(|c| c.ownership_generation == p.generation)
+        });
+    }
+
     fn survey(&mut self, sim: &Simulator, v: &PlayerView<'_>) {
         let s = sim.state();
         let b = s.board();
         let rules = sim.rules();
-        // XP2 component IDs include the owner. Rust keeps the city ID on
-        // transfer, so retire the old report and its associated trade key.
-        self.reports.retain(|r| {
-            s.players().get(r.key.owner).is_some_and(|p| p.alive)
-                && (r.district_seen.is_none() && !v.is_discovered(r.plot)
-                    || s.cities()
-                        .get(r.key.city)
-                        .is_some_and(|c| c.owner == r.key.owner && c.plot == r.plot))
-        });
         for index in v.player().discovered.iter_ones() {
             let plot = PlotId::new(index as u32);
             let district = b.district(plot).and_then(|id| s.districts().get(id));
@@ -197,6 +225,7 @@ impl CityTargets {
                 .unwrap_or_else(|| {
                     self.reports.push(Report {
                         key,
+                        generation: c.ownership_generation,
                         plot: c.plot,
                         observed: s.turn(),
                         coastal: b.is_coastal_land(c.plot),
@@ -271,8 +300,7 @@ impl CityTargets {
 
     fn connect(&mut self, sim: &Simulator, v: &PlayerView<'_>) {
         let s = sim.state();
-        self.paths.retain(|p| v.own_city(p.origin).is_some());
-        for (origin, _) in v.cities_in_slot_order() {
+        for (origin, city) in v.cities_in_slot_order() {
             let i = self
                 .paths
                 .iter()
@@ -280,6 +308,7 @@ impl CityTargets {
                 .unwrap_or_else(|| {
                     self.paths.push(Connections {
                         origin,
+                        generation: city.ownership_generation,
                         connected: Vec::new(),
                         failed: Vec::new(),
                     });

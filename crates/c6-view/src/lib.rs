@@ -481,6 +481,12 @@ impl<'a> PlayerView<'a> {
             .map(|sources| sources.level())
     }
 
+    /// Declarations involving this seat, including inherited wars.
+    /// Permanent hostility and first contact do not count as declarations.
+    pub fn war_starts(&self) -> u32 {
+        self.state.diplomacy().war_starts(self.actor)
+    }
+
     pub fn is_at_war(&self, other: PlayerId) -> bool {
         self.state.is_at_war(self.actor, other)
     }

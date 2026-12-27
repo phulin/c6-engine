@@ -1,0 +1,237 @@
+use super::*;
+use c6_state::{Expedition, ExpeditionProgress};
+
+fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
+    ScoutReport {
+        owner,
+        city,
+        plot: plot(x),
+        difficulty: Difficulty::Prince,
+    }
+}
+
+fn replay(sim: &Simulator, driver: &mut NpcDriver) -> Command {
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+    );
+    let cmd = choose(sim, driver);
+    let cold = resume(sim.snapshot());
+    assert_eq!(
+        cmd,
+        restored.choose_from_simulator(&cold, &mut Rng::from_seed(12))
+    );
+    assert_eq!(driver.state(), restored.state());
+    sim.validate(C, &cmd).unwrap();
+    cmd
+}
+
+#[test]
+fn an_earlier_courier_slot_cannot_replace_the_city_already_selected_at_activation() {
+    let (mut sim, (tribe, scout, first, second)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let first = found(w, A, 2);
+        let second = found(w, B, 22);
+        let (tribe, scout) = camp(w, 12, 13);
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 20;
+            t.delivered.push(report(A, first, 2));
+            t.report = Some(report(B, second, 22));
+        });
+        (tribe, scout, first, second)
+    });
+    let mut driver = NpcDriver::new();
+    let cmd = replay(&sim, &mut driver);
+    assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+    sim.execute(C, cmd).unwrap();
+    let cmd = replay(&sim, &mut driver);
+    assert_eq!(
+        cmd,
+        Command::Raid(RaidOrder::MusterRaid {
+            tribe,
+            recruits: vec![]
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let t = &sim.state().tribes()[tribe.index()];
+    assert_eq!(t.muster.unwrap().target.city, first);
+    assert_eq!(t.delivered, [report(B, second, 22)]);
+}
+
+#[test]
+fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_notice() {
+    let ids = stock_rules().1;
+    let (mut sim, (scout, unit, enemy)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 2);
+        found(w, B, 22);
+        let (first, scout) = camp(w, 16, 17);
+        w.edit_tribe(first, |t| t.report = Some(report(A, city, 2)));
+        let (id, _) = camp(w, 13, 14);
+        let unit = spawn(w, C, ids.archer, 10);
+        w.edit_unit(unit, |u| u.tribe = Some(id));
+        w.edit_tribe(id, |t| {
+            t.expedition = Some(Expedition {
+                target: report(A, city, 2),
+                assault: false,
+                members: vec![unit],
+                progress: ExpeditionProgress::Recruited,
+            })
+        });
+        (scout, unit, spawn(w, A, ids.archer, 8))
+    });
+    let mut driver = NpcDriver::new();
+    let cmd = replay(&sim, &mut driver);
+    assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+    sim.execute(C, cmd).unwrap();
+    for variant in 0..4 {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        match variant {
+            0 => (),
+            1 => w.transfer_unit(enemy, B),
+            _ => {
+                w.remove_unit(enemy);
+                spawn(&mut w, A, ids.archer, 8);
+                if variant == 3 {
+                    w.set_war(A, B, true);
+                }
+            }
+        }
+        let sim = resume(state);
+        let attack = Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            plot: plot(8),
+            mode: AttackMode::Ranged,
+        });
+        sim.validate(C, &attack).unwrap();
+        let next = replay(&sim, &mut driver.clone());
+        assert_eq!(next == attack, variant == 0, "{variant}: {next:?}");
+    }
+}
+
+#[test]
+fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tree() {
+    let ids = stock_rules().1;
+    for variant in 0..5 {
+        let (mut sim, city) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 22);
+                let city = found(w, C, 10);
+                w.set_active_player(C);
+                w.edit_city(city, |c| {
+                    c.outer_max_hp = 100;
+                    c.outer_hp = 100;
+                    c.strikes_remaining = 1;
+                });
+                if variant != 0 {
+                    w.set_war(C, A, true);
+                }
+                city
+            },
+        );
+        let mut driver = NpcDriver::new();
+        let mut rng = sim.state().rng().policy;
+        let first = driver.choose_from_simulator(&sim, &mut rng);
+        assert!(
+            matches!(first, Command::Progression(_) | Command::City(_)),
+            "{first:?}"
+        );
+        sim.execute(C, first).unwrap();
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let target = spawn(&mut w, A, ids.warrior, 11);
+        match variant {
+            0 => w.set_war(A, C, true),
+            1 => w.set_war(A, B, true),
+            2 => w.set_war(A, C, false),
+            3 => {
+                w.set_war(B, C, true);
+                w.set_war(B, C, false);
+            }
+            _ => w.set_met(C, B),
+        }
+        let mut sim = resume(state);
+        let mut copy = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+        );
+        let mut seed = rng;
+        let mut strikes = 0;
+        for _ in 0..36 {
+            let cmd = driver.choose_from_simulator(&sim, &mut rng);
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            assert_eq!(cmd, copy.choose_command(&v, &mut seed));
+            assert_eq!(rng, seed);
+            assert_eq!(driver.state(), copy.state());
+            if cmd == Command::EndTurn {
+                break;
+            }
+            strikes +=
+                usize::from(cmd == Command::Combat(CombatOrder::CityStrike { city, target }));
+            sim.execute(C, cmd).unwrap();
+        }
+        assert_eq!(
+            strikes,
+            usize::from(matches!(variant, 0 | 3)),
+            "variant {variant}"
+        );
+    }
+}
+
+#[test]
+fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
+    for assault in [false, true] {
+        let (mut sim, (tribe, old, later, scout)) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let old = found(w, A, 2);
+            let later = found(w, B, 22);
+            let (tribe, scout) = camp(w, 12, 13);
+            w.edit_tribe(tribe, |t| {
+                t.boldness = 35;
+                t.delivered.push(report(B, later, 22));
+                if assault {
+                    t.raided.push(report(A, old, 2));
+                } else {
+                    t.delivered.push(report(A, old, 2));
+                    t.report = Some(report(B, later, 22));
+                }
+            });
+            (tribe, old, later, scout)
+        });
+        let mut driver = NpcDriver::new();
+        if !assault {
+            let cmd = replay(&sim, &mut driver);
+            assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+            sim.execute(C, cmd).unwrap();
+        }
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.transfer_city(old, B);
+        let t = &w.state().tribes()[tribe.index()];
+        assert!(t.raid_target(1).is_none());
+        assert_eq!(t.raid_target(2).unwrap().city, later);
+        w.set_turn(2);
+        let mut sim = resume(s);
+        let cmd = replay(&sim, &mut driver);
+        assert_eq!(
+            cmd,
+            Command::Raid(RaidOrder::MusterRaid {
+                tribe,
+                recruits: vec![]
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+        assert_eq!(
+            sim.state().tribes()[tribe.index()]
+                .muster
+                .unwrap()
+                .target
+                .city,
+            later
+        );
+    }
+}

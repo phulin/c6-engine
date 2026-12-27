@@ -268,10 +268,13 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
     s.world_mut(&mut log).transfer_city(first, B);
     let t = &s.tribes()[0];
     assert!(t.report.is_none() && t.muster.is_none());
-    assert_eq!(t.delivered.len(), 1);
-    assert_eq!(t.delivered[0].city, second);
+    // Cancelled records keep their LIFO position until OnTurnActivate.
+    assert_eq!(
+        t.delivered.iter().map(|r| r.city).collect::<Vec<_>>(),
+        [CityId::NONE, second, CityId::NONE]
+    );
     s.world_mut(&mut log).remove_city(second);
-    assert!(s.tribes()[0].delivered.is_empty());
+    assert!(s.tribes()[0].delivered.iter().all(|r| r.city.is_none()));
 }
 
 fn resume(mut state: GameState) -> Simulator {
@@ -710,3 +713,6 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
     assert_eq!(choose(&sim, &mut ai), staffed);
     sim.execute(C, staffed).unwrap();
 }
+
+#[path = "raids/response.rs"]
+mod response;

@@ -25,6 +25,9 @@ pub struct Tribe {
     pub expedition_sequence: u64,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,
+    /// An invalid component still consumes the activation's queue lookup.
+    /// A new scout notice can start a raid independently later that turn.
+    pub discarded_target: Option<u32>,
     /// The scout controller is released at the next activation, not when
     /// Notify Owner delivers its report.
     pub last_delivery: Option<u32>,
@@ -159,6 +162,41 @@ impl Tribe {
                 >= crate::Unit::MAX_HP * if e.assault { 66 } else { 33 }
     }
 
+    fn fresh_notice(&self, turn: u32) -> bool {
+        self.delivered
+            .last()
+            .is_some_and(|r| self.notified_raid == Some((turn, r.city)))
+    }
+
+    /// OnTurnActivate examines only the newest component after the
+    /// boldness test. Missing cities consume that attempt, with no
+    /// fallthrough from the invasion queue to the raid queue.
+    pub fn discard_missing_target(&mut self, turn: u32) {
+        if !self.alive
+            || self.expedition.is_some()
+            || self.muster.is_some()
+            || self.last_recruit == Some(turn)
+            || self.discarded_target == Some(turn)
+        {
+            return;
+        }
+        let queue = if !self.raided.is_empty() {
+            if self.boldness < 25 {
+                return;
+            }
+            &mut self.raided
+        } else {
+            if self.boldness < self.name.raid_boldness() {
+                return;
+            }
+            &mut self.delivered
+        };
+        if queue.last().is_some_and(|r| r.city.is_none()) {
+            queue.pop();
+            self.discarded_target = Some(turn);
+        }
+    }
+
     pub fn assembling_assault(&self, turn: u32) -> bool {
         self.muster.map_or_else(
             || {
@@ -166,11 +204,8 @@ impl Tribe {
                 // cannot start one, Notify Owner may still launch a fresh
                 // raid directly from a scout's report later in that turn.
                 !self.raided.is_empty()
-                    && !(self.boldness < 25
-                        && self
-                            .delivered
-                            .last()
-                            .is_some_and(|r| self.notified_raid == Some((turn, r.city))))
+                    && !((self.boldness < 25 || self.discarded_target == Some(turn))
+                        && self.fresh_notice(turn))
             },
             |m| m.assault,
         )
@@ -183,12 +218,19 @@ impl Tribe {
         if let Some(m) = self.muster {
             return Some(m.target);
         }
+        if self.discarded_target == Some(turn) && !self.fresh_notice(turn) {
+            return None;
+        }
         if self.assembling_assault(turn) {
-            return self.raided.last().copied().filter(|_| self.boldness >= 25);
+            return self
+                .raided
+                .last()
+                .copied()
+                .filter(|r| self.boldness >= 25 && r.city.is_some());
         }
         if self.boldness < self.name.raid_boldness() {
             return None;
         }
-        self.delivered.last().copied()
+        self.delivered.last().copied().filter(|r| r.city.is_some())
     }
 }

@@ -222,6 +222,9 @@ pub struct DiplomacyMatrix {
     stride: usize,
     cells: Vec<Relation>,
     war_masks: Vec<BitMask64>,
+    // A war and its settlement can both occur between two commands.
+    // Preserve the start even when the final relation is unchanged.
+    war_starts: Vec<u32>,
     met_masks: Vec<BitMask64>,
     open_borders_masks: Vec<BitMask64>,
 }
@@ -434,6 +437,7 @@ impl DiplomacyMatrix {
             stride: player_count,
             cells: vec![Relation::default(); player_count * player_count],
             war_masks: vec![BitMask64::EMPTY; player_count],
+            war_starts: vec![0; player_count],
             met_masks: vec![BitMask64::EMPTY; player_count],
             open_borders_masks: vec![BitMask64::EMPTY; player_count],
         }
@@ -455,6 +459,7 @@ impl DiplomacyMatrix {
         self.cells = next;
         self.stride = needed;
         self.war_masks.resize(needed, BitMask64::EMPTY);
+        self.war_starts.resize(needed, 0);
         self.met_masks.resize(needed, BitMask64::EMPTY);
         self.open_borders_masks.resize(needed, BitMask64::EMPTY);
     }
@@ -495,6 +500,11 @@ impl DiplomacyMatrix {
             && (self.open_borders_masks[hi].contains(visitor.index())
                 || self.get(host, visitor).shared_emergency
                 || self.get(host, visitor).permanent_alliance)
+    }
+
+    #[inline]
+    pub fn war_starts(&self, a: PlayerId) -> u32 {
+        self.war_starts.get(a.index()).copied().unwrap_or_default()
     }
 
     #[inline]
@@ -571,6 +581,8 @@ impl DiplomacyMatrix {
         self.cells[ba].at_war = at_war;
         if at_war {
             if !self.war_masks[a.index()].contains(b.index()) {
+                self.war_starts[a.index()] += 1;
+                self.war_starts[b.index()] += 1;
                 self.cells[ab].war_initialized = true;
                 self.cells[ba].war_initialized = true;
                 self.cells[ab].war_score_q8 = 0;

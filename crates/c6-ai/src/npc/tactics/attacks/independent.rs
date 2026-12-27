@@ -194,7 +194,7 @@ impl MinorSeat {
                             );
                         }
                         if node == Units {
-                            self.activation.battle.retain_targets(&mut shots);
+                            self.activation.battle.retain_targets(v, &mut shots);
                         }
                         self.activation.volley.plan_raid(v, shots);
                     }

@@ -322,7 +322,7 @@ impl MinorSeat {
                 scope,
             );
         }
-        self.activation.battle.retain_targets(&mut shots);
+        self.activation.battle.retain_targets(v, &mut shots);
         shots
     }
 }

@@ -103,8 +103,16 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
         t.report = None;
         t.last_delivery = Some(turn);
         if let Some(report) = report {
-            t.notified_raid = Some((turn, report.city));
-            t.delivered.push(report);
+            // OnTurnActivate has already started the older operation.
+            // Its Recruit node can run *after* the courier's Notify Owner
+            // at the same priority. Keep the old city at the head until
+            // MusterRaid consumes it, and the new report next in line.
+            if t.muster.is_none() && t.raid_target(turn).is_some() && !t.assembling_assault(turn) {
+                t.delivered.insert(t.delivered.len() - 1, report);
+            } else {
+                t.notified_raid = Some((turn, report.city));
+                t.delivered.push(report);
+            }
         }
     });
 }
