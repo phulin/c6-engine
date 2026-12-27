@@ -99,7 +99,7 @@ impl PlayerView<'_> {
         let mut terrain = false;
         let mut sight = false;
         for m in self
-            .iter_legal_promotions(id)
+            .iter_tactical_promotions(id)
             .flat_map(|k| &self.rules.promotion(k).modifiers)
         {
             match m.op {

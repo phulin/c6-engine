@@ -829,16 +829,34 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
-        self.state
-            .units()
-            .get(unit)
-            .filter(|u| u.owner == self.actor && u.can_promote() && !u.movement.is_zero())
+        self.promotion_options(unit, false)
+    }
+
+    /// Choices a unit can issue directly or immediately after Cancel.
+    pub fn iter_tactical_promotions(
+        &self,
+        unit: UnitId,
+    ) -> impl Iterator<Item = PromotionKind> + '_ {
+        self.promotion_options(unit, true)
+    }
+
+    fn promotion_options(
+        &self,
+        unit: UnitId,
+        cancel: bool,
+    ) -> impl Iterator<Item = PromotionKind> + '_ {
+        self.own_unit(unit)
+            .filter(|u| {
+                u.can_promote()
+                    && !u.movement.is_zero()
+                    && (!u.has_pending_operation() || cancel && self.can_cancel(unit))
+            })
             .into_iter()
             .flat_map(move |u| {
                 self.rules
                     .promotions
                     .iter()
-                    .filter(move |p| progression::can_promote(self.rules, u, p.kind))
+                    .filter(move |p| progression::can_promote_when_clear(self.rules, u, p.kind))
                     .map(|p| p.kind)
             })
     }

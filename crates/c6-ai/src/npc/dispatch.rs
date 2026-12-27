@@ -39,7 +39,9 @@ impl Review {
             // A completed fortification cannot reveal new targets. If
             // the order wasn't applied, the caller has supplied a different
             // position and the ordinary combat assumptions no longer hold.
-            Self::Fortified(id) => v.own_unit(id).is_none_or(|u| !u.movement.is_zero()),
+            Self::Fortified(id) => v
+                .own_unit(id)
+                .is_none_or(|u| u.standing_order != c6_state::StandingOrder::Fortify),
         }
     }
 }
@@ -53,6 +55,8 @@ impl Activation {
             // legal action without changing which foreign units are visible.
             Command::Movement(
                 MovementOrder::SkipUnit { .. }
+                | MovementOrder::Cancel { .. }
+                | MovementOrder::Wake { .. }
                 | MovementOrder::Escort { .. }
                 | MovementOrder::BreakEscort { .. },
             )

@@ -145,6 +145,7 @@ impl MinorSeat {
         }
         for (unit, u) in v.owned_units() {
             if u.can_promote()
+                && !u.has_pending_operation()
                 && self.activation.homeland_recruit(v, u)
                 && let Some(promotion) = self.promotion(v, u)
             {
@@ -173,7 +174,7 @@ impl MinorSeat {
                 )
             {
                 self.activation.done.push(unit);
-                if u.standing_order != StandingOrder::Skip {
+                if u.standing_order != StandingOrder::Skip && v.can_skip(unit) {
                     return Some(Command::Movement(MovementOrder::SkipUnit { unit }));
                 }
             }

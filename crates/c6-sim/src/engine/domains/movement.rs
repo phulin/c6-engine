@@ -1,6 +1,6 @@
 use crate::engine::{CommandError, GameEvent, Simulator};
-use crate::{economy, movement};
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use crate::movement;
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_state::StandingOrder;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +51,18 @@ pub enum MovementOrder {
         unit: UnitId,
         to: PlotId,
     },
+    Cancel {
+        unit: UnitId,
+    },
+    Wake {
+        unit: UnitId,
+    },
+    Sleep {
+        unit: UnitId,
+    },
+    FortifyUntilHealed {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -66,6 +78,10 @@ pub(in crate::engine) enum Plan {
     },
     Fortify(UnitId),
     Skip(UnitId),
+    Cancel(UnitId),
+    Wake(UnitId),
+    Sleep(UnitId),
+    Heal(UnitId),
 }
 
 impl Plan {
@@ -76,6 +92,10 @@ impl Plan {
                 | Self::Jump(_)
                 | Self::Move(_)
                 | Self::MoveTo { .. }
+                | Self::Sleep(_)
+                | Self::Heal(_)
+                | Self::Cancel(_)
+                | Self::Wake(_)
                 | Self::Skip(_)
                 | Self::Fortify(_)
                 | Self::Swap(_)
@@ -89,6 +109,19 @@ impl Simulator {
         actor: PlayerId,
         command: &MovementOrder,
     ) -> Result<Plan, CommandError> {
+        let rest = |unit,
+                    check: fn(
+            &c6_rules::CompiledRules,
+            &c6_state::GameState,
+            &crate::SimRuntime,
+            PlayerId,
+            UnitId,
+        ) -> bool,
+                    plan: Plan| {
+            check(&self.rules, &self.state, &self.runtime, actor, unit)
+                .then_some(plan)
+                .ok_or_else(|| CommandError::Rule("unit cannot take this order".into()))
+        };
         match command {
             MovementOrder::Escort { guard, charge } => {
                 if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {
@@ -147,24 +180,16 @@ impl Simulator {
             | MovementOrder::MoveVia {
                 unit, destination, ..
             } => {
-                let u = self
-                    .state
-                    .units()
-                    .get(*unit)
-                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
-                if u.owner != actor {
-                    return Err(CommandError::Rule("unit not owned".into()));
-                }
-                if self.rules.unit(u.kind).flags.is_trader
-                    && economy::trade::is_active_trader(&self.state, *unit)
-                {
-                    return Err(CommandError::Rule("trader is on an active route".into()));
-                }
-                if self.rules.unit(u.kind).domain == c6_rules::Domain::Air {
-                    return Err(CommandError::Rule("aircraft must rebase".into()));
-                }
-                if destination.index() >= self.state.board().plot_count() {
-                    return Err(CommandError::Rule("invalid plot".into()));
+                if !movement::orders::can_move_to(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *unit,
+                    *destination,
+                ) {
+                    return Err(CommandError::Rule(
+                        "unit cannot queue this destination".into(),
+                    ));
                 }
                 let mut steps = Vec::new();
                 if let MovementOrder::MoveVia { via, .. } = command {
@@ -172,7 +197,7 @@ impl Simulator {
                     if via.len() >= g.plot_count() {
                         return Err(CommandError::Rule("route too long".into()));
                     }
-                    let mut from = u.plot;
+                    let mut from = self.state.units().get(*unit).unwrap().plot;
                     for &plot in via.iter().chain(std::iter::once(destination)) {
                         if plot.index() >= g.plot_count() || plot == from {
                             return Err(CommandError::Rule("invalid waypoint".into()));
@@ -192,28 +217,29 @@ impl Simulator {
                     destination: *destination,
                 })
             }
-            MovementOrder::FortifyUnit { unit } => {
-                let u = self
-                    .state
-                    .units()
-                    .get(*unit)
-                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
-                if u.owner != actor || u.movement.is_zero() || !self.rules.unit(u.kind).is_combat()
-                {
-                    return Err(CommandError::Rule("unit cannot fortify".into()));
+            MovementOrder::Cancel { unit } => {
+                if !movement::orders::can_cancel(&self.state, actor, *unit) {
+                    return Err(CommandError::Rule("no cancellable operation".into()));
                 }
-                Ok(Plan::Fortify(*unit))
+                Ok(Plan::Cancel(*unit))
+            }
+            MovementOrder::Wake { unit } => {
+                if !movement::orders::can_wake(&self.state, actor, *unit) {
+                    return Err(CommandError::Rule("unit is not waiting".into()));
+                }
+                Ok(Plan::Wake(*unit))
+            }
+            MovementOrder::FortifyUnit { unit } => {
+                rest(*unit, movement::orders::can_fortify, Plan::Fortify(*unit))
             }
             MovementOrder::SkipUnit { unit } => {
-                let u = self
-                    .state
-                    .units()
-                    .get(*unit)
-                    .ok_or_else(|| CommandError::Rule("unknown unit".into()))?;
-                if u.owner != actor {
-                    return Err(CommandError::Rule("unit not owned".into()));
-                }
-                Ok(Plan::Skip(*unit))
+                rest(*unit, movement::orders::can_skip, Plan::Skip(*unit))
+            }
+            MovementOrder::Sleep { unit } => {
+                rest(*unit, movement::orders::can_sleep, Plan::Sleep(*unit))
+            }
+            MovementOrder::FortifyUntilHealed { unit } => {
+                rest(*unit, movement::orders::can_heal, Plan::Heal(*unit))
             }
             MovementOrder::Jump { unit, to } => {
                 movement::prepare_jump(&self.rules, &self.state, &self.runtime, actor, *unit, *to)
@@ -281,8 +307,8 @@ impl Simulator {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     if matches!(plan, Plan::Jump(_)) {
                         world.break_escort(step.unit);
-                        world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
                     }
+                    world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
                     movement::apply_step(&self.rules, &mut world, &self.runtime, step)
                 };
                 events.push(GameEvent::UnitMoved {
@@ -311,22 +337,43 @@ impl Simulator {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     world.edit_unit(unit, |u| {
-                        u.standing_order = StandingOrder::MoveTo {
-                            destination,
-                            allow_attack: false,
+                        u.standing_order = if u.movement.is_zero() {
+                            StandingOrder::HeldMoveTo {
+                                destination,
+                                allow_attack: false,
+                            }
+                        } else {
+                            StandingOrder::MoveTo {
+                                destination,
+                                allow_attack: false,
+                            }
                         };
                     });
                     world.set_waypoints(unit, steps);
                 }
                 self.advance_unit_move_to(actor, unit, events);
             }
+            Plan::Wake(unit) | Plan::Cancel(unit) => {
+                movement::orders::clear(
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                    matches!(plan, Plan::Wake(_)),
+                );
+            }
+            Plan::Sleep(unit) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, |u| u.standing_order = StandingOrder::Sleep);
+            }
+            Plan::Heal(unit) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, movement::orders::heal);
+            }
             Plan::Fortify(unit) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_unit(unit, |u| {
-                    u.standing_order = StandingOrder::Fortify;
-                    u.movement = MovementPoints::ZERO;
-                    // Waiting preserves whether this unit already acted.
-                });
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, movement::orders::fortify);
             }
             Plan::Skip(unit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

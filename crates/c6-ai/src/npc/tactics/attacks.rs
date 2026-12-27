@@ -673,6 +673,18 @@ impl MinorSeat {
         }
         let (unit, cmd) = alternative?;
         self.activation.done.push(unit);
+        // Only clear the selected candidate. Earlier priorities may have
+        // superseded a possible promotion during the scan.
+        if let Command::Unit(UnitOrder::PromoteUnit { promotion, .. }) = &cmd
+            && v.can_cancel(unit)
+        {
+            self.activation.queue(PendingStep::Promote {
+                unit: PendingActor::for_unit(v, &self.operations, unit),
+                from: v.own_unit(unit)?.plot,
+                promotion: *promotion,
+            });
+            return Some(Command::Movement(MovementOrder::Cancel { unit }));
+        }
         Some(cmd)
     }
 }

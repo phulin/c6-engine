@@ -205,6 +205,38 @@ impl<'a> PlayerView<'a> {
         self.own_unit(unit)?;
         Some(self.state.escort_group(unit).members())
     }
+    pub fn can_queue_move_to(&self, unit: UnitId, destination: PlotId) -> bool {
+        movement::orders::can_move_to(self.rules, self.state, self.actor, unit, destination)
+    }
+
+    pub fn can_cancel(&self, unit: UnitId) -> bool {
+        movement::orders::can_cancel(self.state, self.actor, unit)
+    }
+
+    pub fn can_wake(&self, unit: UnitId) -> bool {
+        movement::orders::can_wake(self.state, self.actor, unit)
+    }
+
+    pub fn can_heal(&self, unit: UnitId) -> bool {
+        movement::orders::can_heal(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
+    pub fn can_skip(&self, unit: UnitId) -> bool {
+        movement::orders::can_skip(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
+    pub fn can_sleep(&self, unit: UnitId) -> bool {
+        movement::orders::can_sleep(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
+    pub fn can_fortify(&self, unit: UnitId) -> bool {
+        movement::orders::can_fortify(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
+    pub fn ready_to_move(&self, unit: UnitId) -> bool {
+        movement::orders::ready_to_move(self.state, self.actor, unit)
+    }
+
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
         movement::can_escort(self.rules, self.state, self.actor, guard, charge)
     }

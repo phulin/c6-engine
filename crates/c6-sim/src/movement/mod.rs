@@ -8,6 +8,7 @@ pub use escorts::can_escort;
 pub(crate) use escorts::{Cursor, formation_cursor};
 mod frontier;
 mod jump;
+pub mod orders;
 pub use jump::prepare_jump;
 pub mod infrastructure;
 pub(crate) mod navigation;

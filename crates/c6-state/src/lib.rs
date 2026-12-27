@@ -20,6 +20,7 @@ pub mod governors;
 pub use government::{GovernmentReview, PolicyPlacement, PolicyPosition};
 pub mod great_people;
 pub mod intelligence;
+mod orders;
 pub mod quests;
 mod religion;
 pub mod research;

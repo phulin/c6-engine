@@ -215,6 +215,22 @@ impl Targets {
     }
 }
 
+/// Waiting never spends moves. Do not reissue the operation on an
+/// already resting unit, even after the dispatch cursor is restored.
+fn rest(v: &PlayerView<'_>, u: &Unit) -> Option<MovementOrder> {
+    if u.is_waiting() || u.standing_order == StandingOrder::Fortify {
+        return None;
+    }
+    let unit = u.id;
+    if v.can_fortify(unit) {
+        Some(MovementOrder::FortifyUnit { unit })
+    } else if v.can_skip(unit) {
+        Some(MovementOrder::SkipUnit { unit })
+    } else {
+        None
+    }
+}
+
 impl MinorSeat {
     pub(super) fn tactics(
         &mut self,
@@ -308,12 +324,9 @@ impl MinorSeat {
                                 ))
                         {
                             self.activation.done.push(unit);
-                            if v.player().kind == c6_state::PlayerKind::CityState
-                                && v.rules().unit(u.kind).domain != Domain::Land
-                            {
-                                return Command::Movement(MovementOrder::SkipUnit { unit });
+                            if let Some(order) = rest(v, u) {
+                                return Command::Movement(order);
                             }
-                            return Command::Movement(MovementOrder::FortifyUnit { unit });
                         }
                     }
                     // Control priorities run in descending order. Tactical

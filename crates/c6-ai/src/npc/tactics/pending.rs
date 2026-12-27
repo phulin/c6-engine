@@ -1,4 +1,4 @@
-//! A movement command may request one continuation. Consume it exactly
+//! A preparatory command may request one continuation. Consume it exactly
 //! once, even when the observed state changed between orders or on restore.
 use super::*;
 use crate::npc::NpcOperation;
@@ -69,12 +69,18 @@ pub(super) enum PendingStep {
         plot: PlotId,
         target: UnitId,
     },
+    Promote {
+        unit: PendingActor,
+        from: PlotId,
+        promotion: c6_core::PromotionKind,
+    },
 }
 
 impl PendingStep {
     fn actor_and_origin(self) -> (PendingActor, PlotId) {
         match self {
             Self::SwapGarrison { unit, from, .. }
+            | Self::Promote { unit, from, .. }
             | Self::RampageAttack { unit, from, .. }
             | Self::CampAttack { unit, from, .. }
             | Self::CoastalRaid { unit, from, .. } => (unit, from),
@@ -150,6 +156,9 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
+            Promote { promotion, .. } => (u.standing_order == StandingOrder::None
+                && v.iter_legal_promotions(unit).any(|p| p == promotion))
+            .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),
             SwapGarrison { home, guard, .. } => {
                 if v.own_unit(guard)?.plot != home || !v.can_swap_units(unit, guard) {
                     return None;
@@ -164,20 +173,13 @@ impl Activation {
                 .iter_coastal_raid_targets(unit)
                 .any(|p| p == plot)
                 .then_some(Command::Combat(CombatOrder::CoastalRaid { unit, plot })),
-            Retreat { .. } => (!u.movement.is_zero())
+            Retreat { .. } => (!u.movement.is_zero() && v.can_skip(unit))
                 .then_some(Command::Movement(MovementOrder::SkipUnit { unit })),
             ScoutShelter { .. } => {
                 if u.movement.is_zero() {
                     return None;
                 }
-                let def = v.rules().unit(u.kind);
-                Some(Command::Movement(
-                    if def.is_combat() && def.domain == Domain::Land {
-                        MovementOrder::FortifyUnit { unit }
-                    } else {
-                        MovementOrder::SkipUnit { unit }
-                    },
-                ))
+                rest(v, u).map(Command::Movement)
             }
             CampAttack {
                 camp, plot, target, ..

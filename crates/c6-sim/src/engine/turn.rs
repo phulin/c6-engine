@@ -849,7 +849,19 @@ impl Simulator {
             .get(actor)
             .map(|p| p.units.clone())
             .unwrap_or_default();
+        let human = self
+            .state
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.human_difficulty.is_some());
         for uid in &units {
+            let stop_healing = self.state.units().get(*uid).is_some_and(|u| {
+                matches!(
+                    u.standing_order,
+                    StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed
+                ) && (u.hp >= Unit::MAX_HP
+                    || movement::orders::healing_blocked(&self.rules, &self.state, u))
+            });
             let max_mp = self
                 .state
                 .units()
@@ -862,18 +874,39 @@ impl Simulator {
             });
             let mut world = self.state.world_mut(&mut self.deltas);
             world.edit_unit(*uid, |u| {
-                if u.standing_order == StandingOrder::Fortify && !u.acted_this_turn {
-                    u.fortified_turns = (u.fortified_turns + 1).min(2);
-                }
-                if u.standing_order == StandingOrder::Skip {
-                    u.standing_order = StandingOrder::None;
-                }
                 u.movement = max_mp;
                 u.movement_start = max_mp;
                 u.exit_cost = MovementPoints::ZERO;
                 u.has_moved = false;
                 u.attacks_remaining = attacks;
                 u.acted_this_turn = false;
+                match u.standing_order {
+                    StandingOrder::HeldMoveTo {
+                        destination,
+                        allow_attack,
+                    } => {
+                        u.standing_order = StandingOrder::MoveTo {
+                            destination,
+                            allow_attack,
+                        }
+                    }
+                    StandingOrder::Skip if human || u.fortified_turns == 0 => {
+                        u.standing_order = StandingOrder::None
+                    }
+                    StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
+                        if stop_healing {
+                            u.standing_order = StandingOrder::None;
+                        } else {
+                            movement::orders::heal(u);
+                        }
+                    }
+                    StandingOrder::HeldFortify | StandingOrder::Fortify
+                        if u.has_pending_operation() =>
+                    {
+                        movement::orders::fortify(u)
+                    }
+                    _ => {}
+                }
             });
         }
 

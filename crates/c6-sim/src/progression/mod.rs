@@ -538,9 +538,17 @@ pub fn can_promote(
     unit: &c6_state::Unit,
     promotion: c6_core::PromotionKind,
 ) -> bool {
+    !unit.has_pending_operation() && can_promote_when_clear(rules, unit, promotion)
+}
+
+/// Tactical evaluates the candidates before clearing the pending operation.
+pub fn can_promote_when_clear(
+    rules: &CompiledRules,
+    unit: &c6_state::Unit,
+    promotion: c6_core::PromotionKind,
+) -> bool {
     let class = rules.unit(unit.kind).promotion_class;
     !unit.movement.is_zero()
-        && !matches!(unit.standing_order, c6_state::StandingOrder::MoveTo { .. })
         && unit.can_promote()
         && class != c6_rules::UnitClass::GiantDeathRobot
         && unit

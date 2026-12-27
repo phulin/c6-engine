@@ -7,7 +7,7 @@ use c6_view::ReconPriority;
 
 impl MinorSeat {
     pub(super) fn promotion(&self, v: &PlayerView<'_>, u: &Unit) -> Option<c6_core::PromotionKind> {
-        let mut choices = v.iter_legal_promotions(u.id).peekable();
+        let mut choices = v.iter_tactical_promotions(u.id).peekable();
         let first = choices.next()?;
         if choices.peek().is_none() {
             return Some(first);

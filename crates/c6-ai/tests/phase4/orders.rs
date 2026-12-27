@@ -1,0 +1,281 @@
+use super::*;
+use MovementOrder::*;
+use c6_state::game::Waypoint;
+
+fn fresh() -> (Simulator, UnitId) {
+    let ids = stock_rules().1;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 20);
+        spawn(w, A, ids.warrior, 5)
+    })
+}
+
+fn issue(s: &mut Simulator, m: MovementOrder) {
+    s.execute(A, Command::Movement(m)).unwrap();
+}
+fn view(s: &Simulator) -> PlayerView<'_> {
+    PlayerView::from_simulator(s, A).unwrap()
+}
+fn restore(s: &Simulator) -> Simulator {
+    Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s.state()).unwrap()).unwrap())
+        .with_runtime_verification(true)
+}
+fn next(s: &mut Simulator) {
+    for p in [A, B] {
+        s.execute(p, Command::EndTurn).unwrap();
+    }
+}
+
+#[test]
+fn cancel_removes_the_path_without_restore_spending_or_revealing() {
+    let (mut sim, unit) = fresh();
+    issue(
+        &mut sim,
+        MoveTo {
+            unit,
+            destination: plot(11),
+        },
+    );
+    let before = *view(&sim).own_unit(unit).unwrap();
+    assert!(before.movement.is_zero() && before.has_pending_operation());
+    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    let foreign = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(!foreign.can_cancel(unit) && !foreign.can_wake(unit) && !foreign.ready_to_move(unit));
+    assert!(!foreign.can_queue_move_to(unit, plot(10)));
+    let mut game = restore(&sim);
+    issue(&mut game, Cancel { unit });
+    assert_eq!(
+        view(&game).own_unit(unit),
+        Some(&Unit {
+            standing_order: StandingOrder::None,
+            ..before
+        })
+    );
+    assert!(!view(&game).can_cancel(unit));
+    assert_eq!(
+        view(&game).player().discovered,
+        view(&sim).player().discovered
+    );
+    let mut state = game.snapshot();
+    assert!(
+        state
+            .world_mut(&mut DeltaLog::new())
+            .take_waypoints(unit)
+            .is_empty()
+    );
+    assert!(game.execute(A, Command::Movement(Cancel { unit })).is_err());
+    next(&mut game);
+    assert_eq!(view(&game).own_unit(unit).unwrap().plot, before.plot);
+    assert!(view(&game).ready_to_move(unit));
+}
+
+#[test]
+fn hold_and_operation_are_separate_even_for_a_saved_route() {
+    let (mut sim, unit) = fresh();
+    issue(&mut sim, MoveUnit { unit, to: plot(6) });
+    issue(&mut sim, MoveUnit { unit, to: plot(7) });
+    assert!(!view(&sim).can_queue_move_to(unit, plot(7)));
+    issue(
+        &mut sim,
+        MoveVia {
+            unit,
+            via: vec![plot(8)],
+            destination: plot(9),
+        },
+    );
+    assert!(view(&sim).can_cancel(unit) && view(&sim).can_wake(unit));
+    let mut cancel = restore(&sim);
+    issue(&mut cancel, Cancel { unit });
+    assert!(view(&cancel).can_wake(unit) && !view(&cancel).can_cancel(unit));
+    issue(&mut cancel, Wake { unit });
+    assert!(!view(&cancel).ready_to_move(unit));
+    let mut wake = restore(&sim);
+    issue(&mut wake, Wake { unit });
+    assert_eq!(wake.state(), cancel.state());
+    next(&mut wake);
+    next(&mut sim);
+    assert_eq!(view(&wake).own_unit(unit).unwrap().plot, plot(7));
+    assert_eq!(view(&sim).own_unit(unit).unwrap().plot, plot(9));
+}
+
+#[test]
+fn fortify_pending_then_sentry_wakes_without_dropping_defense() {
+    let (mut sim, unit) = fresh();
+    let moves = view(&sim).own_unit(unit).unwrap().movement;
+    issue(&mut sim, FortifyUnit { unit });
+    let u = view(&sim).own_unit(unit).unwrap();
+    assert_eq!(
+        (u.fortified_turns, u.movement, u.acted_this_turn),
+        (1, moves, false)
+    );
+    assert!(view(&sim).can_cancel(unit) && !view(&sim).can_wake(unit));
+    let mut cancel = restore(&sim);
+    issue(&mut cancel, Cancel { unit });
+    assert!(view(&cancel).ready_to_move(unit));
+    next(&mut cancel);
+    assert_eq!(view(&cancel).own_unit(unit).unwrap().fortified_turns, 1);
+    next(&mut sim);
+    assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 2);
+    assert!(
+        !view(&sim).can_cancel(unit) && view(&sim).can_wake(unit) && !view(&sim).can_fortify(unit)
+    );
+    issue(&mut sim, Wake { unit });
+    assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 2);
+    issue(&mut sim, MoveUnit { unit, to: plot(6) });
+    assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 0);
+    issue(&mut sim, FortifyUnit { unit });
+    assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 0);
+    next(&mut sim);
+    assert_eq!(view(&sim).own_unit(unit).unwrap().fortified_turns, 1);
+}
+
+#[test]
+fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 20);
+        let guard = spawn(w, A, ids.warrior, 5);
+        let charge = spawn(w, A, ids.builder, 5);
+        w.link_escort(guard, charge);
+        for (unit, x) in [(guard, 10), (charge, 11)] {
+            w.edit_unit(unit, |u| {
+                u.standing_order = StandingOrder::MoveTo {
+                    destination: plot(x),
+                    allow_attack: false,
+                }
+            });
+            w.set_waypoints(
+                unit,
+                vec![Waypoint {
+                    plot: plot(x),
+                    turn: 2,
+                    tunnel: false,
+                }],
+            );
+        }
+        w.edit_unit(guard, |u| u.xp = 15);
+        (guard, charge)
+    });
+    assert!(view(&sim).legal_promotions(guard).is_empty());
+    issue(&mut sim, Cancel { unit: guard });
+    let v = view(&sim);
+    assert!(v.can_cancel(charge) && !v.ready_to_move(guard));
+    assert_eq!(v.formation_members(guard).unwrap().count(), 2);
+    assert!(v.legal_promotions(guard).contains(&ids.battlecry));
+    let mut state = sim.snapshot();
+    for id in [guard, charge] {
+        assert!(
+            state
+                .world_mut(&mut DeltaLog::new())
+                .take_waypoints(id)
+                .is_empty()
+        );
+    }
+    issue(&mut sim, Cancel { unit: charge });
+    assert!(view(&sim).ready_to_move(guard));
+    issue(&mut sim, Sleep { unit: charge });
+    assert!(!view(&sim).ready_to_move(guard));
+    issue(&mut sim, Wake { unit: charge });
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::PromoteUnit {
+            unit: guard,
+            promotion: ids.battlecry,
+        }),
+    )
+    .unwrap();
+    let v = view(&sim);
+    assert!(!v.ready_to_move(charge));
+    assert_eq!(
+        v.own_unit(charge).unwrap().movement,
+        MovementPoints::from_whole(2)
+    );
+    assert_eq!(v.formation_members(guard).unwrap().count(), 2);
+}
+
+#[test]
+fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
+    let (sim, unit) = fresh();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_unit(unit, |u| u.hp = 99);
+    let builder = spawn(&mut w, A, stock_rules().1.builder, 5);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let v = view(&sim);
+    assert!(v.can_heal(unit) && !v.can_sleep(unit));
+    assert!(!v.can_heal(builder) && !v.can_fortify(builder) && v.can_sleep(builder));
+    issue(&mut sim, FortifyUntilHealed { unit });
+    assert!(view(&sim).can_cancel(unit));
+    next(&mut sim);
+    let u = view(&sim).own_unit(unit).unwrap();
+    assert_eq!(
+        (u.hp, u.fortified_turns, u.standing_order),
+        (100, 1, StandingOrder::None)
+    );
+}
+
+#[test]
+fn skip_and_sleep_are_waiting_and_automated_orders_are_neither() {
+    let ids = stock_rules().1;
+    let (mut sim, (builder, scout)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 20);
+        w.player_mut(A)
+            .unwrap()
+            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+        let scout = spawn(w, A, ids.scout, 8);
+        w.edit_unit(scout, |u| {
+            u.standing_order = StandingOrder::AutomateExploration
+        });
+        (spawn(w, A, ids.builder, 4), scout)
+    });
+    let v = view(&sim);
+    assert!(!v.can_wake(scout) && !v.can_cancel(scout) && !v.ready_to_move(scout));
+    for cmd in [SkipUnit { unit: builder }, Sleep { unit: builder }] {
+        issue(&mut sim, cmd);
+        let v = view(&sim);
+        assert!(v.can_wake(builder) && !v.can_skip(builder) && !v.can_cancel(builder));
+        issue(&mut sim, Wake { unit: builder });
+        assert!(view(&sim).ready_to_move(builder));
+    }
+}
+
+#[test]
+fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
+    let (r, ids) = stock_rules();
+    let key = |name| r.promotions.iter().find(|p| p.key == name).unwrap().kind;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 20);
+        let unit = spawn(w, A, ids.scout, 5);
+        w.edit_unit(unit, |u| {
+            u.promotions.insert(key("ranger").index());
+            u.promotions.insert(key("sentry").index());
+            u.level = 2;
+            u.xp = 90;
+        });
+        unit
+    });
+    issue(&mut sim, FortifyUnit { unit });
+    let promote = Command::Unit(UnitOrder::PromoteUnit {
+        unit,
+        promotion: key("spyglass"),
+    });
+    assert!(sim.execute(A, promote.clone()).is_err());
+    issue(&mut sim, Cancel { unit });
+    assert!(!view(&sim).is_visible(plot(8)));
+    sim.execute(A, promote).unwrap();
+    assert!(view(&sim).is_visible(plot(8)));
+    assert!(
+        restore(&sim)
+            .state()
+            .players()
+            .get(A)
+            .unwrap()
+            .visible
+            .contains(plot(8).index())
+    );
+}

@@ -4,9 +4,7 @@ use crate::modifiers::{self, EvalContext};
 use crate::movement::borders::{Territory, territory};
 use crate::{SimRuntime, economy};
 use c6_core::{EntityId, PlotId};
-use c6_rules::{
-    Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, RuleFlag, TargetKind,
-};
+use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
 use c6_state::{GameState, Unit};
 
 fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
@@ -70,14 +68,7 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
 
 pub(super) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
     let ground = territory(s, u.owner, u.plot);
-    if ground != Territory::Friendly
-        && modifiers::has_flag(
-            r,
-            s,
-            RuleFlag::NoForeignHealing,
-            &EvalContext::for_player(u.owner),
-        )
-    {
+    if crate::movement::orders::healing_blocked(r, s, u) {
         return 0;
     }
     let def = r.unit(u.kind);

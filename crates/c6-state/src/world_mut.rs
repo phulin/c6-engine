@@ -285,6 +285,14 @@ impl<'a> WorldMut<'a> {
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
             f(u);
+            if u.hp >= Unit::MAX_HP
+                && matches!(
+                    u.standing_order,
+                    crate::StandingOrder::FortifyUntilHealed | crate::StandingOrder::HeldHeal
+                )
+            {
+                u.standing_order = crate::StandingOrder::None;
+            }
             if old_kind != u.kind || old_promotions != u.promotions {
                 self.deltas.push(Delta::SightChanged { owner: old_owner });
             }
@@ -297,7 +305,11 @@ impl<'a> WorldMut<'a> {
                 id,
                 owner: old_owner,
             });
-            if old_order != u.standing_order && !self.state.waypoints.is_empty() {
+            if old_order != u.standing_order
+                && !self.state.waypoints.is_empty()
+                && !matches!((old_order,u.standing_order),
+                    (crate::StandingOrder::HeldMoveTo{destination:a,..},crate::StandingOrder::MoveTo{destination:b,..}) if a==b)
+            {
                 self.take_waypoints(id);
             }
         }

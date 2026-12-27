@@ -196,3 +196,80 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
         );
     }
 }
+
+#[test]
+fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
+    let ids = stock_rules().1;
+    for order in [
+        StandingOrder::MoveTo {
+            destination: plot(14),
+            allow_attack: false,
+        },
+        StandingOrder::Fortify,
+    ] {
+        let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 2);
+            found(w, B, 20);
+            found(w, C, 10);
+            w.set_active_player(C);
+            let unit = spawn(w, C, ids.warrior, 10);
+            ready(w, unit, &[]);
+            w.edit_unit(unit, |u| u.standing_order = order);
+            unit
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = super::field::tactical(&mut sim, &mut ai);
+        assert_eq!(cmd, Command::Movement(MovementOrder::Cancel { unit }));
+        let mut saved = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        let mut missed = saved.clone();
+        let promote = Command::Unit(UnitOrder::PromoteUnit {
+            unit,
+            promotion: ids.battlecry,
+        });
+        assert_ne!(npc_order(&sim, &mut missed), promote);
+        sim.execute(C, cmd).unwrap();
+        let mut stale = sim.snapshot();
+        stale
+            .world_mut(&mut DeltaLog::new())
+            .edit_unit(unit, |u| u.xp = 0);
+        assert_ne!(
+            npc_order(&Simulator::from_snapshot(stale), &mut saved.clone()),
+            promote
+        );
+        let mut restored = Simulator::from_snapshot(
+            bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
+        );
+        assert_eq!(npc_order(&restored, &mut saved), promote);
+        assert_eq!(npc_order(&sim, &mut ai), promote);
+        assert_eq!(ai.state(), saved.state());
+        restored.execute(C, promote).unwrap();
+        assert_eq!(restored.state().units().get(unit).unwrap().level, 1);
+        assert_eq!(npc_order(&restored, &mut saved), Command::EndTurn);
+    }
+}
+
+#[test]
+fn homeland_promotions_do_not_issue_a_tactical_cancel() {
+    let ids = stock_rules().1;
+    let (mut sim, id) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 20);
+        found(w, C, 10);
+        w.set_active_player(C);
+        let id = spawn(w, C, ids.scout, 10);
+        ready(w, id, &[]);
+        w.edit_unit(id, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination: plot(15),
+                allow_attack: false,
+            }
+        });
+        id
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = super::field::tactical(&mut sim, &mut ai);
+    assert_ne!(cmd, Command::Movement(MovementOrder::Cancel { unit: id }));
+    assert!(!matches!(cmd, Command::Unit(UnitOrder::PromoteUnit { .. })));
+}

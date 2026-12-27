@@ -154,20 +154,7 @@ impl ProductionOrder {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StandingOrder {
-    #[default]
-    None,
-    Skip,
-    Sleep,
-    Fortify,
-    FortifyUntilHealed,
-    MoveTo {
-        destination: PlotId,
-        allow_attack: bool,
-    },
-    AutomateExploration,
-}
+pub use crate::orders::StandingOrder;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

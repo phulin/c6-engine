@@ -338,13 +338,10 @@ impl MinorSeat {
             }
             self.activation.done.push(unit);
             if u.plot == camp {
-                return Some(Command::Movement(
-                    if v.rules().unit(u.kind).domain == Domain::Land {
-                        MovementOrder::FortifyUnit { unit }
-                    } else {
-                        MovementOrder::SkipUnit { unit }
-                    },
-                ));
+                if let Some(order) = rest(v, u) {
+                    return Some(Command::Movement(order));
+                }
+                continue;
             }
             if let Some(cmd) = q
                 .take_path_to(unit, camp)

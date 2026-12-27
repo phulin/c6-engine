@@ -1037,3 +1037,6 @@ mod upgrades;
 mod war_agreements;
 #[path = "phase4/wonder_sites.rs"]
 mod wonder_sites;
+
+#[path = "phase4/orders.rs"]
+mod orders;
