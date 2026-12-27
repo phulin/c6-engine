@@ -71,7 +71,20 @@ fn hellenistic_fusion_draws_independently_and_wonder_capture_heals_before_dispos
         let s = sim.state();
         assert_eq!(s.cities().get(city).unwrap().owner, A);
         let n = if opponent == PlayerKind::Major { 2 } else { 0 };
-        assert_eq!(count(s), (before.0 + n, before.1 + n));
+        // Reconstructing the transferred districts and wonder fires the
+        // ordinary boosts before Macedon's independent draws.
+        let p = s.players().get(A).unwrap();
+        assert!(p.tech_boosts.contains(i.mathematics.index()));
+        assert!(p.civic_boosts.contains(i.c_state_workforce.index()));
+        assert!(p.civic_boosts.contains(i.c_military_training.index()));
+        assert_eq!(
+            p.civic_boosts.contains(i.c_drama_and_poetry.index()),
+            wonder
+        );
+        assert_eq!(
+            count(s),
+            (before.0 + 1 + n, before.1 + 2 + usize::from(wonder) + n)
+        );
         assert_eq!(
             s.units().get(guard).unwrap().hp,
             if n > 0 && wonder { 100 } else { 31 }

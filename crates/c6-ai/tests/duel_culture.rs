@@ -192,14 +192,14 @@ fn reload(sim: &mut Simulator, npc: &mut NpcDriver, rng: &mut Rng) {
 
 // RecordTourism accumulates unmodified local output here. ComputeTourismOn
 // applies the border bonus to the sum, retaining fractions between turns.
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Ledger {
     sampled: u32,
     local: i64,
     foreign_q8: i64,
     closed: bool,
     open: bool,
-    tied: bool,
+    trailing: bool,
     restarted: bool,
 }
 
@@ -241,7 +241,9 @@ impl Ledger {
                 .sum::<i64>(),
             visitors
         );
-        self.tied |= visitors > 0 && visitors == domestic;
+        // One visitor also leaves the domestic pool. With odd supply the
+        // margin can go straight from one behind to one ahead.
+        self.trailing |= visitors > 0 && visitors <= domestic;
         assert_eq!(v.culturally_dominant_over(QIN), visitors > domestic);
         assert!(s.victory().is_none());
     }
@@ -320,7 +322,10 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
                     .count(),
                 1
             );
-            assert!(ledger.tied && ledger.open && ledger.closed && ledger.restarted);
+            assert!(
+                ledger.trailing && ledger.open && ledger.closed && ledger.restarted,
+                "{ledger:?}"
+            );
             let v = PlayerView::from_simulator(&sim, ROME).unwrap();
             let city = v.player().capital;
             assert!(v.owns_wonder_in(city) && v.player().religion.is_some());

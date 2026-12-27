@@ -59,6 +59,32 @@ pub(super) fn writer(w: &mut WorldMut<'_>, city: CityId) -> Work {
 }
 
 #[test]
+fn equal_visitor_and_domestic_counts_do_not_grant_dominance_or_victory() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    writer(&mut w, city);
+    w.set_met(ROME, CHINA);
+    w.player_mut(ROME).unwrap().set_lifetime_culture(20_000);
+    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[ROME.index()] = 398;
+    settle_tourism(r, &mut w, CHINA);
+    let s = w.state();
+    assert_eq!(visiting_tourists(s, CHINA), 1);
+    assert_eq!(domestic_tourists(s, ROME), 1);
+    assert!(
+        !s.players()
+            .get(CHINA)
+            .unwrap()
+            .tourism
+            .dominant_over
+            .contains(ROME.index())
+    );
+    assert_eq!(evaluate_culture_victory(s), None);
+}
+
+#[test]
 fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major_start() {
     let (r, ids) = stock_rules();
     let mut s = duel();
