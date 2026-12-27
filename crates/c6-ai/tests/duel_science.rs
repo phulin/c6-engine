@@ -1,6 +1,5 @@
-//! A directed Science campaign on the README Duel. The opening and civic
-//! priorities are scripted. Production, travel and purchases wait for legal
-//! orders, so the game sets the dates and rolls the Future tech prerequisites.
+//! A scripted Science campaign on the README Duel with live production,
+//! unit orders and randomized Future tech prerequisites.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::Leader;
@@ -423,6 +422,7 @@ fn cards(v: &PlayerView) -> Command {
         "urban_planning",
         "colonization",
         "charismatic_leader",
+        "conscription",
         "discipline",
     ];
     let mut available = v.available_policies();
@@ -449,10 +449,8 @@ fn cards(v: &PlayerView) -> Command {
     Command::Progression(ProgressionOrder::SetPolicies { policies })
 }
 
-// Rome settles its first two neighbors. They handle later expansion so the
-// capital can grow and industrialize while the empire builds Campuses.
-// Rome hosts Pingala and the Spaceport. Other cities supply domestic trade
-// routes and, once the Royal Society opens, builders for the launch projects.
+// Rome builds the Spaceport. Its neighbors supply settlers, traders and
+// Royal Society builders while archers defend the first three cities.
 fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<Command> {
     let p = v.player();
     let i = v.stock_ids();
@@ -467,6 +465,13 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         + v.owned_cities()
             .filter(|(_, c)| c.queue.first().is_some_and(|x| x.item == Unit(i.settler)))
             .count();
+    // Hold the settlement corridor even after the original escorts fall.
+    let needs_guard = rome
+        && p.cities.iter().take(3).any(|&id| id == city)
+        && !v.owned_units().any(|(_, u)| {
+            r.unit(u.kind).class == c6_rules::UnitClass::Ranged
+                && v.distance(u.plot, town.plot) <= 1
+        });
     let score = |&item: &c6_state::ProductionItem| match item {
         Project(k) if r.project(k).space.is_some() && rome => 1000,
         District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
@@ -474,6 +479,8 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         Wonder { kind, .. } if rome && r.wonder(kind).key == "oxford_university" => 870,
         RepairDistrict(_) | RepairBuilding(_) => 950,
         Unit(k) if k == i.warrior && rome && p.unit_built_count(k) < 3 => 925,
+        Unit(k) if needs_guard && k == i.archer => 910,
+        Unit(k) if needs_guard && k == i.slinger => 900,
         // Protect the capital's Campus while the other cities expand.
         Building(k) if rome && k == i.ancient_walls => 805,
         Unit(k)
@@ -596,6 +603,21 @@ fn units(
                 }));
             }
         }
+        if rome && r.unit(u.kind).class == c6_rules::UnitClass::Ranged {
+            if let Some(promotion) = v.iter_legal_promotions(unit).next() {
+                return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
+            }
+            if u.kind == i.slinger && v.can_upgrade_unit(unit) {
+                return Some(Command::Unit(UnitOrder::UpgradeUnit { unit }));
+            }
+            if let Some(t) = v.iter_legal_attacks(unit).min_by_key(|t| t.target_hp) {
+                return Some(Command::Combat(c6_sim::CombatOrder::Attack {
+                    attacker: unit,
+                    mode: t.mode,
+                    plot: t.target_plot,
+                }));
+            }
+        }
         if u.kind == i.warrior && rome {
             // Defend the first expansion corridor. New recruits can start
             // stacked on the capital and cannot automate until they separate.
@@ -633,7 +655,10 @@ fn units(
                 }
             }
 
-            if let Some(t) = v.iter_legal_attacks(unit).next() {
+            if let Some(t) = v.iter_legal_attacks(unit).find(|t| {
+                t.forecast.attacker_damage < i32::from(u.hp)
+                    && t.forecast.defender_damage >= i32::from(t.target_hp)
+            }) {
                 return Some(Command::Combat(c6_sim::CombatOrder::Attack {
                     attacker: unit,
                     mode: t.mode,
@@ -793,6 +818,7 @@ fn science(v: &PlayerView) -> Option<Command> {
         "writing",
         "mining",
         "animal_husbandry",
+        "archery",
         "irrigation",
         "masonry",
         "wheel",
