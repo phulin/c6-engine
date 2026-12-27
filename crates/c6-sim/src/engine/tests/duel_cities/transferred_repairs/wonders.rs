@@ -414,3 +414,5 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
     assert!(!w.state().unit_grants(later).training.has(training));
     assert_eq!(w.state().units().get(new).unwrap().charges, 3);
 }
+
+mod effects;

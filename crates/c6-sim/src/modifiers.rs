@@ -454,11 +454,14 @@ pub(crate) fn improved_types(
     counted
 }
 
-pub(crate) fn coastal_wonders(state: &GameState, city: &c6_state::City) -> i32 {
+pub(crate) fn coastal_wonders<'a>(
+    state: &'a GameState,
+    city: &'a c6_state::City,
+) -> impl Iterator<Item = PlotId> + 'a {
     city.territory
         .iter()
-        .filter(|&&p| state.board().wonder(p).is_some() && on_or_adjacent_to_coast(state, p))
-        .count() as i32
+        .copied()
+        .filter(|&p| state.board().wonder(p).is_some() && on_or_adjacent_to_coast(state, p))
 }
 
 /// Sum scalar modifiers for `(target, channel)`.
@@ -483,7 +486,7 @@ pub fn sum_i32(
             }
             ModifierOp::PerCoastalWonder(amount) => {
                 if let Some(city) = ctx.city.and_then(|cid| state.cities().get(cid)) {
-                    total += amount * coastal_wonders(state, city);
+                    total += amount * coastal_wonders(state, city).count() as i32;
                 }
             }
             ModifierOp::ImprovementAmenities(k, radius, types) => {

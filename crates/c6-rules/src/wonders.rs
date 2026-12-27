@@ -73,6 +73,16 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             }),
         )
     };
+    // Raiders also have CLASS_NAVAL_RANGED. Naval civilians have none
+    // of the three Arsenal tags or the Lighthouse movement tags.
+    let naval_combat = || {
+        Any(vec![
+            UnitClass(crate::UnitClass::NavalMelee),
+            UnitClass(crate::UnitClass::NavalRanged),
+            UnitClass(crate::UnitClass::NavalRaider),
+            UnitClass(crate::UnitClass::NavalCarrier),
+        ])
+    };
     let route = || player(TradeCapacity, 1);
     let enlightenment = r
         .civics
@@ -159,12 +169,17 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 effect(City, ResortTourismPercent, Always, AddPercent(100)),
                 crate::ModifierDef::flag(crate::RuleFlag::ProtectReligiousTourism, Always),
             ],
-            "temple_artemis" => vec![effect(
-                City,
-                Amenities,
-                Always,
-                ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
-            )],
+            "temple_artemis" => {
+                // These are ImprovementModifiers. Each intact improvement
+                // checks for the building nearby without testing its owner.
+                r.global_modifiers.push(effect(
+                    City,
+                    Amenities,
+                    Always,
+                    ImprovementAmenities(w.kind, 4, [ids.camp, ids.pasture, ids.plantation]),
+                ));
+                vec![]
+            }
             "oracle" => vec![
                 player(FaithPatronageDiscount, 25),
                 effect(
@@ -182,17 +197,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             ],
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
-                effect(
-                    Unit,
-                    MovementAllowance,
-                    Any(vec![
-                        UnitClass(crate::UnitClass::NavalMelee),
-                        UnitClass(crate::UnitClass::NavalRanged),
-                        UnitClass(crate::UnitClass::NavalRaider),
-                        UnitClass(crate::UnitClass::NavalCarrier),
-                    ]),
-                    Add(1),
-                ),
+                effect(Unit, MovementAllowance, naval_combat(), Add(1)),
                 player(EmbarkedMovement, 1),
                 gp(G::Admiral, 1),
             ],
@@ -298,7 +303,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             )],
             "chichen_itza" => vec![plot(Feature(F::Rainforest), Y::whole(0, 1, 0, 0, 2, 0))],
             "venetian_arsenal" => vec![
-                crate::ModifierDef::flag(crate::RuleFlag::DoubleNavalTraining, Always),
+                crate::ModifierDef::flag(crate::RuleFlag::DoubleNavalTraining, naval_combat()),
                 gp(G::Engineer, 2),
             ],
             "great_zimbabwe" => vec![

@@ -80,12 +80,13 @@ pub(super) fn reward(
                         })
                         .min_by_key(|b| (b.cost, b.collection_index));
                     if let Some(b) = chosen {
-                        super::construction::finish_funded(
+                        super::construction::finish_building_grant(
                             rules,
                             world,
                             runtime,
                             id,
                             c6_state::ProductionItem::Building(b.kind),
+                            false,
                         );
                     }
                 }

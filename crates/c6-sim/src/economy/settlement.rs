@@ -425,6 +425,27 @@ pub(super) fn discard_invalid_orders(
     }
 }
 
+/// Copies from one production queue completion. Immediate city grants
+/// and purchases bypass this step.
+pub fn trained_copies(
+    r: &CompiledRules,
+    s: &GameState,
+    city: CityId,
+    kind: c6_core::UnitKind,
+) -> i32 {
+    let Some(c) = s.cities().get(city) else {
+        return 0;
+    };
+    let mut ctx = EvalContext::for_city(c.owner, city);
+    ctx.target_unit_kind = Some(kind);
+    1 + i32::from(modifiers::has_flag(
+        r,
+        s,
+        c6_rules::RuleFlag::DoubleNavalTraining,
+        &ctx,
+    ))
+}
+
 pub(super) fn apply_production(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -481,22 +502,17 @@ pub(super) fn apply_production(
         {
             super::queue::finish_dam(rules, world, city_id, kind, plot);
         }
-        super::queue::activate_front(rules, world, city_id);
+        // CheckIfUnitFinished dispatches every copy before the new
+        // front can reserve resources, place a site or become invalid.
         if let Some(kind) = item.unit()
-            && rules.unit(kind).domain == c6_rules::Domain::Sea
-            && let Some(city) = world.state().cities().get(city_id)
-            && modifiers::has_flag(
-                rules,
-                world.state(),
-                c6_rules::RuleFlag::DoubleNavalTraining,
-                &EvalContext::for_city(city.owner, city_id),
-            )
+            && trained_copies(rules, world.state(), city_id, kind) > 1
         {
             trained_yields(rules, world, city_id, kind);
             let copy =
                 super::construction::grant_formation(rules, world, city_id, kind, item.rank());
             report(world, copy);
         }
+        super::queue::activate_front(rules, world, city_id);
     }
     finished
 }

@@ -310,9 +310,23 @@ pub(crate) fn grant_building(
     let Some(item) = buildings::forecast_building(rules, w.state(), c, kind) else {
         return;
     };
+    finish_building_grant(rules, w, rt, city, item, true);
+}
+
+/// Both building grants remove the matching order before creation.
+/// Only GrantFreeBuildingIgnore requests an overflow refund.
+pub(super) fn finish_building_grant(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    city: CityId,
+    item: ProductionItem,
+    refund_existing: bool,
+) {
+    let c = w.state().cities().get(city).unwrap();
     let refund = c.queue.iter().find(|o| o.item == item).copied();
     let changed = queue::retain_orders(w, city, |o| o.item != item);
-    if let Some(order) = refund.filter(|o| o.has_progress()) {
+    if let Some(order) = refund.filter(|o| refund_existing && o.has_progress()) {
         w.edit_city(city, |c| {
             let fraction = c.overflow_fraction + order.fraction;
             c.production_overflow = c

@@ -262,3 +262,32 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
     w.pillage_building(remote, hydro);
     assert_eq!(tourism(w.state()), after);
 }
+
+#[test]
+fn artemis_improvement_amenities_cross_borders_and_stop_at_four_tiles() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let rival = found(w, B, 10);
+        w.claim_plot_for_city(rival, plot(8));
+        w.claim_plot_for_city(rival, plot(7));
+        for (x, kind) in [(5, i.camp), (8, i.pasture), (7, i.plantation), (9, i.camp)] {
+            if x == 5 {
+                w.claim_plot_for_city(home, plot(x));
+            }
+            w.set_improvement(plot(x), kind);
+        }
+        let amenities = |w: &WorldMut<'_>| {
+            [home, rival].map(|id| economy::city_net_amenities(r, w.state(), id))
+        };
+        let [a, b] = amenities(w);
+        w.complete_wonder(kind("temple_artemis"), home, plot(4));
+        assert_eq!(amenities(w), [a + 1, b + 2]);
+        w.set_improvement_pillaged(plot(7), true);
+        assert_eq!(amenities(w), [a + 1, b + 1]);
+        w.set_wonder_pillaged(plot(4), true);
+        assert_eq!(amenities(w), [a, b]);
+        w.set_wonder_pillaged(plot(4), false);
+        assert_eq!(amenities(w), [a + 1, b + 1]);
+    });
+}

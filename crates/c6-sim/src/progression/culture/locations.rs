@@ -65,6 +65,7 @@ pub(super) fn districts(
     let ctx = EvalContext::for_city(city.owner, city.id);
     let mut total = 0;
     let mut changes = Vec::<(PlotId, i32)>::new();
+    let mut coastal_bonus = 0;
     let mut change = |source: ModifierSource, value: i32| {
         total += value;
         if records.percent.is_none() || value == 0 {
@@ -93,7 +94,10 @@ pub(super) fn districts(
     for m in modifiers::matching_modifiers(r, s, TargetKind::City, Channel::TourismFlat, &ctx) {
         let value = match m.def.op {
             ModifierOp::Add(n) => n,
-            ModifierOp::PerCoastalWonder(n) => n * modifiers::coastal_wonders(s, city),
+            ModifierOp::PerCoastalWonder(n) => {
+                coastal_bonus += n;
+                continue;
+            }
             _ => continue,
         };
         change(m.source, value);
@@ -104,6 +108,14 @@ pub(super) fn districts(
             let b = &r.buildings[i];
             change(ModifierSource::Building(b.kind), b.tourism);
             enhanced = enhanced.or(b.enhanced_tourism);
+        }
+    }
+    // Aquatics Center modifies each completed wonder district. Record
+    // each plot separately, even when its wonder building is pillaged.
+    if coastal_bonus != 0 {
+        for plot in modifiers::coastal_wonders(s, city) {
+            total += coastal_bonus;
+            records.add(plot, coastal_bonus);
         }
     }
     let rewards = s.players().get(city.owner).unwrap().competition_rewards;

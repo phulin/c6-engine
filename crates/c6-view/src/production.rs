@@ -306,23 +306,14 @@ impl<'a> PlayerView<'a> {
         combat::air::aerodrome_capacity(self.rules, self.state, city)
     }
     pub fn trained_copies(&self, city: CityId, kind: c6_core::UnitKind) -> Option<i32> {
-        use c6_sim::modifiers::{EvalContext, has_flag};
         self.state
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)?;
-        let def = self.rules.units.get(kind.index())?;
-        Some(
-            1 + i32::from(
-                def.domain == c6_rules::Domain::Sea
-                    && has_flag(
-                        self.rules,
-                        self.state,
-                        c6_rules::RuleFlag::DoubleNavalTraining,
-                        &EvalContext::for_city(self.actor, city),
-                    ),
-            ),
-        )
+        self.rules.units.get(kind.index())?;
+        Some(c6_sim::economy::trained_copies(
+            self.rules, self.state, city, kind,
+        ))
     }
     pub fn unit_maintenance_discount(&self) -> i32 {
         use c6_sim::modifiers::{EvalContext, sum_i32};
