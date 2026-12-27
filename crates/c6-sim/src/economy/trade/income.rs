@@ -284,7 +284,10 @@ fn transport(
             .filter(|pl| !pl.visible.contains(p.index()))
             .map(|pl| pl.remembered[p.index()]);
         if let Some(m) = memory {
-            if posts.is_some_and(|list| list.contains(&p)) && m.owner() != Some(origin.owner) {
+            if posts.is_some_and(|list| list.contains(&p))
+                && view.is_some_and(|pl| super::remembered_post(rules, state, pl, p).is_some())
+                && m.owner() != Some(origin.owner)
+            {
                 bonus.gold += 100;
             }
             if super::crossing(rules, m) {

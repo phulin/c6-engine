@@ -53,6 +53,7 @@ impl Sparse for RememberedPlot {
         u16,
         u16,
         u16,
+        Option<CityId>,
     );
     fn empty() -> Self {
         Self::default()
@@ -70,6 +71,7 @@ impl Sparse for RememberedPlot {
             self.improvement.0.wrapping_add(1),
             self.district_kind.0.wrapping_add(1),
             self.wonder.0.wrapping_add(1),
+            self.district_city,
         )
     }
     fn decode(
@@ -85,6 +87,7 @@ impl Sparse for RememberedPlot {
             imp,
             district,
             wonder,
+            district_city,
         ): Self::Encoded,
     ) -> Self {
         Self {
@@ -99,6 +102,7 @@ impl Sparse for RememberedPlot {
             resource: ResourceKind::new(res.wrapping_sub(1)),
             improvement: ImprovementKind::new(imp.wrapping_sub(1)),
             district_kind: DistrictKind::new(district.wrapping_sub(1)),
+            district_city,
             wonder: WonderKind::new(wonder.wrapping_sub(1)),
         }
     }

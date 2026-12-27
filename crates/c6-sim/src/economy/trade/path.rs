@@ -10,6 +10,17 @@ use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
 
+pub(super) fn water_allowed(rules: &CompiledRules, state: &GameState, player: &Player) -> bool {
+    rules.embark_tech.is_some_and(|t| player.has_tech(t))
+        || rules.trader_embark_tech.is_some_and(|t| player.has_tech(t))
+        || crate::modifiers::has_flag(
+            rules,
+            state,
+            c6_rules::RuleFlag::TraderEmbark,
+            &crate::modifiers::EvalContext::for_player(player.id),
+        )
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Domain {
     Land,
@@ -21,7 +32,6 @@ enum Domain {
 struct Tile {
     domain: Domain,
     station: Option<CityId>,
-    known_post: bool,
     hazardous: bool,
     cost: u32,
 }
@@ -64,7 +74,6 @@ impl<'a> Search<'a> {
             .players()
             .get(actor)
             .expect("owner of validated trader");
-        let early = rules.trader_embark_tech;
         let ctx = crate::modifiers::EvalContext::for_player(actor);
         let restrict_land =
             crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::NoForeignLandTrade, &ctx);
@@ -75,10 +84,7 @@ impl<'a> Search<'a> {
             c6_rules::Channel::TradeWaterRange,
             &ctx,
         ));
-        let water =
-            crate::modifiers::has_flag(rules, state, c6_rules::RuleFlag::TraderEmbark, &ctx)
-                || rules.embark_tech.is_some_and(|t| player.has_tech(t))
-                || early.is_some_and(|t| player.has_tech(t));
+        let water = water_allowed(rules, state, player);
         Self {
             state,
             rules,
@@ -205,9 +211,7 @@ impl<'a> Search<'a> {
             {
                 return None;
             }
-            // A remembered embarkation site permits a domain transition,
-            // without looking up the city's current owner or district ID.
-            let station = (center || d.is_some_and(|d| d.free_embark)).then_some(CityId::NONE);
+            let station = m.district_city.filter(|_| d.is_some_and(|d| d.free_embark));
             (station, center, super::crossing(self.rules, m))
         } else {
             let center = self.state.city_at_plot(p);
@@ -234,7 +238,10 @@ impl<'a> Search<'a> {
                 .filter_map(PlotId::into_option)
                 .any(|n| {
                     self.player.discovered.contains(n.index())
-                        && self.player.remembered[n.index()].terrain.is_water()
+                        && self
+                            .memory(n)
+                            .map_or_else(|| b.terrain(n), |m| m.terrain)
+                            .is_water()
                 })
         } else {
             dual
@@ -269,9 +276,26 @@ impl<'a> Search<'a> {
             domain,
             station,
             hazardous: b.feature_danger(p, feature) > 0,
-            known_post: memory.is_some() && self.posts.is_some_and(|posts| posts.contains(&p)),
             cost: 100 + surcharge,
         })
+    }
+
+    // The district identifies its city, but sight of an outlying Harbor
+    // does not reveal changes to a post at the center. Match old reports
+    // even if the unseen city no longer exists on the physical board.
+    fn refuels(&self, id: CityId) -> bool {
+        if id == self.origin {
+            return true;
+        }
+        let city = self.state.cities().get(id);
+        if let Some(posts) = self.posts
+            && !city.is_some_and(|c| self.player.visible.contains(c.plot.index()))
+        {
+            return posts.iter().any(|&plot| {
+                super::remembered_post(self.rules, self.state, self.player, plot) == Some(id)
+            });
+        }
+        city.is_some_and(|c| super::active_post(self.state, c, self.player.id))
     }
 
     fn impassable(&self, p: PlotId, memory: Option<c6_state::RememberedPlot>) -> bool {
@@ -401,15 +425,7 @@ impl<'a> Search<'a> {
             }
             let Some(src) = self.tile(p) else { continue };
             let prev = self.labels[p.index()];
-            let refill =
-                src.known_post
-                    || src.station.is_some_and(|id| {
-                        id == self.origin
-                            || id.is_some()
-                                && self.state.cities().get(id).is_some_and(|c| {
-                                    super::active_post(self.state, c, self.player.id)
-                                })
-                    });
+            let refill = src.station.is_some_and(|id| self.refuels(id));
             for n in g
                 .neighbors_raw(p)
                 .into_iter()

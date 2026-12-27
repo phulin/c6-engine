@@ -139,7 +139,7 @@ impl Action {
                 Self::Plunder => {
                     let gold = trade::plunder_gold(r, w.state(), &unit, other);
                     if let Some(mut p) = w.player_mut(actor) {
-                        *p.gold_mut() += 100 * i64::from(gold);
+                        p.change_gold(100 * i64::from(gold));
                     }
                     events.push(GameEvent::TraderPlundered {
                         unit: id,

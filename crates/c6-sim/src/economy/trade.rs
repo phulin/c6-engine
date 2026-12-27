@@ -99,6 +99,23 @@ fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> boo
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
 }
 
+/// A remembered post belongs to its surveyed center. Hostilities suspend
+/// its use even when the center has left sight since the last report.
+fn remembered_post(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &c6_state::Player,
+    plot: PlotId,
+) -> Option<CityId> {
+    let m = *player.remembered.get(plot.index())?;
+    (player.discovered.contains(plot.index())
+        && !player.visible.contains(plot.index())
+        && m.district_kind.is_some()
+        && rules.district(m.district_kind).role == c6_rules::DistrictRole::Center
+        && !state.is_at_war(player.id, m.owner()?))
+    .then_some(m.district_city?)
+}
+
 /// Tourism uses the existence of a connection in either direction.
 pub(crate) fn connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     state.trade_routes().iter().any(|(_, r)| {

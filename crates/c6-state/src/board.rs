@@ -35,6 +35,9 @@ pub struct RememberedPlot {
     pub resource: ResourceKind,
     pub improvement: ImprovementKind,
     pub district_kind: DistrictKind,
+    /// Last surveyed district affiliation. A Harbor refuels routes for its
+    /// city even if neither the Harbor nor the center is currently visible.
+    pub district_city: Option<CityId>,
     pub wonder: WonderKind,
 }
 

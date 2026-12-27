@@ -218,6 +218,7 @@ fn snapshot(
             .improvement(plot)
             .unwrap_or(c6_core::ImprovementKind::NONE),
         district_kind,
+        district_city: district.map(|d| d.city),
         wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
     }
 }

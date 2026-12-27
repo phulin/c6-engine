@@ -1,0 +1,392 @@
+//! Seed one wraps east from Rome across the sea to Qin's western shore.
+//! Stage settlements, exploration and unlocks without replacing the terrain.
+use super::*;
+use crate::{CombatOrder, Command, DiplomacyOrder, GameEvent, UnitOrder, economy::trade};
+use c6_core::{PlotId, RouteTier, UnitId, Yields};
+use c6_rules::{Alliance, Era};
+use c6_state::diplomacy::{Deal, Terms};
+
+fn row(x: u32) -> PlotId {
+    PlotId::new(16 * 44 + x)
+}
+
+fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
+    let (r, ids) = stock_rules();
+    let p = row(x);
+    assert!(w.state().board().is_passable_land(p));
+    let settler = spawn_unit(r, w, owner, ids.settler, p, None);
+    lifecycle::apply_found_city(r, ids, w, owner, settler, p, String::new())
+}
+
+fn survey(w: &mut WorldMut<'_>, plots: impl Iterator<Item = PlotId>) {
+    for p in plots {
+        let m = visibility::snapshot_plot_for_player(stock_rules().0, w.state(), ROME, p);
+        w.update_player_sight(ROME, |s, _, _| {
+            s.discovered.insert(p.index());
+            s.remembered[p.index()] = m;
+        });
+    }
+}
+
+fn crossing() -> (GameState, CityId, CityId, CityId, UnitId) {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let origin = capital(w.state(), ROME);
+    assert_eq!(w.state().cities().get(origin).unwrap().plot, row(37));
+    let port = found(&mut w, CHINA, 10);
+    let inland = found(&mut w, CHINA, 14);
+    w.set_met(ROME, CHINA);
+    w.claim_plot_for_city(port, row(7));
+    let c = w.state().cities().get(port).unwrap();
+    let mut d = *w.state().districts().get(c.districts[0]).unwrap();
+    d.plot = row(7);
+    d.kind = ids.harbor;
+    w.insert_district(d);
+    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(37), None);
+    w.player_mut(ROME).unwrap().set_trade_capacity(1);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    survey(&mut w, (37..44).chain(0..=14).map(row));
+    (state, origin, port, inland, trader)
+}
+
+fn unlock(w: &mut WorldMut<'_>) {
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(stock_rules().0.trader_embark_tech.unwrap());
+}
+
+fn checkpoint(s: &GameState) -> Simulator {
+    let saved = serde_json::to_vec(s).unwrap();
+    let state: GameState = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(s, &state);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
+    sim.execute(
+        ROME,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination,
+        }),
+    )
+    .unwrap();
+}
+
+#[test]
+fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
+    let r = stock_rules().0;
+    let (mut s, origin, port, inland, trader) = crossing();
+    assert!(!trade::observed_path(r, &s, origin, port, &[]));
+    assert!(trade::prepare_route(r, &s, ROME, trader, port).is_err());
+    unlock(&mut s.world_mut(&mut DeltaLog::new()));
+    let mut sim = checkpoint(&s);
+    let s = sim.state();
+    let p = s.players().get(ROME).unwrap();
+    assert!(!p.visible.contains(row(7).index()));
+    assert_eq!(p.remembered[row(7).index()].district_city, Some(port));
+    assert!(trade::observed_path(r, s, origin, port, &[]));
+    assert!(!trade::observed_path(r, s, origin, inland, &[]));
+    assert!(trade::prepare_route(r, s, ROME, trader, inland).is_err());
+    send(&mut sim, trader, port);
+    let path: Vec<_> = (37..44).chain(0..=10).map(row).collect();
+    assert_eq!(
+        sim.state().trade_itinerary(origin, port),
+        Some(path.as_slice())
+    );
+    assert!(sim.state().units().get(trader).unwrap().embarked);
+    assert_eq!(sim.state().board().route(row(38)), RouteTier::None);
+    // 17 steps out and back. Raising the world era before return adds
+    // a second full trip without changing the original itinerary.
+    let mut s = checkpoint(sim.state()).snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let start = w.state().turn();
+    w.set_world_era(Era::Industrial);
+    w.player_mut(ROME).unwrap().set_era(Era::Classical);
+    for step in 2..=68 {
+        w.set_turn(start + step - 1);
+        trade::settle_routes(r, &mut w, ROME);
+        let u = w.state().units().get(trader).unwrap();
+        assert_eq!(u.plot, path[(17 - (step % 34).abs_diff(17)) as usize]);
+        assert_eq!(u.embarked, w.state().board().terrain(u.plot).is_water());
+        assert_eq!(
+            w.state()
+                .cities()
+                .get(port)
+                .unwrap()
+                .trading_posts
+                .contains(ROME.index()),
+            step == 68
+        );
+        if step < 68 {
+            assert_eq!(
+                w.state()
+                    .trade_routes()
+                    .iter()
+                    .next()
+                    .unwrap()
+                    .1
+                    .turns_remaining,
+                (68 - step) as u16
+            );
+        }
+    }
+    assert!(w.state().trade_routes().is_empty());
+    assert_eq!(w.state().board().route(row(8)), RouteTier::Classical);
+    assert_eq!(w.state().board().route(row(7)), RouteTier::None);
+    assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_err()); // spent
+}
+
+#[test]
+fn harbor_uses_center_reports_even_with_different_sight_and_a_hidden_transfer() {
+    let (mut s, origin, port, inland, trader) = crossing();
+    let r = stock_rules().0;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    unlock(&mut w);
+    w.edit_city(port, |c| {
+        c.trading_posts.insert(ROME.index());
+    });
+    let reported = [row(10)];
+    for visible in [false, true] {
+        if visible {
+            w.update_player_sight(ROME, |p, _, _| {
+                p.visible.insert(row(7).index());
+            });
+        }
+        assert!(!trade::observed_path(r, w.state(), origin, inland, &[]));
+        assert!(trade::observed_path(
+            r,
+            w.state(),
+            origin,
+            inland,
+            &reported
+        ));
+        assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_ok());
+    }
+    w.update_player_sight(ROME, |p, _, _| {
+        p.visible.remove(row(7).index());
+    });
+    w.transfer_city(port, PlayerId::new(2));
+    assert!(trade::observed_path(
+        r,
+        w.state(),
+        origin,
+        inland,
+        &reported
+    ));
+    assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_err());
+    w.set_war(ROME, CHINA, true);
+    assert!(!trade::observed_path(
+        r,
+        w.state(),
+        origin,
+        inland,
+        &reported
+    ));
+}
+
+#[test]
+fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
+    let (mut s, origin, port, _, trader) = crossing();
+    let r = stock_rules().0;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    unlock(&mut w);
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        terms: Terms {
+            alliance: Some(Alliance::Economic),
+            ..Terms::default()
+        },
+        active: true,
+        expires: 30,
+    });
+    w.update_player_sight(ROME, |p, _, _| {
+        p.visible.insert(row(10).index());
+    });
+    let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
+    w.update_player_sight(ROME, |p, _, _| {
+        p.visible.remove(row(10).index());
+    });
+    let offer = market.offer(r, w.state(), ROME, &[]).unwrap();
+    // Center and Harbor each supply three. The sea ratio caps at one.
+    assert_eq!(offer.forecast.gold, 600);
+    assert_eq!(offer.dispatched_gold_q8, 16 * 256);
+    assert_eq!(offer.received, Yields::whole(0, 0, 4, 0, 0, 0));
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, port);
+    for (id, amount) in [(origin, offer.dispatched), (port, offer.received)] {
+        assert_eq!(trade::city_trade_route_yields(r, sim.state(), id), amount);
+    }
+    let (mut s, origin, port, _, trader) = crossing();
+    unlock(&mut s.world_mut(&mut log));
+    let mut sim = checkpoint(&s);
+    send(&mut sim, trader, port);
+    sim.execute(
+        ROME,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: CHINA }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(trader).unwrap();
+    assert_eq!(u.plot, row(37));
+    assert!(!u.embarked && u.movement.is_zero());
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), origin),
+        Yields::ZERO
+    );
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(port)
+            .unwrap()
+            .foreign_routes_passing_through,
+        0
+    );
+}
+
+#[test]
+fn roman_road_registers_a_directed_itinerary_and_capture_recovers_both_traders() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    survey(&mut w, (32..=37).map(row));
+    let origin = found(&mut w, ROME, 32);
+    let dest = capital(w.state(), ROME);
+    let path = w.state().trade_itinerary(origin, dest).unwrap();
+    assert_eq!(path, (32..=37).map(row).collect::<Vec<_>>());
+    assert!(
+        path.iter()
+            .all(|&p| w.state().board().route(p) == RouteTier::Ancient)
+    );
+    assert!(w.state().trade_itinerary(dest, origin).is_none());
+    let a = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    let b = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    w.player_mut(ROME).unwrap().set_trade_capacity(2);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, a, dest);
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), origin).gold,
+        100
+    );
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    lifecycle::ownership::transfer(r, &mut w, origin, CHINA, 50);
+    for id in [a, b] {
+        let u = w.state().units().get(id).unwrap();
+        assert_eq!(u.plot, row(37));
+        assert!(u.movement.is_zero());
+    }
+    assert!(w.state().trade_itinerary(origin, dest).is_none());
+}
+
+#[test]
+fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let minor = PlayerId::new(2);
+    let dest = capital(w.state(), minor);
+    let origin = capital(w.state(), ROME);
+    w.set_met(ROME, minor);
+    visibility::survey_world(r, &mut w, ROME);
+    w.player_mut(ROME).unwrap().set_trade_capacity(1);
+    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(37), None);
+    let route = trade::prepare_route(r, w.state(), ROME, trader, dest).unwrap();
+    let raid = route.path[1];
+    w.set_route(raid, RouteTier::Railroad);
+    w.edit_city(dest, |c| {
+        c.trading_posts.insert(ROME.index());
+    });
+    w.add_envoys(ROME, minor, 3);
+    let card = r
+        .policies
+        .iter()
+        .find(|p| p.key == "wisselbanken")
+        .unwrap()
+        .kind;
+    w.player_mut(ROME).unwrap().active_policies_mut().push(card);
+    let unit = spawn_unit(r, &mut w, CHINA, ids.warrior, raid, None);
+    w.set_war(ROME, CHINA, true);
+    let limit = i64::from(i32::MAX) * 25;
+    w.player_mut(CHINA).unwrap().set_gold_precise(limit - 1);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, dest);
+    let path = sim.state().trade_itinerary(origin, dest).unwrap();
+    assert_eq!(path[1], raid);
+    let gold = ((20 * 256 + 3 * (512 / path.len() as i32)) * 10) / 256;
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log).set_active_player(CHINA);
+    let mut sim = checkpoint(&s);
+    let report = sim
+        .execute(
+            CHINA,
+            Command::Combat(CombatOrder::PlunderTradeRoute { unit }),
+        )
+        .unwrap();
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::TraderPlundered { unit, trader, gold })
+    );
+    assert_eq!(
+        sim.state().players().get(CHINA).unwrap().gold_precise(),
+        limit
+    );
+    assert!(sim.state().units().get(trader).is_none());
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), dest),
+        Yields::ZERO
+    );
+}
+
+#[test]
+fn flooded_road_keeps_damage_at_equal_tier_but_an_upgrade_replaces_it() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let minor = PlayerId::new(2);
+    let dest = capital(w.state(), minor);
+    let origin = capital(w.state(), ROME);
+    w.set_met(ROME, minor);
+    visibility::survey_world(r, &mut w, ROME);
+    w.player_mut(ROME).unwrap().set_trade_capacity(1);
+    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(37), None);
+    // An earlier route to Mohenjo-Daro went north through the coastal
+    // lowland beside Rome. Flood damage leaves this stored path intact.
+    let low = PlotId::new(697);
+    let path: Vec<_> = std::iter::once(row(37))
+        .chain((32..=37).rev().map(|x| PlotId::new(15 * 44 + x)))
+        .chain((11..15).rev().map(|y| PlotId::new(y * 44 + 32)))
+        .collect();
+    assert!(path.iter().all(|&p| w.state().board().is_passable_land(p)));
+    w.remember_itinerary(origin, dest, path);
+    w.set_route(low, RouteTier::Ancient);
+    w.set_flooded(low, true);
+    w.set_route_pillaged(low, true);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    for (era, expected) in [
+        (Era::Ancient, RouteTier::None),
+        (Era::Classical, RouteTier::Classical),
+    ] {
+        w.player_mut(ROME).unwrap().set_era(era);
+        let mut sim = checkpoint(w.state());
+        send(&mut sim, trader, dest);
+        assert_eq!(sim.state().units().get(trader).unwrap().plot, low);
+        assert!(sim.state().board().is_flooded(low));
+        assert_eq!(sim.state().board().route(low), expected);
+    }
+}

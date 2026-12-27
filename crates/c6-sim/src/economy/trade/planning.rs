@@ -42,6 +42,7 @@ pub struct ForeignMarket {
     destination: CityId,
     plot: PlotId,
     terms: income::Potential,
+    received: c6_core::Yields,
 }
 
 impl ForeignMarket {
@@ -64,6 +65,7 @@ impl ForeignMarket {
             destination,
             plot: dest.plot,
             terms: income::potential(rules, state, orig, dest),
+            received: income::destination_yields(rules, state, orig, dest, false).units,
         })
     }
 
@@ -94,7 +96,7 @@ impl ForeignMarket {
         {
             return None;
         }
-        self.price(rules, state, posts, prior, true, c6_core::Yields::ZERO)
+        self.price(rules, state, posts, prior, true)
     }
 
     fn price(
@@ -104,7 +106,6 @@ impl ForeignMarket {
         posts: &[PlotId],
         prior: Option<&ObservedItinerary>,
         international: bool,
-        received: c6_core::Yields,
     ) -> Option<Offer> {
         let orig = state.cities().get(self.origin)?;
         let player = state.players().get(orig.owner)?;
@@ -153,7 +154,7 @@ impl ForeignMarket {
             forecast: self.terms.forecast(rules, state, orig, international),
             dispatched: sent.units,
             dispatched_gold_q8: sent.gold_q8,
-            received,
+            received: self.received,
             connected_by_road,
             corridor: established.then_some(ObservedItinerary {
                 actor: orig.owner,
@@ -228,7 +229,7 @@ pub fn offer_with_history(
         destination,
         plot: dest.plot,
         terms: income::potential(rules, state, orig, dest),
+        received: income::destination_yields(rules, state, orig, dest, false).units,
     };
-    let received = income::destination_yields(rules, state, orig, dest, false).units;
-    market.price(rules, state, posts, prior, international, received)
+    market.price(rules, state, posts, prior, international)
 }
