@@ -87,7 +87,6 @@ pub(super) struct Targets {
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
     traders: Vec<PlotId>,
-    loot: Option<Vec<(PlotId, attacks::PillageSite)>>,
     nearest: Vec<u32>,
     influence: Vec<u16>,
 }
@@ -111,7 +110,6 @@ impl Targets {
         let mut count = 0;
         // Occupied trade layers suppress targets below them, even when
         // the trader belongs to a friendly or neutral player.
-        self.loot = None;
         self.traders.clear();
         self.traders.extend(
             v.owned_units()

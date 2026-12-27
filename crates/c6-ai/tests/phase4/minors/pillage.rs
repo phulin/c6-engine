@@ -237,3 +237,98 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
         );
     }
 }
+
+#[test]
+fn unified_capture_keeps_civilian_then_loot_then_support_priority() {
+    let ids = stock_rules().1;
+    for (civilian, loot, destination) in [(true, true, 11), (false, true, 11), (false, false, 9)] {
+        let (mut sim, unit) = scenario(BARBS, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 21);
+            spawn(w, A, ids.battering_ram, 9);
+            if civilian {
+                spawn(w, A, ids.builder, 11);
+            }
+            if loot {
+                w.claim_plot_for_city(city, plot(11));
+                w.set_improvement(plot(11), ids.mine);
+            }
+            w.set_active_player(C);
+            spawn(w, C, ids.warrior, 10)
+        });
+        let cmd = replay(&sim, &mut NpcDriver::new());
+        let expected = Command::Movement(MovementOrder::MoveUnit {
+            unit,
+            to: plot(destination),
+        });
+        assert_eq!(
+            bincode::serialize(&cmd).unwrap(),
+            bincode::serialize(&expected).unwrap(),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn coastal_radius_includes_target_one_beyond_last_second_turn_stop() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(9));
+        w.set_improvement(plot(9), ids.mine);
+        for x in 10..=18 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        for x in [9, 12, 15] {
+            spawn(w, C, ids.builder, x + 24);
+        }
+        w.set_active_player(C);
+        spawn(w, C, ship("privateer"), 18)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = v.spatial_queries();
+    let stop = q
+        .reach(unit, 2)
+        .iter()
+        .find(|a| a.can_stop && v.distance(a.plot, plot(9)) == 1)
+        .unwrap()
+        .plot;
+    assert_eq!(stop, plot(10));
+    let path = q.take_path_to(unit, stop).unwrap();
+    let expected = Command::Movement(MovementOrder::MoveVia {
+        unit,
+        via: path.iter().take(3).map(|a| a.plot).collect(),
+        destination: plot(14),
+    });
+    let cmd = replay(&sim, &mut NpcDriver::new());
+    assert_eq!(cmd, expected);
+    sim.execute(C, cmd).unwrap();
+}
+
+#[test]
+fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(9));
+        w.set_terrain(plot(9), Terrain::Grassland, true);
+        w.set_improvement(plot(9), ids.mine);
+        let unit = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(unit, |u| {
+            u.movement = MovementPoints::ONE;
+            u.movement_start = MovementPoints::ONE;
+        });
+        spawn(w, C, ids.warrior, 8);
+        w.set_active_player(C);
+        unit
+    });
+    let cmd = replay(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+    );
+    sim.execute(C, cmd).unwrap();
+}

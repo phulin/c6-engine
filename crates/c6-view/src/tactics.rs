@@ -264,6 +264,15 @@ impl<'a> PlayerView<'a> {
             .is_ok()
     }
 
+    /// Enumerate the hex disk, including its center, without reading terrain or occupants.
+    pub fn plots_within(
+        &self,
+        center: PlotId,
+        radius: u32,
+    ) -> impl Iterator<Item = (PlotId, u32)> + '_ {
+        self.state.board().geometry().in_radius(center, radius)
+    }
+
     pub fn ring(&self, center: PlotId, radius: u16) -> impl Iterator<Item = PlotId> + '_ {
         let g = self.state.board().geometry();
         g.neighborhood(center, radius)

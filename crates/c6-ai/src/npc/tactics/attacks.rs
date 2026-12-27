@@ -432,12 +432,16 @@ impl MinorSeat {
                 }
             }
         }
-        if v.player().kind == PlayerKind::Barbarian
-            && tier >= Priority::BarbarianCapture
-            && let Some(cmd) = self.capture_on_entry(v, targets, q, false)
-        {
-            return Some(cmd);
-        }
+        let barbarian = v.player().kind == PlayerKind::Barbarian;
+        let support = tier >= Priority::Low;
+        let deferred = if barbarian && tier >= Priority::BarbarianCapture {
+            match self.capture_on_entry(v, targets, q, true, support) {
+                Some(order) if !order.support => return Some(order.issue(&mut self.activation)),
+                other => other,
+            }
+        } else {
+            None
+        };
         if v.player().kind == PlayerKind::Barbarian
             && tier >= Priority::Plunder
             && let Some(cmd) = self.occupy_target(v, targets, q, Priority::Plunder, None)
@@ -458,16 +462,13 @@ impl MinorSeat {
         {
             return Some(cmd);
         }
-        if minor
-            && tier >= Priority::Capture
-            && let Some(cmd) = self.capture_on_entry(v, targets, q, false)
-        {
-            return Some(cmd);
-        }
-        if tier >= Priority::Low
-            && let Some(cmd) = self.capture_on_entry(v, targets, q, true)
-        {
-            return Some(cmd);
+        let capture = if barbarian {
+            deferred
+        } else {
+            self.capture_on_entry(v, targets, q, minor && tier >= Priority::Capture, support)
+        };
+        if let Some(order) = capture {
+            return Some(order.issue(&mut self.activation));
         }
         if tier >= Priority::Low
             && let Some(cmd) = self.occupy_target(
