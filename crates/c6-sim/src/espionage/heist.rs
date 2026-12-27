@@ -14,15 +14,25 @@ pub(super) fn target(
         return None;
     }
     let id = district(rules, state, station.city, Mission::GreatWorkHeist)?;
-    let theater = state.districts().get(id)?.kind;
+    let site = state.districts().get(id)?;
+    let theater = site.kind;
     let player = state.players().get(actor)?;
     let city = state.cities().get(station.city)?;
-    for i in city.buildings.iter_ones() {
-        let building = &rules.buildings[i];
-        if slots(rules, city, building.kind) == 0
-            || (building.district != theater
-                && rules.district(theater).replaces != Some(building.district))
-        {
+    let mut buildings = city
+        .buildings
+        .iter_ones()
+        .map(|i| &rules.buildings[i])
+        .filter(|b| slots(rules, city, b.kind) > 0)
+        .collect::<Vec<_>>();
+    buildings.sort_unstable_by_key(|b| b.collection_index);
+    for building in buildings {
+        if !city.building_plot(building.kind).map_or_else(
+            || {
+                building.district == theater
+                    || rules.district(theater).replaces == Some(building.district)
+            },
+            |plot| plot == site.plot,
+        ) {
             continue;
         }
         for index in 0..slots(rules, city, building.kind) {
@@ -33,9 +43,8 @@ pub(super) fn target(
                 continue;
             };
             if let Some(slot) = player
-                .cities
-                .iter()
-                .find_map(|&id| vacancy(rules, state, state.cities().get(id)?, work))
+                .cities_in_slot_order()
+                .find_map(|id| vacancy(rules, state, state.cities().get(id)?, work))
             {
                 return Some((work, slot));
             }
@@ -65,18 +74,27 @@ pub(super) fn deliver(
     let Some(source) = w.state().cities().get(work.slot.city) else {
         return false;
     };
-    if !source.works.contains(&work) {
-        return false;
+    // AwardLoot stores a work index, not a reservation on either slot.
+    // A successful escape removes that work in the target city, then
+    // attempts placement, and awards the mission even if storage filled.
+    if let Some(slot) = source
+        .works
+        .iter()
+        .find(|w| {
+            work.identity()
+                .map_or(**w == work, |id| w.identity() == Some(id))
+        })
+        .map(|w| w.slot)
+    {
+        w.edit_works(slot.city, |items| items.retain(|item| item.slot != slot));
     }
-    let Some(slot) = w.state().players().get(actor).and_then(|p| {
-        p.cities
-            .iter()
-            .find_map(|&id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
-    }) else {
-        return false;
-    };
-    move_work(w, work, slot);
-    inspire_if_themed(rules, w, slot);
+    if let Some(slot) = w.state().players().get(actor).and_then(|p| {
+        p.cities_in_slot_order()
+            .find_map(|id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
+    }) {
+        w.edit_works(slot.city, |items| items.push(Work { slot, ..work }));
+        inspire_if_themed(rules, w, slot);
+    }
     true
 }
 

@@ -20,7 +20,11 @@ impl Records {
 
     pub fn collection(&mut self, s: &GameState, city: &City, venue: Venue, value: i32) {
         let plot = match venue {
-            Venue::Building(k) => city.building_plot(k),
+            Venue::Building(k) => city.building_plot(k).or_else(|| {
+                // RecordTourismFromGreatWorks also records copied rows
+                // whose location was cleared on transfer (plot index -1).
+                (!city.has_building(k)).then_some(PlotId::NONE)
+            }),
             Venue::Wonder(k) => city
                 .territory
                 .iter()

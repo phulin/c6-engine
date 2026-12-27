@@ -703,3 +703,44 @@ fn alliance_diverts_a_spy_in_transit_on_the_next_activation() {
     let (mut sim, _) = advance(state, 2);
     sim.execute(A, operate(Mission::Counterspy)).unwrap();
 }
+
+#[test]
+fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
+    let (mut sim, home, target) = heist();
+    sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    *s.world_mut(&mut log).gameplay_rng() = roll_seed(160..181);
+    let (sim, _) = advance(s, 16);
+    for storage in [false, true] {
+        let mut s: GameState =
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+        let mut w = s.world_mut(&mut log);
+        let i = stock_rules().1;
+        let mut filled = w.state().cities().get(target).unwrap().works[0];
+        filled.slot.city = home;
+        filled.creator = UnitId::new(99);
+        w.edit_works(home, |works| works.push(filled));
+        let first = found(&mut w, A, 6);
+        let last = found(&mut w, A, 10);
+        w.transfer_city(first, B);
+        w.transfer_city(first, A);
+        if storage {
+            for city in [first, last] {
+                w.add_city_building(city, i.amphitheater);
+            }
+        }
+        *w.gameplay_rng() = escape_seed(181..196);
+        let mut after = Simulator::from_snapshot(s).with_runtime_verification(true);
+        after.execute(A, escape(i.city_center)).unwrap();
+        let state = after.state();
+        assert_eq!(state.cities().get(target).unwrap().works.len(), 2);
+        assert!(state.cities().get(last).unwrap().works.is_empty());
+        let items = &state.cities().get(first).unwrap().works;
+        assert_eq!(items.len(), usize::from(storage));
+        if storage {
+            assert_eq!(items[0].creator, UnitId::new(92));
+        }
+        assert!(state.players().get(A).unwrap().espionage.spies[0].is_some());
+    }
+}

@@ -96,7 +96,7 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
                 .get(city)
                 .filter(|c| c.owner == from)
                 .ok_or("invalid city")?;
-            for slot in works::city_slots(r, s, c) {
+            for slot in works::receiving_slots(r, s, c) {
                 if let Some(work) = c
                     .works
                     .iter()
@@ -250,9 +250,9 @@ fn check_slots(
         return Ok(());
     }
     let mut slots = Vec::new();
-    for &id in &s.players().get(owner).unwrap().cities {
+    for id in s.players().get(owner).unwrap().cities_in_slot_order() {
         let c = s.cities().get(id).unwrap();
-        for slot in works::city_slots(r, s, c) {
+        for slot in works::receiving_slots(r, s, c) {
             if !c.works.iter().any(|w| w.slot == slot)
                 || outgoing
                     .works
@@ -349,9 +349,9 @@ impl Plan {
         let mut slots = Vec::new();
         if !give.works.is_empty() || !take.works.is_empty() {
             for owner in [d.from, d.to] {
-                for &id in &s.players().get(owner).unwrap().cities {
+                for id in s.players().get(owner).unwrap().cities_in_slot_order() {
                     let c = s.cities().get(id).unwrap();
-                    for slot in works::city_slots(r, s, c) {
+                    for slot in works::receiving_slots(r, s, c) {
                         slots.push((
                             owner,
                             slot,

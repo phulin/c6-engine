@@ -89,17 +89,6 @@ fn building(
     let c = state.cities().get(city)?;
     let p = state.players().get(c.owner)?;
     let def = rules.building(kind);
-    let district = def.district;
-    if rules.district(district).removed_on_capture
-        || !c.districts.iter().any(|&id| {
-            state.districts().get(id).is_some_and(|d| {
-                d.completed
-                    && (d.kind == district || rules.district(d.kind).replaces == Some(district))
-            })
-        })
-    {
-        return None;
-    }
     let base = def.replaces.unwrap_or(kind);
     let replacement = rules.leader(p.leader).map_or(base, |l| l.building(base));
     (!rules.building(replacement).unique || p.unique_buildings.contains(replacement.index()))
@@ -199,7 +188,7 @@ fn palaces(
     let Some(palace) = rules.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
         return;
     };
-    w.remove_city_building(city, palace);
+    w.clear_building_location(city, palace);
     for pid in [old, recipient] {
         let Some(p) = w.state().players().get(pid) else {
             continue;
@@ -248,6 +237,21 @@ pub(super) fn transfer(
             continue;
         }
         let kind = def.kind;
+        let c = w.state().cities().get(city).unwrap();
+        let district = def.district;
+        // Only the civilization-specific substitution branch redistributes
+        // works. Capture removal and missing districts just clear locations.
+        if rules.district(district).removed_on_capture
+            || !c.districts.iter().any(|&id| {
+                w.state().districts().get(id).is_some_and(|d| {
+                    d.completed
+                        && (d.kind == district || rules.district(d.kind).replaces == Some(district))
+                })
+            })
+        {
+            w.clear_building_location(city, kind);
+            continue;
+        }
         let replacement = building(rules, w, city, kind);
         if replacement == Some(kind) {
             continue;
@@ -258,7 +262,7 @@ pub(super) fn transfer(
             .building_eras
             .iter()
             .find_map(|&(k, era)| (k == kind).then_some(era));
-        w.remove_city_building(city, kind);
+        w.clear_building_location(city, kind);
         if let Some(replacement) = replacement {
             w.add_city_building(city, replacement);
             w.edit_city(city, |c| {

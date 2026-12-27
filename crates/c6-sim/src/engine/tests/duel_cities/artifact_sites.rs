@@ -226,3 +226,95 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), ROME), 18);
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 0);
 }
+
+#[test]
+fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
+    use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
+    use c6_state::Delta;
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let museum = r.archaeology.unwrap().museum;
+    let gallery = r
+        .buildings
+        .iter()
+        .find(|d| d.district == i.government_plaza && d.work_slots == 4)
+        .unwrap()
+        .kind;
+    let theater = tourism::theater(&mut w, city);
+    economy::create_building(r, &mut w, city, museum);
+    for (kind, origin) in [(0, ROME), (1, CHINA), (2, BOLOGNA)] {
+        work(&mut w, city, origin, kind);
+    }
+    let c = w.state().cities().get(city).unwrap();
+    let mut d = *w.state().districts().get(c.districts[0]).unwrap();
+    d.plot = c
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| p != c.plot && p != theater && w.state().board().is_passable_land(p))
+        .unwrap();
+    d.kind = i.government_plaza;
+    w.insert_district(d);
+    economy::create_building(r, &mut w, city, gallery);
+    let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, d.plot, None);
+    works::relic(r, &mut w, CHINA, apostle);
+    let relic = w.state().cities().get(city).unwrap().works[3];
+    assert_eq!(relic.slot.venue, Venue::Building(gallery));
+    w.remove_unit(apostle);
+    w.edit_age(ROME, |a| {
+        a.dedications.insert(PenBrushAndVoice as usize);
+        a.dedications.insert(WishYouWereHere as usize);
+    });
+    w.set_met(ROME, CHINA);
+    w.set_war(ROME, CHINA, true);
+    capture(&mut w, city, ROME);
+    let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let c = s.cities().get(city).unwrap();
+    assert!(!c.has_building(gallery));
+    assert!(c.works.contains(&relic));
+    assert!(works::themed(r, c, Venue::Building(museum)));
+    assert_eq!(works::owner_output(r, &s, c).0.faith, 400);
+    assert_eq!(culture::city_tourism_per_turn(r, &s, city), Some(26));
+    assert_eq!(
+        works::relic_slot(r, &s, ROME, d.plot).unwrap().city,
+        capital(&s, ROME)
+    );
+    assert!(
+        !s.players()
+            .get(ROME)
+            .unwrap()
+            .civic_boosts
+            .contains(r.archaeology.unwrap().heritage.index())
+    );
+    let prizes = log
+        .entries()
+        .iter()
+        .filter_map(|d| match d {
+            Delta::EraScoreAwarded {
+                player: ROME,
+                dedication: Some(d),
+                ..
+            } => Some(*d),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    // Each inspiration also scores. Only the surviving Amphitheater
+    // and Archaeological Museum grant construction awards.
+    let inspirations = log
+        .entries()
+        .iter()
+        .filter(|d| {
+            matches!(
+                d,
+                Delta::ResearchBoosted {
+                    player: ROME,
+                    reward: c6_rules::boosts::Reward::Inspiration(_),
+                }
+            )
+        })
+        .count();
+    assert_eq!(prizes, vec![PenBrushAndVoice; inspirations + 2]);
+}

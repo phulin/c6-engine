@@ -517,3 +517,34 @@ fn a_requested_city_decision_waits_for_the_recipients_activation() {
 
 #[path = "deal_execution.rs"]
 mod deal_execution;
+
+#[test]
+fn recycled_city_slots_drive_deal_validation_delivery_and_view() {
+    let (mut sim, (first, last, gift)) = setup(|w, a, b, _| {
+        let first = found(w, B, 8);
+        let last = found(w, B, 12);
+        let temple = venue(w, first, 7, "temple");
+        w.transfer_city(first, C);
+        w.transfer_city(first, B);
+        relic(w, b, 1);
+        w.add_city_building(last, temple);
+        (first, last, relic(w, a, 2))
+    });
+    sim.execute(A, propose(B, works(&[gift]))).unwrap();
+    let mut sim = reload(&sim, B, 1);
+    sim.execute(B, accept(A)).unwrap();
+    let view = PlayerView::from_simulator(&sim, B).unwrap();
+    assert_eq!(
+        view.iter_work_slots()
+            .skip(1)
+            .map(|s| s.city)
+            .collect::<Vec<_>>(),
+        [first, last]
+    );
+    assert_eq!(view.work_tourism(first), Some(8));
+    assert_eq!(view.city_tourism(last), Some(0));
+    assert_eq!(
+        view.own_city(first).unwrap().works[0].identity(),
+        Some(gift)
+    );
+}

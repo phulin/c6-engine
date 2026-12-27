@@ -117,7 +117,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
             }
         }
     }
-    for &id in &player.cities {
+    for id in player.cities_in_slot_order() {
         let Some(city) = s.cities().get(id) else {
             continue;
         };

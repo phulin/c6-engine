@@ -325,3 +325,75 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     );
     assert!(p.tourism.locations.is_empty());
 }
+
+#[test]
+fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building() {
+    use c6_core::UnitId;
+    use c6_state::works::Slot;
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let original = capital(&s, CHINA);
+    let plot = s.cities().get(original).unwrap().plot;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = PlotId::new(498);
+    let settler = spawn_unit(r, &mut w, CHINA, i.settler, site, None);
+    let next = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, site, String::new());
+    w.set_met(ROME, CHINA);
+    w.set_war(ROME, CHINA, true);
+    works::relic(r, &mut w, CHINA, UnitId::NONE);
+    let first = w.state().cities().get(original).unwrap().works[0];
+    capture(&mut w, original, ROME);
+    assert_eq!(
+        w.state().cities().get(next).unwrap().works[0].relic,
+        first.relic
+    );
+    assert!(w.state().cities().get(original).unwrap().works.is_empty());
+    capture(&mut w, original, CHINA);
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(
+        w.state().players().get(CHINA).unwrap().cities,
+        [next, original]
+    );
+    assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), None);
+    let old = Slot {
+        city: original,
+        venue: Venue::Building(i.palace),
+        index: 0,
+    };
+    let c = w.state().cities().get(original).unwrap();
+    assert!(!c.has_building(i.palace));
+    assert_eq!(works::vacancy(r, w.state(), c, first), Some(old));
+    let from = w.state().cities().get(next).unwrap().works[0].slot;
+    let order = works::Order::Move { from, to: old };
+    works::validate(r, w.state(), CHINA, order).unwrap();
+    works::apply(r, &mut w, order);
+    assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
+    works::relic(r, &mut w, CHINA, UnitId::NONE);
+    settle_tourism(r, &mut w, CHINA);
+    let q = w.state().players().get(CHINA).unwrap();
+    let history = q
+        .tourism
+        .locations
+        .iter()
+        .map(|row| (row.plot, row.lifetime))
+        .collect::<Vec<_>>();
+    assert_eq!(history, [(PlotId::NONE, 8), (site, 8)]);
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 16);
+    // A further capital loss appends another Palace collection in the
+    // recaptured city. AddGreatWork can use the second row independently.
+    capture(&mut w, next, ROME);
+    let c = w.state().cities().get(original).unwrap();
+    assert_eq!(capital(w.state(), CHINA), original);
+    assert_eq!(c.works.len(), 2);
+    assert_eq!(c.works[1].slot, Slot { index: 1, ..old });
+    assert_eq!(
+        works::city_slots(r, w.state(), c).collect::<Vec<_>>(),
+        [old]
+    );
+    assert_eq!(works::owner_output(r, w.state(), c).0.faith, 1600);
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 32);
+    let sim = checkpoint(w.state());
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}

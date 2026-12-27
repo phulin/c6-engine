@@ -146,6 +146,21 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_city_building(&mut self, id: CityId, kind: BuildingKind) {
+        if let Some(city) = self
+            .state
+            .cities
+            .get_mut(id)
+            .filter(|c| c.has_building(kind))
+        {
+            city.venues
+                .retain(|&v| v != crate::works::Venue::Building(kind));
+        }
+        self.clear_building_location(id, kind);
+    }
+
+    /// City transfer copies collections before clearing locations. Unlike
+    /// RemoveBuilding, SetBuildingLocation(-1) leaves those rows intact.
+    pub fn clear_building_location(&mut self, id: CityId, kind: BuildingKind) {
         self.remove_reactors(|r| r.city == id && r.building == kind);
         self.end_assignments(id, Some(kind));
         let Some(city) = self.state.cities.get_mut(id) else {
@@ -153,8 +168,6 @@ impl WorldMut<'_> {
         };
         if city.buildings.remove(kind.index()) {
             city.building_plots.retain(|&(k, _)| k != kind);
-            city.venues
-                .retain(|&v| v != crate::works::Venue::Building(kind));
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
             city.full_cost_repairs.remove(kind.index());
