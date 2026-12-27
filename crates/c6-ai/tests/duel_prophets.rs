@@ -41,14 +41,20 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
                 city_state: minor,
             }));
         }
-        // Do not depend on a particular quest being drawn or completed.
+        // First contact surveys the capital even if the Warrior only
+        // met a patrol. Send Amani using that survey once Qin has a title.
         if v.receives_suzerain_bonus(minor) == Some(false)
-            && let Some(c) = v.iter_visible_foreign_cities().find(|c| c.owner == minor)
-            && v.can_assign_governor(Amani, c.id)
+            && let Some(city) = v.player().discovered.iter_ones().find_map(|k| {
+                let tile = v.player().remembered[k];
+                (tile.owner() == Some(minor))
+                    .then_some(tile.district_city)
+                    .flatten()
+            })
+            && v.can_assign_governor(Amani, city)
         {
             return Some(Command::Progression(PolicyOrder::AssignGovernor {
                 governor: Amani,
-                city: c.id,
+                city,
             }));
         }
     } else if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
@@ -155,6 +161,31 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     if !rome && let Some(cmd) = china(v) {
         return cmd;
     }
+    // Protect the Holy Site from raiders while the city runs Prayers.
+    if let Some(d) = site
+        && let Some((unit, u)) = v
+            .owned_units()
+            .filter(|(_, u)| u.kind == i.warrior)
+            .min_by_key(|(_, u)| v.distance(u.plot, d.plot))
+        && let Some(to) = v
+            .iter_legal_step_moves(unit)
+            .filter(|&p| v.distance(p, d.plot) < v.distance(u.plot, d.plot))
+            .min_by_key(|&p| v.distance(p, d.plot))
+    {
+        return Command::Movement(MovementOrder::MoveUnit { unit, to });
+    }
+    if let Some(d) = site
+        && d.pillaged
+        && !home
+            .active_order()
+            .is_some_and(|o| o.item == RepairDistrict(d.id))
+        && v.production_cost(city, RepairDistrict(d.id)).is_some()
+    {
+        return Command::City(CityOrder::SetProduction {
+            city,
+            item: RepairDistrict(d.id),
+        });
+    }
     if (rome || v.owns_wonder_in(city))
         && site.is_none()
         && let Some(item) = v
@@ -246,7 +277,10 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
     for _ in 0..6000 {
         let actor = sim.state().active_player();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
-        assert!(v.turn() < 80);
+        assert!(
+            v.turn() < 80,
+            "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, Bologna {suzerain}, points {last:?}"
+        );
         if v.player().kind != PlayerKind::Major {
             let cmd = npc.choose_command(&v, &mut rng);
             sim.execute(actor, cmd).unwrap();
@@ -280,8 +314,14 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
             if earned > 0 {
                 let city = v.own_city(p.capital).unwrap();
                 if actor == ROME {
-                    assert_eq!(p.pantheon, Some(belief(&v, "divine_spark")));
-                    let mut expected = 2;
+                    // The Holy Site can start paying before Rome has the
+                    // Faith to adopt Divine Spark. Its bonus starts on the
+                    // first income step after the pantheon is chosen.
+                    let mut expected = 1;
+                    if let Some(pantheon) = p.pantheon {
+                        assert_eq!(pantheon, belief(&v, "divine_spark"));
+                        expected += 1;
+                    }
                     if city.active_order().is_none() {
                         projects += 1;
                         expected += 10 + 70 * v.game_progress_percent() / 100;
