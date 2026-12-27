@@ -27,6 +27,7 @@ pub enum StandingOrder {
     /// Reaching full fortification and entering sentry are separate
     /// updates for Alert. Both still leave the operation on the queue.
     AlertSentry,
+    HeldExplore,
 }
 
 impl Unit {
@@ -46,6 +47,8 @@ impl Unit {
             | HeldMoveTo { .. }
             | HeldFortify
             | HeldHeal
+            | AutomateExploration
+            | HeldExplore
             | FortifyUntilHealed
             | Alert
             | HeldAlert
@@ -58,9 +61,14 @@ impl Unit {
     pub fn is_waiting(&self) -> bool {
         use StandingOrder::*;
         match self.standing_order {
-            Skip | Sleep | HeldMoveTo { .. } | HeldFortify | HeldHeal | HeldAlert | AlertSentry => {
-                true
-            }
+            Skip
+            | Sleep
+            | HeldExplore
+            | HeldMoveTo { .. }
+            | HeldFortify
+            | HeldHeal
+            | HeldAlert
+            | AlertSentry => true,
             Fortify => self.fortified_turns >= Self::MAX_FORTIFY_TURNS,
             _ => false,
         }

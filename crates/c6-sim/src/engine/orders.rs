@@ -2,7 +2,7 @@
 //! Validate one legal stop at a time, including every intervening friendly stack.
 use super::{GameEvent, Simulator};
 use crate::movement::{self, MoveError, NavView, StepPlan};
-use c6_core::{MovementPoints, PlayerId, UnitId};
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_state::{StandingOrder, Unit, game::Waypoint};
 
 impl Simulator {
@@ -80,6 +80,78 @@ impl Simulator {
         if u.owner != actor {
             return;
         }
+        self.follow_route(actor, unit, destination, false, events);
+    }
+
+    pub(super) fn advance_exploration(
+        &mut self,
+        actor: PlayerId,
+        unit: UnitId,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.publish_sight();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        let mut forbidden = Vec::new();
+        loop {
+            let Some(u) = self.state.units().get(unit) else {
+                return;
+            };
+            if u.owner != actor
+                || u.movement.is_zero()
+                || u.standing_order != StandingOrder::AutomateExploration
+            {
+                return;
+            }
+            let from = u.plot;
+            let Some(target) = movement::exploration::destination(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                u,
+                &forbidden,
+            ) else {
+                // No first destination completes the operation. Running
+                // out of local options after progress ends this segment.
+                let done = forbidden.is_empty()
+                    || u.can_promote()
+                    || u.escort.is_some()
+                    || movement::SpatialQueries::new(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                    )
+                    .take_observed_influence()[from.index()]
+                        > 0;
+                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                    if done {
+                        u.standing_order = StandingOrder::None;
+                    } else {
+                        u.movement = MovementPoints::ZERO;
+                    }
+                });
+                return;
+            };
+            forbidden.push(from);
+            self.follow_route(actor, unit, target, true, events);
+            if self.state.units().get(unit).is_some_and(|u| u.plot == from) {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                return;
+            }
+        }
+    }
+
+    fn follow_route(
+        &mut self,
+        actor: PlayerId,
+        unit: UnitId,
+        destination: PlotId,
+        exploring: bool,
+        events: &mut Vec<GameEvent>,
+    ) {
         let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
@@ -93,7 +165,9 @@ impl Simulator {
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
         spotted.clear();
-        spotted.extend(self.visible_enemies(actor));
+        if !exploring {
+            spotted.extend(self.visible_enemies(actor));
+        }
         let mut retry = false;
         let mut complete = false;
         loop {
@@ -122,20 +196,32 @@ impl Simulator {
                     );
                     self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
-                let view = NavView::Explore(actor, self.rules.unit(cursor.kind).domain);
-                let Some(path) = movement::route(
-                    &self.rules,
-                    &self.state,
-                    &mut self.runtime,
-                    unit,
-                    destination,
-                    view,
-                    usize::MAX,
-                ) else {
+                let turn = self.state.turn();
+                let mut query;
+                let path = if exploring {
+                    query = movement::SpatialQueries::new(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                    );
+                    query.exploration_route(unit, destination, true, true)
+                } else {
+                    let view = NavView::Explore(actor, self.rules.unit(cursor.kind).domain);
+                    movement::route(
+                        &self.rules,
+                        &self.state,
+                        &mut self.runtime,
+                        unit,
+                        destination,
+                        view,
+                        usize::MAX,
+                    )
+                };
+                let Some(path) = path.filter(|p| !p.is_empty()) else {
                     complete = true;
                     break;
                 };
-                let turn = self.state.turn();
                 steps.extend(path.iter().rev().map(|a| Waypoint {
                     plot: a.plot,
                     turn: turn.saturating_add(a.turn),
@@ -182,7 +268,8 @@ impl Simulator {
                 // Reveal every crossed footprint, including transit-only
                 // friendly stacks. Never strand a formation on a stack.
                 self.publish_sight();
-                interrupted |= self.visible_enemies(actor).any(|id| !spotted.contains(&id));
+                interrupted |=
+                    !exploring && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 events.push(GameEvent::UnitMoved {
                     unit,
@@ -215,6 +302,10 @@ impl Simulator {
         self.runtime.scratch.spotted = spotted;
         self.runtime.scratch.segment = segment;
         let mut world = self.state.world_mut(&mut self.deltas);
+        // Exploration goals are local to this update.
+        if exploring {
+            return;
+        }
         if complete {
             world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
         } else if !steps.is_empty() {

@@ -218,7 +218,7 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
 }
 
 #[test]
-fn skip_and_sleep_are_waiting_and_automated_orders_are_neither() {
+fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
     let ids = stock_rules().1;
     let (mut sim, (builder, scout)) = scenario(&[PlayerKind::Major; 2], |w| {
         spawn(w, A, ids.settler, 1);
@@ -233,7 +233,7 @@ fn skip_and_sleep_are_waiting_and_automated_orders_are_neither() {
         (spawn(w, A, ids.builder, 4), scout)
     });
     let v = view(&sim);
-    assert!(!v.can_wake(scout) && !v.can_cancel(scout) && !v.ready_to_move(scout));
+    assert!(!v.can_wake(scout) && v.can_cancel(scout) && !v.ready_to_move(scout));
     for cmd in [SkipUnit { unit: builder }, Sleep { unit: builder }] {
         issue(&mut sim, cmd);
         let v = view(&sim);
@@ -282,3 +282,6 @@ fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
 
 #[path = "orders/alert.rs"]
 mod alert;
+
+#[path = "orders/explore.rs"]
+mod explore;

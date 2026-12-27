@@ -23,7 +23,16 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 98;
+/// City regions acquired during play. Not part of an observer's player
+/// record since a city radius can include unknown land.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ExplorationRegions {
+    pub primary: Vec<u16>,
+    pub secondary: Vec<u16>,
+    pub known: Vec<u16>,
+}
+
+pub const SNAPSHOT_VERSION: u32 = 99;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -143,6 +152,7 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) created_relics: BitMask64,
     pub(crate) archaeology: crate::archaeology::Archaeology,
+    pub(crate) exploration: Vec<ExplorationRegions>,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
@@ -259,6 +269,7 @@ impl GameState {
             era_start_turn: start_turn,
             era_transition_turn: None,
             archaeology: Default::default(),
+            exploration: Vec::new(),
             history: Vec::new(),
             created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),
@@ -352,6 +363,15 @@ impl GameState {
     #[inline]
     pub fn available_relics(&self) -> BitMask64 {
         BitMask64(((1 << 24) - 1) & !self.created_relics.0)
+    }
+
+    pub fn exploration_regions(&self, owner: PlayerId) -> (&[u16], &[u16]) {
+        let regions = &self.exploration[owner.index()];
+        (&regions.primary, &regions.secondary)
+    }
+
+    pub fn known_exploration_regions(&self, owner: PlayerId) -> &[u16] {
+        &self.exploration[owner.index()].known
     }
 
     pub fn history(&self) -> &[(PlayerId, MomentKey)] {

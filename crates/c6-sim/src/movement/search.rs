@@ -228,6 +228,7 @@ impl PathScratch {
 
 pub(super) enum Target<'a> {
     Reach(u32),
+    ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
     Plot(PlotId),
@@ -242,6 +243,7 @@ pub(super) enum Target<'a> {
 }
 
 struct Query<'a> {
+    avoid_hostile: bool,
     projection: Option<Projection<'a>>,
     avoid: Option<(&'a [u16], bool)>,
     field: Option<Bound<'a>>,
@@ -577,6 +579,7 @@ pub(super) fn run<const SINGLE: bool>(
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
+    let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let attack_reach = matches!(target, Target::AttackReach);
     let mut candidate = None;
     let start = state.formation_plot(u);
@@ -625,6 +628,10 @@ pub(super) fn run<const SINGLE: bool>(
         }
         Target::Plot(p) => (Some(p), None, None),
         Target::AttackReach => (None, Some(1), None),
+        Target::ExplorationReach(exposure) => {
+            avoid = Some((exposure, false));
+            (None, Some(1), None)
+        }
         Target::Reach(n) => (None, Some(n), None),
         Target::Frontier(f) => (None, None, Some(f)),
         #[cfg(test)]
@@ -709,6 +716,7 @@ pub(super) fn run<const SINGLE: bool>(
         _ => None,
     };
     let q = Query {
+        avoid_hostile,
         projection,
         avoid,
         landing,
@@ -851,6 +859,9 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             s.emitted[a.plot.index()] = s.generation;
         }
         if a.remaining.is_zero() && (SINGLE || bound.is_some_and(|n| a.turn + 1 >= n)) {
+            continue;
+        }
+        if q.avoid_hostile && nav.territory(a.plot) == 2 {
             continue;
         }
         if SINGLE && q.attack_reach && a.remaining <= Mp::from_q8(q.min_edge) + a.exit_cost {

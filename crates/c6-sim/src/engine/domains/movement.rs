@@ -66,6 +66,9 @@ pub enum MovementOrder {
     Alert {
         unit: UnitId,
     },
+    AutomateExplore {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -86,6 +89,7 @@ pub(in crate::engine) enum Plan {
     Sleep(UnitId),
     Heal(UnitId),
     Alert(UnitId),
+    AutomateExplore(UnitId),
 }
 
 impl Plan {
@@ -98,6 +102,7 @@ impl Plan {
                 | Self::MoveTo { .. }
                 | Self::Sleep(_)
                 | Self::Heal(_)
+                | Self::AutomateExplore(_)
                 | Self::Alert(_)
                 | Self::Cancel(_)
                 | Self::Wake(_)
@@ -234,6 +239,11 @@ impl Simulator {
                 }
                 Ok(Plan::Wake(*unit))
             }
+            MovementOrder::AutomateExplore { unit } => rest(
+                *unit,
+                movement::exploration::can_automate_explore,
+                Plan::AutomateExplore(*unit),
+            ),
             MovementOrder::Alert { unit } => {
                 rest(*unit, movement::orders::can_alert, Plan::Alert(*unit))
             }
@@ -377,6 +387,16 @@ impl Simulator {
                 self.state
                     .world_mut(&mut self.deltas)
                     .edit_unit(unit, movement::orders::heal);
+            }
+            Plan::AutomateExplore(unit) => {
+                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                    u.standing_order = if u.movement.is_zero() {
+                        StandingOrder::HeldExplore
+                    } else {
+                        StandingOrder::AutomateExploration
+                    };
+                });
+                self.advance_exploration(actor, unit, events);
             }
             Plan::Alert(unit) => {
                 self.state

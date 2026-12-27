@@ -132,8 +132,8 @@ impl Cut {
     }
 }
 
-fn allowed(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> bool {
-    for cut in lines {
+fn crossing(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> (bool, Option<usize>) {
+    for (index, cut) in lines.iter().enumerate() {
         let both = match (
             src && cut.cells.contains(&from),
             dst && cut.cells.contains(&to),
@@ -146,13 +146,16 @@ fn allowed(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> bool 
             let on_line = |p: Point| (cut.b - cut.a).cross(p - cut.a) == 0;
             // A plot exactly on the cut belongs to the first region
             // entering it. It cannot then seed the far side.
-            return on_line(to) && both == on_line(from);
+            // RegionValid registers contact only when entering or
+            // crossing a line from off it, with one flagged endpoint.
+            let contact = (!both && !on_line(from)).then_some(index);
+            return (on_line(to) && both == on_line(from), contact);
         }
         if both {
-            return true;
+            return (true, None);
         }
     }
-    true
+    (true, None)
 }
 
 struct Analysis {
@@ -236,11 +239,11 @@ fn analyze(b: &Board) -> Analysis {
 /// Both XP2 map scripts analyze the base terrain, then analyze again
 /// after lakes. Lines accumulate, but only the current pass flags plots.
 pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>) {
-    let (labels, eligible) = partition(world.state().board(), earlier);
-    world.set_map_regions(labels, eligible);
+    let (labels, eligible, links) = partition(world.state().board(), earlier);
+    world.set_linked_regions(labels, eligible, links);
 }
 
-fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
+fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>, Vec<[u16; 2]>) {
     let g = b.geometry();
     let Analysis {
         land,
@@ -250,6 +253,7 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
         cuts,
     } = analyze(b);
     earlier.extend(cuts);
+    let mut links = vec![[0u16; 2]; earlier.len()];
     let mut queue = Vec::new();
     let mut labels = vec![0; land.len()];
     let mut eligible = Vec::new();
@@ -269,7 +273,7 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
             let from = queue[head];
             head += 1;
             for p in g.neighbors_raw(from) {
-                if p.is_none() || !land[p.index()] || labels[p.index()] != 0 {
+                if p.is_none() || !land[p.index()] || labels[p.index()] == count {
                     continue;
                 }
                 let a = Point::at(g, from);
@@ -277,9 +281,22 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
                 if (a - b).distance() != 1 {
                     continue;
                 }
-                if (near[p.index()] || near[from.index()])
-                    && !allowed(&earlier, a, b, near[from.index()], near[p.index()])
-                {
+                if near[p.index()] || near[from.index()] {
+                    let (allowed, contact) =
+                        crossing(&earlier, a, b, near[from.index()], near[p.index()]);
+                    if let Some(i) = contact {
+                        let pair = &mut links[i];
+                        if pair[0] == 0 {
+                            pair[0] = count;
+                        } else if pair[0] != count && pair[1] == 0 {
+                            pair[1] = count;
+                        }
+                    }
+                    if !allowed {
+                        continue;
+                    }
+                }
+                if labels[p.index()] != 0 {
                     continue;
                 }
                 labels[p.index()] = count;
@@ -287,7 +304,8 @@ fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
             }
         }
     }
-    (labels, eligible)
+    links.retain(|pair| pair[1] != 0);
+    (labels, eligible, links)
 }
 
 #[cfg(test)]
@@ -306,13 +324,13 @@ mod tests {
                 w.set_terrain(PlotId::new(p), Terrain::Grassland, false);
             }
         }
-        let (small, eligible) = partition(w.state().board(), vec![]);
+        let (small, eligible, _) = partition(w.state().board(), vec![]);
         assert_eq!(small[0], 1);
         assert_eq!(small[9], 2);
         assert_eq!(small[1], 0);
         assert!(eligible.iter().all(|&v| !v));
         w.set_terrain(PlotId::new(50), Terrain::Grassland, false);
-        let (regions, eligible) = partition(w.state().board(), vec![]);
+        let (regions, eligible, _) = partition(w.state().board(), vec![]);
         assert!(eligible.iter().all(|&v| v));
         assert_eq!(regions.iter().filter(|&&id| id != 0).count(), 11);
         assert_ne!(regions[0], regions[9]);
@@ -333,8 +351,14 @@ mod tests {
     fn cut_tiles_enter_from_one_side_but_cannot_seed_the_other() {
         let p = |x, y| Point { x, y };
         let cuts = [Cut::new(p(0, 2), p(4, 2))];
-        assert!(allowed(&cuts, p(2, 1), p(2, 2), false, true));
-        assert!(!allowed(&cuts, p(2, 2), p(2, 3), true, false));
-        assert!(allowed(&cuts, p(2, 2), p(3, 2), true, true));
+        assert_eq!(
+            crossing(&cuts, p(2, 1), p(2, 2), false, true),
+            (true, Some(0))
+        );
+        assert_eq!(
+            crossing(&cuts, p(2, 2), p(2, 3), true, false),
+            (false, None)
+        );
+        assert_eq!(crossing(&cuts, p(2, 2), p(3, 2), true, true), (true, None));
     }
 }

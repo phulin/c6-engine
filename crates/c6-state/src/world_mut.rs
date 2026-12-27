@@ -11,6 +11,7 @@ mod disasters;
 pub mod escorts;
 mod espionage;
 mod player;
+mod regions;
 mod retaliation;
 mod structures;
 pub use player::PlayerEdit;
@@ -151,6 +152,7 @@ impl<'a> WorldMut<'a> {
             self.state.starting_majors = self.state.starting_majors.saturating_add(1);
         }
         let inserted = self.state.players.insert(player);
+        self.state.exploration.push(Default::default());
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
         self.deltas.push(Delta::PlayerAdded { player: id });
@@ -453,6 +455,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
+        self.register_city_regions(owner, plot);
         self.deltas.push(Delta::CityFounded { id, owner, plot });
         id
     }
@@ -623,6 +626,7 @@ impl<'a> WorldMut<'a> {
         }
         self.detach_city(city_id, old_owner, true);
         self.register_return(new_owner);
+        self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
             self.state.had_cities.insert(new_owner.index());
@@ -763,23 +767,6 @@ impl<'a> WorldMut<'a> {
             self.deltas.push(Delta::PlotChanged { plot: b });
             self.deltas.push(Delta::PlotChanged { plot: a });
         }
-    }
-
-    pub fn set_camp_regions(&mut self, labels: Vec<u16>) {
-        let count = labels.iter().copied().max().unwrap_or_default();
-        self.set_map_regions(labels, vec![true; usize::from(count)]);
-    }
-
-    pub fn set_map_regions(&mut self, labels: Vec<u16>, camp_eligible: Vec<bool>) {
-        assert_eq!(labels.len(), self.state.board.plot_count());
-        assert!(
-            labels
-                .iter()
-                .all(|&r| usize::from(r) <= camp_eligible.len())
-        );
-        self.state.board.camp_regions = labels;
-        self.state.board.camp_eligible = camp_eligible;
-        self.deltas.push(Delta::RegionsChanged);
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {

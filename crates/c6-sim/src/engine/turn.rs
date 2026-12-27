@@ -904,6 +904,9 @@ impl Simulator {
                             movement::orders::alert(&self.rules, u);
                         }
                     }
+                    StandingOrder::HeldExplore => {
+                        u.standing_order = StandingOrder::AutomateExploration
+                    }
                     StandingOrder::HeldMoveTo {
                         destination,
                         allow_attack,
@@ -944,15 +947,22 @@ impl Simulator {
             self.publish_sight();
         }
 
-        // Continue any queued MoveTo standing orders.
+        if human {
+            self.resolve_arrivals();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+            self.state
+                .world_mut(&mut self.deltas)
+                .collect_exploration_regions(actor);
+        }
+        // Continue the active player's queued movement operations.
         for uid in units {
-            if self
-                .state
-                .units()
-                .get(uid)
-                .is_some_and(|u| matches!(u.standing_order, StandingOrder::MoveTo { .. }))
-            {
-                self.advance_unit_move_to(actor, uid, events);
+            match self.state.units().get(uid).map(|u| u.standing_order) {
+                Some(StandingOrder::MoveTo { .. }) => self.advance_unit_move_to(actor, uid, events),
+                Some(StandingOrder::AutomateExploration) => {
+                    self.advance_exploration(actor, uid, events)
+                }
+                _ => {}
             }
         }
 

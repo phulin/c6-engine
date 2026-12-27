@@ -53,28 +53,15 @@ fn destination(
             && v.remembered_plot(p)
                 .is_some_and(|m| m.owner().is_none_or(|o| o == v.actor()))
     };
-    let mut best = None;
-    let mut fallback = None;
-    let mut unexplored = 0;
-    let mut unseen = 0;
-    let mut road = false;
+    let mut choices = c6_sim::movement::exploration::Outlook::default();
     for a in q.reach(u.id, 1) {
         if !a.can_stop || !valid(a.plot) {
             continue;
         }
         let score = outlook(v, u.id, a.plot);
-        // The first road seen through a productive destination overrides
-        // the previous maximum. A larger later count still wins.
-        if (!road && score.road && score.new > 0) || score.new > unexplored {
-            best = Some(a.plot);
-            unexplored = score.new;
-            road |= score.road;
-        }
-        if fallback.is_none() || score.unseen > unseen {
-            fallback = Some(a.plot);
-            unseen = score.unseen;
-        }
+        choices.consider(a.plot, score.new, score.unseen, score.road);
     }
+    let (best, fallback) = choices.choices();
     if best.is_some() || pass.pass != 0 {
         return best
             .and_then(|goal| routes.explore(q, v, u, goal))

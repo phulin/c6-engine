@@ -4,6 +4,7 @@
 pub(crate) mod borders;
 pub(crate) mod capture;
 mod escorts;
+pub mod exploration;
 pub use escorts::can_escort;
 pub(crate) use escorts::{Cursor, formation_cursor};
 mod frontier;

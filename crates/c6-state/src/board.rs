@@ -120,6 +120,7 @@ pub struct Board {
     /// A small island still has regions, but cannot host a camp evaluator.
     #[serde(default)]
     pub(crate) camp_regions: Vec<u16>,
+    pub(crate) choke_links: Vec<[u16; 2]>,
     pub(crate) camp_eligible: Vec<bool>,
     pub(crate) continent: Vec<u8>,
     pub(crate) fresh_water: BitSet,
@@ -134,6 +135,7 @@ impl Board {
         Self {
             geometry,
             camp_regions: Vec::new(),
+            choke_links: Vec::new(),
             camp_eligible: Vec::new(),
             terrain: vec![default_terrain; n],
             hills: BitSet::new(n),

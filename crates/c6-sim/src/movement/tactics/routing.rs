@@ -120,6 +120,56 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_policy(unit, Target::Projected(goal, exposure))
     }
 
+    pub(in crate::movement) fn exploration_reach(
+        &mut self,
+        unit: UnitId,
+        danger: &[u16],
+    ) -> &[Arrival] {
+        self.indexed_reach = false;
+        self.last_path = None;
+        self.last_reach = None;
+        let Some(u) = self.own(unit) else { return &[] };
+        self.observe();
+        if !search::run::<true>(
+            self.rules,
+            self.state,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::ExplorationReach(danger),
+            usize::MAX,
+        ) {
+            return &[];
+        }
+        &self.scratch.paths.results
+    }
+
+    // TestMoveTo(0) checks access without exploration weights or the
+    // movement operation's combat restrictions.
+    pub(in crate::movement) fn test_exploration_goal(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+    ) -> bool {
+        self.indexed_reach = false;
+        self.last_path = None;
+        self.last_reach = None;
+        let Some(u) = self.own(unit) else {
+            return false;
+        };
+        search::run::<false>(
+            self.rules,
+            self.state,
+            &mut Navigation::default(),
+            &mut self.scratch.paths,
+            u,
+            NavView::Explore(self.actor, self.rules.unit(u.kind).domain),
+            Target::Plot(goal),
+            usize::MAX,
+        )
+    }
+
     /// Formation exploration (0x40). Unknown terrain uses the actor's
     /// exploration assumptions, never the actual tiles.
     pub fn exploration_route(

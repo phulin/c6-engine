@@ -223,6 +223,17 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_sleep(self.rules, self.state, self.runtime, self.actor, unit)
     }
 
+    /// Only the fixed operation's availability is observable.
+    pub fn can_automate_explore(&self, unit: UnitId) -> bool {
+        movement::exploration::can_automate_explore(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+        )
+    }
+
     pub fn can_alert(&self, unit: UnitId) -> bool {
         movement::orders::can_alert(self.rules, self.state, self.runtime, self.actor, unit)
     }
