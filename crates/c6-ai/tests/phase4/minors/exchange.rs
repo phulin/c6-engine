@@ -293,3 +293,84 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
         }
     }
 }
+
+#[test]
+fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
+    let ids = stock_rules().1;
+    for movable in [true, false] {
+        let (mut sim, (unit, friend, target)) = scenario(BARBS, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 21);
+            let faith = crate::layers::religion(w, A, city);
+            let target = spawn(w, A, ids.missionary, 8);
+            w.edit_unit(target, |u| u.religion = Some(faith));
+            w.set_active_player(C);
+            let unit = spawn(w, C, ids.horseman, 10);
+            let friend = spawn(w, C, ids.archer, 9);
+            w.edit_unit(friend, |u| {
+                u.has_moved = true;
+                if !movable {
+                    u.movement = c6_core::MovementPoints::ZERO;
+                }
+            });
+            (unit, friend, target)
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let mut q = v.spatial_queries();
+        assert!(q.occupation_positions(target, plot(8)).is_empty());
+        assert!(q.occupation_positions(unit, plot(18)).is_empty());
+        let positions = q.occupation_positions(unit, plot(8));
+        assert_eq!(
+            positions
+                .iter()
+                .any(|p| p.plot == plot(9) && p.occupant == Some(friend)),
+            movable
+        );
+        assert!(positions.iter().any(|p| !p.next_turn && p.plot != plot(9)));
+        let mut ai = NpcDriver::new();
+        let cmd = npc_order(&sim, &mut ai);
+        if movable {
+            assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::SwapUnits {
+                    first: unit,
+                    second: friend
+                })
+            );
+        } else {
+            let Command::Movement(MovementOrder::MoveVia {
+                destination,
+                unit: id,
+                ..
+            }) = cmd
+            else {
+                panic!("{cmd:?}")
+            };
+            assert_eq!(id, unit);
+            assert_ne!(destination, plot(9));
+            assert_eq!(v.distance(destination, plot(8)), 1);
+        }
+        sim.execute(C, cmd).unwrap();
+        let mut moved = sim.snapshot();
+        moved
+            .world_mut(&mut DeltaLog::new())
+            .move_unit(target, plot(6));
+        let advance = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) });
+        assert_ne!(
+            npc_order(&Simulator::from_snapshot(moved), &mut resume(&ai)),
+            advance
+        );
+        for expected in [
+            advance,
+            Command::Combat(CombatOrder::CondemnHeretic { unit }),
+        ] {
+            let mut restored = resume(&ai);
+            let copy = Simulator::from_snapshot(sim.snapshot());
+            assert_eq!(npc_order(&copy, &mut restored), expected);
+            let cmd = npc_order(&sim, &mut ai);
+            assert_eq!(cmd, expected);
+            assert_eq!(restored.state(), ai.state());
+            sim.execute(C, cmd).unwrap();
+        }
+    }
+}

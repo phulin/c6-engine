@@ -1,6 +1,7 @@
 //! Player-scoped queries. A batch borrows a single immutable snapshot, so
 //! cached observations cannot outlive the state that produced them.
 mod influence;
+mod occupation;
 use super::{
     Arrival, NavView,
     frontier::{Frontiers, borders_fog},
@@ -528,6 +529,63 @@ impl<'a> SpatialQueries<'a> {
         &self.scratch.positions
     }
 
+    /// Preview a stop, a reciprocal swap, or a transit tile whose occupant
+    /// would first have to vacate. Both combat and occupation use this view.
+    fn preview_position(
+        &self,
+        u: &Unit,
+        plot: PlotId,
+        swaps: bool,
+    ) -> Option<(Unit, u32, Option<UnitId>)> {
+        let mut preview = *u;
+        let mut turn = 0;
+        let mut occupant = None;
+        if plot != u.plot {
+            preview.plot = plot;
+            preview.has_moved = true;
+            if let Some(a) = self.scratch.paths.arrival(plot) {
+                preview.embarked = a.embarked;
+                preview.movement = a.remaining;
+                turn = a.turn;
+            } else if swaps {
+                let Some(other) = self.runtime.units_at(plot).find(|&other| {
+                    self.own(other).is_some_and(|b| {
+                        !b.movement.is_zero()
+                            && self.rules.unit(b.kind).stack_bit()
+                                == self.rules.unit(u.kind).stack_bit()
+                    })
+                }) else {
+                    return None;
+                };
+                occupant = Some(other);
+                if let Ok([step, _]) = super::prepare_swap(
+                    self.rules,
+                    self.state,
+                    self.runtime,
+                    self.actor,
+                    u.id,
+                    other,
+                ) {
+                    preview.embarked = step.next_embarked;
+                    preview.movement = if step.triggers_zoc || step.cost >= u.movement {
+                        MovementPoints::ZERO
+                    } else {
+                        u.movement.spend(step.cost)
+                    };
+                } else if let Some(a) = self.scratch.paths.transit(plot) {
+                    preview.embarked = a.embarked;
+                    preview.movement = a.remaining;
+                    turn = a.turn;
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+        Some((preview, turn, occupant))
+    }
+
     fn collect_positions(
         &mut self,
         unit: UnitId,
@@ -562,52 +620,9 @@ impl<'a> SpatialQueries<'a> {
             .in_radius(target, range)
             .skip(1)
         {
-            let mut preview = *u;
-            let mut turn = 0;
-            let mut occupant = None;
-            if plot != u.plot {
-                preview.plot = plot;
-                preview.has_moved = true;
-                if let Some(a) = self.scratch.paths.arrival(plot) {
-                    preview.embarked = a.embarked;
-                    preview.movement = a.remaining;
-                    turn = a.turn;
-                } else if swaps {
-                    let Some(other) = self.runtime.units_at(plot).find(|&other| {
-                        self.own(other).is_some_and(|b| {
-                            !b.movement.is_zero()
-                                && self.rules.unit(b.kind).stack_bit()
-                                    == self.rules.unit(u.kind).stack_bit()
-                        })
-                    }) else {
-                        continue;
-                    };
-                    occupant = Some(other);
-                    if let Ok([step, _]) = super::prepare_swap(
-                        self.rules,
-                        self.state,
-                        self.runtime,
-                        self.actor,
-                        unit,
-                        other,
-                    ) {
-                        preview.embarked = step.next_embarked;
-                        preview.movement = if step.triggers_zoc || step.cost >= u.movement {
-                            MovementPoints::ZERO
-                        } else {
-                            u.movement.spend(step.cost)
-                        };
-                    } else if let Some(a) = self.scratch.paths.transit(plot) {
-                        preview.embarked = a.embarked;
-                        preview.movement = a.remaining;
-                        turn = a.turn;
-                    } else {
-                        continue;
-                    }
-                } else {
-                    continue;
-                }
-            }
+            let Some((mut preview, turn, occupant)) = self.preview_position(u, plot, swaps) else {
+                continue;
+            };
             if turn == 1 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
             }

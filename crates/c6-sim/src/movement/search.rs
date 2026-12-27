@@ -184,6 +184,11 @@ impl PathScratch {
         None
     }
 
+    pub(super) fn parent_plot(&self, goal: PlotId) -> Option<PlotId> {
+        let parent = self.labels[self.stop_label(goal)? as usize].parent;
+        (parent != NONE).then(|| self.labels[parent as usize].at.plot)
+    }
+
     pub(super) fn path_to_stop(&mut self, goal: PlotId) -> bool {
         let Some(id) = self.stop_label(goal) else {
             return false;

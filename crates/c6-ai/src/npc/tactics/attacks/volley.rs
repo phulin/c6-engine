@@ -41,7 +41,12 @@ pub(in crate::npc::tactics) struct Volley {
     fire: Vec<Aim>,
 }
 
-fn same_controller(v: &PlayerView<'_>, ops: &[NpcOperation], unit: UnitId, other: UnitId) -> bool {
+pub(super) fn same_controller(
+    v: &PlayerView<'_>,
+    ops: &[NpcOperation],
+    unit: UnitId,
+    other: UnitId,
+) -> bool {
     let Some(friend) = v.own_unit(other) else {
         return false;
     };
@@ -258,21 +263,29 @@ pub(super) fn assign_positions<T: Copy>(
     selected
 }
 
+pub(super) fn vacate_first<T>(
+    mut selected: Vec<T>,
+    unit: impl Fn(&T) -> UnitId,
+    occupant: impl Fn(&T) -> Option<UnitId>,
+) -> Vec<T> {
+    // Vacate occupied positions first, retaining distance/wounds/ID
+    // order among ready units. A reciprocal exchange requires one swap.
+    let mut ordered = Vec::new();
+    while !selected.is_empty() {
+        let i = selected
+            .iter()
+            .position(|s| !selected.iter().any(|a| Some(unit(a)) == occupant(s)))
+            .unwrap_or(0);
+        ordered.push(selected.remove(i));
+    }
+    ordered
+}
+
 impl Volley {
     pub(super) fn plan(&mut self, v: &PlayerView<'_>, shots: Vec<Shot>, tier: Priority) {
         let mut selected = assign(v, shots, tier);
         selected.sort_by_key(|s| (v.distance(s.start, s.origin), Reverse(s.hp), s.unit.index()));
-        // Vacate occupied positions first, retaining distance/wounds/ID
-        // order among ready units. A reciprocal exchange requires one swap.
-        let mut ordered = Vec::new();
-        while !selected.is_empty() {
-            let i = selected
-                .iter()
-                .position(|s| !selected.iter().any(|a| Some(a.unit) == s.occupant))
-                .unwrap_or(0);
-            ordered.push(selected.remove(i));
-        }
-        let mut selected = ordered;
+        let mut selected = vacate_first(selected, |s| s.unit, |s| s.occupant);
         self.moves.extend(
             selected
                 .iter()

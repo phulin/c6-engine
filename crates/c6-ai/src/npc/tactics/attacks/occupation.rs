@@ -64,6 +64,7 @@ pub(super) struct Order {
     target: UnitId,
     plot: PlotId,
     destination: PlotId,
+    occupant: Option<UnitId>,
     finish: bool,
 }
 
@@ -130,87 +131,77 @@ fn in_range(
             .or_else(|| v.attack_range(u.id, AttackMode::Bombard))
             .unwrap_or(0)
     };
-    v.distance(u.plot, plot) == range
-        || q.reach(u.id, if plunder { 1 } else { 2 }).iter().any(|a| {
-            a.can_stop
-                && v.distance(a.plot, plot) == range
-                && (plunder || def.ranged == 0 || !a.remaining.is_zero())
-        })
+    let gap = v.distance(u.plot, plot).abs_diff(range);
+    let turns = if plunder { 1 } else { 2 };
+    gap == 0
+        || gap <= q.step_bound(u.id, turns)
+            && q.reach(u.id, turns).iter().any(|a| {
+                a.can_stop
+                    && v.distance(a.plot, plot) == range
+                    && (plunder || def.ranged == 0 || !a.remaining.is_zero())
+            })
 }
 
-fn offer(
+fn offers(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
-    u: &Unit,
-    mission: Option<Mission>,
+    ops: &[NpcOperation],
+    (u, mission): (&Unit, Option<Mission>),
     e: &c6_view::VisibleUnit,
     plunder: bool,
-) -> Option<OptionAtPlot> {
+    choices: &mut Vec<OptionAtPlot>,
+) {
     let def = v.rules().unit(u.kind);
-    let ranged = def.range > 0;
-    let (destination, next_turn) = if u.plot == e.plot {
-        if u.embarked && !def.flags.fights_embarked {
-            return None;
-        }
-        (u.plot, false)
-    } else {
-        let a = q
-            .reach(u.id, if plunder { 1 } else { 2 })
-            .iter()
-            .find(|a| a.can_stop && a.plot == e.plot)
-            .copied()?;
-        if a.embarked && !def.flags.fights_embarked {
-            return None;
-        }
-        if plunder {
-            (e.plot, false)
-        } else if ranged {
-            let delay = a.remaining.is_zero() || !def.flags.can_attack_after_moving;
-            if a.turn > 0 && delay {
-                return None;
-            }
-            (e.plot, a.turn > 0 || delay)
-        } else {
-            // Melee plans reserve the parent of the target. The final
-            // movement into the religious layer follows the approach pass.
-            let path = q.take_path_to(u.id, e.plot)?;
-            let parent = path
-                .iter()
-                .rev()
-                .nth(1)
-                .filter(|p| p.can_stop)
-                .map_or(u.plot, |p| p.plot);
-            if a.turn > 0 && parent == u.plot {
-                return None;
-            }
-            (parent, a.turn > 0)
-        }
+    let mut add = |destination, occupant, next_turn| {
+        choices.push(OptionAtPlot {
+            order: Order {
+                unit: u.id,
+                mission,
+                start: u.plot,
+                target: e.id,
+                plot: e.plot,
+                destination,
+                occupant,
+                finish: false,
+            },
+            hp: u.hp,
+            damage: i32::from(e.hp) * 3 / 2,
+            target_hp: e.hp,
+            next_turn,
+            pass: if def.bombard > 0 {
+                0
+            } else if def.ranged > 0 && def.ranged >= def.melee {
+                1
+            } else {
+                2
+            },
+        })
     };
-    if !plunder && destination != u.plot && (guard(v, u) || !next_turn && u.has_moved) {
-        return None;
-    }
-    Some(OptionAtPlot {
-        order: Order {
-            unit: u.id,
-            mission,
-            start: u.plot,
-            target: e.id,
-            plot: e.plot,
-            destination,
-            finish: false,
-        },
-        hp: u.hp,
-        damage: i32::from(e.hp) * 3 / 2,
-        target_hp: e.hp,
-        next_turn,
-        pass: if def.bombard > 0 {
-            0
-        } else if def.ranged > 0 && def.ranged >= def.melee {
-            1
+    if plunder {
+        let embarked = if u.plot == e.plot {
+            u.embarked
         } else {
-            2
-        },
-    })
+            q.reach(u.id, 1);
+            let Some(a) = q.arrival(e.plot) else { return };
+            a.embarked
+        };
+        if !embarked || def.flags.fights_embarked {
+            add(e.plot, None, false)
+        }
+        return;
+    }
+    if v.distance(u.plot, e.plot) > q.step_bound(u.id, 2) {
+        return;
+    }
+    for p in q.occupation_positions(u.id, e.plot) {
+        if p.plot != u.plot && (guard(v, u) || !p.next_turn && u.has_moved)
+            || p.occupant
+                .is_some_and(|id| !volley::same_controller(v, ops, u.id, id))
+        {
+            continue;
+        }
+        add(p.plot, p.occupant, p.next_turn);
+    }
 }
 
 impl MinorSeat {
@@ -248,21 +239,41 @@ impl MinorSeat {
                 }
                 continue;
             }
-            let Some(path) = q.route(id, order.destination) else {
-                continue;
-            };
-            let Some(stop) = path.last() else { continue };
-            if order.finish
-                && (stop.turn > 0 || stop.embarked && !v.rules().unit(u.kind).flags.fights_embarked)
-            {
-                continue;
-            }
-            let Some(cmd) = super::super::movement(v, u, path) else {
-                continue;
+            let (cmd, can_act) = if let Some(other) = order.occupant.filter(|&other| {
+                v.own_unit(other)
+                    .is_some_and(|ally| ally.plot == order.destination)
+            }) {
+                if !volley::same_controller(v, &self.operations, id, other)
+                    || !v.can_swap_units(id, other)
+                {
+                    continue;
+                }
+                (
+                    Command::Movement(MovementOrder::SwapUnits {
+                        first: id,
+                        second: other,
+                    }),
+                    true,
+                )
+            } else {
+                let Some(path) = q.route(id, order.destination) else {
+                    continue;
+                };
+                let Some(stop) = path.last() else { continue };
+                if order.finish
+                    && (stop.turn > 0
+                        || stop.embarked && !v.rules().unit(u.kind).flags.fights_embarked)
+                {
+                    continue;
+                }
+                let Some(cmd) = super::super::movement(v, u, path) else {
+                    continue;
+                };
+                (cmd, !stop.remaining.is_zero())
             };
             if order.finish {
                 self.activation.done.push(id);
-                if !stop.remaining.is_zero() {
+                if can_act {
                     self.activation.queue(PendingStep::Occupy {
                         unit: PendingActor::for_unit(v, &self.operations, id),
                         plot: order.plot,
@@ -363,11 +374,17 @@ impl MinorSeat {
                     {
                         continue;
                     }
-                    if let Some(c) = offer(v, q, u, mission, e, plunder) {
-                        choices.push(c);
-                        if plunder {
-                            break;
-                        }
+                    offers(
+                        v,
+                        q,
+                        &self.operations,
+                        (u, mission),
+                        e,
+                        plunder,
+                        &mut choices,
+                    );
+                    if plunder && !choices.is_empty() {
+                        break;
                     }
                 }
             }
@@ -385,6 +402,8 @@ impl MinorSeat {
                     c.order.unit.index(),
                 )
             });
+            let mut selected =
+                volley::vacate_first(selected, |s| s.order.unit, |s| s.order.occupant);
             // Store a real group plan only. A lone final movement uses the
             // activation's ordinary one-shot continuation.
             let mut orders = Vec::new();
@@ -400,6 +419,7 @@ impl MinorSeat {
                 let mut o = c.order;
                 if orders.iter().any(|a| a.unit == o.unit) {
                     o.start = o.destination;
+                    o.occupant = None;
                 }
                 o.destination = o.plot;
                 o.finish = true;
