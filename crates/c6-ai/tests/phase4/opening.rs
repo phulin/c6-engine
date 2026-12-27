@@ -219,7 +219,11 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         );
         let y = economy::city_yields(r, s, city);
         assert_eq!(y.food, base.food);
-        assert_eq!(y.production, base.production * (100 + 20 * levels) / 100);
+        let production = base.production * 256 / 100;
+        assert_eq!(
+            y.production,
+            (production + production * 20 * levels / 100) * 100 / 256
+        );
         assert_eq!(y.gold, base.gold * (100 + 20 * levels) / 100);
         // The Palace and one citizen give 640 ticks of science. Each 8%
         // difficulty step is applied before conversion to hundredths.

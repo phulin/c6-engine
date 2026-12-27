@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 142;
+pub const SNAPSHOT_VERSION: u32 = 143;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.

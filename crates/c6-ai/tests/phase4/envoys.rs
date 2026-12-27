@@ -238,6 +238,7 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
             })
         };
         let base = prod(w);
+        let boosted_ticks = (base + 100) * 256 / 100 * 115 / 100;
         w.add_envoys(A, B, 3);
         w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
         let train = Item::Unit(ids.warrior);
@@ -255,11 +256,11 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
             },
         ] {
             order(w, item);
-            assert_eq!(prod(w), (base + 100) * 115 / 100);
+            assert_eq!(prod(w), boosted_ticks * 100 / 256);
         }
         order(w, train);
         w.add_envoys(A, C, 3);
-        assert_eq!(prod(w), (base + 100) * 115 / 100);
+        assert_eq!(prod(w), boosted_ticks * 100 / 256);
         let rt = SimRuntime::rebuild(w.state());
         economy::credit_production(r, w, &rt, city, 100);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 100);

@@ -2,6 +2,19 @@
 //! found a different path through unseen terrain and stays private.
 use super::*;
 
+/// Only reuse a physical edge when the observer can inspect every tile.
+/// In fog even the choice of corridor may reveal unseen improvements.
+fn visible_path<'a>(
+    state: &'a GameState,
+    player: &c6_state::Player,
+    from: CityId,
+    to: CityId,
+) -> Option<&'a [PlotId]> {
+    state
+        .trade_itinerary(from, to)
+        .filter(|path| path.iter().all(|p| player.visible.contains(p.index())))
+}
+
 /// Validate a remembered connection through the same range and refueling
 /// rules as actual dispatch, using only observed terrain and infrastructure.
 pub fn observed_path(
@@ -15,6 +28,13 @@ pub fn observed_path(
     else {
         return false;
     };
+    if state
+        .players()
+        .get(orig.owner)
+        .is_some_and(|player| visible_path(state, player, origin, destination).is_some())
+    {
+        return true;
+    }
     origin != destination
         && path::Search::new(rules, state, orig.owner, origin)
             .observed(posts)
@@ -161,18 +181,27 @@ impl ForeignMarket {
                         && !is_active_trader(state, id)
                 })
             });
-        let fresh = if prior.is_none() || refresh {
+        // The trade graph keeps a directed edge through dispatch and
+        // expiry. New infrastructure alone cannot replace an active path.
+        let forward = player
+            .visible
+            .contains(self.plot.index())
+            .then(|| visible_path(state, player, self.origin, self.destination))
+            .flatten();
+        let established = active || refresh || prior.is_some() || forward.is_some();
+        let path = if let Some(path) = forward {
+            path.to_vec()
+        } else if prior.is_none() || refresh {
             let mut search =
                 path::Search::new(rules, state, orig.owner, self.origin).observed(posts);
-            search
+            let fresh = search
                 .fresh(self.destination, orig.plot, self.plot)
                 .ok()
-                .map(|()| search.path())
+                .map(|()| search.path());
+            fresh.or_else(|| prior.map(|i| i.plots.clone()))?
         } else {
-            None
+            prior?.plots.clone()
         };
-        let path = fresh.or_else(|| prior.map(|i| i.plots.clone()))?;
-        let established = active || refresh || prior.is_some();
         let connected_by_road = !international
             && established
             && path.iter().all(|&p| {

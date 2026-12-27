@@ -79,9 +79,25 @@ pub struct Potential {
     fixed: Yields,
     pub(super) route_bonus: Yields,
     district_gold: i32,
+    minor_offer: Option<(c6_rules::CityStateCategory, Yields)>,
 }
 
 impl Potential {
+    // Sovereignty belongs to the sending major. Reapply its public term
+    // to the last surveyed city bonus even when the partner is out of sight.
+    fn base(self, state: &GameState) -> Yields {
+        if let Some((category, offer)) = self.minor_offer
+            && state
+                .congress()
+                .outcome(c6_state::congress::Target::CityStates(category))
+                == Some(true)
+        {
+            self.fixed + offer + offer
+        } else {
+            self.fixed
+        }
+    }
+
     pub(super) fn forecast(
         self,
         rules: &CompiledRules,
@@ -89,7 +105,7 @@ impl Potential {
         orig: &City,
         international: bool,
     ) -> RouteYieldsQ8 {
-        Rates::new(rules, state, orig, international, false).apply(self.fixed, 0)
+        Rates::new(rules, state, orig, international, false).apply(self.base(state), 0)
     }
 
     pub(super) fn origin(
@@ -103,7 +119,7 @@ impl Potential {
     ) -> RouteYieldsQ8 {
         let (bonus, q8) = transport(rules, state, orig, path, self.district_gold, posts);
         Rates::new(rules, state, orig, international, false)
-            .apply(self.fixed + self.route_bonus + bonus, q8)
+            .apply(self.base(state) + self.route_bonus + bonus, q8)
     }
 }
 
@@ -132,31 +148,32 @@ pub(super) fn potential(
     if !domestic {
         total += international_origin(rules, state, orig);
     }
-    // XP2 applies Sovereignty to the minor's flat category yields,
-    // independently of district and transport yields.
-    let mut offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    let offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    let mut minor_offer = None;
     if !domestic && let Some(kind) = state.players().get(dest.owner).and_then(|p| p.city_state) {
         use c6_rules::CityStateCategory::*;
-        let category = kind.category();
         if state
-            .congress()
-            .outcome(c6_state::congress::Target::CityStates(category))
-            == Some(true)
+            .players()
+            .get(orig.owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
         {
+            let category = kind.category();
+            let mut flat = offer;
             match category {
-                Cultural => offer.culture += 100,
-                Scientific => offer.science += 100,
-                Religious => offer.faith += 100,
-                Militaristic | Industrial => offer.production += 100,
-                Trade => offer.gold += 200,
+                Cultural => flat.culture += 100,
+                Scientific => flat.science += 100,
+                Religious => flat.faith += 100,
+                Militaristic | Industrial => flat.production += 100,
+                Trade => flat.gold += 200,
             }
-            offer += offer;
-        } else {
-            offer = Yields::ZERO;
+            minor_offer = Some((category, flat));
         }
+    } else {
+        total += offer;
     }
     Potential {
-        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer,
+        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent),
+        minor_offer,
         route_bonus: route_bonus(rules, state, orig, dest.owner),
         district_gold,
     }

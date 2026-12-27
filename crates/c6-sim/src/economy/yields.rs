@@ -723,7 +723,6 @@ pub(super) fn opening_for_workers(
         Channel::LocalYieldPercent,
         &ctx,
     );
-    let apply = |v: i32, pct: i32| (i64::from(v) * i64::from(100 + pct.max(-100)) / 100) as i32;
     // XP2 combines local, production-kind, happiness and loyalty modifiers
     // in one attribute, then clamps the combined percentage once.
     let amenities = city_net_amenities(rules, state, city_id);
@@ -754,10 +753,9 @@ pub(super) fn opening_for_workers(
     y = income.hundredths(y);
     let food_q8 = rate(ticks(y.food) + i64::from(routes.food), extra.food);
     y.food = (food_q8 * 100 / 256) as i32;
-    y.production = apply(
-        y.production + routes.hundredths().production,
-        extra.production + non_food_pct,
-    );
+    // Display the same modified ticks as the construction queue. Applying
+    // the rate again in hundredths can round a fractional route up.
+    y.production = (production_q8 * 100 / 256) as i32;
 
     OpeningYields {
         yields: y,

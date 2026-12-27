@@ -83,7 +83,16 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let powered = economy::city_yields(r, w.state(), city);
         w.set_improvement_pillaged(panel, true);
         let dark = economy::city_yields(r, w.state(), city);
-        assert_eq!(powered.production - dark.production, dark_factory);
+        // City totals apply the percentage to the full Q8 base before
+        // conversion. Two independently displayed totals can differ by
+        // one hundredth from the isolated building contribution.
+        let city_rate = |whole: i32| {
+            let ticks = whole * 256;
+            (ticks + ticks * (dark_factory / 3 - 100) / 100) * 100 / 256
+        };
+        let unpowered_base = (dark.production * 3 + dark_factory / 2) / dark_factory;
+        assert_eq!(dark.production, city_rate(unpowered_base));
+        assert_eq!(powered.production, city_rate(unpowered_base + 3));
         w.set_improvement_pillaged(panel, false);
         assert_eq!(powered, economy::city_yields(r, w.state(), city));
         let restored = resume(w.state());
