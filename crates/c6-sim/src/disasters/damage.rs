@@ -6,34 +6,54 @@ use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
 };
-use c6_state::{GameState, StandingOrder, WorldMut, disasters::Occurrence};
+use c6_state::{GameState, WorldMut, disasters::Occurrence};
 
 use Effect::*;
 use c6_rules::disasters::Effect;
 
-/// Half-points charged to each owner by one random-event signal. A storm
-/// issues one signal per footprint, even on a turn with several moves.
+/// XP2 aggregates damage per player, then queries the living roster once
+/// per signal. A moving storm can issue several signals in one turn.
+#[derive(Default, Debug, PartialEq)]
+struct Losses {
+    tiles: u32,
+    population: u32,
+    units: u32,
+}
+
 #[derive(Default)]
-pub(super) struct Impact(Vec<(PlayerId, u32)>);
+pub(super) struct Impact(Vec<(PlayerId, Losses)>);
 
 impl Impact {
-    fn add(&mut self, id: PlayerId, amount: u32) {
-        if amount == 0 {
-            return;
-        }
-        if let Some((_, total)) = self.0.iter_mut().find(|(p, _)| *p == id) {
-            *total += amount;
-        } else {
-            self.0.push((id, amount));
-        }
+    fn owner(&mut self, id: PlayerId) -> &mut Losses {
+        let i = self
+            .0
+            .iter()
+            .position(|(p, _)| *p == id)
+            .unwrap_or_else(|| {
+                self.0.push((id, Losses::default()));
+                self.0.len() - 1
+            });
+        &mut self.0[i].1
     }
 
-    pub(super) fn report(mut self, w: &mut WorldMut<'_>, source: Source, severity: Severity) {
+    pub(super) fn report(mut self, w: &mut WorldMut<'_>, record: &mut Occurrence) {
         self.0.sort_unstable_by_key(|(id, _)| id.index());
-        for (id, amount) in self.0 {
+        for (id, loss) in self.0 {
+            if !w.state().players().get(id).is_some_and(|p| p.alive) {
+                continue;
+            }
+            record.tiles_damaged += loss.tiles;
+            record.population_lost += loss.population;
+            record.units_lost += loss.units;
+            let amount = loss.tiles + 2 * (loss.population + loss.units);
             // The gossip handler uses a strict comparison, unlike aid.
             if amount > 8 {
-                gossip::notify(w, Gossip::Disaster(source, severity), id, None);
+                gossip::notify(
+                    w,
+                    Gossip::Disaster(record.source, record.severity),
+                    id,
+                    None,
+                );
             }
             crate::diplomacy::congress::emergency::disaster(w, id, amount);
         }
@@ -147,37 +167,20 @@ pub(super) fn apply(
     impact: &mut Impact,
 ) {
     if matches!(kind, Land | Naval | Civilians) {
-        record.units_lost += units(r, w, p, kind, base, record.source, impact);
+        units(r, w, p, kind, base, record.source, impact);
         return;
     }
-    let previous = record.tiles_damaged;
-    let owner = w.state().board().owner(p);
-    tile(r, w, p, kind, base, record, impact);
-    if let Some(id) = owner {
-        impact.add(id, record.tiles_damaged - previous);
-    }
-}
-
-fn tile(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    p: PlotId,
-    kind: Effect,
-    base: i16,
-    record: &mut Occurrence,
-    impact: &mut Impact,
-) {
     let s = w.state();
     let b = s.board();
     let Some(city) = b.city_owner(p).and_then(|id| s.cities().get(id)) else {
         return;
     };
     let id = city.id;
+    let owner = city.owner;
     if kind == Population {
         if city.population > 1 {
-            impact.add(city.owner, 2);
+            impact.owner(owner).population += 1;
             crate::progression::religion::benefits::change(r, w, id, |c| c.population -= 1);
-            record.population_lost += 1;
         }
         return;
     }
@@ -191,12 +194,14 @@ fn tile(
             if kind == Destroy && !r.improvement(k).disaster_resistant {
                 w.set_improvement(p, ImprovementKind::NONE);
                 // PlayerRandomDamageArray omits specific destruction (slot 3).
-                record.tiles_damaged += u32::from(record.source != Source::Drought);
+                if record.source != Source::Drought {
+                    impact.owner(owner).tiles += 1;
+                }
             } else {
                 w.damage_improvement(p);
                 // Specific improvement pillage (slot 2) is counted twice.
                 if kind == Improvement {
-                    record.tiles_damaged += if record.source == Source::Drought {
+                    impact.owner(owner).tiles += if record.source == Source::Drought {
                         2
                     } else {
                         1
@@ -220,13 +225,13 @@ fn tile(
                 && r.building(k).pillageable
             {
                 w.pillage_building(id, k);
-                record.tiles_damaged += 1;
+                impact.owner(owner).tiles += 1;
             }
         }
         District
             if d.completed && !center && b.wonder_site(p).is_none() && b.wonder(p).is_none() =>
         {
-            record.tiles_damaged += 1;
+            impact.owner(owner).tiles += 1;
             super::pillage_district(r, w, district)
         }
         Garrison | Walls if d.completed => {
@@ -275,7 +280,7 @@ fn units(
     base: i16,
     source: Source,
     impact: &mut Impact,
-) -> u32 {
+) {
     let civilians = effect == Civilians;
     let domain = if effect == Naval {
         Domain::Sea
@@ -297,7 +302,7 @@ fn units(
             }
             let civilian = def.formation == FormationClass::Civilian;
             let hit = if civilians {
-                civilian && !def.great_person
+                civilian && !def.retreats_when_captured()
             } else {
                 !civilian && def.domain == domain
             };
@@ -310,8 +315,9 @@ fn units(
     let mut affected = None;
     let mut killed = 0;
     for (id, hp, owner) in targets {
-        // Losing a Settler can remove the rest of this seat's roster.
-        if w.state().units().get(id).is_none() {
+        // KillCivilian snapshots the victims and last owner before any
+        // deaths. Losing a Settler can then clear the rest of that roster.
+        if !civilians && w.state().units().get(id).is_none() {
             continue;
         }
         let mut damage = if civilians {
@@ -345,18 +351,15 @@ fn units(
             crate::lifecycle::destroy_unit(r, w, id);
             killed += 1;
         } else {
-            w.take_waypoints(id);
-            w.edit_unit(id, |u| {
-                u.hp -= damage;
-                u.standing_order = StandingOrder::None;
-                u.fortified_turns = 0;
-            });
+            // DamageUnit clears the operation and wakes the survivor.
+            // No placement occurs, so accumulated fortification survives.
+            crate::movement::orders::clear(w, id, true);
+            w.edit_unit(id, |u| u.hp -= damage);
         }
     }
-    if let Some(owner) = affected {
-        impact.add(owner, killed * 2);
+    if let Some(owner) = affected.filter(|_| killed > 0) {
+        impact.owner(owner).units += killed;
     }
-    killed
 }
 
 pub(super) fn weather(
@@ -437,11 +440,20 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     stream.below(20);
     let hp = 70 - stream.below(20) as i16;
     let mut impact = Impact::default();
-    assert_eq!(units(r, &mut w, p, Land, 30, Source::River, &mut impact), 1);
+    units(r, &mut w, p, Land, 30, Source::River, &mut impact);
     assert_eq!(w.state().rng().gameplay, stream);
     assert!(w.state().units().get(warrior).is_none());
     assert_eq!(w.state().units().get(support).unwrap().hp, hp);
-    assert_eq!(impact.0, [(b, 2)]);
+    assert_eq!(
+        impact.0,
+        [(
+            b,
+            Losses {
+                units: 1,
+                ..Default::default()
+            }
+        )]
+    );
 }
 
 #[test]
@@ -496,10 +508,13 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
             }
         }
     }
+    impact.report(&mut w, &mut record);
     assert_eq!(record.units_lost, 1);
-    assert_eq!(impact.0, [(a, 2)]);
     for id in [ship, deck, patrol] {
         assert!(w.state().units().get(id).is_none());
         assert!(w.state().flight(id).is_none());
     }
 }
+
+#[cfg(test)]
+mod survival;

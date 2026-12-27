@@ -562,3 +562,132 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     assert_eq!(wheat(w.state()), before - 1);
     assert_eq!(wheat(checkpoint(w.state()).state()), before - 1);
 }
+
+#[test]
+fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
+    use crate::{BuilderAction, Command, UnitOrder};
+    use c6_state::disasters::{Drought, Occurrence};
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let city = capital(&state, ROME);
+    let plot = PlotId::new(697);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    climate::coast::claim(r, &mut w, city, plot);
+    w.set_improvement(plot, i.farm);
+    w.damage_improvement(plot);
+    w.set_route(plot, RouteTier::Railroad);
+    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let charges = w.state().units().get(builder).unwrap().charges;
+    let mut event = Occurrence::new(w.state().turn(), Source::Drought, Severity::Minor, plot);
+    event.end_turn += 5;
+    let plots = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(plot, 1)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    w.edit_climate(|c| {
+        c.disasters.history.push(event);
+        c.disasters.droughts.push(Drought {
+            history: 0,
+            active: true,
+            plots,
+        });
+    });
+    let repair = Command::Unit(UnitOrder::BuilderAction {
+        builder,
+        action: BuilderAction::RepairImprovement,
+    });
+    let sim = checkpoint(w.state());
+    assert!(sim.validate(ROME, &repair).is_err());
+    w.set_turn(event.end_turn);
+    crate::disasters::advance(r, &mut w, true, &mut vec![]);
+    let mut recovered = checkpoint(w.state());
+    recovered.execute(ROME, repair.clone()).unwrap();
+    assert!(!recovered.state().board().is_improvement_pillaged(plot));
+    assert_eq!(
+        recovered.state().units().get(builder).unwrap().charges,
+        charges
+    );
+    let zone = w.state().board().lowland(plot).unwrap();
+    climate::coast::apply(r, &mut w, zone.flood_phase());
+    let mut sim = checkpoint(w.state());
+    assert!(sim.validate(ROME, &repair).is_err());
+    let mut replay = checkpoint(sim.state());
+    let route = Command::Unit(UnitOrder::RepairRoute { unit: builder });
+    assert_eq!(
+        sim.execute(ROME, route.clone()).unwrap().events,
+        replay.execute(ROME, route).unwrap().events
+    );
+    assert_eq!(sim.state(), replay.state());
+    assert!(sim.state().board().is_improvement_pillaged(plot));
+    assert!(!sim.state().board().is_route_pillaged(plot));
+    let u = sim.state().units().get(builder).unwrap();
+    assert!(u.movement.is_zero());
+    assert_eq!(u.charges, charges);
+}
+
+#[test]
+fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_land_unit() {
+    use c6_state::StandingOrder;
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let city = capital(&state, ROME);
+    let plot = PlotId::new(697);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    climate::coast::claim(r, &mut w, city, plot);
+    let kind = r
+        .districts
+        .iter()
+        .find(|d| d.role == c6_rules::DistrictRole::Canal)
+        .unwrap()
+        .kind;
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District { kind, plot },
+    );
+    let ship = spawn_unit(r, &mut w, ROME, i.galley, plot, None);
+    let warrior = spawn_unit(r, &mut w, ROME, i.warrior, plot, None);
+    for id in [ship, warrior] {
+        w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+    }
+    let moves = w.state().units().get(ship).unwrap().movement;
+    let zone = w.state().board().lowland(plot).unwrap();
+    climate::coast::apply(r, &mut w, zone.flood_phase());
+    assert_eq!(w.state().units().get(ship).unwrap().plot, plot);
+    let mut sim = checkpoint(w.state());
+    let mut replay = checkpoint(w.state());
+    for game in [&mut sim, &mut replay] {
+        climate::coast::apply(
+            r,
+            &mut game.state.world_mut(&mut game.deltas),
+            zone.submerge_phase(),
+        );
+        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.publish_sight();
+        game.runtime.verify_matches_rebuild(game.state()).unwrap();
+    }
+    assert_eq!(sim.state(), replay.state());
+    let s = sim.state();
+    let ship = s.units().get(ship).unwrap();
+    assert_ne!(ship.plot, plot);
+    assert!(s.board().is_navigable_water(ship.plot) || s.city_at_plot(ship.plot).is_some());
+    assert_eq!(
+        (ship.movement, ship.standing_order),
+        (moves, StandingOrder::Sleep)
+    );
+    let warrior = s.units().get(warrior).unwrap();
+    assert_eq!(
+        (warrior.plot, warrior.standing_order),
+        (plot, StandingOrder::Sleep)
+    );
+    assert!(s.board().is_submerged(plot));
+}

@@ -597,3 +597,93 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     assert_eq!(unit(sentry).standing_order, StandingOrder::Skip);
 }
 mod deaths;
+
+#[test]
+fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_submerged_post() {
+    use crate::climate::coast;
+    use c6_core::PlotId;
+    use c6_rules::disasters::{Severity, Source};
+    use c6_state::{
+        StandingOrder,
+        disasters::{Occurrence, Storm},
+    };
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let city = capital(&state, ROME);
+    let plot = PlotId::new(784);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    coast::claim(r, &mut w, city, plot);
+    w.player_mut(ROME).unwrap().insert_tech(i.writing);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.campus,
+            plot,
+        },
+    );
+    let district = w.state().board().district(plot).unwrap();
+    recruit(&mut w, ROME);
+    let mut sim = loaded(w.state());
+    sim.execute(ROME, operate(0, Mission::GuardDistrict(district)))
+        .unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.edit_spies(ROME, |agents| agents[0].as_mut().unwrap().damage = 40);
+    let sentry = spawn_unit(r, &mut w, ROME, i.warrior, plot, None);
+    w.edit_unit(sentry, |u| {
+        u.fortified_turns = 2;
+        u.standing_order = StandingOrder::Fortify;
+    });
+    let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
+    event.end_turn += 3;
+    w.edit_climate(|c| {
+        let history = c.disasters.history.len();
+        c.disasters.history.push(event);
+        c.disasters.storms.push(Storm {
+            history,
+            active: true,
+            affected: vec![],
+            name: None,
+        });
+    });
+    let (sim, events) = activate(state, ROME);
+    let state = sim.state();
+    let report = events
+        .iter()
+        .find_map(|e| match e {
+            GameEvent::Disaster(e) if e.source == Source::Hurricane => Some(e),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(report, &state.climate().disasters.history[0]);
+    let soldier = state.units().get(sentry).unwrap();
+    assert!((41..=60).contains(&soldier.hp));
+    assert_eq!(
+        (soldier.standing_order, soldier.fortified_turns),
+        (StandingOrder::None, 2)
+    );
+    let spy = agent(state, ROME, 0);
+    assert_eq!(spy.damage, 25);
+    assert_eq!(spies::post_plot(r, state, spy.station.unwrap()), Some(plot));
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    let zone = w.state().board().lowland(plot).unwrap();
+    coast::apply(r, &mut w, zone.flood_phase());
+    assert!(w.state().districts().get(district).unwrap().pillaged);
+    assert_eq!(agent(w.state(), ROME, 0), spy);
+    coast::apply(r, &mut w, zone.submerge_phase());
+    let mut sim = loaded(w.state());
+    let spy = agent(sim.state(), ROME, 0);
+    assert_eq!(spy.damage, 25);
+    assert!(spy.station.unwrap().assignment.is_none());
+    assert_eq!(
+        spies::post_plot(r, sim.state(), spy.station.unwrap()),
+        Some(sim.state().cities().get(city).unwrap().plot)
+    );
+    sim.execute(ROME, operate(0, Mission::Counterspy)).unwrap();
+}

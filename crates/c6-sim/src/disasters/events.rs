@@ -378,7 +378,7 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
             crate::economy::reassign_citizens(r, w, id);
         }
     }
-    impact.report(w, record.source, record.severity);
+    impact.report(w, &mut record);
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
         crate::progression::ages::record_with_rules(
             r,

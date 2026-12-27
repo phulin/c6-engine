@@ -109,7 +109,7 @@ pub(super) fn start(
             damage::weather(r, w, p, event, 100, &mut record, &mut impact);
             lose_fertility(w, p, phase, &mut record);
         }
-        impact.report(w, record.source, record.severity);
+        impact.report(w, &mut record);
         reassign(r, w, &plots);
     } else {
         record.direction = placement::wind(w, center, true);
@@ -228,7 +228,7 @@ fn effects(
             }
         }
     }
-    impact.report(w, record.source, record.severity);
+    impact.report(w, record);
 }
 
 fn lose_fertility(w: &mut WorldMut<'_>, p: PlotId, phase: u8, record: &mut Occurrence) {
