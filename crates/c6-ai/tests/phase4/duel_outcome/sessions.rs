@@ -1,5 +1,7 @@
 //! Targeted emergencies require two *other* living majors. Targetless
 //! competitions can use both Duel seats. Stage incidents on the README map.
+#[path = "sessions/competitions.rs"]
+mod competitions;
 use super::*;
 use c6_core::StockRng;
 use c6_rules::{CompetitionKind as Kind, Device, GreatPersonClass};

@@ -114,6 +114,15 @@ pub struct Vote {
     pub votes: u8,
 }
 
+impl Resolution {
+    pub fn allows_voter(self, actor: PlayerId) -> bool {
+        match self.target {
+            Target::Emergency(key) if key.target == actor => key.kind.aid() == self.support,
+            _ => true,
+        }
+    }
+}
+
 impl Vote {
     pub fn cost(self, speed: c6_rules::GameSpeed) -> i32 {
         let n = i32::from(self.votes);
@@ -175,6 +184,42 @@ pub enum Stage {
     Active,
     Rejected,
     Completed,
+}
+
+impl Stage {
+    /// XP2 keeps the result in the current list for the settlement round.
+    /// Rejected proposals and older results only reserve their lockout.
+    pub fn current(self, start: u32, end: u32, turn: u32) -> bool {
+        matches!(self, Self::Approved | Self::Active)
+            || (self == Self::Completed && end != start && turn.checked_sub(1) == Some(end))
+    }
+}
+
+/// A tied leader receives first place independently of the score bracket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub actor: PlayerId,
+    pub first: bool,
+    pub top: bool,
+    pub bottom: bool,
+}
+
+pub fn standings(entrants: &[Entrant]) -> Vec<Standing> {
+    let mut entries: Vec<_> = entrants.iter().filter(|e| e.score > 0).collect();
+    entries.sort_by_key(|e| std::cmp::Reverse(e.score));
+    let count = entries.len();
+    let mut places: Vec<_> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| Standing {
+            actor: e.player,
+            first: e.score == entries[0].score,
+            top: i <= count / 4,
+            bottom: i > count / 4 && i <= count / 2,
+        })
+        .collect();
+    places.sort_by_key(|p| p.actor.index());
+    places
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

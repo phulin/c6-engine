@@ -1,35 +1,11 @@
 //! Each reward checks its own requirement. A tied winner can qualify
 //! for a placement reward and a separate bracket reward.
 use crate::progression::{self, great_people};
-use c6_core::PlayerId;
 use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
-use c6_state::{WorldMut, congress::Competition};
-
-#[derive(Clone, Copy)]
-struct Place {
-    actor: PlayerId,
-    first: bool,
-    top: bool,
-    bottom: bool,
-}
-
-fn standings(entrants: &[c6_state::congress::Entrant]) -> Vec<Place> {
-    let mut entries: Vec<_> = entrants.iter().filter(|e| e.score > 0).collect();
-    entries.sort_by_key(|e| std::cmp::Reverse(e.score));
-    let count = entries.len();
-    let mut places: Vec<_> = entries
-        .iter()
-        .enumerate()
-        .map(|(i, e)| Place {
-            actor: e.player,
-            first: e.score == entries[0].score,
-            top: i <= count / 4,
-            bottom: i > count / 4 && i <= count / 2,
-        })
-        .collect();
-    places.sort_by_key(|p| p.actor.index());
-    places
-}
+use c6_state::{
+    WorldMut,
+    congress::{Competition, Standing, standings},
+};
 
 pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[c6_state::congress::Entrant]) {
     for place in standings(entrants) {
@@ -51,7 +27,7 @@ pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[c6_state::congress::Entrant]
 pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition) {
     use Kind::*;
     let places = standings(&event.entrants);
-    for &Place {
+    for &Standing {
         actor,
         first,
         top,

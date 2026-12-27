@@ -42,10 +42,7 @@ pub(crate) fn validate_with_rules(
     {
         return Err("no pending vote on this issue");
     }
-    if let Issue::Emergency(key) = vote.choice.target.issue()
-        && key.target == actor
-        && key.kind.aid() != vote.choice.support
-    {
+    if !vote.choice.allows_voter(actor) {
         return Err("invalid vote by emergency target");
     }
     if vote.votes == 0 || vote.cost(state.game_speed()) > player.diplomatic_favor {

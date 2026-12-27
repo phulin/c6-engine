@@ -278,12 +278,10 @@ pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: Pla
         c.proposals
             .retain(|&(id, key)| id != player && key.target != player);
         for e in &mut c.emergencies {
-            if e.accepting_scores() || e.stage == Stage::Proposed {
-                e.entrants.retain(|p| p.player != player);
-                if e.key.target == player && e.stage == Stage::Proposed {
-                    e.stage = Stage::Rejected;
-                    e.end = e.start;
-                }
+            e.entrants.retain(|p| p.player != player);
+            if e.stage == Stage::Proposed && e.key.target == player {
+                e.stage = Stage::Rejected;
+                e.end = e.start;
             }
         }
     });
@@ -500,10 +498,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
     for i in 0..w.state().congress().emergencies.len() {
         let e = &w.state().congress().emergencies[i];
         if e.key.kind.aid()
-            && (e.accepting_scores()
-                || (e.stage == Stage::Completed
-                    && e.end != e.start
-                    && e.end + 1 == w.state().turn()))
+            && e.stage.current(e.start, e.end, w.state().turn())
             && e.score(actor).is_some()
         {
             let target = e.key.target;

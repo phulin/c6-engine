@@ -118,9 +118,14 @@ fn production_scale(
         }
         ProductionItem::Wonder { .. } => Channel::WonderProductionPercent,
         ProductionItem::Project(k) => {
+            // Public Works, Space Station rewards and ordinary project
+            // modifiers all change the same BuildQueue multiplier.
+            scale += ONE * super::congress::production_percent(rules, state, item) / 100;
             if rules.project(k).space.is_some() {
                 if let Some(p) = state.players().get(city.owner) {
-                    scale += ONE * i64::from(p.competition_rewards.space_production) / 100;
+                    // Each 20% increment contributes 51 Q8 units, including
+                    // the two increments in a top-tier (40%) award.
+                    scale += 51 * i64::from(p.competition_rewards.space_production) / 20;
                 }
                 scale += i64::from(modifiers::production_bonus_q8(
                     rules,
@@ -133,7 +138,6 @@ fn production_scale(
         }
     };
     scale = (scale + factor(channel) - ONE).max(0);
-    scale = scale * (100 + super::congress::production_percent(rules, state, item)) / 100;
     // XP2 applies the government's flat production bonus as a separate
     // factor on investment only. GetTurnsLeft uses the city's modifiers.
     let government =

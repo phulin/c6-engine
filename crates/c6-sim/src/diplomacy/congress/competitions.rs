@@ -24,16 +24,16 @@ pub(super) fn propose(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<Issue> 
             })
         })
         .collect();
-    if entrants.len() < 2 {
-        return None;
-    }
+    // StartEmergency checks the roster when creating an incident.
+    // FindDiscussionInjections can still draw a pending incident after
+    // an elimination leaves a single voter.
     let mut choices = Vec::new();
     for kind in Kind::ALL {
         if let Some(c) = w.state().congress().competition(kind) {
             if c.stage == Stage::Proposed {
                 choices.push(kind);
             }
-        } else if kind.eligible(w.state().world_era(), nobel) {
+        } else if entrants.len() > 1 && kind.eligible(w.state().world_era(), nobel) {
             w.edit_congress(|c| {
                 c.competitions.push(Competition {
                     kind,
@@ -87,9 +87,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if !w.state().congress().competitions.is_empty() {
         w.edit_congress(|c| {
             for event in &mut c.competitions {
-                if event.accepting_scores() || event.stage == Stage::Proposed {
-                    event.entrants.retain(|e| e.player != player);
-                }
+                event.entrants.retain(|e| e.player != player);
             }
         });
     }
@@ -114,7 +112,19 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
         if !c.accepting_scores() {
             continue;
         }
-        if turn == c.end || c.entrants.is_empty() {
+        if c.stage == Stage::Approved && turn == c.start + 1 && c.entrants.is_empty() {
+            // DoTurn averts a vote with no surviving members before
+            // activation. Only an already active event can finish early.
+            w.edit_congress(|session| {
+                let event = session
+                    .competitions
+                    .iter_mut()
+                    .find(|e| e.kind == kind)
+                    .unwrap();
+                event.stage = Stage::Rejected;
+                event.end = event.start;
+            });
+        } else if turn == c.end || c.entrants.is_empty() {
             let mut completed = c.clone();
             completed
                 .entrants
