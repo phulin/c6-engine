@@ -192,6 +192,10 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             .kind;
         let rt = SimRuntime::rebuild(w.state());
         let mut expected = w.state().rng().gameplay;
+        // The wonder claims two tiles from the empty second ring before
+        // the spy promotion shuffle. Both draws use the gameplay stream.
+        expected.draw_index(12);
+        expected.draw_index(11);
         for n in (1..=r
             .promotions
             .iter()
@@ -211,6 +215,7 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
                 plot: plot(3),
             },
         );
+        assert_eq!(w.state().cities().get(home).unwrap().plots_acquired, 8);
         assert_eq!(w.state().rng().gameplay, expected);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
