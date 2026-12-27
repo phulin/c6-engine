@@ -69,16 +69,22 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                         RepairDistrict(_) | RepairBuilding(_) => 0,
                         District { kind, .. } if rome && kind == i.theater_square => 0,
                         Building(b) if rome && b == i.amphitheater => 1,
+                        Building(b) if rome && b == i.ancient_walls => 1,
                         Wonder { kind, .. } if rome && kind == i.oracle => 2,
                         Wonder { .. } if rome => 3,
                         District { kind, .. } if rome && kind == i.holy_site => 3,
                         Building(b) if rome && b == i.shrine => 4,
-                        District { kind, .. } if kind == i.campus => 4,
+                        District { kind, .. } if !rome && kind == i.campus => 4,
                         Building(b) if b == i.library || b == i.granary => 5,
                         Project(k)
                             if rome
                                 && v.rules().project(k).key == "holy_site_prayers"
                                 && v.player().religion.is_none() =>
+                        {
+                            5
+                        }
+                        Project(k)
+                            if rome && v.rules().project(k).key == "theater_square_festival" =>
                         {
                             5
                         }
@@ -94,6 +100,47 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         }
     }
     let home = v.own_city(city).unwrap();
+    if rome {
+        // Grow into the second specialty district and buy the venue as
+        // soon as the Theater Square opens, leaving production for wonders.
+        for item in [
+            Building(i.granary),
+            Building(i.amphitheater),
+            Building(i.shrine),
+        ] {
+            if v.gold_purchase_cost(city, item)
+                .is_some_and(|cost| cost <= v.player().gold)
+            {
+                return Command::City(CityOrder::PurchaseGold { city, item });
+            }
+        }
+    }
+    if rome && let Some(target) = v.iter_legal_city_strikes(city).next() {
+        return Command::Combat(c6_sim::CombatOrder::CityStrike { city, target });
+    }
+    if rome {
+        for (unit, _) in v
+            .owned_units()
+            .filter(|(_, u)| u.kind == i.warrior && !u.movement.is_zero())
+        {
+            if let Some(promotion) = v.iter_legal_promotions(unit).next() {
+                return Command::Unit(UnitOrder::PromoteUnit { unit, promotion });
+            }
+            if let Some(attack) = v.iter_legal_attacks(unit).next() {
+                return Command::Combat(c6_sim::CombatOrder::Attack {
+                    attacker: unit,
+                    mode: attack.mode,
+                    plot: attack.target_plot,
+                });
+            }
+            if !marched
+                && v.is_overstacked(unit)
+                && let Some(to) = v.iter_legal_step_moves(unit).next()
+            {
+                return Command::Movement(MovementOrder::MoveUnit { unit, to });
+            }
+        }
+    }
     let spark = v
         .rules()
         .beliefs
@@ -284,10 +331,26 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
     let center = sim.state().board().geometry().plot_at(22, 12).unwrap();
     let mut marched = [0; 2];
     let mut ledger = Ledger::default();
-    for _ in 0..20000 {
+    // Bound each activation like MatchRunner. Total NPC orders vary with
+    // army size, while the campaign must still finish in the stock 500 turns.
+    let mut activation = None;
+    let mut orders = 0;
+    assert_eq!(sim.state().end_turn(), Some(501));
+    let mut commands = 0u64;
+    loop {
+        commands += 1;
         let actor = sim.state().active_player();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let t = v.turn();
+        if activation != Some((t, actor)) {
+            activation = Some((t, actor));
+            orders = 0;
+        }
+        orders += 1;
+        assert!(
+            t <= 500 && orders <= 128 && commands <= 20_000,
+            "turn {t}, {actor:?}, order {orders}, command {commands}: {ledger:?}"
+        );
         if v.player().kind != PlayerKind::Major {
             let cmd = npc.choose_command(&v, &mut rng);
             sim.execute(actor, cmd).unwrap();
@@ -322,16 +385,22 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
                     .count(),
                 1
             );
-            assert!(
-                ledger.trailing && ledger.open && ledger.closed && ledger.restarted,
-                "{ledger:?}"
-            );
             let v = PlayerView::from_simulator(&sim, ROME).unwrap();
             let city = v.player().capital;
+            assert!(
+                ledger.trailing && ledger.open && ledger.closed && ledger.restarted,
+                "{ledger:?}, works {}, wonder {}, religion {:?}",
+                v.own_city(city).unwrap().works.len(),
+                v.owns_wonder_in(city),
+                v.player().religion
+            );
             assert!(v.owns_wonder_in(city) && v.player().religion.is_some());
             assert_eq!(v.own_city(city).unwrap().works.len(), 3);
             sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
-            eprintln!("Culture won on {t}, {} / 256 tourism", ledger.foreign_q8);
+            eprintln!(
+                "Culture won on {t} after {commands} commands, {} / 256 tourism",
+                ledger.foreign_q8
+            );
             return;
         }
         assert!(sim.state().victory().is_none());
@@ -344,7 +413,6 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             ledger.restarted = true;
         }
     }
-    panic!("campaign exceeded the command budget")
 }
 
 #[path = "duel_culture/artifacts.rs"]
