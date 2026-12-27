@@ -27,17 +27,22 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     let count = player.units.len();
     let mut needs_update = false;
     let mut demand = [0i32; 64];
+    let mut request = |kind| {
+        let def = rules.unit(kind);
+        if let Some(res) = def.prereq_resource {
+            demand[res.index()] += i32::from(def.resource_upkeep);
+        }
+    };
+    for kind in player.delayed_fuel_consumers() {
+        request(kind);
+    }
     for &id in &player.units {
         let Some(unit) = world.state().units().get(id) else {
             continue;
         };
         needs_update |= unit.fuel_penalty > 0;
-        let def = rules.unit(unit.kind);
-        if let Some(res) = def.prereq_resource
-            && def.resource_upkeep > 0
-            && !world.state().unit_grants(id).ignore_resource_maintenance
-        {
-            demand[res.index()] += def.resource_upkeep as i32;
+        if !world.state().unit_grants(id).ignore_resource_maintenance {
+            request(unit.kind);
         }
     }
     let mut penalties = [0i32; 64];

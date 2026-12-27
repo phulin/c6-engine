@@ -11,7 +11,20 @@ use c6_state::{
 use c6_state::{Unit, UnitInstance, WorldMut};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
-    ((rules.unit(u.kind).maintenance * u.formation.cost_percent() + 50) / 100 - discount).max(0)
+    maintenance(
+        rules.unit(u.kind).maintenance,
+        u.formation.cost_percent(),
+        discount,
+    )
+}
+
+// Elite Forces is a negative discount. XP2 skips free types before applying
+// either the formation multiplier or the discount.
+fn maintenance(base: i32, percent: i32, discount: i32) -> i32 {
+    if base <= 0 {
+        return 0;
+    }
+    ((base * percent + 50) / 100 - discount).max(0)
 }
 
 /// Losses are charged only against whole gold produced by the affected city.
@@ -99,7 +112,9 @@ pub(crate) fn settle_precise(
             .unwrap()
             .disband_candidates(state, spy)
         {
-            if rules.unit(kind).maintenance <= discount {
+            // Even a levied unit is eligible here. Unlike the bill, this
+            // check uses the standard cost regardless of formation.
+            if maintenance(rules.unit(kind).maintenance, 100, discount) == 0 {
                 continue;
             }
             let aboard = if let Some(UnitInstance::Unit(id)) = unit {
@@ -227,6 +242,9 @@ pub(crate) fn budget(
     let unit_maint: i32 = player
         .units
         .iter()
+        // Stats::GetNumUnitsOfType excludes levies, delayed deaths and
+        // training orders. Levy replacements inherit the same contract.
+        .filter(|&&uid| !state.diplomacy().is_levied(uid))
         .filter_map(|&uid| state.units().get(uid))
         .map(|u| economy::treasury::upkeep(rules, u, unit_disc))
         .sum();
@@ -237,7 +255,8 @@ pub(crate) fn budget(
         .flatten()
         .filter(|spy| spy.on_map())
         .count() as i32;
-    let unit_maint = unit_maint + agents * (rules.unit(ids.spy).maintenance - unit_disc).max(0);
+    let unit_maint =
+        unit_maint + agents * maintenance(rules.unit(ids.spy).maintenance, 100, unit_disc);
 
     let weapon_discount = modifiers::sum_i32(
         rules,

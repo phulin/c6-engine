@@ -61,7 +61,9 @@ impl Simulator {
             economy::treasury::apply_siphon_losses(&mut world, cities);
         }
         let p = world.state().players().get(actor).unwrap();
-        let amenities = p.bankruptcy_amenities;
+        // A repeated deficit can lose a Retainers garrison even when
+        // the bankruptcy penalty itself stays in the same tier.
+        let before_tax = (p.bankruptcy_amenities, p.units.len());
         economy::treasury::settle_precise(
             &self.rules,
             &mut world,
@@ -80,16 +82,8 @@ impl Simulator {
             .unwrap()
             .set_government_review(GovernmentReview::None);
         let restored = progression::government::restore(&self.rules, &mut world, actor);
-        if expired_deals
-            || restored
-            || world
-                .state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .bankruptcy_amenities
-                != amenities
-        {
+        let p = world.state().players().get(actor).unwrap();
+        if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
             opening = budget(world.state(), cities);
         }
         let first_era_turn = world.state().turn() == world.state().era_start_turn();

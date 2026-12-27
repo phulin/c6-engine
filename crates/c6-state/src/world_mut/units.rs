@@ -172,6 +172,13 @@ impl WorldMut<'_> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
         self.deltas.depart(&unit);
+        let pending = delayed.then(|| {
+            (
+                unit.kind,
+                unit.promotions.count(),
+                self.state.unit_grants(id).ignore_resource_maintenance,
+            )
+        });
         self.clear_unit_grants(id);
         self.release_archaeologist(id);
         self.forget_capture(id);
@@ -197,7 +204,7 @@ impl WorldMut<'_> {
             self.destroy_base(Base::Carrier(id));
         }
         if let Some(p) = self.state.players.get_mut(unit.owner) {
-            p.detach_unit(id, delayed.then_some((unit.kind, unit.promotions.count())));
+            p.detach_unit(id, pending);
             p.tourism.bands.retain(|b| b.unit != id);
         }
         self.deltas.push(Delta::UnitRemoved {

@@ -632,4 +632,5 @@ fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
     assert!(trade_tourism_q8(r, w.state(), CHINA).is_empty());
 }
 
+mod insolvency;
 mod markets;

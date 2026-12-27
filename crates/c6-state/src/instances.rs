@@ -16,7 +16,7 @@ enum Slot {
     Live(UnitInstance),
     // Treasury::DisbandUnit still sees the type and promotions on a
     // subsequent scan, even though this unit has already lost its cargo.
-    Delayed(UnitKind, u32),
+    Delayed(UnitKind, u32, bool),
     DepartedSpy(u32),
     Vacant,
 }
@@ -84,6 +84,15 @@ impl UnitTurnEnd {
 }
 
 impl Player {
+    /// Units::DoTurnActivate visits delayed slots until the end-turn
+    /// sweep, including units lost to bankruptcy during this activation.
+    pub fn delayed_fuel_consumers(&self) -> impl Iterator<Item = UnitKind> + '_ {
+        self.instances.slots.iter().filter_map(|slot| match *slot {
+            Slot::Delayed(kind, _, false) => Some(kind),
+            _ => None,
+        })
+    }
+
     pub fn unit_turn_end(&self) -> UnitTurnEnd {
         UnitTurnEnd {
             owner: self.id,
@@ -97,7 +106,7 @@ impl Player {
         self.instances.add(UnitInstance::Unit(id));
     }
 
-    pub(crate) fn detach_unit(&mut self, id: UnitId, pending: Option<(UnitKind, u32)>) {
+    pub(crate) fn detach_unit(&mut self, id: UnitId, pending: Option<(UnitKind, u32, bool)>) {
         self.units.retain(|&uid| uid != id);
         let index = self
             .instances
@@ -105,8 +114,8 @@ impl Player {
             .iter()
             .position(|&entry| entry == Slot::Live(UnitInstance::Unit(id)))
             .expect("unit has a local slot");
-        if let Some((kind, promotions)) = pending {
-            self.instances.slots[index] = Slot::Delayed(kind, promotions);
+        if let Some((kind, promotions, exempt)) = pending {
+            self.instances.slots[index] = Slot::Delayed(kind, promotions, exempt);
         } else {
             self.instances.release(index);
         }
@@ -175,7 +184,7 @@ impl Player {
                     let agent = self.espionage.spies[i as usize]?;
                     Some((Some(UnitInstance::Spy(i)), spy?, agent.promotions.count()))
                 }
-                Slot::Delayed(kind, promotions) => Some((None, kind, promotions)),
+                Slot::Delayed(kind, promotions, _) => Some((None, kind, promotions)),
                 Slot::DepartedSpy(promotions) => Some((None, spy?, promotions)),
                 _ => None,
             })
