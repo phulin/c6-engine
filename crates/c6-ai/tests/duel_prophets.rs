@@ -459,11 +459,19 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
                     } else {
                         assert_eq!(sim.state().wonder_city(i.stonehenge), Some(city.id));
                         assert!(!city.has_building(i.shrine));
-                        let shrine = v.building_output(city.id, i.shrine).unwrap();
-                        let temple = v.building_output(city.id, i.temple).unwrap();
-                        assert_eq!(shrine.culture, shrine.faith);
-                        assert_eq!(temple.culture, temple.faith);
-                        assert!(shrine.culture > 0 && temple.culture == 2 * shrine.culture);
+                        // Choral Music adds the building's base Faith as
+                        // Culture. Each preview rounds its own Q8 amount
+                        // after amenities and the Prince computer seat's
+                        // +8% to both Faith and Culture.
+                        assert_eq!(p.computer_difficulty(), Some(c6_rules::Difficulty::Prince));
+                        let net = v.city_net_amenities(city.id).unwrap();
+                        let percent = 8 + c6_sim::economy::amenity_modifiers(net).1;
+                        for (building, base) in [(i.shrine, 2), (i.temple, 4)] {
+                            let y = v.building_output(city.id, building).unwrap();
+                            let ticks = base * 256;
+                            let expected = (ticks + ticks * percent / 100) * 100 / 256;
+                            assert_eq!((y.culture, y.faith), (expected, expected));
+                        }
                     }
                 }
                 _ => unreachable!(),
