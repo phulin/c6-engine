@@ -204,3 +204,60 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
 
 #[path = "duel_government.rs"]
 mod government_lifecycle;
+
+#[test]
+fn research_queues_keep_banked_income_and_skip_completed_tail_entries() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.set_tech_queue(&[i.mining, i.pottery, i.writing]);
+    p.set_civic_queue(&[i.c_code_of_laws, i.c_foreign_trade, i.c_craftsmanship]);
+    grant_technology(r, &mut w, ROME, i.pottery);
+    grant_civic(r, &mut w, ROME, i.c_foreign_trade);
+    let p = w.state().players().get(ROME).unwrap();
+    assert!(p.tech_queue().eq([i.mining, i.pottery, i.writing]));
+    assert!(
+        p.civic_queue()
+            .eq([i.c_code_of_laws, i.c_foreign_trade, i.c_craftsmanship])
+    );
+    assert_eq!(credit_science(r, &mut w, ROME, 2517), Some(i.mining));
+    assert_eq!(
+        credit_culture(r, &mut w, ROME, 2019),
+        Some(i.c_code_of_laws)
+    );
+    let p = w.state().players().get(ROME).unwrap();
+    assert!(p.tech_queue().eq([i.writing]));
+    assert!(p.civic_queue().eq([i.c_craftsmanship]));
+    assert_eq!((p.science_overflow, p.culture_overflow), (17, 19));
+    let before = (
+        p.tech_progress[i.writing.index()],
+        p.civic_progress[i.c_craftsmanship.index()],
+    );
+    credit_science(r, &mut w, ROME, 0);
+    credit_culture(r, &mut w, ROME, 0);
+    let p = w.state().players().get(ROME).unwrap();
+    assert_eq!(p.tech_progress[i.writing.index()], before.0 + 17);
+    assert_eq!(p.civic_progress[i.c_craftsmanship.index()], before.1 + 19);
+}
+
+#[test]
+fn research_queues_advance_on_qins_cross_tree_boost() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(QIN).unwrap();
+    let civic = i.c_games_and_recreation;
+    p.set_techs(r.tech(i.construction).prereqs);
+    p.set_civics(r.civic(civic).prereqs);
+    p.set_tech_queue(&[i.construction, i.writing]);
+    p.set_civic_queue(&[civic, i.c_military_tradition]);
+    instant_culture(r, &mut w, QIN, 6803);
+    grant_technology(r, &mut w, QIN, i.construction);
+    let p = w.state().players().get(QIN).unwrap();
+    assert!(p.has_civic(civic));
+    assert_eq!(p.current_tech, Some(i.writing));
+    assert_eq!(p.current_civic, Some(i.c_military_tradition));
+}

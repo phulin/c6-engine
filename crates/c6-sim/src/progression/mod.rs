@@ -159,10 +159,22 @@ pub fn can_research_tech(
     let Some(p) = state.players().get(actor) else {
         return false;
     };
+    can_queue_tech(rules, state, p, tech, p.techs)
+}
+
+pub(crate) fn can_queue_tech(
+    rules: &CompiledRules,
+    state: &GameState,
+    p: &c6_state::Player,
+    tech: TechKind,
+    known: c6_core::BitMask128,
+) -> bool {
     rules.techs.get(tech.index()).is_some_and(|def| {
+        let node = state.technology_node(def);
         (!p.has_tech(tech) || def.repeatable)
-            && (def.era != c6_rules::Era::Future || state.research().is_some())
-            && p.techs.is_superset(state.technology_node(def).prereqs)
+            && (def.era != c6_rules::Era::Future
+                || state.research().is_some() && p.technology_revealed(tech, node))
+            && known.is_superset(node.prereqs)
     })
 }
 
@@ -176,10 +188,22 @@ pub fn can_research_civic(
     let Some(p) = state.players().get(actor) else {
         return false;
     };
+    can_queue_civic(rules, state, p, civic, p.civics)
+}
+
+pub(crate) fn can_queue_civic(
+    rules: &CompiledRules,
+    state: &GameState,
+    p: &c6_state::Player,
+    civic: CivicKind,
+    known: c6_core::BitMask128,
+) -> bool {
     rules.civics.get(civic.index()).is_some_and(|def| {
+        let node = state.civic_node(def);
         (!p.has_civic(civic) || def.repeatable)
-            && (def.era != c6_rules::Era::Future || state.research().is_some())
-            && p.civics.is_superset(state.civic_node(def).prereqs)
+            && (def.era != c6_rules::Era::Future
+                || state.research().is_some() && p.civic_revealed(civic, node))
+            && known.is_superset(node.prereqs)
     })
 }
 
@@ -523,9 +547,6 @@ fn set_science(
     p.set_tech_progress_precise(tech.index(), 0);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
-    if p.current_tech == Some(tech) {
-        p.set_current_tech(None);
-    }
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);
@@ -613,9 +634,6 @@ fn set_culture(
         p.set_civic_progress_precise(civic.index(), 0);
         record_civic(rules, &mut p, def);
         p.set_district_discounts(None);
-        if p.current_civic == Some(civic) {
-            p.set_current_civic(None);
-        }
     } else {
         p.set_civic_progress_precise(civic.index(), progress);
     }

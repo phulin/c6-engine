@@ -15,7 +15,7 @@ pub use combat::CombatOrder;
 pub use culture::CultureOrder;
 pub use diplomacy::DiplomacyOrder;
 pub use movement::MovementOrder;
-pub use progression::ProgressionOrder;
+pub use progression::{ProgressionOrder, ResearchMode, ResearchSelection};
 pub use raid::RaidOrder;
 pub use religion::ReligionOrder;
 pub use unit::UnitOrder;

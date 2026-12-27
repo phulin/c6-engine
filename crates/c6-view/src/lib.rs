@@ -18,6 +18,7 @@ pub use intelligence::{
 };
 mod names;
 mod production;
+mod research;
 pub use production::ProductionForecast;
 mod trade;
 mod turn;
@@ -683,67 +684,6 @@ impl<'a> PlayerView<'a> {
 
     pub fn iter_obligations(&self) -> impl Iterator<Item = Obligation> + '_ {
         c6_sim::engine::iter_obligations(self.rules, self.state, self.actor)
-    }
-
-    /// Match-specific base cost and prerequisites, once revealed.
-    pub fn technology_node(&self, kind: TechKind) -> Option<c6_state::research::Node> {
-        let d = self.rules.techs.get(kind.index())?;
-        if d.era == c6_rules::Era::Future {
-            self.state.research()?;
-        }
-        let node = self.state.technology_node(d);
-        (d.era != c6_rules::Era::Future || self.player().technology_revealed(kind, node))
-            .then_some(node)
-    }
-    pub fn civic_node(&self, kind: CivicKind) -> Option<c6_state::research::Node> {
-        let d = self.rules.civics.get(kind.index())?;
-        if d.era == c6_rules::Era::Future {
-            self.state.research()?;
-        }
-        let node = self.state.civic_node(d);
-        (d.era != c6_rules::Era::Future || self.player().civic_revealed(kind, node)).then_some(node)
-    }
-    /// Cost in hundredths of science at the current world era.
-    pub fn technology_cost(&self, kind: TechKind) -> Option<i32> {
-        Some(progression::research_cost_at_speed(
-            self.technology_node(kind)?.cost,
-            self.rules.tech(kind).era,
-            self.state.world_era(),
-            self.state.game_speed(),
-        ))
-    }
-    /// Cost in hundredths of culture at the current world era.
-    pub fn civic_cost(&self, kind: CivicKind) -> Option<i32> {
-        Some(progression::research_cost_at_speed(
-            self.civic_node(kind)?.cost,
-            self.rules.civic(kind).era,
-            self.state.world_era(),
-            self.state.game_speed(),
-        ))
-    }
-
-    pub fn available_techs(&self) -> Vec<TechKind> {
-        self.iter_available_techs().collect()
-    }
-
-    pub fn iter_available_techs(&self) -> impl Iterator<Item = TechKind> + '_ {
-        self.rules
-            .techs
-            .iter()
-            .filter(|t| progression::can_research_tech(self.rules, self.state, self.actor, t.kind))
-            .map(|t| t.kind)
-    }
-
-    pub fn available_civics(&self) -> Vec<CivicKind> {
-        self.iter_available_civics().collect()
-    }
-
-    pub fn iter_available_civics(&self) -> impl Iterator<Item = CivicKind> + '_ {
-        self.rules
-            .civics
-            .iter()
-            .filter(|c| progression::can_research_civic(self.rules, self.state, self.actor, c.kind))
-            .map(|c| c.kind)
     }
 
     pub fn available_governments(&self) -> Vec<GovernmentKind> {

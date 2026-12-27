@@ -58,6 +58,19 @@ impl GameState {
 }
 
 impl Player {
+    /// Active selection followed by pending research in play order.
+    pub fn tech_queue(&self) -> impl Iterator<Item = TechKind> + '_ {
+        self.current_tech
+            .into_iter()
+            .chain(self.queued_techs.iter().copied())
+    }
+
+    pub fn civic_queue(&self) -> impl Iterator<Item = CivicKind> + '_ {
+        self.current_civic
+            .into_iter()
+            .chain(self.queued_civics.iter().copied())
+    }
+
     pub fn technology_revealed(&self, kind: TechKind, node: Node) -> bool {
         self.has_tech(kind)
             || self.tech_boosts.contains(kind.index())

@@ -1,3 +1,4 @@
+mod queue;
 use crate::diplomacy::influence::Influence;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
@@ -5,6 +6,7 @@ use crate::progression::government::{self, Loadout};
 use crate::{diplomacy, movement, progression};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::GovernorKind;
+pub use queue::{ResearchMode, ResearchSelection};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +44,14 @@ pub enum ProgressionOrder {
     AppointGovernor {
         governor: GovernorKind,
     },
+    QueueTech {
+        selection: ResearchSelection<TechKind>,
+        mode: ResearchMode,
+    },
+    QueueCivic {
+        selection: ResearchSelection<CivicKind>,
+        mode: ResearchMode,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -54,8 +64,8 @@ pub(in crate::engine) enum Plan {
         governor: GovernorKind,
         city: CityId,
     },
-    ChooseTech(TechKind),
-    ChooseCivic(CivicKind),
+    QueueTech(queue::Edit<TechKind>),
+    QueueCivic(queue::Edit<CivicKind>),
     SetGovernment(GovernmentKind),
     UnlockPolicies(i64),
     SetPolicies(Vec<c6_state::PolicyPlacement>, i64),
@@ -103,18 +113,26 @@ impl Simulator {
                     city: *city,
                 })
             }
-            ProgressionOrder::ChooseTech { tech } => {
-                if !progression::can_research_tech(&self.rules, &self.state, actor, *tech) {
-                    return Err(CommandError::Rule("tech unavailable".into()));
-                }
-                Ok(Plan::ChooseTech(*tech))
-            }
-            ProgressionOrder::ChooseCivic { civic } => {
-                if !progression::can_research_civic(&self.rules, &self.state, actor, *civic) {
-                    return Err(CommandError::Rule("civic unavailable".into()));
-                }
-                Ok(Plan::ChooseCivic(*civic))
-            }
+            ProgressionOrder::ChooseTech { tech } => Ok(self
+                .tech_edit(
+                    player,
+                    &ResearchSelection::Single(*tech),
+                    ResearchMode::Exclusive,
+                )?
+                .map_or(Plan::Unchanged, Plan::QueueTech)),
+            ProgressionOrder::QueueTech { selection, mode } => Ok(self
+                .tech_edit(player, selection, *mode)?
+                .map_or(Plan::Unchanged, Plan::QueueTech)),
+            ProgressionOrder::ChooseCivic { civic } => Ok(self
+                .civic_edit(
+                    player,
+                    &ResearchSelection::Single(*civic),
+                    ResearchMode::Exclusive,
+                )?
+                .map_or(Plan::Unchanged, Plan::QueueCivic)),
+            ProgressionOrder::QueueCivic { selection, mode } => Ok(self
+                .civic_edit(player, selection, *mode)?
+                .map_or(Plan::Unchanged, Plan::QueueCivic)),
             ProgressionOrder::SetGovernment { government } => {
                 progression::can_adopt_government(&self.rules, &self.state, actor, *government)
                     .map_err(|m| CommandError::Rule(m.into()))?;
@@ -220,17 +238,29 @@ impl Simulator {
                     );
                 }
             }
-            Plan::ChooseTech(tech) => {
+            Plan::QueueTech(edit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.set_current_tech(Some(tech));
+                let mut p = world.player_mut(actor).unwrap();
+                p.set_tech_queue(&edit.items);
+                if edit.report_front {
+                    events.push(crate::GameEvent::TechSelected {
+                        player: actor,
+                        tech: p.current_tech,
+                    });
                 }
+                events.push(crate::GameEvent::TechQueueChanged { player: actor });
             }
-            Plan::ChooseCivic(civic) => {
+            Plan::QueueCivic(edit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.set_current_civic(Some(civic));
+                let mut p = world.player_mut(actor).unwrap();
+                p.set_civic_queue(&edit.items);
+                if edit.report_front {
+                    events.push(crate::GameEvent::CivicSelected {
+                        player: actor,
+                        civic: p.current_civic,
+                    });
                 }
+                events.push(crate::GameEvent::CivicQueueChanged { player: actor });
             }
             Plan::UnlockPolicies(price) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

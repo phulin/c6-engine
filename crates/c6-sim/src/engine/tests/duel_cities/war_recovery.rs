@@ -506,3 +506,38 @@ fn repeated_duel_recapture_replaces_the_ledger_before_negotiated_cession() {
         ]
     );
 }
+
+#[test]
+fn research_queues_survive_pending_capture_and_restored_resolution() {
+    use crate::{CommandError, Obligation, ProgressionOrder, ResearchMode, ResearchSelection};
+    let (mut sim, city) = declare();
+    let i = sim.stock_ids();
+    let techs = vec![i.pottery, i.writing];
+    let civics = vec![i.c_code_of_laws, i.c_foreign_trade];
+    let orders = [
+        Command::Progression(ProgressionOrder::QueueTech {
+            selection: ResearchSelection::Path(techs.clone()),
+            mode: ResearchMode::Exclusive,
+        }),
+        Command::Progression(ProgressionOrder::QueueCivic {
+            selection: ResearchSelection::Path(civics.clone()),
+            mode: ResearchMode::Exclusive,
+        }),
+    ];
+    for order in &orders {
+        sim.execute(CHINA, order.clone()).unwrap();
+    }
+    assault(&mut sim, CHINA, city, 1);
+    for order in orders {
+        assert_eq!(
+            sim.execute(CHINA, order),
+            Err(CommandError::PendingObligation(Obligation::ResolveCapture(
+                city
+            )))
+        );
+    }
+    keep(&mut sim, CHINA, city);
+    let p = sim.state().players().get(CHINA).unwrap();
+    assert!(p.tech_queue().eq(techs));
+    assert!(p.civic_queue().eq(civics));
+}

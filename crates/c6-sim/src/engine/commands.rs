@@ -349,6 +349,20 @@ pub enum GameEvent {
         player: PlayerId,
         spy: u16,
     },
+    TechSelected {
+        player: PlayerId,
+        tech: Option<TechKind>,
+    },
+    CivicSelected {
+        player: PlayerId,
+        civic: Option<CivicKind>,
+    },
+    TechQueueChanged {
+        player: PlayerId,
+    },
+    CivicQueueChanged {
+        player: PlayerId,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
