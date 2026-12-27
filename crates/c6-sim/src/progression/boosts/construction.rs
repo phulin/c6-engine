@@ -190,8 +190,8 @@ fn foreign(s: &GameState, owner: PlayerId, plot: PlotId, district: bool) -> bool
     let capital = s
         .players()
         .get(owner)
-        .and_then(|p| s.cities().get(p.capital))
-        .map_or(0, |c| s.board().continent(c.plot));
+        .and_then(|p| p.home_continent)
+        .unwrap_or(0);
     (!district || capital != 0) && capital != s.board().continent(plot)
 }
 

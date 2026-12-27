@@ -214,6 +214,9 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                 w.remember_moment(A, MomentKey::CommanderVictory(id));
             }
             w.edit_unit(victim, |u| u.level = level);
+            // Melee advances to 6 before history runs, putting the second
+            // general at 3 out of range. A ranged attacker remains at 5.
+            let points = if !naval && used == 1 { 3 } else { points };
             let before = score(&state, A);
             let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
             sim.execute(
@@ -231,7 +234,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
             .unwrap();
             assert!(sim.state().units().get(victim).is_none());
             assert_eq!(score(sim.state(), A), before + points);
-            if used < 2 {
+            if points == 2 {
                 assert!(
                     sim.state()
                         .history()

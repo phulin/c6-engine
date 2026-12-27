@@ -55,6 +55,35 @@ pub fn can_found_city(
     Ok(plot)
 }
 
+/// City::Placement uses the player's home continent. A temporary
+/// replacement capital does not change it.
+pub(crate) fn placement_population(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+) -> (u16, bool) {
+    let player = state.players().get(actor).unwrap();
+    let first = player.cities.is_empty();
+    let continent = state.board().continent(plot);
+    let mut population = state.start_era().opening().settlement(first).population;
+    if continent != 0
+        && player
+            .home_continent
+            .is_some_and(|home| home != 0 && home != continent)
+    {
+        population += crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::OverseasPopulation,
+            &crate::modifiers::EvalContext::for_player(actor),
+        )
+        .max(0) as u16;
+    }
+    (population, first)
+}
+
 pub fn apply_found_city(
     rules: &CompiledRules,
     ids: StockIds,
@@ -77,34 +106,8 @@ pub fn apply_found_city(
     // Keep the previous working city indexed until its workers are released.
     let previous = world.state().board().city_owner(plot);
     let territory = previous.is_none().then_some(plot).into_iter().collect();
-    let state = world.state();
-    let continent = state.board().continent(plot);
-    let overseas = state
-        .players()
-        .get(actor)
-        .and_then(|p| state.cities().get(p.capital))
-        .is_some_and(|c| {
-            let home = state.board().continent(c.plot);
-            home != 0 && continent != 0 && home != continent
-        });
-    let opening = state.start_era().opening();
-    let first_city_at_founding = state
-        .players()
-        .get(actor)
-        .is_some_and(|p| p.cities.is_empty());
-    let population = opening.settlement(first_city_at_founding).population
-        + if overseas {
-            crate::modifiers::sum_i32(
-                rules,
-                state,
-                c6_rules::TargetKind::Player,
-                c6_rules::Channel::OverseasPopulation,
-                &crate::modifiers::EvalContext::for_player(actor),
-            )
-            .max(0) as u16
-        } else {
-            0
-        };
+    let (population, first_city_at_founding) =
+        placement_population(rules, world.state(), actor, plot);
     let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
     // Player::Cities records transfers too, but dispatches the first-settlement
     // signal only for new cities. Capture history is retained after loss.
@@ -222,6 +225,7 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    crate::progression::boosts::population(rules, world, city_id);
     victory::city_acquired(world);
     // FoundCity::Start consumes the founder after the city exists. Release
     // its civilian slot before resolving the new city's unit grants.
@@ -256,7 +260,6 @@ pub fn apply_found_city(
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
     crate::progression::ages::settlement::founded(rules, world, actor, plot);
-    crate::progression::boosts::population(rules, world, city_id);
     crate::progression::boosts::on_city_founded(rules, ids, world, actor, plot);
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     crate::diplomacy::congress::emergency::hostile::founded(rules, world, actor, city_id);

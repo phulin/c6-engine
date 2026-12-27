@@ -154,12 +154,7 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
         "praetorium" => vec![effect(City, LoyaltyPerTurn, HasGovernor, Add(2))],
         "limitanei" => vec![effect(City, GarrisonLoyalty, Always, Add(2))],
         "martial_law" => vec![effect(City, GarrisonLoyalty, Always, Add(4))],
-        "colonial_offices" => vec![effect(
-            City,
-            LoyaltyPerTurn,
-            Not(Box::new(HomeContinent)),
-            Add(3),
-        )],
+        "colonial_offices" => vec![effect(City, LoyaltyPerTurn, ForeignContinentCity, Add(3))],
         "automated_workforce" => vec![effect(City, LoyaltyPerTurn, Always, Add(-5))],
         "logistics" => vec![effect(Unit, MovementAllowance, FriendlyTerritory, Add(1))],
         _ => trade::effects(key),

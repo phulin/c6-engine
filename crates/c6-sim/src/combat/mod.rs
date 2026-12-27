@@ -590,10 +590,6 @@ pub fn apply_unit_attack(
             world.edit_unit_grants(plan.attacker, |g| g.concealment_forfeited = true);
         }
     }
-    // A support unit can die in the same exchange as the attacking plane.
-    let support_owner = exchange
-        .support_kill
-        .and_then(|id| world.state().units().get(id).map(|u| u.owner));
     exchange.apply_support(
         rules,
         world,
@@ -625,6 +621,7 @@ pub fn apply_unit_attack(
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
+    let mut victory = None;
 
     match plan.target {
         CombatTarget::Unit(def_id) => {
@@ -698,7 +695,15 @@ pub fn apply_unit_attack(
                 history::loss(rules, world, def_id, attacker_owner);
             }
             if def_remaining_hp <= 0 {
-                crate::progression::ages::military::killed(rules, world, plan.attacker, def_id);
+                // The history signal reads the primary combat result, while
+                // quests read the death flag even after blocked pushback.
+                if defeated {
+                    let s = world.state();
+                    victory = Some(crate::progression::ages::military::Victory::new(
+                        s.units().get(plan.attacker).unwrap(),
+                        s.units().get(def_id).unwrap(),
+                    ));
+                }
                 crate::progression::boosts::kill(
                     rules,
                     world,
@@ -752,9 +757,11 @@ pub fn apply_unit_attack(
                     crate::traits::kill(rules, world, def_id, plan.attacker);
                 }
             }
-            if atk_remaining_hp <= 0 {
-                let owner = support_owner
-                    .unwrap_or_else(|| world.state().units().get(def_id).unwrap().owner);
+            // Eras credits the primary defender, including when support
+            // fire delivered the lethal hit.
+            if atk_remaining_hp <= 0
+                && let Some(owner) = opponent
+            {
                 crate::progression::ages::quests::kill(
                     rules,
                     world,
@@ -864,7 +871,7 @@ pub fn apply_unit_attack(
                         false,
                     );
                 }
-                if let Some(owner) = support_owner.or(owner) {
+                if let Some(owner) = opponent {
                     crate::progression::ages::quests::kill(
                         rules,
                         world,
@@ -921,6 +928,9 @@ pub fn apply_unit_attack(
         if let Some((defender, to)) = retreat {
             retreat::resolve(rules, world, runtime, plan, defender, to);
         }
+    }
+    if let Some(victory) = victory {
+        victory.record(rules, world, plan.attacker);
     }
     if let Some(defender) = opponent {
         if !attacker_killed && matches!(plan.target, CombatTarget::Unit(_)) {

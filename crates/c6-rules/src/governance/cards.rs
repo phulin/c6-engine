@@ -154,7 +154,7 @@ pub(super) fn attach(r: &mut Ruleset) {
     );
     add(
         "colonial_taxes",
-        vec![pct(Not(Box::new(HomeContinent)), 10, 25, 0, 0)],
+        vec![pct(ForeignContinentCity, 10, 25, 0, 0)],
     );
     add(
         "monasticism",

@@ -136,7 +136,7 @@ pub(super) fn install(r: &mut Ruleset) {
         HicSuntDracones,
         City,
         LoyaltyPerTurn,
-        Predicate::Not(Box::new(Predicate::HomeContinent)),
+        Predicate::ForeignContinentCity,
         Add(2),
     );
     add(

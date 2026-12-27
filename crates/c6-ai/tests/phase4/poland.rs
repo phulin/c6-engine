@@ -430,7 +430,10 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
         w.set_war(A, B, true);
         let a = spawn(w, A, kind("polish_hussar"), 7);
         let d = spawn(w, B, ids.knight, 8);
-        w.edit_unit(d, |u| u.hp = 72);
+        w.edit_unit(d, |u| {
+            u.hp = 72;
+            u.level = 2;
+        });
         for dir in [Direction::East, Direction::NorthEast, Direction::SouthEast] {
             let p = w.state().board().geometry().neighbor(plot(8), dir).unwrap();
             w.set_terrain(p, Terrain::Mountain, false);
@@ -446,8 +449,11 @@ fn lethal_blocked_retreat_keeps_primary_attack_xp_and_position() {
             .unwrap();
         (a, d)
     });
+    let score = sim.state().players().get(A).unwrap().ages.era_score;
     attack(&mut sim, a, 8);
     assert!(sim.state().units().get(d).is_none());
+    // The primary result did not kill the higher-level defender.
+    assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, score);
     let u = sim.state().units().get(a).unwrap();
     assert_eq!(u.plot, plot(7));
     assert_eq!(u.xp, 4);

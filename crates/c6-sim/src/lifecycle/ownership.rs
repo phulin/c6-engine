@@ -128,10 +128,22 @@ pub(crate) fn transfer(
     recipient: PlayerId,
     loyalty: i16,
 ) {
+    let population = world.state().cities().get(city).unwrap().population;
+    transfer_at_population(rules, world, city, recipient, loyalty, population);
+}
+
+pub(crate) fn transfer_at_population(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    recipient: PlayerId,
+    loyalty: i16,
+    population: u16,
+) {
     crate::progression::ages::ownership::returned(rules, world, city, recipient);
     super::free_cities::disband(world, city);
     world.edit_city(city, |c| c.identity = Default::default());
-    transfer_with_identity(rules, world, city, recipient, loyalty);
+    transfer_with_identity(rules, world, city, recipient, loyalty, population);
     let center = world.state().cities().get(city).unwrap().plot;
     movement::borders::transfer_center(rules, world, center);
 }
@@ -142,6 +154,7 @@ fn transfer_with_identity(
     city: CityId,
     recipient: PlayerId,
     loyalty: i16,
+    population: u16,
 ) {
     crate::progression::ages::ownership::transferred(rules, world, city, recipient);
     let old = world.state().cities().get(city).unwrap().owner;
@@ -167,9 +180,21 @@ fn transfer_with_identity(
     }
     economy::stockpile::remove_front(rules, world, city);
     let first_acquisition = !world.state().ever_had_city(recipient);
+    let c = world.state().cities().get(city).unwrap();
+    let center = c.plot;
+    let faith = crate::progression::religion::benefits::Majority::of(c);
+    let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
     world.reassign_city(city, recipient);
+    // Placement signals the starting population before restoring structures.
+    // Its transient pressure must not contaminate the copied religion.
+    let mut faiths = Vec::new();
+    world.edit_city(city, |c| {
+        faiths = std::mem::take(&mut c.faiths);
+        c.first_city_at_founding = first;
+        c.population = initial;
+    });
+    crate::progression::boosts::population(rules, world, city);
     super::victory::city_acquired(world);
-    let center = world.state().cities().get(city).unwrap().plot;
     movement::placement::lost_trade_center(rules, world, old, center);
     movement::borders::center(rules, world, center);
     if let Some(layouts) = layouts {
@@ -231,9 +256,18 @@ fn transfer_with_identity(
     });
     let improvements = economy::borders::transferred(rules, world, city);
     super::structures::transfer(rules, world, city, old, lost_capital);
+    // City::Manager rebuilds population from the recipient's starting
+    // settlement size, even for peaceful transfers retaining every citizen.
+    if population != initial {
+        world.edit_city(city, |c| c.population = population);
+    }
+    crate::progression::ages::settlement::growth(rules, world, city, initial);
+    crate::progression::boosts::population(rules, world, city);
     for site in improvements {
         site.restore(rules, world, true);
     }
+    world.edit_city(city, |c| c.faiths = faiths);
+    faith.changed(rules, world, city);
     // Power is rebuilt from surviving consumers and live sources. The new
     // city can signal first power even before the next fuel dispatch.
     world.edit_city(city, |c| c.power_demand = c.required_power(rules));
@@ -512,7 +546,8 @@ fn change_allegiance(
     {
         super::free_cities::establish(rules, world, city, to);
     }
-    transfer_with_identity(rules, world, city, to, 100);
+    let population = world.state().cities().get(city).unwrap().population;
+    transfer_with_identity(rules, world, city, to, 100, population);
     if cultural {
         movement::borders::transferred(rules, world, city, true);
     }

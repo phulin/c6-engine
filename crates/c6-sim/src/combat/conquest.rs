@@ -69,7 +69,10 @@ pub(super) fn take_city(
             &crate::modifiers::EvalContext::for_player(owner),
         );
         let percent = if retained == 0 { 75 } else { retained };
-        ownership::transfer(rules, w, city, owner, 50);
+        let prior_population = w.state().cities().get(city).unwrap().population;
+        let retained =
+            (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
+        ownership::transfer_at_population(rules, w, city, owner, 50, retained);
         w.check_occupation_claim(owner, prior);
         if !automatic_return {
             w.set_pending_capture(Some(PendingCapture {
@@ -77,12 +80,9 @@ pub(super) fn take_city(
                 previous_owner,
             }));
         }
-        crate::progression::religion::benefits::change(rules, w, city, |c| {
+        w.edit_city(city, |c| {
             c.owner_before_occupation = Some(predecessor);
             c.hp = c.max_hp - c.max_hp / 2;
-
-            c.population =
-                (i32::from(c.population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         });
         if w.state()
             .players()

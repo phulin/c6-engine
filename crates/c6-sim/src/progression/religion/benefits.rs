@@ -157,103 +157,124 @@ pub(crate) fn change(
     city: CityId,
     edit: impl FnOnce(&mut c6_state::City),
 ) -> Option<ReligionId> {
-    use crate::progression::ages::{Moment, record_with_rules};
-    use c6_state::MomentKey;
     let previous = w.state().cities().get(city)?;
     let old_population = previous.population;
-    let before = previous.majority_religion();
-    let old_followers = previous.followers(before.unwrap_or(ReligionId::NONE));
+    let faith = Majority::of(previous);
     w.edit_city(city, edit);
+    let initiated = faith.changed(rules, w, city);
     if w.state().cities().get(city)?.population != old_population {
         crate::economy::citizens::population_changed(rules, w, city);
         crate::progression::ages::settlement::growth(rules, w, city, old_population);
         crate::progression::boosts::population(rules, w, city);
     }
-    if w.state().religions().is_empty() {
-        return None;
+    initiated
+}
+
+/// Transfers restore the copied faith only after buildings, population
+/// and improvements. Ordinary growth recomputes it before size signals.
+pub(crate) struct Majority(Option<ReligionId>, u16);
+
+impl Majority {
+    pub(crate) fn of(city: &c6_state::City) -> Self {
+        let faith = city.majority_religion();
+        Self(faith, city.followers(faith.unwrap_or(ReligionId::NONE)))
     }
-    let c = w.state().cities().get(city)?;
-    let after = c.majority_religion();
-    if before == after && old_followers == c.followers(after.unwrap_or(ReligionId::NONE)) {
-        return None;
-    }
-    // XP2 also signals a change when only the leading follower count
-    // changes. A conquest can change the new owner's empire majority
-    // while the captured city keeps its religion.
-    let owner = c.owner;
-    let plot = c.plot;
-    let first = after.is_some_and(|faith| !c.initiated(faith));
-    let kind = w.state().players().get(owner)?.kind;
-    // Religious Unity grants the token before the city-change signal,
-    // including before a capital-conversion quest awards its own token.
-    if kind == PlayerKind::CityState
-        && first
-        && let Some(actor) = after
-            .and_then(|faith| w.state().religions().get(faith))
-            .map(|rel| rel.founder)
-    {
-        let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
-        for _ in 0..n {
-            crate::diplomacy::give_free_envoy(rules, w, actor, owner);
+
+    pub(crate) fn changed(
+        self,
+        rules: &CompiledRules,
+        w: &mut WorldMut<'_>,
+        city: CityId,
+    ) -> Option<ReligionId> {
+        if w.state().religions().is_empty() {
+            return None;
         }
-    }
-    gossip::majority(w, city);
-    super::city_converted(w, owner);
-    if before != after {
-        crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
-    }
-    let religion = after?;
-    let actor = w.state().religions().get(religion)?.founder;
-    if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
-        crate::diplomacy::quests::for_minor(
-            rules,
-            w,
-            actor,
-            owner,
-            c6_state::quests::Quest::ConvertCapital(religion),
-        );
-    }
-    if let Some(b) = &rules.boosts
-        && w.state()
-            .cities()
-            .iter()
-            .filter(|(_, c)| c.majority_religion() == Some(religion))
-            .nth(5)
-            .is_some()
-    {
-        crate::progression::boost_civic(rules, w, actor, b.conversion);
-    }
-    if before != Some(religion) {
-        if kind != PlayerKind::FreeCities
-            && w.state().is_at_war(actor, owner)
-            && w.remember_moment(actor, MomentKey::WartimeConversion(plot))
+        let Self(before, old_followers) = self;
+        use crate::progression::ages::{Moment, record_with_rules};
+        use c6_state::MomentKey;
+        let c = w.state().cities().get(city)?;
+        let after = c.majority_religion();
+        if before == after && old_followers == c.followers(after.unwrap_or(ReligionId::NONE)) {
+            return None;
+        }
+        // XP2 also signals a change when only the leading follower count
+        // changes. A conquest can change the new owner's empire majority
+        // while the captured city keeps its religion.
+        let owner = c.owner;
+        let plot = c.plot;
+        let first = after.is_some_and(|faith| !c.initiated(faith));
+        let kind = w.state().players().get(owner)?.kind;
+        // Religious Unity grants the token before the city-change signal,
+        // including before a capital-conversion quest awards its own token.
+        if kind == PlayerKind::CityState
+            && first
+            && let Some(actor) = after
+                .and_then(|faith| w.state().religions().get(faith))
+                .map(|rel| rel.founder)
         {
-            record_with_rules(rules, w, actor, Moment::WartimeConversion);
-        }
-        let history = w.state().history();
-        let holy = history.iter().find_map(|&(_, key)| match key {
-            MomentKey::ReligionFounded(other, p)
-                if p == plot
-                    && other != religion
-                    && !history.contains(&(actor, MomentKey::HolyCityConversion(other))) =>
-            {
-                Some(other)
+            let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
+            for _ in 0..n {
+                crate::diplomacy::give_free_envoy(rules, w, actor, owner);
             }
-            _ => None,
-        });
-        if let Some(other) = holy {
-            w.remember_moment(actor, MomentKey::HolyCityConversion(other));
-            record_with_rules(rules, w, actor, Moment::HolyCityConversion);
         }
+        gossip::majority(w, city);
+        super::city_converted(w, owner);
+        if before != after {
+            crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
+        }
+        let religion = after?;
+        let actor = w.state().religions().get(religion)?.founder;
+        if kind == PlayerKind::CityState && w.state().players().get(owner)?.capital == city {
+            crate::diplomacy::quests::for_minor(
+                rules,
+                w,
+                actor,
+                owner,
+                c6_state::quests::Quest::ConvertCapital(religion),
+            );
+        }
+        if let Some(b) = &rules.boosts
+            && w.state()
+                .cities()
+                .iter()
+                .filter(|(_, c)| c.majority_religion() == Some(religion))
+                .nth(5)
+                .is_some()
+        {
+            crate::progression::boost_civic(rules, w, actor, b.conversion);
+        }
+        if before != Some(religion) {
+            if kind != PlayerKind::FreeCities
+                && w.state().is_at_war(actor, owner)
+                && w.remember_moment(actor, MomentKey::WartimeConversion(plot))
+            {
+                record_with_rules(rules, w, actor, Moment::WartimeConversion);
+            }
+            let history = w.state().history();
+            let holy = history.iter().find_map(|&(_, key)| match key {
+                MomentKey::ReligionFounded(other, p)
+                    if p == plot
+                        && other != religion
+                        && !history.contains(&(actor, MomentKey::HolyCityConversion(other))) =>
+                {
+                    Some(other)
+                }
+                _ => None,
+            });
+            if let Some(other) = holy {
+                w.remember_moment(actor, MomentKey::HolyCityConversion(other));
+                record_with_rules(rules, w, actor, Moment::HolyCityConversion);
+            }
+        }
+        if !first {
+            return None;
+        }
+        record_with_rules(rules, w, actor, Moment::Conversion);
+        w.edit_city(city, |c| {
+            c.initiate_majority();
+        });
+        Some(religion)
     }
-    if !first {
-        return None;
-    }
-    record_with_rules(rules, w, actor, Moment::Conversion);
-    w.edit_city(city, |c| {
-        c.initiate_majority();
-    });
-    Some(religion)
 }
 
 pub fn building_cost(

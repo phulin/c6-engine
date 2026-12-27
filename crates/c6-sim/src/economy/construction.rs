@@ -360,6 +360,12 @@ pub(crate) fn create_building(
         crate::progression::instant_culture(rules, world, owner, cost * 10);
     }
     commission(rules, world, city, kind);
+    // PostCreateBuilding also fires for grants, including the new Palace
+    // when a capital falls. Repairs bypass this signal.
+    if new {
+        crate::progression::ages::quests::building(rules, world, owner, d);
+        crate::progression::ages::settlement::building(rules, world, city, kind);
+    }
     if new && d.work_slots > 0 {
         world.edit_city(city, |c| {
             c.venues.push(c6_state::works::Venue::Building(kind))
@@ -484,8 +490,6 @@ pub(super) fn finish_order(
                 if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
                     projects::register(rules, world, city_id, kind);
                 }
-                crate::progression::ages::quests::building(rules, world, owner, bdef);
-                crate::progression::ages::settlement::building(rules, world, city_id, kind);
                 crate::progression::boosts::building(rules, world, city_id, kind);
             }
             if bdef.blocks_coastal_flooding {
