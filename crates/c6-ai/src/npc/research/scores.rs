@@ -1,9 +1,13 @@
 //! XP2 ValueManager contributions for a single research goal. Values
 //! are Q8. The benefits of earlier unlocks are aggregated separately.
 use super::*;
-use crate::npc::{Sighting, production::Military, tactics::workers, value};
-use c6_rules::{Domain, UnitDef, WeaponProject};
-use c6_state::{City, ProductionItem};
+use crate::npc::{
+    Sighting,
+    production::{Evaluation, Military},
+    tactics::workers,
+    value,
+};
+use c6_rules::{UnitDef, WeaponProject};
 
 #[derive(Clone, Copy)]
 pub(super) enum Goal {
@@ -43,51 +47,6 @@ impl Scores {
         value::income(amount, self.discount, self.horizon)
             - value::income(amount, self.discount, start)
     }
-    fn bid(
-        &self,
-        v: &PlayerView<'_>,
-        city: &City,
-        military: &Military,
-        d: &UnitDef,
-    ) -> Option<i32> {
-        if d.domain == Domain::Sea && !v.can_train_naval(city.id) {
-            return None;
-        }
-        let output = military.unit_income(v, city, d)?;
-        let item = ProductionItem::Unit(d.kind);
-        let research = &self.research;
-        let mut at = d
-            .prereq_tech
-            .map_or(0, |t| research.tech(v, t))
-            .max(d.prereq_civic.map_or(0, |c| research.civic(v, c)))
-            + 5;
-        if let Some(building) = d.prereq_building
-            && !city.has_building(building)
-        {
-            let b = v.rules().building(building);
-            at += b
-                .prereq_tech
-                .map_or(0, |t| research.tech(v, t))
-                .max(b.prereq_civic.map_or(0, |c| research.civic(v, c)));
-            let needed = ProductionItem::Building(building);
-            at = at.saturating_add(v.production_turns(city.id, needed)?);
-            if !city
-                .active_order()
-                .is_some_and(|q| q.item.shares_progress(needed))
-            {
-                at = at.saturating_add(10)
-            }
-        }
-        if city
-            .active_order()
-            .is_some_and(|q| !q.item.shares_progress(item))
-        {
-            at = at.saturating_add(10)
-        }
-        at = at.saturating_add(v.production_turns(city.id, item)?);
-        (at < self.horizon).then(|| self.stream(output, at))
-    }
-
     fn military(&self, v: &PlayerView<'_>, d: &UnitDef, tech: bool) -> i32 {
         if !d.trainable()
             || d.flags.major_civ_only
@@ -98,7 +57,8 @@ impl Scores {
         let mut total = 0;
         let mut count = 0;
         for ((_, city), military) in v.owned_cities().zip(&self.armies) {
-            if let Some(bid) = self.bid(v, city, military, d)
+            if let Some(bid) =
+                Evaluation::new(v, city, military, 0).potential_unit(d.kind, &self.research)
                 && bid > 0
             {
                 total += if tech { bid.min(50 * ONE) } else { bid };

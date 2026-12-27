@@ -384,6 +384,15 @@ impl<'a> PlayerView<'a> {
         valid.then_some(c)
     }
 
+    /// Check the unit type and naval access for a combat production forecast.
+    /// Does not authorize an order. Live training still requires all prerequisites.
+    pub fn potential_combat_unit(&self, city: CityId, kind: c6_core::UnitKind) -> bool {
+        self.own_city(city).is_some()
+            && economy::trainable_unit_type(self.rules, self.player, kind)
+            && self.rules.unit(kind).is_combat()
+            && (self.rules.unit(kind).domain != c6_rules::Domain::Sea || self.can_train_naval(city))
+    }
+
     /// Estimate at this city's current output even if prerequisites are
     /// pending. Use production_cost separately for start eligibility.
     pub fn production_turns(&self, city: CityId, item: ProductionItem) -> Option<i32> {

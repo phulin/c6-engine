@@ -267,13 +267,14 @@ impl Military {
             value += 128 * v.player().cities.len() as i32;
         }
         if d.domain == Domain::Air {
-            let (used, total) = v.aerodrome_capacity(city.id)?;
-            value += 256
-                * if used == 0 {
-                    30
-                } else {
-                    (total - used).max(0) * 5
-                };
+            if let Some((used, total)) = v.aerodrome_capacity(city.id) {
+                value += 256
+                    * if used == 0 {
+                        30
+                    } else {
+                        (total - used).max(0) * 5
+                    };
+            }
         } else if d.domain == Domain::Sea && d.ranged == 0 && !v.coastal_city(city.id) {
             let harbor = city
                 .districts

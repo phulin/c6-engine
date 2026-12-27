@@ -13,6 +13,24 @@ mod cost;
 use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
 pub use cost::*;
 
+/// Permanent training exclusions, shared with lookahead. Temporary resource,
+/// prerequisite and placement checks belong to the actual production order.
+pub fn trainable_unit_type(
+    rules: &CompiledRules,
+    player: &c6_state::Player,
+    kind: UnitKind,
+) -> bool {
+    let Some(def) = rules.units.get(kind.index()) else {
+        return false;
+    };
+    def.trainable()
+        && rules
+            .leader(player.leader)
+            .is_none_or(|l| l.unit(kind) == kind)
+        && (!def.flags.major_civ_only || player.kind == c6_state::PlayerKind::Major)
+        && (!def.flags.unique || player.unique_units.contains(kind.index()))
+}
+
 /// Check if `city_id` is legally allowed to produce/queue `item`.
 pub fn can_produce(
     rules: &CompiledRules,
@@ -127,14 +145,11 @@ pub(super) fn check_item(
             {
                 return Err("formation training unavailable");
             }
-            if leader.is_some_and(|l| l.unit(kind) != kind)
-                || !def.trainable()
+            if !trainable_unit_type(rules, player, kind)
                 || def.prereq_building.is_some_and(|b| !has_building(b))
-                || (def.flags.major_civ_only && player.kind != c6_state::PlayerKind::Major)
                 || !crate::progression::archaeology::can_train(rules, state, city, kind)
                 || (def.flags.can_found_city
                     && crate::lifecycle::settlement_disabled(rules, state, city.owner))
-                || (def.flags.unique && !player.unique_units.contains(kind.index()))
             {
                 return Err("unit cannot be trained via production");
             }

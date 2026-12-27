@@ -11,7 +11,7 @@ use c6_state::{CitizenFocus, City, PlayerKind, ProductionItem};
 use c6_view::PlayerView;
 pub(super) use military::Military;
 pub use savings::Savings;
-use values::Evaluation;
+pub(super) use values::Evaluation;
 
 /// A seat resumes at its pending city after every returned command. The city
 /// list is stable through production, including purchases and queue changes.
@@ -284,14 +284,13 @@ fn city_order(
     // District and improvement requests compete as managed contracts.
     // They may trail a unit by one point but must match a project.
     let mut contract = worker;
-    if let Some((score, item)) = active.district_request(v, city, &military)
+    if let Some((score, item)) = active.district_request(v, city, &military, &eval)
         && contract.is_none_or(|(s, _)| score > s)
     {
         contract = Some((score, item));
     }
     if let Some((score, item)) = contract
-        && score >= unit_value.saturating_sub(256)
-        && score >= project_value
+        && contract_wins(score, unit_value, project_value)
     {
         return Some(CityOrder::SetProduction { city, item });
     }
@@ -305,6 +304,10 @@ fn city_order(
         }
     }
     Some(CityOrder::SetProduction { city, item })
+}
+
+fn contract_wins(score: i32, unit: i32, project: i32) -> bool {
+    score >= unit.saturating_sub(256) && score >= project
 }
 
 // Collection order wins ties within each class. Equal class maxima use
@@ -467,6 +470,7 @@ impl Contracts {
         v: &PlayerView<'_>,
         city: CityId,
         military: &Military,
+        eval: &Evaluation<'_>,
     ) -> Option<(i32, ProductionItem)> {
         let goal = self
             .districts
@@ -476,6 +480,15 @@ impl Contracts {
             return None;
         }
         v.production_cost(city, goal.item())?;
+        // QueueNextBuild updates each validated contract before comparing
+        // bids. Keep the highest value seen while this site stays reserved.
+        let favored = v
+            .player()
+            .city_state
+            .is_some_and(|k| specialty(k.category()) == v.rules().district(goal.kind).role);
+        if let Some(now) = eval.district(goal.kind, goal.plot, goal.item(), favored) {
+            goal.value = goal.value.max(now);
+        }
         Some((goal.value, goal.item()))
     }
 }
@@ -645,6 +658,15 @@ mod tests {
             assert_eq!(goal.waited, 0);
             assert!(goal.advance(stage, false));
         }
+    }
+
+    #[test]
+    fn managed_contract_may_trail_unit_by_one_whole_point_but_must_match_project() {
+        let score = 37 * 256 + 7;
+        assert!(super::contract_wins(score, score + 256, score));
+        assert!(!super::contract_wins(score, score + 257, score));
+        assert!(!super::contract_wins(score, score, score + 1));
+        assert!(super::contract_wins(0, i32::MIN, i32::MIN));
     }
 
     #[test]

@@ -4,7 +4,8 @@ mod effects;
 use super::*;
 use c6_core::{BuildingKind, DistrictKind, ProjectKind};
 
-pub(super) struct Evaluation<'a> {
+use crate::npc::development::Research;
+pub(in crate::npc) struct Evaluation<'a> {
     v: &'a PlayerView<'a>,
     c: &'a City,
     military: &'a Military,
@@ -42,15 +43,9 @@ impl<'a> Evaluation<'a> {
             self.v.production_cost(self.c.id, item)?
         };
         let mut turns = self.v.production_turns(self.c.id, item)?;
-        if let ProductionItem::Unit(k) = item {
-            let unit = self.v.rules().unit(k);
-            if unit.prereq_tech.is_some() || unit.prereq_civic.is_some() {
-                turns += 5;
-            }
-        }
         if let ProductionItem::District { kind, .. } = item {
             let d = self.v.rules().district(kind);
-            let research = crate::npc::development::Research::new(self.v);
+            let research = Research::new(self.v);
             turns += d
                 .prereq_tech
                 .map_or(0, |t| research.tech(self.v, t))
@@ -58,9 +53,7 @@ impl<'a> Evaluation<'a> {
         }
         if matches!(
             item,
-            ProductionItem::Unit(_)
-                | ProductionItem::Building(_)
-                | ProductionItem::RepairBuilding(_)
+            ProductionItem::Building(_) | ProductionItem::RepairBuilding(_)
         ) && self
             .c
             .active_order()
@@ -97,18 +90,51 @@ impl<'a> Evaluation<'a> {
     }
 
     pub fn unit(&self, k: UnitKind) -> Option<i32> {
-        if self.v.rules().unit(k).flags.is_trader {
+        self.v.production_cost(self.c.id, ProductionItem::Unit(k))?;
+        self.unit_value(k, None)
+    }
+
+    /// CityPlotEvaluation also computes bids for units with pending
+    /// prerequisites. QueueNextBuild separately filters legal orders.
+    pub fn potential_unit(&self, k: UnitKind, research: &Research) -> Option<i32> {
+        self.v.potential_combat_unit(self.c.id, k).then_some(())?;
+        self.unit_value(k, Some(research))
+    }
+
+    fn unit_value(&self, k: UnitKind, research: Option<&Research>) -> Option<i32> {
+        let u = self.v.rules().unit(k);
+        // The prerequisite building loop takes a minimum initialized at zero.
+        // A missing building adds no positive delay to a unit forecast.
+        let tech = u
+            .prereq_tech
+            .map_or(0, |t| 5 + research.map_or(0, |r| r.tech(self.v, t)));
+        let civic = u
+            .prereq_civic
+            .map_or(0, |c| 5 + research.map_or(0, |r| r.civic(self.v, c)));
+        let switching = self
+            .c
+            .active_order()
+            .is_some_and(|q| q.item.unit() != Some(k));
+        let delay = tech.max(civic) + 10 * i32::from(switching);
+        if delay >= self.horizon {
+            return None;
+        }
+        let turn = self
+            .v
+            .production_turns(self.c.id, ProductionItem::Unit(k))?
+            .saturating_add(delay);
+        if turn >= self.horizon {
+            return None;
+        }
+        let income = if u.flags.is_trader {
             if !self.military.major_war && self.v.player().units.len() >= 6 {
                 return None;
             }
-            let turn = self.delay(ProductionItem::Unit(k))?;
-            let income = self.trade_route(0, turn, turn) * self.v.trained_copies(self.c.id, k)?;
-            return Some(self.stream(income, turn));
-        }
-        let income = self
-            .military
-            .unit_income(self.v, self.c, self.v.rules().unit(k))?;
-        Some(self.stream(income, self.delay(ProductionItem::Unit(k))?))
+            self.trade_route(0, turn, turn) * self.v.trained_copies(self.c.id, k)?
+        } else {
+            self.military.unit_income(self.v, self.c, u)?
+        };
+        Some(self.stream(income, turn))
     }
 
     pub fn building(&self, k: BuildingKind, item: ProductionItem) -> Option<i32> {
