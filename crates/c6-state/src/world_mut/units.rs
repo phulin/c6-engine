@@ -107,9 +107,22 @@ impl WorldMut<'_> {
                 id,
                 owner: old_owner,
             });
-            if old_order != u.standing_order
+            let new_order = u.standing_order;
+            if old_order != new_order && !self.state.teleports.is_empty() {
+                use crate::StandingOrder::*;
+                if !matches!(
+                    (old_order, new_order),
+                    (_, Teleport | HeldTeleport)
+                        | (HeldExplore, AutomateExploration)
+                        | (HeldMoveTo { .. }, MoveTo { .. })
+                        | (Alert, AlertSentry)
+                ) {
+                    self.discard_teleports(id);
+                }
+            }
+            if old_order != new_order
                 && !self.state.waypoints.is_empty()
-                && !matches!((old_order,u.standing_order),
+                && !matches!((old_order,new_order),
                     (crate::StandingOrder::HeldMoveTo{destination:a,..},crate::StandingOrder::MoveTo{destination:b,..}) if a==b)
             {
                 self.take_waypoints(id);
@@ -130,6 +143,9 @@ impl WorldMut<'_> {
             };
             if old != new_owner {
                 self.deltas.depart(u);
+                if u.has_pending_operation() {
+                    u.standing_order = crate::StandingOrder::None;
+                }
                 u.moved_into_zoc = false;
             }
             u.owner = new_owner;
@@ -139,6 +155,7 @@ impl WorldMut<'_> {
             self.leave_tribe(tribe, id);
         }
         if old_owner != new_owner {
+            self.discard_teleports(id);
             self.detach_levy(id);
             self.forget_capture(id);
             self.clear_unit_grants(id);
@@ -225,6 +242,7 @@ impl WorldMut<'_> {
             self.leave_tribe(tribe, id);
         }
         self.take_waypoints(id);
+        self.discard_teleports(id);
         if !self.state.flights.is_empty() {
             self.state.flights.retain(|f| f.unit != id);
             self.destroy_base(Base::Carrier(id));

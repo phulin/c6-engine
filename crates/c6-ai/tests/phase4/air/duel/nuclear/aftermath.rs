@@ -3,18 +3,19 @@ use super::*;
 #[test]
 fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() {
     let i = stock_rules().1;
-    let (mut game, strike) = duel(|w, _, qin| {
+    let (mut game, [strike, second]) = duel(|w, _, qin| {
         w.end_war(A, B, false);
         w.set_war(A, C, true);
         let target = Base::Center(qin).plot(w.state()).unwrap();
         let from = strip_site(w.state(), target, 5, 8);
         let bomber = spawn_at(w, A, i.bomber, from);
         arm(w, target);
-        Strike {
-            launcher: Launcher::Unit(bomber),
+        let second = spawn_at(w, A, i.bomber, from);
+        [bomber, second].map(|unit| Strike {
+            launcher: Launcher::Unit(unit),
             device: Device::Nuclear,
             target,
-        }
+        })
     });
     assert!(
         view(&game)
@@ -25,7 +26,7 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
     let mut replay = checkpoint(&game);
     for n in 1..=2 {
         for sim in [&mut game, &mut replay] {
-            launch(sim, strike, false);
+            launch(sim, if n == 1 { strike } else { second }, false);
             let state = sim.state();
             assert_eq!(state.diplomacy().war_cause(A, B), Some(WarCause::Surprise));
             assert_eq!(view(sim).player().arsenal.city_hits, n);

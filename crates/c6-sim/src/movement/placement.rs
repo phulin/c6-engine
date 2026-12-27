@@ -59,7 +59,7 @@ pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: 
     relocate_prefix(r, w, id, to, None)
 }
 
-pub(super) fn relocate_prefix(
+pub(crate) fn relocate_prefix(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: UnitId,
@@ -415,7 +415,7 @@ pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
 
 /// XP2 UnitTeleport collects at most 37 valid ocean plots by increasing
 /// radius from the opposite side of the map. The destination need not be seen.
-pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
+pub(crate) fn queue_teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
     let s = w.state();
     let b = s.board();
     let Some(u) = s.units().get(id).filter(|u| u.plot == plot) else {
@@ -441,19 +441,27 @@ pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot
     let range = (g.width().max(g.height()) / 2).min(9999);
     let candidates: Vec<_> = g
         .neighborhood(center, range)
-        .filter(|&p| {
-            p != plot
-                && b.terrain(p) == c6_rules::Terrain::Ocean
-                && b.feature(p) == c6_rules::Feature::None
-                && b.natural_wonder(p).is_none()
-                && admissible(r, s, u, &member, p)
-        })
+        .filter(|&p| teleport_exit(r, s, u, &member, p))
         .take(37)
         .collect();
     if !candidates.is_empty() {
         let to = candidates[w.gameplay_rng().draw_index(candidates.len())];
-        relocate(r, w, id, to);
+        w.append_teleport(id, to);
     }
+}
+
+fn teleport_exit(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+    let b = s.board();
+    p != u.plot
+        && b.terrain(u.plot).is_water()
+        && b.terrain(p) == c6_rules::Terrain::Ocean
+        && b.feature(p) == c6_rules::Feature::None
+        && b.natural_wonder(p).is_none()
+        && admissible(r, s, u, member, p)
+}
+
+pub(crate) fn can_teleport(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
+    Member::resolve(r, s, u).is_ok_and(|m| teleport_exit(r, s, u, &m, p))
 }
 
 /// A forced retreat needs both a legal location for the intact formation

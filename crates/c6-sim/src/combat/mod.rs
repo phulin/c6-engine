@@ -186,7 +186,7 @@ fn best_target(
 }
 
 mod readiness;
-pub use readiness::{can_attack_after_moving, range_order};
+pub use readiness::{air_order, can_attack_after_moving, range_order};
 pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
@@ -256,7 +256,8 @@ pub(crate) fn prepare_attack_from(
         if unit.hp <= 0
             || unit.attacks_remaining == 0
             || !rules.unit(unit.kind).supports_attack_mode(mode)
-            || !ready_at(rules, state, unit, mode, crate::movement::NavView::Actual)
+            || rules.unit(unit.kind).domain != Domain::Air
+                && !ready_at(rules, state, unit, mode, crate::movement::NavView::Actual)
         {
             return Err(CombatError::CannotAttack);
         }

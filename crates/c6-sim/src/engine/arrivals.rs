@@ -50,9 +50,48 @@ impl Simulator {
         }
         if teleport {
             let mut w = self.state.world_mut(&mut self.deltas);
-            crate::movement::placement::teleport(&self.rules, &mut w, id, plot);
+            crate::movement::placement::queue_teleport(&self.rules, &mut w, id, plot);
         }
     }
+    /// Manager::Activate advances an issuer's queue until an operation
+    /// needs another activation. TeleportTo places in Start, even in HOLD.
+    pub(super) fn advance_teleports(&mut self, id: UnitId) {
+        use crate::movement::{allowance, placement};
+        use c6_state::StandingOrder;
+        while let Some(u) = self.state.units().get(id).copied() {
+            if !matches!(
+                u.standing_order,
+                StandingOrder::Teleport | StandingOrder::HeldTeleport
+            ) || crate::economy::trade::is_active_trader(&self.state, id)
+            {
+                break;
+            }
+            let mut w = self.state.world_mut(&mut self.deltas);
+            let Some((to, pushed)) = w.front_teleport(id) else {
+                break;
+            };
+            if !placement::can_teleport(&self.rules, w.state(), &u, to) {
+                // A failed request from this turn is retained after moving.
+                if pushed == w.state().turn()
+                    && u.movement < allowance(&self.rules, w.state(), &u, u.plot, u.embarked)
+                {
+                    break;
+                }
+                w.complete_operation(id);
+                continue;
+            }
+            placement::relocate_prefix(&self.rules, &mut w, id, to, Some(usize::MAX));
+            if !w.state().flights().is_empty() {
+                crate::combat::air::carrier_moved(&self.rules, &mut w, id, to);
+            }
+            if u.movement.is_zero() {
+                w.edit_unit(id, |u| u.standing_order = StandingOrder::HeldTeleport);
+                break;
+            }
+            w.complete_operation(id);
+        }
+    }
+
     pub(super) fn initial_arrivals(&mut self) {
         for i in 0..self.state.units().slot_count() {
             let id = UnitId::from_index(i);
@@ -158,6 +197,14 @@ mod tests {
 
         sim.resolve_arrivals();
         let ship = sim.state.units().get(id).unwrap();
+        assert_eq!(
+            (ship.plot, ship.standing_order),
+            (ENTRY, c6_state::StandingOrder::Teleport)
+        );
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
+        sim.advance_teleports(id);
+        sim.resolve_arrivals();
+        let ship = sim.state.units().get(id).unwrap();
         assert_eq!(ship.plot, EXIT);
         assert_eq!(ship.xp, ship.xp_for_next_level());
         let training = sim.state.unit_grants(id).training;
@@ -204,6 +251,30 @@ mod tests {
     }
 
     #[test]
+    fn queued_exits_revalidate_in_order_without_redrawing_and_expire_on_replacement() {
+        let mut sim = fixture();
+        let id = spawn(&mut sim, ENTRY);
+        sim.resolve_arrivals();
+        let calls = sim.state.rng().gameplay.call_count();
+        let other = PlotId::new(41);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_terrain(other, Terrain::Ocean, false);
+        w.append_teleport(id, other);
+        w.set_terrain(EXIT, Terrain::Coast, false);
+        w.set_turn(5);
+        let mut killed = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut gone = killed.world_mut(&mut log);
+        gone.remove_for_replacement(id);
+        assert!(gone.front_teleport(id).is_none());
+        sim.advance_teleports(id);
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(u.plot, other);
+        assert!(!u.has_pending_operation());
+        assert_eq!(sim.state.rng().gameplay.call_count(), calls);
+    }
+
+    #[test]
     fn consumed_bermuda_spawn_never_retries_when_a_new_exit_appears() {
         let mut sim = fixture();
         sim.state
@@ -227,7 +298,7 @@ mod tests {
         );
     }
     #[test]
-    fn bermuda_publishes_both_ends_and_discards_the_remaining_route() {
+    fn bermuda_waits_for_the_remaining_route_across_checkpoint_and_cancellation() {
         use crate::{Command, MovementOrder};
         let (r, ids) = stock_rules();
         let mut sim = fixture().with_runtime_verification(true);
@@ -261,6 +332,42 @@ mod tests {
         assert_eq!(report, restored.execute(A, command).unwrap());
         assert_eq!(sim.state, restored.state);
         assert!(sim.state.diplomacy().has_met(A, B));
+        assert_eq!(sim.state.units().get(ship).unwrap().plot, ENTRY);
+        assert!(matches!(
+            sim.state.units().get(ship).unwrap().standing_order,
+            c6_state::StandingOrder::MoveTo { .. }
+        ));
+        assert!(
+            !sim.state
+                .players()
+                .get(A)
+                .unwrap()
+                .visible
+                .contains(EXIT.index())
+        );
+        let mut cancelled =
+            Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        cancelled
+            .execute(A, Command::Movement(MovementOrder::Cancel { unit: ship }))
+            .unwrap();
+        assert!(
+            cancelled
+                .state
+                .world_mut(&mut cancelled.deltas)
+                .front_teleport(ship)
+                .is_none()
+        );
+        let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        for actor in [A, B] {
+            let report = sim.execute(actor, Command::ForceEndTurn).unwrap();
+            assert_eq!(
+                report,
+                restored.execute(actor, Command::ForceEndTurn).unwrap()
+            );
+            cancelled.execute(actor, Command::ForceEndTurn).unwrap();
+            assert_eq!(sim.state, restored.state);
+        }
+        assert_eq!(cancelled.state.units().get(ship).unwrap().plot, ENTRY);
         let player = sim.state.players().get(A).unwrap();
         assert!(player.discovered.contains(distant.index()));
         assert!(!player.visible.contains(distant.index()));

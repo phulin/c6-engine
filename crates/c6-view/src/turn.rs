@@ -22,12 +22,22 @@ pub struct ReadyUnit {
 }
 
 impl PlayerView<'_> {
+    pub fn can_move_to_unit(&self, unit: UnitId, target: UnitId) -> bool {
+        movement::orders::can_target_unit(self.rules, self.state, self.actor, unit, target, false)
+    }
+    pub fn can_wait_for(&self, unit: UnitId, target: UnitId) -> bool {
+        movement::orders::can_target_unit(self.rules, self.state, self.actor, unit, target, true)
+    }
+
     /// The ranged plot operation can be held when movement is spent.
     /// Immediate attacks and forecasts require movement now.
     pub fn can_queue_range_attack(&self, unit: UnitId, plot: PlotId) -> bool {
         combat::range_order(self.rules, self.state, self.runtime, self.actor, unit, plot).is_ok()
     }
 
+    pub fn can_queue_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {
+        combat::air_order(self.rules, self.state, self.runtime, self.actor, unit, plot).is_ok()
+    }
     pub fn can_force_end_turn(&self) -> bool {
         self.player.alive
             && self.state.active_player() == self.actor

@@ -5,6 +5,40 @@ use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
 
 impl Simulator {
+    pub(super) fn launch_or_hold(
+        &mut self,
+        actor: PlayerId,
+        strike: combat::weapons::Strike,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let mut world = self.state.world_mut(&mut self.deltas);
+        if let combat::weapons::Launcher::Unit(id) = strike.launcher
+            && world.state().units().get(id).unwrap().movement.is_zero()
+        {
+            world.edit_unit(id, |u| {
+                u.standing_order = c6_state::StandingOrder::HeldStrike {
+                    device: strike.device,
+                    plot: strike.target,
+                }
+            });
+            return;
+        }
+        let intercepted = combat::weapons::apply(
+            &self.rules,
+            self.stock_ids,
+            &mut world,
+            &self.runtime,
+            actor,
+            strike,
+            events,
+        );
+        events.push(GameEvent::DeviceLaunched {
+            player: actor,
+            strike,
+            intercepted,
+        });
+    }
+
     /// Validate `command` against `&GameState` without mutating anything.
     pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
         self.prepare(actor, command).map(|_| ())
@@ -20,6 +54,15 @@ impl Simulator {
         let plan = self.prepare(actor, &command)?;
         self.deltas.clear();
         let mut events = Vec::new();
+        if let Some(id) = command.operation_issuer()
+            && self
+                .state
+                .units()
+                .get(id)
+                .is_some_and(|u| u.standing_order != c6_state::StandingOrder::None)
+        {
+            crate::movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), id, true);
+        }
 
         let unit_order = matches!(&plan, Plan::Movement(order) if order.can_sync_spatial());
         match plan {
@@ -38,23 +81,7 @@ impl Simulator {
                 actor,
                 order,
             ),
-            Plan::Launch(strike) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let intercepted = combat::weapons::apply(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    &self.runtime,
-                    actor,
-                    strike,
-                    &mut events,
-                );
-                events.push(GameEvent::DeviceLaunched {
-                    player: actor,
-                    strike,
-                    intercepted,
-                });
-            }
+            Plan::Launch(strike) => self.launch_or_hold(actor, strike, &mut events),
             Plan::Air(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::air::apply(&self.rules, &mut world, plan);

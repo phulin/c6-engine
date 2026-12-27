@@ -171,9 +171,14 @@ pub(crate) fn extract(
     );
     super::ages::quests::artifact_extracted(r, w, actor);
     w.edit_unit(unit, |u| {
+        // ExtractArtifact completes in Start even when issued in HOLD.
+        u.standing_order = if u.movement.is_zero() {
+            StandingOrder::Skip
+        } else {
+            StandingOrder::None
+        };
         u.movement = MovementPoints::ZERO;
         u.acted_this_turn = true;
-        u.standing_order = StandingOrder::None;
     });
     artifact
 }

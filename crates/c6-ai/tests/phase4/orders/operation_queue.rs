@@ -1,0 +1,214 @@
+use super::*;
+
+#[test]
+fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
+    let i = stock_rules().1;
+    let (mut game, (unit, other, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let other = spawn(w, A, i.settler, 1);
+        let hidden = spawn(w, B, i.settler, 20);
+        (spawn(w, A, i.warrior, 5), other, hidden)
+    });
+    let before = *view(&game).own_unit(unit).unwrap();
+    assert!(view(&game).can_move_to_unit(unit, other));
+    assert!(!view(&game).can_move_to_unit(unit, unit));
+    assert!(view(&game).can_wait_for(unit, unit));
+    assert!(!view(&game).can_wait_for(unit, hidden));
+    assert!(!view(&game).can_move_to_unit(unit, hidden));
+    for target in [hidden, UnitId::NONE] {
+        for order in [MoveToUnit { unit, target }, WaitFor { unit, target }] {
+            let snapshot = game.snapshot();
+            assert!(game.execute(A, Command::Movement(order)).is_err());
+            assert_eq!(game.state(), &snapshot);
+        }
+    }
+    issue(
+        &mut game,
+        MoveToUnit {
+            unit,
+            target: other,
+        },
+    );
+    issue(
+        &mut game,
+        WaitFor {
+            unit,
+            target: other,
+        },
+    );
+    assert_eq!(view(&game).own_unit(unit), Some(&before));
+    issue(
+        &mut game,
+        MoveTo {
+            unit,
+            destination: plot(10),
+        },
+    );
+    let stop = view(&game).own_unit(unit).unwrap().plot;
+    issue(
+        &mut game,
+        MoveToUnit {
+            unit,
+            target: other,
+        },
+    );
+    assert!(matches!(
+        view(&game).own_unit(unit).unwrap().standing_order,
+        StandingOrder::HeldMoveToUnit { .. }
+    ));
+    assert!(view(&game).can_cancel(unit) && view(&game).can_wake(unit));
+    let mut replay = restore(&game);
+    issue(
+        &mut game,
+        WaitFor {
+            unit,
+            target: other,
+        },
+    );
+    issue(
+        &mut replay,
+        WaitFor {
+            unit,
+            target: other,
+        },
+    );
+    assert_eq!(game.state(), replay.state());
+    assert!(matches!(
+        view(&game).own_unit(unit).unwrap().standing_order,
+        StandingOrder::HeldWaitFor { .. }
+    ));
+    let mut replay = restore(&game);
+    next(&mut replay);
+    next(&mut game);
+    assert_eq!(game.state(), replay.state());
+    assert_eq!(view(&game).own_unit(unit).unwrap().plot, stop);
+    assert!(view(&game).ready_to_move(unit));
+}
+
+#[test]
+fn automation_moves_do_not_erase_an_escort_members_independent_operation() {
+    let i = stock_rules().1;
+    let (mut game, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, i.settler, 1);
+        spawn(w, B, i.settler, 20);
+        let unit = spawn(w, A, i.warrior, 5);
+        let other = spawn(w, A, i.builder, 5);
+        w.link_escort(unit, other);
+        (unit, other)
+    });
+    issue(
+        &mut game,
+        MoveTo {
+            unit,
+            destination: plot(8),
+        },
+    );
+    assert_eq!(view(&game).own_unit(unit).unwrap().plot, plot(7));
+    issue(
+        &mut game,
+        MoveTo {
+            unit: other,
+            destination: plot(9),
+        },
+    );
+    let mut replay = restore(&game);
+    next(&mut game);
+    next(&mut replay);
+    assert_eq!(game.state(), replay.state());
+    for id in [unit, other] {
+        let u = view(&game).own_unit(id).unwrap();
+        assert_eq!(u.plot, plot(9));
+        assert!(!u.has_pending_operation());
+    }
+}
+
+#[test]
+fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
+    let i = stock_rules().1;
+    let (mut game, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 18);
+        let unit = spawn(w, A, i.builder, 4);
+        let other = spawn(w, A, i.warrior, 4);
+        w.link_escort(other, unit);
+        w.set_improvement_by(plot(4), i.farm, Some(A));
+        w.set_improvement_pillaged(plot(4), true);
+        w.edit_unit(unit, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination: plot(6),
+                allow_attack: false,
+            }
+        });
+        w.edit_unit(other, |u| u.standing_order = StandingOrder::Sleep);
+        (unit, other)
+    });
+    let mut replay = restore(&game);
+    let order = Command::Unit(UnitOrder::BuilderAction {
+        builder: unit,
+        action: c6_sim::BuilderAction::RepairImprovement,
+    });
+    assert_eq!(
+        game.execute(A, order.clone()).unwrap(),
+        replay.execute(A, order).unwrap()
+    );
+    assert_eq!(game.state(), replay.state());
+    assert!(!view(&game).own_unit(unit).unwrap().has_pending_operation());
+    assert_eq!(
+        view(&game).own_unit(other).unwrap().standing_order,
+        StandingOrder::Sleep
+    );
+}
+
+#[test]
+fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
+    let i = stock_rules().1;
+    let (mut game, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 20);
+        spawn(w, A, i.military_engineer, 4)
+    });
+    issue(
+        &mut game,
+        MoveTo {
+            unit,
+            destination: plot(10),
+        },
+    );
+    let before = *view(&game).own_unit(unit).unwrap();
+    assert!(before.has_pending_operation() && before.movement.is_zero());
+    let tier = view(&game).buildable_route(unit).unwrap();
+    let mut replay = restore(&game);
+    let command = Command::Unit(UnitOrder::BuildRoute { engineer: unit });
+    assert_eq!(
+        game.execute(A, command.clone()).unwrap(),
+        replay.execute(A, command).unwrap()
+    );
+    assert_eq!(game.state(), replay.state());
+    assert_eq!(game.state().board().route_tier(before.plot), tier);
+    assert!(view(&game).can_wake(unit) && !view(&game).can_cancel(unit));
+    assert_eq!(
+        view(&game).own_unit(unit).unwrap().charges,
+        before.charges - 1
+    );
+}
+
+#[test]
+fn held_move_to_a_removed_target_expires_without_using_a_replacement_id() {
+    let i = stock_rules().1;
+    let (mut game, (unit, target)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, i.settler, 1);
+        spawn(w, B, i.settler, 20);
+        let target = spawn(w, A, i.scout, 7);
+        let unit = spawn(w, A, i.warrior, 5);
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        (unit, target)
+    });
+    issue(&mut game, MoveToUnit { unit, target });
+    game.execute(A, Command::Unit(UnitOrder::Delete { unit: target }))
+        .unwrap();
+    let mut replay = restore(&game);
+    next(&mut replay);
+    next(&mut game);
+    assert_eq!(game.state(), replay.state());
+    assert!(view(&game).ready_to_move(unit));
+    assert_eq!(view(&game).own_unit(unit).unwrap().plot, plot(5));
+}

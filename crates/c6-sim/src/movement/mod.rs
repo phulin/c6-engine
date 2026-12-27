@@ -767,12 +767,14 @@ fn spend_move(
         } else {
             u.eligible_to_heal
         };
+        // MoveTo clears partners only on the issuing turn, before
+        // pathfinding. Later updates leave independent orders intact.
         world.edit_unit(id, |u| {
+            if id != plan.unit && u.standing_order == StandingOrder::Fortify && u.is_waiting() {
+                u.standing_order = StandingOrder::Sentry;
+            }
             spend(u);
             u.eligible_to_heal = eligible;
-            if id != plan.unit {
-                u.standing_order = StandingOrder::None;
-            }
         });
     }
 }

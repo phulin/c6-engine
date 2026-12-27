@@ -14,6 +14,29 @@ fn interruptible(s: &GameState, actor: PlayerId, id: UnitId) -> Option<&Unit> {
     })
 }
 
+/// MoveToUnit and WaitFor take component identities. An undiscovered or
+/// concealed foreign unit is indistinguishable from an invalid target.
+pub fn can_target_unit(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: UnitId,
+    target: UnitId,
+    waiting: bool,
+) -> bool {
+    let Some(u) = interruptible(s, actor, id) else {
+        return false;
+    };
+    let Some(other) = s.units().get(target) else {
+        return false;
+    };
+    (other.owner == actor
+        || s.players()
+            .get(actor)
+            .is_some_and(|p| crate::visibility::sees_unit(r, s, p, other)))
+        && (waiting || u.plot != other.plot)
+}
+
 pub fn can_move_to(
     r: &CompiledRules,
     s: &GameState,
@@ -45,7 +68,14 @@ pub fn can_delete(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId)
 }
 
 pub fn can_cancel(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
-    interruptible(s, actor, id).is_some_and(Unit::has_pending_operation)
+    // A deployed fighter can hold a subsequent AirAttack. Cancel
+    // acts on its pending operation independently of the reserved base.
+    s.units().get(id).is_some_and(|u| {
+        u.owner == actor
+            && u.hp > 0
+            && u.has_pending_operation()
+            && !crate::economy::trade::is_active_trader(s, id)
+    })
 }
 
 pub fn can_wake(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
@@ -387,7 +417,10 @@ pub(crate) fn attacked(w: &mut WorldMut<'_>, id: UnitId) {
     };
     if u.has_pending_operation() {
         clear(w, id, false);
-    } else if u.standing_order == StandingOrder::Fortify {
+    } else if matches!(
+        u.standing_order,
+        StandingOrder::Fortify | StandingOrder::Sentry
+    ) {
         clear(w, id, true);
     }
 }

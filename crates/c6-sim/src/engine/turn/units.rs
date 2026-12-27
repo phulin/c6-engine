@@ -89,9 +89,7 @@ impl Simulator {
             u.eligible_to_heal = eligible;
             // CheckPromoteNotification only advertises existing offers.
             // Neither XP nor pending choices are refreshed by activation.
-            if wake {
-                u.standing_order = StandingOrder::None;
-            } else {
+            if !wake {
                 match u.standing_order {
                     StandingOrder::HeldExplore => {
                         u.standing_order = StandingOrder::AutomateExploration
@@ -109,6 +107,17 @@ impl Simulator {
                 }
             }
         });
+        if wake {
+            world.complete_operation(id);
+        }
+    }
+
+    fn finish_front_operation(&mut self, id: UnitId) {
+        self.state
+            .world_mut(&mut self.deltas)
+            .complete_operation(id);
+        self.advance_teleports(id);
+        self.publish_unit_arrivals();
     }
 
     pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
@@ -152,17 +161,62 @@ impl Simulator {
                 }
             }
             match order {
-                StandingOrder::HeldRangeAttack { plot } => {
-                    let order = crate::CombatOrder::RangeAttack { attacker: id, plot };
+                StandingOrder::Teleport | StandingOrder::HeldTeleport => {
+                    self.advance_teleports(id);
+                    self.publish_unit_arrivals();
+                }
+                StandingOrder::HeldMoveToUnit { target }
+                | StandingOrder::HeldWaitFor { target } => {
+                    let u = self.state.units().get(id).unwrap();
+                    if u.movement.is_zero()
+                        && (matches!(order, StandingOrder::HeldWaitFor { .. })
+                            || self
+                                .state
+                                .units()
+                                .get(target)
+                                .is_some_and(|other| other.plot != u.plot))
+                    {
+                        continue;
+                    }
+                    // These registered handlers have no path update. A live
+                    // target completes MoveToUnit. No unit stays busy between
+                    // synchronous commands for WaitFor. Lost targets expire.
+                    self.finish_front_operation(id);
+                }
+                StandingOrder::HeldStrike { device, plot } => {
+                    use crate::combat::weapons;
+                    let strike = weapons::Strike {
+                        device,
+                        launcher: weapons::Launcher::Unit(id),
+                        target: plot,
+                    };
+                    if weapons::validate(
+                        &self.rules,
+                        self.stock_ids,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                        strike,
+                    )
+                    .is_ok()
+                    {
+                        self.launch_or_hold(actor, strike, events);
+                        self.publish_unit_arrivals();
+                    } else {
+                        self.finish_front_operation(id);
+                    }
+                }
+                StandingOrder::HeldRangeAttack { plot } | StandingOrder::HeldAirAttack { plot } => {
+                    let order = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
+                        crate::CombatOrder::AirAttack { attacker: id, plot }
+                    } else {
+                        crate::CombatOrder::RangeAttack { attacker: id, plot }
+                    };
                     if let Ok(plan) = self.prepare_combat(actor, &order) {
                         self.apply_combat(actor, plan, events);
                         self.publish_unit_arrivals();
                     } else {
-                        movement::orders::clear(
-                            &mut self.state.world_mut(&mut self.deltas),
-                            id,
-                            true,
-                        );
+                        self.finish_front_operation(id);
                     }
                 }
                 StandingOrder::MoveTo { .. } => {

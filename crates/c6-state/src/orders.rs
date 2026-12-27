@@ -27,6 +27,9 @@ pub enum StandingOrder {
     /// Reaching full fortification and entering sentry are separate
     /// updates for Alert. Both still leave the operation on the queue.
     AlertSentry,
+    /// A replacement can inherit sentry activity without inheriting
+    /// either the operation or its predecessor's defense counter.
+    Sentry,
     HeldExplore,
     RestRepair,
     HeldRestRepair,
@@ -34,6 +37,22 @@ pub enum StandingOrder {
     HeldRangeAttack {
         plot: PlotId,
     },
+    HeldAirAttack {
+        plot: PlotId,
+    },
+    HeldStrike {
+        device: c6_rules::Device,
+        plot: PlotId,
+    },
+    HeldMoveToUnit {
+        target: c6_core::UnitId,
+    },
+    HeldWaitFor {
+        target: c6_core::UnitId,
+    },
+    /// The destination is hidden until this operation executes.
+    Teleport,
+    HeldTeleport,
 }
 
 impl Unit {
@@ -49,7 +68,8 @@ impl Unit {
     pub fn has_pending_operation(&self) -> bool {
         use StandingOrder::*;
         match self.standing_order {
-            MoveTo { .. }
+            Teleport
+            | MoveTo { .. }
             | HeldMoveTo { .. }
             | HeldFortify
             | HeldHeal
@@ -57,6 +77,11 @@ impl Unit {
             | HeldExplore
             | RestRepair
             | HeldRangeAttack { .. }
+            | HeldAirAttack { .. }
+            | HeldStrike { .. }
+            | HeldMoveToUnit { .. }
+            | HeldWaitFor { .. }
+            | HeldTeleport
             | HeldRestRepair
             | FortifyUntilHealed
             | Alert
@@ -71,9 +96,15 @@ impl Unit {
         use StandingOrder::*;
         match self.standing_order {
             Skip
+            | Sentry
             | Sleep
             | HeldExplore
             | HeldRangeAttack { .. }
+            | HeldAirAttack { .. }
+            | HeldStrike { .. }
+            | HeldMoveToUnit { .. }
+            | HeldWaitFor { .. }
+            | HeldTeleport
             | HeldRestRepair
             | HeldMoveTo { .. }
             | HeldFortify

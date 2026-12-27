@@ -175,8 +175,25 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
         }),
     )
     .unwrap();
+    assert_eq!(sim.state().rng().gameplay.call_count(), calls + 1);
+    // The issuer is the ram. Appending to member zero does not start
+    // that member until its own automation pass.
+    assert_eq!(
+        sim.state().units().get(guard).unwrap().standing_order,
+        StandingOrder::Teleport
+    );
+    assert_eq!(sim.state().units().get(ram).unwrap().plot, plot(5));
+    let bytes = bincode::serialize(sim.state()).unwrap();
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
+        .with_runtime_verification(true);
+    for p in [A, B] {
+        assert_eq!(
+            sim.execute(p, Command::ForceEndTurn).unwrap(),
+            replay.execute(p, Command::ForceEndTurn).unwrap()
+        );
+        assert_eq!(sim.state(), replay.state());
+    }
     let s = sim.state();
-    assert_eq!(s.rng().gameplay.call_count(), calls + 1);
     for id in [guard, charge, troop, ram] {
         let u = s.units().get(id).unwrap();
         assert_eq!(u.plot, plot(13));
@@ -186,4 +203,47 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
             id == guard
         );
     }
+}
+
+#[test]
+fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
+    let (r, i) = stock_rules();
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 17);
+        w.player_mut(A).unwrap().insert_tech(r.ocean_tech.unwrap());
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        for x in [5, 13] {
+            w.set_terrain(plot(x), Terrain::Ocean, false);
+        }
+        w.set_natural_wonder(plot(5), kind("Bermuda Triangle"));
+        let ship = spawn(w, A, i.galley, 4);
+        w.edit_unit(ship, |u| u.movement = MovementPoints::ONE);
+        ship
+    });
+    let calls = sim.state().rng().gameplay.call_count();
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveTo {
+            unit,
+            destination: plot(5),
+        }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!(
+        (u.plot, u.standing_order),
+        (plot(13), StandingOrder::HeldTeleport)
+    );
+    assert_eq!(sim.state().rng().gameplay.call_count(), calls + 1);
+    let mut replay = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for actor in [A, B] {
+        assert_eq!(
+            sim.execute(actor, Command::ForceEndTurn).unwrap(),
+            replay.execute(actor, Command::ForceEndTurn).unwrap()
+        );
+        assert_eq!(sim.state(), replay.state());
+    }
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!((u.plot, u.standing_order), (plot(13), StandingOrder::None));
 }

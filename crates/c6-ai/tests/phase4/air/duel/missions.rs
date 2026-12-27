@@ -14,7 +14,7 @@ fn issue(game: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
     report.events
 }
 
-fn pass_to(game: &mut Simulator, next: PlayerId) {
+pub(super) fn pass_to(game: &mut Simulator, next: PlayerId) {
     for _ in 0..8 {
         issue(game, Command::ForceEndTurn);
         if game.state().active_player() == next {
@@ -508,4 +508,84 @@ fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
     assert!(sim.state().board().is_improvement_pillaged(target));
     assert_eq!(view(&sim).unit_recovery(unit), Some(20));
     assert_eq!(view(&sim).own_unit(unit).unwrap().xp, 150);
+}
+
+#[test]
+fn spent_bomber_can_hold_a_plot_attack_or_replace_it_before_activation() {
+    let i = stock_rules().1;
+    let (mut game, (bomber, target)) = duel(|w, _, qin| {
+        let target = Base::Center(qin).plot(w.state()).unwrap();
+        let from = strip_site(w.state(), target, 4, 6);
+        let base = strip(w, A, from);
+        let bomber = plane(w, A, i.bomber, base);
+        w.edit_unit(bomber, |u| u.movement = MovementPoints::ZERO);
+        let scout = w
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(target, 1)
+            .find(|&p| p != target && w.state().board().is_passable_land(p))
+            .unwrap();
+        spawn_at(w, A, i.scout, scout);
+        (bomber, target)
+    });
+    assert!(view(&game).can_queue_air_attack(bomber, target));
+    let report = issue(
+        &mut game,
+        Command::Combat(CombatOrder::AirAttack {
+            attacker: bomber,
+            plot: target,
+        }),
+    );
+    assert!(
+        !report
+            .iter()
+            .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
+    );
+    assert!(view(&game).can_cancel(bomber) && view(&game).can_wake(bomber));
+    let mut cancelled = checkpoint(&game);
+    issue(
+        &mut cancelled,
+        Command::Movement(MovementOrder::Wake { unit: bomber }),
+    );
+    pass_to(&mut cancelled, A);
+    assert_eq!(
+        view(&cancelled).own_unit(bomber).unwrap().attacks_remaining,
+        1
+    );
+    pass_to(&mut game, A);
+    let u = view(&game).own_unit(bomber).unwrap();
+    assert_eq!(u.attacks_remaining, 0);
+    assert!(!u.has_pending_operation());
+}
+
+#[test]
+fn held_strike_drops_if_another_launcher_has_spent_the_only_device() {
+    let i = stock_rules().1;
+    let (mut game, (unit, second, target)) = duel(|w, _, qin| {
+        let target = Base::Center(qin).plot(w.state()).unwrap();
+        let from = strip_site(w.state(), target, 4, 6);
+        let base = strip(w, A, from);
+        let unit = plane(w, A, i.bomber, base);
+        let second = plane(w, A, i.bomber, base);
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        nuclear::arm(w, target);
+        w.edit_arsenal(A, |a| a.weapons = [1, 0]);
+        (unit, second, target)
+    });
+    let launch = |id| {
+        Command::Launch(Strike {
+            device: Device::Nuclear,
+            launcher: Launcher::Unit(id),
+            target,
+        })
+    };
+    issue(&mut game, launch(unit));
+    assert!(view(&game).can_cancel(unit));
+    issue(&mut game, launch(second));
+    assert_eq!(view(&game).player().arsenal.weapons, [0, 0]);
+    pass_to(&mut game, A);
+    assert!(!view(&game).can_cancel(unit));
+    assert!(view(&game).ready_to_move(unit));
+    assert_eq!(view(&game).player().arsenal.city_hits, 1);
 }

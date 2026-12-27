@@ -386,7 +386,7 @@ fn forced_carrier_placement_moves_deck_aircraft_independently_until_the_next_ste
 #[test]
 fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population() {
     let (r, i) = stock_rules();
-    let (mut sim, (strike, city, worked)) = duel(|w, _, qin| {
+    let (mut sim, (strikes, city, worked)) = duel(|w, _, qin| {
         let c = w.state().cities().get(qin).unwrap();
         let target = c.plot;
         let worked = economy::citizens::managed_plots(r, w.state(), B, qin)
@@ -398,6 +398,7 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
         let staging = strip_site(w.state(), target, 3, 6);
         let base = strip(w, A, staging);
         let bomber = plane(w, A, i.bomber, base);
+        let second = plane(w, A, i.bomber, base);
         arm(w, target);
         w.set_fallout(worked, 15);
         w.edit_city(qin, |c| {
@@ -406,18 +407,18 @@ fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population
             c.locked_plots = vec![worked];
         });
         (
-            Strike {
+            [bomber, second].map(|unit| Strike {
                 device: Device::Nuclear,
-                launcher: Launcher::Unit(bomber),
+                launcher: Launcher::Unit(unit),
                 target,
-            },
+            }),
             qin,
             worked,
         )
     });
     // Reassignment after the first blast fills three jobs, all within
     // the blast radius. ChangePopulation rejects the entire second loss.
-    for workers in [1, 3] {
+    for (workers, strike) in [1, 3].into_iter().zip(strikes) {
         sim = checkpoint(&sim);
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.worked_plots.len(), workers);
@@ -489,14 +490,20 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         .find(|d| d.kind == i.encampment)
         .unwrap()
         .plot;
-    launch(
-        &mut game,
-        Strike {
-            target: camp,
-            ..strike
-        },
-        false,
+    let held = Strike {
+        target: camp,
+        ..strike
+    };
+    let report = game.execute(A, Command::Launch(held)).unwrap();
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::DeviceLaunched { .. }))
     );
+    train(&game).unwrap();
+    game = checkpoint(&game);
+    missions::pass_to(&mut game, A);
     assert_eq!(train(&game), Err("training district unavailable"));
 }
 

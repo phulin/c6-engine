@@ -226,9 +226,13 @@ pub fn apply_upgrade(
         u.promotion_choices = old.promotion_choices;
         u.movement = MovementPoints::ZERO;
         u.acted_this_turn = true;
+        use c6_state::StandingOrder as Order;
         u.standing_order = match old.standing_order {
-            c6_state::StandingOrder::MoveTo { .. } => c6_state::StandingOrder::None,
-            activity => activity,
+            Order::AlertSentry | Order::Sentry => Order::Sentry,
+            Order::Fortify if old.is_waiting() => Order::Sentry,
+            Order::Sleep => Order::Sleep,
+            _ if old.is_waiting() => Order::Skip,
+            _ => Order::None,
         };
     });
     for i in old.promotions.iter_ones() {

@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 237;
+pub const SNAPSHOT_VERSION: u32 = 238;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -215,6 +215,9 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) flights: Vec<crate::air::Flight>,
     #[serde(default)]
+    /// UnitTeleport is the stock effect that appends operations. Keep the
+    /// sampled plots private from Unit observers until placement.
+    pub(crate) teleports: Vec<(UnitId, PlotId, u32)>,
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) placements: Placements,
@@ -339,6 +342,7 @@ impl GameState {
             cities: EntityStore::new(),
             districts: EntityStore::new(),
             flights: Vec::new(),
+            teleports: Vec::new(),
             waypoints: Vec::new(),
             units: EntityStore::new(),
             placements: Placements::default(),

@@ -144,3 +144,41 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
     assert_eq!(sim.state().units().get(new).unwrap().plot, plot(4));
     assert_eq!(sim.state().units().get(new).unwrap().kind, ids.fighter);
 }
+
+#[test]
+fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() {
+    let i = stock_rules().1;
+    for (order, turns, expected) in [
+        (StandingOrder::AlertSentry, 2, StandingOrder::Sentry),
+        (StandingOrder::Fortify, 2, StandingOrder::Sentry),
+        (StandingOrder::Fortify, 1, StandingOrder::None),
+        (StandingOrder::Alert, 1, StandingOrder::None),
+        (StandingOrder::Sleep, 0, StandingOrder::Sleep),
+    ] {
+        let (mut game, old) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 3);
+            found(w, B, 17);
+            let mut player = w.player_mut(A).unwrap();
+            player.set_gold(50000);
+            player.insert_tech(i.iron_working);
+            player.strategic_stock_mut()[i.iron.index()] = 20;
+            let unit = spawn(w, A, i.warrior, 3);
+            w.edit_unit(unit, |u| {
+                u.standing_order = order;
+                u.fortified_turns = turns;
+            });
+            unit
+        });
+        let bytes = bincode::serialize(game.state()).unwrap();
+        let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
+            .with_runtime_verification(true);
+        let new = upgrade(&mut game, old);
+        assert_eq!(upgrade(&mut replay, old), new);
+        assert_eq!(game.state(), replay.state());
+        let v = PlayerView::from_simulator(&game, A).unwrap();
+        let u = v.own_unit(new).unwrap();
+        assert_eq!((u.standing_order, u.fortified_turns), (expected, 0));
+        assert!(!v.can_cancel(new));
+        assert_eq!(v.can_wake(new), expected != StandingOrder::None);
+    }
+}

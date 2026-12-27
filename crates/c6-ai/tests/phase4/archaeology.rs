@@ -496,3 +496,23 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     assert_eq!(d.promise(B, A, Settlement).incursion, None);
     assert_eq!(d.promise(C, A, Excavation).incursion, None);
 }
+
+#[test]
+fn spent_extraction_completes_before_choosing_and_leaves_hold_without_a_pending_operation() {
+    let (mut sim, city) = setup();
+    sim.execute(A, purchase(city)).unwrap();
+    let unit = sim.state().archaeology().assignments[0].unit;
+    sim = relocate(&sim, unit, 3);
+    let bytes = bincode::serialize(sim.state()).unwrap();
+    let mut replay = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
+        .with_runtime_verification(true);
+    let command = Command::Culture(CultureOrder::ExtractArtifact { unit });
+    assert_eq!(
+        sim.execute(A, command.clone()).unwrap(),
+        replay.execute(A, command).unwrap()
+    );
+    assert_eq!(sim.state(), replay.state());
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.can_wake(unit) && !v.can_cancel(unit));
+    assert!(sim.state().archaeology().assignments[0].pending.is_some());
+}

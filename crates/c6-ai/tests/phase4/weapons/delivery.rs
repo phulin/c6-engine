@@ -185,6 +185,9 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             let home = found(w, A, 3);
             found(w, B, 20);
             arm(w);
+            let mut p = w.player_mut(A).unwrap();
+            p.set_gold(200_000);
+            p.strategic_stock_mut()[ids.aluminum.index()] = 40;
             w.set_met(A, B);
             w.add_deal(Deal {
                 from: A,
@@ -235,7 +238,36 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
         assert_eq!(sim.state(), &before);
         assert_eq!(sim.validate(A, &Command::Launch(strike)).is_ok(), advanced);
         if advanced {
-            launch(&mut sim, strike, false);
+            let report = sim.execute(A, Command::Launch(strike)).unwrap();
+            assert!(
+                !report
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, GameEvent::DeviceLaunched { .. }))
+            );
+            assert_eq!(sim.state().fallout(plot(11)), 0);
+            assert_eq!(
+                sim.state().players().get(A).unwrap().arsenal.weapons,
+                [2, 1]
+            );
+            sim.execute(A, Command::ForceEndTurn).unwrap();
+            let report = sim.execute(B, Command::ForceEndTurn).unwrap();
+            let Launcher::Unit(plane) = strike.launcher else {
+                unreachable!()
+            };
+            assert!(
+                report.events.iter().any(|e| matches!(
+                    e,
+                    GameEvent::DeviceLaunched {
+                        intercepted: false,
+                        ..
+                    }
+                )),
+                "{:?} {:?} {:?}",
+                report.events,
+                sim.state().units().get(plane),
+                sim.validate(A, &Command::Launch(strike))
+            );
             assert!(!sim.state().is_at_war(A, B));
             assert_eq!(sim.state().fallout(plot(11)), 20);
         }

@@ -10,6 +10,77 @@ use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind, UnitId};
 use c6_state::ProductionItem;
 use serde::{Deserialize, Serialize};
 
+impl Command {
+    /// The stock request builder defaults to replacement. Only operations
+    /// pass through this path. Unit commands such as renaming and promoting
+    /// have their own interruption rules.
+    pub(super) fn operation_issuer(&self) -> Option<UnitId> {
+        use crate::combat::{
+            air::Order as Air,
+            weapons::{Launcher, Strike},
+        };
+        use {
+            CombatOrder as C, CultureOrder as K, MovementOrder as M, ReligionOrder as R,
+            UnitOrder as U,
+        };
+        Some(match *self {
+            Self::Movement(
+                M::MoveTo { unit, .. }
+                | M::AttackMove { unit, .. }
+                | M::MoveVia { unit, .. }
+                | M::MoveToUnit { unit, .. }
+                | M::WaitFor { unit, .. }
+                | M::AutomateExplore { unit }
+                | M::Sleep { unit }
+                | M::Alert { unit }
+                | M::RestRepair { unit }
+                | M::FortifyUnit { unit }
+                | M::FortifyUntilHealed { unit }
+                | M::SkipUnit { unit },
+            ) => unit,
+            Self::Unit(
+                U::RepairRoute { unit }
+                | U::BuildRoute { engineer: unit }
+                | U::BuildTunnel { engineer: unit, .. }
+                | U::BuilderAction { builder: unit, .. }
+                | U::ImproveTile { builder: unit, .. }
+                | U::ImproveAdjacent { builder: unit, .. }
+                | U::EstablishTradeRoute { trader: unit, .. }
+                | U::FoundCity { settler: unit, .. },
+            ) => unit,
+            Self::Religion(
+                R::ConvertBarbarians { unit }
+                | R::ReligiousHeal { unit }
+                | R::SpreadReligion { unit }
+                | R::LaunchInquisition { apostle: unit }
+                | R::EvangelizeBelief { apostle: unit, .. }
+                | R::RemoveHeresy { inquisitor: unit }
+                | R::FoundReligion { prophet: unit, .. },
+            ) => unit,
+            Self::Culture(
+                K::CreatePark {
+                    naturalist: unit, ..
+                }
+                | K::PerformConcert { unit }
+                | K::ExtractArtifact { unit },
+            ) => unit,
+            Self::Combat(
+                C::RangeAttack { attacker: unit, .. }
+                | C::AirAttack { attacker: unit, .. }
+                | C::Pillage { unit }
+                | C::PillageRoute { unit }
+                | C::CoastalRaid { unit, .. },
+            ) => unit,
+            Self::Launch(Strike {
+                launcher: Launcher::Unit(unit),
+                ..
+            }) => unit,
+            Self::Air(Air::Rebase { unit, .. } | Air::Patrol { unit, .. }) => unit,
+            _ => return None,
+        })
+    }
+}
+
 /// Player and NPC actions share the same validation and execution path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {

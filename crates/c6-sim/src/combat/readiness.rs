@@ -14,11 +14,36 @@ pub fn range_order(
     id: UnitId,
     plot: PlotId,
 ) -> Result<Option<AttackPlan>, CombatError> {
+    plot_order(r, s, rt, actor, id, plot, false)
+}
+
+/// AirAttack::CanStart checks attacks remaining, range and visibility.
+/// Its Update only runs after the aircraft regains movement.
+pub fn air_order(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+    plot: PlotId,
+) -> Result<Option<AttackPlan>, CombatError> {
+    plot_order(r, s, rt, actor, id, plot, true)
+}
+
+fn plot_order(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+    plot: PlotId,
+    air: bool,
+) -> Result<Option<AttackPlan>, CombatError> {
     let u = s.units().get(id).ok_or(CombatError::UnknownUnit)?;
     if u.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    if r.unit(u.kind).domain == Domain::Air {
+    if (r.unit(u.kind).domain == Domain::Air) != air {
         return Err(CombatError::UnsupportedMode);
     }
     let mode = if weapon_strength(r, s, u, AttackMode::Bombard)

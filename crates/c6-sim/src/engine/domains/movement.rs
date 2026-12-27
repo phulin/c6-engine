@@ -25,6 +25,16 @@ pub enum MovementOrder {
         unit: UnitId,
         to: PlotId,
     },
+    /// XP2's unit-target handler completes without taking a path step.
+    MoveToUnit {
+        unit: UnitId,
+        target: UnitId,
+    },
+    /// Wait for the specified unit to finish its current action.
+    WaitFor {
+        unit: UnitId,
+        target: UnitId,
+    },
     MoveTo {
         unit: UnitId,
         destination: PlotId,
@@ -101,6 +111,7 @@ pub(in crate::engine) enum Plan {
     Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
     Move(movement::StepPlan),
+    UnitTarget(UnitId, StandingOrder),
     Transfer(movement::transfer::Transfer),
     MoveTo {
         unit: UnitId,
@@ -127,6 +138,7 @@ impl Plan {
                 | Self::Transfer(_)
                 | Self::Jump(_)
                 | Self::Flight(..)
+                | Self::UnitTarget(..)
                 | Self::Move(_)
                 | Self::MoveTo { .. }
                 | Self::Sleep(_)
@@ -227,6 +239,28 @@ impl Simulator {
                 *unit,
                 *to,
             )?)),
+            MovementOrder::MoveToUnit { unit, target }
+            | MovementOrder::WaitFor { unit, target } => {
+                let waiting = matches!(command, MovementOrder::WaitFor { .. });
+                if !movement::orders::can_target_unit(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *unit,
+                    *target,
+                    waiting,
+                ) {
+                    return Err(CommandError::Rule("invalid unit operation target".into()));
+                }
+                let order = if !self.state.units().get(*unit).unwrap().movement.is_zero() {
+                    StandingOrder::None
+                } else if waiting {
+                    StandingOrder::HeldWaitFor { target: *target }
+                } else {
+                    StandingOrder::HeldMoveToUnit { target: *target }
+                };
+                Ok(Plan::UnitTarget(*unit, order))
+            }
             MovementOrder::AttackMove { unit, destination }
             | MovementOrder::MoveTo { unit, destination }
             | MovementOrder::MoveVia {
@@ -422,6 +456,10 @@ impl Simulator {
                         !matches!(plan, Plan::Flight(..)),
                     )
                 };
+                if matches!(plan, Plan::Move(_)) {
+                    self.resolve_arrivals();
+                    self.advance_teleports(step.unit);
+                }
                 events.push(GameEvent::UnitMoved {
                     unit: step.unit,
                     from: step.from,
@@ -439,6 +477,11 @@ impl Simulator {
                         plot: step.to,
                     });
                 }
+            }
+            Plan::UnitTarget(unit, order) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, |u| u.standing_order = order);
             }
             Plan::MoveTo {
                 allow_attack,

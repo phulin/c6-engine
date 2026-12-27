@@ -134,11 +134,7 @@ pub fn prepare(
     let u = s.units().get(unit)?;
     let plot = u.plot;
     let b = s.board();
-    if u.owner != actor
-        || !r.unit(u.kind).flags.engineer
-        || u.movement.is_zero()
-        || b.terrain(plot).is_water()
-    {
+    if u.owner != actor || !r.unit(u.kind).flags.engineer || b.terrain(plot).is_water() {
         return None;
     }
     let player = s.players().get(actor)?;
@@ -166,6 +162,13 @@ impl BuildRoute {
         w: &mut WorldMut<'_>,
         actor: PlayerId,
     ) {
+        // BuildRoute resolves in Start. With no movement the operation
+        // is deleted immediately, leaving the issuer's HOLD activity.
+        if w.state().units().get(self.unit).unwrap().movement.is_zero() {
+            w.edit_unit(self.unit, |u| {
+                u.standing_order = c6_state::StandingOrder::Skip
+            });
+        }
         install(r, w, actor, self.plot, self.tier);
         if self.tier != RouteTier::Railroad {
             super::consume_builder_charge(w, self.unit);

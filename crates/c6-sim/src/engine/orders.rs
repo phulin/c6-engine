@@ -230,13 +230,16 @@ impl Simulator {
                     )
                     .take_observed_influence()[from.index()]
                         > 0;
-                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
-                    if done {
-                        u.standing_order = StandingOrder::None;
-                    } else if !paused {
-                        u.movement = MovementPoints::ZERO;
-                    }
-                });
+                if done {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .complete_operation(unit);
+                    self.advance_teleports(unit);
+                } else if !paused {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+                }
                 return;
             };
             forbidden.push(from);
@@ -448,9 +451,8 @@ impl Simulator {
                         plot: step.to,
                     });
                 }
-                // A forced relocation (including Bermuda) clears the
-                // operation. Never replay the remaining waypoints from
-                // the exit or put them back on the cleared queue.
+                // Forced relocation can clear the operation. Never restore
+                // a cleared route from its old waypoints.
                 if self.state.units().get(unit).is_none_or(|u| {
                     u.owner != actor || u.plot != step.to || !u.has_pending_operation()
                 }) {
@@ -483,7 +485,13 @@ impl Simulator {
             return;
         }
         if complete {
-            world.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+            if matches!(
+                world.state().units().get(unit).unwrap().standing_order,
+                StandingOrder::MoveTo { .. }
+            ) {
+                world.complete_operation(unit);
+                self.advance_teleports(unit);
+            }
         } else if !steps.is_empty() {
             world.set_waypoints(unit, steps);
         }
