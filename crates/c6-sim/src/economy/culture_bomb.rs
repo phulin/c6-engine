@@ -117,7 +117,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             super::queue::activate_front(r, w, loser);
         }
         if let Some(k) = improvement
-            && super::construction::improvement_site(r, w.state(), owner, p, k).is_ok()
+            && super::may_retain_improvement(r, w.state(), owner, k)
         {
             w.set_improvement(p, k);
             crate::progression::constructed_improvement(r, w, p);

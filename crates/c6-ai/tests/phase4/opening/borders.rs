@@ -151,7 +151,7 @@ fn pending_annexation_survives_capture_and_reload_and_only_redraws_after_expansi
 }
 
 #[test]
-fn minor_expansion_follows_the_largest_delegation_without_refunding_lost_land() {
+fn minor_expansion_follows_the_largest_delegation_and_replaces_land_taken_by_another_city() {
     scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
@@ -173,9 +173,12 @@ fn minor_expansion_follows_the_largest_delegation_without_refunding_lost_land() 
             assert_eq!(get(w.state()), 8);
             let lost = w.state().cities().get(city).unwrap().territory[7];
             w.transfer_territory(rival, lost);
+            assert_eq!(get(w.state()), 7);
+            let before = w.state().rng().gameplay.call_count();
             let send =
                 |w: &mut WorldMut<'_>, actor| c6_sim::diplomacy::apply_send_envoy(w, actor, C);
             send(w, A);
+            assert_eq!(w.state().rng().gameplay.call_count(), before + 2);
             assert_eq!(get(w.state()), 9);
             assert_eq!(
                 w.state().cities().get(city).unwrap().next_culture_plot,
@@ -189,8 +192,92 @@ fn minor_expansion_follows_the_largest_delegation_without_refunding_lost_land() 
             assert_eq!(get(w.state()), 9);
             send(w, B);
             assert_eq!(get(w.state()), 10);
-            assert_eq!(w.state().cities().get(city).unwrap().territory.len(), 10);
+            assert_eq!(w.state().cities().get(city).unwrap().territory.len(), 11);
             assert_eq!(w.state().board().city_owner(lost), Some(rival));
         },
     );
+}
+
+#[test]
+fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
+    let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, A, 8);
+        found(w, B, 18);
+        w.player_mut(A).unwrap().set_gold(7500);
+        (a, b)
+    });
+    let tile = plot(6);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.plot_purchase_cost(a, tile), Some(7500));
+    assert_eq!(view.plot_purchase_cost(b, tile), Some(5000));
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B).unwrap().border_turns(a),
+        None
+    );
+    assert!(view.border_turns(a).is_some());
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchasePlot {
+            city: a,
+            plot: tile,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
+    assert_eq!(sim.state().cities().get(a).unwrap().plots_acquired, 7);
+    sim.execute(
+        A,
+        Command::City(CityOrder::SwapTileOwner {
+            city: b,
+            plot: tile,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().cities().get(a).unwrap().plots_acquired, 6);
+    assert_eq!(sim.state().cities().get(b).unwrap().plots_acquired, 7);
+    assert_eq!(sim.state().board().city_owner(tile), Some(b));
+}
+
+#[test]
+fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
+    use c6_state::congress::{Resolution, Target};
+    let (r, ids) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 2);
+        let b = found(w, B, 6);
+        let tile = plot(4);
+        w.claim_plot_for_city(b, tile);
+        w.set_terrain(tile, Terrain::Grassland, true);
+        w.set_improvement(tile, ids.mine);
+        w.set_improvement_pillaged(tile, true);
+        assert!(!w.state().players().get(A).unwrap().has_tech(ids.mining));
+        w.edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::Borders(A),
+                support: true,
+            })
+        });
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            a,
+            c6_state::ProductionItem::District {
+                kind: ids.campus,
+                plot: plot(3),
+            },
+        );
+        let map = w.state().board();
+        assert_eq!(map.city_owner(tile), Some(a));
+        assert_eq!(map.improvement(tile), Some(ids.mine));
+        assert_eq!(map.improvement_owner(tile), Some(A));
+        assert!(map.is_improvement_pillaged(tile));
+        assert_eq!(w.state().cities().get(b).unwrap().plots_acquired, 6);
+        assert_eq!(
+            w.state().diplomacy().get(A, B).history.tiles_culture_bombed,
+            1
+        );
+    });
 }

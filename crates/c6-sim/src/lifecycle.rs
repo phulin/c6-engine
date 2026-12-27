@@ -75,23 +75,9 @@ pub fn apply_found_city(
         .get(actor)
         .is_some_and(|p| p.kind != PlayerKind::FreeCities && p.original_capital.is_none());
 
-    // Claim center + unowned ring-1 plots.
-    let mut territory = Vec::with_capacity(7);
-    // Let transfer_territory detach the center's old workers and locks
-    // before the board is indexed under the new city.
+    // Keep the previous working city indexed until its workers are released.
     let previous = world.state().board().city_owner(plot);
-    if previous.is_none() {
-        territory.push(plot);
-    }
-    let adjacent = world.state().board().geometry().neighbors_raw(plot);
-    for n in adjacent {
-        if let Some(np) = n.into_option()
-            && world.state().board().owner(np).is_none()
-        {
-            territory.push(np);
-        }
-    }
-
+    let territory = previous.is_none().then_some(plot).into_iter().collect();
     let state = world.state();
     let continent = state.board().continent(plot);
     let overseas = state
@@ -120,14 +106,6 @@ pub fn apply_found_city(
         } else {
             0
         };
-    let rebuilt: Vec<_> = territory
-        .iter()
-        .copied()
-        .filter(|&p| {
-            state.board().improvement(p).is_some()
-                && state.board().improvement_owner(p) != Some(actor)
-        })
-        .collect();
     let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
     // Player::Cities records transfers too, but dispatches the first-settlement
     // signal only for new cities. Capture history is retained after loss.
@@ -154,9 +132,10 @@ pub fn apply_found_city(
         food_stored: 0,
         food_fraction: 0,
         culture_stored: 0,
+        culture_fraction: 0,
         culture_border_count: 0,
         next_culture_plot: None,
-        plots_acquired: territory.iter().filter(|&&p| p != plot).count() as u32,
+        plots_acquired: 0,
         loyalty: 100,
         identity: Default::default(),
         ever_generated_power: false,
@@ -201,22 +180,14 @@ pub fn apply_found_city(
         world.transfer_territory(city_id, plot);
         economy::reassign_citizens(rules, world, old);
     }
-    for p in rebuilt {
-        crate::progression::constructed_improvement(rules, world, p);
+    // Center placement clears removable features without harvest income
+    // or a technology requirement. The underlying resource remains.
+    let feature = world.state().board().feature(plot);
+    if rules.feature_removal.iter().any(|&(f, _)| f == feature) {
+        world.set_feature(plot, c6_rules::Feature::None);
     }
-    for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
-        let board = world.state().board();
-        if let Some(old) = board.city_owner(claimed)
-            && old != city_id
-            && board.owner(claimed) == Some(actor)
-            && board.district(claimed).is_none()
-        {
-            crate::climate::coast::claim(rules, world, city_id, claimed);
-            economy::reassign_citizens(rules, world, old);
-        }
-        if world.state().board().city_owner(claimed) == Some(city_id) {
-            crate::world::activate_annexed_plot(rules, world, claimed);
-        }
+    if world.state().board().improvement(plot).is_some() {
+        world.set_improvement(plot, c6_core::ImprovementKind::NONE);
     }
     crate::combat::air::annexed(rules, world, plot);
 

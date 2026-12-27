@@ -175,7 +175,7 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
         assert_eq!(sim.state().units().get(artist).unwrap().charges, 2);
         assert_eq!(
             sim.state().cities().get(city).unwrap().plots_acquired,
-            11 + u32::from(pillaged == Some(false))
+            11 + i32::from(pillaged == Some(false))
         );
     }
 }

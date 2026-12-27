@@ -190,6 +190,7 @@ fn transfer_with_identity(
         c.food_stored = 0;
         c.food_fraction = 0;
         c.culture_stored = 0;
+        c.culture_fraction = 0;
         c.culture_border_count = 0;
         c.next_culture_plot = None;
         c.citizen_focus = c6_state::CitizenFocus::Balanced;
@@ -209,6 +210,7 @@ fn transfer_with_identity(
         c.production_overflow = 0;
         c.production_salvage = 0;
     });
+    economy::borders::transferred(rules, world, city);
     super::structures::transfer(rules, world, city, old, lost_capital);
     economy::defenses::acquired(rules, world, city, old);
     if first_acquisition {

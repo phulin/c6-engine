@@ -114,9 +114,13 @@ pub(crate) fn settle_opening(
     // City::Culture reads the post-growth population, assignments and
     // happiness, even when the empire already received its opening yield.
     let culture = if changed {
-        super::city_yields(rules, world.state(), city_id).culture
+        super::opening_yields(
+            &mut modifiers::YieldBatch::new(rules, world.state()),
+            city_id,
+        )
+        .culture_q8
     } else {
-        growth.yields.culture
+        growth.culture_q8
     };
     super::borders::activate(rules, world, city_id, owner, culture);
 
@@ -372,8 +376,8 @@ fn growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City, net: 
 }
 
 // Shared precision for externally credited hundredths and Q8 turn growth.
-const CENT: i64 = 64;
-const TICK: i64 = 25;
+pub(super) const CENT: i64 = 64;
+pub(super) const TICK: i64 = 25;
 
 fn change_food(
     rules: &CompiledRules,

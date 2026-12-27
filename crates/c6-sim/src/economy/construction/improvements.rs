@@ -56,6 +56,34 @@ pub(in crate::economy) fn friendly_territory(
             && state.suzerain(owner) == Some(actor))
 }
 
+/// XP2 restores an existing improvement by checking the recipient's trait
+/// or special grant only. Fresh placement, technology and unit checks do
+/// not apply. A governor grant in any of the player's cities suffices.
+pub(crate) fn may_retain_improvement(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    kind: ImprovementKind,
+) -> bool {
+    let Some(player) = state.players().get(actor) else {
+        return false;
+    };
+    let d = rules.improvement(kind);
+    d.civilization.is_none_or(|civ| {
+        rules
+            .leader(player.leader)
+            .is_some_and(|l| l.civilization == civ)
+    }) && d
+        .city_state
+        .is_none_or(|minor| state.has_city_state_bonus(actor, minor))
+        && d.governor.is_none_or(|(promotion, _)| {
+            player
+                .cities
+                .iter()
+                .any(|&id| player.has_established_promotion(id, promotion))
+        })
+}
+
 pub fn improvement_site(
     rules: &CompiledRules,
     state: &GameState,

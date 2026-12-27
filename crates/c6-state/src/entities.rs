@@ -719,12 +719,15 @@ pub struct City {
     pub food_fraction: u8,
     /// Culture stored toward next border tile in hundredths.
     pub culture_stored: i32,
+    /// Remainder in 1/64 of a hundredth, preserving Q8 border growth.
+    pub culture_fraction: u8,
     /// Count of tiles expanded via culture (for border expansion curve).
     pub culture_border_count: u16,
     /// Last border preview, reused on activation if the tile remains unowned.
     pub next_culture_plot: Option<PlotId>,
-    /// Cumulative annexations including the founding ring, excluding the center.
-    pub plots_acquired: u32,
+    /// Net annexations since placement. Restored outer plots do not count
+    /// on transfer, but losing them still debits this counter.
+    pub plots_acquired: i32,
     /// Loyalty `0..=100`.
     pub loyalty: i16,
     #[serde(default)]

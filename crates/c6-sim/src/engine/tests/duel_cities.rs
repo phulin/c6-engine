@@ -86,7 +86,9 @@ fn first_builds_feed_growth_and_expansion_immediately() {
         );
         let c = w.state().cities().get(id).unwrap();
         let after = economy::city_yields(r, w.state(), id);
-        assert_eq!(c.culture_stored, after.culture);
+        // Palace + Monument + one citizen at Prince's 8% modifier.
+        // (768 + 76) + floor(844 * 8 / 100) = 911 ticks.
+        assert_eq!((c.culture_stored, c.culture_fraction), (355, 55));
         if owner == ROME {
             assert_eq!(after.food, before.food + 100);
             assert_eq!(c.food_stored, after.food - 200);
@@ -343,7 +345,10 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME, &mut Vec::new());
     let c = sim.state().cities().get(id).unwrap();
-    assert_eq!((c.culture_border_count, c.culture_stored), (0, culture));
+    assert_eq!(
+        (c.culture_border_count, c.culture_stored, c.culture_fraction),
+        (0, 139, 54)
+    );
     assert_eq!(c.project_yields_q8, [0; 4]);
 }
 
@@ -409,4 +414,161 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         assert_eq!(w.state().units().get(soldier).unwrap().plot, from);
         assert_eq!(w.state().rng().gameplay, rng);
     }
+}
+
+#[test]
+fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let id = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    // Qin has 358 ticks of culture. Start 359 ticks short so a forecast
+    // based on 1.40 culture would incorrectly predict a one-turn claim.
+    let remaining = 359 * 25;
+    w.edit_city(id, |c| {
+        c.culture_stored = (64000 - remaining) / 64;
+        c.culture_fraction = ((64000 - remaining) % 64) as u8;
+    });
+    let mut rng = w.state().rng().gameplay;
+    assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
+    assert_eq!(w.state().rng().gameplay, rng);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::settle_city_activation(r, &mut w, &rt, id);
+    let c = w.state().cities().get(id).unwrap();
+    assert_eq!((c.culture_stored, c.culture_fraction), (999, 39));
+    let next = c.next_culture_plot.unwrap();
+    rng.below(1);
+    assert_eq!(w.state().rng().gameplay, rng);
+    let mut resumed: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = resumed.world_mut(&mut log);
+    assert_eq!(economy::border_turns(r, w.state(), id), Some(1));
+    economy::settle_city_activation(r, &mut w, &rt, id);
+    let c = w.state().cities().get(id).unwrap();
+    assert_eq!(w.state().board().city_owner(next), Some(id));
+    assert_eq!(c.culture_border_count, 1);
+    assert_eq!((c.culture_stored, c.culture_fraction), (139, 29));
+    rng.below(1);
+    assert_eq!(w.state().rng().gameplay, rng);
+}
+
+#[test]
+fn transfer_places_the_recipient_ring_before_restoring_outer_purchases() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let id = capital(&s, CHINA);
+    let rome = capital(&s, ROME);
+    let minor = capital(&s, PlayerId::new(2));
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let c = w.state().cities().get(id).unwrap();
+    let center = c.plot;
+    let ring = c.territory.clone();
+    let outer = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(center, 4)
+        .find(|&p| {
+            w.state().board().geometry().distance(center, p) == 4
+                && w.state().board().owner(p).is_none()
+        })
+        .unwrap();
+    w.transfer_territory(id, outer);
+    w.transfer_territory(rome, ring[1]);
+    w.transfer_territory(minor, ring[2]);
+    let wall = r
+        .improvements
+        .iter()
+        .find(|d| d.build_on_frontier)
+        .unwrap()
+        .kind;
+    w.set_improvement(ring[3], wall);
+    w.set_improvement(outer, ids.mine);
+    w.set_improvement_pillaged(outer, true);
+    w.edit_city(id, |c| c.culture_fraction = 51);
+    let calls = w.state().rng().gameplay.call_count();
+    lifecycle::ownership::transfer(r, &mut w, id, ROME, 100);
+    let b = w.state().board();
+    let c = w.state().cities().get(id).unwrap();
+    assert_eq!(w.state().rng().gameplay.call_count(), calls + 1);
+    assert_eq!(b.city_owner(ring[1]), Some(id));
+    assert_eq!(b.city_owner(ring[2]), Some(minor));
+    assert_eq!(b.improvement(ring[3]), None);
+    assert_eq!(b.improvement_owner(outer), Some(ROME));
+    assert!(b.is_improvement_pillaged(outer));
+    assert_eq!(
+        (c.plots_acquired, c.territory.len(), c.culture_fraction),
+        (6, 8, 0)
+    );
+    assert!(c.territory.iter().all(|&p| b.city_owner(p) == Some(id)));
+    assert!(
+        !economy::citizens::managed_plots(r, w.state(), ROME, id)
+            .unwrap()
+            .iter()
+            .any(|job| job.plot == outer)
+    );
+    assert!(
+        !w.state()
+            .cities()
+            .get(rome)
+            .unwrap()
+            .territory
+            .contains(&ring[1])
+    );
+}
+
+#[test]
+fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let id = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(CHINA)
+        .unwrap()
+        .set_pantheon(Some(ids.belief_religious_settlements));
+    // 384 ticks short, 358 base, 411 with the 15% bonus.
+    w.edit_city(id, |c| c.culture_stored = 850);
+    assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
+    let rt = SimRuntime::rebuild(w.state());
+    economy::settle_city_activation(r, &mut w, &rt, id);
+    let c = w.state().cities().get(id).unwrap();
+    assert_eq!(
+        (c.culture_border_count, c.culture_stored, c.culture_fraction),
+        (1, 10, 35)
+    );
+}
+
+#[test]
+fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
+    use c6_rules::Feature;
+    let (r, ids) = stock_rules();
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let unit = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == ROME && u.kind == ids.settler)
+        .unwrap()
+        .0;
+    let site = lifecycle::can_found_city(r, w.state(), ROME, unit).unwrap();
+    w.set_feature(site, Feature::Woods);
+    w.set_resource(site, ids.wheat);
+    w.set_improvement_by(site, ids.lumber_mill, Some(ROME));
+    let ring: Vec<_> = w.state().board().geometry().neighborhood(site, 1).collect();
+    let city = lifecycle::apply_found_city(r, ids, &mut w, ROME, unit, site, String::new());
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(c.territory, ring);
+    assert_eq!(c.production_overflow, 0);
+    assert_eq!(w.state().board().feature(site), Feature::None);
+    assert_eq!(w.state().board().improvement(site), None);
+    assert_eq!(w.state().board().resource(site), Some(ids.wheat));
 }

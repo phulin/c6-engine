@@ -412,6 +412,15 @@ impl<'a> PlayerView<'a> {
         self.state.religions().iter().map(|(id, _)| id)
     }
 
+    /// XP2 culture meter estimate using the current unboosted city rate.
+    pub fn border_turns(&self, city: CityId) -> Option<u32> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        c6_sim::economy::border_turns(self.rules, self.state, city)
+    }
+
     /// Quote in hundredths of gold for an observed plot next to our territory.
     pub fn plot_purchase_cost(&self, city: CityId, plot: PlotId) -> Option<i64> {
         if plot.index() >= self.plot_count() || !self.is_visible(plot) {

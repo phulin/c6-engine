@@ -1,12 +1,13 @@
 //! Automatic annexations use the same influence contest for founding,
 //! completed wonders, received envoys and culture.
+use super::settlement::{CENT, TICK};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
 const RANGE: i32 = 5;
-const MINOR_START: u32 = 5;
+const MINOR_START: i32 = 5;
 
 fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
     let mut ties = Vec::new();
@@ -128,14 +129,56 @@ pub(crate) fn acquire(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, cou
     }
 }
 
+pub(crate) fn transferred(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let c = w.state().cities().get(city).unwrap();
+    let lost: Vec<_> = c
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| {
+            w.state()
+                .board()
+                .improvement(p)
+                .is_some_and(|k| !super::may_retain_improvement(r, w.state(), c.owner, k))
+        })
+        .collect();
+    for p in lost {
+        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+    }
+    w.rebuild_territory(city, |w| founding(r, w, city));
+}
+
 pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let c = w.state().cities().get(city).unwrap();
+    let owner = c.owner;
+    let ring: Vec<_> = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(c.plot, 1)
+        .skip(1)
+        .collect();
+    // IterateRing visits the six corners in translation order. Even a
+    // civilization with zero starting tiles takes eligible neighbors.
+    for p in ring {
+        let board = w.state().board();
+        let old = board.city_owner(p);
+        if board.owner(p).is_some() && (board.owner(p) != Some(owner) || board.has_structure(p)) {
+            continue;
+        }
+        crate::climate::coast::claim(r, w, city, p);
+        crate::world::activate_annexed_plot(r, w, p);
+        if let Some(other) = old {
+            super::reassign_citizens(r, w, other);
+        }
+    }
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;
     let kind = s.players().get(owner).unwrap().kind;
     let target = match kind {
         PlayerKind::Major => {
-            6 + u32::from(s.start_era().opening().extra_tiles)
+            6 + i32::from(s.start_era().opening().extra_tiles)
                 + modifiers::sum_i32(
                     r,
                     s,
@@ -143,20 +186,23 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                     Channel::FoundingTiles,
                     &EvalContext::for_player(owner),
                 )
-                .max(0) as u32
+                .max(0)
         }
         PlayerKind::CityState => MINOR_START,
         _ => return,
     };
     let missing = target.saturating_sub(c.plots_acquired);
-    acquire(r, w, city, missing);
+    acquire(r, w, city, missing.max(0) as u32);
     if kind == PlayerKind::CityState {
-        influence(r, w, owner)
+        let most = w.state().most_envoys(owner);
+        if most > 0 {
+            grant(r, w, city, most);
+        }
     }
 }
 
 /// The highest effective delegation determines the entitlement. Territory
-/// loss never refunds an acquisition, and competing delegations do not add.
+/// stolen by another city reduces the net count for the next grant.
 pub(crate) fn influence(r: &CompiledRules, w: &mut WorldMut<'_>, minor: PlayerId) {
     let s = w.state();
     let Some(p) = s
@@ -171,12 +217,28 @@ pub(crate) fn influence(r: &CompiledRules, w: &mut WorldMut<'_>, minor: PlayerId
         return;
     }
     for city in p.cities.clone() {
-        let Some(c) = w.state().cities().get(city) else {
-            continue;
-        };
-        let n = (MINOR_START + most as u32).saturating_sub(c.plots_acquired);
-        acquire(r, w, city, n);
+        grant(r, w, city, most);
     }
+}
+
+fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, most: i32) {
+    if let Some(c) = w.state().cities().get(city) {
+        let n = MINOR_START + most - c.plots_acquired;
+        acquire(r, w, city, n.max(0) as u32);
+    }
+}
+
+fn remaining(s: &GameState, c: &c6_state::City) -> i64 {
+    let cost = super::border_culture_cost_at_speed(c.culture_border_count, s.game_speed());
+    (i64::from(cost) - i64::from(c.culture_stored)) * CENT - i64::from(c.culture_fraction)
+}
+
+/// City::Culture::GetTurnsLeft uses the raw city yield, even when
+/// DoBorderExpansion applies a separate expansion bonus. No RNG is drawn.
+pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u32> {
+    let c = s.cities().get(city)?;
+    let rate = super::opening_yields(&mut modifiers::YieldBatch::new(r, s), city).culture_q8 * TICK;
+    (rate > 0).then(|| ((remaining(s, c).max(1) + rate - 1) / rate) as u32)
 }
 
 pub(super) fn activate(
@@ -184,7 +246,7 @@ pub(super) fn activate(
     w: &mut WorldMut<'_>,
     city: CityId,
     owner: PlayerId,
-    culture: i32,
+    culture: i64,
 ) {
     let s = w.state();
     if s.congress()
@@ -205,21 +267,21 @@ pub(super) fn activate(
             &EvalContext::for_city(owner, city),
         );
         let c = s.cities().get(city).unwrap();
-        let cost = super::border_culture_cost_at_speed(c.culture_border_count, s.game_speed());
-        let stored = c
-            .culture_stored
-            .saturating_add(culture.max(0) * (100 + pct) / 100);
+        let gain = (culture * i64::from(100 + pct) / 100) * TICK;
+        let excess = gain - remaining(s, c);
+        let stored = if excess >= 0 {
+            excess
+        } else {
+            i64::from(c.culture_stored) * CENT + i64::from(c.culture_fraction) + gain
+        };
         let preview = c
             .next_culture_plot
             .filter(|&p| s.board().owner(p).is_none());
         w.edit_city(city, |c| {
-            c.culture_stored = if stored >= cost {
-                stored - cost
-            } else {
-                stored
-            }
+            c.culture_stored = stored.div_euclid(CENT) as i32;
+            c.culture_fraction = stored.rem_euclid(CENT) as u8;
         });
-        if stored >= cost
+        if excess >= 0
             && let Some(p) = preview.or_else(|| pick(r, w, city))
         {
             annex(r, w, city, p);

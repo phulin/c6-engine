@@ -235,17 +235,78 @@ impl WorldMut<'_> {
         }
     }
 
+    /// Re-run placement before restoring the old city's purchased plots.
+    /// The influence contest must see vacant land without the old districts
+    /// or improvements. Restoration itself never earns an annexation.
+    pub fn rebuild_territory(&mut self, id: CityId, place: impl FnOnce(&mut Self)) {
+        let Some(city) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        let owner = city.owner;
+        let center = city.plot;
+        let old = std::mem::replace(&mut city.territory, vec![center]);
+        city.plots_acquired = 0;
+        let b = &mut self.state.board;
+        let mut sites = Vec::with_capacity(old.len());
+        for p in old {
+            if p == center {
+                continue;
+            }
+            let i = p.index();
+            sites.push((
+                p,
+                b.district[i],
+                b.wonder[i],
+                b.improvement[i],
+                b.improvement_owner[i],
+                b.is_improvement_pillaged(p),
+            ));
+            b.owner[i] = PlayerId::NONE;
+            b.city_owner[i] = CityId::NONE;
+            b.district[i] = DistrictId::NONE;
+            b.wonder[i] = WonderKind::NONE;
+            b.improvement[i] = ImprovementKind::NONE;
+            b.improvement_owner[i] = PlayerId::NONE;
+            b.improvement_pillaged.remove(i);
+        }
+        place(self);
+        let city = self.state.cities.get_mut(id).unwrap();
+        let b = &mut self.state.board;
+        for (p, district, wonder, improvement, builder, pillaged) in sites {
+            let i = p.index();
+            if b.city_owner(p) != Some(id) {
+                city.territory.push(p);
+                b.owner[i] = owner;
+                b.city_owner[i] = id;
+            }
+            b.district[i] = district;
+            b.wonder[i] = wonder;
+            b.improvement[i] = improvement;
+            b.improvement_owner[i] = builder;
+            if pillaged {
+                b.improvement_pillaged.insert(i);
+            }
+            self.deltas.push(Delta::PlotChanged { plot: p });
+        }
+        self.deltas.push(Delta::CityTerritoryChanged { id, owner });
+    }
+
     /// Move the territorial indexes together. The caller resolves any
     /// unfinished construction and improvement eligibility.
     pub fn transfer_territory(&mut self, new_city: CityId, plot: PlotId) {
-        if self.state.cities.get(new_city).is_none() {
+        let Some(destination) = self.state.cities.get(new_city) else {
             return;
-        }
+        };
+        // A new center is placed directly, without Culture::AnnexPlot.
+        let annex = destination.plot != plot;
         if let Some(old) = self.state.board.city_owner(plot) {
             if old == new_city {
                 return;
             }
             if let Some(c) = self.state.cities.get_mut(old) {
+                if annex {
+                    c.plots_acquired -= 1;
+                }
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);

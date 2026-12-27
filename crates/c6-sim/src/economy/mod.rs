@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub(crate) mod borders;
+pub use borders::border_turns;
 pub mod citizens;
 mod successors;
 pub use citizens::reassign_citizens;
