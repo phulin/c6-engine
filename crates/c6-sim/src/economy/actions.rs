@@ -281,6 +281,7 @@ pub(crate) fn pillageable_building(
         .filter(|&i| {
             let b = &rules.buildings[i];
             !city.pillaged_buildings.contains(i)
+                && city.building_plot(b.kind).is_none_or(|plot| plot == d.plot)
                 && (b.district == d.kind || def.replaces == Some(b.district))
         })
         .max_by_key(|&i| (rules.buildings[i].cost, std::cmp::Reverse(i)))

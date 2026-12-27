@@ -92,6 +92,7 @@ pub(crate) fn post(
 #[derive(Default)]
 pub(crate) struct Discoveries {
     wonders: BitMask64,
+    hazard_sites: Vec<c6_core::PlotId>,
     // Sparse because most sight batches reveal no natural wonders.
     witnesses: Vec<(NaturalWonderKind, UnitId)>,
     continents: [BitMask64; 4],
@@ -103,8 +104,22 @@ impl Discoveries {
         major(s, actor).then(Self::default)
     }
 
-    pub(crate) fn witness(&mut self, wonder: NaturalWonderKind, unit: UnitId) {
-        if !self.witnesses.iter().any(|&(k, _)| k == wonder) {
+    /// Mapping and shared vision do not run Unit::Sight's discovery hook.
+    /// Direct sight can still name a previously mapped river or volcano.
+    pub(crate) fn unit_sight(
+        &mut self,
+        b: &c6_state::Board,
+        plot: c6_core::PlotId,
+        unit: UnitId,
+        first: bool,
+    ) {
+        if b.has_any_river(plot) || b.feature(plot) == c6_rules::Feature::Volcano {
+            self.hazard_sites.push(plot);
+        }
+        if first
+            && let Some(wonder) = b.natural_wonder(plot)
+            && !self.witnesses.iter().any(|&(k, _)| k == wonder)
+        {
             self.witnesses.push((wonder, unit));
         }
     }
@@ -134,6 +149,9 @@ impl Discoveries {
         }
     }
     pub(crate) fn finish(mut self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+        for plot in self.hazard_sites {
+            w.discover_hazards(plot);
+        }
         let mut count = 0;
         if let Some(c) = self.first_continent.take() {
             self.continents[usize::from(c) / 64].remove(usize::from(c) % 64);

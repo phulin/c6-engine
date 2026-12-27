@@ -76,7 +76,7 @@ impl Occurrence {
     }
 }
 
-/// Inactive weather retains its last location for subsequent spacing checks.
+/// Inactive weather retains its last location and affected plots.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Storm {
     /// Citizen name collection index in the nearest major civilization.

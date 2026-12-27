@@ -33,6 +33,7 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
     w.set_river(plot(x), Direction::East);
     w.set_floodplain(plot(x), 1, Direction::East.bit());
     w.set_feature(plot(x), Feature::Floodplains);
+    w.discover_hazards(plot(x));
 }
 
 // Select a deterministic stream for a weighted interval. Only the round
@@ -77,7 +78,7 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
         floodplain(w, 3);
         w.set_improvement(plot(3), ids.farm);
     });
-    assert!(!sim.state().climate().disasters.river(1).unwrap().named);
+    assert!(sim.state().climate().disasters.river(1).unwrap().named);
     let d = roll_round(&mut sim, |rng| {
         if rng.below(2000) >= 26 {
             return false;
@@ -237,6 +238,7 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
 #[test]
 fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     let (mut sim, _) = prepared(|w, _| {
+        spawn(w, A, stock_rules().1.warrior, 2);
         for x in [3, 10] {
             w.set_terrain(plot(x), Terrain::Mountain, false);
             w.set_feature(plot(x), Feature::Volcano);

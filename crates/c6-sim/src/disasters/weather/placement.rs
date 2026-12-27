@@ -71,6 +71,7 @@ pub(super) fn choose(w: &mut WorldMut<'_>, event: Weather) -> Option<PlotId> {
         }
         if let Some(ocean) = &ocean
             && (b.feature(p) != Feature::None
+                || b.natural_wonder(p).is_some()
                 || b.has_any_river(p)
                 || g.neighbors_raw(p)
                     .into_iter()
@@ -99,20 +100,10 @@ pub(super) fn choose(w: &mut WorldMut<'_>, event: Weather) -> Option<PlotId> {
                 continue;
             }
         }
-        // Each valid center starts with score one. A spacing penalty of
-        // even one removes it from the uniform (not weighted) site draw.
-        let spaced = if drought {
-            d.droughts
-                .iter()
-                .all(|prior| g.distance(p, prior.plots[6]) >= 15)
-        } else {
-            d.storms
-                .iter()
-                .all(|prior| g.distance(p, d.history[prior.history].current) >= 15)
-        };
-        if spaced {
-            starts.push(p);
-        }
+        // XP2 starts a valid center at spacing + 1. The distance penalty
+        // is at most spacing, so even the previous endpoint scores at
+        // least one. ChooseAtRandom ignores those positive weights.
+        starts.push(p);
     }
     (!starts.is_empty()).then(|| starts[roll(w, starts.len() as u32) as usize])
 }

@@ -28,9 +28,15 @@ impl StockRng {
     /// scaling, so 65536 wraps to zero, and even a singleton advances.
     #[inline]
     pub fn below(&mut self, bound: u32) -> u32 {
+        self.advance();
+        ((self.seed >> 16) * u32::from(bound as u16)) >> 16
+    }
+
+    /// Consume a synchronized choice whose display result is not stored.
+    #[inline]
+    pub fn advance(&mut self) {
         self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
         self.calls = self.calls.wrapping_add(1);
-        ((self.seed >> 16) * u32::from(bound as u16)) >> 16
     }
 
     #[inline]

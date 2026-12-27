@@ -302,6 +302,9 @@ fn units(
         })
         .collect();
     targets.sort_unstable_by_key(|&(id, _, _)| w.state().arrival_order(id));
+    // DealEventDamage attributes each row's entire kill count to its
+    // final affected player, including a surviving support unit.
+    let mut affected = None;
     let mut killed = 0;
     for (id, hp, owner) in targets {
         let mut damage = if civilians {
@@ -330,10 +333,10 @@ fn units(
                 damage *= 2;
             }
         }
+        affected = Some(owner);
         if damage >= hp {
             w.remove_unit(id);
             killed += 1;
-            impact.add(owner, 2);
         } else {
             w.take_waypoints(id);
             w.edit_unit(id, |u| {
@@ -342,6 +345,9 @@ fn units(
                 u.fortified_turns = 0;
             });
         }
+    }
+    if let Some(owner) = affected {
+        impact.add(owner, killed * 2);
     }
     killed
 }
@@ -398,4 +404,35 @@ pub(super) fn weather(
         };
         apply(r, w, p, kind, base, record, impact);
     }
+}
+
+#[test]
+fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target() {
+    use crate::{Simulator, world::spawn_unit};
+    use c6_rules::stock_rules;
+    let (r, ids) = stock_rules();
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(1);
+    let p = PlotId::new(429);
+    let support = spawn_unit(r, &mut w, b, ids.battering_ram, p, None);
+    let warrior = spawn_unit(r, &mut w, a, ids.warrior, p, None);
+    w.edit_unit(warrior, |u| u.hp = 1);
+    w.move_unit(support, PlotId::new(385));
+    w.move_unit(support, p);
+    let mut stream = w.state().rng().gameplay;
+    stream.below(20);
+    let hp = 70 - stream.below(20) as i16;
+    let mut impact = Impact::default();
+    assert_eq!(units(r, &mut w, p, Land, 30, Source::River, &mut impact), 1);
+    assert_eq!(w.state().rng().gameplay, stream);
+    assert!(w.state().units().get(warrior).is_none());
+    assert_eq!(w.state().units().get(support).unwrap().hp, hp);
+    assert_eq!(impact.0, [(b, 2)]);
 }

@@ -7,40 +7,7 @@ use c6_rules::{
     CompiledRules, DistrictRole, Feature, ResourceClass, Terrain,
     disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
 };
-use c6_state::{GameState, PlayerKind, WorldMut, disasters::Occurrence};
-
-fn discover(w: &mut WorldMut<'_>) {
-    let s = w.state();
-    let sites = &s.climate().disasters;
-    let revealed = |p: PlotId| {
-        s.players().iter().any(|(_, owner)| {
-            owner.kind == PlayerKind::Major && owner.discovered.contains(p.index())
-        })
-    };
-    let mut rivers = Vec::new();
-    let mut volcanoes = Vec::new();
-    for (i, r) in sites.rivers.iter().enumerate() {
-        if !r.named && r.banks.iter().copied().any(revealed) {
-            rivers.push(i);
-        }
-    }
-    for (i, v) in sites.volcanoes.iter().enumerate() {
-        if !v.named && revealed(v.plot) {
-            volcanoes.push(i);
-        }
-    }
-    if rivers.is_empty() && volcanoes.is_empty() {
-        return;
-    }
-    w.edit_climate(|c| {
-        for i in rivers {
-            c.disasters.rivers[i].named = true;
-        }
-        for i in volcanoes {
-            c.disasters.volcanoes[i].named = true;
-        }
-    });
-}
+use c6_state::{GameState, WorldMut, disasters::Occurrence};
 
 pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.
@@ -168,7 +135,6 @@ pub(crate) fn advance(
 ) {
     super::weather::resume(r, w, events);
     super::one_off::resume(r, w, events);
-    discover(w);
     let turns = expected_turns(w.state());
     activity(w, turns);
     if forced {
@@ -264,7 +230,8 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
                 .into_iter()
                 .filter_map(PlotId::into_option)
                 .filter(|&n| {
-                    (b.is_navigable_water(n) || b.is_passable_land(n))
+                    b.natural_wonder(n).is_none()
+                        && (b.is_navigable_water(n) || b.is_passable_land(n))
                         && matches!(
                             b.feature(n),
                             Feature::None

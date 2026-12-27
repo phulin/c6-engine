@@ -63,6 +63,13 @@ pub(super) fn check<const FORECAST: bool>(
         return Err("unique building unavailable");
     }
     if FORECAST {
+        // CanConstruct treats a flooded existing building as AlreadyExists,
+        // even when ignoring prerequisites to preview future construction.
+        if repair
+            && host(rules, state, city, kind).is_some_and(|plot| state.board().is_flooded(plot))
+        {
+            return Err("building flooded");
+        }
         // Outer defenses are a hard prerequisite even during lookahead.
         if def
             .prereq_building

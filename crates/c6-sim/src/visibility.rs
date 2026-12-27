@@ -523,10 +523,14 @@ fn rebuild_paths(
     let mut add = |i: usize, detect: bool, unit: Option<c6_core::UnitId>| {
         if let (Some(found), Some(id)) = (&mut discoveries, unit)
             && paths[i].visible == 0
-            && !player.discovered.contains(i)
-            && let Some(k) = state.board().natural_wonder(PlotId::from_index(i))
+            && !player.visible.contains(i)
         {
-            found.witness(k, id);
+            found.unit_sight(
+                state.board(),
+                PlotId::from_index(i),
+                id,
+                !player.discovered.contains(i),
+            );
         }
         paths[i].visible += 1;
         visible.insert(i);

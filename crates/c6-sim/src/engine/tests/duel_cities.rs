@@ -587,3 +587,5 @@ mod succession;
 mod tourism;
 
 mod income;
+
+mod climate_duel;

@@ -59,7 +59,11 @@ impl WorldMut<'_> {
     pub fn place_village(&mut self, plot: PlotId) {
         self.state.board.meteor_sites.retain(|&p| p != plot);
         self.state.board.villages.insert(plot.index());
-        self.state.board.clear_improvement(plot);
+        // A meteor can replace a player-built improvement beyond the
+        // border. Its owner's sight contribution must disappear as well.
+        if self.state.board.improvement(plot).is_some() {
+            self.set_improvement(plot, c6_core::ImprovementKind::NONE);
+        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

@@ -160,6 +160,10 @@ fn moving_storm_resumes_from_checkpoints_then_retires_after_half_strength_turn()
     let final_record = sim.state().climate().disasters.history[0];
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) > 40), None);
     assert_eq!(sim.state().climate().disasters.history[0], final_record);
+    // The only desert is still eligible even within 15 of the last storm.
+    let again = roll_round(&mut sim, |rng| (3..6).contains(&rng.below(2000))).unwrap();
+    assert_eq!((again.source, again.plot), (Source::Dust, plot(12)));
+    assert_eq!(sim.state().climate().disasters.storms.len(), 2);
 }
 
 #[test]
@@ -239,4 +243,48 @@ fn category_four_overrides_lowland_pillage_probability() {
             lowland
         );
     }
+}
+
+#[test]
+fn overlapping_droughts_keep_repairs_blocked_until_the_last_expiry() {
+    let (r, ids) = stock_rules();
+    let (mut sim, builder) = prepared(|w, _| {
+        isolate(w, plot(3));
+        w.set_improvement(plot(3), ids.farm);
+        spawn(w, A, ids.builder, 3)
+    });
+    for turn in [2, 3] {
+        let d = roll_round(&mut sim, |rng| (20..29).contains(&rng.below(2000))).unwrap();
+        assert_eq!((d.turn, d.plot, d.end_turn), (turn, plot(3), turn + 5));
+        assert_eq!(d.tiles_damaged, 2);
+    }
+    for _ in 4..=7 {
+        assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) > 40), None);
+    }
+    let s = sim.state();
+    let droughts = &s.climate().disasters.droughts;
+    assert!(!droughts[0].active && droughts[1].active);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .repairable_improvement(plot(3)),
+        None
+    );
+    assert!(prepare_builder_action(r, s, A, builder, BuilderAction::RepairImprovement).is_err());
+    assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) > 40), None);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .repairable_improvement(plot(3)),
+        Some(ids.farm)
+    );
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: BuilderAction::RepairImprovement,
+        }),
+    )
+    .unwrap();
+    assert!(!sim.state().board().is_improvement_pillaged(plot(3)));
 }

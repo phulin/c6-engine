@@ -69,6 +69,38 @@ impl WorldMut<'_> {
         }
     }
 
+    /// An ordinary volcano and each distinct river acquire a name the
+    /// first time a major unit brings the plot into sight. Stock names
+    /// affect eligibility, but their localized text is not simulated.
+    pub fn discover_hazards(&mut self, plot: PlotId) {
+        let sites = &mut self.state.climate.disasters;
+        let mut draws = 0;
+        if self.state.board.natural_wonder(plot).is_none()
+            && let Some(v) = sites
+                .volcanoes
+                .iter_mut()
+                .find(|v| v.plot == plot && !v.named)
+        {
+            v.named = true;
+            draws += 1;
+        }
+        if self.state.board.has_any_river(plot) {
+            for river in &mut sites.rivers {
+                if !river.named && river.banks.contains(&plot) {
+                    river.named = true;
+                    draws += 1;
+                }
+            }
+        }
+        if draws > 0 {
+            self.deltas.push(Delta::ClimateChanged);
+            let stream = self.gameplay_rng();
+            for _ in 0..draws {
+                stream.advance();
+            }
+        }
+    }
+
     pub(super) fn track_volcano(&mut self, plot: PlotId, new: Feature) {
         if new == self.state.board.feature(plot) {
             return;
