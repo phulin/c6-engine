@@ -25,6 +25,7 @@ pub(in crate::npc) enum EconomicActivation {
         pending: Vec<CityId>,
         ordered: bool,
     },
+    CityEvents,
     Submitted,
     Refit(refit::Pass),
     Complete,
@@ -85,11 +86,8 @@ impl MinorSeat {
 
     fn purchase(&mut self, v: &PlayerView<'_>, request: Purchase) -> Option<CityOrder> {
         let threatened = |city| {
-            v.own_city(city).is_some_and(|c| {
-                crate::npc::homeland::assess(v, c, &self.observations)
-                    .priority()
-                    .is_some()
-            })
+            v.own_city(city)
+                .is_some_and(|c| self.reviews.get(c).is_some_and(|r| r.priority().is_some()))
         };
         let active = &mut self.development;
         match request {
@@ -143,8 +141,13 @@ impl MinorSeat {
                 let c = v.own_city(city)?;
                 let (research, outputs) = Research::forecasts(v);
                 let forecast = *outputs.iter().find(|f| f.city().id == city)?;
-                let military =
-                    Military::assess(v, c, &self.observations, self.activation.efficiency_techs);
+                let military = Military::reviewed(
+                    v,
+                    c,
+                    &self.observations,
+                    self.activation.efficiency_techs,
+                    self.reviews.get(c),
+                );
                 let eval = Evaluation::new(
                     v,
                     forecast,
@@ -235,6 +238,13 @@ impl MinorSeat {
                         if let Some(&forecast) = outputs.iter().find(|f| f.city().id == city) {
                             let c = forecast.city();
                             if *stage == Stage::Focus {
+                                // CityBuild calculates once before CheckGrowth.
+                                // A focus, queue or combat response may suspend
+                                // this city without repeating its assessment.
+                                let report =
+                                    self.reviews
+                                        .review(v, c, &self.observations, &self.operations);
+                                self.controllers.check_threat(v, c, report.priority());
                                 *stage = Stage::Review;
                                 if let Some(focus) = growth(v, c, forecast.yields().food) {
                                     return Some(Command::City(CityOrder::SetCitizenFocus {
@@ -243,7 +253,13 @@ impl MinorSeat {
                                     }));
                                 }
                             }
-                            let military = Military::assess(v, c, &self.observations, prior);
+                            let military = Military::reviewed(
+                                v,
+                                c,
+                                &self.observations,
+                                prior,
+                                self.reviews.get(c),
+                            );
                             let eval =
                                 Evaluation::new(
                                     v,
@@ -261,9 +277,19 @@ impl MinorSeat {
                                 .iter()
                                 .find(|r| r.working == Some(city))
                                 .map(|r| r.source);
-                            if let Some(order) =
-                                city_order(v, c, stage, eval, &mut self.development, Some(rng))
-                            {
+                            let order = city_order(
+                                v,
+                                c,
+                                stage,
+                                eval,
+                                &mut self.development,
+                                Some((rng, &self.controllers)),
+                            );
+                            if !matches!(order, Some(CityOrder::CancelProduction { .. })) {
+                                self.controllers
+                                    .start_events(&self.development.events(v, city));
+                            }
+                            if let Some(order) = order {
                                 if matches!(order, CityOrder::CancelProduction { .. })
                                     && let Some(Source::Assault(a)) = managed
                                 {
@@ -287,22 +313,6 @@ impl MinorSeat {
                         *stage = Stage::Focus;
                         continue;
                     }
-                    // CheckFor* creates trees during activation. A slot
-                    // released later by an assault cannot be reused yet.
-                    let mut events = Vec::new();
-                    let active = &mut self.development;
-                    for city in v.player().cities_in_slot_order() {
-                        if active.orders.iter().any(|g| g.city == city) {
-                            events.push(Event::Order(city))
-                        }
-                        if active.districts.iter().any(|g| g.city == city) {
-                            events.push(Event::District(city))
-                        }
-                        if active.reservation(v, city).is_some() {
-                            events.push(Event::Worker(city))
-                        }
-                    }
-                    self.controllers.city_events(&events, &self.operations);
                     Upgrade
                 }
                 Upgrade => {
@@ -336,7 +346,13 @@ impl MinorSeat {
                             let (research, outputs) = Research::forecasts(v);
                             if let Some(&forecast) = outputs.iter().find(|f| f.city().id == city) {
                                 let c = forecast.city();
-                                let military = Military::assess(v, c, &self.observations, prior);
+                                let military = Military::reviewed(
+                                    v,
+                                    c,
+                                    &self.observations,
+                                    prior,
+                                    self.reviews.get(c),
+                                );
                                 let eval = Evaluation::new(
                                     v,
                                     forecast,
@@ -363,6 +379,7 @@ impl MinorSeat {
                                 c,
                                 &self.observations,
                                 prior,
+                                self.reviews.get(c),
                                 &mut self.savings,
                             )
                         {
@@ -371,11 +388,18 @@ impl MinorSeat {
                         pending.pop();
                         *ordered = false;
                     }
-                    // City trees submit their new claims after the city
-                    // manager. Do not spend on them in this activation.
-                    for event in self.controllers.event_order() {
-                        self.development.receive_event(v, &self.observations, event);
+                    CityEvents
+                }
+                CityEvents => {
+                    if let Some(cmd) = self.city_events(v) {
+                        return Some(cmd);
                     }
+                    let active = v
+                        .player()
+                        .cities_in_slot_order()
+                        .flat_map(|city| self.development.events(v, city))
+                        .collect::<Vec<_>>();
+                    self.controllers.finish_events(&active);
                     Submitted
                 }
                 Submitted => {

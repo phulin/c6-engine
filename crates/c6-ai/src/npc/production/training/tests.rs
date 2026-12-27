@@ -42,7 +42,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                 active.remember_build(city, r.bid);
                 active.receive(
                     v,
-                    &[],
+                    &Default::default(),
                     Source::Assault(r),
                     ProductionItem::Unit(r.kind),
                     r.bid,
@@ -51,7 +51,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                 assert_eq!(active.next_clear(v), None);
                 active.receive(
                     v,
-                    &[],
+                    &Default::default(),
                     Source::Worker(city, PlotId::new(56)),
                     ProductionItem::Unit(ids.builder),
                     r.bid + 256,
@@ -60,7 +60,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                 active.remember_build(city, r.bid - 1);
                 active.receive(
                     v,
-                    &[],
+                    &Default::default(),
                     Source::Assault(r),
                     ProductionItem::Unit(r.kind),
                     r.bid,
@@ -69,7 +69,7 @@ fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
                 active.retire(Source::Assault(r));
                 active.receive(
                     v,
-                    &[],
+                    &Default::default(),
                     Source::Assault(r),
                     ProductionItem::Unit(r.kind),
                     r.bid,
@@ -101,7 +101,7 @@ fn equal_bids_keep_receipt_order_through_reissue_and_restore() {
             let item = ProductionItem::Unit(request(1).kind);
             let bid = request(1).bid;
             for source in [first, second, first] {
-                active.receive(v, &[], source, item, bid)
+                active.receive(v, &Default::default(), source, item, bid)
             }
             assert_eq!(active.receipts.len(), 2);
             let choose = |active: &mut Contracts| {
@@ -113,7 +113,7 @@ fn equal_bids_keep_receipt_order_through_reissue_and_restore() {
             };
             assert_eq!(choose(&mut active), first);
             active.retire(first);
-            active.receive(v, &[], first, item, bid);
+            active.receive(v, &Default::default(), first, item, bid);
             let mut copy = bincode::deserialize(&bincode::serialize(&active).unwrap()).unwrap();
             assert_eq!(choose(&mut copy), second);
             assert_eq!(choose(&mut active), second);
@@ -131,13 +131,16 @@ fn new_city_event_uses_vacated_tree_slot_without_reordering_live_handles() {
     let b = CityId::new(2);
     let mut manager = Controllers::default();
     let initial = [Event::Order(a), Event::Worker(a), Event::Order(b)];
-    assert_eq!(manager.city_events(&initial, &[]), initial);
-    assert_eq!(manager.city_events(&initial[1..], &[]), initial[1..]);
+    manager.start_events(&initial);
+    assert_eq!(manager.event_order().collect::<Vec<_>>(), initial);
+    manager.finish_events(&initial[1..]);
+    assert_eq!(manager.event_order().collect::<Vec<_>>(), initial[1..]);
     let mut copy: Controllers =
         bincode::deserialize(&bincode::serialize(&manager).unwrap()).unwrap();
     for m in [&mut manager, &mut copy] {
+        m.start_events(&[initial[1], initial[2], Event::Worker(b)]);
         assert_eq!(
-            m.city_events(&[initial[1], initial[2], Event::Worker(b)], &[]),
+            m.event_order().collect::<Vec<_>>(),
             [Event::Worker(b), initial[1], initial[2]]
         );
     }
@@ -214,6 +217,28 @@ fn interrupted_clear_does_not_remove_a_replacement_order() {
                 bincode::deserialize(&bincode::serialize(&active).unwrap()).unwrap();
             assert_eq!(copy.next_clear(eval.v), None);
             assert!(copy.clear.is_empty());
+        },
+    );
+}
+
+#[test]
+fn completed_order_keeps_its_handle_until_the_city_event_sweep() {
+    with_city(
+        |w, _, id| w.edit_city(id, |c| c.queue.clear()),
+        |eval| {
+            let v = eval.v;
+            let city = eval.forecast.city();
+            let mut manager = Controllers::default();
+            manager.sync_cities(v);
+            manager.start_events(&[Event::Order(city.id)]);
+            let mut orders = Contracts::default();
+            let mut rng = Rng::from_seed(1);
+            let buildings = BuildingBids::new(eval);
+            orders.plan_city(v, city, eval, &buildings, &mut rng, &manager);
+            assert!(orders.orders.is_empty());
+            manager.finish_events(&[]);
+            orders.plan_city(v, city, eval, &buildings, &mut rng, &manager);
+            assert_eq!(orders.orders.len(), 1);
         },
     );
 }

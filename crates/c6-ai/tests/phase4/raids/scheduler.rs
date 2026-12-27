@@ -192,7 +192,12 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
         let v = PlayerView::from_simulator(&runner.sim, actor).unwrap();
         let kind = v.player().kind;
         let cmd = if kind == PlayerKind::Major {
-            policies[actor.index()].choose_command(&v, &mut rng)
+            runner.npc_driver.observe_major(&v);
+            let command = policies[actor.index()].choose_command(&v, &mut rng);
+            if command == Command::EndTurn {
+                runner.npc_driver.finish_major(&v);
+            }
+            command
         } else {
             runner
                 .npc_driver

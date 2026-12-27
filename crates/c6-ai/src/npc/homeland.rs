@@ -10,6 +10,8 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 mod defense;
+mod threat;
+pub(super) use threat::{Assessment, Reviews};
 mod standing;
 pub(super) use defense::Controllers;
 pub(super) use standing::StandingArmy;
@@ -151,6 +153,15 @@ impl Home<'_> {
 /// CityBuild::CalculateIsUnderThreat supplies both the defense tree and
 /// queue review. Reports are sorted by player, type and unit ID.
 pub(super) fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a> {
+    assess_with_operations(v, city, army, &[])
+}
+
+fn assess_with_operations<'a>(
+    v: &PlayerView<'_>,
+    city: &'a City,
+    army: &[Sighting],
+    operations: &[NpcOperation],
+) -> Home<'a> {
     let capital = v.player().capital == city.id;
     let mut home = Home {
         city,
@@ -169,6 +180,10 @@ pub(super) fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) 
         let war = v.is_at_war(owner) && !barbarian;
         if owner == v.actor()
             || !(major || barbarian || war)
+            // Military::HasActiveOperationAgainst accepts recruiting
+            // operations, but ignores those with no designated enemy.
+            || city.hp == city.max_hp && operations.iter().any(|op|
+                matches!(op, Assault(f) if f.proposal.enemy == owner && v.distance(city.plot, f.proposal.plot) <= 5))
             || v.relation(owner).is_some_and(|r| r.friendship)
             || v.has_met(owner) && !v.iter_known_players().any(|(id, _, _)| id == owner)
         {
@@ -344,7 +359,7 @@ pub(super) fn plan(
     observe(v, memory, true);
     retaliation::observe_cities(v, defenses);
     allocate(
-        standing, v, ops, memory, defenses, priorities, activation, scratch,
+        standing, v, ops, memory, defenses, priorities, activation, scratch, None,
     );
 }
 
@@ -357,14 +372,24 @@ pub(super) fn allocate(
     priorities: &mut Controllers,
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
+    reviews: Option<&Reviews>,
 ) {
     let previous = std::mem::take(ops);
     let mut homes: Vec<_> = v
         .cities_in_slot_order()
-        .map(|(_, c)| assess(v, c, memory))
+        .filter_map(|(_, c)| {
+            if let Some(reviews) = reviews {
+                return reviews.get(c).map(|r| r.home(c));
+            }
+            let home = assess_with_operations(v, c, memory, &previous);
+            if v.player().kind == PlayerKind::CityState {
+                priorities.check_threat(v, c, home.priority());
+            }
+            Some(home)
+        })
         .collect();
     if homes.is_empty() {
-        *priorities = Controllers::default();
+        // Losing every city does not reset the player-local allocator.
         return;
     }
     let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));

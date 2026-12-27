@@ -734,3 +734,6 @@ mod defense;
 mod protection;
 #[path = "minors/standing.rs"]
 mod standing;
+
+#[path = "minors/city_events.rs"]
+mod city_events;

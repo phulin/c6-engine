@@ -176,6 +176,8 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
     let p = f.proposal.rally;
     let next = edit(&sim, |w| {
         w.set_turn(sim.state().turn() + 1);
+        // An active assault within five suppresses pressure until the garrison is wounded.
+        w.edit_city(f.home, |c| c.hp -= 1);
         let mut u = *sim.state().units().get(old[0]).unwrap();
         u.kind = sim.stock_ids().catapult;
         u.owner = ROME;
@@ -402,4 +404,51 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         allocate(&mut npc, &lost, &[]);
         assert!(force(&npc, actor).is_none());
     }
+}
+
+#[test]
+fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
+    let actor = PlayerId::new(3);
+    let (mut npc, sim, _) = war(&duel(), actor);
+    allocate(&mut npc, &sim, &[]);
+    let mut assault = force(&npc, actor).unwrap().clone();
+    let home = sim.state().players().get(actor).unwrap().capital;
+    let p = sim.state().cities().get(home).unwrap().plot;
+    let enemy = sim
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(p, 2)
+        .find(|&q| {
+            q != p
+                && sim.state().board().is_passable_land(q)
+                && !sim.state().units().iter().any(|(_, u)| u.plot == q)
+        })
+        .unwrap();
+    let sim = edit(&sim, |w| {
+        let mut u = *sim.state().units().get(assault.units[0]).unwrap();
+        u.owner = ROME;
+        u.kind = sim.stock_ids().catapult;
+        u.plot = enemy;
+        w.spawn_unit(u);
+        let mut rt = c6_sim::SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+    });
+    let v = PlayerView::from_simulator(&sim, actor).unwrap();
+    let mut reports = Vec::new();
+    homeland::observe(&v, &mut reports, true);
+    let mut reviews = homeland::Reviews::default();
+    let c = v.own_city(home).unwrap();
+    assert!(reviews.review(&v, c, &reports, &[]).priority().is_some());
+    assault.proposal.plot = enemy;
+    let ops = [NpcOperation::Assault(assault)];
+    assert_eq!(reviews.review(&v, c, &reports, &ops).priority(), None);
+    let wounded = edit(&sim, |w| w.edit_city(home, |c| c.hp -= 1));
+    let v = PlayerView::from_simulator(&wounded, actor).unwrap();
+    assert!(
+        reviews
+            .review(&v, v.own_city(home).unwrap(), &reports, &ops)
+            .priority()
+            .is_some()
+    );
 }

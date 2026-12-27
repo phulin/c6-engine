@@ -4,7 +4,6 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Opening {
-    Retaliate,
     Pillage,
     Siege,
     Support,
@@ -65,7 +64,7 @@ impl Stages {
                 ],
             },
             PlayerKind::FreeCities => Self {
-                opening: &[Retaliate],
+                opening: &[],
                 contests: &[Shelter(Priority::Safety), LowOccupation],
             },
             _ => Self {
@@ -138,7 +137,6 @@ impl MinorSeat {
         let stages = Stages::for_player(v.player().kind);
         for stage in stages.opening {
             let cmd = match stage {
-                Opening::Retaliate => self.retaliate(v, targets, q),
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
                 Opening::Siege => self.activation.volley.siege.next(
                     v,

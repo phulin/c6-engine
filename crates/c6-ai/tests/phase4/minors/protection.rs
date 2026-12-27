@@ -472,7 +472,10 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
             units: vec![donor],
         });
         let mut ai = NpcDriver::from_state(prior);
-        npc_order(&sim, &mut ai);
+        // Creation priority belongs to CityBuild after Economic. An
+        // interrupted research preview has not yet started that tree.
+        let mut activation = Simulator::from_snapshot(sim.snapshot());
+        tactical(&mut activation, &mut ai);
         let expected = if loans { plot(7) } else { plot(16) };
         let assigned = |ai: &NpcDriver| {
             ai.state().seats[C.index()]

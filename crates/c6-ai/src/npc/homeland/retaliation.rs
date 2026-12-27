@@ -161,6 +161,7 @@ pub(super) fn recruit(
                     || raid.members.is_some() && q.can_reach_ring_with_moves(u.id, raid.plot, 2)
             });
         ops.push(FreeCityAssault {
+            incident: raid.sequence,
             home_city: home.id,
             target_city: raid.city,
             target_plot: raid.plot,
@@ -176,6 +177,7 @@ impl crate::npc::MinorSeat {
         // Revalidate before pending movement, siege and pillage continuations.
         self.operations.retain_mut(|op| match op {
             FreeCityAssault {
+                incident,
                 home_city,
                 target_city,
                 units,
@@ -192,7 +194,8 @@ impl crate::npc::MinorSeat {
                     v.own_unit(id).is_some()
                         && raid.members.as_ref().is_none_or(|m| m.contains(&id))
                 });
-                *target_city == raid.city
+                *incident == raid.sequence
+                    && *target_city == raid.city
                     && v.is_at_war(raid.attacker)
                     && if raid.members.is_some() {
                         !units.is_empty()

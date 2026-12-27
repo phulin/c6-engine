@@ -116,7 +116,7 @@ impl Contracts {
     fn receive(
         &mut self,
         v: &PlayerView<'_>,
-        memory: &[Sighting],
+        reviews: &crate::npc::homeland::Reviews,
         source: Source,
         item: ProductionItem,
         value: i32,
@@ -134,7 +134,7 @@ impl Contracts {
             if matches!(source,Source::Order(required)|Source::District(required) if id!=required) {
                 continue;
             }
-            let defensive = crate::npc::homeland::assess(v, c, memory).defensive();
+            let defensive = reviews.get(c).is_some_and(|r| r.defensive(c));
             if !validates(v, c, item, source, defensive, true) {
                 continue;
             }
@@ -165,11 +165,17 @@ impl Contracts {
         });
     }
 
-    pub(super) fn receive_event(&mut self, v: &PlayerView<'_>, memory: &[Sighting], event: Event) {
+    pub(in crate::npc) fn receive_event(
+        &mut self,
+        v: &PlayerView<'_>,
+        reviews: &crate::npc::homeland::Reviews,
+        event: Event,
+    ) {
         match event {
+            Event::Attack(..) => unreachable!("handled by the city attack node"),
             Event::Order(city) => {
                 if let Some((item, value)) = self.accepted(city) {
-                    self.receive(v, memory, Source::Order(city), item, value);
+                    self.receive(v, reviews, Source::Order(city), item, value);
                 }
             }
             Event::District(city) => {
@@ -180,7 +186,7 @@ impl Contracts {
                 {
                     self.receive(
                         v,
-                        memory,
+                        reviews,
                         Source::District(city),
                         goal.item(v),
                         goal.value / 256 * 256,
@@ -193,7 +199,7 @@ impl Contracts {
                 {
                     self.receive(
                         v,
-                        memory,
+                        reviews,
                         Source::Worker(city, plot),
                         ProductionItem::Unit(v.stock_ids().builder),
                         value / 256 * 256,
@@ -389,7 +395,7 @@ impl MinorSeat {
             let a = active.assaults[i];
             active.receive(
                 v,
-                &self.observations,
+                &self.reviews,
                 Source::Assault(a),
                 ProductionItem::Unit(a.kind),
                 a.bid,

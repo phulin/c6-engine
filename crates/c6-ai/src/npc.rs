@@ -45,6 +45,7 @@ pub enum NpcOperation {
     },
     Assault(AssaultForce),
     FreeCityAssault {
+        incident: u64,
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
@@ -94,6 +95,7 @@ pub struct MinorSeat {
     pending_research: research::Pending,
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,
+    reviews: homeland::Reviews,
     standing: homeland::StandingArmy,
     controllers: homeland::Controllers,
     pub savings: production::Savings,

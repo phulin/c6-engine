@@ -34,10 +34,50 @@ impl Team {
 /// New recruits bypass the contact gate and have no prior exposure.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct BattleLines {
+    targets: Option<Vec<UnitId>>,
     quiet: Vec<Team>,
     endangered: Vec<(TribeId, UnitId)>,
 }
 
+impl BattleLines {
+    pub(super) fn targeted(&self, id: UnitId) -> bool {
+        self.targets
+            .as_ref()
+            .is_none_or(|known| known.contains(&id))
+    }
+    pub(super) fn retain_targets(&self, shots: &mut Vec<attacks::Shot>) {
+        if let Some(known) = &self.targets {
+            shots.retain(|s| !matches!(s.target, CombatTarget::Unit(id) if !known.contains(&id)));
+        }
+    }
+}
+impl MinorSeat {
+    // Targets::RevealedPlot updates district knowledge only. A move
+    // changes legal positions and sight but cannot add unit targets.
+    pub(in crate::npc) fn collect_city_targets(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+    ) {
+        targets.observe(v);
+        self.activation.battle.targets = Some(
+            targets
+                .enemies
+                .iter()
+                .filter_map(|e| {
+                    let d = v.rules().unit(e.kind);
+                    (d.on_primary_layer()
+                        && if d.is_combat() {
+                            v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
+                        } else {
+                            targets.single_primary_target(v, e)
+                        })
+                    .then_some(e.id)
+                })
+                .collect(),
+        );
+    }
+}
 impl BattleLines {
     pub(super) fn engaged(&self, order: &TacticalOrder<'_>) -> bool {
         Team::of(order).is_none_or(|team| !self.quiet.contains(&team))

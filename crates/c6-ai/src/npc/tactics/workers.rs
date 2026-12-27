@@ -186,7 +186,7 @@ fn work(
 /// seat acts. A cleared plot stays reserved until its construction stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Contract {
-    city: CityId,
+    pub(in crate::npc) city: CityId,
     builder: Option<UnitId>,
     plot: PlotId,
     kind: ImprovementKind,
@@ -296,6 +296,7 @@ impl Contracts {
         v: &PlayerView<'_>,
         city: CityId,
         district: Option<PlotId>,
+        can_start: bool,
     ) {
         let origin = self.worker_origin(city);
         self.workers.retain_mut(|c| {
@@ -329,7 +330,8 @@ impl Contracts {
             }
             v.turn().saturating_sub(c.since) < if waiting { 10 } else { 8 }
         });
-        if !self.workers.iter().any(|c| c.city == city)
+        if can_start
+            && !self.workers.iter().any(|c| c.city == city)
             && let Some(job) = forecast::plan(v, city, district)
         {
             self.workers.push(Contract::new(v, city, &job));

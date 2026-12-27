@@ -58,7 +58,7 @@ fn city_order(
     step: &mut activation::Stage,
     eval: Evaluation<'_>,
     active: &mut Contracts,
-    trigger: Option<&mut Rng>,
+    trigger: Option<(&mut Rng, &super::homeland::Controllers)>,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
@@ -83,10 +83,10 @@ fn city_order(
             });
         }
     }
-    if let Some(rng) = trigger {
+    if let Some((rng, controllers)) = trigger {
         // CheckForUnitOrBuilding, CheckForDistrict and CheckForImprovement
         // take the trigger values before QueueNextBuild sets the default.
-        active.plan_city(v, c, &eval, &buildings, rng);
+        active.plan_city(v, c, &eval, &buildings, rng, controllers);
     }
     if !c.queue.is_empty() {
         return None;
@@ -421,12 +421,47 @@ fn replaces(offer: i32, held: i32) -> bool {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Event {
+    Attack(CityId, u32),
     Order(CityId),
     District(CityId),
     Worker(CityId),
 }
 
+impl Event {
+    pub(in crate::npc) fn city(self) -> CityId {
+        match self {
+            Self::Attack(id, _) | Self::Order(id) | Self::Worker(id) | Self::District(id) => id,
+        }
+    }
+}
+
 impl Contracts {
+    fn events(&self, v: &PlayerView<'_>, city: CityId) -> Vec<Event> {
+        let mut active = Vec::new();
+        if self.orders.iter().any(|g| g.city == city) {
+            active.push(Event::Order(city));
+        }
+        if self.districts.iter().any(|g| g.city == city) {
+            active.push(Event::District(city));
+        }
+        if self.reservation(v, city).is_some() {
+            active.push(Event::Worker(city));
+        }
+        active
+    }
+
+    pub(in crate::npc) fn lose_city(&mut self, city: CityId) {
+        self.build_values.retain(|&(id, _)| id != city);
+        self.clear.retain(|(id, _)| *id != city);
+        self.orders.retain(|g| g.city != city);
+        self.districts.retain(|g| g.city != city);
+        self.workers.retain(|g| g.city != city);
+        self.receipts.retain_mut(|r| {
+            r.cities.retain(|&id| id != city);
+            !matches!(r.source, Source::Order(id) | Source::Worker(id, _) | Source::District(id) if id == city)
+        });
+    }
+
     fn plan_city(
         &mut self,
         v: &PlayerView<'_>,
@@ -434,9 +469,14 @@ impl Contracts {
         eval: &Evaluation<'_>,
         buildings: &BuildingBids,
         rng: &mut Rng,
+        controllers: &super::homeland::Controllers,
     ) {
         let city = c.id;
-        let mut expired = false;
+        // A training or purchase completion can retire the contract
+        // before activation. The one-use tree still occupies its handle
+        // until the manager updates it at priority two.
+        let running = |event| controllers.event_order().any(|e| e == event);
+        let mut expired = running(Event::District(city));
         self.districts.retain_mut(|g| {
             if g.city == city && !g.refresh(v) {
                 expired = true;
@@ -445,7 +485,9 @@ impl Contracts {
                 true
             }
         });
-        self.plan_order(v, c, eval, buildings);
+        if !running(Event::Order(city)) || self.orders.iter().any(|g| g.city == city) {
+            self.plan_order(v, c, eval, buildings);
+        }
         let site = if let Some(g) = self.districts.iter().find(|g| g.city == city) {
             Some(g.plot)
         } else if !expired
@@ -456,7 +498,7 @@ impl Contracts {
         } else {
             None
         };
-        self.reserve_worker(v, city, site);
+        self.reserve_worker(v, city, site, !running(Event::Worker(city)));
     }
 }
 

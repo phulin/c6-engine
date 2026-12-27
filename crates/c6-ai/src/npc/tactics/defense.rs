@@ -67,6 +67,13 @@ impl Pass {
         }
     }
 
+    pub(in crate::npc) fn remove_home(&mut self, home: PlotId) {
+        if let Some(ops) = &mut self.previous {
+            ops.retain(|op| !op.at_home(home));
+        }
+        self.work.retain(|task| task.home != home || task.assault);
+    }
+
     pub(super) fn reset_orders(&mut self) {
         self.work.clear();
         self.movement = Default::default();
@@ -238,25 +245,18 @@ impl MinorSeat {
             // Economic can purchase reinforcements and Military can
             // replace or delete a unit. Recruit against the live roster,
             // preserving only the previous turn's actual controllers.
-            if self.controllers.defending()
-                || self
-                    .operations
-                    .iter()
-                    .flat_map(NpcOperation::members)
-                    .any(|&id| v.own_unit(id).is_none())
-            {
-                self.operations = previous.clone();
-                homeland::allocate(
-                    &self.standing,
-                    v,
-                    &mut self.operations,
-                    &self.observations,
-                    &self.defenses,
-                    &mut self.controllers,
-                    &self.activation,
-                    scratch,
-                );
-            }
+            self.operations = previous.clone();
+            homeland::allocate(
+                &self.standing,
+                v,
+                &mut self.operations,
+                &self.observations,
+                &self.defenses,
+                &mut self.controllers,
+                &self.activation,
+                scratch,
+                Some(&self.reviews),
+            );
             if self
                 .operations
                 .iter()
@@ -272,7 +272,9 @@ impl MinorSeat {
         // and visible targets after each command.
         while let Some(city) = self.activation.defense.cities.last() {
             let home = city.home;
-            if v.owned_cities().any(|(_, c)| c.plot == home) {
+            if v.owned_cities()
+                .any(|(_, c)| c.plot == home && self.reviews.get(c).is_some())
+            {
                 let members = v
                     .units_in_slot_order()
                     .filter_map(|(id, _)| on_team(&self.operations, home, id).then_some(id))
@@ -325,6 +327,7 @@ impl MinorSeat {
             self.activation.defense.cities.pop();
             self.activation.defense.movement = Default::default();
         }
+        self.controllers.finish_defenses();
         None
     }
 

@@ -82,22 +82,43 @@ enum Decision {
 
 impl NpcDriver {
     pub fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+        if v.player().kind == PlayerKind::Major {
+            self.finish_major(v);
+            return Command::EndTurn;
+        }
+
         self.targets.influence.begin_decision();
         // A checkpoint can resume after a change to the observed board
         // even if our last command was a research or production order.
         self.targets.invalidate();
+        let incidents =
+            (v.player().kind == PlayerKind::FreeCities).then(|| self.state.threatened_incidents(v));
         let seat = self.state.seat_mut(v.actor());
         if seat.activation.turn != Some(v.turn()) {
             seat.activation = Activation::new(v.turn());
+            if matches!(
+                v.player().kind,
+                PlayerKind::FreeCities | PlayerKind::CityState
+            ) {
+                seat.collect_city_targets(v, &mut self.targets);
+            }
             seat.savings.observe_opening(v);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
             }
         }
+        if matches!(
+            v.player().kind,
+            PlayerKind::CityState | PlayerKind::FreeCities
+        ) {
+            seat.controllers.sync_cities(v);
+        }
         if v.player().kind == PlayerKind::CityState {
+            seat.review_ownership(v);
             seat.check_assaults(v);
         } else if v.player().kind == PlayerKind::FreeCities {
             seat.review_retaliation(v);
+            seat.update_incidents(v, incidents.unwrap());
         }
         let scratch = if v.player().kind == PlayerKind::Barbarian {
             &mut self.barbarian
@@ -169,12 +190,6 @@ impl MinorSeat {
         {
             return Some(Decision::Issue(cmd));
         }
-        if !barbarian
-            && phase > Strike
-            && let Some(cmd) = tactics::defensive_strike(v)
-        {
-            return Some(Decision::Issue(cmd));
-        }
         // In Combat the ordinary phase already does this once. Later
         // phases can expose targets and must resume where interrupted.
         if phase > Combat {
@@ -207,7 +222,14 @@ impl MinorSeat {
                     if kind == PlayerKind::FreeCities {
                         self.remember_sieges(v);
                     }
+                    // The research preview needs the likely defenders.
+                    // CityBuild creates real trees later, interleaved with
+                    // each city's other requests after Economic.
+                    let preview = (kind == PlayerKind::CityState).then(|| self.controllers.clone());
                     self.plan(v, scratch);
+                    if let Some(original) = preview {
+                        self.controllers = original;
+                    }
                     if matches!(kind, PlayerKind::Barbarian | PlayerKind::FreeCities) {
                         self.find_battle_lines(v, targets, scratch);
                     }
@@ -271,7 +293,9 @@ impl MinorSeat {
                     Strike
                 }
                 Strike => {
-                    if let Some(cmd) = tactics::defensive_strike(v) {
+                    if kind == PlayerKind::FreeCities
+                        && let Some(cmd) = self.free_city_trees(v, targets, scratch)
+                    {
                         return cmd;
                     }
                     Combat(Default::default())

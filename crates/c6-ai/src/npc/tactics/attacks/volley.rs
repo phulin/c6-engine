@@ -657,12 +657,25 @@ impl Volley {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
             };
+            // ExecuteAttack finishes assigned sources even when another
+            // attack already removed their target. A new operation node
+            // can recruit only the unassigned remainder.
+            if matches!(
+                aim.mission,
+                Some(Mission::FreeCity(..) | Mission::Assault(..) | Mission::Relief(..))
+            ) && TacticalOrder::for_unit(v, ops, u.id).and_then(|o| o.key()) == aim.mission
+                && !done.contains(&aim.unit)
+            {
+                done.push(aim.unit);
+            }
             if u.plot != aim.origin || !aim.live(v, battle, targets, ops, u) {
                 continue;
             }
             if aim.support_entry(targets) || aim.raid_entry(v, targets) {
                 if v.can_step(aim.unit, aim.target) {
-                    done.push(aim.unit);
+                    if !done.contains(&aim.unit) {
+                        done.push(aim.unit);
+                    }
                     return Some(Command::Movement(MovementOrder::MoveUnit {
                         unit: aim.unit,
                         to: aim.target,
@@ -671,7 +684,9 @@ impl Volley {
                 continue;
             }
             if v.can_attack(aim.unit, aim.mode, aim.target) {
-                done.push(aim.unit);
+                if !done.contains(&aim.unit) {
+                    done.push(aim.unit);
+                }
                 return Some(Command::Combat(CombatOrder::Attack {
                     attacker: aim.unit,
                     mode: aim.mode,

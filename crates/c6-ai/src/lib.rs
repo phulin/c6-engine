@@ -187,6 +187,7 @@ impl MatchRunner {
                     .ok_or(CommandError::PlayerEliminated)?;
                 match kind {
                     PlayerKind::Major => {
+                        self.npc_driver.observe_major(&view);
                         if let Some(pol) = self
                             .major_policies
                             .get_mut(actor.index())
@@ -203,6 +204,11 @@ impl MatchRunner {
                 }
             };
 
+            if kind == PlayerKind::Major && cmd == Command::EndTurn {
+                let view = PlayerView::from_simulator(&self.sim, actor)
+                    .ok_or(CommandError::PlayerEliminated)?;
+                self.npc_driver.finish_major(&view);
+            }
             observe(actor, kind, &cmd, forced);
             self.sim.execute(actor, cmd)?;
             commands_executed += 1;

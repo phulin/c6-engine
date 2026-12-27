@@ -49,12 +49,13 @@ pub(super) fn emergency(
     city: &City,
     memory: &[Sighting],
     prior: c6_core::BitMask128,
+    review: Option<crate::npc::homeland::Assessment>,
     budget: &mut Savings,
 ) -> Option<CityOrder> {
     if v.player().gold <= 0 {
         return None;
     }
-    let military = Military::assess(v, city, memory, prior);
+    let military = Military::reviewed(v, city, memory, prior, review);
     military.threat?;
     let (_, item) = v
         .iter_city_construction(city.id)
@@ -126,6 +127,42 @@ impl Military {
         memory: &[Sighting],
         prior_techs: c6_core::BitMask128,
     ) -> Self {
+        let home = crate::npc::homeland::assess(v, city, memory);
+        Self::calculate(
+            v,
+            memory,
+            prior_techs,
+            city,
+            home.priority(),
+            home.defensive(),
+        )
+    }
+
+    pub(super) fn reviewed(
+        v: &PlayerView<'_>,
+        city: &City,
+        memory: &[Sighting],
+        prior: c6_core::BitMask128,
+        review: Option<crate::npc::homeland::Assessment>,
+    ) -> Self {
+        Self::calculate(
+            v,
+            memory,
+            prior,
+            city,
+            review.and_then(|r| r.priority()),
+            review.is_some_and(|r| r.defensive(city)),
+        )
+    }
+
+    fn calculate(
+        v: &PlayerView<'_>,
+        memory: &[Sighting],
+        prior_techs: c6_core::BitMask128,
+        city: &City,
+        threat: Option<i32>,
+        defensive: bool,
+    ) -> Self {
         let p = v.player();
         let r = v.rules();
         let (defense, _) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
@@ -177,8 +214,7 @@ impl Military {
         let mut enemy = 0;
         let mut other = 0;
         let mut minimum = -128;
-        let home = crate::npc::homeland::assess(v, city, memory);
-        let threat = home.priority();
+
         let mut major_wars = 0;
         let mut outmatched = false;
         let foreign = memory
@@ -238,7 +274,7 @@ impl Military {
             threat,
             major_war: major_wars > 0,
             major_wars,
-            defensive: home.defensive(),
+            defensive,
             outmatched,
             preference: 256 + boost + 25 * (needed - defenders),
             opponents,

@@ -111,6 +111,7 @@ impl<'a> TacticalOrder<'a> {
             },
             NpcOperation::Assault(f) => CityAssault(f),
             NpcOperation::FreeCityAssault {
+                incident: _,
                 home_city,
                 target_city,
                 target_plot,

@@ -17,6 +17,9 @@ pub(super) fn entry(
         Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => None,
         _ => return false,
     };
+    if u.moved_into_zoc {
+        return false;
+    }
     let d = v.rules().unit(e.kind);
     let civilian = d.formation == c6_rules::FormationClass::Civilian;
     let attacker = v.rules().unit(u.kind);

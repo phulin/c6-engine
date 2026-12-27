@@ -4,6 +4,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Node {
+    Clear,
     Districts,
     Units,
     Siege,
@@ -14,6 +15,8 @@ enum Node {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct IndependentPass {
+    fresh: Option<Vec<u64>>,
+    threatened: Vec<u64>,
     besieging: Vec<Mission>,
     pending: Option<Vec<(Mission, Node)>>,
 }
@@ -25,6 +28,21 @@ impl IndependentPass {
 }
 
 impl MinorSeat {
+    pub(in crate::npc) fn update_incidents(&mut self, v: &PlayerView<'_>, threatened: Vec<u64>) {
+        let pass = &mut self.activation.independent;
+        if pass.pending.is_none() {
+            pass.threatened = threatened;
+            pass.fresh.get_or_insert_with(|| {
+                v.cities_in_slot_order()
+                    .filter_map(|(_, c)| {
+                        let raid = c.identity.independent.as_ref()?.retaliation.as_ref()?;
+                        raid.members.is_none().then_some(raid.sequence)
+                    })
+                    .collect()
+            });
+        }
+    }
+
     pub(in crate::npc) fn remember_sieges(&mut self, v: &PlayerView<'_>) {
         self.activation.independent.besieging = TacticalOrder::groups(v, &self.operations)
             .filter(|o| {
@@ -50,7 +68,12 @@ impl MinorSeat {
         if self.activation.independent.pending.is_none() {
             let mut tasks = Vec::new();
             for op in TacticalOrder::groups(v, &self.operations).rev() {
-                let FreeCityAssault { at_target, .. } = op else {
+                let FreeCityAssault {
+                    home_city,
+                    at_target,
+                    ..
+                } = op
+                else {
                     continue;
                 };
                 let key = op.key()?;
@@ -60,12 +83,25 @@ impl MinorSeat {
                     &[Units, Move]
                 };
                 tasks.extend(sequence.iter().rev().map(|&node| (key, node)));
-                // The approach's Nearby volley also executes on the turn
-                // Operation Move succeeds. Node 5 (target under threat)
-                // and node 7 use identical Nearby filters. Node 11 is a
-                // separate attack after district pillage. Only the siege
-                // sequence resumes when already at the objective.
-                if at_target && !self.activation.independent.besieging.contains(&key) {
+                // Sequence resumes at Concurrent 6 or 9, never at the
+                // preceding Priority. Even a successful Move clears orders
+                // before district pillage and the siege's own Nearby pass.
+                let pass = &self.activation.independent;
+                if at_target && !pass.besieging.contains(&key) {
+                    tasks.extend([(key, Clear), (key, Units)]);
+                }
+                // Node 5 and node 7 have identical filters but execute
+                // separate plans. A surviving target can receive another
+                // assignment from a previously unassigned fighter.
+                if let Some(raid) = v
+                    .own_city(home_city)
+                    .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
+                    && pass
+                        .fresh
+                        .as_ref()
+                        .is_some_and(|ids| ids.contains(&raid.sequence))
+                    && pass.threatened.contains(&raid.sequence)
+                {
                     tasks.push((key, Units));
                 }
             }
@@ -95,12 +131,16 @@ impl MinorSeat {
                             return Some(cmd);
                         }
                     }
-                    Move => {
+                    Clear | Move => {
                         if let Some(&unit) = units.iter().find(|&&id| {
                             v.own_unit(id).is_some_and(|u| u.has_pending_operation())
                                 && v.can_cancel(id)
                         }) {
                             return Some(Command::Movement(MovementOrder::Cancel { unit }));
+                        }
+                        if node == Clear {
+                            self.activation.independent.pending.as_mut()?.pop();
+                            continue;
                         }
                         if self.activation.movement().orders.is_none() {
                             self.routes.prune(v);
@@ -153,6 +193,9 @@ impl MinorSeat {
                                 },
                             );
                         }
+                        if node == Units {
+                            self.activation.battle.retain_targets(&mut shots);
+                        }
                         self.activation.volley.plan_raid(v, shots);
                     }
                 }
@@ -166,6 +209,7 @@ impl MinorSeat {
                 return Some(cmd);
             }
         }
+        self.controllers.finish_incidents(v, &self.operations);
         None
     }
 }

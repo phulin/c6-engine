@@ -22,26 +22,8 @@ use c6_state::PlayerKind;
 use c6_view::{AttackOption, VisibleThreat};
 pub(super) use volley::Volley;
 
-pub(in crate::npc) fn defensive_strike(v: &PlayerView<'_>) -> Option<Command> {
-    for (city, c) in v.cities_in_slot_order() {
-        if let Some(target) = strike_target(v, Site::City(city), v.iter_legal_city_strikes(city)) {
-            return Some(Command::Combat(CombatOrder::CityStrike { city, target }));
-        }
-        for &district in &c.districts {
-            if let Some(target) = strike_target(
-                v,
-                Site::District(district),
-                v.iter_legal_district_strikes(district),
-            ) {
-                return Some(Command::Combat(CombatOrder::DistrictStrike {
-                    district,
-                    target,
-                }));
-            }
-        }
-    }
-    None
-}
+mod events;
+pub(super) use events::CityPass;
 
 fn strike_target(
     v: &PlayerView<'_>,
@@ -158,7 +140,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 }
 
 #[derive(Clone, Copy)]
-struct Shot {
+pub(super) struct Shot {
     can_anchor: bool,
     mission: Option<Mission>,
     next_turn: bool,
@@ -169,7 +151,7 @@ struct Shot {
     origin: PlotId,
     unit: UnitId,
     hp: i16,
-    target: CombatTarget,
+    pub(super) target: CombatTarget,
     target_plot: PlotId,
     target_hp: i16,
     mode: AttackMode,
@@ -419,10 +401,6 @@ impl MinorSeat {
         *scratch = q.into_scratch(None);
         cmd
     }
-
-    // Free Cities Assault runs nearby attacks before siege deployment.
-    // The threat-conditional node and the unconditional attack both use
-    // Nearby. The attack node gives it precedence over AlongLineOfMarch.
 }
 
 fn defense_nearby(v: &PlayerView<'_>, team: &[UnitId], plot: PlotId) -> bool {
@@ -481,6 +459,7 @@ impl MinorSeat {
                 volley::Scope::Defense(members),
             );
         }
+        self.activation.battle.retain_targets(&mut shots);
         shots.retain(|s| s.origin == s.start || !self.standing.contains(s.unit));
         self.activation.volley.plan_raid(v, shots);
         self.fire(v, targets, q)

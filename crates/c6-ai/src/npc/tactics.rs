@@ -7,9 +7,8 @@ mod field;
 mod formations;
 mod influence;
 use influence::Influence;
-mod promotions;
-pub(super) use attacks::defensive_strike;
 mod captives;
+mod promotions;
 pub use captives::Captive;
 mod expedition;
 mod exploration;
@@ -51,6 +50,7 @@ pub struct Activation {
     tribal_moves: progress::MovementBatch,
     assaults: attacks::AssaultPass,
     independent: attacks::IndependentPass,
+    city_events: attacks::CityPass,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
     pub(super) defense: defense::Pass,
@@ -307,7 +307,7 @@ impl MinorSeat {
             {
                 if matches!(
                     self.activation.progress,
-                    Progress::Economy(_) | Progress::Combat(_)
+                    Progress::Economy(_) | Progress::Combat(_) | Progress::Strike
                 ) {
                     // Operation Move keeps the other members' orders.
                     continue;
@@ -318,7 +318,7 @@ impl MinorSeat {
             if self.activation.done.contains(&unit)
                 || !v
                     .own_unit(unit)
-                    .is_some_and(|u| u.plot == from && !u.movement.is_zero())
+                    .is_some_and(|u| u.plot == from && !u.movement.is_zero() && !u.moved_into_zoc)
             {
                 continue;
             }
@@ -460,7 +460,10 @@ impl MinorSeat {
 }
 impl Activation {
     pub(super) fn movement(&mut self) -> &mut progress::MovementBatch {
-        if matches!(self.progress, Progress::Economy(_) | Progress::Combat(_)) {
+        if matches!(
+            self.progress,
+            Progress::Economy(_) | Progress::Combat(_) | Progress::Strike
+        ) {
             return &mut self.defense.movement;
         }
         if matches!(self.progress, Progress::Tribe) {

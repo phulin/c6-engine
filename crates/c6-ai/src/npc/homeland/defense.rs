@@ -1,6 +1,7 @@
 //! Simple City Defense recruits before Garrison City chooses among the
 //! controller's own units. Naval and land teams meet their targets separately.
 use super::*;
+use crate::npc::production::Event;
 
 /// Both request inputs are set by CheckForThreat when starting a tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,13 +21,82 @@ pub(in crate::npc) struct Controllers {
     events: Vec<(usize, crate::npc::production::Event)>,
     // Free Cities run independent one-use trees on this same allocator.
     incidents: Vec<(u64, usize)>,
+    ending_defenses: Vec<usize>,
     count: usize,
     free: Vec<usize>,
 }
 
 impl Controllers {
-    pub(in crate::npc) fn defending(&self) -> bool {
-        !self.claims.is_empty()
+    pub(in crate::npc) fn check_threat(
+        &mut self,
+        v: &PlayerView<'_>,
+        city: &City,
+        priority: Option<i32>,
+    ) {
+        if let Some(priority) = priority
+            && !self.claims.iter().any(|c| c.city == city.id)
+        {
+            let slot = self.create();
+            self.claims.push(Claim {
+                slot,
+                city: city.id,
+                priority,
+                value: city_value(v, city),
+            });
+            self.claims.sort_by_key(|c| c.slot);
+        }
+    }
+
+    // CityBuild::Uninitialize destroys handles immediately in event
+    // index order (default, order, district, improvement, defense).
+    // Natural completions instead wait for the priority's final sweep.
+    pub(in crate::npc) fn sync_cities(&mut self, v: &PlayerView<'_>) {
+        let lost = self
+            .event_order()
+            .filter_map(|ev| match ev {
+                Event::Attack(id, generation)
+                    if v.own_city(id)
+                        .is_none_or(|c| c.ownership_generation != generation) =>
+                {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for city in lost {
+            let mut slots = [None; 4];
+            self.events.retain(|&(slot, event)| {
+                if event.city() != city {
+                    return true;
+                }
+                slots[match event {
+                    Event::Attack(..) => 0,
+                    Event::Order(_) => 1,
+                    Event::District(_) => 2,
+                    Event::Worker(_) => 3,
+                }] = Some(slot);
+                false
+            });
+            self.free.extend(slots.into_iter().flatten());
+            self.claims.retain(|claim| {
+                if claim.city != city {
+                    return true;
+                }
+                self.free.push(claim.slot);
+                false
+            });
+        }
+        for (id, c) in v.cities_in_slot_order() {
+            let event = Event::Attack(id, c.ownership_generation);
+            if !self.events.iter().any(|e| e.1 == event) {
+                self.start_events(&[event]);
+            }
+        }
+    }
+
+    pub(in crate::npc) fn finish_defenses(&mut self) {
+        self.ending_defenses.sort_unstable();
+        self.free.append(&mut self.ending_defenses);
     }
 
     pub(in crate::npc) fn create(&mut self) -> usize {
@@ -42,27 +112,45 @@ impl Controllers {
     ) -> impl Iterator<Item = crate::npc::production::Event> + '_ {
         self.events.iter().map(|&(_, event)| event)
     }
-    pub(in crate::npc) fn city_events(
-        &mut self,
-        active: &[crate::npc::production::Event],
-        ops: &[NpcOperation],
-    ) -> Vec<crate::npc::production::Event> {
-        // Create new trees before CheckForDestroy frees this update's slots.
+    pub(in crate::npc) fn start_events(&mut self, active: &[Event]) {
         for &event in active {
             if !self.events.iter().any(|&(_, e)| e == event) {
                 let slot = self.create();
                 self.events.push((slot, event));
             }
         }
-        self.events.retain(|(_, event)| active.contains(event));
-        self.finish(ops);
         self.events.sort_by_key(|&(slot, _)| slot);
-        self.events.iter().map(|&(_, event)| event).collect()
+    }
+
+    pub(in crate::npc) fn finish_events(&mut self, active: &[Event]) {
+        self.events.retain(|&(slot, event)| {
+            if matches!(event, Event::Attack(..)) || active.contains(&event) {
+                return true;
+            }
+            self.free.push(slot);
+            false
+        });
+    }
+
+    pub(in crate::npc) fn finish_incidents(&mut self, v: &PlayerView<'_>, ops: &[NpcOperation]) {
+        self.incidents.retain(|&(sequence, _)| {
+            ops.iter()
+                .any(|op| matches!(op, FreeCityAssault {incident, ..} if *incident == sequence))
+                || v.owned_cities().any(|(_, c)| {
+                    c.identity
+                        .independent
+                        .as_ref()
+                        .and_then(|f| f.retaliation.as_ref())
+                        .is_some_and(|r| {
+                            r.sequence == sequence && r.members.is_none() && v.is_at_war(r.attacker)
+                        })
+                })
+        });
+        self.finish(ops);
     }
 
     pub(super) fn incident_slots(&mut self, events: &[u64]) -> &[(u64, usize)] {
-        self.incidents.retain(|(id, _)| events.contains(id));
-        self.finish(&[]);
+        // Triggers arrive before the manager can reclaim any lost trees.
         for &event in events {
             if !self.incidents.iter().any(|&(id, _)| id == event) {
                 let slot = self.create();
@@ -76,6 +164,7 @@ impl Controllers {
     pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
         for slot in 0..self.count {
             if !self.free.contains(&slot)
+                && !self.ending_defenses.contains(&slot)
                 && !self.events.iter().any(|&(i, _)| i == slot)
                 && !self.incidents.iter().any(|&(_, i)| i == slot)
                 && !self.claims.iter().any(|c| c.slot == slot)
@@ -246,24 +335,16 @@ pub(super) fn allocate(
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
     // in slot order. Recruit priority is set only at creation.
-    let mut priorities_vec = std::mem::take(&mut priorities.claims);
-    priorities_vec.retain(|claim| {
-        homes
+    priorities.claims.retain(|claim| {
+        if homes
             .iter()
             .any(|h| h.city.id == claim.city && h.threat.is_some())
-    });
-    for h in homes.iter().filter(|h| h.threat.is_some()) {
-        if !priorities_vec.iter().any(|claim| claim.city == h.city.id) {
-            priorities_vec.push(Claim {
-                slot: priorities.create(),
-                city: h.city.id,
-                priority: h.priority,
-                value: city_value(v, h.city),
-            });
+        {
+            return true;
         }
-    }
-    priorities_vec.sort_by_key(|c| c.slot);
-    priorities.claims = priorities_vec;
+        priorities.ending_defenses.push(claim.slot);
+        false
+    });
     for &claim in &priorities.claims {
         let h = homes.iter().find(|h| h.city.id == claim.city).unwrap();
         let threat = h.threat.unwrap();
@@ -351,5 +432,42 @@ pub(super) fn allocate(
             threat: team.threat,
             units: team.members.into_iter().map(|u| u.id).collect(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn priority_sweeps_release_in_slot_order_without_recycling_lower_trees_early() {
+        let mut manager = Controllers::default();
+        let a = CityId::new(2);
+        let b = CityId::new(3);
+        manager.start_events(&[Event::Attack(a, 1), Event::Attack(b, 2)]);
+        let defense_a = manager.create();
+        manager.start_events(&[Event::Order(a)]);
+        let defense_b = manager.create();
+        manager.start_events(&[Event::District(b), Event::Worker(b)]);
+        let assault = manager.create();
+        manager.ending_defenses.extend([defense_b, defense_a]);
+        let mut saved: Controllers =
+            bincode::deserialize(&bincode::serialize(&manager).unwrap()).unwrap();
+        for m in [&mut manager, &mut saved] {
+            m.finish_defenses();
+            assert_eq!(m.create(), defense_b);
+            m.finish(&[]);
+            m.finish_events(&[Event::Worker(b)]);
+            assert_eq!(m.create(), 5);
+            assert_eq!(m.create(), 3);
+            assert_eq!(m.create(), assault);
+            assert_eq!(m.create(), defense_b);
+            assert_eq!(m.create(), defense_a);
+            assert_eq!(
+                m.event_order().collect::<Vec<_>>(),
+                [Event::Attack(a, 1), Event::Attack(b, 2), Event::Worker(b)]
+            );
+        }
+        assert_eq!(manager, saved);
     }
 }
