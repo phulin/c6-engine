@@ -231,7 +231,8 @@ impl MinorSeat {
                     | Scout { .. }
                     | Garrison { .. }
                     | RaidCity { .. }
-                    | FreeCityAssault { .. },
+                    | FreeCityAssault { .. }
+                    | CityAssault(_),
                 ) => {
                     continue;
                 }

@@ -108,6 +108,9 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
         assert!(!cold.connected(key));
         assert!(cold.proposal().is_none());
         let mut rng = war.state().rng().policy;
+        // Compare independent evaluator bids from the same pre-order knowledge.
+        // A live tree reserves its target until it exits.
+        let mut bids = npc.clone();
         let cmd = npc.choose_from_simulator(&war, &mut rng);
         let proposal = npc.state().seats[actor.index()]
             .city_targets
@@ -149,7 +152,7 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
                 c.outer_max_hp = 100;
             });
         });
-        let siege = observe(&mut npc, &walls).proposal().unwrap();
+        let siege = observe(&mut bids, &walls).proposal().unwrap();
         assert_eq!(siege.target, id);
         assert!(matches!(
             siege.operation,
@@ -159,7 +162,7 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
             w.set_turn(walls.state().turn() + 1);
             w.change_war_score_q8(actor, ROME, -5000 * 256);
         });
-        assert!(observe(&mut npc, &lost).proposal().is_none());
+        assert!(observe(&mut bids, &lost).proposal().is_none());
     }
 }
 
@@ -347,3 +350,5 @@ fn discovery_transfer_then_reacquisition_does_not_restore_old_peacetime_path() {
     assert!(!last.connected(key));
     assert!(last.proposal().is_none());
 }
+
+mod operations;

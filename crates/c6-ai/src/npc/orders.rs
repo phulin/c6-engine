@@ -36,6 +36,7 @@ pub enum TacticalOrder<'a> {
         home_plot: PlotId,
         threat: PlotId,
     },
+    CityAssault(&'a super::AssaultForce),
     FreeCityAssault {
         home_city: CityId,
         target_city: CityId,
@@ -51,6 +52,7 @@ use TacticalOrder::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Mission {
     Tribe(TribeId, CityId, RaidPhase),
+    Assault(CityId, c6_core::PlayerId, CityId, super::AssaultStage),
     FreeCity(CityId, CityId, bool),
     Patrol(Option<TribeId>, PlotId),
     Garrison(PlotId),
@@ -63,6 +65,12 @@ pub(super) enum Mission {
 impl<'a> TacticalOrder<'a> {
     pub(super) fn key(&self) -> Option<Mission> {
         match *self {
+            CityAssault(f) => Some(Mission::Assault(
+                f.home,
+                f.proposal.enemy,
+                f.proposal.target,
+                f.stage,
+            )),
             EscortCaptive { captor, civilian } => Some(Mission::Escort(captor, civilian)),
             RaidCity {
                 tribe,
@@ -101,6 +109,7 @@ impl<'a> TacticalOrder<'a> {
                 home_plot: *home_plot,
                 threat: *threat,
             },
+            NpcOperation::Assault(f) => CityAssault(f),
             NpcOperation::FreeCityAssault {
                 home_city,
                 target_city,
@@ -185,6 +194,7 @@ impl<'a> TacticalOrder<'a> {
         mission: Mission,
     ) -> Option<Self> {
         match mission{
+            Mission::Assault(..)=>ops.iter().map(Self::allocated).find(|o|o.key()==Some(mission)),
             Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v)
                 .filter(|order|order.key()==Some(mission)),
             Mission::FreeCity(home,target,ready)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,at_target,..} if *home_city==home && *target_city==target && *at_target==ready)).map(Self::allocated),
@@ -200,7 +210,12 @@ impl<'a> TacticalOrder<'a> {
             .filter_map(move |(id, t)| Self::expedition(id, t, v))
             .chain(
                 ops.iter()
-                    .filter(|o| matches!(o, NpcOperation::FreeCityAssault { .. }))
+                    .filter(|o| {
+                        matches!(
+                            o,
+                            NpcOperation::FreeCityAssault { .. } | NpcOperation::Assault(_)
+                        )
+                    })
                     .map(Self::allocated),
             )
     }

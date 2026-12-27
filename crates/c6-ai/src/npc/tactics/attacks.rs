@@ -178,6 +178,7 @@ struct Shot {
 // deployment in the Free Cities operation.
 fn nearby_group<'a>(order: &TacticalOrder<'a>) -> Option<&'a [UnitId]> {
     match order {
+        CityAssault(f) => Some(&f.units),
         FreeCityAssault { units, .. }
         | RaidCity {
             units,
@@ -229,11 +230,20 @@ fn evaluate(
         {
             return None;
         }
+        if let Some(CityAssault(f)) = order
+            && t.unit.owner != f.proposal.enemy
+            && v.rules().unit(t.unit.kind).formation != c6_rules::FormationClass::Civilian
+        {
+            return None;
+        }
         barbarian = t.barbarian;
         let priority = if support::is_support(v, t.unit.kind) {
             // Ordinary field entries use the movement planner. Expedition
             // attacks keep their own mission handling.
-            if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. })) {
+            if !matches!(
+                order,
+                Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
+            ) {
                 return None;
             }
             if v.player().kind == PlayerKind::Barbarian {
@@ -245,8 +255,10 @@ fn evaluate(
             priority(v, targets, t)
         };
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
-            if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
-                || !melee
+            if !matches!(
+                order,
+                Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
+            ) || !melee
                 || v.player().kind == PlayerKind::FreeCities
                 || targets.traders.contains(&t.unit.plot)
             {
@@ -262,6 +274,13 @@ fn evaluate(
             let counter = v.forecast_return_at(u.id, id, origin)?;
             let loss = f.attacker_damage + counter.defender_damage;
             let equal_required = match order {
+                Some(CityAssault(f)) => f
+                    .units
+                    .iter()
+                    .filter_map(|&id| v.own_unit(id))
+                    .filter(|m| assault_fighter(v, m))
+                    .nth(1)
+                    .is_none(),
                 Some(RaidCity { units, .. } | FreeCityAssault { units, .. }) => units
                     .iter()
                     .filter_map(|&id| v.own_unit(id))
@@ -288,10 +307,12 @@ fn evaluate(
         }
         if matches!(
             order,
-            Some(RaidCity {
-                phase: RaidPhase::Siege,
-                ..
-            })
+            Some(
+                RaidCity {
+                    phase: RaidPhase::Siege,
+                    ..
+                } | CityAssault(_)
+            )
         ) {
             Priority::Assault
         } else {
@@ -368,6 +389,9 @@ fn eligible(
         _ if matches!(target, CombatTarget::City(_) | CombatTarget::District(_)) => {
             assault::objective(order, u, v).is_some_and(|p| v.distance(p, plot) <= 3)
                 && v.assault_site(plot).is_some()
+        }
+        Some(group @ CityAssault(f)) => {
+            battle.engaged(group) && assault_fighter(v, u) && team::nearby(v, &f.units, plot)
         }
         Some(group @ (RaidCity { units, .. } | FreeCityAssault { units, .. })) => {
             battle.engaged(group) && assault_fighter(v, u) && team::nearby(v, units, plot)
@@ -526,5 +550,166 @@ impl MinorSeat {
         shots.retain(|s| s.origin == s.start || !self.standing.contains(s.unit));
         self.activation.volley.plan_raid(v, shots);
         self.fire(v, targets, q)
+    }
+}
+
+impl MinorSeat {
+    /// Priority three follows City Defense and runs before field orders.
+    /// Resuming a movement command must not run recruitment or siege again.
+    pub(in crate::npc) fn attack_cities(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
+        if !self.activation.assaults_started {
+            self.activation.assaults_started = true;
+            if self
+                .operations
+                .iter()
+                .any(|o| matches!(o, NpcOperation::Assault(_)))
+            {
+                self.find_battle_lines(v, targets, scratch);
+            }
+            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            self.muster(v, &mut q);
+            *scratch = q.into_scratch(None);
+        }
+        if !self
+            .operations
+            .iter()
+            .any(|o| matches!(o, NpcOperation::Assault(_)))
+        {
+            return None;
+        }
+        targets.observe(v);
+        if self.activation.movement().orders.is_none() {
+            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let command = self
+                .fire(v, targets, &mut q)
+                .or_else(|| self.attack_districts(v, targets, &mut q, true))
+                .or_else(|| self.assault_units(v, targets, &mut q))
+                .or_else(|| self.operation_pillage(v, targets, &mut q, false))
+                .or_else(|| {
+                    self.activation
+                        .volley
+                        .siege
+                        .next(v, &self.operations, &mut q, None)
+                })
+                .or_else(|| self.attack_districts(v, targets, &mut q, false))
+                .or_else(|| self.operation_pillage(v, targets, &mut q, true))
+                .or_else(|| {
+                    v.owned_units().find_map(|(id, u)| {
+                        (u.has_pending_operation()
+                            && v.can_cancel(id)
+                            && matches!(
+                                TacticalOrder::for_unit(v, &self.operations, id),
+                                Some(CityAssault(_))
+                            ))
+                        .then_some(Command::Movement(MovementOrder::Cancel { unit: id }))
+                    })
+                });
+            if command.is_none() {
+                self.routes.prune(v);
+                self.activation.movement().orders = Some(Vec::new());
+                self.plan_expeditions(v, &mut q, &mut Vec::new(), &mut targets.influence);
+                self.assign_steps(v);
+                self.finish_batch();
+            }
+            *scratch = q.into_scratch(None);
+            if command.is_some() {
+                return command;
+            }
+        }
+        if let Some(cmd) = self.next_move(v) {
+            return Some(cmd);
+        }
+        for op in &self.operations {
+            if let NpcOperation::Assault(f) = op {
+                for &id in &f.units {
+                    if self.activation.available(id) {
+                        self.activation.done.push(id)
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn attack_districts(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        alpha: bool,
+    ) -> Option<Command> {
+        for op in TacticalOrder::groups(v, &self.operations) {
+            let CityAssault(f) = op else { continue };
+            if f.stage != crate::npc::AssaultStage::Attack {
+                continue;
+            }
+            let mut shots = Vec::new();
+            for &id in &f.units {
+                let Some(u) = v.own_unit(id) else { continue };
+                if !self.activation.available(id)
+                    || u.movement.is_zero()
+                    || u.attacks_remaining == 0
+                    || !v.rules().unit(u.kind).is_combat()
+                {
+                    continue;
+                }
+                let mut tier = Priority::Low;
+                volley::collect(
+                    v,
+                    &self.activation.battle,
+                    targets,
+                    q,
+                    u,
+                    &self.operations,
+                    &mut shots,
+                    &mut tier,
+                    volley::Scope::Districts,
+                );
+            }
+            // CanAlphaStrikeCity sums one maximum per attacker. Only a
+            // center facing at least half its remaining garrison damage
+            // may interrupt Operation Attack Units.
+            if alpha {
+                let Some(city) = v
+                    .iter_visible_foreign_cities()
+                    .find(|c| c.id == f.proposal.target)
+                else {
+                    continue;
+                };
+                let total = f
+                    .units
+                    .iter()
+                    .map(|&id| {
+                        shots
+                            .iter()
+                            .filter(|s| s.unit == id && s.target_plot == city.plot)
+                            .filter_map(|s| v.projected_attack(id, s.mode, city.plot))
+                            .map(|a| a.forecast.defender_damage)
+                            .max()
+                            .unwrap_or(0)
+                    })
+                    .sum::<i32>();
+                if total * 2 < i32::from(city.hp) {
+                    continue;
+                }
+            }
+            if !shots.is_empty() {
+                self.activation.volley.plan_raid(v, shots);
+                return self.activation.volley.next(
+                    v,
+                    &self.activation.battle,
+                    targets,
+                    &self.operations,
+                    q,
+                    &mut self.activation.done,
+                );
+            }
+        }
+        None
     }
 }

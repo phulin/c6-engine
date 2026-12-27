@@ -68,7 +68,11 @@ pub(super) fn same_controller(
             .filter(|o| {
                 matches!(
                     o,
-                    RaidCity { .. } | FreeCityAssault { .. } | Relief { .. } | Garrison { .. }
+                    RaidCity { .. }
+                        | FreeCityAssault { .. }
+                        | CityAssault(_)
+                        | Relief { .. }
+                        | Garrison { .. }
                 )
             })
             .and_then(|o| o.key())
@@ -126,7 +130,10 @@ pub(super) fn collect(
             .filter(|&p| v.assault_site(p).is_some());
         // A stack has only one defender. Skip duplicate projections and
         // reserve ordinary civilian/support entries for their movement pass.
-        let expedition = matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }));
+        let expedition = matches!(
+            order,
+            Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
+        );
         let units = targets
             .enemies
             .iter()

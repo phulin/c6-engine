@@ -91,6 +91,9 @@ impl NpcDriver {
                 seat.activation.efficiency_techs.insert(tech.index());
             }
         }
+        if v.player().kind == PlayerKind::CityState {
+            seat.check_assaults(v);
+        }
         let scratch = if v.player().kind == PlayerKind::Barbarian {
             &mut self.barbarian
         } else {
@@ -239,6 +242,9 @@ impl MinorSeat {
                 }
                 Economy(production::EconomicActivation::Defense) => {
                     if let Some(cmd) = self.defend(v, targets, scratch) {
+                        return cmd;
+                    }
+                    if let Some(cmd) = self.attack_cities(v, targets, scratch) {
                         return cmd;
                     }
                     Economy(production::EconomicActivation::after_defense(

@@ -9,6 +9,7 @@ use c6_core::{CityId, TribeId};
 enum Team {
     Tribe(TribeId, CityId),
     Independent(CityId, CityId),
+    Assault(CityId, CityId),
 }
 
 impl Team {
@@ -17,6 +18,7 @@ impl Team {
             RaidCity {
                 tribe, target_city, ..
             } => Some(Self::Tribe(tribe, target_city)),
+            CityAssault(f) => Some(Self::Assault(f.home, f.proposal.target)),
             FreeCityAssault {
                 home_city,
                 target_city,
@@ -71,6 +73,7 @@ impl MinorSeat {
                 {
                     units
                 }
+                CityAssault(f) => f.units.as_slice(),
                 FreeCityAssault {
                     home_city, units, ..
                 } if v

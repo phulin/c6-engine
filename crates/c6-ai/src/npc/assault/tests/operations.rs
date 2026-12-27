@@ -1,0 +1,329 @@
+use super::*;
+use crate::npc::{AssaultForce, AssaultStage, NpcOperation, TacticalOrder};
+use c6_core::{MovementPoints, UnitId};
+use c6_sim::MovementOrder;
+
+fn war(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, CityId) {
+    let (peace, id) = setup(start, actor);
+    let mut driver = NpcDriver::new();
+    observe(&mut driver, &peace);
+    let war = edit(&peace, |w| {
+        w.set_turn(peace.state().turn() + 1);
+        w.set_war(actor, ROME, true);
+        w.change_war_score_q8(actor, ROME, 500 * 256);
+        for &unit in &peace.state().players().get(actor).unwrap().units {
+            w.edit_unit(unit, |u| {
+                u.movement = MovementPoints::from_whole(2);
+                u.has_moved = false;
+                u.attacks_remaining = 1;
+            });
+        }
+    });
+    assert_eq!(observe(&mut driver, &war).proposal().unwrap().target, id);
+    (driver, war, id)
+}
+
+fn force(npc: &NpcDriver, actor: PlayerId) -> Option<&AssaultForce> {
+    npc.state().seats[actor.index()]
+        .operations
+        .iter()
+        .find_map(|op| match op {
+            NpcOperation::Assault(f) => Some(f),
+            _ => None,
+        })
+}
+
+#[test]
+fn duel_assault_orders_resume_from_the_first_deployment_for_each_minor() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, mut sim, id) = war(&start, actor);
+        let mut rng = sim.state().rng().policy;
+        let mut saved = None;
+        for _ in 0..90 {
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            if let Some((ref mut restored, ref mut other_rng)) = saved {
+                let restored: &mut NpcDriver = restored;
+                assert_eq!(cmd, restored.choose_from_simulator(&sim, other_rng));
+                assert_eq!(npc.state(), restored.state());
+                assert_eq!(rng, *other_rng);
+            }
+            if let Some(f) = force(&npc, actor) {
+                assert_eq!(f.proposal.target, id);
+                assert!(f.units.len() >= 5);
+                let v = PlayerView::from_simulator(&sim, actor).unwrap();
+                let seat = &npc.state().seats[actor.index()];
+                for &unit in &f.units {
+                    assert!(matches!(
+                        TacticalOrder::for_unit(&v, &seat.operations, unit),
+                        Some(TacticalOrder::CityAssault(_))
+                    ));
+                    assert!(!seat.standing.contains(unit));
+                    assert_eq!(
+                        seat.operations
+                            .iter()
+                            .filter(|op| op.members().contains(&unit))
+                            .count(),
+                        1
+                    );
+                }
+                if saved.is_none()
+                    && matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}|MovementOrder::MoveTo{unit,..}) if f.units.contains(unit))
+                {
+                    let bytes = bincode::serialize(npc.state()).unwrap();
+                    saved = Some((
+                        NpcDriver::from_state(bincode::deserialize(&bytes).unwrap()),
+                        rng,
+                    ));
+                }
+            }
+            if cmd == Command::EndTurn {
+                break;
+            }
+            sim.execute(actor, cmd).unwrap();
+        }
+        assert!(
+            saved.is_some(),
+            "no assault deployment for {actor:?}: {:?}",
+            force(&npc, actor)
+        );
+        let f = force(&npc, actor).unwrap();
+        for n in 0..4 {
+            let next = edit(&sim, |w| {
+                w.set_turn(sim.state().turn() + 1);
+                match n {
+                    0 => w.set_war(actor, ROME, false),
+                    1 => {
+                        w.transfer_city(id, QIN);
+                    }
+                    2 => {
+                        w.transfer_city(f.home, QIN);
+                    }
+                    _ => {
+                        for &id in &f.units {
+                            w.remove_unit(id);
+                        }
+                    }
+                }
+            });
+            let mut npc = npc.clone();
+            observe(&mut npc, &next);
+            let v = PlayerView::from_simulator(&next, actor).unwrap();
+            npc.state.seat_mut(actor).check_assaults(&v);
+            if n == 3 && f.stage == AssaultStage::Assemble {
+                assert!(force(&npc, actor).unwrap().units.is_empty())
+            } else {
+                assert!(force(&npc, actor).is_none())
+            }
+        }
+    }
+}
+
+fn allocate(npc: &mut NpcDriver, sim: &Simulator, blocked: &[UnitId]) {
+    let v = PlayerView::from_simulator(sim, sim.state().active_player()).unwrap();
+    let seat = npc.state.seat_mut(v.actor());
+    seat.activation = crate::npc::Activation::new(v.turn());
+    seat.activation.done.extend_from_slice(blocked);
+    seat.plan(&v, &mut Default::default());
+    seat.muster(&v, &mut v.spatial_queries_with_scratch(Default::default()));
+}
+
+#[test]
+fn unavailable_warriors_require_a_contract_then_reinforcements_lock_the_force() {
+    let actor = PlayerId::new(2);
+    let (mut npc, sim, _) = war(&duel(), actor);
+    let v = PlayerView::from_simulator(&sim, actor).unwrap();
+    let available = v
+        .owned_units()
+        .filter_map(|(id, u)| (u.kind == v.stock_ids().warrior).then_some(id))
+        .collect::<Vec<_>>();
+    let blocked = &available[3..];
+    allocate(&mut npc, &sim, blocked);
+    let f = force(&npc, actor).unwrap();
+    assert_eq!(f.stage, AssaultStage::Assemble);
+    assert!(f.units.iter().all(|id| !blocked.contains(id)));
+    assert_eq!(
+        npc.state().seats[actor.index()].development.assaults.len(),
+        1
+    );
+    let n = f.units.len();
+    allocate(&mut npc, &sim, &[]);
+    let f = force(&npc, actor).unwrap();
+    assert!(f.units.len() > n && f.locked());
+    assert!(
+        npc.state().seats[actor.index()]
+            .development
+            .assaults
+            .is_empty()
+    );
+}
+
+#[test]
+fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement() {
+    let actor = PlayerId::new(3);
+    let (mut npc, sim, _) = war(&duel(), actor);
+    allocate(&mut npc, &sim, &[]);
+    let f = force(&npc, actor).unwrap();
+    assert!(f.locked());
+    let old = f.units.clone();
+    let p = f.proposal.rally;
+    let next = edit(&sim, |w| {
+        w.set_turn(sim.state().turn() + 1);
+        let mut u = *sim.state().units().get(old[0]).unwrap();
+        u.kind = sim.stock_ids().catapult;
+        u.owner = ROME;
+        for plot in sim
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(p, 2)
+            .filter(|&q| {
+                q != p
+                    && sim.state().board().is_passable_land(q)
+                    && !sim.state().units().iter().any(|(_, u)| u.plot == q)
+            })
+            .take(4)
+        {
+            u.plot = plot;
+            w.spawn_unit(u);
+            w.update_player_sight(actor, |vis, _, _| {
+                vis.discovered.insert(plot.index());
+                vis.visible.insert(plot.index());
+            });
+        }
+    });
+    observe(&mut npc, &next);
+    allocate(&mut npc, &next, &[]);
+    let ops = &npc.state().seats[actor.index()].operations;
+    assert!(old.iter().any(|&id| NpcOperation::defender(ops, id)));
+    assert!(
+        old.iter()
+            .all(|id| ops.iter().filter(|op| op.members().contains(id)).count() <= 1)
+    );
+}
+
+#[test]
+fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
+    let actor = PlayerId::new(2);
+    let (mut npc, sim, id) = war(&duel(), actor);
+    allocate(&mut npc, &sim, &[]);
+    let f = force(&npc, actor).unwrap();
+    let goal = f.proposal.plot;
+    let fighter = f
+        .units
+        .iter()
+        .copied()
+        .find(|&i| sim.state().units().get(i).unwrap().kind == sim.stock_ids().warrior)
+        .unwrap();
+    let board = sim.state().board();
+    let to = board
+        .geometry()
+        .neighbors_raw(goal)
+        .into_iter()
+        .find(|&q| {
+            q.is_some()
+                && board.is_passable_land(q)
+                && !sim.state().units().iter().any(|(_, u)| u.plot == q)
+        })
+        .unwrap();
+    let mut sim = edit(&sim, |w| {
+        w.set_turn(sim.state().turn() + 1);
+        w.move_unit(fighter, to);
+        let mut rt = c6_sim::SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+    });
+    let mut rng = sim.state().rng().policy;
+    for _ in 0..65 {
+        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        if let Command::Combat(c6_sim::CombatOrder::Attack { plot, attacker, .. }) = &cmd
+            && *plot == goal
+        {
+            let team = force(&npc, actor).unwrap();
+            assert_eq!(team.stage, AssaultStage::Attack);
+            assert!(team.units.contains(attacker));
+            let before = sim.state().cities().get(id).unwrap().hp;
+            sim.execute(actor, cmd).unwrap();
+            assert!(sim.state().cities().get(id).unwrap().hp < before);
+            return;
+        }
+        if cmd == Command::EndTurn {
+            break;
+        }
+        sim.execute(actor, cmd).unwrap();
+    }
+    panic!("no attack from {:?}", force(&npc, actor));
+}
+
+#[test]
+fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
+    let actor = PlayerId::new(3);
+    let (mut npc, sim, id) = war(&duel(), actor);
+    let siege = edit(&sim, |w| {
+        w.set_turn(sim.state().turn() + 1);
+        w.edit_city(id, |c| {
+            c.outer_max_hp = 100;
+            c.outer_hp = 100;
+        });
+    });
+    let p = observe(&mut npc, &siege).proposal().unwrap();
+    assert!(p.operation.siege());
+    let mut early = npc.clone();
+    allocate(&mut early, &siege, &[]);
+    assert!(force(&early, actor).is_none_or(|f| !f.locked()));
+    let id = siege.state().players().get(actor).unwrap().units[0];
+    let siege = edit(&siege, |w| {
+        w.edit_unit(id, |u| u.kind = siege.stock_ids().catapult);
+    });
+    allocate(&mut npc, &siege, &[]);
+    let f = force(&npc, actor).unwrap();
+    assert!(f.locked());
+    assert_eq!(f.units.iter().filter(|&&member| member == id).count(), 1);
+}
+
+#[test]
+fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns() {
+    let actor = PlayerId::new(2);
+    let (mut npc, mut sim, _) = war(&duel(), actor);
+    let mut rng = sim.state().rng().policy;
+    for _ in 0..65 {
+        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let deploying=force(&npc,actor).is_some_and(|f|matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}|MovementOrder::MoveTo{unit,..}) if f.units.contains(unit)));
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(actor, cmd).unwrap();
+        if deploying {
+            break;
+        }
+    }
+    let team = force(&npc, actor).unwrap();
+    let peace = edit(&sim, |w| w.set_war(actor, ROME, false));
+    let mut stopped = npc.clone();
+    stopped.choose_from_simulator(&peace, &mut rng);
+    assert!(force(&stopped, actor).is_none());
+    // Keep every team member beyond the two-hex arrival ring for a
+    // separate stalled march, including those who started by the target.
+    let first = sim.state().turn();
+    let g = sim.state().board().geometry();
+    for elapsed in [14, 15] {
+        let later = edit(&sim, |w| {
+            w.set_turn(first + elapsed);
+            let stations = g.neighborhood(team.proposal.rally, 5).filter(|&q| {
+                sim.state().board().is_passable_land(q)
+                    && g.distance(q, team.proposal.plot) > 2
+                    && !sim.state().units().iter().any(|(_, u)| u.plot == q)
+            });
+            for (&unit, to) in team.units.iter().zip(stations) {
+                w.move_unit(unit, to);
+                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            }
+        });
+        let mut delayed = npc.clone();
+        for op in &mut delayed.state.seat_mut(actor).operations {
+            if let NpcOperation::Assault(f) = op {
+                f.stage = AssaultStage::March(first)
+            }
+        }
+        observe(&mut delayed, &later);
+        allocate(&mut delayed, &later, &[]);
+        assert_eq!(force(&delayed, actor).is_some(), elapsed < 15);
+    }
+}

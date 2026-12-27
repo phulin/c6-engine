@@ -151,6 +151,19 @@ pub(super) fn allocate(
     ops: &mut Vec<NpcOperation>,
     q: &mut SpatialQueries<'_>,
 ) {
+    let mut assaults = previous
+        .iter()
+        .filter_map(|op| match op {
+            Assault(f) => {
+                let mut f = f.clone();
+                f.refresh(v).then_some(f)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let mut assigned = troops
+        .extract_if(.., |u| assaults.iter().any(|f| f.units.contains(&u.id)))
+        .collect::<Vec<_>>();
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
     // in creation order. Recruit priority is set only at creation.
@@ -206,16 +219,34 @@ pub(super) fn allocate(
         // Control::RecruitUnits requests loans only after exhausting
         // free troops. ReleaseUnits compares with the donor's operation
         // priority (4), not its city's recruitment priority.
-        if team.claim.priority >= 4 {
+        if team.claim.priority >= 3 {
             let mut offers = before
                 .iter()
                 .chain(after.iter())
-                .filter(|d| team.claim.priority > 4 || team.claim.value > d.claim.value)
+                .filter(|d| {
+                    team.claim.priority > 4
+                        || team.claim.priority == 4 && team.claim.value > d.claim.value
+                })
                 .flat_map(|d| d.members.iter().copied())
                 .filter(|u| u.escort.is_none())
                 .collect::<Vec<_>>();
+            // Simple City Defense sets Allow Stealing. A locked operation
+            // releases only to a strictly higher priority request.
+            offers.extend(assigned.iter().copied().filter(|u| {
+                u.escort.is_none()
+                    && assaults.iter().any(|f| {
+                        f.units.contains(&u.id)
+                            && (team.claim.priority > 3
+                                || !f.locked() && team.claim.value > f.proposal.value_q8 >> 8)
+                    })
+            }));
             offers.sort_by_key(|u| u.id);
             team.recruit(v, &mut offers);
+            assigned.retain(|u| !team.members.iter().any(|m| m.id == u.id));
+            for f in &mut assaults {
+                f.units
+                    .retain(|id| !team.members.iter().any(|m| m.id == *id));
+            }
             for donor in before.iter_mut().chain(after.iter_mut()) {
                 donor
                     .members
@@ -223,6 +254,7 @@ pub(super) fn allocate(
             }
         }
     }
+    ops.extend(assaults.into_iter().map(Assault));
     for mut team in defenses {
         if team.members.is_empty() {
             continue;

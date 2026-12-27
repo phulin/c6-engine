@@ -49,6 +49,7 @@ pub struct Activation {
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
     tribal_moves: progress::MovementBatch,
+    assaults_started: bool,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
     pub(super) defense: defense::Pass,
@@ -382,7 +383,11 @@ impl MinorSeat {
             if matches!(
                 order,
                 Some(
-                    EscortCaptive { .. } | Scout { .. } | RaidCity { .. } | FreeCityAssault { .. }
+                    EscortCaptive { .. }
+                        | Scout { .. }
+                        | RaidCity { .. }
+                        | FreeCityAssault { .. }
+                        | CityAssault(_)
                 )
             ) {
                 continue;

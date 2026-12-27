@@ -27,6 +27,9 @@ impl StandingArmy {
                 let d = v.rules().unit(u.kind);
                 if self.contains(id)
                     || NpcOperation::defender(previous, id)
+                    || previous
+                        .iter()
+                        .any(|op| matches!(op,Assault(f) if f.units.contains(&id)))
                     || !d.is_combat()
                     || d.promotion_class == c6_rules::UnitClass::Recon
                     || !(d.domain == Domain::Land
@@ -53,6 +56,10 @@ impl StandingArmy {
                 self.0.push((city, id));
             }
         }
+    }
+
+    pub(in crate::npc) fn release(&mut self, units: &[UnitId]) {
+        self.0.retain(|(_, id)| !units.contains(id));
     }
 
     // OperationGarrisonCity changes AI type on an incumbent or a swap.

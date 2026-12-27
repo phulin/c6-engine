@@ -41,7 +41,7 @@ impl Pass {
         self.previous = Some(
             ops.iter()
                 .filter(|op| match op {
-                    NpcOperation::Relief { .. } => true,
+                    NpcOperation::Relief { .. } | NpcOperation::Assault(_) => true,
                     NpcOperation::Garrison { unit, .. } => NpcOperation::defender(ops, *unit),
                     _ => false,
                 })

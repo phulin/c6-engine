@@ -7,6 +7,7 @@ use c6_view::DeploymentRegion;
 #[derive(Clone, Copy)]
 enum Deployment {
     Defense,
+    Assault(crate::npc::AssaultStage),
     Raid(RaidPhase),
 }
 
@@ -175,6 +176,35 @@ impl MinorSeat {
         }
         for order in TacticalOrder::groups(v, &self.operations) {
             let (phase, goal, units) = match order {
+                CityAssault(f) => {
+                    let goal = if f.locked() {
+                        f.proposal.plot
+                    } else {
+                        f.proposal.rally
+                    };
+                    for domain in [Domain::Land, Domain::Sea] {
+                        let members = f
+                            .units
+                            .iter()
+                            .copied()
+                            .filter(|&id| {
+                                v.own_unit(id)
+                                    .is_some_and(|u| v.rules().unit(u.kind).domain == domain)
+                            })
+                            .collect::<Vec<_>>();
+                        self.activation.plan_expedition(
+                            &mut self.routes,
+                            v,
+                            q,
+                            reserved,
+                            influence,
+                            &members,
+                            Deployment::Assault(f.stage),
+                            goal,
+                        );
+                    }
+                    continue;
+                }
                 FreeCityAssault {
                     units,
                     home_city,
@@ -250,6 +280,9 @@ impl Activation {
         goal: PlotId,
     ) {
         let (spacing, hostile, assault, pillaging) = match deployment {
+            Deployment::Assault(stage) => {
+                (2, stage != crate::npc::AssaultStage::Assemble, false, false)
+            }
             Deployment::Defense => (1, false, false, false),
             Deployment::Raid(phase) => (
                 phase.spacing(),

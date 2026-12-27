@@ -9,6 +9,7 @@ pub(super) fn objective(
     v: &PlayerView<'_>,
 ) -> Option<PlotId> {
     match order? {
+        CityAssault(f) if f.stage == crate::npc::AssaultStage::Attack => Some(f.proposal.plot),
         FreeCityAssault {
             target_plot,
             at_target: true,
@@ -23,6 +24,7 @@ pub(super) fn objective(
 
 fn siege<'a>(order: &TacticalOrder<'a>) -> Option<(PlotId, &'a [UnitId])> {
     match order {
+        CityAssault(f) if f.locked() => Some((f.proposal.plot, &f.units)),
         FreeCityAssault {
             target_plot,
             units,

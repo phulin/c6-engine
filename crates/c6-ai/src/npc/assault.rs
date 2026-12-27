@@ -8,7 +8,9 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
 mod evaluate;
+mod force;
 pub use evaluate::{AssaultProposal, AssaultType};
+pub use force::{AssaultForce, AssaultStage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 struct Key {
@@ -49,6 +51,8 @@ struct Report {
     key: Key,
     plot: PlotId,
     observed: u32,
+    coastal: bool,
+    peak: i32,
     population: u16,
     capital: bool,
     original: bool,
@@ -174,6 +178,8 @@ impl CityTargets {
                         key,
                         plot: c.plot,
                         observed: s.turn(),
+                        coastal: b.is_coastal_land(c.plot),
+                        peak: 0,
                         population: c.population,
                         original: c.is_original_capital,
                         capital: s.players().get(c.owner).unwrap().capital == id,
@@ -187,6 +193,9 @@ impl CityTargets {
                     self.reports.len() - 1
                 });
             let r = &mut self.reports[i];
+            if v.is_at_war(c.owner) {
+                r.peak = i32::from(s.players().get(c.owner).unwrap().highest_melee_strength);
+            }
             if r.observed != s.turn() {
                 r.observed = s.turn();
                 r.population = c.population;
@@ -348,10 +357,9 @@ impl CityTargets {
                 .iter()
                 .filter(|r| r.key.owner == id && self.connected(r.key))
             {
-                // The current city-state operation roster has only
-                // home targets. A foreign acquisition can overlap one
-                // before the old assignment is retired.
+                // A foreign acquisition can overlap an earlier home assignment.
                 if active.iter().any(|op| match op {
+                    super::NpcOperation::Assault(f) => f.proposal.plot == target.plot,
                     super::NpcOperation::Relief { home_plot, .. } => *home_plot == target.plot,
                     super::NpcOperation::DefendHome { .. }
                     | super::NpcOperation::Garrison { .. } => false,

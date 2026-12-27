@@ -68,7 +68,7 @@ fn work_value(v: &PlayerView<'_>, work: &KnownWork) -> i32 {
 }
 
 impl Report {
-    fn walled(&self) -> bool {
+    pub(super) fn walled(&self) -> bool {
         self.defenses
             .iter()
             .map(|d| usize::from(d.garrison_q8 > 0) * (1 + usize::from(d.walls)))
@@ -76,7 +76,7 @@ impl Report {
             > self.defenses.len()
     }
 
-    fn defense(&self, full: bool) -> i32 {
+    pub(super) fn defense(&self, full: bool) -> i32 {
         let best = self
             .defenses
             .iter()

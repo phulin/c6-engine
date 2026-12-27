@@ -7,7 +7,7 @@ mod assault;
 pub(crate) mod development;
 mod dispatch;
 mod homeland;
-pub use assault::{AssaultProposal, AssaultType, CityTargets};
+pub use assault::{AssaultForce, AssaultProposal, AssaultStage, AssaultType, CityTargets};
 mod settlement;
 pub use dispatch::ActivationPhase;
 pub use homeland::Sighting;
@@ -43,6 +43,7 @@ pub enum NpcOperation {
         threat: PlotId,
         units: Vec<UnitId>,
     },
+    Assault(AssaultForce),
     FreeCityAssault {
         home_city: CityId,
         target_city: CityId,
@@ -56,6 +57,7 @@ impl NpcOperation {
     fn members(&self) -> &[UnitId] {
         use NpcOperation::*;
         match self {
+            Assault(force) => &force.units,
             Garrison { unit, .. } => std::slice::from_ref(unit),
             DefendHome { units, .. } | Relief { units, .. } | FreeCityAssault { units, .. } => {
                 units
@@ -107,6 +109,7 @@ pub struct Contracts {
     workers: Vec<tactics::workers::Contract>,
     districts: Vec<production::DistrictGoal>,
     orders: Vec<production::OrderGoal>,
+    assaults: Vec<(CityId, c6_core::UnitKind, i32)>,
 }
 
 #[derive(Debug, Default)]
@@ -192,6 +195,7 @@ impl MinorSeat {
                 units.retain(|&id| v.own_unit(id).is_some());
                 true
             }
+            NpcOperation::Assault(f) => f.refresh(v),
             NpcOperation::FreeCityAssault { .. } => true,
         });
     }

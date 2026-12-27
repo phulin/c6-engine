@@ -324,6 +324,17 @@ fn city_order(
     // Equal bids keep the first claim. A contract may trail a unit by
     // one point but must match a project.
     let mut contract = active.order_request(v, city, &eval, &buildings);
+    for &(home, k, bid) in &active.assaults {
+        if home == city
+            && v.production_cost(city, Unit(k)).is_some()
+            && !(military.defensive && v.rules().unit(k).bombard > 0)
+        {
+            let score = bid.max(eval.unit(k).unwrap_or(0));
+            if contract.is_none_or(|(s, _)| score > s) {
+                contract = Some((score, Unit(k)));
+            }
+        }
+    }
     for (score, item) in [active.district_request(v, city, &eval, &buildings), worker]
         .into_iter()
         .flatten()

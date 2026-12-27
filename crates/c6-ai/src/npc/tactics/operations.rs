@@ -99,6 +99,11 @@ impl MinorSeat {
                 } if phase.pillages() && matches!(phase, RaidPhase::Siege) == siege => {
                     (target_city, units)
                 }
+                CityAssault(f)
+                    if f.locked() && (!siege || f.stage == crate::npc::AssaultStage::Attack) =>
+                {
+                    (f.proposal.target, f.units.as_slice())
+                }
                 FreeCityAssault {
                     target_city,
                     units,
@@ -123,7 +128,7 @@ impl MinorSeat {
                         Some(Scout { .. })
                     )
                     || v.visible_owning_city(u.plot) != Some(city)
-                    || !pillage_target(v, targets, u, free.then_some(!siege))
+                    || !pillage_target(v, targets, u, (free || matches!(op, CityAssault(f) if f.stage==crate::npc::AssaultStage::Attack)).then_some(!siege))
                     || !v.can_pillage(unit)
                 {
                     continue;
