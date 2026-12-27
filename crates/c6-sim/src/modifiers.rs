@@ -672,8 +672,10 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerReligion(metric, y) => {
-                    let count = self.religion.count(rules, state, ctx.player, metric);
-                    total += y.scale_percent((count - 1).saturating_mul(100));
+                    let scale = self
+                        .religion
+                        .scale_percent(rules, state, ctx.player, metric);
+                    total += y.scale_percent(scale - 100);
                 }
                 // Player::Trade compares distinct techs and civics against a
                 // major partner. Partial groups round up independently.

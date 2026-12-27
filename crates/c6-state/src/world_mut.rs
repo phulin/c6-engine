@@ -492,6 +492,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
+        self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
         self.deltas.push(Delta::CityFounded { id, owner, plot });
         id
@@ -741,11 +742,7 @@ impl<'a> WorldMut<'a> {
             self.remove_district(did);
         }
         self.detach_city(city_id, city.owner, false);
-        for (_, religion) in self.state.religions.iter_mut() {
-            if religion.holy_city == city_id {
-                religion.holy_city = CityId::NONE;
-            }
-        }
+        self.clear_holy_city(city_id);
         self.deltas.push(Delta::CityRemoved {
             id: city_id,
             owner: city.owner,

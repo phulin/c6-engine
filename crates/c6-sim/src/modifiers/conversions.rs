@@ -15,7 +15,7 @@ pub(super) struct ReligionCounts {
 }
 
 impl ReligionCounts {
-    pub(super) fn count(
+    pub(super) fn scale_percent(
         &mut self,
         r: &CompiledRules,
         s: &GameState,
@@ -37,7 +37,10 @@ impl ReligionCounts {
                 .map(|(_, c)| c)
                 .filter(|c| c.majority_religion() == Some(rel))
         };
-        match metric {
+        // GetYieldFromBeliefs divides after multiplying the yield by the
+        // worldwide count. Both stock per-follower beliefs pay in quarters,
+        // exactly representable in hundredths as well as Q8.
+        let count = match metric {
             ReligionMetric::Cities | ReligionMetric::ForeignCities => {
                 let (all, foreign) = *self.cities.get_or_insert_with(|| {
                     converted().fold((0, 0), |(n, f), c| (n + 1, f + i32::from(c.owner != actor)))
@@ -55,7 +58,7 @@ impl ReligionCounts {
                         .map(|(_, c)| i32::from(c.followers(rel)))
                         .sum()
                 });
-                followers / i32::from(group.max(1))
+                return followers * 100 / i32::from(group.max(1));
             }
             ReligionMetric::WonderCities => *self.wonders.get_or_insert_with(|| {
                 converted()
@@ -65,7 +68,8 @@ impl ReligionCounts {
             ReligionMetric::District(role) => self
                 .districts
                 .get_or_insert_with(|| Self::districts(r, s, rel))[role as usize],
-        }
+        };
+        count * 100
     }
 
     fn districts(r: &CompiledRules, s: &GameState, rel: ReligionId) -> [i32; ROLES] {
@@ -74,19 +78,13 @@ impl ReligionCounts {
             if city.majority_religion() != Some(rel) {
                 continue;
             }
-            // Count each role once per converted city, including replacements.
-            let mut present = 0u32;
+            // Districts::GetNumDistrictsOfType requires completion and
+            // accepts replacements. Pillage does not remove a district.
             for &id in &city.districts {
                 if let Some(d) = s.districts().get(id)
                     && d.completed
-                    && !d.pillaged
                 {
-                    let role = r.district(d.kind).role as usize;
-                    let bit = 1u32 << role;
-                    if present & bit == 0 {
-                        result[role] += 1;
-                        present |= bit;
-                    }
+                    result[r.district(d.kind).role as usize] += 1;
                 }
             }
         }

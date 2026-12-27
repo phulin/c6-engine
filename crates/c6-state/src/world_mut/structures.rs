@@ -24,6 +24,35 @@ impl WorldMut<'_> {
         }
     }
 
+    // XP2 resolves holy cities at their founding coordinates. Preserve the
+    // immutable founding moment across razes and bind only the new city ID.
+    pub(super) fn restore_holy_city(&mut self, plot: PlotId, city: CityId) {
+        for (id, faith) in self.state.religions.iter_mut() {
+            if faith.holy_city.is_none()
+                && self
+                    .state
+                    .history
+                    .contains(&(faith.founder, crate::MomentKey::ReligionFounded(id, plot)))
+            {
+                faith.holy_city = city;
+                self.deltas.push(Delta::ReligionChanged {
+                    player: faith.founder,
+                });
+            }
+        }
+    }
+
+    pub(super) fn clear_holy_city(&mut self, city: CityId) {
+        for (_, faith) in self.state.religions.iter_mut() {
+            if faith.holy_city == city {
+                faith.holy_city = CityId::NONE;
+                self.deltas.push(Delta::ReligionChanged {
+                    player: faith.founder,
+                });
+            }
+        }
+    }
+
     // XP2 tears down the old city's buildings and invokes
     // OnConstructionComplete for every surviving building on transfer.
     pub(super) fn transfer_reactor(&mut self, city: CityId) {

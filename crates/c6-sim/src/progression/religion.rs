@@ -39,7 +39,7 @@ pub fn religious_healing(
     })
 }
 mod pressure;
-pub use pressure::settle_pressure;
+pub use pressure::{city_pressure_q8, settle_pressure};
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
@@ -626,7 +626,7 @@ pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
     }
 }
 
-/// Passive religious pressure spread from cities owned by `actor` (radius 10).
+/// Spread the religion founded by `actor` from every city where it leads.
 pub fn settle_passive_pressure(world: &mut WorldMut<'_>, actor: PlayerId) {
     settle_pressure(c6_rules::stock_rules().0, world, actor);
 }

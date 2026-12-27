@@ -468,13 +468,13 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
 }
 
 #[test]
-fn founder_income_counts_converted_cities_followers_and_intact_districts() {
+fn founder_income_counts_converted_cities_followers_and_completed_districts() {
     use c6_core::{DistrictId, ReligionId, Yields};
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::{EvalContext, sum_yields};
     let (r, ids) = stock_rules();
     for (key, expected) in [
-        ("stewardship", Yields::whole(0, 0, 1, 1, 0, 0)),
+        ("stewardship", Yields::whole(0, 0, 1, 2, 0, 0)),
         ("tithe", Yields::whole(0, 0, 6, 0, 0, 0)),
         ("sacred_places", Yields::whole(0, 0, 2, 2, 2, 2)),
         ("world_church", Yields::whole(0, 0, 0, 0, 2, 0)),
@@ -541,10 +541,7 @@ fn founder_income_counts_converted_cities_followers_and_intact_districts() {
         state
             .world_mut(&mut DeltaLog::new())
             .edit_district(damaged, |d| d.pillaged = false);
-        assert_eq!(
-            income(&state).science,
-            expected.science + if key == "stewardship" { 100 } else { 0 }
-        );
+        assert_eq!(income(&state), expected, "{key} after repair");
     }
 }
 #[path = "faith/beliefs.rs"]
