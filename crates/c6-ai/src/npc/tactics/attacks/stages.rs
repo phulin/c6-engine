@@ -305,10 +305,10 @@ impl MinorSeat {
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
+            // A routine garrison assignment leaves an explorer under
+            // Homeland control. Only an active defense can recruit it.
             if !def.is_combat()
-                || minor
-                    && !refuge::tactical(v, u)
-                    && !matches!(order, Some(Relief { .. } | Garrison { .. }))
+                || minor && !refuge::tactical(v, u) && !self.defense_reserved(v, id)
                 || matches!(
                     order,
                     Some(EscortCaptive { .. } | Scout { .. } | RaidCity { .. })
