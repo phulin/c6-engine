@@ -281,7 +281,7 @@ impl Activation {
             .is_some_and(|u| pillaging && v.distance(u.plot, goal) <= 3);
         for u in units {
             if u.movement.is_zero()
-                || !self.available(u.id)
+                || self.done.contains(&u.id)
                 || u.escort.is_some() && !v.rules().unit(u.kind).is_combat()
             {
                 continue;

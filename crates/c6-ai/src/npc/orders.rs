@@ -20,6 +20,7 @@ pub enum TacticalOrder<'a> {
     },
     RaidCity {
         tribe: TribeId,
+        sequence: u64,
         target_city: CityId,
         target_plot: PlotId,
         phase: RaidPhase,
@@ -53,8 +54,14 @@ use TacticalOrder::*;
 /// Retain this key, never a roster index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Mission {
-    Tribe(TribeId, CityId, RaidPhase),
-    Assault(CityId, c6_core::PlayerId, CityId, super::AssaultStage),
+    Tribe(TribeId, CityId, RaidPhase, u64),
+    Assault(
+        CityId,
+        c6_core::PlayerId,
+        CityId,
+        super::AssaultStage,
+        usize,
+    ),
     FreeCity(u64, CityId, CityId, bool),
     Patrol(Option<TribeId>, PlotId),
     Garrison(PlotId),
@@ -72,14 +79,16 @@ impl<'a> TacticalOrder<'a> {
                 f.proposal.enemy,
                 f.proposal.target,
                 f.stage,
+                f.slot,
             )),
             EscortCaptive { captor, civilian } => Some(Mission::Escort(captor, civilian)),
             RaidCity {
                 tribe,
                 target_city,
+                sequence,
                 phase,
                 ..
-            } => Some(Mission::Tribe(tribe, target_city, phase)),
+            } => Some(Mission::Tribe(tribe, target_city, phase, sequence)),
             FreeCityAssault {
                 incident,
                 home_city,
@@ -141,6 +150,7 @@ impl<'a> TacticalOrder<'a> {
         let e = t.expedition.as_ref()?;
         (!e.members.is_empty()).then_some(RaidCity {
             tribe,
+            sequence: t.expedition_sequence,
             target_city: e.target.city,
             target_plot: e.target.plot,
             phase: RaidPhase::current(t, e, v),

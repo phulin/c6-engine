@@ -13,7 +13,7 @@ struct Pair {
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Assignments {
     orders: Option<Vec<Pair>>,
-    siege: Vec<(c6_core::CityId, Pair)>,
+    visits: Vec<Pair>,
     raid: Option<(Mission, bool)>,
     // The partner is marked processed, but remains on the tactical list
     // for actions such as promotion that do not test that flag.
@@ -22,7 +22,7 @@ pub(super) struct Assignments {
 
 impl Assignments {
     pub(super) fn clear_siege(&mut self) {
-        self.siege.clear();
+        self.visits.clear();
     }
     pub(super) fn linked(&self, id: UnitId) -> bool {
         self.processed.contains(&id)
@@ -43,7 +43,11 @@ impl Assignments {
         if !v.can_escort(guard, charge) {
             return None;
         }
-        self.processed.push(target);
+        // Only Tactical::ExecuteLeaderFormationMoves marks the partner
+        // processed. MakeFormationNode marks movement attempts instead.
+        if self.orders.is_some() {
+            self.processed.push(target);
+        }
         Some(Command::Movement(MovementOrder::Escort { guard, charge }))
     }
 }
@@ -228,29 +232,46 @@ impl Activation {
         v: &PlayerView<'_>,
         f: &crate::npc::AssaultForce,
     ) -> bool {
+        self.match_team(v, &f.units)
+    }
+
+    fn match_team(&mut self, v: &PlayerView<'_>, units: &[UnitId]) -> bool {
         let mut ready = true;
-        for charge in f.units.iter().filter_map(|&id| v.own_unit(id)).filter(|u| {
+        let mut pairs = Vec::new();
+        for charge in units.iter().filter_map(|&id| v.own_unit(id)).filter(|u| {
             u.escort.is_none()
                 && v.rules().unit(u.kind).promotion_class == c6_rules::UnitClass::Support
         }) {
-            if let Some((turn, pair)) = self.partner(v, &f.units, charge) {
+            if let Some((turn, pair)) = self.partner(v, units, charge) {
                 ready &= turn == 0;
-                self.formations.siege.push((f.proposal.target, pair));
+                pairs.push(pair);
             }
         }
-        self.formations.siege.sort_by_key(|(_, pair)| {
-            v.player()
-                .units_in_slot_order()
-                .position(|id| id == pair.mover || id == pair.target)
-        });
+        // DoesUnitNeedFormation returns the first matching pair for
+        // *each* unit. Two charges can name the same guard. A failed
+        // visit does not consume the other member's turn in the list.
+        self.formations.visits.clear();
+        if !pairs.is_empty() {
+            for (id, _) in v.units_in_slot_order() {
+                if let Some(&pair) = pairs.iter().find(|p| id == p.mover || id == p.target) {
+                    self.formations.visits.push(if id == pair.mover {
+                        pair
+                    } else {
+                        Pair {
+                            mover: id,
+                            target: pair.mover,
+                            ..pair
+                        }
+                    });
+                }
+            }
+            self.formations.visits.reverse();
+        }
         ready
     }
 }
 
 impl MinorSeat {
-    // Each of the three Barbarian City Attack formation nodes updates
-    // once before its orders. A two-turn match keeps that child running
-    // even when the army already satisfies the rally radius.
     pub(in crate::npc) fn raid_formation(
         &mut self,
         v: &PlayerView<'_>,
@@ -263,127 +284,82 @@ impl MinorSeat {
             return (true, None);
         };
         let key = op.key().unwrap();
-        if let Some((old, ready)) = self.activation.formations.raid
+        let ready = if let Some((old, ready)) = self.activation.formations.raid
             && old == key
         {
-            return (ready, None);
-        }
-        let pair = units
-            .iter()
-            .filter_map(|&id| v.own_unit(id))
-            .find(|u| u.escort.is_none() && v.rules().unit(u.kind).flags.ram)
-            .and_then(|charge| self.activation.partner(v, units, charge));
-        let ready = pair.is_none_or(|(turn, _)| turn == 0);
-        self.activation.formations.raid = Some((key, ready));
-        (ready, pair.and_then(|(_, p)| self.meet(v, q, p)))
+            ready
+        } else {
+            let ready = self.activation.match_team(v, units);
+            self.activation.formations.raid = Some((key, ready));
+            ready
+        };
+        (ready, self.formation_visits(v, q, key))
     }
 
-    pub(super) fn siege_formations(
+    pub(super) fn formation_visits(
         &mut self,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
+        key: Mission,
     ) -> Option<Command> {
-        while !self.activation.formations.siege.is_empty() {
-            let (
-                city,
-                Pair {
-                    mover,
-                    target,
-                    destination,
-                },
-            ) = self.activation.formations.siege.remove(0);
-            let Some(CityAssault(f)) = TacticalOrder::for_unit(v, &self.operations, mover) else {
-                continue;
-            };
-            if f.proposal.target != city
-                || !f.units.contains(&target)
-                || !self.activation.available(mover)
-                || !self.activation.available(target)
-                || v.own_unit(target)
-                    .is_none_or(|u| u.plot != destination || u.escort.is_some())
-            {
-                continue;
-            }
-            if let Some(cmd) = self.meet(
-                v,
-                q,
-                Pair {
-                    mover,
-                    target,
-                    destination,
-                },
-            ) {
-                return Some(cmd);
-            }
-        }
-        None
-    }
-
-    fn meet(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-        pair: Pair,
-    ) -> Option<Command> {
-        let Pair {
+        while let Some(Pair {
             mover,
             target,
             destination,
-        } = pair;
-        let guard = v.own_unit(mover).filter(|u| u.escort.is_none())?;
-        if guard.plot == destination {
-            return self.activation.formations.link(v, mover, target);
-        }
-        if !self.activation.available(mover) || !self.activation.available(target) {
-            return None;
-        }
-        let unit = PendingActor::for_unit(v, &self.operations, mover);
-        let partner = PendingActor::for_unit(v, &self.operations, target);
-        // MakeFormationNode visits the pair in controller order. If the
-        // charge acts first the guard is the partner, so it tries SwapUnits
-        // before MoveTo. A blocked lead guard instead calls the charge over.
-        let charge_first = v
-            .player()
-            .units_in_slot_order()
-            .find(|&id| id == target || id == mover)
-            == Some(target);
-        if charge_first && let Some(other) = v.swap_partner_at(mover, destination) {
-            return Some(
-                self.activation
-                    .swap_partner(unit, partner, destination, other),
-            );
-        }
-        if !q
-            .reach(mover, 2)
-            .iter()
-            .any(|a| a.can_stop && a.plot == destination)
+        }) = self.activation.formations.visits.pop()
         {
-            return if charge_first {
-                None
-            } else {
-                self.activation
-                    .approach_partner(v, partner, unit, guard.plot)
+            let (Some(lead), Some(other)) = (v.own_unit(mover), v.own_unit(target)) else {
+                continue;
             };
-        }
-        let cmd = movement(v, guard, q.take_path_to(mover, destination)?)?;
-        self.activation.done.push(mover);
-        if let Some(to) = PendingStep::destination(&cmd) {
-            self.activation.queue(if to == destination {
-                PendingStep::Escort {
-                    unit,
-                    to,
-                    target: partner,
+            if lead.escort.is_some()
+                || other.escort.is_some()
+                || [mover, target].iter().any(|&id| {
+                    TacticalOrder::for_unit(v, &self.operations, id).and_then(|o| o.key())
+                        != Some(key)
+                })
+            {
+                continue;
+            }
+            let unit = PendingActor::for_unit(v, &self.operations, mover);
+            let partner = PendingActor::for_unit(v, &self.operations, target);
+            if lead.plot == destination {
+                if other.plot == destination {
+                    if let Some(cmd) = self.activation.formations.link(v, mover, target) {
+                        return Some(cmd);
+                    }
+                } else if let Some(cmd) =
+                    self.activation
+                        .approach_partner(v, partner, unit, destination)
+                {
+                    return Some(cmd);
                 }
-            } else {
-                PendingStep::Meet {
-                    unit,
-                    to,
-                    partner,
-                    from: destination,
-                }
+                continue;
+            }
+            // The lead walks without swapping. Even if the destination
+            // is occupied, submit the move and call the partner to the
+            // actual stop after the simulator has resolved the request.
+            self.activation.direct(mover);
+            let path = q
+                .reach(mover, 2)
+                .iter()
+                .any(|a| a.can_stop && a.plot == destination)
+                .then(|| q.take_path_to(mover, destination))
+                .flatten()
+                .and_then(|path| movement(v, lead, path));
+            if !v.can_queue_move_to(mover, destination) {
+                continue;
+            }
+            self.activation.queue(PendingStep::Meet {
+                unit,
+                partner,
+                from: other.plot,
             });
+            return Some(path.unwrap_or(Command::Movement(MovementOrder::MoveTo {
+                unit: mover,
+                destination,
+            })));
         }
-        Some(cmd)
+        None
     }
 }
 
@@ -395,7 +371,7 @@ impl Activation {
         to: PlotId,
         second: UnitId,
     ) -> Command {
-        self.done.push(unit.id);
+        self.direct(unit.id);
         self.queue(PendingStep::Escort { unit, target, to });
         Command::Movement(MovementOrder::SwapUnits {
             first: unit.id,
@@ -416,7 +392,7 @@ impl Activation {
         if !v.can_queue_move_to(unit.id, to) {
             return None;
         }
-        self.done.push(unit.id);
+        self.direct(unit.id);
         self.queue(PendingStep::Escort { unit, target, to });
         Some(Command::Movement(MovementOrder::MoveTo {
             unit: unit.id,

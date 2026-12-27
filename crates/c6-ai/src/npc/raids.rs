@@ -1,6 +1,6 @@
 //! Standard barbarian reports and raid recruitment. Only the driver assigns
 //! controllers. The simulator validates deliveries and reinforcement orders.
-use super::MinorSeat;
+use super::{MinorSeat, TacticalOrder};
 use c6_core::{TribeId, UnitId};
 use c6_rules::barbarians::AttackForce;
 use c6_sim::{
@@ -70,7 +70,8 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
-        self.schedule.sync(v, &mut targets.jobs);
+        self.schedule
+            .sync(v, &mut targets.jobs, &mut self.activation.active);
         self.captives
             .retain(|c| targets.jobs.contains(&Job::Escort(c.event)));
         // A destination can disappear after the pair has marched. Its
@@ -99,13 +100,14 @@ impl MinorSeat {
             && !targets.jobs.contains(&active)
         {
             self.activation.active = None;
+            self.activation.raid_detach.clear();
             self.activation.replan();
         }
         // On a field change check exposed couriers before notification.
         // A locked assault retains its priority over those reports.
         if matches!(self.activation.active, Some(Job::Report(..))) {
             for &job in &targets.jobs {
-                if let Job::Report(_, uid, _) = job
+                if let Job::Report(_, uid, ..) = job
                     && v.own_unit(uid).is_some_and(|u| {
                         u.escort.is_none() && Tribe::vulnerable_scout(u) && !u.movement.is_zero()
                     })
@@ -135,6 +137,19 @@ impl MinorSeat {
             if let Some(cmd) = self.job_command(v, q, targets, job, running) {
                 return Some(cmd);
             }
+            // A continuing operation keeps even its idle members. A
+            // finished or destroyed operation instead leaves the unused
+            // units free for subsequent controllers.
+            if let Some(id) = job.army()
+                && let Some(e) = v.own_tribe(id).and_then(|t| t.expedition.as_ref())
+            {
+                for &unit in &e.members {
+                    if self.activation.available(unit) && assigned(v, id, unit) {
+                        self.activation.done.push(unit);
+                    }
+                }
+            }
+            self.activation.raid_detach.clear();
             self.activation.completed.push(job);
             self.activation.active = None;
             if running {
@@ -153,7 +168,7 @@ impl MinorSeat {
     ) -> Option<Command> {
         match job {
             Job::Escort(event) => return self.escort_captive(event, v, q, &mut targets.influence),
-            Job::Report(id, scout, _) => {
+            Job::Report(id, scout, ..) => {
                 let t = v.own_tribe(id)?;
                 let u = v.own_unit(scout)?;
                 if u.escort.is_some() {
@@ -191,7 +206,7 @@ impl MinorSeat {
                     }
                 }
             }
-            Job::Expedition(id, _, assault) => {
+            Job::Expedition(id, _, assault, _) => {
                 let t = v.own_tribe(id)?;
                 let Some(e) = t.expedition.as_ref() else {
                     let target = t.raid_target(v.turn())?;
@@ -202,12 +217,50 @@ impl MinorSeat {
                         p.civics,
                     );
                     let recruits = self.recruits(v, id, force);
+                    // RecruitUnits assigns the winners in evaluator order,
+                    // before GetMyUnits gathers the team in local slot order.
+                    // A partial bid has no controller and breaks no links.
+                    if recruits.len() == force.slots.iter().map(|s| usize::from(s.1)).sum::<usize>()
+                    {
+                        self.activation.raid_detach = recruits
+                            .iter()
+                            .rev()
+                            .copied()
+                            .filter(|&unit| v.own_unit(unit).is_some_and(|u| u.escort.is_some()))
+                            .collect();
+                    }
                     self.activation.replan();
                     return Some(Command::Raid(RaidOrder::MusterRaid {
                         tribe: id,
                         recruits,
                     }));
                 };
+                while let Some(unit) = self.activation.raid_detach.pop() {
+                    if !assigned(v, id, unit) {
+                        continue;
+                    }
+                    if v.formation_members(unit)
+                        .into_iter()
+                        .flatten()
+                        .any(|other| {
+                            other != unit
+                                && !self.activation.raid_detach.contains(&other)
+                                && matches!(
+                                    TacticalOrder::for_unit(v, &self.operations, other),
+                                    Some(
+                                        TacticalOrder::RaidCity { .. }
+                                            | TacticalOrder::EscortCaptive { .. }
+                                            | TacticalOrder::Scout {
+                                                report: Some(_),
+                                                ..
+                                            }
+                                    )
+                                )
+                        })
+                    {
+                        return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+                    }
+                }
                 // An approach may itself satisfy the next movement
                 // objective. Finish this node before advancing the tree.
                 if running {
@@ -244,6 +297,9 @@ impl MinorSeat {
                     ready = formed;
                 }
                 if ready && let Some(cmd) = expedition_event(v, id, t, e) {
+                    if let Some(cancel) = clear_orders(v, id, e) {
+                        return Some(cancel);
+                    }
                     self.activation.replan();
                     return Some(cmd);
                 }
@@ -252,6 +308,11 @@ impl MinorSeat {
                 }
                 if let Some(cmd) = self.team_action(v, targets, q, assault) {
                     return Some(cmd);
+                }
+                if self.activation.movement().orders.is_none()
+                    && let Some(cancel) = clear_orders(v, id, e)
+                {
+                    return Some(cancel);
                 }
                 if ready
                     && self.activation.movement().orders.is_none()
@@ -320,4 +381,18 @@ fn expedition_event(v: &PlayerView<'_>, id: TribeId, t: &Tribe, e: &Expedition) 
     }
 
     None
+}
+
+fn assigned(v: &PlayerView<'_>, id: TribeId, unit: UnitId) -> bool {
+    matches!(TacticalOrder::for_unit(v, &[], unit), Some(TacticalOrder::RaidCity { tribe, .. }) if tribe == id)
+}
+
+// Operation Move clears old requests even on a successful position
+// test. A sighting may have reassigned a scout in the meantime.
+fn clear_orders(v: &PlayerView<'_>, id: TribeId, e: &Expedition) -> Option<Command> {
+    e.members
+        .iter()
+        .copied()
+        .find(|&unit| v.can_cancel(unit) && assigned(v, id, unit))
+        .map(|unit| Command::Movement(MovementOrder::Cancel { unit }))
 }

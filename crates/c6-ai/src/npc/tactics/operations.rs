@@ -38,7 +38,7 @@ impl MinorSeat {
             let mut recovery = None;
             for &unit in &e.members {
                 let Some(u) = v.own_unit(unit) else { continue };
-                if !self.activation.available(unit)
+                if self.activation.done.contains(&unit)
                     || !t.defending_member(v.turn(), v.game_speed(), u)
                 {
                     continue;
@@ -129,7 +129,7 @@ impl MinorSeat {
                 if u.movement < MovementPoints::ONE
                     || def.bombard > 0
                     || u.escort.is_some()
-                    || !self.activation.available(unit)
+                    || self.activation.done.contains(&unit)
                     || best.as_ref().is_some_and(|(p, _, _)| *p <= u.plot)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),

@@ -455,6 +455,7 @@ impl MinorSeat {
                 return true;
             };
             if !f.valid(v, &self.city_targets) || selected.contains(&f.proposal.plot) {
+                self.activation.retire_assault(&f.units);
                 return false;
             }
             selected.push(f.proposal.plot);

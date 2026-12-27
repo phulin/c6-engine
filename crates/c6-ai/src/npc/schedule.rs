@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Job {
-    Report(TribeId, UnitId, CityId),
-    Expedition(TribeId, CityId, bool),
+    Report(TribeId, UnitId, CityId, u64),
+    Expedition(TribeId, CityId, bool, Option<u64>),
     Escort(BarbarianCapture),
 }
 
 impl Job {
     pub(super) fn assault(self) -> bool {
-        matches!(self, Self::Expedition(_, _, true))
+        matches!(self, Self::Expedition(_, _, true, _))
     }
 
     pub(super) fn army(self) -> Option<TribeId> {
@@ -43,7 +43,12 @@ impl Schedule {
         }
     }
 
-    pub(super) fn sync(&mut self, v: &PlayerView<'_>, live: &mut Vec<Job>) {
+    pub(super) fn sync(
+        &mut self,
+        v: &PlayerView<'_>,
+        live: &mut Vec<Job>,
+        active: &mut Option<Job>,
+    ) {
         live.clear();
         // Triggered trees already exist before OnTurnActivate visits
         // tribes. Recover them first when attaching to a running game.
@@ -51,7 +56,7 @@ impl Schedule {
             if let Some(report) = t.report
                 && v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id))
             {
-                live.push(Job::Report(id, t.scout, report.city));
+                live.push(Job::Report(id, t.scout, report.city, t.report_sequence));
             }
             if let Some((city, assault)) = t
                 .expedition
@@ -59,7 +64,17 @@ impl Schedule {
                 .map(|e| (e.target.city, e.assault))
                 .or_else(|| t.muster.map(|m| (m.target.city, m.assault)))
             {
-                live.push(Job::Expedition(id, city, assault));
+                let job = Job::Expedition(id, city, assault, Some(t.expedition_sequence));
+                // A proposed muster only acquires its sequence when the
+                // simulation accepts it. Keep the original controller slot.
+                let proposed = Some(Job::Expedition(id, city, assault, None));
+                if let Some(slot) = self.slots.iter_mut().find(|s| **s == proposed) {
+                    *slot = Some(job);
+                    if *active == proposed {
+                        *active = Some(job);
+                    }
+                }
+                live.push(job);
             }
         }
         live.extend(v.own_barbarian_captures().map(Job::Escort));
@@ -67,8 +82,8 @@ impl Schedule {
         // camp reported one. Recover the original trigger order, including
         // captures from the intervening major activations.
         live.sort_by_key(|job| match *job {
-            Job::Report(id, ..) => v.own_tribe(id).unwrap().report_sequence,
-            Job::Expedition(id, ..) => v.own_tribe(id).unwrap().expedition_sequence,
+            Job::Report(_, _, _, n) => n,
+            Job::Expedition(_, _, _, n) => n.unwrap(),
             Job::Escort(event) => event.sequence,
         });
         let before = live.len();
@@ -80,6 +95,7 @@ impl Schedule {
                     id,
                     target.city,
                     t.assembling_assault(v.turn()),
+                    None,
                 ));
             }
         }

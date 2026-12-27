@@ -22,9 +22,14 @@ pub(in crate::npc::tactics) struct Pass {
     active: Option<Mission>,
     nodes: Vec<Node>,
     members: Vec<UnitId>,
+    retiring: Vec<UnitId>,
 }
 
 impl Pass {
+    pub(in crate::npc::tactics) fn retiring(&self, id: UnitId) -> bool {
+        self.retiring.contains(&id)
+    }
+
     fn schedule(
         &mut self,
         before: AssaultStage,
@@ -74,6 +79,17 @@ impl Pass {
     }
 }
 
+impl Activation {
+    // Manager::CheckForDestroy comes after every tree at the current
+    // priority has updated. A cancelled team's unprocessed members
+    // become free for Tactical and Homeland only after that sweep.
+    pub(in crate::npc) fn retire_assault(&mut self, members: &[UnitId]) {
+        if self.assaults.slots.is_some() {
+            self.assaults.retiring.extend_from_slice(members);
+        }
+    }
+}
+
 impl MinorSeat {
     pub(in crate::npc) fn attack_cities(
         &mut self,
@@ -94,16 +110,21 @@ impl MinorSeat {
                         return Some(cmd);
                     }
                 }
-                // ReleaseUnusedUnits processes the controller's remaining
-                // roster. Never let a lost objective redirect queued orders.
-                for id in std::mem::take(&mut self.activation.assaults.members) {
-                    if self.activation.available(id)
-                        && v.own_unit(id).is_some()
-                        && !self.defense_reserved(v, id)
-                    {
-                        self.activation.done.push(id);
+                // A destroyed tree frees its unprocessed units for later
+                // controllers. A backup objective retains the same tree.
+                if let Mission::Assault(_, _, _, _, slot) = key
+                    && let Some(force) = self.operations.iter().find_map(|op| match op {
+                        NpcOperation::Assault(f) if f.slot == slot => Some(f),
+                        _ => None,
+                    })
+                {
+                    for &id in &force.units {
+                        if self.activation.available(id) {
+                            self.activation.done.push(id);
+                        }
                     }
                 }
+                self.activation.assaults.members.clear();
                 self.activation.assaults.active = None;
                 self.activation.assaults.nodes.clear();
                 self.activation.defense.reset_orders();
@@ -113,6 +134,7 @@ impl MinorSeat {
             let Some(slot) = self.activation.assaults.slots.as_mut()?.pop() else {
                 self.review_training(v);
                 self.controllers.finish(&self.operations);
+                self.activation.assaults.retiring.clear();
                 return None;
             };
             targets.observe(v);
@@ -146,6 +168,7 @@ impl MinorSeat {
         let Some(op @ CityAssault(f)) = TacticalOrder::groups(v, &self.operations)
             .find(|o| matches!(o,CityAssault(f) if f.slot == slot))
         else {
+            self.activation.retire_assault(&previous);
             self.activation.formations.clear_siege();
             return;
         };
@@ -218,7 +241,7 @@ impl MinorSeat {
                     }
                     continue;
                 }
-                Formation => self.siege_formations(v, q),
+                Formation => self.formation_visits(v, q, self.activation.assaults.active?),
                 Pillage | Districts => self.operation_pillage(v, targets, q, false),
                 Siege => self.activation.volley.siege.next(
                     &self.activation.battle.plans,
@@ -293,7 +316,7 @@ impl MinorSeat {
             .filter(|&id| {
                 v.own_unit(id).is_some_and(|u| {
                     v.rules().unit(u.kind).domain == domain
-                        && self.activation.available(id)
+                        && !self.activation.done.contains(&id)
                         && !u.movement.is_zero()
                         && (!units || assault_fighter(v, u))
                 }) && TacticalOrder::for_unit(v, &self.operations, id)

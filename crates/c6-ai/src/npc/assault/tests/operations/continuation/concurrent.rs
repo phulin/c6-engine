@@ -275,15 +275,17 @@ fn visible_transfer_discards_only_the_interrupted_march() {
         let (mut npc, mut sim, veteran) = awaiting_recovery(&start, actor);
         let first = teams(&npc, actor)[0].clone();
         let mut rng = sim.state().rng().policy;
+        let mut ordered = None;
         for _ in 0..80 {
             let cmd = npc.choose_from_simulator(&sim, &mut rng);
             assert_ne!(cmd, Command::EndTurn);
-            let moved = mover(&cmd).is_some_and(|id| first.units.contains(&id));
+            ordered = mover(&cmd).filter(|id| first.units.contains(id));
             sim.execute(actor, cmd).unwrap();
-            if moved {
+            if ordered.is_some() {
                 break;
             }
         }
+        let ordered = ordered.unwrap();
         let mut sim = edit(&sim, |w| {
             w.transfer_city(first.proposal.target, QIN);
             w.update_player_sight(actor, |vis, _, _| {
@@ -302,7 +304,21 @@ fn visible_transfer_discards_only_the_interrupted_march() {
                     .iter()
                     .all(|f| f.proposal.target != first.proposal.target)
             );
-            assert!(!mover(&cmd).is_some_and(|id| first.units.contains(&id)));
+            // The issuing unit has been processed. Other members stay
+            // reserved until all priority-three trees have run. Only a
+            // subsequent tactical job can issue them a fresh move.
+            assert_ne!(mover(&cmd), Some(ordered));
+            assert!(
+                teams(&npc, actor)
+                    .iter()
+                    .all(|f| f.units.iter().all(|id| !first.units.contains(id)))
+            );
+            if mover(&cmd).is_some_and(|id| first.units.contains(&id)) {
+                assert!(
+                    npc.state().seats[actor.index()].activation.phase()
+                        >= crate::npc::ActivationPhase::Combat
+                );
+            }
             if cmd == Command::EndTurn {
                 break;
             }

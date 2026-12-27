@@ -92,7 +92,6 @@ pub(super) enum PendingStep {
     },
     Meet {
         unit: PendingActor,
-        to: PlotId,
         partner: PendingActor,
         from: PlotId,
     },
@@ -123,11 +122,10 @@ impl PendingStep {
             Self::RampageOccupy { unit, plot, .. }
             | Self::Occupy { unit, plot, .. }
             | Self::Pillage { unit, plot, .. } => (unit, Some(plot)),
-            Self::Meet { unit, to, .. }
-            | Self::Escort { unit, to, .. }
+            Self::Escort { unit, to, .. }
             | Self::FinishAt { unit, to }
             | Self::ScoutShelter { unit, to } => (unit, Some(to)),
-            Self::FinishMoves { unit } => (unit, None),
+            Self::Meet { unit, .. } | Self::FinishMoves { unit } => (unit, None),
         }
     }
 
@@ -199,17 +197,18 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
-            Meet {
-                partner, to, from, ..
-            } => {
+            Meet { partner, from, .. } => {
                 if partner.mission != actor.mission
                     || partner != PendingActor::for_unit(v, operations, partner.id)
-                    || !self.available(partner.id)
                     || v.own_unit(partner.id)?.plot != from
                 {
                     return None;
                 }
-                self.approach_partner(v, partner, actor, to)
+                if u.plot == from {
+                    self.formations.link(v, unit, partner.id)
+                } else {
+                    self.approach_partner(v, partner, actor, u.plot)
+                }
             }
             Escort { target, .. } => {
                 if target != PendingActor::for_unit(v, operations, target.id)

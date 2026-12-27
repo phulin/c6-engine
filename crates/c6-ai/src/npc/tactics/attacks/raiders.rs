@@ -175,7 +175,7 @@ impl MinorSeat {
                     let Some(u) = v.own_unit(id) else { continue };
                     if u.movement.is_zero()
                         || u.attacks_remaining == 0
-                        || !self.activation.available(id)
+                        || self.activation.done.contains(&id)
                         || !v.rules().unit(u.kind).is_combat()
                         || !districts && !assault_fighter(v, u)
                         || TacticalOrder::for_unit(v, &self.operations, id).as_ref() != Some(&op)

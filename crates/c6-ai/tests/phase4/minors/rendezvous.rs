@@ -100,3 +100,282 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
     sim.validate(C, &next).unwrap();
     assert_eq!(rally(&interrupted), None);
 }
+
+fn checkpoint_order(sim: &Simulator, ai: &mut NpcDriver) -> Command {
+    let mut resumed = restore(ai);
+    let copy = Simulator::from_snapshot(sim.snapshot());
+    let cmd = npc_order(sim, ai);
+    assert_eq!(cmd, npc_order(&copy, &mut resumed));
+    assert_eq!(ai.state(), resumed.state());
+    sim.validate(C, &cmd).unwrap();
+    cmd
+}
+
+#[test]
+fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
+    let ids = stock_rules().1;
+    for ram_first in [false, true] {
+        let (mut sim, (city, guard, ram, blocks)) = scenario(BARBS, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 22);
+            w.set_active_player(C);
+            let (guard, ram) = if ram_first {
+                let ram = spawn(w, C, ids.battering_ram, 12);
+                (spawn(w, C, ids.warrior, 13), ram)
+            } else {
+                (
+                    spawn(w, C, ids.warrior, 13),
+                    spawn(w, C, ids.battering_ram, 12),
+                )
+            };
+            let blocks = [
+                spawn(w, C, ids.archer, 12),
+                spawn(w, C, ids.battering_ram, 13),
+            ];
+            for id in blocks {
+                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+            }
+            (city, guard, ram, blocks)
+        });
+        attach_expedition(&mut sim, city, plot(2), vec![guard, ram], true);
+        let mut ai = NpcDriver::new();
+        let walk = |unit| {
+            Command::Movement(MovementOrder::MoveTo {
+                unit,
+                destination: plot(if unit == guard { 12 } else { 13 }),
+            })
+        };
+        let expected = if ram_first {
+            [guard, guard, ram]
+        } else {
+            [guard, ram, guard]
+        };
+        for unit in expected {
+            let cmd = checkpoint_order(&sim, &mut ai);
+            assert_eq!(cmd, walk(unit));
+            sim.execute(C, cmd).unwrap();
+            assert_eq!(sim.state().units().get(guard).unwrap().plot, plot(13));
+            assert_eq!(sim.state().units().get(ram).unwrap().plot, plot(12));
+        }
+        for _ in 0..15 {
+            let cmd = checkpoint_order(&sim, &mut ai);
+            if cmd == Command::EndTurn {
+                break;
+            }
+            assert!(!matches!(
+                cmd,
+                Command::Movement(MovementOrder::Escort { .. })
+            ));
+            sim.execute(C, cmd).unwrap();
+        }
+        assert_eq!(checkpoint_order(&sim, &mut ai), Command::EndTurn);
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(sim.state().turn() + 1);
+        for id in blocks {
+            w.remove_unit(id);
+        }
+        for (id, x) in [(guard, 13), (ram, 12)] {
+            w.move_unit(id, plot(x));
+            w.edit_unit(id, |u| {
+                u.movement = u.movement_start;
+                u.has_moved = false;
+                u.acted_this_turn = false;
+            });
+        }
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let first = checkpoint_order(&sim, &mut ai);
+        sim.execute(C, first).unwrap();
+        assert_eq!(
+            checkpoint_order(&sim, &mut ai),
+            Command::Movement(MovementOrder::Escort { guard, charge: ram })
+        );
+    }
+}
+
+#[test]
+fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, ram, guard, other)) = scenario(BARBS, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 22);
+        w.set_active_player(C);
+        let ram = spawn(w, C, ids.battering_ram, 12);
+        let guard = spawn(w, C, ids.warrior, 13);
+        let other = spawn(w, C, ids.warrior, 14);
+        (city, ram, guard, other)
+    });
+    attach_expedition(&mut sim, city, plot(2), vec![ram, guard], true);
+    let mut ai = NpcDriver::new();
+    let first = checkpoint_order(&sim, &mut ai);
+    assert_eq!(
+        first,
+        Command::Movement(MovementOrder::MoveTo {
+            unit: guard,
+            destination: plot(12)
+        })
+    );
+    sim.execute(C, first).unwrap();
+    let mut s = sim.snapshot();
+    let tribe = s.units().get(ram).unwrap().tribe.unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut expedition = sim.state().tribes()[tribe.index()]
+        .expedition
+        .clone()
+        .unwrap();
+    // Both are still owned by a new operation in the same phase. The
+    // reserve reaches the ram with fewer moves left on its planner.
+    w.edit_tribe(tribe, |t| t.expedition = None);
+    expedition.members.push(other);
+    w.edit_unit(other, |u| u.tribe = Some(tribe));
+    w.edit_tribe(tribe, |t| t.expedition = Some(expedition));
+    let replay = Simulator::from_snapshot(s);
+    let next = checkpoint_order(&replay, &mut ai);
+    assert_eq!(
+        next,
+        Command::Movement(MovementOrder::MoveTo {
+            unit: other,
+            destination: plot(12)
+        })
+    );
+    assert!(replay.state().units().get(ram).unwrap().escort.is_none());
+}
+
+#[test]
+fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
+    let i = stock_rules().1;
+    let (mut sim, (tribe, guard, ram)) = scenario(BARBS, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 22);
+        w.set_active_player(C);
+        w.player_mut(C).unwrap().insert_tech(i.masonry);
+        w.place_camp(plot(15), 1);
+        let tribe = w
+            .start_tribe(
+                plot(15),
+                c6_rules::barbarians::TribeName {
+                    kind: c6_rules::barbarians::TribeKind::Melee,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        w.edit_tribe(tribe, |t| {
+            t.boldness = 25;
+            t.raided.push(c6_state::ScoutReport {
+                city,
+                plot: plot(2),
+                owner: A,
+                difficulty: c6_rules::Difficulty::Prince,
+            });
+        });
+        let guard = spawn(w, C, i.warrior, 14);
+        let ram = spawn(w, C, i.battering_ram, 14);
+        w.link_escort(guard, ram);
+        for id in [guard, ram] {
+            w.edit_unit(id, |u| u.tribe = Some(tribe));
+        }
+        (tribe, guard, ram)
+    });
+    let mut ai = NpcDriver::new();
+    let first = checkpoint_order(&sim, &mut ai);
+    assert!(matches!(first, Command::Raid(RaidOrder::MusterRaid { .. })));
+    sim.execute(C, first).unwrap();
+    assert!(sim.state().tribes()[tribe.index()].muster.is_some());
+    assert!(!matches!(
+        checkpoint_order(&sim, &mut ai),
+        Command::Movement(MovementOrder::BreakEscort { .. })
+    ));
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(sim.state().turn() + 1);
+    for (kind, x) in [
+        (i.warrior, 13),
+        (i.warrior, 12),
+        (i.archer, 16),
+        (i.archer, 17),
+        (i.catapult, 18),
+    ] {
+        let id = spawn(&mut w, C, kind, x);
+        w.edit_unit(id, |u| u.tribe = Some(tribe));
+    }
+    let mut sim = Simulator::from_snapshot(s);
+    let bid = checkpoint_order(&sim, &mut ai);
+    assert!(
+        matches!(&bid,Command::Raid(RaidOrder::MusterRaid{recruits,..}) if recruits.contains(&guard)&&recruits.contains(&ram)),
+        "{bid:?}"
+    );
+    sim.execute(C, bid).unwrap();
+    assert!(sim.state().tribes()[tribe.index()].expedition.is_some());
+    let detach = checkpoint_order(&sim, &mut ai);
+    assert_eq!(
+        detach,
+        Command::Movement(MovementOrder::BreakEscort { unit: ram })
+    );
+    sim.execute(C, detach).unwrap();
+    assert!(sim.state().units().get(guard).unwrap().escort.is_none());
+    assert!(!matches!(
+        checkpoint_order(&sim, &mut ai),
+        Command::Movement(MovementOrder::BreakEscort { .. })
+    ));
+}
+
+#[test]
+fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
+    let i = stock_rules().1;
+    let (mut sim, (city, guard, scout)) = scenario(BARBS, |w| {
+        let city = found(w, A, 2);
+        found(w, B, 22);
+        w.set_active_player(C);
+        let guard = spawn(w, C, i.warrior, 10);
+        let scout = spawn(w, C, i.scout, 16);
+        for id in [guard, scout] {
+            w.edit_unit(id, |u| {
+                u.standing_order = StandingOrder::HeldMoveTo {
+                    destination: plot(6),
+                    allow_attack: false,
+                }
+            });
+        }
+        (city, guard, scout)
+    });
+    attach_expedition(&mut sim, city, plot(2), vec![scout, guard], false);
+    let mut state = sim.snapshot();
+    let tribe = state.units().get(guard).unwrap().tribe.unwrap();
+    let mut log = DeltaLog::new();
+    state.world_mut(&mut log).edit_tribe(tribe, |t| {
+        t.scout = scout;
+        let e = t.expedition.as_mut().unwrap();
+        e.progress = c6_state::ExpeditionProgress::Recruited;
+        t.report = Some(e.target);
+    });
+    let mut sim = Simulator::from_snapshot(state);
+    let mut ai = NpcDriver::new();
+    let next = checkpoint_order(&sim, &mut ai);
+    assert_eq!(
+        next,
+        Command::Movement(MovementOrder::Cancel { unit: guard })
+    );
+    sim.execute(C, next).unwrap();
+    let next = checkpoint_order(&sim, &mut ai);
+    assert!(!matches!(
+        next,
+        Command::Movement(MovementOrder::Cancel { .. })
+    ));
+    assert!(
+        sim.state()
+            .units()
+            .get(scout)
+            .unwrap()
+            .has_pending_operation()
+    );
+    assert!(
+        !sim.state()
+            .units()
+            .get(guard)
+            .unwrap()
+            .has_pending_operation()
+    );
+}

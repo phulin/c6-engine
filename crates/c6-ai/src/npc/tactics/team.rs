@@ -7,7 +7,7 @@ use c6_core::{CityId, TribeId};
 /// phases. A later operation at the same camp starts with new recruits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Team {
-    Tribe(TribeId, CityId),
+    Tribe(TribeId, CityId, u64),
     Independent(u64),
     Assault(CityId, CityId),
 }
@@ -16,8 +16,11 @@ impl Team {
     fn of(order: &TacticalOrder<'_>) -> Option<Self> {
         match *order {
             RaidCity {
-                tribe, target_city, ..
-            } => Some(Self::Tribe(tribe, target_city)),
+                tribe,
+                target_city,
+                sequence,
+                ..
+            } => Some(Self::Tribe(tribe, target_city, sequence)),
             CityAssault(f) => Some(Self::Assault(f.home, f.proposal.target)),
             FreeCityAssault { incident, .. } => Some(Self::Independent(incident)),
             _ => None,
@@ -181,7 +184,7 @@ impl MinorSeat {
                     continue;
                 }
                 contact = true;
-                let Team::Tribe(tribe, _) = team else { break };
+                let Team::Tribe(tribe, ..) = team else { break };
                 if v.rules().unit(u.kind).bombard == 0
                     && protection::endangered(
                         v,

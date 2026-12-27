@@ -392,6 +392,18 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
                 .is_none()
         );
 
+        assert!(!seat.activation.available(ram));
+        // A destroyed controller releases the untouched charge. The
+        // guard already received a movement request and cannot be hired.
+        let Command::Movement(MovementOrder::Escort { guard, .. }) = cmd else {
+            unreachable!()
+        };
+        assert!(
+            seat.attack_cities(&v, &mut Default::default(), &mut Default::default())
+                .is_none()
+        );
+        assert!(seat.activation.available(ram));
+        assert!(!seat.activation.available(guard));
         assert!(force(&interrupted, actor).is_none());
         sim.execute(actor, cmd).unwrap();
     }

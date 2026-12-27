@@ -45,8 +45,13 @@ pub struct Activation {
     pub(super) efficiency_techs: c6_core::BitMask128,
     pub(super) turn: Option<u32>,
     pub(super) done: Vec<UnitId>,
+    // Make Formation and Operation Move process a unit before issuing
+    // movement. Its controller can finish the route even when a step
+    // failed, but later controllers cannot recruit it this activation.
+    directed: Vec<UnitId>,
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
+    pub(super) raid_detach: Vec<UnitId>,
     tribal_moves: progress::MovementBatch,
     // A raid phase has at most one Attack Units and one Attack City
     // node. Keep their cursors separate from interrupted travel.
@@ -83,7 +88,12 @@ impl Activation {
     }
 
     pub(super) fn available(&self, id: UnitId) -> bool {
-        !self.done.contains(&id)
+        !self.done.contains(&id) && !self.directed.contains(&id) && !self.assaults.retiring(id)
+    }
+    fn direct(&mut self, id: UnitId) {
+        if !self.directed.contains(&id) {
+            self.directed.push(id);
+        }
     }
     pub(super) fn new(turn: u32) -> Self {
         Self {
@@ -341,6 +351,12 @@ impl MinorSeat {
                     .is_some_and(|u| u.plot == from && !u.movement.is_zero() && !u.moved_into_zoc)
             {
                 continue;
+            }
+            if matches!(
+                assignment,
+                Some(Mission::Assault(..) | Mission::Tribe(..) | Mission::Relief(..))
+            ) {
+                self.activation.direct(unit);
             }
             if travel == Travel::Paradrop {
                 self.activation.done.push(unit);
