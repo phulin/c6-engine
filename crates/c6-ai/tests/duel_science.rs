@@ -362,11 +362,11 @@ fn cards(v: &PlayerView) -> Command {
     let keys = [
         "international_space_agency",
         "integrated_space_cell",
+        "triangular_trade",
         "five_year_plan",
         "natural_philosophy",
         "rationalism",
         "collectivization",
-        "triangular_trade",
         "ecommerce",
         "urban_planning",
         "colonization",
@@ -397,7 +397,8 @@ fn cards(v: &PlayerView) -> Command {
     Command::Progression(ProgressionOrder::SetPolicies { policies })
 }
 
-// Establish three cities, then prioritize Campuses and finish the expansion.
+// Rome settles its first two neighbors. They handle later expansion so the
+// capital can grow and industrialize while the empire builds Campuses.
 // Rome hosts Pingala and the Spaceport. Other cities supply domestic trade
 // routes and, once the Royal Society opens, builders for the launch projects.
 fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<Command> {
@@ -420,7 +421,10 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         RepairDistrict(_) | RepairBuilding(_) => 950,
         Unit(k) if k == i.warrior && rome && p.unit_built_count(k) < 3 => 925,
         Unit(k)
-            if k == i.settler && rome && count < SITES.len() && (city == capital || count >= 3) =>
+            if k == i.settler
+                && rome
+                && count < SITES.len()
+                && (city == capital) == (count < 3) =>
         {
             if count < 3 {
                 940
@@ -467,7 +471,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             799
         }
         Building(k) if r.building(k).key == "stock_exchange" => 739,
-        Building(k) if [i.market, i.bank].contains(&k) => 740,
+        Building(k) if [i.market, i.bank].contains(&k) => 810,
         // Put the satellite cities on research after they have a Market.
         // Reserve the capital for the industrial buildings and space missions.
         Project(k) if r.project(k).key == "campus_research_grants" => {
@@ -521,6 +525,29 @@ fn units(
             }
         }
         if u.kind == i.warrior && rome {
+            // Defend the first expansion corridor. New recruits can start
+            // stacked on the capital and cannot automate until they separate.
+            if let Some(promotion) = v.iter_legal_promotions(unit).next() {
+                return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
+            }
+            if v.is_overstacked(unit)
+                && let Some(to) = v
+                    .iter_legal_step_moves(unit)
+                    .min_by_key(|&p| v.distance(p, PlotId::new(16 * 44 + 33)))
+            {
+                return Some(Command::Movement(MovementOrder::MoveUnit { unit, to }));
+            }
+            if u.escort.is_some() {
+                continue;
+            }
+            if let Some((charge, _)) = v.owned_units().find(|(id, settler)| {
+                settler.kind == i.settler && settler.plot == u.plot && v.can_escort(unit, *id)
+            }) {
+                return Some(Command::Movement(MovementOrder::Escort {
+                    guard: unit,
+                    charge,
+                }));
+            }
             // Send the opening Warrior north toward Mohenjo-Daro before exploring.
             if v.owned_units().next().is_some_and(|(id, _)| id == unit)
                 && !v.is_discovered(PlotId::new(516))
@@ -541,7 +568,9 @@ fn units(
                     plot: t.target_plot,
                 }));
             }
-            if u.standing_order == c6_state::StandingOrder::None {
+            if v.owned_units().next().is_some_and(|(id, _)| id == unit)
+                && u.standing_order == c6_state::StandingOrder::None
+            {
                 let cmd = Command::Movement(MovementOrder::AutomateExplore { unit });
                 if valid(&cmd) {
                     return Some(cmd);
