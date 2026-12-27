@@ -133,6 +133,8 @@ pub enum GameEvent {
         attacker: UnitId,
         target_plot: PlotId,
         defender_damage: i32,
+        /// Outer-defense roll, before clamping to the site's remaining HP.
+        wall_damage: i32,
         attacker_damage: i32,
         defender_killed: bool,
         attacker_killed: bool,

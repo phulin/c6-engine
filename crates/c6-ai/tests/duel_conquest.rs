@@ -29,7 +29,7 @@ fn view(sim: &Simulator) -> PlayerView<'_> {
 
 // Rome trains an expeditionary force. Qin builds up the capital and pursues
 // science. Use the standard driver for other prompts such as dedications.
-fn prepare(sim: &mut Simulator, rng: &mut Rng) {
+fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
     let mut policy = HeuristicPolicy::new();
     loop {
         let v = view(sim);
@@ -48,18 +48,16 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng) {
         } else if let Some(o) = v.iter_obligations().next() {
             match o {
                 Obligation::ChooseTech => {
+                    let path: &[_] = if fortified {
+                        &[ids.mining, ids.masonry, ids.animal_husbandry, ids.archery]
+                    } else if rome {
+                        &[ids.animal_husbandry, ids.archery]
+                    } else {
+                        &[ids.pottery, ids.writing]
+                    };
                     let tech = v
                         .iter_available_techs()
-                        .min_by_key(|&t| {
-                            (if rome {
-                                [ids.animal_husbandry, ids.archery]
-                            } else {
-                                [ids.pottery, ids.writing]
-                            })
-                            .iter()
-                            .position(|&x| x == t)
-                            .unwrap_or(2)
-                        })
+                        .min_by_key(|t| path.iter().position(|x| x == t).unwrap_or(path.len()))
                         .unwrap();
                     Command::Progression(ProgressionOrder::ChooseTech { tech })
                 }
@@ -81,7 +79,18 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng) {
                         .owned_units()
                         .filter(|(_, u)| u.kind == ids.archer)
                         .count();
-                    let item = if rome {
+                    let item = if fortified
+                        && !rome
+                        && items.contains(&ProductionItem::Building(ids.ancient_walls))
+                    {
+                        ProductionItem::Building(ids.ancient_walls)
+                    } else if fortified
+                        && rome
+                        && items.contains(&ProductionItem::Unit(ids.battering_ram))
+                        && !v.owned_units().any(|(_, u)| u.kind == ids.battering_ram)
+                    {
+                        ProductionItem::Unit(ids.battering_ram)
+                    } else if rome {
                         if archers < 3
                             && v.owned_units()
                                 .filter(|(_, u)| u.kind == ids.warrior)
@@ -132,7 +141,13 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
         );
         assert!(a.forecast.defender_damage > 0 && a.forecast.defender_strength > 0);
         assert_eq!(a.forecast.attacker_damage > 0, a.mode == AttackMode::Melee);
-        Some(id)
+        let c = sim.state().cities().get(id).unwrap();
+        let before = (id, c.outer_hp, c.population);
+        assert_eq!(
+            v.projected_attack(unit, a.mode, plot).unwrap().forecast,
+            a.forecast
+        );
+        Some(before)
     } else {
         None
     };
@@ -144,29 +159,36 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             plot,
         }),
     );
-    let (damage, captured) = events
+    let (damage, wall, captured) = events
         .iter()
         .find_map(|event| match event {
             GameEvent::CombatResolved {
                 attacker,
                 target_plot,
                 defender_damage,
+                wall_damage,
                 city_captured,
                 ..
             } if *attacker == unit && *target_plot == plot => {
-                Some((*defender_damage, *city_captured))
+                Some((*defender_damage, *wall_damage, *city_captured))
             }
             _ => None,
         })
         .unwrap();
-    if let Some(id) = city {
+    if let Some((id, outer, population)) = city {
         let s = sim.state();
         let c = s.cities().get(id).unwrap();
         if let Some(taken) = captured {
+            assert!(s.congress().emergencies.is_empty());
             assert_eq!(taken, id);
             assert_eq!(a.mode, AttackMode::Melee);
             assert!(events.contains(&GameEvent::PlayerEliminated { player: QIN }));
             assert_eq!(c.owner, ROME);
+            assert_eq!(c.original_owner, QIN);
+            assert_eq!(c.population, (population * 75 / 100).max(1));
+            assert_eq!(c.hp, c.max_hp / 2);
+            assert_eq!((c.outer_hp, c.outer_max_hp), (0, 0));
+            assert!(!c.has_building(sim.stock_ids().ancient_walls));
             assert_eq!(s.units().get(unit).unwrap().plot, plot);
             assert_eq!(s.pending_capture().unwrap().city, id);
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
@@ -191,6 +213,10 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             );
         } else {
             assert_eq!(i32::from(c.hp), (i32::from(a.target_hp) - damage).max(0));
+            assert_eq!(i32::from(c.outer_hp), (i32::from(outer) - wall).max(0));
+            if let Some(u) = s.units().get(unit) {
+                assert_ne!(u.plot, plot);
+            }
             assert_eq!(c.owner, QIN);
         }
     }
@@ -199,7 +225,10 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
 fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
     let v = view(sim);
     let Some(u) = v.own_unit(unit) else { return };
-    if !(u.kind == v.stock_ids().warrior || u.kind == v.stock_ids().archer) || u.movement.is_zero()
+    if !(u.kind == v.stock_ids().warrior
+        || u.kind == v.stock_ids().archer
+        || u.kind == v.stock_ids().battering_ram)
+        || u.movement.is_zero()
     {
         return;
     }
@@ -214,12 +243,14 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
         return;
     }
     // Keep the cordon intact while wounded warriors recover. Commit to
-    // melee once the surrounding units have cut off garrison healing.
-    let siege = v.visible_siege(target) == Some(true);
+    // melee when the ram arrives or the cordon cuts off garrison healing.
+    let siege = v.visible_siege(target) == Some(true)
+        || v.owned_units()
+            .any(|(_, u)| u.kind == v.stock_ids().battering_ram && v.distance(u.plot, target) == 1);
     if let Some(a) = v
         .iter_legal_attacks(unit)
         .filter(|a| {
-            a.target_plot != target && d > 1
+            a.target_plot != target && (d > 1 || v.assault_site(target).is_some_and(|s| s.armed))
                 || a.mode == AttackMode::Ranged
                 || siege && (u.hp > 50 || a.target_hp < 25)
         })
@@ -315,8 +346,66 @@ fn garrison(sim: &mut Simulator) {
     }
 }
 
+#[derive(Default)]
+struct Siege {
+    shots: u32,
+    repaired: bool,
+    ram: bool,
+    breached: bool,
+}
+
+impl Siege {
+    fn defend(&mut self, sim: &mut Simulator) {
+        let v = view(sim);
+        let city = v.player().capital;
+        let c = sim.state().cities().get(city).unwrap();
+        if let Some(ProductionItem::Project(k)) = c.active_order().map(|o| o.item) {
+            self.repaired |= v.rules().project(k).repair_outer_defenses;
+        }
+        self.breached |= c.outer_max_hp > 0 && c.outer_hp == 0;
+        if c.outer_hp > 0 {
+            self.ram |= sim.state().units().iter().any(|(_, u)| {
+                u.owner == ROME
+                    && u.kind == v.stock_ids().battering_ram
+                    && v.distance(u.plot, c.plot) == 1
+            });
+        }
+        let shot = v
+            .iter_legal_city_strikes(city)
+            .max_by_key(|&id| sim.state().units().get(id).unwrap().hp);
+        if let Some(target) = shot {
+            let site = c6_sim::combat::strikes::Site::City(city);
+            assert!(c.has_building(v.stock_ids().ancient_walls) && c.outer_hp > 0);
+            assert!(v.forecast_strike(site, target).is_some());
+            let hp = sim.state().units().get(target).unwrap().hp;
+            let events = issue(
+                sim,
+                Command::Combat(CombatOrder::CityStrike { city, target }),
+            );
+            let remaining = sim
+                .state()
+                .units()
+                .get(target)
+                .map_or(0, |u| i32::from(u.hp));
+            assert!(events.iter().any(|e| matches!(e,
+                GameEvent::CombatResolved { attacker, wall_damage: 0, defender_damage, .. }
+                    if attacker.is_none() && (i32::from(hp) - defender_damage).max(0) == remaining
+            )));
+            assert!(view(sim).iter_legal_city_strikes(city).next().is_none());
+            self.shots += 1;
+        }
+    }
+}
+
 #[test]
 fn trajan_conquers_qin_from_the_default_duel_opening() {
+    campaign(false)
+}
+#[test]
+fn fortified_capital() {
+    campaign(true)
+}
+fn campaign(fortified: bool) {
     let mut sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -332,6 +421,7 @@ fn trajan_conquers_qin_from_the_default_duel_opening() {
         .1
         .plot;
     let mut resumed = false;
+    let mut siege = Siege::default();
     while sim.state().turn() <= sim.state().turn_limit() && sim.state().victory().is_none() {
         let v = view(&sim);
         let actor = v.actor();
@@ -340,9 +430,12 @@ fn trajan_conquers_qin_from_the_default_duel_opening() {
             issue(&mut sim, cmd);
             continue;
         }
-        prepare(&mut sim, &mut rng);
+        prepare(&mut sim, &mut rng, fortified);
         if actor == QIN {
             garrison(&mut sim);
+            if fortified {
+                siege.defend(&mut sim);
+            }
             issue(&mut sim, Command::EndTurn);
             continue;
         }
@@ -381,6 +474,12 @@ fn trajan_conquers_qin_from_the_default_duel_opening() {
     }
     let s = sim.state();
     assert!(resumed);
+    if fortified {
+        assert!(siege.shots > 1);
+        assert!(siege.repaired);
+        assert!(siege.ram);
+        assert!(siege.breached);
+    }
     assert_eq!(s.phase(), Phase::Finished);
     let win = s.victory().unwrap();
     assert_eq!(

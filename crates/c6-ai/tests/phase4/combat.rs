@@ -290,3 +290,6 @@ mod assaults;
 
 #[path = "combat/field_orders.rs"]
 mod field_orders;
+
+#[path = "combat/fortified_duel.rs"]
+mod fortified_duel;

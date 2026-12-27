@@ -41,7 +41,11 @@ pub(super) fn reserve_district(
         plot,
     );
     world.set_improvement(plot, ImprovementKind::NONE);
-    let armed = hp > 0 && world.state().cities().get(city).unwrap().outer_max_hp > 0;
+    let outer = if hp > 0 {
+        world.state().cities().get(city).unwrap().outer_max_hp
+    } else {
+        0
+    };
     let id = world.insert_district(District {
         construction_cost,
         suspended_progress: 0,
@@ -49,7 +53,7 @@ pub(super) fn reserve_district(
         extra_regional_range: 0,
         extra_regional_production: 0,
         extra_regional_entertainment: 0,
-        strikes_remaining: if armed {
+        strikes_remaining: if outer > 0 {
             crate::combat::strikes::allowance(world.state(), city)
         } else {
             0
@@ -63,8 +67,8 @@ pub(super) fn reserve_district(
         pillaged: false,
         hp,
         max_hp: hp,
-        outer_hp: 0,
-        outer_max_hp: 0,
+        outer_hp: outer,
+        outer_max_hp: outer,
     });
     super::district_cost::refresh_type(rules, world, owner, kind);
     super::reassign_citizens(rules, world, city);

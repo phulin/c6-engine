@@ -355,15 +355,13 @@ pub(crate) fn create_building(
     {
         // Only the building's own district is restored when gaining
         // walls during an activation. Upgrading intact walls grants no shot.
-        let count = crate::combat::strikes::allowance(world.state(), city);
-        world.edit_city(city, |c| {
-            if c.outer_hp == 0 && bdef.defense > 0 {
-                c.strikes_remaining = count;
-            }
-            let add = bdef.outer_defense_hp as i16;
-            c.outer_max_hp = c.outer_max_hp.saturating_add(add);
-            c.outer_hp = c.outer_hp.saturating_add(add);
-        });
+        let c = world.state().cities().get(city).unwrap();
+        let capacity = c.outer_max_hp.saturating_add(bdef.outer_defense_hp as i16);
+        if c.outer_hp == 0 && bdef.defense > 0 {
+            let count = crate::combat::strikes::allowance(world.state(), city);
+            world.edit_city(city, |c| c.strikes_remaining = count);
+        }
+        super::defenses::resize(rules, world, city, capacity);
     }
 }
 

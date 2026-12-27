@@ -221,16 +221,17 @@ pub(in crate::combat) fn simulate(
         CombatTarget::Location(_) => unreachable!(),
         CombatTarget::City(_) | CombatTarget::District(_) => {
             let site = district::defenses(rules, state, runtime, plan.target);
-            let b = site.strength + 256 * strength::player_strength(rules, state, site.owner);
-            let damage = damage_q8(a, b, roll(), site.max_hp, site.mitigation);
-            let outer = damage_q8(a, b, roll(), site.max_hp, 0);
-            let wall = if site.outer_hp <= 0 {
-                0
-            } else if method == AttackMode::Ranged {
-                outer / 2
-            } else {
-                outer
-            };
+            let b = site.against(rules, state, plane.owner);
+            let (bypass, percent) = crate::combat::formations::siege_support(
+                rules,
+                state,
+                runtime,
+                plane,
+                plan.target_plot,
+                site.capacity,
+                method,
+            );
+            let (damage, wall) = site.hits(a, b, bypass, percent, roll);
             if site.hp > 0 {
                 exchange.attacker_xp = district::experience(
                     rules,

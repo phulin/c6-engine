@@ -788,19 +788,10 @@ pub fn apply_unit_attack(
                 world.record_aggressor(plan.target_plot, attacker_owner);
             }
             let xp = exchange.attacker_xp;
-            if (nums.wall_damage > 0 || nums.defender_damage > 0)
-                && !matches!(plan.target, CombatTarget::Location(_))
-                && let Some(d) = world.state().board().district(plan.target_plot)
-            {
-                let turn = world.state().turn();
-                world.edit_district(d, |d| d.last_damage_turn = Some(turn));
-            }
             match plan.target {
-                CombatTarget::City(id) => world.edit_city(id, |c| {
-                    c.outer_hp = c.outer_hp.saturating_sub(nums.wall_damage as i16).max(0);
-                    c.hp = c.hp.saturating_sub(nums.defender_damage as i16).max(0);
-                }),
-                CombatTarget::District(id) => district::apply(world, id, &nums),
+                CombatTarget::City(_) | CombatTarget::District(_) => {
+                    district::apply(world, plan.target, &nums)
+                }
                 CombatTarget::Location(plot) if nums.pillaged => {
                     air::pillage(rules, world, plan.attacker, plot)
                 }

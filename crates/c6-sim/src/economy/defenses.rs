@@ -23,7 +23,7 @@ pub(crate) fn research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId)
     if capacity > 0 {
         let cities = w.state().players().get(owner).unwrap().cities.clone();
         for city in cities {
-            resize(w, city, capacity);
+            resize(r, w, city, capacity);
         }
     }
 }
@@ -50,33 +50,39 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
             .sum()
     };
     w.edit_city(city, |c| c.identity.inherited_urban_defenses = inherited);
-    resize(w, city, capacity);
+    resize(r, w, city, capacity);
     if urban > 0 {
         crate::combat::strikes::restore(w, city);
     }
     // A transfer creates new districts, restores damage with SetDamage
     // (clamped to the new maximum), and does not carry a cooldown.
-    let c = w.state().cities().get(city).unwrap();
-    let plot = c.plot;
-    for id in c.districts.clone() {
-        w.edit_district(id, |d| {
-            d.last_damage_turn = None;
-            if d.plot != plot && r.district(d.kind).defensible {
-                d.outer_hp = crate::combat::district_outer_hp(d, capacity);
-                d.outer_max_hp = capacity;
-            }
-        });
+    for id in w.state().cities().get(city).unwrap().districts.clone() {
+        w.edit_district(id, |d| d.last_damage_turn = None);
     }
 }
 
-// Keep absolute damage when replacing walls. Other districts store damage
-// against their last observed capacity and use district_outer_hp on demand.
-fn resize(w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
+// XP2 reads the city's current capacity for every defensible district.
+// Keep the same values in the district records exposed by PlayerView,
+// retaining absolute damage independently for each site.
+pub(super) fn resize(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, capacity: i16) {
     w.edit_city(city, |c| {
         let damage = c.outer_max_hp - c.outer_hp;
         c.outer_max_hp = capacity;
         c.outer_hp = (capacity - damage).max(0);
     });
+    let c = w.state().cities().get(city).unwrap();
+    let plot = c.plot;
+    for id in c.districts.clone() {
+        if let Some(d) = w.state().districts().get(id)
+            && d.plot != plot
+            && r.district(d.kind).defensible
+        {
+            w.edit_district(id, |d| {
+                d.outer_hp = crate::combat::district_outer_hp(d, capacity);
+                d.outer_max_hp = capacity;
+            });
+        }
+    }
 }
 
 const REPAIR_RATE: i32 = 10;

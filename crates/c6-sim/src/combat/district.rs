@@ -12,8 +12,37 @@ pub(super) struct Defenses {
     pub bonus: i32,
     pub hp: i16,
     pub max_hp: i32,
-    pub outer_hp: i16,
     pub mitigation: i32,
+}
+
+impl Defenses {
+    pub(super) fn against(&self, r: &CompiledRules, s: &GameState, attacker: PlayerId) -> i32 {
+        self.strength
+            + 256
+                * (strength::player_strength(r, s, self.owner)
+                    + s.congress().emergency_strength(self.owner, attacker, false))
+    }
+
+    /// Combat::Results retains the outer hit even on a breach. The
+    /// district clamps damage during resolution, after both rolls.
+    pub(super) fn hits(
+        &self,
+        attack: i32,
+        defense: i32,
+        bypass: bool,
+        wall_percent: i32,
+        mut roll: impl FnMut() -> i32,
+    ) -> (i32, i32) {
+        let inner = damage::damage_q8(
+            attack,
+            defense,
+            roll(),
+            self.max_hp,
+            if bypass { 0 } else { self.mitigation },
+        );
+        let wall = damage::damage_q8(attack, defense, roll(), self.max_hp, 0) * wall_percent / 100;
+        (inner, wall)
+    }
 }
 
 pub(crate) fn outer_hp(d: &District, capacity: i16) -> i16 {
@@ -133,19 +162,42 @@ pub(super) fn defenses(
         bonus,
         hp,
         max_hp: i32::from(max_hp),
-        outer_hp,
         mitigation,
     }
 }
 
-pub(super) fn apply(w: &mut WorldMut<'_>, id: DistrictId, damage: &CombatForecast) {
-    let d = w.state().districts().get(id).unwrap();
-    let capacity = w.state().cities().get(d.city).unwrap().outer_max_hp;
-    w.edit_district(id, |d| {
-        d.outer_hp = (outer_hp(d, capacity) - damage.wall_damage as i16).max(0);
-        d.outer_max_hp = capacity;
-        d.hp = (d.hp - damage.defender_damage as i16).max(0);
-    });
+pub(super) fn apply(w: &mut WorldMut<'_>, target: CombatTarget, hit: &CombatForecast) {
+    let s = w.state();
+    let (city, district) = match target {
+        CombatTarget::City(id) => (id, s.board().district(s.cities().get(id).unwrap().plot)),
+        CombatTarget::District(id) => (s.districts().get(id).unwrap().city, Some(id)),
+        _ => unreachable!(),
+    };
+    let capacity = s.cities().get(city).unwrap().outer_max_hp;
+    let turn = s.turn();
+    let center = matches!(target, CombatTarget::City(_));
+    let apply_hit = |hp: i16, outer: i16| {
+        (
+            (hp - hit.defender_damage as i16).max(0),
+            (outer - hit.wall_damage as i16).max(0),
+        )
+    };
+    if let Some(id) = district {
+        w.edit_district(id, |d| {
+            // ChangeDamage starts the repair cooldown even at maximum
+            // damage. A site without outer capacity skips that call.
+            if hit.defender_damage > 0 || capacity > 0 && hit.wall_damage > 0 {
+                d.last_damage_turn = Some(turn);
+            }
+            if !center {
+                (d.hp, d.outer_hp) = apply_hit(d.hp, outer_hp(d, capacity));
+                d.outer_max_hp = capacity;
+            }
+        });
+    }
+    if center {
+        w.edit_city(city, |c| (c.hp, c.outer_hp) = apply_hit(c.hp, c.outer_hp));
+    }
 }
 
 pub(super) fn target(
@@ -235,10 +287,7 @@ pub(super) fn simulate(
         plan.target_plot,
         strength::StrengthRole::Primary,
     );
-    let mut defense = site.strength
-        + 256
-            * (strength::player_strength(r, s, site.owner)
-                + s.congress().emergency_strength(site.owner, u.owner, false));
+    let mut defense = site.against(r, s, u.owner);
     if melee
         && s.board().crosses_river(u.plot, plan.target_plot)
         && !modifiers::has_ability(r, s, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
@@ -254,14 +303,7 @@ pub(super) fn simulate(
     } else {
         0
     };
-    let mut damage = damage::damage_q8(
-        attack,
-        defense,
-        roll(),
-        site.max_hp,
-        if bypass { 0 } else { site.mitigation },
-    );
-    let wall = damage::damage_q8(attack, defense, roll(), site.max_hp, 0) * wall_percent / 100;
+    let (mut damage, wall) = site.hits(attack, defense, bypass, wall_percent, roll);
     if melee {
         conquest::resolve_lethal(u.hp, site.hp, &mut retaliation, &mut damage);
     }
@@ -283,7 +325,7 @@ pub(super) fn simulate(
             defender_strength: (defense + 128) >> 8,
             defender_damage: damage,
             attacker_damage: retaliation,
-            wall_damage: if site.outer_hp > 0 { wall } else { 0 },
+            wall_damage: wall,
         },
         air::Exchange {
             attacker_xp,
