@@ -92,6 +92,7 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         return;
     }
     w.set_met(a, b);
+    crate::diplomacy::opinion::governments(r, w, a, b);
     // Player::Manager::Meet returns before OnPlayersMet for barbarians.
     if [a, b].into_iter().any(|id| {
         w.state()

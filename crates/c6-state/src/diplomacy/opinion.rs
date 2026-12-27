@@ -28,7 +28,31 @@ pub(crate) struct Incursion {
     pub turn: u32,
 }
 
+/// Requirement states can outlive a score of zero. Never expose them
+/// through Relation (in particular the other leader's warning timer).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairRequirements {
+    pub same_government: Option<bool>,
+    pub liberated_on: Option<u32>,
+    pub ignore_border: bool,
+    pub near_border: bool,
+    pub border_applied: bool,
+    pub warned_on: u32,
+    pub ignored_pledges: u32,
+}
+
 impl DiplomacyMatrix {
+    pub fn requirements(&self, owner: PlayerId, other: PlayerId) -> PairRequirements {
+        self.requirements
+            .iter()
+            .find(|e| (e.0, e.1) == (owner, other))
+            .map_or_else(Default::default, |e| e.2)
+    }
+
+    pub fn tracked_pairs(&self) -> &[(PlayerId, PlayerId, PairRequirements)] {
+        &self.requirements
+    }
+
     /// Opinion held by owner concerning other. Instant effects use the
     /// incoming direction of access and representation.
     pub fn opinion(&self, owner: PlayerId, other: PlayerId, kind: Opinion) -> OpinionScore {
@@ -153,6 +177,16 @@ impl DiplomacyMatrix {
             self.requirement(owner, other, Friendship, rel.friendship && !rel.at_war);
             self.requirement(owner, other, Alliance, rel.alliance && !rel.at_war);
             self.requirement(owner, other, JointWar, joint);
+            if rel.at_war {
+                self.requirement(owner, other, NearBorder, false);
+                if let Some(entry) = self
+                    .requirements
+                    .iter_mut()
+                    .find(|e| (e.0, e.1) == (owner, other))
+                {
+                    entry.2.border_applied = false;
+                }
+            }
         }
     }
 }

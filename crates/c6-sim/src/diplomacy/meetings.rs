@@ -64,7 +64,12 @@ pub(crate) fn contact(
 /// The unordered pair has one open statement session. Declarations of
 /// war can still interrupt and close it.
 pub(super) fn busy(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    s.diplomacy()
+    [(a, b), (b, a)].into_iter().any(|(x, y)| {
+        s.diplomacy()
+            .promise(x, y, c6_state::diplomacy::PromiseKind::Troops)
+            .requested
+    }) || s
+        .diplomacy()
         .first_meetings()
         .iter()
         .any(|m| (m.human, m.computer) == (a, b) || (m.human, m.computer) == (b, a))

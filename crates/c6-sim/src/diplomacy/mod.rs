@@ -3,6 +3,7 @@
 use c6_core::EntityId;
 pub mod agreements;
 pub mod alliances;
+pub(crate) mod borders;
 pub(crate) mod casus;
 pub use casus::can_declare_war_with_cause;
 pub mod assets;

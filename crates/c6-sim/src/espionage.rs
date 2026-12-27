@@ -48,7 +48,7 @@ pub enum Order {
 pub use c6_state::espionage::Outcome;
 mod history;
 
-/// At activation, count only combat units visible on the primary map layer.
+/// Refresh known forces, including support units that count toward border warnings.
 pub(crate) fn survey(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -64,8 +64,8 @@ pub(crate) fn survey(
     seen.extend(runtime.visible_units(&p.visible).filter(|&id| {
         state.units().get(id).is_some_and(|u| {
             let def = rules.unit(u.kind);
-            def.melee > 0
-                && def.domain != c6_rules::Domain::Air
+            def.formation != c6_rules::FormationClass::Civilian
+                && def.on_primary_layer()
                 && crate::visibility::sees_unit(rules, state, p, u)
         })
     }));

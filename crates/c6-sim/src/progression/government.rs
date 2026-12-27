@@ -278,6 +278,9 @@ fn enact(
     .rebuild(r, w);
     crate::economy::power::government_changed(r, w, actor);
     crate::diplomacy::check_envoys(r, w, actor);
+    for i in 0..w.state().players().slot_count() {
+        crate::diplomacy::opinion::governments(r, w, actor, PlayerId::new(i as u32));
+    }
     gossip::notify(w, Gossip::Government(gov), actor, None);
     let tier = r.government(gov).tier;
     super::ages::record_with_rules(r, w, actor, super::ages::Moment::GovernmentTier(tier));

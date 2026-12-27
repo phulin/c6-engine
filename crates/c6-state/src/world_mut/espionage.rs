@@ -63,7 +63,8 @@ impl WorldMut<'_> {
             let key = (unit, u.owner, u.kind);
             match reports.binary_search_by_key(&key, |r| (r.unit, r.owner, r.kind)) {
                 Ok(i) => {
-                    changed |= reports[i].age != 0;
+                    changed |= reports[i].age != 0 || reports[i].plot != u.plot;
+                    reports[i].plot = u.plot;
                     reports[i].age = 0;
                 }
                 Err(i) => {
@@ -73,6 +74,7 @@ impl WorldMut<'_> {
                             unit,
                             owner: u.owner,
                             kind: u.kind,
+                            plot: u.plot,
                             age: 0,
                         },
                     );

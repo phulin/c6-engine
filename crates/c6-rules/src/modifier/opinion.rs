@@ -10,6 +10,7 @@ pub enum Opinion {
     RazedCity, CultureBomb, Trade, SettledNearby, Archaeology, Grievances,
     ThirdPartyGrievances, LiberatedCity, OpenBorders, Delegation, Embassy,
     Occupation, Conversion, FriendlyMeeting, Demand, Peace,
+    SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
 }
 }
 
@@ -94,6 +95,13 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     // Simple effects activate only when initial != current. The nominal
     // +1/25 (maximum 5) never starts from the default zero.
     row(Peace, 0, 0),
+    // Governments supply their own signed intolerance.
+    row(SameGovernment, 0, 0),
+    row(DifferentGovernment, 0, 0),
+    row(NearBorder, -2, 10),
+    row(BrokenPledge, -6, 15),
+    row(KeptPledge, 4, 15),
+    row(NoPledge, -3, 10),
 ];
 
 const _: () = {

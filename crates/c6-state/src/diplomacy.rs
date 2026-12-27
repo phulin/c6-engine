@@ -3,7 +3,7 @@
 pub(crate) mod opinion;
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::modifier::opinion::Opinion;
-pub use opinion::OpinionScore;
+pub use opinion::{OpinionScore, PairRequirements};
 use serde::{Deserialize, Serialize};
 
 /// The initiating direction records the cause. An inherited city-state war
@@ -90,13 +90,16 @@ pub enum PromiseKind {
     Settlement,
     Excavation,
     Espionage,
+    /// Automatic border warning. The recipient can pledge or ignore it.
+    Troops,
 }
 impl PromiseKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Conversion,
         Self::Settlement,
         Self::Excavation,
         Self::Espionage,
+        Self::Troops,
     ];
 }
 
@@ -204,6 +207,7 @@ pub struct FirstMeeting {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    pub(crate) requirements: Vec<(PlayerId, PlayerId, PairRequirements)>,
     pub(crate) opinions: Vec<opinion::Entry>,
     pub(crate) incursions: Vec<opinion::Incursion>,
     pub(crate) introductions: Vec<FirstMeeting>,
@@ -404,6 +408,7 @@ impl DiplomacyMatrix {
             "bitmask fast-path supports up to 64 players"
         );
         Self {
+            requirements: Vec::new(),
             opinions: Vec::new(),
             incursions: Vec::new(),
             deals: Vec::new(),
@@ -555,6 +560,19 @@ impl DiplomacyMatrix {
                 self.cells[ba].war_initialized = true;
                 self.cells[ab].war_score_q8 = 0;
                 self.cells[ba].war_score_q8 = 0;
+            }
+            // A declaration overrides the five-turn compliance allowance.
+            // Only the declarer's pledge to the receiver is broken.
+            for (owner, target) in [(a, b), (b, a)] {
+                let mut status = self.promise(owner, target, PromiseKind::Troops);
+                status.requested = false;
+                if owner == b
+                    && let Some(p) = &mut status.promise
+                    && !p.expired
+                {
+                    p.broken = true;
+                }
+                self.set_promise(owner, target, PromiseKind::Troops, status);
             }
             self.cells[ab].peace_until = 0;
             self.cells[ba].peace_until = 0;

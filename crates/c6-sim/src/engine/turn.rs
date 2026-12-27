@@ -117,6 +117,14 @@ impl Simulator {
         self.state
             .world_mut(&mut self.deltas)
             .invalidate_waypoints();
+        if self
+            .deltas
+            .entries()
+            .iter()
+            .any(|d| matches!(d, c6_state::Delta::DiplomacyChanged { .. }))
+        {
+            diplomacy::borders::treaties(&mut self.state.world_mut(&mut self.deltas), events);
+        }
         self.reconciled = self.state.pending_capture().is_none();
 
         income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
@@ -618,6 +626,12 @@ impl Simulator {
         };
 
         if player_kind == PlayerKind::Major {
+            diplomacy::borders::start(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                events,
+            );
             diplomacy::opinion::start(&mut self.state.world_mut(&mut self.deltas), actor);
         }
         diplomacy::congress::emergency::review(&mut self.state.world_mut(&mut self.deltas), actor);

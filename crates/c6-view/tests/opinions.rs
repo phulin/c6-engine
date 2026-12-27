@@ -111,3 +111,69 @@ fn first_meeting_owns_the_pair_until_closed() {
     assert!(v.can_denounce(B));
     assert_eq!(v.available_mission(B), Some(DiplomaticMission::Delegation));
 }
+
+#[test]
+fn border_breach_is_private_until_reported_and_reasons_follow_access() {
+    use c6_state::diplomacy::{OpinionScore, Promise, PromiseKind::Troops, PromiseStatus};
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    for reported in [false, true] {
+        let mut w = s.world_mut(&mut log);
+        w.set_met(A, B);
+        w.set_promise(
+            B,
+            A,
+            Troops,
+            PromiseStatus {
+                promise: Some(Promise {
+                    turn: 0,
+                    accepted: true,
+                    broken: true,
+                    reported,
+                    repeat_pending: false,
+                    expired: false,
+                }),
+                ..Default::default()
+            },
+        );
+        w.set_opinion(
+            B,
+            A,
+            Opinion::NearBorder,
+            OpinionScore {
+                value: -2,
+                active: true,
+                recovery_turns: 0,
+            },
+        );
+        if reported {
+            w.set_representation(A, B, Representation::Present(DiplomaticMission::Delegation));
+        }
+        let sim = Simulator::from_snapshot(s.clone());
+        let recipient = view(&sim, A);
+        let issuer = view(&sim, B);
+        assert_eq!(
+            recipient.promise_made_to(B, Troops).unwrap().broken,
+            reported
+        );
+        assert_eq!(
+            issuer
+                .promise_status(A, Troops)
+                .unwrap()
+                .promise
+                .unwrap()
+                .broken,
+            reported
+        );
+        assert_eq!(issuer.promise_made_to(A, Troops), None);
+        assert!(
+            recipient
+                .opinion_of_me(B)
+                .unwrap()
+                .contains(&OpinionModifier {
+                    value: -2,
+                    reason: reported.then_some(Opinion::NearBorder)
+                })
+        );
+    }
+}

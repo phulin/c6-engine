@@ -92,6 +92,11 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
     {
         return;
     }
+    if kind == LiberatedCity {
+        let mut req = w.state().diplomacy().requirements(owner, other);
+        req.liberated_on = Some(w.state().turn());
+        w.set_requirements(owner, other, req);
+    }
     if kind == RazedCity {
         // CityRazed returns AlwaysMet. A second raze never changes that
         // requirement, even if the original opinion has fully recovered.
@@ -105,7 +110,9 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
     let old = w.state().diplomacy().opinion(owner, other, kind);
     let value = match kind {
         LiberatedCity => kind.def().amount,
-        Espionage | CultureBomb | RazedCity => kind.def().incident(old.value),
+        BrokenPledge | KeptPledge | NoPledge | Espionage | CultureBomb | RazedCity => {
+            kind.def().incident(old.value)
+        }
         _ => unreachable!(),
     };
     w.set_opinion(
@@ -118,4 +125,59 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
             recovery_turns: 0,
         },
     );
+}
+
+/// These two ordinary requirement sets reapply only when the equality
+/// test changes or the players meet. Anarchy itself emits no enactment.
+pub(crate) fn governments(
+    r: &c6_rules::CompiledRules,
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+) {
+    let s = w.state();
+    if a == b
+        || !s.diplomacy().has_met(a, b)
+        || ![a, b].into_iter().all(|id| {
+            s.players()
+                .get(id)
+                .is_some_and(|p| p.kind == PlayerKind::Major)
+        })
+    {
+        return;
+    }
+    let x = s.players().get(a).unwrap().government;
+    let y = s.players().get(b).unwrap().government;
+    let same = x == y;
+    if s.diplomacy().requirements(a, b).same_government == Some(same) {
+        return;
+    }
+    let value = if x.is_none() || y.is_none() {
+        0
+    } else {
+        let sum = r.government(x).other_government_intolerance
+            + r.government(y).other_government_intolerance;
+        if same { -sum / 2 } else { sum }
+    };
+    for (owner, other) in [(a, b), (b, a)] {
+        let mut req = w.state().diplomacy().requirements(owner, other);
+        req.same_government = Some(same);
+        w.set_requirements(owner, other, req);
+        let (current, old) = if same {
+            (SameGovernment, DifferentGovernment)
+        } else {
+            (DifferentGovernment, SameGovernment)
+        };
+        w.set_opinion(owner, other, old, Default::default());
+        w.set_opinion(
+            owner,
+            other,
+            current,
+            OpinionScore {
+                value,
+                active: value != 0,
+                recovery_turns: 0,
+            },
+        );
+    }
 }

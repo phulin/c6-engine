@@ -68,11 +68,13 @@ pub struct CombatContact {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-/// Rebel force intelligence. Upgrades leave prior observations unchanged.
+/// Army intelligence. Upgrades leave prior observations unchanged.
 pub struct ArmyReport {
     pub unit: c6_core::UnitId,
     pub owner: PlayerId,
     pub kind: c6_core::UnitKind,
+    /// Last observed location, even after losing sight of this unit.
+    pub plot: c6_core::PlotId,
     pub age: u8,
 }
 

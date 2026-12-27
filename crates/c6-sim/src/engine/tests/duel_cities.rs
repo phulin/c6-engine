@@ -613,5 +613,6 @@ mod war_recovery;
 
 mod contacts;
 mod opinions;
+mod pledges;
 mod regional_power;
 mod turn_review;

@@ -2,6 +2,34 @@ use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::WorldMut<'_> {
+    pub fn set_requirements(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        value: crate::diplomacy::PairRequirements,
+    ) {
+        let pairs = &mut self.state.diplomacy.requirements;
+        if let Some(entry) = pairs.iter_mut().find(|e| (e.0, e.1) == (a, b)) {
+            if entry.2 == value {
+                return;
+            }
+            entry.2 = value;
+        } else if value != Default::default() {
+            pairs.push((a, b, value));
+        } else {
+            return;
+        }
+        self.deltas
+            .push(crate::Delta::DiplomaticOpinionChanged { a, b });
+    }
+    pub fn set_border_requirement(&mut self, a: PlayerId, b: PlayerId, met: bool) {
+        self.state
+            .diplomacy
+            .requirement(a, b, Opinion::NearBorder, met);
+        self.deltas
+            .push(crate::Delta::DiplomaticOpinionChanged { a, b });
+    }
+
     pub fn set_opinion(&mut self, a: PlayerId, b: PlayerId, kind: Opinion, score: OpinionScore) {
         if self.state().diplomacy().opinion(a, b, kind) != score {
             self.state.diplomacy.set_opinion(a, b, kind, score);

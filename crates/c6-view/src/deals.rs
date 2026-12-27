@@ -248,8 +248,14 @@ impl<'a> PlayerView<'a> {
         other: PlayerId,
         kind: c6_state::diplomacy::PromiseKind,
     ) -> Option<c6_state::diplomacy::PromiseStatus> {
-        self.has_met(other)
-            .then(|| self.state.diplomacy().promise(self.actor, other, kind))
+        self.relation(other)?;
+        let mut status = self.state.diplomacy().promise(self.actor, other, kind);
+        if kind == c6_state::diplomacy::PromiseKind::Troops
+            && let Some(p) = &mut status.promise
+        {
+            p.broken = p.reported;
+        }
+        Some(status)
     }
     /// Answers already given by the observer. Incursions recorded by the
     /// other party remain private.
@@ -259,11 +265,46 @@ impl<'a> PlayerView<'a> {
         kind: c6_state::diplomacy::PromiseKind,
     ) -> Option<c6_state::diplomacy::Promise> {
         self.relation(other)?;
-        self.state
+        let mut p = self
+            .state
             .diplomacy()
             .promise(other, self.actor, kind)
-            .promise
+            .promise?;
+        if kind == c6_state::diplomacy::PromiseKind::Troops {
+            p.broken = p.reported;
+        }
+        Some(p)
     }
+
+    /// For troop warnings, accepting gives the pledge, declining ignores
+    /// the warning, and the separate hostile response declares surprise war.
+    pub fn border_warning_choices(
+        &self,
+        requester: PlayerId,
+    ) -> impl Iterator<Item = c6_sim::DiplomacyOrder> {
+        use c6_sim::DiplomacyOrder::{AnswerPromise, DeclareWarWithCause};
+        use c6_state::diplomacy::{PromiseKind::Troops, WarCause::Surprise};
+        let pending = self.can_answer_promise(requester, Troops);
+        let answer = |accept| AnswerPromise {
+            requester,
+            kind: Troops,
+            accept,
+        };
+        let war = pending
+            && self.player.human_difficulty.is_some()
+            && self.can_declare_war_with_cause(requester, Surprise);
+        [
+            pending.then(|| answer(true)),
+            war.then_some(DeclareWarWithCause {
+                target: requester,
+                cause: Surprise,
+            }),
+            pending.then(|| answer(false)),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
     pub fn can_request_promise(
         &self,
         target: PlayerId,

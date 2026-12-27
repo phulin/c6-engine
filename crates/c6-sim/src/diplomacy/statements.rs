@@ -52,7 +52,8 @@ pub fn can_answer(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 }
 
 pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
-    if !partners(s, a, b)
+    if kind == PromiseKind::Troops
+        || !partners(s, a, b)
         || super::meetings::busy(s, a, b)
         || s.players().get(a).unwrap().diplomatic_favor < FAVOR
     {
@@ -82,7 +83,9 @@ pub(crate) fn request(
 ) {
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = true;
-    *w.player_mut(requester).unwrap().diplomatic_favor_mut() -= FAVOR;
+    if kind != PromiseKind::Troops {
+        *w.player_mut(requester).unwrap().diplomatic_favor_mut() -= FAVOR;
+    }
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseRequested { requester, target }
@@ -114,12 +117,20 @@ pub(crate) fn answer(
         repeat_pending: prior.is_some_and(|p| p.repeat_pending),
         expired: false,
     });
-    if !accepted {
-        w.add_grievances(target, requester, 25);
+    if kind == PromiseKind::Troops {
+        if !accepted {
+            let mut req = w.state().diplomacy().requirements(requester, target);
+            req.ignored_pledges += 1;
+            w.set_requirements(requester, target, req);
+        }
+    } else {
+        if !accepted {
+            w.add_grievances(target, requester, 25);
+        }
+        *w.player_mut(if accepted { target } else { requester })
+            .unwrap()
+            .diplomatic_favor_mut() += FAVOR;
     }
-    *w.player_mut(if accepted { target } else { requester })
-        .unwrap()
-        .diplomatic_favor_mut() += FAVOR;
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {
         GameEvent::ConversionPromiseAnswered {
@@ -277,9 +288,13 @@ fn process(
     p.expired = turn.saturating_sub(p.turn) >= 30;
     if p.accepted && p.broken && !p.reported {
         p.reported = true;
-        let mut h = w.state().diplomacy().get(requester, target).history;
-        h.broken_promise_on = Some(turn);
-        w.set_diplomatic_history(requester, target, h);
+        if kind == PromiseKind::Troops {
+            super::opinion::incident(w, requester, target, Opinion::BrokenPledge);
+        } else {
+            let mut h = w.state().diplomacy().get(requester, target).history;
+            h.broken_promise_on = Some(turn);
+            w.set_diplomatic_history(requester, target, h);
+        }
         events.push(if kind == PromiseKind::Conversion {
             GameEvent::ConversionPromiseBroken { requester, target }
         } else {
@@ -299,6 +314,9 @@ fn process(
     } else if !p.expired {
         return;
     } else if p.accepted && !p.broken {
+        if kind == PromiseKind::Troops {
+            super::opinion::incident(w, requester, target, Opinion::KeptPledge);
+        }
         events.push(GameEvent::PromiseKept {
             requester,
             target,
@@ -310,11 +328,19 @@ fn process(
 
 pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec<GameEvent>) {
     let turn = w.state().turn();
-    w.recover_opinions(requester);
+
     w.expire_incursions(requester);
     let meeting = Opinion::FriendlyMeeting.def();
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
+        let mut req = w.state().diplomacy().requirements(requester, target);
+        if req.ignored_pledges != 0 {
+            for _ in 0..req.ignored_pledges {
+                super::opinion::incident(w, requester, target, Opinion::NoPledge);
+            }
+            req.ignored_pledges = 0;
+            w.set_requirements(requester, target, req);
+        }
         let previous = w.state().diplomacy().get(requester, target).history;
         let mut h = previous;
         // The blackboard ticks once on the recipient's activation.
@@ -352,9 +378,11 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
         }
         process(w, owner, target, kind, status, events);
     }
+    w.recover_opinions(requester);
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {
+    super::borders::close(w, Some(target));
     for i in (0..w.state().diplomacy().warnings().len()).rev() {
         let (owner, other, kind, _) = w.state().diplomacy().warnings()[i];
         if other == target {

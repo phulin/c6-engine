@@ -194,7 +194,7 @@ pub(crate) fn prepare(
     };
     let propose = |to, mut terms: Terms, index: Option<usize>| {
         if super::meetings::busy(state, actor, to) {
-            return Err("first meeting in progress");
+            return Err("diplomatic session in progress");
         }
         terms.attachments.clear();
         if index.is_none() && deals.iter().any(|d| !d.active && d.between(actor, to)) {
