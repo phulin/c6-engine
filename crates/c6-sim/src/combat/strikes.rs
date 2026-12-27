@@ -76,8 +76,15 @@ pub(crate) fn origin_for(
     match site {
         Site::City(id) => {
             let c = state.cities().get(id)?;
-            (c.owner == actor && c.outer_hp > 0 && (next || c.strikes_remaining > 0))
-                .then_some((id, c.plot))
+            (c.owner == actor
+                && c.outer_hp > 0
+                && (next || c.strikes_remaining > 0)
+                && !state
+                    .board()
+                    .district(c.plot)
+                    .and_then(|id| state.districts().get(id))
+                    .is_some_and(|d| d.pillaged || !d.completed))
+            .then_some((id, c.plot))
         }
         Site::District(id) => {
             let d = state.districts().get(id)?;
@@ -121,14 +128,10 @@ pub fn prepare(
     }
     // RangeAttack is a plot command. A caller supplying a unit ID may
     // neither shoot through defenses nor single out a weaker passenger.
-    if super::resolve_target_on_plot(
-        rules,
-        state,
-        runtime,
-        actor,
-        AttackMode::Ranged,
-        defender.plot,
-    ) != Some(CombatTarget::Unit(target))
+    // The district overload of GetBestDefender has no air exclusion.
+    // TestRangedAttackInto and RangedAttackInto both use that overload.
+    if super::field_target(rules, state, runtime, actor, defender.plot)
+        != Some(CombatTarget::Unit(target))
         || matches!(
             rules.unit(defender.kind).formation,
             c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support
@@ -315,6 +318,7 @@ pub struct AssaultSite {
     pub armed: bool,
     pub strike_strength: i32,
     pub allows_support: bool,
+    pub support: super::formations::SiegeSupport,
 }
 
 pub fn assault_site(
@@ -344,17 +348,14 @@ pub fn assault_site(
     if matches!(target, CombatTarget::District(_)) && !armed {
         return None;
     }
-    let allows_support = crate::economy::defenses::urban(r, s, c) == 0
-        && !c.buildings.iter_ones().any(|i| {
-            let b = &r.buildings[i];
-            (b.prevents_ram || b.prevents_tower) && c.has_operating_building(b.kind)
-        });
+    let support = super::formations::SiegeSupport::for_city(r, s, c);
     Some(AssaultSite {
         target,
         max_hp,
         armed,
         strike_strength,
-        allows_support,
+        allows_support: support.ram || support.tower,
+        support,
     })
 }
 

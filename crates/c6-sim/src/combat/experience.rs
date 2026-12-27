@@ -2,7 +2,7 @@
 //! partners receive the award before the recipient's promotion cap.
 use super::*;
 use crate::progression::experience::{change, multiplier_q8};
-use c6_rules::{CityState, GreatPersonClass, MilitaryFormation};
+use c6_rules::{CityState, GreatPersonClass};
 use c6_state::PlayerKind;
 
 pub(super) use crate::progression::experience::eligible;
@@ -33,11 +33,7 @@ pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: Attac
             if base == 0 {
                 return 0;
             }
-            base + match a.formation {
-                MilitaryFormation::Single => 0,
-                MilitaryFormation::Corps => 10,
-                MilitaryFormation::Army => 17,
-            }
+            base + strength::formation_bonus(a.formation)
         }
         AttackMode::Theological => 0,
     }

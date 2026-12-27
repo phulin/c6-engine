@@ -29,8 +29,15 @@ fn supported(
                     p.id == source.owner || crate::visibility::sees_unit(rules, state, p, source)
                 })
     };
-    // An escorted observer accompanies a projected firing position.
-    if unit.escort.is_some() && state.escort_group(unit.id).members().any(qualifies) {
+    // Forced placement can split an escort without disbanding it. The
+    // group reunites on movement, but a shot from rest uses actual plots.
+    if unit.escort.is_some()
+        && state
+            .units()
+            .get(unit.id)
+            .is_some_and(|live| live.plot != plot)
+        && state.escort_group(unit.id).others(unit.id).any(qualifies)
+    {
         return true;
     }
     state

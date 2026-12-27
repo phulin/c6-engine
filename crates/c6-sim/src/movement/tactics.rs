@@ -877,7 +877,9 @@ impl<'a> SpatialQueries<'a> {
                     } else if embarked && !self.rules.unit(u.kind).flags.fights_embarked {
                         return;
                     } else if self.rules.unit(u.kind).domain == Domain::Air || range > 2 {
-                        for (p, _) in g.in_radius(origin, range).skip(1) {
+                        // An aircraft can strike directly below its patrol.
+                        let skip = usize::from(self.rules.unit(u.kind).domain != Domain::Air);
+                        for (p, _) in g.in_radius(origin, range).skip(skip) {
                             if player.discovered.contains(p.index()) {
                                 hit(p.index());
                             }

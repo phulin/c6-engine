@@ -89,7 +89,7 @@ impl Deployment {
                             .filter(|&id| {
                                 v.own_unit(id).is_some_and(|u| {
                                     let flags = v.rules().unit(u.kind).flags;
-                                    flags.ram || flags.siege_tower
+                                    site.support.allows(flags)
                                 })
                             })
                             .map(|id| (idx, Task::Support(id))),
@@ -153,7 +153,9 @@ impl Deployment {
                     continue;
                 }
                 Task::Support(_) => {
-                    if !site.allows_support || v.distance(u.plot, goal) <= 1 {
+                    if !site.support.allows(v.rules().unit(u.kind).flags)
+                        || v.distance(u.plot, goal) <= 1
+                    {
                         continue;
                     }
                     let Some(stop) = q

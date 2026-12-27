@@ -100,7 +100,7 @@ impl Feature {
     pub const fn defense_modifier(self) -> i32 {
         match self {
             f if f.fire_affected() => 3,
-            Self::Woods | Self::Rainforest => 3,
+            Self::Woods | Self::Rainforest | Self::Reef => 3,
             Self::Marsh | Self::Floodplains => -2,
             _ => 0,
         }

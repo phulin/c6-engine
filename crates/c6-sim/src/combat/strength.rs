@@ -149,6 +149,14 @@ pub(crate) fn melee_base_bonus(
     15 * tiers.count_ones() as i32
 }
 
+pub(super) fn formation_bonus(formation: c6_rules::MilitaryFormation) -> i32 {
+    match formation {
+        c6_rules::MilitaryFormation::Single => 0,
+        c6_rules::MilitaryFormation::Corps => 10,
+        c6_rules::MilitaryFormation::Army => 17,
+    }
+}
+
 pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
     let era = state
         .players()
@@ -259,7 +267,10 @@ pub(super) fn unit_strength_q8(
                 role,
                 StrengthRole::MissileDefense | StrengthRole::SupportComparison
             ));
-    let air_defense = !attacking && (def.domain == Domain::Air || (anti_air && vs_air));
+    // Only a unit attack uses the air support branch. A wall battery
+    // compares the aircraft's melee rating with ordinary plot defenses.
+    let air_defense =
+        !attacking && !opp_is_site && (def.domain == Domain::Air || (anti_air && vs_air));
     let intelligence = if air_defense {
         0
     } else {
@@ -340,7 +351,28 @@ pub(super) fn unit_strength_q8(
         return 0;
     }
 
-    let mut total = base + player_bonus;
+    // The district overload of GetDefenseStrengthModifier returns after
+    // wounds and fuel for vulnerable transports. GetCombat(false) already
+    // includes their formation, but proposals (including drones) never apply.
+    let fuel = if state
+        .players()
+        .get(unit.owner)
+        .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+    {
+        unit.fuel_penalty.max(0)
+    } else {
+        0
+    };
+    let wounds = wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
+    if !attacking && opp_is_site && embarked && !def.flags.fights_embarked {
+        let transport = if anti_air {
+            base
+        } else {
+            base + formation_bonus(unit.formation)
+        };
+        return (transport - fuel) * 256 - wounds;
+    }
+    let mut total = base + player_bonus - fuel;
     // City combat bonus in a unit exchange follows the working city
     // of the defender's hex, including a counterattack into home territory.
     if opp_unit.is_some()
@@ -365,17 +397,9 @@ pub(super) fn unit_strength_q8(
             total += per_luxury * owned as i32;
         }
     }
-    if unit.fuel_penalty > 0
-        && state
-            .players()
-            .get(unit.owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
-    {
-        total -= unit.fuel_penalty;
-    }
     // The displayed health penalty rounds independently. Damage uses
     // the full fixed-point difference, including both units' wounds.
-    let mut fractional = -wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
+    let mut fractional = -wounds;
 
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
     let opp_class = opp_def.map(|d| d.promotion_class);
@@ -468,11 +492,7 @@ pub(super) fn unit_strength_q8(
     // Formation bonuses in the global modifier table describe normal combat.
     // Both AA formation levels instead contribute +7 via GetAntiAirCombat.
     if anti_air {
-        total -= match unit.formation {
-            c6_rules::MilitaryFormation::Single => 0,
-            c6_rules::MilitaryFormation::Corps => 10,
-            c6_rules::MilitaryFormation::Army => 17,
-        };
+        total -= formation_bonus(unit.formation);
     }
     let site_penalty = opp_is_site
         && !(attacking
@@ -527,10 +547,11 @@ pub(super) fn unit_strength_q8(
             return (total * 256 + fractional).max(256);
         }
         // Defending terrain, feature, fort, fortification, and river crossing.
-        if !embarked && def.domain == Domain::Land {
-            total += defense_at(rules, state, defender_plot, observer);
-            total += fortification(turns);
-        }
+        // GetTerrainBonus reads the defending plot regardless of domain.
+        // Unit-vs-unit resolution passes no preview text, so embarked
+        // defenders also reach this point in that overload.
+        total += defense_at(rules, state, defender_plot, observer);
+        total += fortification(turns);
         if method == AttackMode::Melee
             && state.board().crosses_river(attacker_plot, defender_plot)
             && !opp_unit.is_some_and(|u| {

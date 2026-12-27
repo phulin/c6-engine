@@ -117,6 +117,39 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
     }
 }
 
+/// Which adjacent support abilities the operating walls still admit.
+#[derive(Clone, Copy, Debug)]
+pub struct SiegeSupport {
+    pub ram: bool,
+    pub tower: bool,
+}
+
+impl SiegeSupport {
+    pub(super) fn for_city(
+        rules: &CompiledRules,
+        state: &GameState,
+        city: &c6_state::City,
+    ) -> Self {
+        let open = crate::economy::defenses::urban(rules, state, city) == 0;
+        let mut support = Self {
+            ram: open,
+            tower: open,
+        };
+        for i in city.buildings.iter_ones() {
+            let b = &rules.buildings[i];
+            if city.has_operating_building(b.kind) {
+                support.ram &= !b.prevents_ram;
+                support.tower &= !b.prevents_tower;
+            }
+        }
+        support
+    }
+
+    pub fn allows(self, flags: c6_rules::UnitFlags) -> bool {
+        self.ram && flags.ram || self.tower && flags.siege_tower
+    }
+}
+
 /// A tower bypasses mitigation of the garrison hit. Wall damage still
 /// resolves separately, including the battering ram's full-strength hit.
 pub(super) fn siege_support(
@@ -167,18 +200,7 @@ pub(super) fn siege_support(
         .unwrap()
         .city;
     let c = state.cities().get(city).unwrap();
-    if crate::economy::defenses::urban(rules, state, c) > 0 {
-        return (false, percent);
-    }
-    let mut ram = true;
-    let mut tower = true;
-    for i in c.buildings.iter_ones() {
-        let b = &rules.buildings[i];
-        if c.has_operating_building(b.kind) {
-            ram &= !b.prevents_ram;
-            tower &= !b.prevents_tower;
-        }
-    }
+    let SiegeSupport { ram, tower } = SiegeSupport::for_city(rules, state, c);
     if !ram && !tower {
         return (false, percent);
     }

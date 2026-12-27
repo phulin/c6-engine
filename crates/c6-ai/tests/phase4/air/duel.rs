@@ -608,3 +608,6 @@ mod fleet;
 
 #[path = "duel/veterans.rs"]
 mod veterans;
+
+#[path = "duel/batteries.rs"]
+mod batteries;

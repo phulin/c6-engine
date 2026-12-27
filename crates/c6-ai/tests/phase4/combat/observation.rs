@@ -265,3 +265,67 @@ fn hidden_drones_do_not_extend_observed_threats_or_projected_counters() {
         );
     }
 }
+
+#[test]
+fn partial_placement_separates_the_observer_until_the_next_formation_move() {
+    for key in ["observation_balloon", "drone"] {
+        let (mut sim, (gun, observer, from, middle, target)) = duel(|w, [from, middle, target]| {
+            let gun = spawn_at(w, A, kind("artillery"), target);
+            veteran(w, gun, &["crew_weapons", "shells", "expert_crew"]);
+            let observer = spawn_at(w, A, kind(key), target);
+            w.link_escort(gun, observer);
+            // The formation captain was accepted, but placement stopped
+            // before its support member. Membership is retained.
+            w.place_formation_prefix(gun, from, 1);
+            let enemy = w
+                .state()
+                .board()
+                .geometry()
+                .in_radius(target, 1)
+                .map(|(p, _)| p)
+                .find(|&p| {
+                    w.state().board().geometry().distance(from, p) == 3
+                        && w.state().board().natural_wonder(p).is_none()
+                })
+                .unwrap();
+            w.set_terrain(enemy, Terrain::Grassland, false);
+            w.set_feature(enemy, c6_rules::Feature::None);
+            spawn_at(w, B, kind("infantry"), enemy);
+            (gun, observer, from, middle, enemy)
+        });
+        let v = view(&sim);
+        assert_eq!(v.attack_range(gun, Bombard), Some(2));
+        assert!(!v.can_attack(gun, Bombard, target));
+        assert!(
+            !v.spatial_queries()
+                .attack_origins(gun, Bombard, target, 1)
+                .contains(&from)
+        );
+        let before = v
+            .projected_attack(gun, Bombard, target)
+            .unwrap()
+            .forecast
+            .attacker_strength;
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: gun,
+                to: middle,
+            }),
+        )
+        .unwrap();
+        let v = view(&sim);
+        assert_eq!(v.own_unit(observer).unwrap().plot, middle);
+        assert_eq!(v.attack_range(gun, Bombard), Some(3));
+        let after = v
+            .iter_legal_attacks(gun)
+            .find(|a| a.target_plot == target)
+            .unwrap()
+            .forecast;
+        assert_eq!(
+            after.attacker_strength,
+            before + if key == "drone" { 5 } else { 0 }
+        );
+        sim.execute(A, fire(gun, target)).unwrap();
+    }
+}
