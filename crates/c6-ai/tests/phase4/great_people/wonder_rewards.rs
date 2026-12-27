@@ -48,7 +48,15 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, x: u32) {
 }
 
 fn near_completion(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind) {
-    let cost = stock_rules().0.wonder(kind).cost * 100;
+    let def = stock_rules().0.wonder(kind);
+    let cost = def.cost * 100;
+    // Even a reserved site must be unlocked when Eiffel contributes.
+    if let Some(civic) = def.prereq_civic {
+        w.player_mut(A).unwrap().insert_civic(civic);
+    }
+    if let Some(tech) = def.prereq_tech {
+        w.player_mut(A).unwrap().insert_tech(tech);
+    }
     w.place_wonder_site(WonderSite {
         city,
         kind,
@@ -130,7 +138,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
 #[test]
 fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank() {
     let (_, i) = stock_rules();
-    let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
+    let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
         let mut p = w.player_mut(A).unwrap();
@@ -145,8 +153,15 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
         .unwrap()
         .events;
     assert_eq!(
-        &events[1..],
+        &events[..],
         &[
+            GameEvent::ProductionCompleted {
+                city,
+                item: ProductionItem::Wonder {
+                    kind: wonder("bolshoi_theatre"),
+                    plot: plot(3)
+                },
+            },
             GameEvent::CivicCompleted {
                 player: A,
                 civic: i.c_code_of_laws
@@ -298,7 +313,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
 #[test]
 fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draws() {
     let (r, _) = stock_rules();
-    let (mut sim, _, unit) = actions::setup("gustave_eiffel", None, |w, city| {
+    let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("great_library"));
         let mut p = w.player_mut(A).unwrap();
@@ -323,7 +338,13 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         })
         .collect();
     pending.sort_by_key(|d| (d.era, d.collection_index));
-    let mut expected = Vec::new();
+    let mut expected = vec![GameEvent::ProductionCompleted {
+        city,
+        item: ProductionItem::Wonder {
+            kind: wonder("great_library"),
+            plot: plot(3),
+        },
+    }];
     let mut first = true;
     for d in pending {
         expected.push(GameEvent::TechCompleted {
@@ -339,7 +360,7 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
-    assert_eq!(&report.events[1..], expected);
+    assert_eq!(report.events, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
 }
 
