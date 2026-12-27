@@ -534,7 +534,9 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
     let mut seen = 0;
     let mut reports = Vec::new();
     let mut launched = Vec::new();
-    for turn in 1..=17 {
+    // Scout travel depends on the opening's discovery rolls. Watch for
+    // both deliveries and launches within the first 30 turns.
+    for turn in 1..=30 {
         runner.run_until(turn).unwrap();
         let s = runner.sim.state();
         for (i, t) in s.tribes().iter().enumerate() {
@@ -555,6 +557,7 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
                 && t.last_recruit == Some(turn)
             {
                 assert!(reports.contains(&(i, e.target.owner)));
+                assert!(t.last_delivery.is_some_and(|delivered| delivered <= turn));
                 assert_eq!(e.members.len(), 3);
                 assert!(e.members.iter().all(|&id| {
                     s.units().get(id).unwrap().tribe == Some(TribeId::new(i as u32))
@@ -569,9 +572,9 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         if turn == 2 {
             assert_eq!(seen, 2);
         }
+        if launched.contains(&A) && launched.contains(&B) {
+            return;
+        }
     }
-    assert!(
-        launched.contains(&A) && launched.contains(&B),
-        "{launched:?}"
-    );
+    panic!("missing opening raid after 30 turns: reports {reports:?}, launches {launched:?}");
 }
