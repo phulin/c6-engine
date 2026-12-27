@@ -27,7 +27,7 @@ pub(super) fn allowed(
 // The source's own plot is omitted from the index. A ranged unit
 // already at weapon range qualifies without moving. Other positions
 // require the same movement remainder as FindUnitsInStrikingDistance.
-fn reachable(
+pub(super) fn reachable(
     v: &PlayerView<'_>,
     q: &SpatialQueries<'_>,
     plot: PlotId,

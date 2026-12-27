@@ -545,3 +545,75 @@ fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_targe
         );
     }
 }
+
+#[test]
+fn flanking_responders_keep_roster_order_and_live_target_identity() {
+    let ids = stock_rules().1;
+    for kind in [ids.missionary, ids.trader] {
+        let (mut sim, (first, second, target)) = scenario(BARBS, |w| {
+            let home = found(w, A, 2);
+            let away = found(w, B, 21);
+            let target = spawn(w, A, kind, 10);
+            if kind == ids.trader {
+                w.add_trade_route(c6_state::TradeRoute {
+                    owner: A,
+                    origin: home,
+                    destination: away,
+                    trader_unit: target,
+                    path: Vec::new(),
+                    started_turn: 1,
+                    turns_remaining: 5,
+                });
+            } else {
+                let faith = crate::layers::religion(w, A, home);
+                w.edit_unit(target, |u| u.religion = Some(faith));
+            }
+            // A melee pair can reserve distinct parents for condemnation.
+            // Ranged responders contend for the target itself.
+            let responder = if kind == ids.trader {
+                ids.warrior
+            } else {
+                ids.archer
+            };
+            w.set_active_player(C);
+            (
+                spawn(w, C, responder, 11),
+                spawn(w, C, responder, 9),
+                target,
+            )
+        });
+        let mut ai = NpcDriver::new();
+        // Both units can stop on the same tile. Recruitment and planning
+        // must agree even when roster and plot order run in reverse.
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let mut q = v.spatial_queries();
+        for unit in [first, second] {
+            q.reach(unit, if kind == ids.trader { 1 } else { 2 });
+            assert!(q.arrival(plot(10)).is_some());
+        }
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: first,
+                to: plot(10)
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+        let expected = Command::Combat(if kind == ids.trader {
+            CombatOrder::PlunderTradeRoute { unit: first }
+        } else {
+            CombatOrder::CondemnHeretic { unit: first }
+        });
+        let mut stale = sim.snapshot();
+        stale
+            .world_mut(&mut DeltaLog::new())
+            .move_unit(target, plot(5));
+        assert_ne!(
+            npc_order(&Simulator::from_snapshot(stale), &mut resume(&ai)),
+            expected
+        );
+        assert_eq!(npc_order(&sim, &mut resume(&ai)), expected);
+        sim.execute(C, expected).unwrap();
+    }
+}

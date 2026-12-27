@@ -194,16 +194,12 @@ fn offers(
         let embarked = if u.plot == e.plot {
             u.embarked
         } else {
-            q.reach(u.id, 1);
             let Some(a) = q.arrival(e.plot) else { return };
             a.embarked
         };
         if !embarked || def.flags.fights_embarked {
             add(e.plot, None, false)
         }
-        return;
-    }
-    if v.distance(u.plot, e.plot) > q.step_bound(u.id, 2) {
         return;
     }
     for p in q.occupation_positions(u.id, e.plot) {
@@ -217,7 +213,125 @@ fn offers(
     }
 }
 
+// Store spans in the current decision's offer list. Even an empty span
+// admits a field responder: its presence can release a waiting defender.
+#[derive(Default)]
+struct Group {
+    waiting: Option<std::ops::Range<usize>>,
+    sources: Vec<std::ops::Range<usize>>,
+}
+impl Group {
+    fn admit(&mut self, span: std::ops::Range<usize>, guard: bool) {
+        if guard && self.sources.is_empty() {
+            self.waiting = Some(span);
+        } else {
+            self.sources.extend(self.waiting.take());
+            self.sources.push(span);
+        }
+    }
+}
+
 impl MinorSeat {
+    // Complete a unit's entire recruitment and offer pass before changing
+    // sources. Only the current source's reach survives in SpatialQueries.
+    fn occupation_groups(
+        &self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        candidates: &[&c6_view::VisibleUnit],
+        count: usize,
+        plunder: bool,
+    ) -> (Vec<Group>, Vec<OptionAtPlot>) {
+        let mut groups: Vec<_> = (0..count).map(|_| Group::default()).collect();
+        let mut options = Vec::new();
+        let mut joined = Vec::new();
+        let turns = if plunder { 1 } else { 2 };
+        for (id, u) in v.owned_units() {
+            let def = v.rules().unit(u.kind);
+            if u.movement.is_zero()
+                || !self.activation.available(id)
+                || !def.is_combat()
+                || def.domain == Domain::Air
+            {
+                continue;
+            }
+            let role = TacticalOrder::for_unit(v, &self.operations, id);
+            let guard = guard(v, u);
+            let home = match role {
+                Some(Scout { .. } | Garrison { .. } | RaidCity { .. } | FreeCityAssault { .. }) => {
+                    continue;
+                }
+                Some(DefendHome { home_plot, .. } | Relief { home_plot, .. }) => Some(home_plot),
+                None => None,
+            };
+            if home == Some(u.plot) && !guard
+                || !plunder && def.range == 0 && def.bombard == 0 && v.in_defensible_district(id)
+            {
+                continue;
+            }
+            let allowed = |plot| home.is_none_or(|p| v.distance(p, plot) <= 4);
+            let range = if plunder { 0 } else { weapon_range(v, u) };
+            let mut bound = None;
+            joined.clear();
+            let mut searched = false;
+            for (i, e) in candidates[..count].iter().enumerate() {
+                let gap = v.distance(u.plot, e.plot).abs_diff(range);
+                if !allowed(e.plot) {
+                    continue;
+                }
+                if gap != 0 {
+                    if gap > *bound.get_or_insert_with(|| q.step_bound(id, turns)) {
+                        continue;
+                    }
+                    if !searched {
+                        q.reach(id, turns);
+                        searched = true;
+                    }
+                    if !support::reachable(v, q, e.plot, range, !plunder && def.ranged != 0) {
+                        continue;
+                    }
+                }
+                joined.push(i);
+            }
+            if joined.is_empty() {
+                continue;
+            }
+            // Finish probing arrivals before positions close the index.
+            // The weapon ring can admit a responder to a different target.
+            let start = options.len();
+            let pair = (u, role.and_then(|o| o.key()));
+            if plunder {
+                for &i in &joined {
+                    offers(
+                        v,
+                        q,
+                        &self.operations,
+                        pair,
+                        candidates[i],
+                        true,
+                        &mut options,
+                    );
+                }
+            } else {
+                let bound = bound.unwrap_or_else(|| q.step_bound(id, turns));
+                for e in candidates {
+                    if allowed(e.plot)
+                        && v.distance(u.plot, e.plot) <= bound
+                        && joined
+                            .iter()
+                            .any(|&i| v.distance(candidates[i].plot, e.plot) < 6)
+                    {
+                        offers(v, q, &self.operations, pair, e, false, &mut options);
+                    }
+                }
+            }
+            for &i in &joined {
+                groups[i].admit(start..options.len(), guard);
+            }
+        }
+        (groups, options)
+    }
+
     pub(super) fn next_occupation(
         &mut self,
         v: &PlayerView<'_>,
@@ -335,72 +449,32 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         candidates.sort_by_key(|e| e.plot.index());
-        for first in &candidates {
-            if anchor.is_some_and(|i| i < first.plot.index()) {
-                break;
+        let count =
+            candidates.partition_point(|e| anchor.is_none_or(|limit| e.plot.index() <= limit));
+        if count == 0 {
+            return None;
+        }
+        let (groups, options) = self.occupation_groups(v, q, &candidates, count, plunder);
+        for (first, group) in candidates.iter().zip(groups) {
+            let mut choices = Vec::new();
+            for span in group.sources {
+                choices.extend(options[span].iter().copied().filter(|c| {
+                    if plunder {
+                        c.order.target == first.id
+                    } else {
+                        v.distance(c.order.plot, first.plot) < 6
+                    }
+                }));
+                if plunder && !choices.is_empty() {
+                    break;
+                }
             }
-            let mut units = Vec::new();
-            let mut deferred = None;
-            for (id, u) in v.owned_units() {
-                let def = v.rules().unit(u.kind);
-                if u.movement.is_zero()
-                    || !self.activation.available(id)
-                    || !def.is_combat()
-                    || def.domain == Domain::Air
-                {
-                    continue;
-                }
-                let role = TacticalOrder::for_unit(v, &self.operations, id);
-                if matches!(
-                    role,
-                    Some(Scout { .. } | Garrison { .. } | RaidCity { .. } | FreeCityAssault { .. })
-                ) || matches!(role,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if home_plot==u.plot&&!guard(v,u)||v.distance(home_plot,first.plot)>4)
-                    || !plunder
-                        && def.range == 0
-                        && def.bombard == 0
-                        && v.in_defensible_district(id)
-                    || !in_range(v, q, u, first.plot, plunder)
-                {
-                    continue;
-                }
-                let pair = (u, role.and_then(|o| o.key()));
-                if guard(v, u) && units.is_empty() {
-                    deferred = Some(pair);
-                    continue;
-                }
-                units.extend(deferred.take());
-                units.push(pair);
-            }
-            if units.is_empty() {
+            if choices.is_empty() {
                 continue;
             }
-            let mut choices = Vec::new();
-            for e in candidates.iter().filter(|e| {
-                if plunder {
-                    e.id == first.id
-                } else {
-                    v.distance(e.plot, first.plot) < 6
-                }
-            }) {
-                for &(u, mission) in &units {
-                    if matches!(TacticalOrder::for_unit(v,&self.operations,u.id),Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if v.distance(home_plot,e.plot)>4)
-                    {
-                        continue;
-                    }
-                    offers(
-                        v,
-                        q,
-                        &self.operations,
-                        (u, mission),
-                        e,
-                        plunder,
-                        &mut choices,
-                    );
-                    if plunder && !choices.is_empty() {
-                        break;
-                    }
-                }
-            }
+            // Restore target-first assignment order, preserving the
+            // responder and parent order inside every plot.
+            choices.sort_by_key(|c| c.order.plot.index());
             let mut selected = volley::assign_positions(
                 choices,
                 |c| c.order.unit,
@@ -447,5 +521,21 @@ impl MinorSeat {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Group;
+
+    #[test]
+    fn admission_releases_only_the_last_waiting_guard_even_when_the_field_unit_has_no_offer() {
+        let mut group = Group::default();
+        group.admit(0..1, true);
+        group.admit(1..2, true);
+        assert!(group.sources.is_empty());
+        group.admit(2..2, false);
+        group.admit(2..4, true);
+        assert_eq!(group.sources, [1..2, 2..2, 2..4]);
     }
 }
