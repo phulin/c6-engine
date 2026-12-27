@@ -9,6 +9,7 @@ pub enum ImprovementNeighbor {
     Improvement(ImprovementKind),
     Feature(Feature),
     Resource(ResourceClass),
+    SeaResource,
     District(DistrictKind),
     OwnedDistrict,
     Coastal,
@@ -26,14 +27,19 @@ pub struct ImprovementAdjacency {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
-    pub exclusive_builder: Option<c6_core::UnitKind>,
     pub only_open_borders: bool,
     pub adjacent_land: bool,
     pub requires_adjacent_bonus_or_luxury: bool,
     pub removable: bool,
     /// Suzerain status enables construction. Existing sites retain their own effects.
     pub city_state: Option<crate::CityState>,
-    pub valid_feature: Option<Feature>,
+    /// A visible resource is resolved before feature and terrain gates.
+    pub valid_features: Vec<(Feature, Option<CivicKind>)>,
+    pub hills_civic: Option<CivicKind>,
+    pub exclusive_builder: Option<c6_core::UnitKind>,
+    pub governor: Option<(crate::GovernorPromotion, Yields)>,
+    pub water_amenity: bool,
+    pub unconditional_culture_tourism: bool,
     pub excludes_adjacent_woods_and_rainforest: bool,
     pub unworkable: bool,
     pub religious_healing: i16,
@@ -45,8 +51,7 @@ pub struct ImprovementDef {
     pub nazca_unlocks: Option<(CivicKind, TechKind)>,
     #[serde(default)]
     pub renewable_power: u16,
-    #[serde(default)]
-    pub requires_fissure: bool,
+
     pub civilization: Option<crate::Civilization>,
     pub adjacent_sea_resource: bool,
     pub adjacency: Vec<ImprovementAdjacency>,
@@ -72,8 +77,8 @@ pub struct ImprovementDef {
     pub grant_fortification: u8,
     pub neutral_site: bool,
     pub silo: bool,
-    pub tile_zoc: bool,
-    pub adjacent_zoc: bool,
+    pub movement_damage: i16,
+    pub adjacent_movement_damage: i16,
     pub tunnel: bool,
     pub requires_resource: bool,
     #[serde(default)]

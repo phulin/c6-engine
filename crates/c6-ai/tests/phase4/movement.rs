@@ -152,9 +152,9 @@ fn mountain_passages_require_connected_entrances_and_a_clear_exit() {
 }
 
 #[test]
-fn canals_bridges_and_pillaged_forts_change_directed_steps() {
+fn canals_bridges_and_hostile_units_change_directed_steps() {
     let (r, ids) = stock_rules();
-    let (sim, (ship, unit, canal)) = scenario(&[PlayerKind::Major; 2], |w| {
+    let (sim, (ship, unit, canal, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let foreign = found(w, B, 16);
         w.set_war(A, B, true);
@@ -188,6 +188,7 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
             spawn(w, A, ids.galley, 4),
             spawn(w, A, ids.warrior, 9),
             w.state().board().district(plot(5)).unwrap(),
+            spawn(w, B, ids.warrior, 11),
         )
     });
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, ship, plot(5)).is_ok());
@@ -223,7 +224,7 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.edit_district(canal, |d| d.pillaged = true);
-    w.set_improvement_pillaged(plot(11), true);
+    w.remove_unit(guard);
     navigation.sync_spatial(&state, &mut log);
     assert!(
         route(
@@ -249,9 +250,9 @@ fn canals_bridges_and_pillaged_forts_change_directed_steps() {
     .unwrap();
     assert_eq!(bridge[0].remaining.q8(), 384);
     navigation.verify_navigation(r, &state).unwrap();
-    assert!(prepare_step(r, &state, sim.runtime(), A, ship, plot(5)).is_err());
+    assert!(prepare_step(r, &state, &navigation, A, ship, plot(5)).is_err());
     assert!(
-        !prepare_step(r, &state, sim.runtime(), A, unit, plot(10))
+        !prepare_step(r, &state, &navigation, A, unit, plot(10))
             .unwrap()
             .triggers_zoc
     );

@@ -204,7 +204,8 @@ fn tile_tourism(r: &CompiledRules, s: &GameState, player: &Player, city: &c6_sta
             super::parks::appeal(r, s, plot) * (100 + extra) / 100
         } else {
             let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
-            let culture = def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
+            let culture = def.unconditional_culture_tourism
+                || def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
             let faith = def.faith_tourism_tech.is_some_and(|t| player.has_tech(t));
             if !(food || culture || faith) {
                 continue;

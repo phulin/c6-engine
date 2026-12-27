@@ -160,6 +160,14 @@ fn tile<const NATURAL: bool>(
             let value = crate::progression::parks::appeal(rules, state, plot);
             y.science += 100 * (value * def.science_from_appeal_percent / 100);
         }
+        if let Some((promotion, bonus)) = def.governor
+            && let Some(city) = b.city_owner(plot)
+            && b.owner(plot)
+                .and_then(|id| state.players().get(id))
+                .is_some_and(|p| p.has_established_promotion(city, promotion))
+        {
+            y += bonus;
+        }
         if def.renewable_power > 0
             && let Some(city) = b.city_owner(plot)
             && owner.and_then(|o| state.players().get(o)).is_some_and(|p| {
@@ -373,6 +381,19 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
         {
             let def = rules.improvement(k);
             supply += def.amenities;
+            if def.water_amenity
+                && (b.has_any_river(plot)
+                    || b.geometry()
+                        .neighbors_raw(plot)
+                        .into_iter()
+                        .filter_map(PlotId::into_option)
+                        .any(|q| {
+                            b.terrain(q) == c6_rules::Terrain::Coast
+                                || b.feature(q) == c6_rules::Feature::Lake
+                        }))
+            {
+                supply += 1;
+            }
             if let Some(civic) = def.amenity_limit_civic {
                 let limit = 1 + i32::from(
                     state
@@ -834,6 +855,15 @@ pub fn improvement_adjacency_with_site(
                 .filter(|&p| match source {
                     Improvement(k) => b.improvement(p) == Some(k) && !b.is_improvement_pillaged(p),
                     Feature(f) => b.feature(p) == f,
+                    SeaResource => {
+                        b.terrain(p).is_water()
+                            && owner.discovered.contains(p.index())
+                            && b.resource(p).is_some_and(|k| {
+                                let res = rules.resource(k);
+                                res.class != c6_rules::ResourceClass::Artifact
+                                    && state.sees_resource(owner, res)
+                            })
+                    }
                     Resource(class) => b.resource(p).is_some_and(|k| {
                         let res = rules.resource(k);
                         res.class == class

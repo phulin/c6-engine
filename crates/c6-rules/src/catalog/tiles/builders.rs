@@ -1,0 +1,126 @@
+//! Stock builder, governor and Legion improvement rows.
+use super::*;
+use crate::GovernorPromotion;
+use crate::resources::YieldRequirement::{Civic, Tech};
+pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
+    use Feature::{Floodplains, GeothermalFissure, Rainforest, Reef, VolcanicSoil, Woods};
+    use ImprovementNeighbor::{District, Improvement, SeaResource};
+    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
+    let civic = |key: &str| r.civics.iter().find(|c| c.key == key).unwrap().kind;
+    let feature = |f| (f, None);
+    let volcanic = feature(VolcanicSoil);
+    let food = Yields::whole(1, 0, 0, 0, 0, 0);
+    let production = Yields::whole(0, 1, 0, 0, 0, 0);
+    let culture = Yields::whole(0, 0, 0, 0, 1, 0);
+    let row = |neighbor, required, yields, required_progress, obsolete| ImprovementAdjacency {
+        neighbor,
+        required,
+        yields,
+        required_progress,
+        obsolete,
+    };
+    let seastead = r
+        .improvements
+        .iter()
+        .find(|i| i.key == "seastead")
+        .unwrap()
+        .kind;
+    for imp in &mut r.improvements {
+        match imp.key.as_str() {
+            "farm" => {
+                imp.allowed_terrains = terrain_mask(&[Terrain::Grassland, Terrain::Plains]);
+                imp.valid_features = vec![volcanic, feature(Floodplains)];
+                imp.hills_civic = Some(civic("civil_engineering"));
+                let parts = Some(Tech(tech("replaceable_parts")));
+                imp.adjacency.push(row(
+                    Improvement(ids.farm),
+                    2,
+                    food,
+                    Some(Civic(civic("feudalism"))),
+                    parts,
+                ));
+                imp.adjacency
+                    .push(row(Improvement(ids.farm), 1, food, parts, None));
+            }
+            "mine" => imp.valid_features.push(volcanic),
+            "lumber_mill" => {
+                imp.allowed_terrains = 0;
+                imp.valid_features =
+                    vec![feature(Woods), (Rainforest, Some(civic("mercantilism")))];
+                for key in ["steel", "cybernetics"] {
+                    imp.bonus_yields.push((Tech(tech(key)), production));
+                }
+            }
+            "fort" | "roman_fort" | "missile_silo" | "airstrip" | "beach_resort" => {
+                imp.valid_features.push(volcanic);
+                if imp.key == "roman_fort" {
+                    imp.exclusive_builder = Some(
+                        r.units
+                            .iter()
+                            .find(|u| u.key == "roman_legion")
+                            .unwrap()
+                            .kind,
+                    );
+                }
+                if imp.silo || imp.air_slots > 0 || imp.seaside_resort {
+                    imp.clear_site_hills = Some(0);
+                }
+            }
+            "geothermal_plant" => {
+                imp.valid_features.push(feature(GeothermalFissure));
+                imp.allowed_terrains = 0;
+            }
+            "solar_farm" => imp.clear_site_hills = Some(0),
+            "fishery" => {
+                imp.governor = Some((GovernorPromotion::Aquaculture, production));
+                imp.adjacency.push(row(SeaResource, 1, food, None, None));
+            }
+            "city_park" => {
+                imp.governor = Some((
+                    GovernorPromotion::ParksAndRecreation,
+                    Yields::whole(0, 0, 0, 0, 3, 0),
+                ));
+                imp.prereq_civic = Some(civic("games_and_recreation"));
+                imp.excludes_adjacent_copy = true;
+                imp.appeal = 2;
+                imp.water_amenity = true;
+                imp.culture_tourism_tech = Some(ids.flight);
+            }
+            "seastead" => {
+                imp.excludes_adjacent_copy = true;
+                imp.unconditional_culture_tourism = true;
+                imp.adjacency.push(row(
+                    Improvement(ids.fishing_boats),
+                    1,
+                    production,
+                    None,
+                    None,
+                ));
+                imp.adjacency.push(row(
+                    ImprovementNeighbor::Feature(Reef),
+                    1,
+                    culture,
+                    None,
+                    None,
+                ));
+            }
+            "fishing_boats" => {
+                imp.adjacency
+                    .push(row(Improvement(seastead), 1, production, None, None))
+            }
+            _ => {}
+        }
+
+        if imp.kind == ids.farm || imp.kind == ids.mine {
+            for d in &r.districts {
+                let y = match (imp.kind == ids.farm, d.key.as_str()) {
+                    (true, "observatory") => production,
+                    (true, "seowon") => food,
+                    (false, "seowon") => Yields::whole(0, 0, 0, 1, 0, 0),
+                    _ => continue,
+                };
+                imp.adjacency.push(row(District(d.kind), 1, y, None, None));
+            }
+        }
+    }
+}

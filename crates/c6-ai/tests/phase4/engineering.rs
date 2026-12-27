@@ -350,3 +350,6 @@ fn engineers_and_legions_can_clear_woods_but_harvesting_needs_a_civilian() {
         assert!(u.movement.is_zero());
     }
 }
+
+#[path = "engineering/improvements.rs"]
+mod improvements;

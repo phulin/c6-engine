@@ -131,19 +131,6 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return vec![];
         }
-        let b = self.state.board();
-        let feature = if clearing == Some(BuilderAction::RemoveFeature) {
-            c6_rules::Feature::None
-        } else {
-            b.feature(p)
-        };
-        let resource = b
-            .resource(p)
-            .filter(|_| clearing != Some(BuilderAction::HarvestResource))
-            .filter(|&k| {
-                self.state
-                    .sees_resource(self.player, self.rules.resource(k))
-            });
         let ids = self.stock_ids;
         self.rules
             .improvements
@@ -154,41 +141,6 @@ impl PlayerView<'_> {
                     || d.exclusive_builder.is_some_and(|u| u != ids.builder)
                 {
                     return false;
-                }
-                if let Some(k) = resource {
-                    if self.rules.resource(k).improvement_on(b.terrain(p)) != d.kind {
-                        return false;
-                    }
-                    use c6_rules::Feature;
-                    if self
-                        .rules
-                        .resource(k)
-                        .requires_feature_removal(b.terrain(p))
-                        && feature != Feature::None
-                        && !((d.kind == ids.farm || d.mine) && feature == Feature::VolcanicSoil
-                            || d.kind == ids.farm && feature == Feature::Floodplains)
-                    {
-                        return false;
-                    }
-                } else {
-                    use c6_rules::{Feature::*, Terrain};
-                    if d.kind == ids.farm
-                        && !matches!(feature, VolcanicSoil | Floodplains)
-                        && (feature != None
-                            || !matches!(b.terrain(p), Terrain::Grassland | Terrain::Plains)
-                            || b.is_hills(p) && !self.player.has_civic(ids.c_civil_engineering))
-                    {
-                        return false;
-                    }
-                    if d.mine && !matches!(feature, None | VolcanicSoil) {
-                        return false;
-                    }
-                    if d.lumber_mill
-                        && !(feature == Woods
-                            || feature == Rainforest && self.player.has_civic(ids.c_mercantilism))
-                    {
-                        return false;
-                    }
                 }
                 economy::projected_improvement_site(
                     self.rules, self.state, self.actor, p, d.kind, clearing, forecast,

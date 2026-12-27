@@ -1,0 +1,393 @@
+use super::super::governors::establish;
+use super::*;
+use c6_core::{Direction, ImprovementKind, ResourceKind, Yields};
+use c6_rules::{GovernorKind as G, GovernorPromotion as P};
+use c6_sim::movement::{NavView, prepare_step, route};
+
+fn site(key: &str) -> ImprovementKind {
+    stock_rules()
+        .0
+        .improvements
+        .iter()
+        .find(|d| d.key == key)
+        .unwrap()
+        .kind
+}
+fn grant_tech(w: &mut WorldMut<'_>, key: &str) {
+    w.player_mut(A).unwrap().insert_tech(
+        stock_rules()
+            .0
+            .techs
+            .iter()
+            .find(|t| t.key == key)
+            .unwrap()
+            .kind,
+    );
+}
+fn grant_civic(w: &mut WorldMut<'_>, key: &str) {
+    w.player_mut(A).unwrap().insert_civic(
+        stock_rules()
+            .0
+            .civics
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .kind,
+    );
+}
+fn legal(w: &WorldMut<'_>, builder: UnitId, kind: ImprovementKind) -> bool {
+    economy::can_build_improvement(stock_rules().0, w.state(), A, builder, kind).is_ok()
+}
+fn build(builder: UnitId, improvement: ImprovementKind) -> Command {
+    Command::Unit(UnitOrder::ImproveTile {
+        builder,
+        improvement,
+    })
+}
+fn tile(s: &GameState, p: PlotId) -> Yields {
+    economy::plot_yields(stock_rules().0, s, p, Some(A))
+}
+fn tourism(s: &GameState) -> i32 {
+    c6_sim::progression::culture::player_tourism_per_turn(stock_rules().0, s, A)
+}
+#[test]
+fn legion_spends_its_charge_in_neutral_land_and_survives_fort_construction() {
+    let (r, i) = stock_rules();
+    let fort = site("roman_fort");
+    let legion = r
+        .units
+        .iter()
+        .find(|u| u.key == "roman_legion")
+        .unwrap()
+        .kind;
+    let (mut sim, (soldier, builder, engineer)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 16);
+        let soldier = spawn(w, A, legion, 6);
+        let builder = spawn(w, A, i.builder, 3);
+        let engineer = spawn(w, A, i.military_engineer, 1);
+        w.set_feature(plot(6), Feature::VolcanicSoil);
+        (soldier, builder, engineer)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.legal_improvements(soldier), [fort]);
+    for unit in [builder, engineer] {
+        assert!(!v.legal_improvements(unit).contains(&fort));
+    }
+    sim.execute(A, build(soldier, fort)).unwrap();
+    let u = sim.state().units().get(soldier).unwrap();
+    assert!(u.acted_this_turn && u.movement.is_zero());
+    assert_eq!((u.charges, u.fortified_turns), (0, 2));
+    let b = sim.state().board();
+    assert_eq!(b.owner(plot(6)), None);
+    assert_eq!(b.improvement_owner(plot(6)), Some(A));
+    assert_eq!(
+        c6_sim::combat::terrain_defense_bonus(r, sim.state(), plot(6)),
+        4
+    );
+    assert!(sim.execute(A, action(soldier, RemoveImprovement)).is_err());
+}
+
+#[test]
+fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
+    let (r, i) = stock_rules();
+    for fort in [i.fort, site("roman_fort")] {
+        for guarded in [false, true] {
+            let (mut sim, mover) = scenario(&[PlayerKind::Major; 2], |w| {
+                found(w, A, 2);
+                let foreign = found(w, B, 15);
+                w.set_war(A, B, true);
+                w.claim_plot_for_city(foreign, plot(8));
+                w.set_improvement(plot(8), fort);
+                if guarded {
+                    spawn(w, B, i.warrior, 8);
+                }
+                spawn(w, A, i.warrior, 6)
+            });
+            let step = prepare_step(r, sim.state(), sim.runtime(), A, mover, plot(7)).unwrap();
+            assert_eq!(step.triggers_zoc, guarded);
+            let mut rt = SimRuntime::rebuild(sim.state());
+            for view in [NavView::Actual, NavView::Observed(A)] {
+                let path = route(r, sim.state(), &mut rt, mover, plot(7), view, 50).unwrap();
+                assert_eq!(path[0].remaining.is_zero(), guarded);
+                rt.verify_navigation(r, sim.state()).unwrap();
+            }
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit {
+                    unit: mover,
+                    to: plot(7),
+                }),
+            )
+            .unwrap();
+            assert_eq!(
+                sim.state().units().get(mover).unwrap().movement.is_zero(),
+                guarded
+            );
+        }
+    }
+}
+
+#[test]
+fn visible_resources_override_terrain_and_feature_rows_without_revealing_hidden_minerals() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        let p = plot(4);
+        let u = spawn(w, A, i.builder, 4);
+        w.player_mut(A).unwrap().insert_tech(i.mining);
+        w.set_resource(p, i.iron);
+        assert!(legal(w, u, i.farm));
+        assert!(!legal(w, u, i.mine));
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(r.resource(i.iron).reveal_tech.unwrap());
+        assert!(!legal(w, u, i.farm));
+        assert!(legal(w, u, i.mine));
+        w.set_feature(p, Feature::Woods);
+        assert!(!legal(w, u, i.mine));
+        w.set_resource(p, i.diamonds);
+        assert!(legal(w, u, i.mine));
+        w.set_resource(p, i.wheat);
+        assert!(!legal(w, u, i.farm));
+        w.set_feature(p, Feature::Floodplains);
+        assert!(legal(w, u, i.farm));
+        w.set_resource(p, ResourceKind::NONE);
+        w.set_feature(p, Feature::None);
+        w.set_terrain(p, Terrain::Desert, false);
+        assert!(!legal(w, u, i.farm));
+        w.set_feature(p, Feature::VolcanicSoil);
+        assert!(legal(w, u, i.farm) && legal(w, u, i.mine));
+        w.set_feature(p, Feature::None);
+        w.set_terrain(p, Terrain::Plains, true);
+        assert!(!legal(w, u, i.farm));
+        grant_civic(w, "civil_engineering");
+        assert!(legal(w, u, i.farm));
+    });
+}
+
+#[test]
+fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignment() {
+    let (r, i) = stock_rules();
+    let park = site("city_park");
+    let fishery = site("fishery");
+    let (mut sim, (home, land, sea)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 17);
+        found(w, A, 10);
+        let land = spawn(w, A, i.builder, 2);
+        let sea = spawn(w, A, i.builder, 4);
+        let remote = spawn(w, A, i.builder, 9);
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        w.edit_unit(sea, |u| u.embarked = true);
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        w.set_resource(plot(5), i.fish);
+        w.set_river(plot(2), Direction::West);
+        grant_tech(w, "sailing");
+        grant_civic(w, "games_and_recreation");
+        establish(
+            w,
+            home,
+            G::Liang,
+            &[P::Aquaculture, P::ParksAndRecreation],
+            0,
+        );
+        assert!(!legal(w, land, park) && !legal(w, sea, fishery));
+        w.edit_governors(A, |gov, _| gov.sites[0].2 = G::Liang.turns_to_establish());
+        assert!(legal(w, land, park) && legal(w, sea, fishery));
+        assert!(!legal(w, remote, park));
+        w.set_improvement(plot(1), park);
+        assert!(!legal(w, land, park));
+        w.set_improvement(plot(1), ImprovementKind::NONE);
+        (home, land, sea)
+    });
+    let amenities = |s: &GameState| economy::city_net_amenities(r, s, home);
+    let initial = amenities(sim.state());
+    let base = tile(sim.state(), plot(4));
+    sim.execute(A, build(land, park)).unwrap();
+    sim.execute(A, build(sea, fishery)).unwrap();
+    assert_eq!(amenities(sim.state()), initial + 1);
+    assert_eq!(tile(sim.state(), plot(2)).culture, 400);
+    assert_eq!(
+        tile(sim.state(), plot(4)) - base,
+        Yields::whole(2, 1, 0, 0, 0, 0)
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let original = tourism(w.state());
+    w.player_mut(A).unwrap().insert_tech(i.flight);
+    assert_eq!(tourism(w.state()), original + 4);
+    w.unassign_governor(A, home);
+    assert_eq!(amenities(w.state()), initial + 1);
+    assert_eq!(tile(w.state(), plot(2)).culture, 100);
+    assert_eq!(tourism(w.state()), original + 1);
+    assert_eq!(
+        tile(w.state(), plot(4)) - base,
+        Yields::whole(2, 0, 0, 0, 0, 0)
+    );
+    w.set_improvement_pillaged(plot(2), true);
+    assert_eq!(amenities(w.state()), initial);
+    assert_eq!(tourism(w.state()), original);
+}
+#[test]
+fn seasteads_and_fishing_boats_gain_mutual_production_and_reefs_supply_immediate_tourism() {
+    let (r, i) = stock_rules();
+    let sea = site("seastead");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let p = plot(4);
+        let reef = w
+            .state()
+            .board()
+            .geometry()
+            .neighbor(p, Direction::SouthEast)
+            .unwrap();
+        w.set_terrain(reef, Terrain::Coast, false);
+        w.set_feature(reef, Feature::Reef);
+        w.set_terrain(p, Terrain::Ocean, false);
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        w.claim_plot_for_city(home, plot(5));
+        let u = spawn(w, A, i.builder, 4);
+        w.edit_unit(u, |u| u.embarked = true);
+        assert!(!legal(w, u, sea));
+        grant_tech(w, "seasteads");
+        assert!(legal(w, u, sea));
+        w.set_improvement(plot(5), sea);
+        assert!(!legal(w, u, sea));
+        w.set_resource(plot(5), i.fish);
+        w.set_improvement(plot(5), i.fishing_boats);
+        let initial = tourism(w.state());
+        let base = tile(w.state(), p);
+        let boats = tile(w.state(), plot(5));
+        let housing = economy::city_housing(r, w.state(), home);
+        w.set_improvement(p, sea);
+        assert_eq!(tile(w.state(), p) - base, Yields::whole(2, 1, 0, 0, 1, 0));
+        assert_eq!(tile(w.state(), plot(5)).production, boats.production + 100);
+        assert_eq!(tourism(w.state()), initial + 1);
+        assert_eq!(economy::city_housing(r, w.state(), home), housing + 2);
+        w.set_improvement_pillaged(plot(5), true);
+        assert_eq!(tile(w.state(), p).production, base.production);
+        w.set_improvement_pillaged(p, true);
+        assert_eq!(tourism(w.state()), initial);
+    });
+}
+
+#[test]
+fn lumber_mills_require_woodland_or_mercantilism_rainforest_and_follow_both_tech_bonuses() {
+    let (_, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        let u = spawn(w, A, i.builder, 4);
+        let p = plot(4);
+        grant_tech(w, "construction");
+        assert!(!legal(w, u, i.lumber_mill));
+        w.set_feature(p, Feature::Woods);
+        assert!(legal(w, u, i.lumber_mill));
+        w.set_feature(p, Feature::Rainforest);
+        assert!(!legal(w, u, i.lumber_mill));
+        grant_civic(w, "mercantilism");
+        assert!(legal(w, u, i.lumber_mill));
+        let base = tile(w.state(), p);
+        w.set_improvement(p, i.lumber_mill);
+        assert_eq!(tile(w.state(), p).production - base.production, 200);
+        for (key, extra) in [("steel", 300), ("cybernetics", 400)] {
+            grant_tech(w, key);
+            assert_eq!(tile(w.state(), p).production - base.production, extra);
+        }
+    });
+}
+
+#[test]
+fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() {
+    let (r, i) = stock_rules();
+    for (name, tech, terrain, hills, bonus) in [
+        (
+            "wind_farm",
+            "composites",
+            Terrain::Tundra,
+            true,
+            Yields::whole(0, 1, 2, 0, 0, 0),
+        ),
+        (
+            "offshore_wind_farm",
+            "predictive_systems",
+            Terrain::Coast,
+            false,
+            Yields::whole(0, 2, 0, 0, 0, 0),
+        ),
+    ] {
+        let k = site(name);
+        let p = plot(2);
+        let (mut sim, (city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 18);
+            let u = spawn(w, A, i.builder, 2);
+            w.edit_unit(u, |u| u.embarked = terrain.is_water());
+            w.set_terrain(p, terrain, hills);
+            assert!(!legal(w, u, k));
+            grant_tech(w, tech);
+            w.set_terrain(p, if hills { terrain } else { Terrain::Ocean }, false);
+            assert!(!legal(w, u, k));
+            w.set_terrain(p, terrain, hills);
+            w.set_feature(p, if hills { Feature::Woods } else { Feature::Reef });
+            assert!(!legal(w, u, k));
+            w.set_feature(p, Feature::None);
+            w.set_resource(p, if hills { i.diamonds } else { i.fish });
+            assert!(!legal(w, u, k));
+            w.set_resource(p, ResourceKind::NONE);
+            assert!(legal(w, u, k));
+            (city, u)
+        });
+        let base = tile(sim.state(), p);
+        let power = |s: &GameState| economy::power::free_power(r, s, s.cities().get(city).unwrap());
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(v.worker_improvements_at(p).contains(&k) && v.legal_improvements(u).contains(&k));
+        sim.execute(A, build(u, k)).unwrap();
+        assert_eq!(power(sim.state()), 2);
+        assert_eq!(tile(sim.state(), p) - base, bonus);
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        establish(
+            &mut w,
+            city,
+            G::Reyna,
+            &[P::RenewableEnergy],
+            G::Reyna.turns_to_establish(),
+        );
+        assert_eq!(power(w.state()), 4);
+        assert_eq!(tile(w.state(), p).gold, base.gold + bonus.gold + 200);
+        w.set_improvement_pillaged(p, true);
+        assert_eq!(power(w.state()), 0);
+        assert_eq!(tile(w.state(), p), base);
+        w.edit_unit(u, |u| u.movement = u.movement_start);
+        let charges = w.state().units().get(u).unwrap().charges;
+        let mut sim = Simulator::from_snapshot(state);
+        sim.execute(A, action(u, RepairImprovement)).unwrap();
+        assert_eq!(sim.state().units().get(u).unwrap().charges, charges);
+        assert_eq!(power(sim.state()), 4);
+    }
+}
+
+#[test]
+fn farm_adjacency_replaces_rather_than_stacks_feudalism_after_replaceable_parts() {
+    let (_, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        let p = plot(4);
+        w.set_improvement(p, i.farm);
+        let base = tile(w.state(), p).food;
+        let ring = w.state().board().geometry().neighbors_raw(p);
+        for &n in &ring[..3] {
+            w.set_improvement(n, i.farm);
+        }
+        assert_eq!(tile(w.state(), p).food, base);
+        grant_civic(w, "feudalism");
+        assert_eq!(tile(w.state(), p).food, base + 100);
+        grant_tech(w, "replaceable_parts");
+        assert_eq!(tile(w.state(), p).food, base + 300);
+        w.set_improvement_pillaged(ring[1], true);
+        assert_eq!(tile(w.state(), p).food, base + 200);
+    });
+}

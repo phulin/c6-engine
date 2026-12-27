@@ -29,8 +29,8 @@ impl Site {
             owner,
             fortified,
             defensible,
-            adjacent: improvement.is_some_and(|d| d.adjacent_zoc) || defensible,
-            tile: improvement.is_some_and(|d| d.tile_zoc),
+            adjacent: improvement.is_some_and(|d| d.adjacent_movement_damage > 0) || defensible,
+            tile: improvement.is_some_and(|d| d.movement_damage > 0),
             tunnel: improvement.is_some_and(|d| d.tunnel),
         }
     }

@@ -946,6 +946,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     ];
     tiles::sites::install(&mut r, ids);
     crate::resources::install(&mut r, ids);
+    tiles::builders::install(&mut r, ids);
     buildings::install(&mut r, ids);
     crate::boosts::install(&mut r, ids);
     r.villages = Some(crate::villages::Villages::stock(ids));

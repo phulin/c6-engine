@@ -1,3 +1,4 @@
+pub(super) mod builders;
 pub(super) mod sites;
 use super::*;
 pub(super) struct TileIds {
@@ -87,7 +88,11 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             adjacent_land: false,
             requires_adjacent_bonus_or_luxury: false,
             removable: true,
-            valid_feature: None,
+            valid_features: Vec::new(),
+            hills_civic: None,
+            governor: None,
+            water_amenity: false,
+            unconditional_culture_tourism: false,
             excludes_adjacent_woods_and_rainforest: false,
             unworkable: false,
             religious_healing: 0,
@@ -97,11 +102,11 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             housing_civic: None,
             nazca_unlocks: None,
             renewable_power: match key {
-                "solar_farm" => 2,
+                "solar_farm" | "wind_farm" | "offshore_wind_farm" => 2,
                 "geothermal_plant" => 4,
                 _ => 0,
             },
-            requires_fissure: key == "geothermal_plant",
+
             civilization: None,
             adjacent_sea_resource: false,
             adjacency: Vec::new(),
@@ -134,14 +139,19 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
             ),
             air_slots: if key == "airstrip" { 3 } else { 0 },
-            grant_fortification: if key == "fort" { 2 } else { 0 },
-            neutral_site: matches!(key, "fort" | "airstrip" | "mountain_tunnel"),
+            grant_fortification: if matches!(key, "fort" | "roman_fort") {
+                2
+            } else {
+                0
+            },
+            neutral_site: matches!(key, "fort" | "roman_fort" | "airstrip" | "mountain_tunnel"),
             engineer_only: matches!(
                 key,
                 "fort" | "missile_silo" | "mountain_tunnel" | "airstrip"
             ),
-            tile_zoc: key == "fort",
-            adjacent_zoc: key == "fort",
+            // Stock forts provide defense and fortification but have no movement damage.
+            movement_damage: 0,
+            adjacent_movement_damage: 0,
             tunnel: key == "mountain_tunnel",
             silo: key == "missile_silo",
             mine: key == "mine",
@@ -472,6 +482,78 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         true,
         terrain_mask(&[Terrain::Coast]),
     );
+    add_imp(
+        "fishery",
+        "Fishery",
+        Some(sailing),
+        Yields::whole(1, 0, 0, 0, 0, 0),
+        50,
+        0,
+        PlunderKind::Heal,
+        false,
+        true,
+        terrain_mask(&[Terrain::Coast]),
+    );
+    add_imp(
+        "city_park",
+        "City Park",
+        None,
+        Yields::whole(0, 0, 0, 0, 1, 0),
+        0,
+        0,
+        PlunderKind::Heal,
+        false,
+        false,
+        land,
+    );
+    add_imp(
+        "wind_farm",
+        "Wind Farm",
+        Some(tech("composites")),
+        Yields::whole(0, 1, 2, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        true,
+        false,
+        land,
+    );
+    add_imp(
+        "offshore_wind_farm",
+        "Offshore Wind Farm",
+        Some(tech("predictive_systems")),
+        Yields::whole(0, 2, 0, 0, 0, 0),
+        0,
+        0,
+        PlunderKind::Gold,
+        false,
+        true,
+        terrain_mask(&[Terrain::Coast]),
+    );
+    add_imp(
+        "seastead",
+        "Seastead",
+        Some(tech("seasteads")),
+        Yields::whole(2, 0, 0, 0, 0, 0),
+        200,
+        0,
+        PlunderKind::Heal,
+        false,
+        true,
+        water,
+    );
+    add_imp(
+        "roman_fort",
+        "Roman Fort",
+        None,
+        Yields::ZERO,
+        0,
+        4,
+        PlunderKind::None,
+        false,
+        false,
+        land,
+    );
     let def = &mut r.improvements[feitoria.index()];
     def.civilization = Some(crate::Civilization::Portugal);
     def.adjacent_land = true;
@@ -488,7 +570,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         def.city_state = Some(row.city);
         def.excludes_adjacent_copy = row.isolated;
         def.clear_site_hills = Some(if row.flat { 0 } else { row.terrain });
-        def.valid_feature = row.feature;
+        if let Some(feature) = row.feature {
+            def.valid_features.push((feature, None));
+        }
     }
     let def = &mut r.improvements[ski_resort.index()];
     def.prereq_civic = Some(civic("professional_sports"));
