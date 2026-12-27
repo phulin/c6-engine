@@ -335,6 +335,17 @@ pub fn city_trade_route_yields(
     state: &GameState,
     city_id: CityId,
 ) -> Yields {
+    let (mut y, gold) = city_income(rules, state, city_id);
+    y.gold = (gold * 100 / 256) as i32;
+    y
+}
+
+/// Gold retains transport ticks until after the city modifier.
+pub(crate) fn city_income(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+) -> (Yields, i64) {
     let mut total = Yields::ZERO;
     let mut gold_q8 = 0_i64;
     for (_, r) in state.trade_routes().iter() {
@@ -355,6 +366,6 @@ pub fn city_trade_route_yields(
         total += income.units;
         gold_q8 += i64::from(income.gold_q8);
     }
-    total.gold = (gold_q8 * 100 / 256) as i32;
-    total
+    total.gold = 0;
+    (total, gold_q8)
 }

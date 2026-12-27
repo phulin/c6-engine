@@ -154,11 +154,15 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
             .kind;
         let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(r, w, &rt, city, ProductionItem::Project(project));
+        let mut ticks = 0;
         for _ in 0..20 {
+            ticks += economy::treasury::income_with_production(r, i, w.state(), A, |_, _, _, _| {})
+                .faith;
             settle_great_people(r, i, w, A);
         }
-        let p = w.state().players().get(A).unwrap();
-        assert_eq!((p.faith, p.gp_fractions.faith), (3296, 56));
+        // The religion step credits the prior earnings, never the point update.
+        assert_eq!(ticks, 20 * 294 + 10 * 256);
+        assert_eq!(w.state().players().get(A).unwrap().faith, 0);
     });
 }
 

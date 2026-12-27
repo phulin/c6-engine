@@ -522,8 +522,14 @@ impl<'a> PlayerView<'a> {
     /// Read research rates and recurring outputs in one budget pass,
     /// preserving the order of owned cities.
     pub fn research_and_production(&self) -> (Yields, Vec<ProductionForecast<'_>>) {
+        let (rates, cities) = self.income_and_production();
+        (rates.research(), cities)
+    }
+
+    /// Gross Q8 rates before paying upkeep, with the same city forecasts.
+    pub fn income_and_production(&self) -> (economy::IncomeQ8, Vec<ProductionForecast<'_>>) {
         let mut cities = Vec::with_capacity(self.player.cities.len());
-        let rates = economy::treasury::research_with_production(
+        let rates = economy::treasury::income_with_production(
             self.rules,
             self.stock_ids,
             self.state,

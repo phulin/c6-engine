@@ -237,7 +237,10 @@ fn remaining(s: &GameState, c: &c6_state::City) -> i64 {
 /// DoBorderExpansion applies a separate expansion bonus. No RNG is drawn.
 pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u32> {
     let c = s.cities().get(city)?;
-    let rate = super::opening_yields(&mut modifiers::YieldBatch::new(r, s), city).culture_q8 * TICK;
+    let rate = super::opening_yields(&mut modifiers::YieldBatch::new(r, s), city)
+        .income
+        .culture
+        * TICK;
     (rate > 0).then(|| ((remaining(s, c).max(1) + rate - 1) / rate) as u32)
 }
 

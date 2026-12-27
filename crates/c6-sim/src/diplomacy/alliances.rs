@@ -116,8 +116,10 @@ pub(crate) fn add_yields(
     rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
-    total: &mut c6_core::Yields,
+    total: &mut crate::economy::IncomeQ8,
+    pct: c6_core::Yields,
 ) {
+    let mut share = 0;
     if total.culture != 0
         && let Some(ally) = s
             .ally_at_level(actor, Alliance::Cultural, 3)
@@ -125,15 +127,17 @@ pub(crate) fn add_yields(
     {
         // XP2 forms the share as a Q8 fraction before multiplying each city's output.
         let fraction = 10 * 256 / 100;
-        let shared = ally
+        let mut batch = crate::modifiers::YieldBatch::new(rules, s);
+        share = ally
             .cities
             .iter()
             .map(|&id| {
-                let culture = crate::economy::yields::city_yields(rules, s, id).culture;
-                culture * fraction / 100
+                let culture = crate::economy::opening_yields(&mut batch, id)
+                    .income
+                    .culture;
+                culture * fraction / 256
             })
-            .sum::<i32>();
-        total.culture += shared * 100 / 256;
+            .sum::<i64>();
     }
     if let Some(religion) = s
         .ally_at_level(actor, Alliance::Religious, 3)
@@ -144,7 +148,15 @@ pub(crate) fn add_yields(
             .cities
             .iter()
             .filter_map(|&id| s.cities().get(id))
-            .map(|c| i32::from(c.followers(religion)) * 100)
-            .sum::<i32>();
+            .map(|c| i64::from(c.followers(religion)) * 256)
+            .sum::<i64>();
+    }
+    // XP2 converts the share to a percentage of the already modified
+    // attribute, then adds that percentage to the original modifier.
+    let base = total.culture;
+    total.modify(pct, 0);
+    if share > 0 && total.culture > 0 {
+        let extra = share * 100 * 256 / total.culture;
+        total.culture = base + ((base * (i64::from(pct.culture) * 256 + extra)) >> 8) / 100;
     }
 }

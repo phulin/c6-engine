@@ -1,17 +1,17 @@
 //! XP2 expands three prerequisite layers, deduplicating within each layer.
 //! Include time left on unrelated current research as a separate delay.
-use c6_core::{BitMask128, CivicKind, TechKind, Yields};
+use c6_core::{BitMask128, CivicKind, TechKind};
 use c6_view::PlayerView;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Research<'a> {
     costs: Option<&'a Costs>,
-    rates: Yields,
+    rates: c6_sim::economy::IncomeQ8,
 }
 #[derive(Clone, Copy)]
 struct Node {
     cost: i32,
-    accumulated: i32,
+    accumulated: i64,
     prereqs: BitMask128,
 }
 
@@ -44,7 +44,7 @@ fn estimate(
     goal: usize,
     current: Option<usize>,
     known: BitMask128,
-    rate: i32,
+    rate: i64,
     read: impl Fn(usize) -> Option<Node>,
     include_delay: bool,
 ) -> (i32, usize) {
@@ -55,14 +55,7 @@ fn estimate(
     needed.insert(goal);
     let mut next = goal;
     let mut total = 0;
-    let remaining = |node: Node| {
-        if rate <= 0 {
-            return -1;
-        }
-        let q8 = |n: i32| i64::from(n) * 256 / 100;
-        let balance = q8(node.cost) - q8(node.accumulated);
-        ((balance.max(0) + q8(rate) - 1) / q8(rate)).max(1) as i32
-    };
+    let remaining = |node: Node| c6_sim::economy::research_turns(node.cost, node.accumulated, rate);
     for _ in 0..3 {
         let mut layer = BitMask128::EMPTY;
         for id in needed.iter_ones() {
@@ -115,13 +108,13 @@ impl Research<'_> {
     pub(super) fn forecasts<'a>(
         v: &'a PlayerView<'_>,
     ) -> (Self, Vec<c6_view::ProductionForecast<'a>>) {
-        let (rates, cities) = v.research_and_production();
+        let (rates, cities) = v.income_and_production();
         (Self { rates, costs: None }, cities)
     }
     #[cfg(test)]
     pub(crate) fn new(v: &PlayerView<'_>) -> Self {
         Self {
-            rates: v.research_yields(),
+            rates: v.income_q8(),
             costs: None,
         }
     }
@@ -154,7 +147,7 @@ impl Research<'_> {
                 let t = TechKind::new(i as u16);
                 Some(Node {
                     cost: self.tech_cost(v, t)?,
-                    accumulated: p.tech_progress[i] + p.science_overflow.max(0),
+                    accumulated: p.tech_progress_precise(i) + p.science_overflow_precise().max(0),
                     prereqs: v.technology_node(t)?.prereqs,
                 })
             },
@@ -191,7 +184,7 @@ impl Research<'_> {
                 let c = CivicKind::new(i as u16);
                 Some(Node {
                     cost: self.civic_cost(v, c)?,
-                    accumulated: p.civic_progress[i] + p.culture_overflow,
+                    accumulated: p.civic_progress_precise(i) + p.culture_overflow_precise(),
                     prereqs: v.civic_node(c)?.prereqs,
                 })
             },
@@ -215,21 +208,21 @@ mod tests {
         let read = |i: usize| {
             Some(Node {
                 cost: 500,
-                accumulated: if i == 5 { 250 } else { 0 },
+                accumulated: if i == 5 { 250 * 64 } else { 0 },
                 prereqs: BitMask128([0, 1, 1, 6, 8, 0][i]),
             })
         };
-        assert_eq!(estimate(3, None, BitMask128(0), 200, read, true), (12, 0));
+        assert_eq!(estimate(3, None, BitMask128(0), 512, read, true), (12, 0));
         assert_eq!(
-            estimate(3, Some(5), BitMask128(0), 200, read, true),
+            estimate(3, Some(5), BitMask128(0), 512, read, true),
             (14, 0)
         );
         assert_eq!(
-            estimate(3, Some(3), BitMask128(0), 200, read, true),
+            estimate(3, Some(3), BitMask128(0), 512, read, true),
             (12, 0)
         );
-        assert_eq!(estimate(4, None, BitMask128(0), 200, read, true), (500, 4));
-        assert_eq!(estimate(4, None, BitMask128(1), 200, read, true), (12, 2));
+        assert_eq!(estimate(4, None, BitMask128(0), 512, read, true), (500, 4));
+        assert_eq!(estimate(4, None, BitMask128(1), 512, read, true), (12, 2));
         assert_eq!(estimate(3, None, BitMask128(0), 0, read, true), (20, 0));
         assert_eq!(estimate(3, None, BitMask128(8), 0, read, true), (0, 3));
     }

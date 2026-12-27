@@ -230,9 +230,12 @@ fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_wat
         w.player_mut(B).unwrap().set_leader(Some(Leader::Mvemba));
         settle_great_people(r, ids, w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
+        let income =
+            economy::treasury::income_with_production(r, ids, w.state(), A, |_, _, _, _| {});
+        assert_eq!(income.faith, 256);
         settle_great_people(r, ids, w, A);
     });
-    assert_eq!(sim.state().players().get(A).unwrap().faith, 100);
+    assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
     assert_eq!(choice(&sim, A, G::Writer).unwrap().gold_cost, None);
     assert_eq!(choice(&sim, B, G::Prophet).unwrap().faith_cost, None);
     assert_eq!(choice(&sim, A, G::Admiral).unwrap().faith_cost, None);

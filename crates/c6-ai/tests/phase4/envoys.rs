@@ -203,17 +203,19 @@ fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
         let culture = |w: &WorldMut<'_>, city| economy::city_yields(r, w.state(), city).culture;
         let base = culture(w, host);
         let outside = culture(w, other);
-        assert!(base > 0 && outside > 0);
+        // Each city's citizen contributes 76 ticks before Kilwa and amenities.
+        // The percentage change truncates toward zero before display.
+        assert_eq!(base, 844 * 100 / 256);
         w.remove_envoys(B, C, 1);
-        assert_eq!(culture(w, host), base * 115 / 100);
+        assert_eq!(culture(w, host), (844 + 126) * 100 / 256);
         assert_eq!(culture(w, other), outside);
         w.remove_envoys(B, d, 1);
-        assert_eq!(culture(w, host), base * 130 / 100);
+        assert_eq!(culture(w, host), (844 + 253) * 100 / 256);
         // The second city has -10% from amenities, additive with Kilwa.
-        assert_eq!(outside, 387);
-        assert_eq!(culture(w, other), 430 * 105 / 100);
+        assert_eq!(outside, (1100 - 110) * 100 / 256);
+        assert_eq!(culture(w, other), (1100 + 55) * 100 / 256);
         w.player_mut(C).unwrap().set_alive(false);
-        assert_eq!(culture(w, other), 330 * 90 / 100);
+        assert_eq!(culture(w, other), (844 - 84) * 100 / 256);
     });
 }
 

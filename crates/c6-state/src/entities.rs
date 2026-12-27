@@ -239,6 +239,8 @@ pub struct Player {
     pub settled_continents: Vec<u8>,
     /// Gold treasury in hundredths (`1.00 gold == 100`).
     pub gold: i64,
+    /// Remainders below the displayed hundredths, in 1/6400 units.
+    pub income_fractions: crate::income::Fractions,
     #[serde(default)]
     pub bankruptcy_amenities: u16,
     pub arsenal: Arsenal,
@@ -465,6 +467,11 @@ impl Player {
             home_continent: None,
             settled_continents: Vec::new(),
             gold: 0,
+            income_fractions: crate::income::Fractions {
+                tech: vec![0; tech_count],
+                civic: vec![0; civic_count],
+                ..Default::default()
+            },
             bankruptcy_amenities: 0,
             arsenal: Arsenal::default(),
             espionage: Default::default(),

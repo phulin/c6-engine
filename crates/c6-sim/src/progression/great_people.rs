@@ -11,7 +11,11 @@ use c6_rules::{
     Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
     great_people::IndividualId,
 };
-use c6_state::{GameState, PlayerKind, StandingOrder, Unit, WorldMut, great_people::Offer};
+use c6_state::{
+    GameState, PlayerKind, StandingOrder, Unit, WorldMut,
+    great_people::Offer,
+    income::{CENT, TICK},
+};
 pub use pool::initialize;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +42,24 @@ pub(crate) fn activated(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
     if amount > 0 {
         crate::economy::borders::acquire(r, w, city, amount as u32);
     }
+}
+
+/// DoReligion samples last turn's earnings before the Great People step.
+/// Project earnings join this balance and recruitment refunds do not.
+pub(crate) fn unused_faith_q8(rules: &CompiledRules, s: &GameState, p: &c6_state::Player) -> i64 {
+    Class::ALL
+        .into_iter()
+        .map(|class| {
+            let i = class as usize;
+            let units = i64::from(p.gp_earned[i]) * CENT + i64::from(p.gp_fractions.earned[i]);
+            if units > 0 && !can_earn_class(rules, s, p.id, class) {
+                units
+            } else {
+                0
+            }
+        })
+        .sum::<i64>()
+        / TICK
 }
 
 /// Accrue Great Person points for `actor` from completed specialty districts,
@@ -164,28 +186,13 @@ pub fn settle_great_people(
             }
         }
     }
-    // DoReligion runs before the new per-turn points overwrite the previous
-    // earnings. Project earnings join that balance and refunds do not.
-    let faith: i64 = Class::ALL
-        .into_iter()
-        .filter(|&class| {
-            p.gp_earned[class as usize] > 0 && !can_earn_class(rules, world.state(), actor, class)
-        })
-        .map(|class| {
-            let index = class as usize;
-            i64::from(p.gp_earned[index]) * 64 + i64::from(p.gp_fractions.earned[index])
-        })
-        .sum::<i64>()
-        + i64::from(p.gp_fractions.faith);
     let mut fractions = p.gp_fractions;
-    fractions.faith = (faith % 64) as u8;
     fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
     let earned = gains.map(|v| v * 25 / 64);
-    if p.gp_earned != earned || p.gp_fractions != fractions || faith >= 64 {
+    if p.gp_earned != earned || p.gp_fractions != fractions {
         let mut p = world.player_mut(actor).unwrap();
         p.set_gp_earned(earned);
         p.set_gp_fractions(fractions);
-        p.set_faith(p.faith.saturating_add(faith / 64));
     }
     for class in Class::TIMELINE {
         let amount = gains[class as usize];

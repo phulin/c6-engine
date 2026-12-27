@@ -62,7 +62,7 @@ pub(crate) fn complete(
             ) * 256
                 / 100;
             for &id in &player.cities {
-                science += economy::opening_yields(&mut batch, id).science_q8;
+                science += economy::opening_yields(&mut batch, id).income.science;
             }
             let pct = batch
                 .sum(TargetKind::Player, Channel::LocalYieldPercent, &ctx)

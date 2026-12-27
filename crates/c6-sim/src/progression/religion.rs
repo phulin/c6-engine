@@ -85,7 +85,7 @@ pub(crate) fn found_pantheon(
     grant_pantheon_unit(rules, world, actor);
     let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
-        p.set_faith(p.faith.saturating_sub(cost));
+        *p.faith_mut() = p.faith.saturating_sub(cost);
     }
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
     if let Some(b) = &rules.boosts {

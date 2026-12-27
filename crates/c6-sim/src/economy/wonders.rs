@@ -94,7 +94,10 @@ pub(super) fn reward(
             }
             GoldPercent(pct) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.set_gold(p.gold.saturating_add(p.gold.saturating_mul(pct) / 100));
+                // MultiplyGoldBalance scales the entire Q8 treasury once.
+                let ticks = p.gold_precise() / c6_state::income::TICK;
+                let adjusted = (ticks.saturating_mul(100 + pct) / 100).min(i64::from(i32::MAX));
+                p.set_gold_precise(adjusted * c6_state::income::TICK);
             }
             VictoryPoints(n) => {
                 let mut p = world.player_mut(owner).unwrap();

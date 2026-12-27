@@ -458,7 +458,6 @@ player_fields! {
         set_city_liberated_turn: city_liberated_turn: Option<u32>,
         set_city_captured_turn: city_captured_turn: Option<u32>,
         set_city_state: city_state: Option<c6_rules::CityState>,
-        set_culture_overflow: culture_overflow: i32,
         set_current_civic: current_civic: Option<CivicKind>,
         set_current_tech: current_tech: Option<TechKind>,
         set_diplomatic_favor: diplomatic_favor: i32,
@@ -466,9 +465,7 @@ player_fields! {
         set_district_discounts: district_discounts: Option<BitMask64>,
         set_envoys_available: envoys_available: u16,
         set_era: era: c6_rules::Era,
-        set_faith: faith: i64,
         set_favor_at_activation: favor_at_activation: i32,
-        set_gold: gold: i64,
         set_governor_titles: governor_titles: u8,
         set_gp_fractions: gp_fractions: crate::great_people::Fractions,
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
@@ -480,13 +477,11 @@ player_fields! {
         set_launched_inquisition: launched_inquisition: bool,
         set_leader: leader: Option<c6_rules::Leader>,
         set_liberation_war_turn: liberation_war_turn: Option<u32>,
-        set_lifetime_culture: lifetime_culture: i64,
         set_new_favor: new_favor: i32,
         set_pantheon: pantheon: Option<BeliefId>,
         set_last_policy_change: last_policy_change: Option<u32>,
         set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
         set_religion: religion: Option<ReligionId>,
-        set_science_overflow: science_overflow: i32,
         set_shortages: shortages: BitMask64,
         set_start_plot: start_plot: Option<PlotId>,
         set_territorial_war_turn: territorial_war_turn: Option<u32>,
@@ -496,7 +491,6 @@ player_fields! {
         civic_boosts_mut: civic_boosts: BitMask128,
         civic_progress_mut: civic_progress: Vec<i32>,
         competition_rewards_mut: competition_rewards: crate::congress::CompetitionRewards,
-        culture_overflow_mut: culture_overflow: i32,
         cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
         diplomatic_favor_mut: diplomatic_favor: i32,
         envoys_available_mut: envoys_available: u16,
@@ -506,12 +500,10 @@ player_fields! {
         governor_titles_mut: governor_titles: u8,
         gp_earned_mut: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         influence_points_mut: influence_points: i32,
-        lifetime_culture_mut: lifetime_culture: i64,
         power_fuel_mut: power_fuel: Vec<(ResourceKind, i32)>,
         primary_regions_mut: primary_regions: Vec<u16>,
         promotion_history_mut: promotion_history: Vec<(c6_core::PromotionKind, u32)>,
         revived_players_mut: revived_players: BitMask64,
-        science_overflow_mut: science_overflow: i32,
         space_mut: space: crate::entities::SpaceProgress,
         strategic_stock_mut: strategic_stock: Vec<i32>,
         tech_boosts_mut: tech_boosts: BitMask128,
@@ -521,5 +513,57 @@ player_fields! {
         unique_districts_mut: unique_districts: BitMask64,
         unique_units_mut: unique_units: BitMask192,
         village_history_mut: village_history: crate::entities::VillageHistory,
+    }
+}
+// Absolute replacements clear the fractional part. Changes through
+// gold_mut/faith_mut are in whole hundredths and keep the carry.
+impl PlayerEdit<'_> {
+    pub fn set_tech_progress_precise(&mut self, i: usize, n: i64) {
+        self.player.tech_progress[i] = n.div_euclid(64) as i32;
+        self.player.income_fractions.tech[i] = n.rem_euclid(64) as u8;
+    }
+    pub fn set_civic_progress_precise(&mut self, i: usize, n: i64) {
+        self.player.civic_progress[i] = n.div_euclid(64) as i32;
+        self.player.income_fractions.civic[i] = n.rem_euclid(64) as u8;
+    }
+    pub fn set_gold(&mut self, n: i64) {
+        self.player.gold = n;
+        self.player.income_fractions.gold = 0;
+    }
+    pub fn set_gold_precise(&mut self, n: i64) {
+        self.player.gold = n.div_euclid(64);
+        self.player.income_fractions.gold = n.rem_euclid(64) as u8;
+    }
+    pub fn set_faith(&mut self, n: i64) {
+        self.player.faith = n;
+        self.player.income_fractions.faith = 0;
+    }
+    pub fn set_faith_precise(&mut self, n: i64) {
+        self.player.faith = n.div_euclid(64);
+        self.player.income_fractions.faith = n.rem_euclid(64) as u8;
+    }
+    pub fn set_lifetime_culture(&mut self, n: i64) {
+        self.player.lifetime_culture = n;
+        self.player.income_fractions.lifetime_culture = 0;
+    }
+    pub fn set_lifetime_culture_precise(&mut self, n: i64) {
+        self.player.lifetime_culture = n.div_euclid(64);
+        self.player.income_fractions.lifetime_culture = n.rem_euclid(64) as u8;
+    }
+    pub fn set_science_overflow(&mut self, n: i32) {
+        self.player.science_overflow = n;
+        self.player.income_fractions.science_overflow = 0;
+    }
+    pub fn set_science_overflow_precise(&mut self, n: i64) {
+        self.player.science_overflow = n.div_euclid(64) as i32;
+        self.player.income_fractions.science_overflow = n.rem_euclid(64) as u8;
+    }
+    pub fn set_culture_overflow(&mut self, n: i32) {
+        self.player.culture_overflow = n;
+        self.player.income_fractions.culture_overflow = 0;
+    }
+    pub fn set_culture_overflow_precise(&mut self, n: i64) {
+        self.player.culture_overflow = n.div_euclid(64) as i32;
+        self.player.income_fractions.culture_overflow = n.rem_euclid(64) as u8;
     }
 }

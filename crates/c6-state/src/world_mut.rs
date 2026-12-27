@@ -129,6 +129,12 @@ impl<'a> WorldMut<'a> {
     /// Older saves may predate appended catalog entries. Existing IDs are stable.
     pub fn extend_catalog(&mut self, rules: &c6_rules::CompiledRules) {
         for (_, p) in self.state.players.iter_mut() {
+            p.income_fractions
+                .tech
+                .resize(p.tech_progress.len().max(rules.techs.len()), 0);
+            p.income_fractions
+                .civic
+                .resize(p.civic_progress.len().max(rules.civics.len()), 0);
             p.tech_progress
                 .resize(p.tech_progress.len().max(rules.techs.len()), 0);
             p.civic_progress
@@ -168,10 +174,15 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_treasury(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
+        self.set_treasury_precise(player, balance.saturating_mul(64), amenity_loss);
+    }
+
+    pub fn set_treasury_precise(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        p.gold = balance;
+        p.gold = balance.div_euclid(64);
+        p.income_fractions.gold = balance.rem_euclid(64) as u8;
         p.bankruptcy_amenities = amenity_loss;
         self.deltas.push(Delta::TreasuryChanged { player });
     }

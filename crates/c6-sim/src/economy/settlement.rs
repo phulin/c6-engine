@@ -118,9 +118,10 @@ pub(crate) fn settle_opening(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
         )
-        .culture_q8
+        .income
+        .culture
     } else {
-        growth.culture_q8
+        growth.income.culture
     };
     super::borders::activate(rules, world, city_id, owner, culture);
 

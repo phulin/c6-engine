@@ -23,7 +23,10 @@ pub mod works;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CivicKind, PlayerId, TechKind};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, WorldMut};
+use c6_state::{
+    GameState, WorldMut,
+    income::{CENT, TICK},
+};
 
 /// Player::Eras samples both trees once, after empire yields and before cities.
 /// A discovery later in the turn counts for historic moments immediately but
@@ -268,13 +271,20 @@ pub fn boost_tech(
         .insert(tech.index());
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
-    let before = world.state().players().get(actor).unwrap().tech_progress[tech.index()];
+    let before = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .tech_progress_precise(tech.index());
     set_science(
         rules,
         world,
         actor,
         tech,
-        before.saturating_add(boost).min(cost),
+        before
+            .saturating_add(i64::from(boost) * CENT)
+            .min(i64::from(cost) * CENT),
         cost,
     );
     true
@@ -325,13 +335,20 @@ pub fn boost_civic(
         c6_state::quests::Quest::Inspiration(civic),
     );
     ages::record_with_rules(rules, world, actor, ages::Moment::Inspiration);
-    let before = world.state().players().get(actor).unwrap().civic_progress[civic.index()];
+    let before = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .civic_progress_precise(civic.index());
     set_culture(
         rules,
         world,
         actor,
         civic,
-        before.saturating_add(boost).min(cost),
+        before
+            .saturating_add(i64::from(boost) * CENT)
+            .min(i64::from(cost) * CENT),
         cost,
     );
     true
@@ -372,7 +389,7 @@ pub(crate) fn grant_technology(
 ) {
     if !w.state().players().get(owner).unwrap().has_tech(kind) {
         let cost = technology_cost(w.state(), rules.tech(kind));
-        set_science(rules, w, owner, kind, cost, cost);
+        set_science(rules, w, owner, kind, i64::from(cost) * CENT, cost);
     }
 }
 
@@ -384,7 +401,7 @@ pub(crate) fn grant_civic(
 ) {
     if !w.state().players().get(owner).unwrap().has_civic(kind) {
         let cost = civic_cost(w.state(), rules.civic(kind));
-        set_culture(rules, w, owner, kind, cost, cost);
+        set_culture(rules, w, owner, kind, i64::from(cost) * CENT, cost);
     }
 }
 
@@ -392,14 +409,14 @@ pub(crate) fn grant_civic(
 /// Instant rewards only replace the bank if they overshoot the current cost.
 #[derive(Clone, Copy)]
 enum Income {
-    Opening(i32),
+    Opening(i64),
     Instant(i32),
 }
 impl Income {
-    fn change(self, bank: &mut i32) -> i32 {
+    fn change(self, bank: i64) -> i64 {
         match self {
-            Self::Opening(n) => n.saturating_add(std::mem::take(bank)),
-            Self::Instant(n) => n,
+            Self::Opening(n) => n.saturating_add(bank),
+            Self::Instant(n) => i64::from(n) * CENT,
         }
     }
 }
@@ -410,7 +427,16 @@ pub fn credit_science(
     id: PlayerId,
     amount: i32,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Opening(amount))
+    science(r, w, id, Income::Opening(i64::from(amount) * CENT))
+}
+
+pub(crate) fn credit_science_q8(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    ticks: i64,
+) -> Option<TechKind> {
+    science(r, w, id, Income::Opening(ticks * TICK))
 }
 
 pub(crate) fn instant_science(
@@ -429,20 +455,23 @@ fn science(
     income: Income,
 ) -> Option<TechKind> {
     let mut p = w.player_mut(id)?;
-    let gain = income.change(p.science_overflow_mut());
+    let gain = income.change(p.science_overflow_precise());
+    if matches!(income, Income::Opening(_)) {
+        p.set_science_overflow(0);
+    }
     let Some(tech) = p
         .current_tech
         .filter(|&k| !p.has_tech(k) || r.tech(k).repeatable)
     else {
-        p.set_science_overflow(p.science_overflow.saturating_add(gain));
+        p.set_science_overflow_precise(p.science_overflow_precise().saturating_add(gain));
         return None;
     };
-    let progress = p.tech_progress[tech.index()].saturating_add(gain);
+    let progress = p.tech_progress_precise(tech.index()).saturating_add(gain);
     let cost = technology_cost(w.state(), r.tech(tech));
-    if progress > cost {
+    if progress > i64::from(cost) * CENT {
         w.player_mut(id)
             .unwrap()
-            .set_science_overflow(progress - cost);
+            .set_science_overflow_precise(progress - i64::from(cost) * CENT);
     }
     set_science(r, w, id, tech, progress, cost)
 }
@@ -452,16 +481,16 @@ fn set_science(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     tech: TechKind,
-    progress: i32,
+    progress: i64,
     cost: i32,
 ) -> Option<TechKind> {
     let mut p = world.player_mut(actor)?;
-    if progress < cost {
-        p.tech_progress_mut()[tech.index()] = progress;
+    if progress < i64::from(cost) * CENT {
+        p.set_tech_progress_precise(tech.index(), progress);
         return None;
     }
     let def = rules.tech(tech);
-    p.tech_progress_mut()[tech.index()] = 0;
+    p.set_tech_progress_precise(tech.index(), 0);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
     if p.current_tech == Some(tech) {
@@ -485,7 +514,16 @@ pub fn credit_culture(
     id: PlayerId,
     amount: i32,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Opening(amount))
+    culture_income(r, w, id, Income::Opening(i64::from(amount) * CENT))
+}
+
+pub(crate) fn credit_culture_q8(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    ticks: i64,
+) -> Option<CivicKind> {
+    culture_income(r, w, id, Income::Opening(ticks * TICK))
 }
 
 pub(crate) fn instant_culture(
@@ -504,20 +542,23 @@ fn culture_income(
     income: Income,
 ) -> Option<CivicKind> {
     let mut p = w.player_mut(id)?;
-    let gain = income.change(p.culture_overflow_mut());
+    let gain = income.change(p.culture_overflow_precise());
+    if matches!(income, Income::Opening(_)) {
+        p.set_culture_overflow(0);
+    }
     let Some(civic) = p
         .current_civic
         .filter(|&k| !p.has_civic(k) || r.civic(k).repeatable)
     else {
-        p.set_culture_overflow(p.culture_overflow.saturating_add(gain));
+        p.set_culture_overflow_precise(p.culture_overflow_precise().saturating_add(gain));
         return None;
     };
-    let progress = p.civic_progress[civic.index()].saturating_add(gain);
+    let progress = p.civic_progress_precise(civic.index()).saturating_add(gain);
     let cost = civic_cost(w.state(), r.civic(civic));
-    if progress > cost {
+    if progress > i64::from(cost) * CENT {
         w.player_mut(id)
             .unwrap()
-            .set_culture_overflow(progress - cost);
+            .set_culture_overflow_precise(progress - i64::from(cost) * CENT);
     }
     set_culture(r, w, id, civic, progress, cost)
 }
@@ -527,31 +568,31 @@ fn set_culture(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     civic: CivicKind,
-    progress: i32,
+    progress: i64,
     cost: i32,
 ) -> Option<CivicKind> {
     let mut p = world.player_mut(actor)?;
     let applied = progress
-        .min(cost)
-        .saturating_sub(p.civic_progress[civic.index()]);
+        .min(i64::from(cost) * CENT)
+        .saturating_sub(p.civic_progress_precise(civic.index()));
     if applied > 0 {
-        *p.lifetime_culture_mut() += i64::from(applied);
+        p.set_lifetime_culture_precise(p.lifetime_culture_precise() + applied);
     }
     let def = rules.civic(civic);
-    if progress >= cost {
-        p.civic_progress_mut()[civic.index()] = 0;
+    if progress >= i64::from(cost) * CENT {
+        p.set_civic_progress_precise(civic.index(), 0);
         record_civic(rules, &mut p, def);
         p.set_district_discounts(None);
         if p.current_civic == Some(civic) {
             p.set_current_civic(None);
         }
     } else {
-        p.civic_progress_mut()[civic.index()] = progress;
+        p.set_civic_progress_precise(civic.index(), progress);
     }
     if applied > 0 {
         culture::refresh_departures(world, actor);
     }
-    if progress < cost {
+    if progress < i64::from(cost) * CENT {
         return None;
     }
     gossip::research(world, actor, def.era, Gossip::Civic(civic));
@@ -604,7 +645,7 @@ fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i
         |p| p.has_tech(tech),
         |p| {
             // The stock setter assigns directly, including a fractional last point.
-            p.tech_progress_mut()[tech.index()] = cost - 100;
+            p.set_tech_progress_precise(tech.index(), i64::from(cost - 100) * CENT);
         },
     );
 }
@@ -615,10 +656,10 @@ fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost
         actor,
         |p| p.has_civic(civic),
         |p| {
-            let slot = &mut p.civic_progress_mut()[civic.index()];
-            let delta = (cost - 100 - *slot).max(0);
-            *slot = cost - 100;
-            *p.lifetime_culture_mut() += i64::from(delta);
+            let target = i64::from(cost - 100) * CENT;
+            let delta = (target - p.civic_progress_precise(civic.index())).max(0);
+            p.set_civic_progress_precise(civic.index(), target);
+            p.set_lifetime_culture_precise(p.lifetime_culture_precise() + delta);
         },
     );
 }

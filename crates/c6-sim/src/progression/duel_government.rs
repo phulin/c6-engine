@@ -119,7 +119,7 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     assert_eq!(p.active_policies, [i.discipline]);
     let after = economy::treasury::budget(r, i, sim.state(), QIN, |_, _| {});
     assert!(after.total.faith < opening.total.faith);
-    assert_eq!(p.faith, faith + i64::from(after.total.faith));
+    assert_eq!(p.faith, faith + after.total.faith * 100 / 256);
     assert_eq!(p.envoys_available, envoys + 1);
     assert_eq!(p.last_policy_change, Some(1));
     assert!(p.policy_unlocked_this_turn);

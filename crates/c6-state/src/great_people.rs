@@ -50,13 +50,11 @@ impl GreatPeople {
 }
 
 /// Fractions below the public hundredths. Each Q8 tick is exactly
-/// 25/64 of a hundredth. Keep conversion to unused-point faith separate
-/// from the spendable balance, which also includes non-turn changes.
+/// 25/64 of a hundredth.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fractions {
     pub balance: [u8; GreatPersonClass::COUNT],
     pub earned: [u8; GreatPersonClass::COUNT],
-    pub faith: u8,
 }
 
 /// Great Engineer retirement bonuses tied to this city.

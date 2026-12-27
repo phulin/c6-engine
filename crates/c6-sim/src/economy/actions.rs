@@ -819,8 +819,8 @@ pub fn apply_builder_action(
         super::consume_builder_charge(world, plan.builder);
     }
     if let Some(mut p) = world.player_mut(actor) {
-        p.set_gold(p.gold.saturating_add(plan.yields.gold as i64));
-        p.set_faith(p.faith.saturating_add(plan.yields.faith as i64));
+        *p.gold_mut() = p.gold.saturating_add(plan.yields.gold as i64);
+        *p.faith_mut() = p.faith.saturating_add(plan.yields.faith as i64);
     }
     let finished = if plan.yields.production > 0 {
         super::credit_production(rules, world, runtime, plan.city, plan.yields.production)

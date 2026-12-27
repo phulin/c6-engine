@@ -8,7 +8,10 @@ use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::GameState;
 
 mod buildings;
+mod income;
 pub use buildings::building_output;
+pub use income::{IncomeQ8, research_turns};
+use income::{rate, ticks};
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
@@ -511,8 +514,7 @@ pub(crate) struct OpeningYields {
     pub yields: Yields,
     pub amenities: i32,
     pub production_q8: i64,
-    pub culture_q8: i64,
-    pub science_q8: i64,
+    pub income: IncomeQ8,
     pub overflow_cap_q8: i64,
 }
 
@@ -722,25 +724,11 @@ pub(super) fn opening_for_workers(
     }
 
     y += super::regional::yields(rules, state, city, plant_copy);
-    // Stock project amounts are Q8. Sum individual credits before
-    // converting to the public hundredth-unit city yield.
-    if city.project_yields_q8 != [0; 4] {
-        use c6_rules::ProjectYield::*;
-        let income = |k: c6_rules::ProjectYield| {
-            (i64::from(city.project_yields_q8[k as usize]) * 100 / 256) as i32
-        };
-        y.gold += income(Gold);
-        y.faith += income(Faith);
-        y.science += income(Science);
-        y.culture += income(Culture);
-    }
-
-    // Passive per-citizen yields: +0.5 Science, +0.3 Culture.
-    y.science += (city.population as i32) * 50;
-    y.culture += (city.population as i32) * 30;
-
-    // Active outgoing trade route yields.
-    y += trade::city_trade_route_yields(rules, state, city_id);
+    // The free center is implicit. Workers include repeated specialist jobs.
+    let idle = usize::from(city.population).saturating_sub(workers.len());
+    y.gold += idle as i32 * 50;
+    let (routes, route_gold) = trade::city_income(rules, state, city_id);
+    y += routes;
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = EvalContext::for_city(city.owner, city_id);
@@ -775,44 +763,28 @@ pub(super) fn opening_for_workers(
     let (_, amenity_pct) = amenity_modifiers(amenities);
     let non_food_pct = amenity_pct
         + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx);
-    // GameAttribute::Value adds the signed percentage change to the
-    // original Q8 amount. Truncating the combined result instead loses
-    // a tick under penalties, and public hundredths lose further precision.
-    let rate = |ticks: i64, pct: i32| ticks + ticks * i64::from(pct.max(-100)) / 100;
-    let ticks = |base: i32| i64::from(base) * 256 / 100;
     let overflow_cap_q8 = rate(ticks(production), extra.production + non_food_pct);
     let extra = extra + kilwa;
     let production_q8 = rate(ticks(y.production), extra.production + non_food_pct);
-    // XP2 computes population culture as one fixed-point division.
-    // Projects already carry exact ticks. Keep both separate from the
-    // public hundredths until the local modifier is applied.
-    let project = i64::from(city.project_yields_q8[c6_rules::ProjectYield::Culture as usize]);
-    let population = i32::from(city.population) * 30;
-    let flat = y.culture - population - (project * 100 / 256) as i32;
-    let culture_q8 = rate(
-        ticks(flat) + ticks(population) + project,
-        extra.culture + non_food_pct,
-    );
-    let project = i64::from(city.project_yields_q8[c6_rules::ProjectYield::Science as usize]);
-    let science_q8 = rate(
-        ticks(y.science - (project * 100 / 256) as i32) + project,
-        extra.science + non_food_pct,
-    );
-    if non_food_pct != 0 || extra != Yields::ZERO {
-        y.food = apply(y.food, extra.food);
-        y.production = apply(y.production, extra.production + non_food_pct);
-        y.gold = apply(y.gold, extra.gold + non_food_pct);
-        y.science = apply(y.science, extra.science + non_food_pct);
-        y.culture = apply(y.culture, extra.culture + non_food_pct);
-        y.faith = apply(y.faith, extra.faith + non_food_pct);
-    }
+    // XP2 divides once for the whole population. Project credits and
+    // transport efficiency already carry ticks. Sum before applying rates.
+    use c6_rules::ProjectYield::*;
+    let project = |k: c6_rules::ProjectYield| i64::from(city.project_yields_q8[k as usize]);
+    let mut income = IncomeQ8::flat(y);
+    income.gold += project(Gold) + route_gold;
+    income.science += project(Science) + ticks(i32::from(city.population) * 50);
+    income.culture += project(Culture) + ticks(i32::from(city.population) * 30);
+    income.faith += project(Faith);
+    income.modify(extra, non_food_pct);
+    y = income.hundredths(y);
+    y.food = apply(y.food, extra.food);
+    y.production = apply(y.production, extra.production + non_food_pct);
 
     OpeningYields {
         yields: y,
         amenities,
         production_q8,
-        culture_q8,
-        science_q8,
+        income,
         overflow_cap_q8,
     }
 }

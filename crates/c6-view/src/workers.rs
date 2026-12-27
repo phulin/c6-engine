@@ -261,6 +261,17 @@ impl PlayerView<'_> {
 }
 
 impl PlayerView<'_> {
+    /// Current gross empire income in ticks of 1/256.
+    pub fn income_q8(&self) -> economy::IncomeQ8 {
+        economy::treasury::income_with_production(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.actor,
+            |_, _, _, _| {},
+        )
+    }
+
     pub fn research_yields(&self) -> Yields {
         economy::treasury::research_yields(self.rules, self.stock_ids, self.state, self.actor)
     }

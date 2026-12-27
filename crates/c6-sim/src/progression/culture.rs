@@ -362,9 +362,8 @@ pub fn trade_tourism_q8(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Ve
         .collect()
 }
 
-// XP2 uses the same thresholds on every speed. Domestic citizens use
-// lifetime culture in hundredths. Visitors use whole tourism per starting
-// major, even after one of the other civilizations has been eliminated.
+// XP2 uses the same thresholds on every speed. Visitors use whole tourism
+// per starting major, even after another civilization has been eliminated.
 fn visitors_for_tourism(s: &GameState, tourism: i64) -> i64 {
     tourism / 200 / i64::from(s.starting_majors().max(1))
 }
@@ -379,6 +378,8 @@ fn demand(s: &GameState, destination: &Player, source: PlayerId) -> i64 {
 }
 
 fn citizens(p: &Player) -> i64 {
+    // The threshold is an exact multiple of one hundredth. The carry
+    // reaches this count only when it advances the displayed balance.
     p.lifetime_culture / 10_000
 }
 

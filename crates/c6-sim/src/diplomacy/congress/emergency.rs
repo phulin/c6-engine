@@ -453,7 +453,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
         {
             let target = e.key.target;
             let mut p = w.player_mut(target).unwrap();
-            p.set_gold(p.gold.saturating_add(i64::from(points) * 100));
+            *p.gold_mut() = p.gold.saturating_add(i64::from(points) * 100);
         }
     }
     credit(w, actor, None, points, 0);

@@ -20,7 +20,7 @@ impl Simulator {
         let mut opening = budget(world.state(), cities);
         let before = world.state().players().get(actor).unwrap().civics;
         if let Some(tech) =
-            progression::credit_science(&self.rules, &mut world, actor, opening.total.science)
+            progression::credit_science_q8(&self.rules, &mut world, actor, opening.total.science)
         {
             events.push(GameEvent::TechCompleted {
                 player: actor,
@@ -42,11 +42,11 @@ impl Simulator {
         }
         let p = world.state().players().get(actor).unwrap();
         let amenities = p.bankruptcy_amenities;
-        economy::treasury::settle(
+        economy::treasury::settle_precise(
             &self.rules,
             &mut world,
             actor,
-            opening.gold.net(),
+            opening.net_precise(),
             opening.unit_disc,
             events,
         );
@@ -79,7 +79,7 @@ impl Simulator {
         }
         let before = p.techs;
         let completed =
-            progression::credit_culture(&self.rules, &mut world, actor, opening.total.culture);
+            progression::credit_culture_q8(&self.rules, &mut world, actor, opening.total.culture);
         if let Some(civic) = completed {
             events.push(GameEvent::CivicCompleted {
                 player: actor,
@@ -99,9 +99,9 @@ impl Simulator {
             opening = budget(world.state(), cities);
         }
         let mut p = world.player_mut(actor).unwrap();
-        p.set_faith(
-            p.faith
-                .saturating_add(i64::from(opening.total.faith.max(0))),
+        p.set_faith_precise(
+            p.faith_precise()
+                .saturating_add(opening.total.faith * c6_state::income::TICK),
         );
     }
 }

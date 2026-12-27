@@ -1,0 +1,52 @@
+//! A point contains 6400 units. Public hundredths and XP2 ticks are both
+//! exact in this representation, including grants made between activations.
+use crate::Player;
+use serde::{Deserialize, Serialize};
+
+pub const CENT: i64 = 64;
+pub const TICK: i64 = 25;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fractions {
+    pub tech: Vec<u8>,
+    pub civic: Vec<u8>,
+    pub gold: u8,
+    pub faith: u8,
+    pub lifetime_culture: u8,
+    pub science_overflow: u8,
+    pub culture_overflow: u8,
+}
+
+impl Player {
+    pub fn tech_progress_precise(&self, i: usize) -> i64 {
+        i64::from(self.tech_progress[i]) * CENT + i64::from(self.income_fractions.tech[i])
+    }
+    pub fn civic_progress_precise(&self, i: usize) -> i64 {
+        i64::from(self.civic_progress[i]) * CENT + i64::from(self.income_fractions.civic[i])
+    }
+    pub fn gold_precise(&self) -> i64 {
+        self.gold
+            .saturating_mul(CENT)
+            .saturating_add(i64::from(self.income_fractions.gold))
+    }
+    pub fn faith_precise(&self) -> i64 {
+        self.faith
+            .saturating_mul(CENT)
+            .saturating_add(i64::from(self.income_fractions.faith))
+    }
+    pub fn lifetime_culture_precise(&self) -> i64 {
+        self.lifetime_culture
+            .saturating_mul(CENT)
+            .saturating_add(i64::from(self.income_fractions.lifetime_culture))
+    }
+    pub fn science_overflow_precise(&self) -> i64 {
+        i64::from(self.science_overflow)
+            .saturating_mul(CENT)
+            .saturating_add(i64::from(self.income_fractions.science_overflow))
+    }
+    pub fn culture_overflow_precise(&self) -> i64 {
+        i64::from(self.culture_overflow)
+            .saturating_mul(CENT)
+            .saturating_add(i64::from(self.income_fractions.culture_overflow))
+    }
+}
