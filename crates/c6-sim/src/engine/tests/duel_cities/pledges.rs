@@ -421,3 +421,26 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
         assert!(!diplomacy::sessions::busy(w.state(), CHINA, ROME));
     }
 }
+
+#[test]
+fn forced_war_does_not_break_an_accepted_border_pledge() {
+    for cause in [WarCause::Emergency, WarCause::DefensivePact] {
+        let mut state = setup();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        request(&mut w);
+        answer(&mut w, true);
+        w.begin_war(ROME, CHINA, cause);
+        let mut state = reload(&w);
+        let mut w = state.world_mut(&mut log);
+        assert!(tick(&mut w).is_empty());
+        assert_eq!(score(&w, BrokenPledge), 0);
+        w.set_turn(40);
+        assert!(tick(&mut w).contains(&GameEvent::PromiseKept {
+            requester: CHINA,
+            target: ROME,
+            kind: Troops
+        }));
+        assert_eq!(score(&w, KeptPledge), 4);
+    }
+}

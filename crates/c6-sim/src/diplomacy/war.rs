@@ -366,7 +366,17 @@ fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amoun
     let defensive = d.get(a, b).grievances > d.get(b, a).grievances;
     let shared = if defensive { amount * 25 / 100 } else { amount };
     let patron = minor.then(|| w.state().suzerain(b)).flatten();
-    w.add_grievances(a, b, amount);
+    use c6_state::diplomacy::GrievanceReason::*;
+    w.record_grievances(
+        a,
+        b,
+        amount,
+        if minor {
+            WarOnCityState(b)
+        } else {
+            WarDeclared
+        },
+    );
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         let s = w.state();
@@ -397,7 +407,18 @@ fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amoun
             0
         };
         if points > 0 {
-            w.add_grievances(a, id, points);
+            w.record_grievances(
+                a,
+                id,
+                points,
+                if minor {
+                    WarOnCityState(b)
+                } else if rel.alliance {
+                    WarOnAlly(b)
+                } else {
+                    WarOnFriend(b)
+                },
+            );
         }
     }
 }

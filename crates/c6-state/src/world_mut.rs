@@ -4,6 +4,7 @@
 
 mod air;
 mod grants;
+mod grievances;
 pub use grants::UnitGrants;
 mod archaeology;
 mod coast;
@@ -879,22 +880,20 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
-        // Public Relations modifies generation in both directions.
-        // Per-turn decay and forgiveness consume the existing balance.
         let amount = if amount > 0 {
-            use crate::congress::Target;
-            let c = self.state.congress();
-            match c
-                .outcome(Target::Grievances(against))
-                .or_else(|| c.outcome(Target::Grievances(victim)))
-            {
-                Some(true) => amount.saturating_mul(2),
-                Some(false) => amount / 2,
-                None => amount,
-            }
+            self.adjusted_grievances(against, victim, amount)
         } else {
             amount
         };
+        self.change_grievance_balance(against, victim, amount);
+    }
+
+    pub(crate) fn change_grievance_balance(
+        &mut self,
+        against: PlayerId,
+        victim: PlayerId,
+        amount: i32,
+    ) {
         self.state.diplomacy.add_grievances(against, victim, amount);
         self.deltas.push(Delta::DiplomaticOpinionChanged {
             a: against,

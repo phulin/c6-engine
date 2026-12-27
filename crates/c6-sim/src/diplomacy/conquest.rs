@@ -7,19 +7,12 @@ use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, Era};
 use c6_state::{
     City, GameState, PlayerKind, WorldMut,
-    diplomacy::{CitySettlement, CityTerm, Terms, WarCause},
+    diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
 };
 
 fn share(s: &GameState, holder: PlayerId, causer: PlayerId) -> i32 {
     let d = s.diplomacy();
     d.get(causer, holder).grievances - d.get(holder, causer).grievances
-}
-
-fn forgive(w: &mut WorldMut<'_>, actor: PlayerId, observer: PlayerId, amount: i32) {
-    let drop = amount.min(share(w.state(), observer, actor));
-    if drop > 0 {
-        w.add_grievances(actor, observer, -drop);
-    }
 }
 
 fn base_charge(s: &GameState, c: &City, cause: WarCause, raze: bool) -> i32 {
@@ -171,7 +164,16 @@ pub(crate) fn capture(
         }
     }
     for &(observer, amount) in &ledger {
-        w.add_grievances(actor, observer, amount);
+        use GrievanceReason::*;
+        let name = w.state().cities().get(id).unwrap().name.clone();
+        let reason = match (raze, minor, last) {
+            (true, true, _) => CityStateRazed(name),
+            (true, false, _) => CityRazed(name),
+            (false, true, true) => CityStateConquered(name),
+            (false, false, true) => LastCityOccupied(name),
+            _ => CityOccupied(name),
+        };
+        w.record_grievances(actor, observer, amount, reason);
     }
     if !raze && !ledger.is_empty() && !(minor && last) {
         w.edit_city(id, |c| c.occupation_grievances = ledger);
@@ -191,7 +193,8 @@ pub(crate) fn cede(w: &mut WorldMut<'_>, city: CityId) {
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
             && w.state().diplomacy().has_met(owner, observer)
         {
-            w.add_grievances(owner, observer, amount);
+            let name = w.state().cities().get(city).unwrap().name.clone();
+            w.record_grievances(owner, observer, amount, GrievanceReason::CityCeded(name));
         }
     }
 }
@@ -227,7 +230,8 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
             && w.state().diplomacy().has_met(observer, actor)
             && w.state().players().get(observer).is_some_and(|p| p.alive)
         {
-            forgive(w, actor, observer, 32);
+            let name = w.state().cities().get(city).unwrap().name.clone();
+            w.record_grievances(actor, observer, 32, GrievanceReason::CityLiberated(name));
         }
     }
     if restore_envoys {
@@ -348,7 +352,8 @@ pub(super) fn exchange(
         if w.state().players().get(observer).is_some_and(|p| p.alive)
             && w.state().diplomacy().has_met(observer, from)
         {
-            forgive(w, from, observer, amount);
+            let name = w.state().cities().get(id).unwrap().name.clone();
+            w.record_grievances(from, observer, amount, GrievanceReason::CityReturned(name));
         }
     }
 }

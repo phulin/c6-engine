@@ -54,6 +54,22 @@ impl crate::WorldMut<'_> {
         }
     }
 
+    /// Destruction clears each survivor's records about the defeated
+    /// player. The defeated player's own records survive revival.
+    pub fn clear_incursions_by(&mut self, other: PlayerId) {
+        self.state.diplomacy.incursions.retain(|e| {
+            if e.other == other && e.owner != other {
+                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
+                    a: e.owner,
+                    b: other,
+                });
+                false
+            } else {
+                true
+            }
+        });
+    }
+
     pub fn expire_incursions(&mut self, owner: PlayerId) {
         let turn = self.state().turn();
         self.state.diplomacy.incursions.retain(|e| {

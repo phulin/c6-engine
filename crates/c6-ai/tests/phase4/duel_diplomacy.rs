@@ -63,6 +63,8 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     assert_eq!(view(&sim, A).grievances_against(B), None);
+    assert!(view(&sim, A).grievance_log(B).is_none());
+    assert!(view(&sim, A).tension(B).is_none());
     assert!(!view(&sim, A).can_offer_friendship(B));
     let mut r = MatchRunner::new(sim, seats());
     through(&mut r, 1);
@@ -195,6 +197,18 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     r = restore(&r);
     through(&mut r, notice + 15);
     let v = view(&r.sim, A);
+    use c6_state::diplomacy::GrievanceReason::*;
+    let log = v
+        .grievance_log(B)
+        .unwrap()
+        .map(|e| (e.turn, e.amount, e.reason.clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        log,
+        [(notice, 25, Denounced), (notice + 5, 100, WarDeclared)]
+    );
+    assert_eq!(v.tension(B).unwrap().score, 125);
+    assert_eq!(v.tension(B).unwrap().last_increase, Some(notice + 5));
     assert!(v.can_offer_friendship(B));
     assert_eq!(v.relation(B).unwrap().peace_until, notice + 25);
     assert!(!v.can_declare_war(B));
@@ -256,6 +270,14 @@ fn reciprocal_requests_keep_private_incursions_and_a_single_signed_balance() {
     for (a, b) in [(A, B), (B, A)] {
         let v = view(&sim, a);
         assert_eq!(v.grievances_against(b), Some(0));
+        assert_eq!(v.tension(b).unwrap().score, 50);
+        assert_eq!(v.tension(b).unwrap().last_increase, Some(13));
+        let incidents = v
+            .grievance_log(b)
+            .unwrap()
+            .map(|e| (e.turn, e.initiator, e.target, e.amount))
+            .collect::<Vec<_>>();
+        assert_eq!(incidents, [(12, B, A, 25), (13, A, B, 25)]);
         assert_eq!(v.player().diplomatic_favor, 30);
         assert!(!v.promise_made_to(b, Settlement).unwrap().accepted);
         assert!(!v.can_request_promise(b, Settlement));

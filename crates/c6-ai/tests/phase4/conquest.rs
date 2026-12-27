@@ -465,3 +465,6 @@ fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links(
     }
     settled.runtime().verify_matches_rebuild(s).unwrap();
 }
+
+#[path = "conquest/grievance_history.rs"]
+mod grievance_history;

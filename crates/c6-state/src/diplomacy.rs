@@ -1,5 +1,7 @@
 //! Flat N x N diplomacy matrix with O(1) bitmask fast-paths for war/contact checks.
 
+mod grievances;
+pub use grievances::{GrievanceEntry, GrievanceReason, Tension};
 pub(crate) mod opinion;
 use c6_core::{BitMask64, PlayerId};
 use c6_rules::modifier::opinion::Opinion;
@@ -207,6 +209,7 @@ pub struct FirstMeeting {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    pub(crate) grievance_log: Vec<GrievanceEntry>,
     pub(crate) requirements: Vec<(PlayerId, PlayerId, PairRequirements)>,
     pub(crate) opinions: Vec<opinion::Entry>,
     pub(crate) incursions: Vec<opinion::Incursion>,
@@ -427,6 +430,7 @@ impl DiplomacyMatrix {
         );
         Self {
             requirements: Vec::new(),
+            grievance_log: Vec::new(),
             opinions: Vec::new(),
             incursions: Vec::new(),
             deals: Vec::new(),
@@ -588,17 +592,16 @@ impl DiplomacyMatrix {
                 self.cells[ab].war_score_q8 = 0;
                 self.cells[ba].war_score_q8 = 0;
             }
-            // A declaration overrides the five-turn compliance allowance.
-            // Only the declarer's pledge to the receiver is broken.
-            for (owner, target) in [(a, b), (b, a)] {
-                let mut status = self.promise(owner, target, PromiseKind::Troops);
-                if owner == b
-                    && let Some(p) = &mut status.promise
+            // OnWarDeclared skips forced emergency and pact responses
+            // before testing the declarer's pledge to the receiver.
+            if !matches!(cause, Some(WarCause::Emergency | WarCause::DefensivePact)) {
+                let mut status = self.promise(b, a, PromiseKind::Troops);
+                if let Some(p) = &mut status.promise
                     && !p.expired
                 {
                     p.broken = true;
+                    self.set_promise(b, a, PromiseKind::Troops, status);
                 }
-                self.set_promise(owner, target, PromiseKind::Troops, status);
             }
             self.cells[ab].peace_until = 0;
             self.cells[ba].peace_until = 0;

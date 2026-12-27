@@ -3,7 +3,10 @@
 use crate::GameEvent;
 use c6_core::{CityId, EntityId, PlayerId, ReligionId};
 use c6_rules::modifier::opinion::Opinion;
-use c6_state::{City, GameState, PlayerKind, WorldMut, diplomacy::Promise};
+use c6_state::{
+    City, GameState, PlayerKind, WorldMut,
+    diplomacy::{GrievanceReason, Promise},
+};
 
 pub(super) fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     a != b
@@ -36,7 +39,7 @@ pub(crate) fn denounce(
     let mut h = w.state().diplomacy().get(actor, target).history;
     h.denounced_on = Some(w.state().turn());
     w.set_diplomatic_history(actor, target, h);
-    w.add_grievances(actor, target, 25);
+    w.record_grievances(actor, target, 25, GrievanceReason::Denounced);
     use super::intelligence::gossip::{Gossip, notify};
     notify(w, Gossip::Denounced, actor, Some(target));
     events.push(GameEvent::Denounced { actor, target });
@@ -125,7 +128,7 @@ pub(crate) fn answer(
         }
     } else {
         if !accepted {
-            w.add_grievances(target, requester, 25);
+            w.record_grievances(target, requester, 25, GrievanceReason::PromiseRefused);
         }
         *w.player_mut(if accepted { target } else { requester })
             .unwrap()
@@ -273,7 +276,16 @@ pub(crate) fn incursion(
             100
         };
         p.broken = true;
-        w.add_grievances(actor, victim, points);
+        w.record_grievances(
+            actor,
+            victim,
+            points,
+            if p.accepted {
+                GrievanceReason::PromiseBroken
+            } else {
+                GrievanceReason::BehaviorContinued
+            },
+        );
     }
     w.set_promise(victim, actor, kind, h);
 }
@@ -390,6 +402,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {
+    w.clear_incursions_by(target);
     for i in (0..w.state().diplomacy().warnings().len()).rev() {
         let (owner, other, kind, _) = w.state().diplomacy().warnings()[i];
         if other == target {

@@ -140,6 +140,21 @@ impl<'a> PlayerView<'a> {
         Some(self.state.diplomacy().get(other, self.actor).grievances - caused)
     }
 
+    /// Bilateral incidents in occurrence order. Grievance descriptions
+    /// contain no coordinates, hidden promise details or third-party balances.
+    pub fn grievance_log(
+        &self,
+        other: PlayerId,
+    ) -> Option<impl DoubleEndedIterator<Item = &c6_state::diplomacy::GrievanceEntry>> {
+        self.relation(other)?;
+        Some(self.state.diplomacy().grievance_log(self.actor, other))
+    }
+
+    pub fn tension(&self, other: PlayerId) -> Option<c6_state::diplomacy::Tension> {
+        self.relation(other)?;
+        Some(self.state.diplomacy().tension(self.actor, other))
+    }
+
     pub fn war_cause(&self, other: PlayerId) -> Option<c6_state::diplomacy::WarCause> {
         self.relation(other)?;
         self.state.diplomacy().war_cause(self.actor, other)

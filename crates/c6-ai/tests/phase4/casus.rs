@@ -425,6 +425,24 @@ fn refusal_refunds_favor_but_only_a_breach_grants_retribution_at_activation() {
             sim.state().diplomacy().get(B, A).grievances,
             if accept { 150 } else { 75 }
         );
+        use c6_state::diplomacy::GrievanceReason::*;
+        let entries = view(&sim)
+            .grievance_log(B)
+            .unwrap()
+            .map(|e| (e.turn, e.amount, e.reason.clone()))
+            .collect::<Vec<_>>();
+        if accept {
+            assert_eq!(entries, [(12, 100, PromiseBroken), (12, 50, PromiseBroken)]);
+        } else {
+            assert_eq!(
+                entries,
+                [
+                    (11, 25, PromiseRefused),
+                    (12, 25, BehaviorContinued),
+                    (12, 25, BehaviorContinued)
+                ]
+            );
+        }
         sim = activate(&sim, 13);
         assert_eq!(
             sim.state().diplomacy().get(A, B).history.broken_promise_on,
